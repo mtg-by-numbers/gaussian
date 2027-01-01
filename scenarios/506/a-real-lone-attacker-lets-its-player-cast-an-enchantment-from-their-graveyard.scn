@@ -1,0 +1,62 @@
+# When a Samurai or Warrior attacks alone, its controller may cast a target enchantment card from their graveyard this turn
+# (Oracle id 6f143c8f-cb5c-4abc-a01b-b6813f5a524c; CR 601.3, 506.5): here the creature with the ability itself, a Samurai.
+# The permission is still there in the second main phase and gone in the next turn (CR 514.2).
+scenario a-real-lone-attacker-lets-its-player-cast-an-enchantment-from-their-graveyard
+cites 506.5
+source cr-rule 506.5
+seats 3
+format commander
+tag cast graveyard permission trigger attack enchantment oracle multiplayer
+def "Stand-in Samurai" oracle 6f143c8f-cb5c-4abc-a01b-b6813f5a524c
+def "Stand-in Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Spare Relic" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Spare Seal" oracle 3754dce0-3e97-406f-8807-a4942a222c41
+
+[setup]
+card p1 battlefield "Stand-in Samurai" as @s
+card p1 graveyard "Spare Seal" as @e1
+card p1 graveyard "Spare Seal" as @e2
+card p1 graveyard "Spare Relic" as @r
+card p1 battlefield "Stand-in Forest" as @f1
+card p1 battlefield "Stand-in Forest" as @f2
+card p1 battlefield "Stand-in Forest" as @f3
+card p1 battlefield "Stand-in Swamp" as @s1
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p1 attack @s p2
+
+[expect]
+offered target @e1
+offered target @e2
+not-offered target @r
+
+[actions]
+p1 choose target @e1
+p1 pass
+p2 pass
+p3 pass
+p1 pass-to p1 main2
+p1 activate @f1
+p1 activate @f2
+p1 activate @f3
+
+[expect]
+castable-impulse @e1
+not-castable-impulse @e2
+
+[actions]
+p1 cast @e1 as impulse
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @e1 battlefield

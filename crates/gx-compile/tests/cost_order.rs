@@ -25,7 +25,7 @@ fn sac_self() -> CostPart {
 
 fn remove_counter() -> CostPart {
     CostPart::RemoveCounters {
-        from: ObjRef::Source,
+        from: ObjSet::One(ObjRef::Source),
         counter: Some(Counter::Charge),
         count: Value::Fixed(1),
     }

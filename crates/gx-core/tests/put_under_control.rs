@@ -32,6 +32,7 @@ const BEACON_GRANTS: [Grant; 1] = [Grant {
     per_types: 0,
     per_subtype: 0,
     flags: 0,
+    ..Grant::NONE
 }];
 
 struct Book;
@@ -47,7 +48,7 @@ impl Program for Book {
         }
     }
     fn subtypes(&self, _card: u16, _face: u8) -> Subtypes {
-        [0; 4]
+        [0; gx_prog::filter::SUBTYPE_CELLS]
     }
     fn has_entry_grants(&self) -> bool {
         true

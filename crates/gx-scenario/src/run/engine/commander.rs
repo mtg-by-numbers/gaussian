@@ -126,7 +126,8 @@ impl<G: Layout> Game<G> {
     /// harnesses whose aliases name the physical card across zone changes.
     pub(super) fn rebind_handles(&mut self) {
         self.follow_melds();
-        let names: Vec<String> = self.handles.keys().cloned().collect();
+        let mut names: Vec<String> = self.handles.keys().cloned().collect();
+        names.retain(|h| !self.became_a_part(h));
         self.rebind_named(&names);
     }
 

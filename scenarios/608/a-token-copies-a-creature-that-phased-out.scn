@@ -1,0 +1,35 @@
+# As a creature enters, its controller may pay for a token that copies it. It phases out before the trigger resolves, and
+# the token is a copy of it as it last was (CR 608.2h, 702.26b).
+scenario a-token-copies-a-creature-that-phased-out
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger copy token oracle multiplayer
+def "Real Copying Enchantment" oracle 343460ea-7999-4d9e-b425-97fa1621f9d6
+def "Real Wurm" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+
+[setup]
+autopay
+card p1 battlefield "Real Copying Enchantment" as @x
+card p1 hand "Real Wurm" as @w
+mana p1 {W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{G}{G}{G}{10}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @w battlefield
+p1 op PHASE_OUT @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+tokens p1 1 creature
+decision p1 priority

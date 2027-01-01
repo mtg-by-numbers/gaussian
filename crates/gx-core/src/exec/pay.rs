@@ -78,7 +78,8 @@ use gx_state::store::d05_cast_resolve::CastFrame;
 use super::Regs;
 use crate::control::activate::{self, flag, stage};
 use crate::control::choose::{self, kind};
-use crate::control::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError, exec_error};
+use crate::control::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError, admit, exec_error};
+use crate::mana;
 
 use gx_prog::op::{Arg, Ctx as Slot, Instr};
 use gx_prog::spell::Ability;
@@ -95,7 +96,9 @@ pub const PAY_OR: u16 = 4;
 /// The `index` operand's phase bit: set on the paying op.
 const PAY_PHASE: u16 = 16;
 /// The ask op's must bit: set on a payment that is not optional, which pays
-/// without asking (CR 118.12).
+/// without asking (CR 118.12). Beside [`PAY_UNLESS`] it asks, as nobody has to
+/// activate a mana ability, but is not declined while the pool alone pays it
+/// (CR 118.3c; [`owed`]).
 pub const PAY_MUST: u16 = 32;
 /// The ask op's unless bit: the payment's routine takes its consequence when
 /// the cost was not paid ("unless you pay", CR 118.12); the `Choose` frame
@@ -127,15 +130,16 @@ pub const PAY_ANY: u16 = 1 << 12;
 /// `routine::pay_any::PAY_SOME`, CR 107.14, 118.12): the pick starts at 1, and
 /// declining is its own answer (`DONE`).
 pub const PAY_SOME: u16 = 1 << 11;
+/// The `max` of the ask's `Choose` for a must payment that does not ask.
+const MUST: u8 = 2;
 /// The `max` of the ask's `Choose` for an any-amount payment.
 const ANY: u8 = 4;
 /// The `max` of the ask's `Choose` for a payment of one or more ([`PAY_SOME`]).
 const SOME: u8 = 5;
-/// The most units an any-amount payment offers (the pick's option count is
-/// one more, kept in a byte).
-const ANY_MOST: u32 = 250;
 /// The `Choose` `min` bit of a scaled payment.
 const SCALED: u8 = 0x80;
+/// The `Choose` `min` bit of a must payment that asks.
+const OWED: u8 = 0x20;
 /// The cost-only frame's scale: the cost plan's `x` field, holding [`SCALE_ON`]
 /// with the count, or, for a payment of `{X}` (never scaled, `gx-compile`
 /// `routine::pay`), the announced X itself.
@@ -145,19 +149,69 @@ pub(crate) const SCALE_ON: u16 = 0x8000;
 /// The key bit of the payment's number.
 const J: u16 = 1 << 15;
 
-/// `ab` with its mana cost paid `n` times (CR 702.24a); `None` when a pip
-/// passes what a cost can hold, a payment no one can make.
-pub(crate) fn scaled<'p>(ab: Ability<'p>, n: u32) -> Option<Ability<'p>> {
-    let n = if gx_state::mutant::on("pay-scale-ignored") {
+/// How many times a payment asked for `n` times is made.
+#[inline]
+fn times_paid(n: u32) -> u32 {
+    // Engine point (CR 702.24a): wrong, a cost for each of `n` is paid once.
+    if gx_state::mutant::on("pay-scale-ignored") {
         1
     } else {
         n
-    };
+    }
+}
+
+/// `ab` with its mana cost paid `n` times (CR 702.24a); `None` when a pip
+/// passes what a cost can hold, a payment no one can make. No time at all, a cost of energy alone takes
+/// none, so a player with none can pay it (CR 118.5, 107.14).
+pub(crate) fn scaled<'p>(ab: Ability<'p>, n: u32) -> Option<Ability<'p>> {
+    let n = times_paid(n);
     let mut cost = ab.cost;
     for p in &mut cost {
         *p = u8::try_from(u32::from(*p).checked_mul(n)?).ok()?;
     }
-    Some(Ability { cost, ..ab })
+    let energy = |l: &gx_prog::spell::Leg| l.part().does == gx_prog::part::Does::Energy;
+    // Engine point (CR 118.5): wrong, a payment of no energy is not offered to a player with none.
+    let none =
+        n == 0 && ab.costs.iter().all(energy) && !gx_state::mutant::on("no-energy-asks-for-some");
+    let costs = if none { &[] } else { ab.costs };
+    Some(Ability { cost, costs, ..ab })
+}
+
+/// Scales the cost legs of a `PAY_SCALE` payment by `n` into `buf` (CR 702.24a, 118.3, 118.5):
+/// fixed life, sacrifice, and discard legs multiply their count by `n`, dropping legs whose scaled
+/// count is 0. Returns `None` on overflow or more than 15 legs.
+pub(crate) fn scale_legs(
+    costs: &[gx_prog::spell::Leg],
+    n: u32,
+    buf: &mut [gx_prog::spell::Leg; 15],
+) -> Option<usize> {
+    use gx_prog::spell::leg;
+    if costs.len() > buf.len() {
+        return None;
+    }
+    let n = times_paid(n);
+    let mut len = 0;
+    for &l in costs {
+        let mut l = l;
+        if matches!(l.kind, leg::SACRIFICE | leg::DISCARD | leg::LIFE) {
+            // Engine point (CR 702.24a, 118.3): wrong, a scaled non-mana cost leg takes at most one.
+            let mult = if gx_state::mutant::on("scaled-cost-leg-takes-one") {
+                n.min(1)
+            } else {
+                n
+            };
+            let total = u32::from(l.n).checked_mul(mult)?;
+            if total == 0 {
+                continue;
+            }
+            l.n = u16::try_from(total).ok()?;
+        }
+        if let Some(slot) = buf.get_mut(len) {
+            *slot = l;
+            len += 1;
+        }
+    }
+    Some(len)
 }
 
 /// The key of payment `j` of the routine `routine`: what
@@ -192,7 +246,7 @@ impl Exec<'_> {
         }
         let paying = ix & PAY_PHASE != 0;
         let any = !paying && ix & PAY_ANY != 0;
-        let must = ix & PAY_MUST != 0;
+        let must = ask_form(ix) == MUST;
         if paying && self.regs.r.get(usize::from(reg)).copied().unwrap_or(0) == 0 {
             return Ok(());
         }
@@ -269,7 +323,7 @@ impl Exec<'_> {
             min: (ix & 1) as u8
                 | scale
                 | if ix & PAY_UNLESS != 0 {
-                    choose::UNLESS
+                    choose::UNLESS | if ix & PAY_MUST != 0 { OWED } else { 0 }
                 } else {
                     0
                 },
@@ -284,8 +338,8 @@ fn ask_form(ix: u16) -> u8 {
     let paying = ix & PAY_PHASE != 0;
     if !paying && ix & PAY_ANY != 0 {
         if ix & PAY_SOME != 0 { SOME } else { ANY }
-    } else if ix & PAY_MUST != 0 {
-        2
+    } else if ix & (PAY_MUST | PAY_UNLESS) == PAY_MUST {
+        MUST
     } else if ix & PAY_OR != 0 {
         3
     } else {
@@ -340,6 +394,7 @@ fn resolving_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> u32 {
     use gx_state::event::push_ability::ACTIVATED;
     let o = ObjRef::from_u32(cx.read(f.at as usize + offset_of!(FrameResolve, obj), 4) as u32);
+    let prog = cx.env.derive.prog;
     let r = cx.g.regions();
     let Some(s) = gx_state::store::resolve(r.slots, o).and_then(|si| r.slots.get(si as usize))
     else {
@@ -351,7 +406,8 @@ fn resolving_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if gx_state::mutant::on("pay-x-ignored") {
         return 0;
     }
-    u32::from(s.cast_x)
+    // CR 107.1b: a cost of a number below 0 is one of 0.
+    u32::from(crate::control::cast::paid_cost::shown_x(Some(prog), s))
 }
 
 /// `ab` with its `{X}` symbols (`leg::X_MANA`, CR 107.3a, 118.12) paid as the
@@ -380,6 +436,95 @@ fn has_x(ab: &Ability<'_>) -> bool {
         .any(|l| l.kind == gx_prog::spell::leg::X_MANA)
 }
 
+/// Payment `j` of the resolution in `f`: the source, the routine and the cost.
+fn entry<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, 'p, J, L, G, C>,
+    f: FrameRef,
+    j: u8,
+) -> Option<(ObjRef, u16, Ability<'p>)> {
+    let prog = cx.env.derive.prog;
+    let (r, src) = stack(cx, f).filter(|&(r, _)| r < J)?;
+    let key = entry_key(r, u16::from(j));
+    let ab =
+        crate::trigger::keyword::ward_cost_ability(prog, key).or_else(|| prog.cost_ability(key))?;
+    // CR 118.6: with no mana cost there is nothing that pays it.
+    let ab = activate::cost_only::of_source(cx, src, ab)?;
+    Some((src, r, ab))
+}
+
+/// The X that `ab` is paid with, if it has one, and what it comes to with that or paid `n` times.
+/// CR 107.3a, 118.12: "pays {X}" is the X the resolving object announced; the cost-only frame
+/// carries it ([`begin`]) and adds it at its total. A pick of the X (an any-amount ask with an
+/// `{X}`, `routine::pay_any`) is one more than the X: 0 declined (CR 107.3f).
+fn priced<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, 'p, J, L, G, C>,
+    f: FrameRef,
+    ab: Ability<'p>,
+    n: Option<u32>,
+) -> (Option<u32>, Option<Ability<'p>>) {
+    let x = has_x(&ab).then(|| match n {
+        Some(n) => n.saturating_sub(1),
+        None => resolving_x(cx, f),
+    });
+    let paid = match x {
+        Some(x) => with_x(ab, x),
+        None => n.map_or(Some(ab), |n| scaled(ab, n)),
+    };
+    (x, paid)
+}
+
+/// Whether the pool of `seat` alone pays what the resolution in `f` tells it to pay, its ask's `min`
+/// being `ask`: only the mana abilities are left to the player (CR 118.3c, 118.12). A rule that lets mana
+/// be spent as another colour is about casting spells in every card that compiles, so none is asked here;
+/// one over every payment (95c3976c, ae1f2ab5) has to be (CR 609.4b).
+pub(crate) fn owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (f, seat): (FrameRef, u8),
+    ask: u8,
+) -> bool {
+    // Engine point (CR 118.12, wrong): the payer may keep the mana in the pool.
+    if ask & OWED == 0 || gx_state::mutant::on("must-payment-keeps-the-pool") {
+        return false;
+    }
+    let n = (ask & SCALED != 0).then(|| {
+        let reg = 4 * usize::from(ask >> 1 & 7);
+        cx.read(f.at as usize + offset_of!(FrameResolve, regs) + reg, 4) as u32
+    });
+    let of = entry(cx, f, ask & 1).and_then(|(_, _, ab)| priced(cx, f, ab, n).1);
+    let pool = mana::pool(cx.g, seat);
+    of.is_some_and(|ab| {
+        // What a resolution tells a player to pay is of no object.
+        let admit = admit::cost_only(cx, (u16::MAX, ab.effect.routine), &ab.cost);
+        mana::plan(&pool, &ab.cost, admit).is_some()
+    })
+}
+
+/// Whether `seat` can pay the resolving cost `ab` with optional scale `scale` (CR 702.24a, 118.3).
+fn ready_for<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    me: u16,
+    ab: &Ability<'_>,
+    scale: Option<u32>,
+) -> Result<bool, StepError> {
+    let Some(n) = scale else {
+        return activate::cost_only::ready_any(cx, seat, me, ab);
+    };
+    let mut leg_buf = [gx_prog::spell::Leg {
+        kind: 0,
+        n: 0,
+        filter: gx_prog::filter::Filter::ANY,
+    }; 15];
+    let Some(len) = scale_legs(ab.costs, n, &mut leg_buf) else {
+        return Ok(false);
+    };
+    let scaled = Ability {
+        costs: leg_buf.get(..len).unwrap_or(&[]),
+        ..*ab
+    };
+    activate::cost_only::ready_any(cx, seat, me, &scaled)
+}
+
 /// The pay family's choice in a resolution: the module docs' two phases.
 pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -400,21 +545,15 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     else {
         return Err(exec_error(e, last));
     };
-    let (min, unless) = (min_bits & 0x01, min_bits & choose::UNLESS);
+    let min = min_bits & 0x01;
     // CR 702.24a: the count the scaled cost is paid for, read once here.
     let n = (min_bits & SCALED != 0).then(|| {
         let at = usize::from(min_bits >> 1 & 7);
         regs.r.get(at).copied().unwrap_or(0)
     });
     let prog = cx.env.derive.prog;
-    let entry = stack(cx, f).filter(|&(r, _)| r < J).and_then(|(r, src)| {
-        let key = entry_key(r, u16::from(min));
-        let ab = crate::trigger::keyword::ward_cost_ability(prog, key)
-            .or_else(|| prog.cost_ability(key))?;
-        let live = (cx.live_mask() >> seat.min(7)) & 1 != 0;
-        live.then_some((src, r, ab))
-    });
-    let Some((src, r, ab)) = entry else {
+    let live = (cx.live_mask() >> seat.min(7)) & 1 != 0;
+    let Some((src, r, ab)) = entry(cx, f, min).filter(|_| live) else {
         crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
         return Ok(Flow::Continue);
     };
@@ -422,18 +561,7 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         let at = (pc, seat, min_bits, max == SOME);
         return any_amount(cx, f, regs, kept, at, (src, ab));
     }
-    // CR 107.3a, 118.12: "pays {X}" is the X the resolving object announced;
-    // the cost-only frame carries it (`begin`) and adds it at its total.
-    // A pick of the X (an any-amount ask with an `{X}`, `routine::pay_any`)
-    // is one more than the X: 0 declined (CR 107.3f).
-    let x = has_x(&ab).then(|| match n {
-        Some(n) => n.saturating_sub(1),
-        None => resolving_x(cx, f),
-    });
-    let paid = match x {
-        Some(x) => with_x(ab, x),
-        None => n.map_or(Some(ab), |n| scaled(ab, n)),
-    };
+    let (x, paid) = priced(cx, f, ab, n);
     let Some(ab) = paid else {
         crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
         return Ok(Flow::Continue);
@@ -441,10 +569,11 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     cx.pull(gx_view::derive::ViewId::Chars)?;
     let gone = activate::cost_only::source_gone(cx, src, &ab);
     // CR 118.12, 119.4: "pay life equal to ...", the amount read as the payment
-    // is made; more life than the payer has is not offered.
-    let short = !activate::cost_only::life_value_ready(cx, seat, &ab, n.unwrap_or(0));
+    // is made; more life, or energy, than the payer has is not offered.
+    let short = !activate::cost_only::units_ready(cx, seat, &ab, n.unwrap_or(0));
     let me = activate::cost_only::place(cx, src);
-    if gone || short || !activate::cost_only::ready_any(cx, seat, me, &ab)? {
+    let ready = ready_for(cx, seat, me, &ab, n.filter(|_| x.is_none()))?;
+    if gone || short || !ready {
         crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
         // Engine point (CR 400.7): a payment that moves a source that left
         // counts as made, though nothing moved.
@@ -459,7 +588,7 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     }
     if max == 3 || max == 0 {
         let at = (pc, seat, reg, max);
-        return ask(cx, f, (regs, kept), at, (src, r, min, unless, &ab));
+        return ask(cx, f, (regs, kept), at, (src, r, min_bits, &ab));
     }
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
     // An X payment writes the raw X into the same field (never beside a scale).
@@ -482,19 +611,21 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
 /// The ask of a payment with one option or an any-of (`max` 0 or 3).
 /// CR 118.8, 118.12: the first option of a mandatory `OneOf` asks only when
 /// the second option (`j = 1`) is also payable; otherwise it pays at once and
-/// skips its paired pay op. CR 608.2d, 701.4a: "you may behold" one object is
-/// one pick list, `DONE` declining (the mark rolls back, `rK` 0), not a yes or
-/// no and then the pick.
+/// skips its paired pay op. CR 608.2d, 701.4a: "you may behold" one object, or
+/// reveal one card or exile one from any graveyard ([`lone_pick`]), is one pick
+/// list, `DONE` declining (the mark rolls back, `rK` 0). A payment with an "if you
+/// don't" (`unless`) is asked for with a yes or no, and then the pick.
 fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     (regs, kept): (&Regs, [u64; 2]),
     (pc, seat, reg, max): (u16, u8, u8, u8),
-    (src, r, min, unless, ab): (ObjRef, u16, u8, u8, &Ability<'_>),
+    (src, r, bits, ab): (ObjRef, u16, u8, &Ability<'_>),
 ) -> Result<Flow, StepError> {
+    let (min, unless) = (bits & 0x01, bits & choose::UNLESS);
     let prog = cx.env.derive.prog;
     let behold =
-        max == 0 && unless == 0 && lone_behold(ab) && !gx_state::mutant::on("behold-asked-first");
+        max == 0 && unless == 0 && lone_pick(ab) && !gx_state::mutant::on("behold-asked-first");
     let alt = match prog.cost_ability(entry_key(r, 1)).filter(|_| max == 3) {
         Some(alt) => {
             let me = activate::cost_only::place(cx, src);
@@ -509,15 +640,21 @@ fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if now {
         begin(cx, f, seat, src, key, reg, 0)?;
     } else {
-        push_pay_ask(cx, f.at, seat, reg, unless, has_mana(ab))?;
+        push_pay_ask(cx, f.at, (seat, reg), bits, has_mana(ab))?;
     }
     Ok(Flow::Continue)
 }
 
-/// Whether `ab` is exactly one beheld object (CR 701.4a): no mana, one
-/// `BEHOLD` leg of count 1.
-fn lone_behold(ab: &Ability<'_>) -> bool {
-    !has_mana(ab) && matches!(ab.costs, [l] if l.kind == gx_prog::spell_legs::BEHOLD && l.n == 1)
+/// Whether [`ask`] makes one pick list of `ab` when no "if you don't" follows: `ab` is exactly one object to show (CR 701.4a, 701.20a) or one card of any graveyard, with no
+/// mana: what `gx-compile` `routine::pay_chosen` makes no pick list of.
+fn lone_pick(ab: &Ability<'_>) -> bool {
+    use gx_prog::part::{Does, Takes, flag, from};
+    let [l] = ab.costs else {
+        return false;
+    };
+    let p = l.part();
+    let any_yard = p.draws(from::YARD) && p.has(flag::ANYONE);
+    !has_mana(ab) && p.takes == Takes::Pick && l.n == 1 && (p.does == Does::Show || any_yard)
 }
 
 /// Whether the payment `r`'s option `j` has a symbol to announce.
@@ -532,17 +669,17 @@ fn has_mana(ab: &Ability<'_>) -> bool {
 }
 
 /// Pushes a `kind::PAY` ask frame for `seat` above `Resolve` frame `dest`,
-/// marking it as a mana payment ask when `has_mana` is true (CR 605.3a).
+/// marking it as a mana payment ask when `has_mana` is true (CR 605.3a);
+/// `bits` is the `min` of the routine's own ask.
 fn push_pay_ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     dest: u16,
-    seat: u8,
-    reg: u8,
-    unless: u8,
+    (seat, reg): (u8, u8),
+    bits: u8,
     has_mana: bool,
 ) -> Result<(), StepError> {
     let spec = choose::Spec {
-        kind: kind::PAY | unless,
+        kind: kind::PAY | bits & choose::UNLESS,
         seat,
         min: 0,
         max: 1,
@@ -552,7 +689,7 @@ fn push_pay_ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let at = choose::push(cx, &spec)?;
     if has_mana {
-        choose::pay::set_mana(cx, at)?;
+        choose::pay::set_mana(cx, at, bits)?;
     }
     Ok(())
 }
@@ -571,7 +708,7 @@ fn any_amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.pull(gx_view::derive::ViewId::Chars)?;
     let me = activate::cost_only::place(cx, src);
     // Payable amounts only shrink as the count grows: bisect the most.
-    let (mut lo, mut hi) = (0, ANY_MOST);
+    let (mut lo, mut hi) = (0, u32::from(gx_prog::op::ANY_MOST));
     // CR 107.14: an energy unit is paid out of the count held, which the mana
     // bisect below does not see.
     if let Some(m) = activate::cost_only::energy_most(cx, seat, &ab) {
@@ -587,7 +724,7 @@ fn any_amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             scaled(ab, mid)
         };
         let ok = match units {
-            Some(s) => activate::cost_only::ready(cx, seat, me, &s)?,
+            Some(s) => activate::cost_only::ready_any(cx, seat, me, &s)?,
             None => false,
         };
         if ok {

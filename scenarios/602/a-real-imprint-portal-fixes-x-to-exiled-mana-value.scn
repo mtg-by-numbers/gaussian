@@ -1,0 +1,84 @@
+# CR 107.3b, 602.2b, 607.2a (2011-01-01 ruling): an imprint artifact
+# (Oracle id 7f3b6c25-b855-4ea5-a8ad-d954a6cdffb7) taps for {X}, the
+# exiled card's mana value, and makes a token copy of that card.
+# When no card is exiled, X is undefined and the ability cannot be activated.
+# When a 2-MV artifact is exiled, X is fixed to 2 (not offered at {1}, no X
+# choice) and creates a token copy. Four seats.
+scenario a-real-imprint-portal-fixes-x-to-exiled-mana-value
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle multiplayer activated cost imprint
+def "Stand-in Portal" oracle 7f3b6c25-b855-4ea5-a8ad-d954a6cdffb7
+def "Stand-in Stone" oracle c97361b5-af16-4a7b-af85-a429dbaf4ad2
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Stand-in Portal" as @p1
+card p1 hand "Stand-in Portal" as @p2
+card p1 hand "Stand-in Stone" as @stone
+card p1 battlefield "Stand-in Peak" as @m1
+card p1 hand "Stand-in Peak" as @m2
+mana p1 {4}{4}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+# Cast first portal and decline imprint: no card exiled, so ability is not offered.
+p1 cast @p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+zone @p1 battlefield
+not-offered activate @p1
+
+[actions]
+# Cast second portal and exile the 2-MV artifact: with only 1 mana available, not offered.
+p1 cast @p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @stone
+
+[expect]
+zone @stone exile
+not-offered activate @p2
+
+[actions]
+# Play second land -> 2 mana available -> offered; activate with no X choice -> creates token copy.
+p1 play @m2
+
+[expect]
+offered activate @p2
+
+[actions]
+p1 activate @m1
+p1 activate @m2
+p1 activate @p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @p2
+pool p1 0
+count p1 battlefield 5

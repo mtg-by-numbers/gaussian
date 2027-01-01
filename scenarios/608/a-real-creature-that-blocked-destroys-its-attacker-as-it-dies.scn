@@ -1,0 +1,49 @@
+# Four seats. A real creature (Oracle id a2404d88-0621-49ae-9908-052c23a96ac6) blocks one of two attackers
+# and is destroyed: its trigger destroys the creature it was blocking as it died, and not the other
+# (CR 603.10a, 608.2h).
+scenario a-real-creature-that-blocked-destroys-its-attacker-as-it-dies
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle combat block trigger dies destroy multiplayer
+def "Stand-in Votary" oracle a2404d88-0621-49ae-9908-052c23a96ac6
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Stand-in Votary" as @holy
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Field Hound" as @free
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hound p2
+p1 attack @free p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @holy @hound
+p1 op DESTROY @holy
+p1 pass
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hound graveyard
+zone @free battlefield

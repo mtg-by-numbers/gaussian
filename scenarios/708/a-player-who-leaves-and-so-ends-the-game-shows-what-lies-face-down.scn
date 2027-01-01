@@ -1,0 +1,65 @@
+# A player with cards face down on the battlefield and the stack concedes, and one other is left: the
+# game is over, and all players are shown those cards, though not the player's hand (CR 708.9, 104.2a).
+scenario a-player-who-leaves-and-so-ends-the-game-shows-what-lies-face-down
+cites 708.9 104.2a
+source cr-rule 708.9
+seats 4
+format duel
+tag face-down game multiplayer oracle
+def "Hidden Brute" oracle dfe51046-12db-4be8-a4b4-ffa6359cac15
+def "Veiled Surge" oracle 4e75fc29-68e3-41a9-9f59-adb4460663b2
+def "Hidden Colossus" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+
+[setup]
+card p2 hand "Hidden Brute" as @one
+card p2 hand "Hidden Brute" as @two
+card p2 hand "Hidden Brute" as @hand
+card p2 hand "Veiled Surge" as @surge
+mana p2 {6}{R}{R}{R}{R}{R}
+card p2 library "Hidden Colossus" as @top
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @surge
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @one as face-down
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @two as face-down
+
+[expect]
+zone @top battlefield
+zone @one battlefield
+zone @two stack
+not-known @top p1
+not-known @one p1
+not-known @two p1
+
+[actions]
+p1 op DESTROY @one
+p1 op LOSE_GAME p3
+p1 op LOSE_GAME p4
+
+[expect]
+known @one p1
+not-known @top p1
+not-known @two p1
+
+[actions]
+p2 concede
+
+[expect]
+winner p1
+known @top p1
+known @two p1
+not-known @hand p1

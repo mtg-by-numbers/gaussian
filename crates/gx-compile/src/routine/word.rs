@@ -11,7 +11,7 @@
 //! | Routine | Op text |
 //! |---|---|
 //! | top | `SET_OP sK, sK, #0`, then `SET_ADD sK, r<i>, #0` for each target `i` of the word (a dead register adds nothing, CR 608.2b) |
-//! | effect on the word (`Destroy`, `DestroyNoRegen`, `Tap`, `Untap`, `Move`, `AddCounters`, `CreateTokenCopiesEach`, a `Library::Put` onto the battlefield, `CountersWhole` or `ForEachObject` of a run word, also inside an `If` branch) | `BATCH_OPEN`; `FOR_EACH_IN r<first>, sK, #end`; the effect on `Target(first)`; `NEXT`; `BATCH_CLOSE` (CR 608.2f: one batch) |
+//! | effect on the word (`Destroy`, `DestroyNoRegen`, `Tap`, `Untap`, `Move`, `AddCounters`, `Counter`, `PutAttached`, `CreateTokenCopiesEach`, a `Library::Put` onto the battlefield, `CountersWhole` or `ForEachObject` of a run word, also inside an `If` branch) | `BATCH_OPEN`; `FOR_EACH_IN r<first>, sK, #end`; the effect on `Target(first)`; `NEXT`; `BATCH_CLOSE` (CR 608.2f: one batch) |
 //!
 //! Three more reads of a word, for the exile bodies that name the cards they moved:
 //!
@@ -25,6 +25,8 @@
 //! 05 "X-bounded target word past eight places") are one more word: its set is `RUN_WORD sK, #n`
 //! (the picks run after the body's `n` places) and its loop register is the register of the word's
 //! own place (the body's first `TargetCount::start`), so the picks past eight places are read as a set.
+//!
+//! Damage of one amount to each pick of a run word loops the same way beside another act on the word (CR 120.3, 608.2f).
 //!
 //! A divided spell's damage over its run word (`Damage { Objects(RunWord), Share(place) }`, CR
 //! 601.2d) loops the same way, and each pick's share is `RUN_SHARE rK, r<place>, #n`
@@ -41,9 +43,10 @@
 //! refusal when the word is read in any other way, or when a target of the word
 //! has its information read (CR 608.2h).
 
-use gx_ir::effect::{Body, Destination, Effect, Recipient};
+use gx_ir::effect::{Body, Destination, Effect, Recipient, TargetBase, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, ObjSet};
 use gx_ir::flow::Cond;
+use gx_prog::filter::seats;
 
 use super::{Compiled, Text, targets};
 use crate::filter::Refusal;
@@ -71,26 +74,27 @@ fn run_of(b: &Body) -> Option<(u8, u8)> {
 /// The entry of `b`'s targets run where its run word's picks start, plus one (`Program::run_word`);
 /// 0 when no effect of `b` reads a run word.
 pub fn run_index(b: &Body) -> u8 {
-    let has = plan(b).is_some_and(|p| p.run.is_some() && p.words.iter().any(|w| w.len() == 1));
+    let has = plan(b).is_some_and(|p| p.words.iter().any(|w| is_run(w, p.run)));
     run_of(b).filter(|_| has).map_or(0, |(_, at)| at + 1)
 }
 
-/// [`run_index`] for the body of an activated or triggered ability. A modal one with a run
-/// word is refused (CR 700.2c): only a spell's pick stage leaves out the word of a mode that
-/// was not chosen (`gx-core::control::cast::modes::word_unchosen`), so an ability's would ask
-/// X picks for a mode its controller did not choose (#6639). The front lowers none today.
+/// [`run_index`] for the body of an activated or triggered ability (CR 602.2b, 603.3d, 700.2c).
 pub fn ability_run_index(b: &Body) -> Result<u8, Refusal> {
-    let at = run_index(b);
-    if at != 0 && crate::layout::has_modes(&b.effects) {
-        return Err("engine:modal ability run word".into());
-    }
-    Ok(at)
+    Ok(run_index(b))
 }
 
 /// The word `s` names: a union of targets, or the run word whose place is `run`.
 fn word_of(s: &ObjSet, run: Option<(u8, u8)>) -> Option<Vec<u8>> {
     match (s, run) {
         (ObjSet::RunWord, Some((place, _))) => Some(vec![place]),
+        // The run word's picks and other targets: the run first, then each target.
+        (ObjSet::Union(v), Some((place, _))) if v.first() == Some(&ObjSet::RunWord) => {
+            let others = v[1..].iter().map(|a| match a {
+                ObjSet::One(ObjRef::Target(i)) if *i != place && *i < 8 => Some(*i),
+                _ => None,
+            });
+            std::iter::once(Some(place)).chain(others).collect()
+        }
         _ => union_of(s),
     }
 }
@@ -104,7 +108,12 @@ fn set_of(e: &mut Effect) -> Option<&mut ObjSet> {
         | Effect::Untap(s)
         // CR 502.3, 611.2a: "those creatures don't untap during their controllers' next untap steps".
         | Effect::SkipNextUntap(s)
-        | Effect::Move(s, _) => Some(s),
+        | Effect::Move(s, _)
+        // CR 701.6a, 608.2f: "counter up to four target spells".
+        | Effect::Counter(s, _)
+        | Effect::CounterWhen { on: s, .. }
+        // CR 303.4i, 608.2f: "return up to two target Auras attached to that creature".
+        | Effect::PutAttached { set: s, .. } => Some(s),
         // CR 615.1, 615.3: "prevent all [combat] damage that would be dealt to those creatures".
         Effect::PreventToObject(x) => Some(&mut x.set),
         Effect::AddCounters { on, .. } => Some(on),
@@ -114,26 +123,30 @@ fn set_of(e: &mut Effect) -> Option<&mut ObjSet> {
         // CR 707.2, 608.2f: "for each of those creatures, create a token that's a copy".
         Effect::CreateTokenCopiesEach(k) => Some(&mut k.of),
         // CR 608.2c, 608.2f: "for each of X target permanents, ...", the body once per pick.
-        Effect::ForEachObject(x) if x.set == ObjSet::RunWord => Some(&mut x.set),
+        Effect::ForEachObject(x) if matches!(x.set, ObjSet::RunWord | ObjSet::Union(_)) => {
+            Some(&mut x.set)
+        }
         // CR 400.6, 608.2f: "return two target creature cards to the battlefield".
         Effect::Library(l) => match &mut **l {
             gx_ir::library::Library::Put {
                 from: gx_ir::library::Chosen::Set(s),
                 to: gx_ir::library::Dest::Battlefield
                     | gx_ir::library::Dest::BattlefieldUnderOwner
-                    | gx_ir::library::Dest::BattlefieldTransformed,
+                    | gx_ir::library::Dest::BattlefieldTurned(_),
                 ..
             } => Some(s),
             _ => None,
         },
-        Effect::Continuous(c) => match &mut c.on {
+        // CR 508.1c: "only the chosen creatures can attack" is one effect of all of them.
+        Effect::Continuous(c) if !crate::effects::only_these(c) => match &mut c.on {
             Recipient::Objects(s) => Some(s),
             _ => None,
         },
-        // CR 601.2d, 608.2b: an amount divided over a run word's picks, each dealt its own share.
+        // CR 601.2d, 608.2b: an amount divided over a run word's picks, each dealt its own share; or, CR 120.3,
+        // 608.2f, the same to each of them beside another act on them.
         Effect::Damage {
             to: Recipient::Objects(s @ ObjSet::RunWord),
-            amount: gx_ir::value::Value::Share(_),
+            ..
         } => Some(s),
         // CR 120.3, 608.2f: "deals damage to each of X target creatures".
         Effect::DamageFrom {
@@ -181,6 +194,12 @@ fn effects_mut(list: &mut [Effect]) -> Vec<&mut Effect> {
                 out.extend(effects_mut(then));
                 out.extend(effects_mut(otherwise));
             }
+            // CR 608.2d, 105.1: "the colour of your choice": each list of the choice.
+            Effect::ChooseAmong(lists) => out.extend(lists.iter_mut().flat_map(|v| effects_mut(v))),
+            // CR 608.2d: "you may attach them": the steps the yes leads to.
+            Effect::May(v) => out.extend(effects_mut(v)),
+            // CR 608.2c: a move whose objects a later instruction names.
+            Effect::Kept(_, e) => out.extend(effects_mut(std::slice::from_mut(&mut **e))),
             e => out.push(e),
         }
     }
@@ -205,14 +224,23 @@ fn union_of(s: &ObjSet) -> Option<Vec<u8>> {
     (out.len() > 1).then_some(out)
 }
 
+/// Whether `word` is the run word's, its place first.
+fn is_run(word: &[u8], run: Option<(u8, u8)>) -> bool {
+    run.is_some_and(|(place, _)| word.first() == Some(&place))
+}
+
 /// The text of `word` as a set in the body's debug form.
-fn needle(word: &[u8]) -> String {
+fn needle(word: &[u8], run: bool) -> String {
     if word.len() == 1 {
         return format!("{:?}", ObjSet::RunWord);
     }
     let arms = word
         .iter()
-        .map(|&i| ObjSet::One(ObjRef::Target(i)))
+        .enumerate()
+        .map(|(k, &i)| match k {
+            0 if run => ObjSet::RunWord,
+            _ => ObjSet::One(ObjRef::Target(i)),
+        })
         .collect();
     format!("{:?}", ObjSet::Union(arms))
 }
@@ -246,11 +274,14 @@ fn shield_union(f: &Filter) -> Option<Vec<u8>> {
     (out.len() > 1).then_some(out)
 }
 
+/// The refusal of a body whose targets hold every register: a word of any number may be cut short there (CR 601.2c).
+pub(super) const CUT: &str = "compile:eight targets hold every register";
+
 /// Whether refusal `e` of a body that has a word may be met by gathering it: the
 /// registers ran out, or an effect that names objects one at a time met the
 /// word as one set.
 pub(super) fn wants(e: &str) -> bool {
-    e == "compile:registers" || e == "compile:one object as a set"
+    e == "compile:registers" || e == "compile:one object as a set" || e == super::results::THIS_WAY
 }
 
 /// `b` with each simultaneous batch of one act on single targets read as that
@@ -260,8 +291,16 @@ pub(super) fn wants(e: &str) -> bool {
 /// (CR 608.2f, 601.2c). `None` when no batch has that shape.
 pub(super) fn fold(b: &Body) -> Option<Body> {
     let mut out = b.clone();
+    fold_list(&mut out.effects).then_some(out)
+}
+
+/// [`fold`] of the instructions `list` and of what a player may do in it; whether one was read so.
+fn fold_list(list: &mut [Effect]) -> bool {
     let mut any = false;
-    for e in &mut out.effects {
+    for e in list {
+        if let Effect::May(v) = e {
+            any |= fold_list(v);
+        }
         if let Effect::If {
             cond,
             then,
@@ -279,7 +318,7 @@ pub(super) fn fold(b: &Body) -> Option<Body> {
             }
         }
     }
-    any.then_some(out)
+    any
 }
 
 /// `e` with a creature effect on `Target(i)` read as the same on the set `One(Target(i))`
@@ -343,7 +382,7 @@ pub(super) fn retry(
     first: Result<Compiled, Refusal>,
     b: &Body,
     st: &crate::filter::Subtypes,
-    at: (bool, gx_ir::filter::Zone, super::Kind),
+    at: (bool, gx_ir::filter::Zone, super::Kind<'_>),
 ) -> Result<Compiled, Refusal> {
     let Err(e) = &first else { return first };
     if !wants(e) {
@@ -351,10 +390,21 @@ pub(super) fn retry(
     }
     let folded = fold(b);
     let body = folded.as_ref().unwrap_or(b);
-    match plan(body) {
-        Some(p) => super::compile_at(body, st, at, Some(&p)).or(first),
+    // A gathered word leaves no set of what an act on it moved; the act on the union does (CR 608.2c).
+    let whole = |out: Result<Compiled, Refusal>| match (&out, &folded) {
+        (Err(e), Some(b)) if e == super::results::THIS_WAY => {
+            super::compile_at(b, st, at, None).or(out)
+        }
+        _ => out,
+    };
+    whole(match plan(body) {
+        Some(p) => match super::compile_at(body, st, at, Some(&p)) {
+            // The word was read; what a put of it leaves asks for the second compile.
+            Err(e) if e == super::results::THIS_WAY => Err(e),
+            out => out.or(first),
+        },
         None => first,
-    }
+    })
 }
 
 /// The words of `b` to gather, or `None` when it has no word this form reads
@@ -385,7 +435,7 @@ pub(super) fn plan(b: &Body) -> Option<Plan> {
     }
     let text = format!("{:?}", b.effects);
     let only_here = words.iter().all(|w| {
-        let hits = text.matches(&needle(w)).count()
+        let hits = text.matches(&needle(w, is_run(w, run))).count()
             + if w.len() > 1 {
                 text.matches(&shield_needle(w)).count()
             } else {
@@ -415,17 +465,65 @@ pub(super) fn plan(b: &Body) -> Option<Plan> {
 pub(super) fn gather(t: &mut Text<'_>) {
     let words = t.words().to_vec();
     for (k, w) in words.iter().enumerate() {
-        if let [_] = w.as_slice()
-            && let Some((_, at)) = t.word.as_ref().and_then(|p| p.run)
-        {
+        let run = t.word.as_ref().and_then(|p| p.run);
+        let rest = if let Some((_, at)) = run.filter(|_| is_run(w, run)) {
             // CR 601.2c, 608.2b: the live picks among the X entries from `at`.
             t.lines.push(format!("RUN_WORD s@W{k}@, #{at}"));
-            continue;
-        }
-        t.lines.push(format!("SET_OP s@W{k}@, s@W{k}@, #0"));
-        for i in w {
+            // Wrong compile (CR 608.2c): the other targets of the set are left out of it.
+            if crate::toggle::on("run-union-drops-others") {
+                continue;
+            }
+            &w[1..]
+        } else {
+            t.lines.push(format!("SET_OP s@W{k}@, s@W{k}@, #0"));
+            &w[..]
+        };
+        for i in rest {
             t.lines.push(format!("SET_ADD s@W{k}@, r{i}, #0"));
         }
+    }
+}
+
+/// The register counting the picks of the run word `e` acts on that are still legal (CR 608.2b);
+/// `None` when `e` reads none.
+pub(crate) fn picks(e: &Effect, t: &mut Text<'_>) -> Result<Option<String>, Refusal> {
+    let mut arm = e.clone();
+    let word = set_of(&mut arm)
+        .filter(|s| **s == ObjSet::RunWord)
+        .and_then(|s| gathered(s, t));
+    let Some(word) = word else {
+        return Ok(None);
+    };
+    let n = t.reg()?;
+    t.lines.push(format!("COUNT_SET r{n}, {word}, #0"));
+    Ok(Some(format!("r{n}")))
+}
+
+/// The set register of the word `s` names, when the body's words are gathered.
+pub(super) fn gathered(s: &ObjSet, t: &Text<'_>) -> Option<String> {
+    let w = word_of(s, t.word.as_ref()?.run)?;
+    let k = t.words().iter().position(|x| *x == w)?;
+    Some(format!("s@W{k}@"))
+}
+
+/// Whether a scoped wrong compile has the instruction `arm` act on the first target of its word only.
+fn first_only(arm: &Effect) -> bool {
+    let on = crate::toggle::on;
+    match arm {
+        // CR 707.2, 608.2f: copied.
+        Effect::CreateTokenCopiesEach(_) => on("token-copy-word-first-only"),
+        Effect::SkipNextUntap(_) => on("skip-untap-word-first-only"),
+        // CR 608.2b, 400.6: put onto the battlefield.
+        Effect::Library(_) | Effect::PutAttached { .. } => on("put-word-first-only"),
+        // CR 120.3e, 608.2f: dealt damage.
+        Effect::DamageFrom { .. } | Effect::Damage { .. } => on("damage-word-first-only"),
+        // CR 702.26a: phases out.
+        Effect::KeywordAct(a) => {
+            matches!(**a, gx_ir::effect::KeywordAct::PhaseOut(_)) && on("phase-out-one-by-one")
+        }
+        // CR 701.15b, 611.2c: affected.
+        Effect::Continuous(_) => on("continuous-word-first-only"),
+        _ => false,
     }
 }
 
@@ -451,34 +549,32 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Option<Res
     let k = t.words().iter().position(|x| *x == w)?;
     let first = w[0];
     *s = ObjSet::One(ObjRef::Target(first));
-    // Scoped wrong compile (CR 707.2, 608.2f): only the first target is copied.
-    if matches!(arm, Effect::CreateTokenCopiesEach(_))
-        && crate::toggle::on("token-copy-word-first-only")
-    {
+    if first_only(&arm) {
         return Some(super::line(&arm, c, t));
     }
-    // Scoped wrong compile (CR 608.2b, 400.6): only the first target is put onto the battlefield.
-    if matches!(arm, Effect::SkipNextUntap(_)) && crate::toggle::on("skip-untap-word-first-only") {
-        return Some(super::line(&arm, c, t));
-    }
-    if matches!(arm, Effect::Library(_)) && crate::toggle::on("put-word-first-only") {
-        return Some(super::line(&arm, c, t));
-    }
-    // Scoped wrong compile (CR 120.3e, 608.2f): only the first target is dealt damage.
-    if matches!(arm, Effect::DamageFrom { .. }) && crate::toggle::on("damage-word-first-only") {
-        return Some(super::line(&arm, c, t));
-    }
-    // Scoped wrong compile (CR 702.26a): only the first target phases out.
-    if matches!(&arm, Effect::KeywordAct(a) if matches!(**a, gx_ir::effect::KeywordAct::PhaseOut(_)))
-        && crate::toggle::on("phase-out-one-by-one")
-    {
-        return Some(super::line(&arm, c, t));
-    }
-    // Scoped wrong compile (CR 701.15b, 611.2c): only the first target is affected.
-    if matches!(arm, Effect::Continuous(_)) && crate::toggle::on("continuous-word-first-only") {
-        return Some(super::line(&arm, c, t));
+    if matches!(arm, Effect::Library(_)) {
+        return Some(put(&arm, first, k, c, t));
     }
     Some(each(&arm, first, k, c, t))
+}
+
+/// Compiles the put `arm` on each member of word `k`, and leaves the permanents the whole word made
+/// for a later instruction (CR 400.7, 608.2c).
+fn put(
+    arm: &Effect,
+    first: u8,
+    k: usize,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let made = super::results::arriving(t)?;
+    // The word's batch is collected whole: no put in it collects by itself.
+    let apart = t.this_way.apart;
+    t.this_way.apart = apart && made.is_none();
+    let done = each(arm, first, k, c, t);
+    t.this_way.apart = apart;
+    done?;
+    super::results::arrived(made, c, t)
 }
 
 /// A next-end-step return of the word `k`: its set is exiled in one batch and
@@ -523,6 +619,52 @@ fn word_dest(arm: &Effect) -> Option<Result<(u16, u16, bool), Refusal>> {
     }
 }
 
+/// The word `k` moved as one set, its own, when a later instruction reads what arrived (CR 608.2c) or
+/// another ability reads the cards exiled (CR 607.2a): a link row written while the batch is open
+/// names a card that hasn't moved yet. `None` when the word is moved member by member.
+fn as_one_set(
+    arm: &Effect,
+    k: usize,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Option<Result<(), Refusal>> {
+    let links = matches!(arm, Effect::Move(_, d) if super::linked::writes(*d))
+        // Scoped wrong compile (CR 607.2a): each pick is linked inside the batch that moves it.
+        && !crate::toggle::on("word-exile-linked-in-batch");
+    let once = t.word.as_ref().and_then(|w| w.once.get(k)) == Some(&true);
+    if links && !once {
+        return Some(Err("engine:linked exile in a batch".into()));
+    }
+    let dest = word_dest(arm)?;
+    (once && (links || t.this_way.read())).then(|| move_set(dest, k, c, t))
+}
+
+/// [`as_one_set`]'s move to `dest`: the set keeps the cards that arrived, and they are linked.
+fn move_set(
+    dest: Result<(u16, u16, bool), Refusal>,
+    k: usize,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let (zone, cause, lib) = dest?;
+    let cause = cause | t.this_way.lki_flag();
+    let reg = super::sacrifice::free_set(t, "move")?;
+    let tag = format!("s@W{k}@");
+    for l in t.lines.iter_mut() {
+        *l = l.replace(&tag, &format!("s{reg}"));
+    }
+    c.library |= lib;
+    super::sacrifice::capture(reg, true, t)?;
+    // Scoped wrong compile (CR 610.3, 608.2c): the word's cards never move.
+    if crate::toggle::on("moved-word-never-moves") {
+        super::sacrifice::record_this_way_reg(t, reg);
+        return Ok(());
+    }
+    t.lines.push(format!("MOVE_SET s{reg}, #{zone}, #{cause}"));
+    super::sacrifice::record_this_way(t);
+    super::linked::moved(reg, zone, t)
+}
+
 fn each(
     arm: &Effect,
     first: u8,
@@ -549,29 +691,8 @@ fn each(
         t.lines[head] = format!("FOR_EACH_IN r{first}, s@W{k}@, #{end}");
         return Ok(());
     }
-    // CR 608.2c: a move a later instruction reads moves the word's own set at
-    // once, and that set keeps the cards that arrived.
-    if let Some(dest) = word_dest(arm)
-        && t.this_way.read()
-        && t.word.as_ref().and_then(|w| w.once.get(k)) == Some(&true)
-    {
-        let (zone, cause, lib) = dest?;
-        let cause = cause | t.this_way.lki_flag();
-        let reg = super::sacrifice::free_set(t, "move")?;
-        let tag = format!("s@W{k}@");
-        for l in t.lines.iter_mut() {
-            *l = l.replace(&tag, &format!("s{reg}"));
-        }
-        c.library |= lib;
-        super::sacrifice::capture(reg, true, t)?;
-        // Scoped wrong compile (CR 610.3, 608.2c): the word's cards never move.
-        if crate::toggle::on("moved-word-never-moves") {
-            super::sacrifice::record_this_way_reg(t, reg);
-            return Ok(());
-        }
-        t.lines.push(format!("MOVE_SET s{reg}, #{zone}, #{cause}"));
-        super::sacrifice::record_this_way(t);
-        return super::linked::moved(reg, zone, t);
+    if let Some(done) = as_one_set(arm, k, c, t) {
+        return done;
     }
     // A move or destroy another instruction reads as "this way" collects its own set.
     if matches!(arm, Effect::Move(..) | Effect::Destroy(_)) && t.this_way.read() {
@@ -612,9 +733,27 @@ fn each(
     looped(&arm, first, k, shuffle, c, t)
 }
 
+/// [`each_of_word`]; damage to each member is one step, and leaves what it was dealt to for a later
+/// instruction (CR 608.2c).
+fn looped(
+    arm: &Effect,
+    first: u8,
+    k: usize,
+    shuffle: Option<String>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if super::flow::deals(arm) {
+        let what = super::damage::COLLECTED;
+        let step = |c: &mut Compiled, t: &mut Text<'_>| each_of_word(arm, first, k, shuffle, c, t);
+        return super::results::acting(what, c, t, step);
+    }
+    each_of_word(arm, first, k, shuffle, c, t)
+}
+
 /// The loop over word `k`'s set that performs `arm` on each member (CR 608.2f), then
 /// shuffles the library of seat `shuffle`, when there is one.
-fn looped(
+fn each_of_word(
     arm: &Effect,
     first: u8,
     k: usize,
@@ -624,13 +763,12 @@ fn looped(
 ) -> Result<(), Refusal> {
     // CR 608.2f: a word read inside a batch that is already open (the counters
     // of one instruction placed on two words) joins that batch, never nests one.
-    let own = !t.batched;
+    // CR 121.2: cards drawn for the picks are drawn one at a time, so no batch is opened for them.
+    let draws =
+        matches!(arm, Effect::ForEachObject(x) if x.body.iter().all(super::each_object::draws_if));
+    let own = !t.batched && !draws;
     if shuffle.is_some() && !own {
         return Err("compile:registers".into());
-    }
-    // Scoped wrong compile (CR 608.2f): a word read inside an open batch acts on nothing.
-    if !own && crate::toggle::on("batched-word-dropped") {
-        return Ok(());
     }
     let was = t.batched;
     if own {
@@ -650,6 +788,7 @@ fn looped(
     }
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
+    players(arm, (first, k), c, t)?;
     if own {
         t.lines.push("BATCH_CLOSE".into());
     }
@@ -657,6 +796,41 @@ fn looped(
         t.lines.push(format!("SHUFFLE {seat}"));
     }
     t.lines[head] = format!("FOR_EACH_IN r{first}, s@W{k}@, #{end}");
+    Ok(())
+}
+
+/// The loop over the players that word `k` names, `arm` performed on each, when it is a run word of "any target" (CR
+/// 115.4): it stands in the batch of the loop over the objects (CR 608.2f). Any other word that may name a player is refused.
+fn players(
+    arm: &Effect,
+    (first, k): (u8, usize),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let word = t.words().get(k).map_or(&[][..], |w| w);
+    if !word
+        .iter()
+        .any(|&i| super::value::target_may_be_player(i, t.targets))
+    {
+        return Ok(());
+    }
+    let run = t.word.as_ref().and_then(|p| p.run);
+    let any = |i: u8| {
+        let kind = t.targets.get(usize::from(i)).map(|x| &x.kind);
+        matches!(kind, Some(TargetKind::UpTo(TargetBase::Any, _)))
+    };
+    let Some((_, at)) = run.filter(|&(place, _)| *word == [place] && any(place)) else {
+        return Err("compile:players among the targets of a word".into());
+    };
+    let mark = t.next;
+    let head = t.pc();
+    t.lines.push(String::new());
+    super::line(arm, c, t)?;
+    t.next = mark;
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    let set = seats::PICKED | u16::from(at) << 8;
+    t.lines[head] = format!("FOR_EACH_SEAT r{first}, #{set}, #{end}");
     Ok(())
 }
 

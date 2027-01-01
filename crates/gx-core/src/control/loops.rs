@@ -14,7 +14,7 @@
 use core::mem::offset_of;
 
 use gx_prog::spell::tally::Clamp;
-use gx_state::event::emit::{Regions, frame};
+use gx_state::event::emit::{Regions, SECRET_LINK, frame, secret};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal, MarkOps};
 use gx_state::rng::ChanceSource;
@@ -366,7 +366,13 @@ fn fingerprint_inner<const REDACT: bool, G: EmitStore>(
         }
     }
     ce_walk(&r, &mut h);
-    pools_walk(&r, &mut h);
+    // The seats whose secret answers the key may tell apart (CR 101.4).
+    let known = if REDACT {
+        secret::known(r.seat_facts, searching)
+    } else {
+        u8::MAX
+    };
+    pools_walk(&r, &mut h, known);
     locked_walk(r.locked, r.locked_free, &mut h);
     h.bytes(r.combat);
     let (mut at, used) = (0u16, r.control.used);
@@ -532,23 +538,37 @@ fn slot_walk<const REDACT: bool, B: MarkOps>(
     }
 }
 
-/// Shields, links, delayed and trigger records.
-fn pools_walk<B: MarkOps>(r: &Regions<'_, B>, h: &mut Fnv) {
+/// Shields, links, delayed and trigger records. A secret answer of a seat not in `known` is left out of its row.
+fn pools_walk<B: MarkOps>(r: &Regions<'_, B>, h: &mut Fnv, known: u8) {
     for_each_used(r.shields, r.shields_free, |_, v| {
         h.w(pos(r, v.recipient));
-        h.w(pos(r, v.source));
+        // The object that made it, or the chosen source that the row has in its place.
+        h.w(pos(
+            r,
+            match gx_state::event::emit::maker(r.lki, v) {
+                0 => v.source,
+                it => it,
+            },
+        ));
         h.w(u64::from(v.remaining) << 32 | u64::from(v.source_filter) << 16 | u64::from(v.rider));
         h.w(u64::from(v.bits_controller) << 8 | u64::from(v.flags));
     });
     for_each_used(r.links, r.links_free, |_, v| {
         h.w(pos(r, v.owner));
-        h.w(u64::from(v.link) << 16 | u64::from(v.value));
+        let hid = v.link == SECRET_LINK && secret::hidden(v.value, known);
+        let value = if hid {
+            secret::covered(v.value)
+        } else {
+            v.value
+        };
+        h.w(u64::from(v.link) << 16 | u64::from(value));
     });
     for_each_used(r.delayed, r.delayed_free, |_, v| {
         h.w(pos(r, v.source));
         h.w(pos(r, v.named));
         h.w(u64::from(v.routine) << 32 | u64::from(v.subject_filter) << 16 | u64::from(v.expires));
-        h.bytes(&[v.kind, v.qualifier, v.controller, v.flags]);
+        h.bytes(&[v.kind, v.qualifier, v.controller, v.flags, v.player]);
+        h.w(u64::from(v.number));
     });
     for_each_used(r.trig_records, r.trig_free, |_, v| {
         h.w(pos(r, v.source));

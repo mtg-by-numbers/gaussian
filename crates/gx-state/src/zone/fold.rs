@@ -4,8 +4,8 @@
 
 use super::{
     Cause, DREW_EMPTY, END, FREE_CELL, FREE_SLOT, MoveError, NONE, Pos, ZoneHeader, ZoneKind, bit,
-    hand, header_of, insert, kind, known_after_widened, library, next_incarnation, position,
-    relocate, remove, repositions, segment, set_bit, stack, status,
+    hand, header_of, insert, kind, known_after_widened, known_in_hand, library, next_incarnation,
+    position, relocate, remove, repositions, set_bit, stack, status,
 };
 use crate::event::emit::ce_scope;
 use crate::store::ObjRef;
@@ -97,6 +97,10 @@ pub fn reset_transient(old: &Slot, from: ZoneKind, to: ZoneKind) -> Slot {
     if s.status != 0 {
         s.base = old.base;
     }
+    // CR 123.5, 400.7m: the stickers stay on it in a public zone (the rows follow in `emit::sticker`).
+    if !matches!(to, ZoneKind::Library | ZoneKind::Hand) {
+        s.status |= old.status & status::STICKERED;
+    }
     // Engine point (CR 400.7d): wrong, the permanent keeps none of its
     // spell's choices.
     if matches!(from, ZoneKind::Stack)
@@ -118,6 +122,13 @@ fn same_zone_kept(same: bool, tk: ZoneKind) -> bool {
         || (crate::mutant::on("command-to-command-same-object")
             && same
             && matches!(tk, ZoneKind::Command))
+}
+
+/// [`known_in_hand`] of the card `old` that a move takes to a hand from zone `from`, out of line.
+#[cold]
+#[inline(never)]
+fn to_hand((known, owner): (u8, u8), from: u8, n: usize, facts: &[SeatFacts]) -> u8 {
+    known_in_hand(known, kind(from, n), owner, n, facts)
 }
 
 impl Parts<'_> {
@@ -253,7 +264,11 @@ impl Parts<'_> {
                 s.timestamp = !s.timestamp;
             }
             *self.next_ts = self.next_ts.wrapping_add(1);
-            s.known = known_after_widened(tk, s.owner(), self.n, self.seat_facts);
+            s.known = if matches!(tk, ZoneKind::Hand) {
+                to_hand((old.known, old.owner()), from, self.n, self.seat_facts)
+            } else {
+                known_after_widened(tk, old.owner(), self.n, self.seat_facts)
+            };
         }
         if let Some(d) = self.slots.get_mut(si) {
             *d = s;
@@ -316,7 +331,14 @@ impl Parts<'_> {
             return Err(MoveError::BadSeat);
         }
         let lib = library(seat);
-        let top = super::drawn(segment(self.order, self.zones, self.index, lib), 0);
+        let held = super::cards(
+            self.order,
+            self.zones,
+            self.index,
+            self.slots,
+            (lib, self.n),
+        );
+        let top = super::drawn(held, 0);
         match top {
             None => {
                 // Engine point (CR 121.4): wrong, a draw from an empty library

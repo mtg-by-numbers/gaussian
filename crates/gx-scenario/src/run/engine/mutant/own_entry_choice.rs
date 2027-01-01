@@ -14,6 +14,21 @@ group! {
     TokenEntryGoesFirst,
     /// What a copied card does itself as the copy enters is applied before the other effects, unasked (wrong, CR 616.1e).
     CopiedEntryGoesFirst,
+    /// A riot, a devour or another early choice is asked before that of a player who comes first (wrong, CR 101.4).
+    EarlyChoiceOutOfTurn,
+    /// A devour or another early choice of a later player is asked before an earlier one orders the effects on
+    /// their own permanents (wrong, CR 101.4).
+    EarlyChoiceBeforeAnyOrder,
+    /// An early choice waits for the other effects on its own permanent when a token of another player stands before it
+    /// (wrong, CR 101.4).
+    EarlyTurnAtTheMark,
+    /// A player's other choices as their permanents enter are asked after a later player's orders (wrong, CR 101.4).
+    PlainChoiceAfterLaterOrders,
+    /// A token made in place of a death stands behind everything that enters, whoever it enters for (wrong, CR
+    /// 101.4, 101.4d).
+    TokenAfterEveryEntry,
+    /// A token made in place of a death asks its player before the open choice of an earlier one (wrong, CR 101.4).
+    TokenBeforeAnEarlierChoice,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -22,6 +37,12 @@ pub const POINTS: &[(M, &str)] = &[
     (M::OwnEntryChoiceForgetsApplied, "own-entry-choice-forgets-applied"),
     (M::TokenEntryGoesFirst, "token-entry-goes-first"),
     (M::CopiedEntryGoesFirst, "copied-entry-goes-first"),
+    (M::EarlyChoiceOutOfTurn, "early-choice-out-of-turn"),
+    (M::EarlyChoiceBeforeAnyOrder, "early-choice-before-any-order"),
+    (M::EarlyTurnAtTheMark, "early-turn-at-the-mark"),
+    (M::PlainChoiceAfterLaterOrders, "plain-choice-after-later-orders"),
+    (M::TokenAfterEveryEntry, "token-after-every-entry"),
+    (M::TokenBeforeAnEarlierChoice, "token-before-an-earlier-choice"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -62,6 +83,51 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-copied-land-declined-to-reveal-for-before-the-other-effect-enters-untapped",
         ],
     ),
+    (
+        M::EarlyChoiceOutOfTurn,
+        &["101.4"],
+        &[
+            "a-later-players-land-asks-after-the-creature-type-of-an-earlier-one",
+        ],
+    ),
+    (
+        M::EarlyChoiceBeforeAnyOrder,
+        &["101.4"],
+        &[
+            "a-player-orders-effects-before-the-devour-of-a-later-player",
+            "three-players-devour-and-order-in-turn-order",
+        ],
+    ),
+    (
+        M::EarlyTurnAtTheMark,
+        &["101.4"],
+        &[
+            "a-devour-after-two-players-orders-comes-before-the-token-it-stands-behind",
+            "a-devour-behind-a-token-is-asked-before-the-orders-of-its-player",
+            "a-later-players-copy-behind-a-token-of-the-last-player-is-chosen-before-its-other-effects",
+        ],
+    ),
+    (
+        M::PlainChoiceAfterLaterOrders,
+        &["101.4"],
+        &[
+            "a-plain-choice-an-order-and-a-copy-are-asked-in-turn-order",
+            "a-plain-choice-of-the-first-player-is-asked-before-the-order-of-a-later-one",
+        ],
+    ),
+    (
+        M::TokenAfterEveryEntry,
+        &["101.4"],
+        &[
+            "a-token-for-the-first-player-is-ordered-before-the-later-player-goes-on",
+            "a-players-choices-for-a-token-come-before-the-order-of-the-next-player",
+        ],
+    ),
+    (
+        M::TokenBeforeAnEarlierChoice,
+        &["101.4"],
+        &["a-choice-of-the-first-player-comes-before-the-order-for-a-later-players-token"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -70,4 +136,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OwnEntryChoiceForgetsApplied, "gx-core::control::replace"),
     (M::TokenEntryGoesFirst, "gx-core::act::entering"),
     (M::CopiedEntryGoesFirst, "gx-core::act::entering"),
+    (M::EarlyChoiceOutOfTurn, "gx-core::control::replace"),
+    (M::EarlyChoiceBeforeAnyOrder, "gx-core::replace::apnap"),
+    (M::EarlyTurnAtTheMark, "gx-core::replace::apnap"),
+    (M::PlainChoiceAfterLaterOrders, "gx-core::replace::apnap"),
+    (M::TokenAfterEveryEntry, "gx-core::replace::rider"),
+    (M::TokenBeforeAnEarlierChoice, "gx-core::replace::apnap"),
 ];

@@ -25,8 +25,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::CountersEachAsPower,
-        &["122.1a"],
-        &["each-other-creature-you-control-gets-counters-as-many-as-its-toughness"],
+        &["122.1a", "208.4b"],
+        &[
+            "each-other-creature-you-control-gets-counters-as-many-as-its-toughness",
+            "a-real-attack-gives-each-creature-the-difference-to-its-base-power",
+        ],
     ),
 ];
 

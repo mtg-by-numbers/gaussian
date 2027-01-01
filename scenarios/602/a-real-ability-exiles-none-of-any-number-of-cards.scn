@@ -1,0 +1,39 @@
+# A real creature (Oracle id 6ca49880) exiles no card: "any number" can be 0 (CR 601.2b), and the target is unchanged.
+scenario a-real-ability-exiles-none-of-any-number-of-cards
+cites 602.2b 608.2h
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost counter x oracle multiplayer
+def "Stand-in Device A" oracle 6ca49880-4e12-494b-b14e-e49385d0f7f5
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Eld" oracle 33826f91-7680-4a4c-be39-db6c2c0bd465
+
+[setup]
+card p1 battlefield "Stand-in Device A" as @s
+card p1 graveyard "Stand-in Bear" as @a
+card p1 graveyard "Stand-in Eld" as @c
+card p1 graveyard "Stand-in Bear" as @d
+card p2 graveyard "Stand-in Bear" as @o
+card p2 battlefield "Stand-in Bear" as @t
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s x 0 target @t
+
+[expect]
+zone @a graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @t 2 2

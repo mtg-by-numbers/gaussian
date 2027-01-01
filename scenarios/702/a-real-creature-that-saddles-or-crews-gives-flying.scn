@@ -1,0 +1,67 @@
+# Four seats. A creature (829e121f-d2fa-40ef-afc7-9b2072a949d7) saddles a Mount in its
+# player's main phase, and another of its kind crews a Vehicle there: each gives its own.
+scenario a-real-creature-that-saddles-or-crews-gives-flying
+cites 702.171c
+source cr-rule 702.171c
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Lift" oracle 829e121f-d2fa-40ef-afc7-9b2072a949d7
+def "Card Mount" oracle 290fe09e-04ab-48d1-a60e-db47ea8c4d00
+def "Card Wagon" oracle 0f1ada92-538b-40cb-9bf3-5c415f5325e6
+
+[setup]
+card p1 battlefield "Card Lift" as @c
+card p1 battlefield "Card Lift" as @d
+card p1 battlefield "Card Mount" as @x
+card p1 battlefield "Card Wagon" as @y
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x
+p1 choose @c
+p1 choose done
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+has-keyword @x flying
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @y
+p1 choose @d
+p1 choose done
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+has-keyword @y flying

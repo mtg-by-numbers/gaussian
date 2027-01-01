@@ -1,0 +1,45 @@
+# p1's real sorcery (Oracle id f944c245-08ff-41a8-bdfc-7d21a6a63eae) deals X damage to a creature; kicked with its first kicker,
+# X to that creature's controller too; with its second, p1 draws X. Paid with both and X = 2, it
+# does all three (CR 702.33b).
+scenario a-real-x-spell-does-more-for-each-of-its-two-kickers-paid
+cites 702.33f
+source cr-rule 702.33f
+seats 2
+format duel
+tag cast kicker flow oracle
+def "Card A" oracle f944c245-08ff-41a8-bdfc-7d21a6a63eae
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @both
+card p1 hand "Card A" as @second
+card p2 battlefield "Card B" as @b1
+card p2 battlefield "Card B" as @b2
+mana p1 {R}{C}{C}{C}{C}{R}{C}{C}{C}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @both x 2 kick 1 kick 1 target @b1
+p1 pass
+p2 pass
+
+[expect]
+zone @b1 graveyard
+life p2 18
+count p1 hand 3
+
+[actions]
+p1 op ADD_MANA p1 74496
+p1 op ADD_MANA p1 337152
+p1 op ADD_MANA p1 73984
+p1 cast @second x 2 kick 1 target @b2
+p1 pass
+p2 pass
+
+[expect]
+zone @b2 graveyard
+life p2 18
+count p1 hand 4

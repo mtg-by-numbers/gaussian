@@ -1,0 +1,77 @@
+# p1's planeswalker (Oracle id 53231b31) exiles the top five cards of p1's library and lets p1 cast one
+# instant or sorcery spell from among them. A creature card with an Adventure (Oracle id 7e84aff5) is cast
+# as that sorcery, and not as the creature. No other creature is cast and no land played, and after the one
+# spell none of the instants is either.
+scenario a-real-permission-for-one-instant-or-sorcery-of-five-covers-an-adventure
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag oracle permission exile cast multiplayer
+def "Hopeful Flame" oracle 53231b31-fb3c-4b30-bfe9-0ee8e754247b
+def "Rose Beast" oracle 7e84aff5-2cb6-4214-befd-3d2de31229e5
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Quick Aid" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Hopeful Flame" as @w counter loyalty 5
+card p1 library "Rose Beast" as @adv
+card p1 library "Moss Bear" as @b
+card p1 library "Quick Aid" as @x
+card p1 library "Quick Aid" as @y
+card p1 library "Red Peak" as @land
+mana p1 {G}{G}{G}{G}{W}{W}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @land exile
+castable-face @adv 1 inset
+not-castable-face @adv 0
+not-castable-impulse @b
+not-playable @land
+castable-impulse @x
+castable-impulse @y
+
+[actions]
+p1 cast @adv face 1 as inset
+
+[expect]
+zone @adv stack
+decision p1 priority
+stack 2
+not-castable-impulse @x
+not-castable-impulse @y
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2
+zone @adv exile
+castable-face @adv 0
+not-castable-impulse @x
+not-castable-impulse @y

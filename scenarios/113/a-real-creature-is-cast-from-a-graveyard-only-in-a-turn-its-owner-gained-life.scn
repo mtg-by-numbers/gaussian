@@ -1,0 +1,62 @@
+# Four seats. A real creature card (Oracle id e1fb696f-1df8-4571-9710-0d79001326d3, {1}{B}) may be cast from its owner's graveyard
+# if they gained life this turn (CR 601.3). An opponent's life is no reason, and life gained is one until
+# the turn ends. In p1's next turn it is not castable again.
+scenario a-real-creature-is-cast-from-a-graveyard-only-in-a-turn-its-owner-gained-life
+cites 113.6
+source cr-rule 113.6
+seats 4
+format commander
+tag cast graveyard history oracle multiplayer
+def "Pale Rider" oracle e1fb696f-1df8-4571-9710-0d79001326d3
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 graveyard "Pale Rider" as @rider
+card p1 graveyard "Pale Rider" as @second
+card p1 battlefield "Stand-in Swamp" as @s1
+card p1 battlefield "Stand-in Swamp" as @s2
+card p1 battlefield "Stand-in Swamp" as @s3
+card p1 battlefield "Stand-in Swamp" as @s4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-yard @rider
+
+[actions]
+p1 op GAIN_LIFE p2 3
+
+[expect]
+not-castable-yard @rider
+
+[actions]
+p1 op GAIN_LIFE p1 1
+
+[expect]
+castable-yard @rider
+castable-yard @second
+
+[actions]
+p1 activate @s1
+p1 activate @s2
+p1 cast @rider as yard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @rider battlefield
+tapped @rider
+castable-yard @second
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+not-castable-yard @second

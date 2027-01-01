@@ -17,6 +17,8 @@ group! {
     /// trigger only when one of them reached exile, so an ability whose object
     /// is already gone, or a spell with no targets, makes none (wrong, CR 603.7a).
     DelayedReturnNeedsExile,
+    /// "Either of those creatures" of a delayed trigger is the source of the ability (wrong, CR 603.7c).
+    FollowedGroupIsSource,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -39,12 +41,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-exile-of-no-targets-still-makes-its-delayed-return",
         ],
     ),
+    (
+        M::FollowedGroupIsSource,
+        &["603.7c"],
+        &[
+            "a-real-enchantment-counts-each-of-the-two-attackers-that-hit-a-player-that-combat",
+            "a-real-enchantment-gives-a-counter-to-both-of-its-two-attackers",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::DelayedReturnPerObject, "gx-compile::routine::word"),
     (M::DelayedReturnNeedsExile, "gx-compile::routine::until"),
+    (
+        M::FollowedGroupIsSource,
+        "gx-compile::routine::delayed_trigger",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -52,6 +66,7 @@ pub const fn toggle(m: M) -> &'static str {
     match m {
         M::DelayedReturnPerObject => "delayed-return-per-object",
         M::DelayedReturnNeedsExile => "delayed-return-needs-exile",
+        M::FollowedGroupIsSource => "followed-group-is-the-source",
     }
 }
 

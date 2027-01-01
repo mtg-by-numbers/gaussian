@@ -23,6 +23,7 @@ pub(super) fn of(op: COp, g: Grants) -> (u8, Op, u64, i16, i16) {
         COp::AddKeywords(k) => (layer::L6, Op::AddKeywords, k, 0, 0),
         COp::RemoveKeywords(k) => (layer::L6, Op::RemoveKeywords, k, 0, 0),
         COp::Control => (layer::L2, Op::Control, Part::EFFECT_CONTROLLER, 0, 0),
+        COp::MonarchControls => (layer::L2, Op::Control, Part::MONARCH, 0, 0),
         // CR 613.1f, 613.7, 613.11: a granted rule is an ability, so layer 6 orders it against
         // a "loses all abilities"; any other is a rules effect.
         COp::Rule(b) if b & gx_compile::rule::GRANTED != 0 => {
@@ -34,6 +35,7 @@ pub(super) fn of(op: COp, g: Grants) -> (u8, Op, u64, i16, i16) {
         COp::SetTypes(m) => (layer::L4, Op::SetTypes, u64::from(m), 0, 0),
         COp::RemoveTypes(m) => (layer::L4, Op::RemoveTypes, u64::from(m), 0, 0),
         COp::RemoveSubtypes(a) => (layer::L4, Op::RemoveSubtypes, a, 0, 0),
+        COp::SetName(id) => (layer::L3, Op::SetName, u64::from(id), 0, 0),
         COp::Switch => (layer::L7D, Op::Switch, 0, 0, 0),
         COp::AddColors(m) => (layer::L5, Op::AddColors, u64::from(m), 0, 0),
         COp::SetColors(m) => (layer::L5, Op::SetColors, u64::from(m), 0, 0),
@@ -42,9 +44,11 @@ pub(super) fn of(op: COp, g: Grants) -> (u8, Op, u64, i16, i16) {
         COp::SetToughness(v) => (layer::L7B, Op::SetToughness, 0, 0, v),
         COp::AddSubtypes(a) => (layer::L4, Op::AddSubtypes, a, 0, 0),
         COp::SetCreatureTypes(a) => (layer::L4, Op::SetCreatureSubtypes, a, 0, 0),
+        COp::ClearLandTypes => (layer::L4, Op::ClearLandSubtypes, 0, 0, 0),
         COp::SetSubtypes(a) => (layer::L4, Op::SetSubtypes, a, 0, 0),
         // CR 607.2, 613.1d: the source's chosen type, read from its mark (D-M2).
         COp::AddChosenType => (layer::L4, Op::AddChosenType, 0, 0, 0),
+        COp::SetChosenLand => (layer::L4, Op::AddChosenType, linked::SET_LAND, 0, 0),
         // CR 607.2a, 613.4b, 613.1d: the last linked card's size and creature types, read from
         // the link rows each walk (D-M2). An effect refuses both by name.
         COp::SetPtLinked(n) => (layer::L7B, Op::SetPt, linked::arg(linked::SET_PT, n), 0, 0),
@@ -84,18 +88,24 @@ pub(super) fn of(op: COp, g: Grants) -> (u8, Op, u64, i16, i16) {
         ),
         COp::GrantActivated(i) => grant(
             Op::GrantActivated,
-            super::ABILITIES + g.card * 8 + u16::from(i),
+            super::ability_routine(g.card, i).unwrap_or(0),
         ),
         // CR 113.10, 613.1f: the word is the part's own; the walk reads the cards it names.
         COp::GrantActivatedOf(a) => (layer::L6, Op::GrantActivatedOf, a, 0, 0),
+        COp::GrantKeywordsOf(a) => (layer::L6, Op::GrantKeywordsOf, a, 0, 0),
+        // CR 611.2c: the record keeps which of them the effect found, from two registers.
+        COp::KeywordsFound { list, .. } => {
+            let (p, t) = gx_compile::effects::X_REGS;
+            (layer::L6, Op::AddKeywords, list, p.into(), t.into())
+        }
         COp::GrantStatic(i) => grant(Op::GrantStatic, g.statics + u16::from(i)),
         // CR 611.2a, 613.10: a player's, of no layer the walk of the objects runs.
-        COp::SeatStatic(i) => (
+        COp::SeatStatic(i, kept) => (
             layer::PLAYER,
             Op::GrantStatic,
             u64::from(g.statics + u16::from(i)),
-            0,
-            0,
+            i16::from(gx_compile::effects::X_REGS.0),
+            i16::from(kept),
         ),
         COp::RingBearer(_) | COp::Suspect(_) => (layer::RULES, Op::Rule, 0, 0, 0),
     }

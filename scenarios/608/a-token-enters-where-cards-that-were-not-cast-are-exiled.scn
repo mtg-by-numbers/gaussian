@@ -1,0 +1,46 @@
+# A permanent exiles each nontoken creature that would enter and wasn't cast. The copy of a creature spell becomes a token as
+# it resolves, and tokens an effect creates are none of those cards either: all of them enter (CR 111.1, 608.3f).
+scenario a-token-enters-where-cards-that-were-not-cast-are-exiled
+cites 608.3f
+source cr-rule 608.3f
+seats 2
+format duel
+tag replace entry counter oracle
+def "Priest" oracle 8a76a9b9-3127-45fe-b20f-a8f643276281
+def "Echoer" oracle 1c9f2b6e-a0eb-493e-8c43-3a14f6d95a53
+def "Flyer" oracle 01f07ab9-3c3e-4fea-9cd6-543a5b7056b8
+def "Pair" oracle 9cfe86ae-eebe-44aa-a956-4b3e9e621105
+
+[setup]
+card p2 battlefield "Priest" as @priest
+card p1 battlefield "Echoer" as @echo
+card p1 hand "Flyer" as @f
+card p1 hand "Pair" as @pair
+await-copy @t @f
+mana p1 {W}{W}{W}{W}{U}{U}{G}{G}{R}{R}{R}{12}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @f
+p1 pass
+p2 pass
+p1 choose yes
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @f battlefield
+tokens p1 1 creature
+
+[actions]
+p1 cast @pair
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 3 creature

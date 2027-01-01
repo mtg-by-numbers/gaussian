@@ -51,7 +51,7 @@ fn mini_schema() -> Value {
             ]}},
             "PlayerHistory":{"Enum":{"adjacent":false,"variants":[
                 ["AttackedWithTotalPower",{"Tuple":[{"Named":"Comparison"},{"Named":"Expr"}]}],
-                ["PlayedLandNotFromHand","Unit"]
+                ["RolledDie","Unit"]
             ]}},
             "ObjectWindow":{"Enum":{"adjacent":false,"variants":[["ThisCombat","Unit"],["ThisTurn","Unit"]]}},
             "Comparison":{"Enum":{"adjacent":false,"variants":[["GreaterOrEqual","Unit"]]}},
@@ -172,7 +172,7 @@ fn another_history_beside_this_shape_keeps_its_refusal() {
     // names the history no reader takes.
     let other_pd = format!(
         r#"{{"kind": "PlayerDid", "args": {{
-            "event": "PlayedLandNotFromHand",
+            "event": "RolledDie",
             "player": {YOU},
             "window": "ThisTurn"
         }}}}"#
@@ -183,7 +183,7 @@ fn another_history_beside_this_shape_keeps_its_refusal() {
     );
     let refused = lower::judge(&schema, &face(&both)).expect_err("mixed PlayerDid refuses");
     assert!(
-        refused.iter().any(|r| r == "PlayerHistory::PlayedLandNotFromHand"),
+        refused.iter().any(|r| r == "Condition::PlayerDid"),
         "{refused:?}"
     );
 }

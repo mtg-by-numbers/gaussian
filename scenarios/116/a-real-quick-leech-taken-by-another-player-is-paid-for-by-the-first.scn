@@ -1,0 +1,76 @@
+# CR 116.2c, 611.2a, 302.6: the effect is of the player whose ability made it. p2 takes the Aura: p2 can't pay for its end, p1 can. Then the Aura of p2 is
+# on no enchantment and goes, and p1 has a creature that came under their control this turn.
+scenario a-real-quick-leech-taken-by-another-player-is-paid-for-by-the-first
+cites 116.2c
+source cr-rule 116.2c
+seats 4
+format commander
+tag continuous effect aura special-action control summoning-sick oracle multiplayer
+def "Quick Leech" oracle 2bdd9ca3-542a-43c0-9831-c6add23890d6
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Charm Thief" oracle 567a3fa7-5ca9-4812-b81d-4953c401c83d
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Quick Leech" as @l
+card p2 battlefield "Plain Bear" as @bear
+card p2 hand "Charm Thief" as @steal
+autopay
+card p2 battlefield "White Field" as @w2
+card p2 battlefield "Blue Isle" x 2
+card p1 battlefield "White Field" x 3
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @l target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @l @bear
+has-keyword @bear first-strike
+
+[actions]
+p1 pass-to p2 main1
+p2 cast @steal target @l
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @l p2
+attached @l @bear
+not-playable @l end-effect
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+playable @l end-effect
+
+[actions]
+p1 play @l end-effect
+
+[expect]
+has-type @l creature
+unattached @l
+controller @l p1
+zone @steal graveyard
+
+[actions]
+p1 op UNTAP @l
+
+[expect]
+not-offered activate @l 0

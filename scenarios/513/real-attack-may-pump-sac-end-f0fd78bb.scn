@@ -1,0 +1,56 @@
+# CR 508.1, 603.7: a real 2/4 artifact creature (Oracle id
+# f0fd78bb-cb83-4dfa-a910-0334d225f87c) triggers on attack: declining leaves
+# it 2/4 and alive after the end step; accepting gives +4/+0 and sets up a
+# delayed sacrifice trigger at the beginning of the next end step.
+scenario real-attack-may-pump-sac-end-f0fd78bb
+cites 513.1
+source cr-rule 513.1
+seats 2
+format duel
+tag oracle trigger combat delayed
+def "Stand-in Toy" oracle f0fd78bb-cb83-4dfa-a910-0334d225f87c
+
+[setup]
+card p1 battlefield "Stand-in Toy" as @toy
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @toy p2
+p1 pass
+p2 pass
+# Decline the optional pump.
+p1 choose no
+p1 pass-to p2 main1
+
+[expect]
+zone @toy battlefield
+power @toy 2
+life p2 18
+
+[actions]
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @toy p2
+p1 pass
+p2 pass
+# Accept the optional pump.
+p1 choose yes
+p1 pass
+p2 pass
+
+[expect]
+power @toy 6
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+
+[expect]
+life p2 12
+zone @toy graveyard

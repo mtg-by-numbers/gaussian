@@ -1,0 +1,53 @@
+# Four seats. Creatures have lost all abilities since before the creature is cast by suspend. The haste is an
+# effect of the cast (CR 702.62a), newer than the loss (CR 613.7), so the creature has it and attacks at once.
+# Its printed first strike is gone.
+scenario an-older-loss-of-all-abilities-leaves-the-haste-of-suspend
+cites 702.62a
+source cr-rule 702.62a
+seats 4
+format commander
+tag keyword suspend oracle layer
+def "Stand-in AE" oracle a1472a2d-e6f7-4d65-8bb2-4ecfae2d2764
+def "Hush Veil" oracle c1cbbda0-e02b-4b9c-8669-ea87ca629520
+
+[setup]
+card p1 exile "Stand-in AE" as @knight counter time 1
+card p2 battlefield "Hush Veil"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @knight battlefield
+has-keyword @knight haste
+not-keyword @knight first-strike
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @knight p2
+
+[expect]
+attacking @knight

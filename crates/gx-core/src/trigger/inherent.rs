@@ -74,7 +74,9 @@ pub use crate::marks::routine::UNEARTH_EXILE;
 /// 702.185a), written by `control::cast::origin::rider`, and decayed's delayed
 /// end-of-combat sacrifice (CR 702.147a), written by `resolving`. From the
 /// engine mark registry.
-pub use crate::marks::routine::{BLITZ_SAC, DASH_RETURN, DECAYED_SAC, SPEED_UP, WARP_EXILE};
+pub use crate::marks::routine::{
+    BLITZ_SAC, DASH_RETURN, DECAYED_SAC, OWN_FLASH_SAC, SPEED_UP, WARP_EXILE,
+};
 
 /// Whether `ability` is one of this module's inherent ability codes.
 #[inline]
@@ -93,6 +95,7 @@ pub const fn is_inherent(ability: u16) -> bool {
             | DASH_RETURN
             | BLITZ_SAC
             | DECAYED_SAC
+            | OWN_FLASH_SAC
             | WARP_EXILE
             | SPEED_UP
             | super::siege::SIEGE_DEFEAT
@@ -181,11 +184,24 @@ pub(super) fn pend_inherent<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Siz
     ability: u16,
     batch: u16,
 ) -> Result<(), TrigError> {
+    pend_by::<J, L, G>(g, d, log, (controller, source), (ability, 0), batch)
+}
+
+/// [`pend_inherent`] of an ability with an `amount` (08 "Event words": the ability object keeps it in
+/// `counters_1`).
+pub(super) fn pend_by<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    (controller, source): (u8, u32),
+    (ability, amount): (u16, u16),
+    batch: u16,
+) -> Result<(), TrigError> {
     let p = Pending {
         source,
         subject: 0,
         ability,
-        amount: 0,
+        amount,
         batch,
         source_lki: NO_LKI,
         subject_lki: NO_LKI,
@@ -256,37 +272,8 @@ pub fn rad_precombat_main<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized
         return Ok(false);
     }
     let batch = next_batch(g)?;
-    pend_inherent_amount::<J, L, G>(g, d, log, seat, rad, batch)?;
+    pend_by::<J, L, G>(g, d, log, (seat, 0), (RAD_MILL, rad), batch)?;
     Ok(true)
-}
-
-/// [`pend_inherent`] with an `amount` (the rad ability's rad counters, 08
-/// "Event words": the ability object keeps it in `counters_1`).
-fn pend_inherent_amount<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
-    g: &mut G,
-    d: &mut G::Derived,
-    log: &mut L,
-    controller: u8,
-    amount: u16,
-    batch: u16,
-) -> Result<(), TrigError> {
-    let p = Pending {
-        source: 0,
-        subject: 0,
-        ability: RAD_MILL,
-        amount,
-        batch,
-        source_lki: NO_LKI,
-        subject_lki: NO_LKI,
-        controller,
-        flags: 0,
-        group_at: 0,
-        reserve: 0,
-    };
-    let mut w = [0u16; TRIG_RECORD_WORDS];
-    bytes_to_words(&pending_to_bytes(&p), &mut w);
-    emit::<J, L, G>(g, d, log, &Event::new(K::TriggerPend, batch), &w)?;
-    Ok(())
 }
 
 /// O(1) pre-gate for CR 702.179d: true when active seat has speed 1..=3, has
@@ -477,7 +464,7 @@ where
                     .map_or(0, |s| s.designations);
                 let attacker_ctl = {
                     let v = d.view();
-                    let ch = slot_of(g, ev.a)
+                    let ch = crate::act::lki::here(g, None, ev.a)
                         .and_then(|si| chars::get(&v, si))
                         .or_else(|| crate::act::held_lki(g, None, ev.a));
                     match ch {
@@ -559,22 +546,9 @@ pub(super) fn resolve_effect(
         }
         return k;
     }
-    if ability == RING_EOC_SAC {
-        // Engine point (CR 701.54c): only the Ring's own controller sacrifices.
-        let own = gx_state::mutant::on("ring-sac-by-its-controller");
-        if let Some(si) = gx_state::store::resolve(slots, ObjRef::from_u32(source))
-            && let Some(s) = slots.get(usize::from(si))
-            && s.zone == zone::battlefield(seats.len())
-            && s.status & zone::status::PHASED_OUT == 0
-            && (!own || s.controller() == ctl)
-        {
-            let gy = zone::graveyard(usize::from(s.owner()));
-            put(Event::zone_move(
-                0,
-                source,
-                zone::pack_dest(gy, zone::Pos::Top),
-                Cause::Sacrifice,
-            ));
+    if matches!(ability, RING_EOC_SAC | OWN_FLASH_SAC) {
+        if let Some(e) = sacrificed(slots, seats.len(), (source, ability), ctl) {
+            put(e);
         }
         return k;
     }
@@ -657,6 +631,30 @@ fn seat_inherent_effect(
                 .with_c(u32::from(designation::SPEED) | (u32::from(cur + 1) << 8))
         },
     )
+}
+
+/// The sacrifice of the permanent `source` names, still on the battlefield and phased in (CR 400.7, 702.26b), by whoever
+/// controls it now (CR 701.21a): the Ring's (CR 701.54c) and that of a card's own flash (CR 603.7); `None` otherwise.
+fn sacrificed(
+    slots: &[gx_state::store::d01_store_identity_zones::Slot],
+    n: usize,
+    (source, ability): (u32, u16),
+    ctl: u8,
+) -> Option<Event> {
+    let si = gx_state::store::resolve(slots, ObjRef::from_u32(source))?;
+    let s = slots.get(usize::from(si))?;
+    // Engine points: wrong, only the trigger's own controller sacrifices.
+    let own = match ability {
+        RING_EOC_SAC => gx_state::mutant::on("ring-sac-by-its-controller"),
+        _ => gx_state::mutant::on("own-flash-sac-by-the-caster"),
+    };
+    let there = s.zone == zone::battlefield(n) && s.status & zone::status::PHASED_OUT == 0;
+    if !there || own && s.controller() != ctl {
+        return None;
+    }
+    let gy = zone::graveyard(usize::from(s.owner()));
+    let to = zone::pack_dest(gy, zone::Pos::Top);
+    Some(Event::zone_move(0, source, to, Cause::Sacrifice))
 }
 
 /// The move of dash's return or of blitz's or decayed's sacrifice

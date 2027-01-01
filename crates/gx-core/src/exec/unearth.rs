@@ -96,7 +96,8 @@ impl Exec<'_> {
             controller,
             flags: 1,
             player: 0,
-            reserve: [0; 3],
+            reserve: 0,
+            number: 0,
         };
         trigger::delay::<J, L, G>(g, d, log, &rec, batch).map_err(|e| refused(pc, 1, e))
     }

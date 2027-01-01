@@ -1,0 +1,103 @@
+# CR 303.4, 611.3a: a real {1}{W} Aura (Oracle id
+# d13fc657-c6fc-4394-bc70-691050550226) enchants a creature its controller
+# controls, exiles a target nonland permanent an opponent controls on entry
+# until it leaves the battlefield, and grants +1/+0, lifelink, and ward {2}.
+# Verifies opponent nonland is exiled (land not offered), ward {2} counters a
+# spell when declined, lifelink combat damage gains 3 life, and destroying the
+# Aura returns the exiled permanent to the battlefield.
+scenario real-aura-o-ring-lifelink-ward-d13fc657
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format duel
+tag oracle aura exile until lifelink ward
+def "Stand-in Shelter" oracle d13fc657-c6fc-4394-bc70-691050550226
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in SacDestroy" oracle e451b5aa-5832-42b3-8d72-f67e126a529f
+
+[setup]
+card p1 hand "Stand-in Shelter" as @aura
+card p1 battlefield "Stand-in Bear" as @ally
+card p2 battlefield "Stand-in Bear" as @victim
+card p2 battlefield "Stand-in Wood" as @opp_land
+card p2 battlefield "Stand-in Wood" as @opp_land2
+card p2 battlefield "Stand-in SacDestroy" as @breaker
+card p2 hand "Stand-in Bolt" as @bolt
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {1}{W}
+mana p2 {R}{2}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @aura target @ally
+p1 pass
+p2 pass
+
+[expect]
+zone @aura battlefield
+attached @aura @ally
+power @ally 3
+toughness @ally 2
+has-keyword @ally lifelink
+has-keyword @ally ward
+decision p1 choose
+offered target @victim
+not-offered target @opp_land
+
+[actions]
+p1 choose target @victim
+p1 pass
+p2 pass
+
+[expect]
+zone @victim exile
+
+[actions]
+# Ward {2}: opponent targets @ally with @bolt and declines paying {2} -> countered.
+p1 pass
+p2 cast @bolt target @ally
+p2 pass
+p1 pass
+p2 choose no
+
+[expect]
+zone @bolt graveyard
+damage @ally 0
+
+[actions]
+# Combat: 3/2 lifelink attacks unblocked (sole attacker after @breaker stays back) -> p1 gains 3 life.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @ally p2
+p1 pass
+p2 pass
+p2 block done
+p1 pass
+p2 pass
+
+[expect]
+life p2 17
+life p1 23
+
+[actions]
+# Opponent destroys @aura with @breaker -> @victim returns from exile to battlefield.
+p1 pass-to p2 main1
+p2 activate @opp_land
+p2 activate @opp_land2
+p2 activate @breaker target @aura
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+
+[expect]
+zone @aura graveyard
+zone @victim battlefield
+power @ally 2
+toughness @ally 2
+not-keyword @ally lifelink

@@ -1,0 +1,50 @@
+# "During your turn, you and this creature have hexproof" (Oracle id 827b3ed0-09b3-4d89-8b81-dd89cc002782; CR 611.3a,
+# 702.11c). During p2's turn p2 may aim a spell at p1; during p1's turn p2 may not, although nothing on the
+# battlefield changed.
+scenario a-real-player-has-hexproof-only-during-their-own-turn
+cites 611.3a 702.11c
+source cr-rule 611.3a
+seats 2
+format duel
+tag static hexproof target condition oracle
+def "Stand-in Ogre" oracle 827b3ed0-09b3-4d89-8b81-dd89cc002782
+def "Spark Dart" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Ogre" as @ogre
+card p2 battlefield "Red Peak" as @peak
+mana p2 {R}
+card p2 hand "Spark Dart" as @dart
+card p2 hand "Spark Dart" as @dart2
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @dart
+
+[expect]
+decision p2 choose
+offered choose p1
+
+[actions]
+p2 choose p1
+p2 choose done
+p2 pass
+p1 pass
+
+[expect]
+life p1 17
+
+[actions]
+p2 pass-to p1 main1
+p1 pass
+p2 cast @dart2
+
+[expect]
+decision p2 choose
+not-offered choose p1
+not-offered target @ogre
+offered choose p2

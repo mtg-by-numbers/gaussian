@@ -24,7 +24,7 @@
 //! (`engine:pay X`), a hybrid or Phyrexian symbol (`engine:flex pip in
 //! resolving payment`).
 
-use super::pay::{PAY_SCALE, PAYER_SHIFT, entry_pair};
+use super::pay::{entry_pair, scale_by};
 use super::{Compiled, Text};
 use crate::filter::Refusal;
 use gx_ir::cost::CostPart;
@@ -76,22 +76,15 @@ pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
         && !crate::toggle::on("energy-one-or-more-is-any-amount");
     let least = if some { PAY_SOME } else { 0 };
     let n = t.reg()?;
-    let k = entry_pair(
-        x,
-        c,
-        t,
-        PAY_SCALE | PAY_ANY | least | u16::from(n) << PAYER_SHIFT,
-        None,
-        |t, k| {
-            // Test-only wrong compile (`M1pMana::PayAnyZeroTriggers`): a pick of
-            // 0 counts as paid.
-            if crate::toggle::on("pay-any-zero-triggers") {
-                t.lines.push(format!("LOAD r{k}, #1"));
-            } else {
-                t.lines.push(format!("LE r{k}, #1, r{n}"));
-            }
-        },
-    )?;
+    let k = entry_pair(x, c, t, scale_by(n)? | PAY_ANY | least, None, |t, k| {
+        // Test-only wrong compile (`M1pMana::PayAnyZeroTriggers`): a pick of
+        // 0 counts as paid.
+        if crate::toggle::on("pay-any-zero-triggers") {
+            t.lines.push(format!("LOAD r{k}, #1"));
+        } else {
+            t.lines.push(format!("LE r{k}, #1, r{n}"));
+        }
+    })?;
     let a = t.reg()?;
     t.lines.push(format!("MUL r{a}, r{n}, r{k}"));
     t.pay_any = Some((k, a));
@@ -116,14 +109,9 @@ pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
 fn line_x(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let id = u8::try_from(super::pay::ordinal(t)).map_err(|_| "compile:pay count".to_owned())?;
     let n = t.reg()?;
-    let k = entry_pair(
-        x,
-        c,
-        t,
-        PAY_SCALE | PAY_ANY | u16::from(n) << PAYER_SHIFT,
-        None,
-        |t, k| t.lines.push(format!("LE r{k}, #1, r{n}")),
-    )?;
+    let k = entry_pair(x, c, t, scale_by(n)? | PAY_ANY, None, |t, k| {
+        t.lines.push(format!("LE r{k}, #1, r{n}"))
+    })?;
     let a = t.reg()?;
     // Test-only wrong compile (`PayXOffByOne`): the pick itself is the X.
     if crate::toggle::on("pay-x-off-by-one") {

@@ -89,8 +89,8 @@ fn two_named_graveyard_cards_move_in_one_batch() {
 }
 
 /// The set that names a member and also tests another thing is not a list of
-/// members: it keeps its refusal, and so does a name that is not the source or
-/// a target.
+/// members: it gathers the targets that are legal and tests each (CR 608.2b), and a
+/// name that is not the source or a target keeps its refusal.
 #[test]
 fn a_filtered_or_foreign_member_keeps_its_refusal() {
     let both = ObjSet::Zone {
@@ -105,21 +105,22 @@ fn a_filtered_or_foreign_member_keeps_its_refusal() {
             ]),
         ]),
     };
-    let c = compiled(both).expect("a filtered loop reading the targets");
-    assert_eq!(count(&c, Opcode::ForEachObj), 1, "{c:?}");
+    let c = compiled(both).expect("a filtered loop over the targets");
+    let ops = [Opcode::SetAdd, Opcode::ForEachIn, Opcode::ForEachObj];
+    assert_eq!(ops.map(|o| count(&c, o)), [2, 1, 0], "{c:?}");
     let foreign = named(
         Zone::Graveyard,
         Filter::Card,
         &[ObjRef::Target(0), ObjRef::EventSubject],
     );
     assert!(compiled(foreign).is_err());
-    // Other zones keep the refusal: only the graveyard and the battlefield list members.
+    // In another zone they are tested one by one too, never one batch of single objects.
     let hand = named(
         Zone::Hand,
         Filter::Card,
         &[ObjRef::Target(0), ObjRef::Target(1)],
     );
     if let Ok(c) = compiled(hand) {
-        assert_eq!(count(&c, Opcode::ForEachObj), 1, "{c:?}");
+        assert_eq!(count(&c, Opcode::ForEachIn), 1, "{c:?}");
     }
 }

@@ -8,9 +8,6 @@ use super::Hooks;
 use crate::json::Value;
 use crate::lower::{args, kind};
 
-/// The parser kinds this lane lowers: none.
-pub const KINDS: &[&str] = &[];
-
 /// This lane's hooks: none; the functions are asked by `m1_l19`.
 pub const HOOKS: Hooks = Hooks::NONE;
 
@@ -95,6 +92,20 @@ pub(super) fn return_result(inst: &Value) -> Option<i64> {
         _ => false,
     };
     own.then(|| a.get("result")?.int()).flatten()
+}
+
+/// The `result` id and target of an instruction that returns to the battlefield the card an earlier
+/// instruction exiled ("exile target creature. Return it to the battlefield"), `target` that of the
+/// earlier move: what became of the target is now the permanent that returned (CR 400.7, 608.2c).
+pub(super) fn moved_back(inst: &Value, target: impl Fn(i64) -> Option<u8>) -> Option<(i64, u8)> {
+    let a = args(inst);
+    let op = a.get("operation").filter(|o| kind(inst) == Some("Effect") && kind(o) == Some("Move"))?;
+    args(op).get("destination")?.get("Battlefield")?;
+    let from = args(op).get("objects").filter(|o| kind(o) == Some("InZone"))?;
+    let card = args(from).get("objects").filter(|o| kind(o) == Some("Transition"))?;
+    let exiled = args(from).get("zone")?.str() == Some("Exile") && args(card).get("phase")?.str() == Some("After");
+    let slot = target(args(card).get("result")?.int()?).filter(|_| exiled)?;
+    Some((a.get("result")?.int()?, slot))
 }
 
 /// The `result` id of an amass instruction (CR 701.47a): the Army it chooses

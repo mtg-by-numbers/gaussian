@@ -1,0 +1,32 @@
+# Two seats. A real Equipment cast with X = 2 makes a 0/0 token, puts two +1/+1 counters on it
+# and is then attached to that same token (CR 608.2c, 701.3a): the counters come between the
+# token and the attachment.
+scenario a-real-equipment-cast-for-two-is-attached-to-the-token-its-counters-keep-alive
+cites 701.3
+source cr-rule 701.3
+seats 2
+format duel
+tag oracle attach token counters
+def "Card A" oracle 09342fd7-3dad-431e-8b87-de8a9287e757
+
+[setup]
+card p1 hand "Card A" as @gear
+await @made "Fractal"
+mana p1 {G}{C}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @gear x 2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority
+attached @gear @made
+counter @made +1/+1 2
+stats @made 2 2

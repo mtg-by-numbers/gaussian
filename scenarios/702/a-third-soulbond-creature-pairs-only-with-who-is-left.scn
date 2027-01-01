@@ -1,0 +1,68 @@
+# A pair with a soulbond creature (663ef3c9) stands as a third one (dccf9497) enters. With no
+# other creature it does nothing. A 2/2 that enters next may be paired with it, and the first pair
+# is not touched.
+scenario a-third-soulbond-creature-pairs-only-with-who-is-left
+cites 702.95d 702.95a 603.4
+source cr-rule 702.95d
+seats 4
+format commander
+tag oracle multiplayer trigger static
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Bond Sage" oracle 663ef3c9-f897-4875-b029-82ee6672db00
+def "Bond Wolf" oracle dccf9497-cc7b-42df-9b46-f5ffea0c7474
+
+[setup]
+card p1 battlefield "Bond Sage" as @s
+card p1 hand "Moss Bear" as @a
+mana p1 {1}{G}{3}{G}{G}{1}{G}
+card p1 hand "Bond Wolf" as @t
+card p1 hand "Moss Bear" as @late
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[actions]
+p1 cast @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @t battlefield
+count p1 stack 0
+stats @t 4 4
+decision p1 priority main1
+
+[actions]
+p1 cast @late
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+stats @t 8 8
+stats @late 6 6
+stats @s 3 3
+stats @a 3 3

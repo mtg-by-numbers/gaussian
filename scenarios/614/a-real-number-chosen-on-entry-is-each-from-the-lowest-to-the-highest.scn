@@ -1,0 +1,469 @@
+# Oracle id a019e34d-00c4-4687-9d41-fe550bf1dbdc: the permanent has no number until it is exiled and returned; then each number from 10
+# down to 1 is chosen once. Each time a spell of an opponent of one more mana value does nothing, and one with
+# that mana value, X included, takes 2 life and gives a card. 0 and 11 are not offered.
+scenario a-real-number-chosen-on-entry-is-each-from-the-lowest-to-the-highest
+cites 614.12 607.2d 202.3e
+source cr-rule 614.12
+seats 4
+format commander
+tag oracle choice trigger
+def "Card A" oracle a019e34d-00c4-4687-9d41-fe550bf1dbdc
+def "Card B" oracle 0214805d-d207-42da-a25f-2a8e1990904e
+def "Card M" oracle b2347910-d6c6-4681-8316-7ef27056485c
+
+[setup]
+card p1 battlefield "Card A" as @t
+card p1 hand "Card B" as @b10
+card p1 hand "Card B" as @b9
+card p1 hand "Card B" as @b8
+card p1 hand "Card B" as @b7
+card p1 hand "Card B" as @b6
+card p1 hand "Card B" as @b5
+card p1 hand "Card B" as @b4
+card p1 hand "Card B" as @b3
+card p1 hand "Card B" as @b2
+card p1 hand "Card B" as @b1
+card p2 hand "Card M" as @m10
+card p2 hand "Card M" as @n10
+card p2 hand "Card M" as @m9
+card p2 hand "Card M" as @n9
+card p2 hand "Card M" as @m8
+card p2 hand "Card M" as @n8
+card p2 hand "Card M" as @m7
+card p2 hand "Card M" as @n7
+card p2 hand "Card M" as @m6
+card p2 hand "Card M" as @n6
+card p2 hand "Card M" as @m5
+card p2 hand "Card M" as @n5
+card p2 hand "Card M" as @m4
+card p2 hand "Card M" as @n4
+card p2 hand "Card M" as @m3
+card p2 hand "Card M" as @n3
+card p2 hand "Card M" as @m2
+card p2 hand "Card M" as @n2
+card p2 hand "Card M" as @m1
+card p2 hand "Card M" as @n1
+mana p1 {10}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}
+mana p2 {120}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}
+card p1 library "Filler Card" x 30
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @n10 x 9
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @b10 target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+not-offered mode 0
+offered mode 1
+offered mode 10
+not-offered mode 11
+
+[actions]
+p1 choose 10
+p2 cast @m10 x 9
+
+[expect]
+stack 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 1
+life p2 38
+count p1 hand 10
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @b9 target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 9
+p2 cast @n9 x 9
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @m9 x 8
+
+[expect]
+stack 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 1
+life p2 36
+count p1 hand 10
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @b8 target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 8
+p2 cast @n8 x 8
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @m8 x 7
+
+[expect]
+stack 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 1
+life p2 34
+count p1 hand 10
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @b7 target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 7
+p2 cast @n7 x 7
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @m7 x 6
+
+[expect]
+stack 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 1
+life p2 32
+count p1 hand 10
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @b6 target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 6
+p2 cast @n6 x 6
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @m6 x 5
+
+[expect]
+stack 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 1
+life p2 30
+count p1 hand 10
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @b5 target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 5
+p2 cast @n5 x 5
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @m5 x 4
+
+[expect]
+stack 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 1
+life p2 28
+count p1 hand 10
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @b4 target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 4
+p2 cast @n4 x 4
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @m4 x 3
+
+[expect]
+stack 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 1
+life p2 26
+count p1 hand 10
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @b3 target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 3
+p2 cast @n3 x 3
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @m3 x 2
+
+[expect]
+stack 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 1
+life p2 24
+count p1 hand 10
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @b2 target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 2
+p2 cast @n2 x 2
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @m2 x 1
+
+[expect]
+stack 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 1
+life p2 22
+count p1 hand 10
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @b1 target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p2 cast @n1 x 1
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @m1 x 0
+
+[expect]
+stack 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 1
+life p2 20
+count p1 hand 10
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0
+life p1 40
+life p3 40

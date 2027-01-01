@@ -1,0 +1,24 @@
+scenario a-mana-ability-is-activated-once-each-turn-e444f072
+cites 602.5b
+source cr-rule 602.5b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle e444f072-ce24-4fd1-99eb-d20d12bc119a
+
+[setup]
+card p1 battlefield "Card A" as @a
+mana p1 {C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a ability 0
+
+[expect]
+pool p1 2
+not-offered activate @a

@@ -159,6 +159,7 @@ fn the_two_word_cards_of_the_pool_lower() {
     // the ninth (91596da5) since the finality counter (CR 122.1h); the tenth
     // (674e2683) since a target player loses the game (CR 104.3e); the eleventh
     // (240a33a8) since spell-target filters lower (CR 115.9b); the twelfth
-    // (31061e34) since a trigger hears counters of any kind (CR 122.6).
-    assert_eq!(lowered.len(), 12, "{lowered:?}");
+    // (31061e34) since a trigger hears counters of any kind (CR 122.6); the thirteenth
+    // (64df560a) since an attack is the cause of an additional trigger (CR 603.2d).
+    assert_eq!(lowered.len(), 13, "{lowered:?}");
 }

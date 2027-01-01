@@ -6,7 +6,6 @@ use gx_oracle::vizier::Code;
 use gx_scenario::dsl::{self, Action, Arg, Seat, Verb, Zone};
 use gx_scenario::run::{CoreEngine, Engine};
 use gx_scenario::vizier::answer;
-use gx_state::zone::status::TRANSFORMED;
 
 const BEAR: &str = "14c8f55d-d177-4c25-a931-ebeb9e6062a0";
 const FOREST: &str = "5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d";
@@ -75,11 +74,8 @@ fn dsl_setup_state_fields() {
             .unwrap()
     };
     let (t, m, c) = (at("t"), at("m"), at("c"));
-    assert_eq!(
-        (t.power, t.toughness, t.status & TRANSFORMED != 0),
-        (4, 4, true)
-    );
-    assert_eq!((m.types & (1 << 8) != 0, m.status & TRANSFORMED), (true, 0));
+    assert_eq!((t.power, t.toughness, t.back_face), (4, 4, true));
+    assert_eq!((m.types & (1 << 8) != 0, m.back_face), (true, true));
     assert_eq!((c.controller, c.phased_out()), (1, true));
     let play = Action {
         seat: Seat(0),

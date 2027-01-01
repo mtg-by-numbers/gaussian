@@ -1,0 +1,75 @@
+# Combat damage of a creature to a player lets its controller choose an artifact card in their graveyard and cast it this
+# turn (Oracle id 0dc78b1e-581e-4f28-bf35-e2082553d6a9; CR 601.3). It costs its own mana cost and keeps its timing: it is
+# not cast in combat (CR 301.1). The other artifact card there is not castable, and no player may take another's card.
+scenario a-real-combat-hit-lets-its-player-cast-an-artifact-from-their-graveyard
+cites 601.3
+source cr-rule 601.3
+seats 3
+format commander
+tag cast graveyard permission trigger combat artifact oracle multiplayer
+def "Stand-in Seeker" oracle 0dc78b1e-581e-4f28-bf35-e2082553d6a9
+def "Stand-in Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Spare Relic" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Stand-in Seeker" as @s
+card p1 graveyard "Spare Relic" as @r1
+card p1 graveyard "Spare Relic" as @r2
+card p1 graveyard "Stand-in Bear" as @bear
+card p2 graveyard "Spare Relic" as @theirs
+card p1 battlefield "Stand-in Forest" as @f1
+card p1 battlefield "Stand-in Forest" as @f2
+card p1 battlefield "Stand-in Forest" as @f3
+card p1 battlefield "Stand-in Swamp" as @s1
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p1 attack @s p2
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+offered target @r1
+offered target @r2
+not-offered target @bear
+not-offered target @theirs
+
+[actions]
+p1 choose target @r1
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+not-castable-impulse @r1
+
+[actions]
+p1 pass-to p1 main2
+p1 activate @f1
+
+[expect]
+castable-impulse @r1
+not-castable-impulse @r2
+not-castable-impulse @theirs
+
+[actions]
+p1 cast @r1 as impulse
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @r1 battlefield
+zone @r2 graveyard

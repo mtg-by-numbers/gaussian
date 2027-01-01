@@ -1,0 +1,32 @@
+# A creature may become the colours its controller chooses at their upkeep, and stays so for good (Oracle id
+# 40c3007a-be6c-4400-9139-12b9ca098ac4). It is destroyed with that ability on the stack, so neither the yes nor a
+# colour is asked (CR 608.2d).
+scenario a-creature-that-left-is-not-asked-to-become-any-colour
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag oracle trigger multiplayer
+def "Shifter" oracle 40c3007a-be6c-4400-9139-12b9ca098ac4
+
+[setup]
+card p1 battlefield "Shifter" as @s
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p4 main1
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 op DESTROY @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority upkeep
+stack 0
+zone @s graveyard

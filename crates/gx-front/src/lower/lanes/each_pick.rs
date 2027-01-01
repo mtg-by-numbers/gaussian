@@ -3,7 +3,7 @@
 //!
 //! | Instructions | Lowers to |
 //! |---|---|
-//! | `ForEachPlayer { body: [ChooseObjects { result: r }] }`, then `Move { Selected(r) }`, nothing later reading `Selected(r)` | the loop with the move as the body's second instruction: `ForEachPlayer { body: [ChooseCards { to }] }` |
+//! | `ForEachPlayer { body: [ChooseObjects { result: r }] }`, then `Move { Selected(r) }`, a pick of the player's own cards, nothing later reading `Selected(r)` | the loop with the move as the body's second instruction: `ForEachPlayer { body: [ChooseCards { to }] }` |
 //!
 //! The move outside the loop moves every seat's pick, and the compiler gathers
 //! every seat's pick before the cards move (`gx-compile` `players::chosen`), so
@@ -14,13 +14,10 @@
 
 use super::Hooks;
 use super::m1_t15::effect_op;
-use super::pick_read::reads;
+use crate::lower::picks::reads;
 use crate::json::Value;
 use crate::lower::{Refusal, args, kind};
 use gx_ir::effect::Effect;
-
-/// The parser kinds this lane lowers: none, the pair is matched in [`pair`].
-pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks: none; [`pair`] is asked from `lower::ability::lane_pair`.
 pub const HOOKS: Hooks = Hooks::NONE;
@@ -47,9 +44,14 @@ pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Re
     let [pick] = body.get("instructions")?.arr()? else {
         return None;
     };
-    let (Some(r), "ChooseObjects", _) = effect_op(pick)? else {
+    let (Some(r), "ChooseObjects", choice) = effect_op(pick)? else {
         return None;
     };
+    // One of each kind is several picks kept as one set, which the loop makes: `pick_set` reads it.
+    let kinds = |c: &Value| c.get("OneForEach").is_some();
+    if choice.get("constraints").and_then(Value::arr).is_some_and(|c| c.iter().any(kinds)) {
+        return None;
+    }
     let mv = ins.get(at + 1)?;
     let (_, "Move", ma) = effect_op(mv)? else {
         return None;
@@ -61,6 +63,9 @@ pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Re
     if ins[at + 2..].iter().any(|i| reads(i, r, "Selected")) {
         return None;
     }
+    // A pick from one kept set with each its chooser is one pick list over all the picks
+    // (`pick_set`); only a pick and move of the player's own cards is a loop of its own.
+    super::m1_t15::matched(&[pick.clone(), mv.clone()], 0)?;
     let grown = |v: &Value| match v {
         Value::Obj(kv) => Value::Obj(
             kv.iter()

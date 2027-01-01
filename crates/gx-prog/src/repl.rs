@@ -86,12 +86,48 @@ pub mod qual {
     pub const STEP_LAST: u8 = STEP_BASE + 11;
     /// A draw that is not the first of its player in that player's own draw step (CR 121.1, 504.1).
     pub const LATER_DRAW: u8 = STEP_LAST + 1;
+    /// A move to the battlefield of an object that wasn't cast (CR 601.2): from another zone than the
+    /// stack, as a new token, or as the copy of a spell (CR 707.10).
+    pub const UNCAST: u8 = LATER_DRAW + 1;
+    /// [`UNCAST`] of a card: no token, nor the copy of a spell, which becomes one (CR 608.3f).
+    pub const UNCAST_CARD: u8 = UNCAST + 1;
+    /// A `Designate` of a permanent as suspected (CR 701.60a), no other designation.
+    pub const SUSPECTED: u8 = UNCAST_CARD + 1;
+    /// A draw of a player who has drawn a card this turn, in any step (CR 121.2b).
+    pub const DRAWN_BEFORE: u8 = SUSPECTED + 1;
+    /// A mill: a player's rows of one batch are one event, asked at the first of them (CR 701.17a, 614.5).
+    pub const MILLED: u8 = DRAWN_BEFORE + 1;
+    /// The start of an extra turn (CR 500.7, 614.10).
+    pub const EXTRA_TURN: u8 = MILLED + 1;
+    /// [`PUT_COUNTERS`] of an effect only: no cost, turn-based action or damage puts them (CR 614.16).
+    pub const PUT_BY_EFFECT: u8 = EXTRA_TURN + 1;
+    /// Cause `Sacrifice` only (CR 701.21a), any zones.
+    pub const SACRIFICED: u8 = PUT_BY_EFFECT + 1;
+    /// Cause `Exile` only (CR 701.13a), any zones.
+    pub const EXILED: u8 = SACRIFICED + 1;
+    /// A permanent would explore (CR 701.44a).
+    pub const EXPLORES: u8 = 38;
+    /// A permanent would connive (CR 701.50a).
+    pub const CONNIVES: u8 = 39;
+    /// A player would scry at least one card (CR 701.22a).
+    pub const SCRIES: u8 = 40;
+    /// [`CREATED`], of the first tokens the player creates in the turn (CR 614.1a, 111.2).
+    pub const CREATED_FIRST: u8 = 41;
+    /// A move from exile, or of a spell that was cast from exile, any cause (CR 400.7, 601.2a).
+    pub const FROM_EXILE: u8 = 42;
+    /// Any move but the discard that pays for the card's own cycling (CR 702.29a).
+    pub const UNCYCLED: u8 = 43;
+    /// A player is about to draw: once for all the cards of one instruction, before each draw (CR 121.2a, 616.1g).
+    pub const DRAWS: u8 = 44;
 }
 
 /// Entry routines: `form << 12 | arg` (4-bit form, 12-bit argument).
 pub mod routine {
     /// No rewrite (an entry with no routine never applies).
     pub const NONE: u8 = 0;
+    /// A [`NONE`] argument: the damage can't be prevented (CR 615.12), a [`class::CANT`](super::class::CANT)
+    /// entry that says so of the event and leaves it as it is.
+    pub const NOT_PREVENTED: u16 = 1;
     /// Drop the event: a skip or a "can't" (CR 614.10, 614.17).
     pub const DROP: u8 = 1;
     /// Prevent `arg` of the amount, `0xFFF` = all (CR 615.1).
@@ -116,7 +152,8 @@ pub mod routine {
     pub const REGENERATE: u8 = 9;
     /// Send a battlefield-to-graveyard `ZoneMove` to exile instead, and stage
     /// the creation of the rider token under the source's controller
-    /// (CR 614.1a, 614.6, 111.1). `arg` is the rider index (plus [`super::reflex::REFLEX`]).
+    /// (CR 614.1a, 614.6, 111.1). `arg` is the rider index (plus [`super::reflex::REFLEX`]), or a body row
+    /// that is done in its place ([`super::body::MOVED`]).
     pub const EXILE_RIDER: u8 = 10;
     /// Remove one counter of kind `arg` from the affected object instead of the
     /// event (CR 122.1c shield counter).
@@ -146,6 +183,8 @@ pub mod routine {
     pub const ALL_PUT_THAT_MANY: u16 = 0xFF8;
     /// A [`PREVENT`] of half the damage, rounded up (CR 615.1).
     pub const HALF_UP: u16 = 0xFFC;
+    /// A [`PREVENT`] of half the damage, rounded down (CR 615.1).
+    pub const HALF_DOWN: u16 = 0xFF7;
     /// A [`PREVENT`] of all but `n` of the damage: `ALL_BUT | n`, `n` in `1..=0xFF` (CR 615.1).
     pub const ALL_BUT: u16 = 0x100;
     /// The number routine id `id` leaves when it is a [`PREVENT`] of [`ALL_BUT`] so many.
@@ -200,20 +239,69 @@ pub mod routine {
     /// resolves (CR 702.27a, buyback): a zone replacement of the spell's own move. The object is on
     /// the stack, where no cost takes it, so nothing is left for a cost to find.
     pub const SPELL_TO_HAND: u16 = 4;
+    /// `arg` of [`ZONE_REPL`]: the entering permanent enters tapped and attacking (CR 508.4, 614.1d).
+    pub const ATTACKING: u16 = 5;
+    /// `arg` of [`ZONE_REPL`]: on top of the owner's library (CR 401.4, 614.1a).
+    pub const LIBRARY_TOP: u16 = 6;
+    /// `arg` of [`ZONE_REPL`]: on the bottom of the owner's library (CR 401.4, 614.1a).
+    pub const LIBRARY_BOTTOM: u16 = 7;
+    /// `arg` of [`ZONE_REPL`]: revealed, then [`LIBRARY_BOTTOM`] (CR 701.20a).
+    pub const REVEALED_BOTTOM: u16 = 8;
+    /// `arg` of [`ZONE_REPL`]: revealed, then [`LIBRARY_TOP`] (CR 701.20a).
+    pub const REVEALED_TOP: u16 = 9;
+    /// `arg` of [`ZONE_REPL`]: the spell that was cast as an Adventure goes into exile, on an adventure (CR 716.3d).
+    pub const ON_ADVENTURE: u16 = 10;
+    /// `arg` of [`ZONE_REPL`]: the entering permanent enters under the replacement's controller's control instead (CR 614.1c, 616.1b).
+    pub const UNDER_YOU: u16 = 11;
     /// A [`ZONE_REPL`] argument flag for dredge (CR 702.52a): low byte is N.
     pub const DREDGE: u16 = 0x100;
+
+    /// A [`ZONE_REPL`] argument flag: the entering object enters with more counters (CR 614.1c, 122.6),
+    /// the kind in the low byte and their number, less 1, from bit [`MORE_SHIFT`].
+    pub const ENTERS_WITH: u16 = 0x200;
+    const MORE_SHIFT: u16 = 10;
+
+    /// The routine id of "enters with `n` more counters of `kind`", 1 to 4 of them.
+    #[must_use]
+    pub const fn enters_with(kind: u8, n: u8) -> Option<u16> {
+        if n < 1 || n > 4 {
+            return None;
+        }
+        let more = (n as u16 - 1) << MORE_SHIFT;
+        Some(code(ZONE_REPL, ENTERS_WITH | more | kind as u16))
+    }
+
+    /// The kind and number of counters of a [`ZONE_REPL`] id that says so ([`enters_with`]).
+    #[must_use]
+    pub const fn more_counters(id: u16) -> Option<(u8, u16)> {
+        let a = arg(id);
+        if form(id) == ZONE_REPL && a & (ENTERS_WITH | DREDGE) == ENTERS_WITH {
+            Some((a as u8, (a >> MORE_SHIFT) + 1))
+        } else {
+            None
+        }
+    }
 
     /// The exec zone code of the battlefield (`gx-core::exec::zone_code::BATTLEFIELD`),
     /// for [`REDIRECT`] (asserted equal in `gx-core::replace::values`).
     pub const ZONE_BATTLEFIELD: u16 = 2;
+    /// The exec zone code of the owner's hand (`gx-core::exec::zone_code::HAND`), for
+    /// [`REDIRECT`] (asserted equal in `gx-core::replace::values`).
+    pub const ZONE_HAND: u16 = 1;
     /// The exec zone code of exile (`gx-core::exec::zone_code::EXILE`), for
     /// [`REDIRECT`] (asserted equal in `gx-core::replace::values`).
     pub const ZONE_EXILE: u16 = 5;
+    /// The exec zone code of the owner's junkyard (`gx-core::exec::zone_code::JUNKYARD`; CR 718.6a), for
+    /// [`REDIRECT`] (asserted equal in `gx-core::replace::values`).
+    pub const ZONE_JUNKYARD: u16 = 7;
 
     /// The bits of a [`REPEAT`] argument that make it a token rider: no copy
     /// count reaches them (a `u8`). The rest of the argument is the source
     /// card's rider index, as for [`EXILE_RIDER`].
     pub const TOKEN_MASK: u16 = 0xC00;
+    /// A [`REPEAT`] argument that changes the creator/controller of an opponent's created token
+    /// to the replacement's controller instead (CR 614.1a, 111.2, 616.1b).
+    pub const TOKEN_UNDER_YOU: u16 = 0x400;
     /// A [`REPEAT`] argument that adds the rider token to a creation row
     /// ("plus an additional token", CR 614.1a).
     pub const TOKEN_PLUS: u16 = 0x800;
@@ -225,6 +313,8 @@ pub mod routine {
     pub const TOKEN_THAT_MANY: u16 = 0x200;
     /// The bits of a token rider's argument that are the rider index.
     pub const TOKEN_INDEX: u16 = 0x1FF;
+    /// A [`TOKEN_SWAP`] index that is no face: a copy of the permanent the source is attached to (CR 707.2).
+    pub const COPY_OF_HOST: u16 = 0x1FF;
     /// [`TOKEN_SWAP`] with [`TOKEN_THAT_MANY`]: "instead create one of each" of
     /// several faces, one replacement effect (CR 614.1a, 614.5). The low six bits
     /// are the first face's rider index, the three above them how many follow.
@@ -282,6 +372,10 @@ pub mod routine {
             None
         }
     }
+    /// Whether routine id `id` swaps in copies of the source's host ([`COPY_OF_HOST`]): it takes no face.
+    pub const fn copies_host(id: u16) -> bool {
+        form(id) == REPEAT && arg(id) == TOKEN_SWAP | COPY_OF_HOST
+    }
     /// Whether routine id `id` is a [`REPEAT`] token rider.
     pub const fn is_token_rider(id: u16) -> bool {
         form(id) == REPEAT && arg(id) & TOKEN_PLUS != 0
@@ -325,8 +419,8 @@ pub mod filter {
     /// its 12-bit argument (CR 205.3, 615.2): a created prevention's source
     /// clause for creatures not of a named subtype.
     pub const NON_SUBTYPE_CREATURE: u16 = 5;
-    /// A creature on the battlefield the source's controller controls, as a
-    /// damage source (CR 614.1a, 110.4).
+    /// A creature on the battlefield the source's controller controls, as the
+    /// affected object (CR 614.1a, 110.4).
     pub const CREATURE_YOU: u16 = 6;
     /// A creature on the battlefield the source's controller controls other
     /// than the source itself, as the affected object (CR 615.1a).
@@ -367,10 +461,7 @@ pub mod filter {
     pub const SHIELD_SOURCE: u16 = 24;
     /// Chosen damage source in `Shield::source`, any recipient (CR 615.6).
     pub const SHIELD_SOURCE_ANY: u16 = 25;
-    /// A red instant or sorcery spell you control (CR 112.1, 105.2, 614.1a).
-    pub const RED_SPELL_YOU: u16 = 26;
-    /// A red planeswalker permanent you control (CR 306.1, 105.2, 614.1a).
-    pub const RED_PLANESWALKER_YOU: u16 = 27;
+    // 26 and 27 are unused.
     /// Source's owner drawing while the source is in a graveyard (CR 702.52a).
     pub const GRAVEYARD_OWNER: u16 = 28;
     /// Static granting dredge to land cards in its controller's graveyard (CR 702.52a).
@@ -406,7 +497,7 @@ pub mod program {
     pub const PROGRAM: u16 = 0x8000;
     /// Bit 14, with [`PROGRAM`]: a player-only relation.
     pub const PLAYER_BIT: u16 = 0x4000;
-    /// Base code of a damage row whose recipients are objects and players in one
+    /// Base code of a damage or counter row whose recipients are objects and players in one
     /// effect ([`union_parts`]): one entry, so it applies once (CR 614.5).
     pub const UNION_BASE: u16 = 0xD000;
     /// Base code of a conditional replacement row (`Program::repl_cond`; CR 614.1, 615.1, 611.3a).
@@ -421,6 +512,11 @@ pub mod program {
     pub const PLAYER_YOU_ACTIVE: u16 = 0xC003;
     /// The source object itself, while it is its controller's turn (CR 102.1, 500.1).
     pub const SELF_ACTIVE: u16 = 0xC004;
+    /// The player the source chose as it entered (CR 607.2d), as a player only; in a row that an effect made, the
+    /// player that row keeps (CR 611.2c).
+    pub const PLAYER_CHOSEN: u16 = 0xC005;
+    /// The player the source is attached to now (CR 303.4b), as a player only.
+    pub const PLAYER_ENCHANTED: u16 = 0xC006;
 
     /// Whether `f` is a program or player code.
     #[inline(always)]
@@ -448,14 +544,15 @@ pub mod program {
         }
     }
 
-    /// Whether `f` is a fixed relation under the player bit ([`PLAYER_YOU`] to [`SELF_ACTIVE`]).
+    /// Whether `f` is a fixed relation under the player bit ([`PLAYER_YOU`] to [`PLAYER_ENCHANTED`]).
     #[inline(always)]
     pub const fn is_player(f: u16) -> bool {
         f & 0xF000 == PROGRAM | PLAYER_BIT
     }
 
     /// The player code and the object code of a union code: [`UNION_BASE`], the
-    /// player relation's offset from [`PLAYER_YOU`] in bits 10 and 11, the object
+    /// player relation's offset from [`PLAYER_YOU`] in bits 10 and 11, 3 for
+    /// [`PLAYER_CHOSEN`] (no union is only for a turn), the object
     /// code in bits 0 to 9 (bit 9 set: a compiled filter row).
     #[inline]
     pub const fn union_parts(f: u16) -> Option<(u16, u16)> {
@@ -468,7 +565,11 @@ pub mod program {
         } else {
             object
         };
-        Some((PLAYER_YOU + ((f >> 10) & 3), object))
+        let player = match (f >> 10) & 3 {
+            3 => PLAYER_CHOSEN,
+            n => PLAYER_YOU + n,
+        };
+        Some((player, object))
     }
 }
 
@@ -549,7 +650,7 @@ pub mod reflex {
     /// The argument bit: the token is a reflexive trigger's.
     pub const REFLEX: u16 = 0x800;
     /// The bits of the argument that are the rider index.
-    pub const INDEX: u16 = 0x7FF;
+    pub const INDEX: u16 = 0x3FF;
 }
 
 /// Sub-codes of routine form [`routine::UMBRA_ARMOR`] and [`routine::SHIELD_GAIN`]
@@ -569,6 +670,9 @@ pub mod permanent {
     pub const DAMAGE_TO_DEST: u16 = 5;
     /// Damage redirected to the object a body shield row keeps as its recipient (CR 614.9).
     pub const DAMAGE_TO_KEPT: u16 = 6;
+    /// Damage redirected to the controller of the permanent the entry's source is attached to (CR
+    /// 614.9).
+    pub const DAMAGE_TO_HOST_CONTROLLER: u16 = 7;
     /// Argument of a `SHIELD_GAIN` that exiles top cards instead of gaining life (CR 615.5).
     pub const EXILE_TOP: u16 = 1;
 
@@ -577,10 +681,13 @@ pub mod permanent {
         routine::code(routine::UMBRA_ARMOR, sub)
     }
 
-    /// Whether routine id `id` is a damage redirect (form 15, sub-code 1 to 6).
+    /// Whether routine id `id` is a damage redirect (form 15, sub-code 1 to 7).
     pub const fn is_damage_to(id: u16) -> bool {
         routine::form(id) == routine::UMBRA_ARMOR
-            && matches!(routine::arg(id), DAMAGE_TO_SOURCE..=DAMAGE_TO_KEPT)
+            && matches!(
+                routine::arg(id),
+                DAMAGE_TO_SOURCE..=DAMAGE_TO_HOST_CONTROLLER
+            )
     }
 }
 

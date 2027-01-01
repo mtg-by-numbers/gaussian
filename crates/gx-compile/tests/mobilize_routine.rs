@@ -12,12 +12,12 @@ use gx_ir::arith::Expr;
 use gx_ir::card::Card;
 use gx_ir::effect::{Body, Effect};
 use gx_ir::filter::{CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
-use gx_ir::tokens::{CreateTokens, TokenFace};
+use gx_ir::tokens::{CreateTokens, EnterState, TokenFace, TokensEnter};
 use gx_ir::value::Value;
 
 fn warriors(count: Value) -> Effect {
-    Effect::CreateTokensAttacking(
-        Box::new(CreateTokens {
+    Effect::TokensEnter(Box::new(TokensEnter {
+        make: Effect::CreateTokens(Box::new(CreateTokens {
             count,
             who: PlayerRef::You,
             face: TokenFace {
@@ -25,12 +25,12 @@ fn warriors(count: Value) -> Effect {
                 subtypes: vec!["Warrior".into()],
                 colours: vec![Colour::R],
                 pt: Some((1, 1)),
+                tapped: true,
                 ..TokenFace::default()
             },
-        }),
-        true,
-        None,
-    )
+        })),
+        state: EnterState::Attacking(None),
+    }))
 }
 
 fn sacrifice_them() -> Effect {
@@ -49,6 +49,10 @@ fn sacrifice_them() -> Effect {
         next: true,
         hold: Some(ObjSet::Created(0)),
         player: None,
+        number: None,
+        first: false,
+        waits: None,
+        combat: false,
     }))
 }
 

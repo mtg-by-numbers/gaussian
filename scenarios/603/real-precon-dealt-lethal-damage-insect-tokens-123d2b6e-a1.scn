@@ -1,0 +1,49 @@
+# Four seats. CR 603.3, 111.1, 120.3 (ruling 2014-07-18): a real {2}{G} 0/2
+# defender creature (Oracle id 123d2b6e-114e-4767-860d-50790382ca4a) triggers
+# whenever it is dealt damage to create that many 1/1 green Insect tokens with
+# flying and deathtouch. Dealing 3 lethal damage kills it as a state-based action
+# and still triggers for all 3 damage (ruling 2014-07-18), creating three 1/1
+# green Insect tokens with flying and deathtouch.
+scenario real-precon-dealt-lethal-damage-insect-tokens-123d2b6e-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger damage token flying deathtouch multiplayer
+def "Stand-in Nest" oracle 123d2b6e-114e-4767-860d-50790382ca4a
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Nest" as @nest
+card p2 hand "Stand-in Bolt" as @bolt
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p2 {R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @bolt target @nest
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @nest graveyard
+tokens p1 3
+token @t1 "1/1 Insect"
+token @t2 "1/1 Insect"
+token @t3 "1/1 Insect"
+colour @t1 G
+has-keyword @t1 flying
+has-keyword @t1 deathtouch
+power @t1 1
+toughness @t1 1

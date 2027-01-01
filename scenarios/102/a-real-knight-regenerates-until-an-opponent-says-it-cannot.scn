@@ -1,0 +1,55 @@
+# Oracle id 4e92c705-19c2-42df-ad12-808d272c505e: destroyed, it regenerates.
+scenario a-real-knight-regenerates-until-an-opponent-says-it-cannot
+cites 102.3
+source cr-rule 102.3
+seats 2
+format duel
+tag activate oracle
+def "Card K" oracle 4e92c705-19c2-42df-ad12-808d272c505e
+def "Card D" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Card S" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card P" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p2 battlefield "Card P" as @p2p0
+card p2 battlefield "Card P" as @p2p1
+card p2 battlefield "Card S" as @p2s0
+card p2 battlefield "Card S" as @p2s1
+card p2 battlefield "Card S" as @p2s2
+card p2 battlefield "Card S" as @p2s3
+card p2 battlefield "Card S" as @p2s4
+card p2 battlefield "Card S" as @p2s5
+card p1 battlefield "Card K" as @c
+card p2 hand "Card D" as @x
+card p2 hand "Card D" as @y
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @c 0
+
+[actions]
+p1 pass
+p2 cast @x target @c
+p2 pass
+p1 pass
+
+[expect]
+zone @c battlefield
+
+[actions]
+p1 pass
+p2 activate @c ability 0
+p2 pass
+p1 pass
+p1 pass
+p2 cast @y target @c
+p2 pass
+p1 pass
+
+[expect]
+zone @c graveyard
+

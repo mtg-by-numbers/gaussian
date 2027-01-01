@@ -7,6 +7,7 @@ gx_alloc::install!();
 
 use gx_compile::layout::types;
 use gx_prog::count::{COUNT_YARD, REL_YOU, set_arg};
+use gx_prog::keyword_set::{COUNTER_SHIFT, EXILED};
 use gx_prog::op::Opcode;
 use gx_prog::op::d02_ir_program_filters::Op as Word;
 use gx_prog::spell::{Ability, Spell};
@@ -16,8 +17,8 @@ use gx_state::scratch::n4::Scratch;
 use gx_state::store::n4::{Derived as Dv, N, Store as St};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{Face, Filter, Op, Part, Program, Static, layer};
-use gx_view::chars;
-use gx_view::derive::{Buffer, DeriveError, ViewId};
+use gx_view::chars::{self, kw};
+use gx_view::derive::{Buffer, DeriveError};
 
 /// Has the abilities of the creature cards exiled with it.
 const KEEPER: u16 = 1;
@@ -32,8 +33,15 @@ const URN: u16 = 5;
 const GHOST: u16 = 6;
 /// A creature card whose ability links what it exiles.
 const JAILER: u16 = 7;
+/// Has the keywords of a list that creature cards in graveyards have.
+const HERALD: u16 = 8;
+/// Has those that creature cards in exile with a counter of kind [`MARK`] have.
+const WARDEN: u16 = 9;
+const MARK: u8 = 3;
+/// The list; a creature card that is a [`WURM`] has the second of it and a keyword not of it.
+const LIST: u64 = kw::FLYING | kw::HASTE;
 
-const STATICS: [[Static; 1]; 2] = [
+const STATICS: [[Static; 1]; 4] = [
     [Static {
         routine: 60,
         parts: 1,
@@ -41,6 +49,16 @@ const STATICS: [[Static; 1]; 2] = [
     }],
     [Static {
         routine: 61,
+        parts: 1,
+        zones: 0,
+    }],
+    [Static {
+        routine: 62,
+        parts: 1,
+        zones: 0,
+    }],
+    [Static {
+        routine: 63,
         parts: 1,
         zones: 0,
     }],
@@ -58,13 +76,18 @@ impl Program for Prog {
             } else {
                 types::CREATURE
             },
+            keywords: match card {
+                BEAR | URN => kw::FLYING,
+                WURM => kw::HASTE | kw::TRAMPLE,
+                _ => 0,
+            },
             power: 1,
             toughness: 1,
             ..Face::default()
         }
     }
     fn ability(&self, card: u16, _face: u8, i: u8) -> Option<Ability<'_>> {
-        (i == 0 && card >= BEAR).then(|| self.ability_by_routine(100 + card))?
+        (i == 0 && (BEAR..HERALD).contains(&card)).then(|| self.ability_by_routine(100 + card))?
     }
     fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
         let card = routine.checked_sub(100)?;
@@ -87,6 +110,8 @@ impl Program for Prog {
         match card {
             KEEPER => &STATICS[0],
             GRAVE => &STATICS[1],
+            HERALD => &STATICS[2],
+            WARDEN => &STATICS[3],
             _ => &[],
         }
     }
@@ -94,11 +119,17 @@ impl Program for Prog {
         let arg = match (routine, i) {
             (60, 0) => set_arg(types::CREATURE, 0),
             (61, 0) => COUNT_YARD | REL_YOU | u64::from(types::CREATURE),
+            (62, 0) => LIST,
+            (63, 0) => LIST | EXILED | u64::from(MARK) << COUNTER_SHIFT,
             _ => return None,
         };
         Some(Part {
             layer: layer::L6,
-            op: Op::GrantActivatedOf,
+            op: if routine < 62 {
+                Op::GrantActivatedOf
+            } else {
+                Op::GrantKeywordsOf
+            },
             arg,
             ext: 0,
             p: 0,
@@ -161,6 +192,21 @@ impl World {
         ));
     }
 
+    /// The keywords of the source, after a pull that allocates nothing and equals a rebuild.
+    fn keywords(&mut self) -> u64 {
+        self.given().expect("no stall");
+        chars::keywords(&chars::get(&self.1.view(), 0).expect("live"))
+    }
+
+    fn mark(&mut self, slot: u16, kind: EventKind) {
+        let o = self.0.obj(slot).expect("live").to_u32();
+        self.emit(
+            &Event::new(kind, 0)
+                .with_a(o)
+                .with_c(u32::from(MARK) | 1 << 8),
+        );
+    }
+
     /// The routines given to the source, after a pull that allocates nothing and equals a rebuild.
     fn given(&mut self) -> Result<Vec<u16>, DeriveError> {
         let armed = gx_alloc::check::arm();
@@ -176,6 +222,8 @@ impl World {
         };
         let now = read(&self.1);
         assert_eq!(now, read(&fresh), "an incremental walk equals a rebuild");
+        let has = |d: &Dv| chars::keywords(&chars::get(&d.view(), 0).expect("live"));
+        assert_eq!(has(&self.1), has(&fresh), "and in its keywords");
         Ok(now)
     }
 }
@@ -227,10 +275,44 @@ fn the_cards_in_a_graveyard_give_their_abilities_while_they_are_there() {
     assert_eq!(w.given(), Ok(vec![104]), "one for another");
 }
 
-/// CR 607.5: an ability that links cards to its source is not built for another object.
+/// CR 607.5: an ability that links cards to its source is linked to the pair of its own card, so two
+/// cards that have it give it twice, where any other ability alike is given once.
 #[test]
-fn a_linked_ability_is_a_stall() {
+fn a_linked_ability_is_given_by_each_card_that_has_it() {
     let mut w = World::new(GRAVE);
     w.create(1, JAILER, zone::graveyard(0));
-    assert_eq!(w.given(), Err(DeriveError::Capacity(ViewId::Chars)));
+    assert_eq!(w.given(), Ok(vec![107]));
+    w.create(2, JAILER, zone::graveyard(0));
+    assert_eq!(w.given(), Ok(vec![107, 107]));
+    w.leave(1, zone::exile(N));
+    assert_eq!(w.given(), Ok(vec![107]));
+}
+
+/// CR 611.3a: the keywords of the list that creature cards in any graveyard have, as cards come and
+/// go; an artifact card gives none, and no keyword past the list is given.
+#[test]
+fn the_cards_in_every_graveyard_give_the_keywords_of_a_list() {
+    let mut w = World::new(HERALD);
+    w.create(1, URN, zone::graveyard(0));
+    assert_eq!(w.keywords(), 0);
+    w.create(2, WURM, zone::graveyard(1));
+    assert_eq!(w.keywords(), kw::HASTE);
+    w.create(3, BEAR, zone::graveyard(0));
+    assert_eq!(w.keywords(), LIST);
+    w.leave(2, zone::exile(N));
+    assert_eq!(w.keywords(), kw::FLYING);
+}
+
+/// A counter put on a card in exile, or taken off, changes what is given at the next pull.
+#[test]
+fn the_cards_in_exile_give_keywords_while_they_have_the_counter() {
+    let mut w = World::new(WARDEN);
+    w.create(1, BEAR, zone::exile(N));
+    w.create(2, WURM, zone::exile(N));
+    assert_eq!(w.keywords(), 0);
+    w.mark(1, EventKind::AddCounters);
+    assert_eq!(w.keywords(), kw::FLYING);
+    w.mark(2, EventKind::AddCounters);
+    w.mark(1, EventKind::RemoveCounters);
+    assert_eq!(w.keywords(), kw::HASTE);
 }

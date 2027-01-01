@@ -1,0 +1,128 @@
+# Its controller may pay for a copy of each spell they cast from anywhere but their hand (Oracle id
+# 24a7e1d2-0bc9-40a9-a606-f0017bde3dab). A creature spell cast from the command zone is paid for, its
+# half blue and half red mana with red: the copy becomes a token with
+# haste that goes at its controller's end step, and the creature itself has neither. Nothing is paid for an instant cast from exile, so
+# it is not copied. A spell cast from the hand asks nothing.
+scenario a-real-paid-copy-of-a-commander-spell-has-haste-and-is-sacrificed-and-none-comes-unpaid
+cites 707.10f 707.10c
+source cr-rule 707.10f
+seats 4
+format commander
+tag copy command-zone token payment multiplayer oracle
+def "Stand-in Rider" oracle 24a7e1d2-0bc9-40a9-a606-f0017bde3dab
+def "Stand-in Impulse" oracle 584cf0fd-112a-4ca6-9c0e-1f3228a7d325
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Rider"
+card p1 hand "Stand-in Impulse" as @s
+card p1 hand "Moss Bear" as @plain
+commander p1 "Moss Bear" as @bear
+card p1 library "Filler Card"
+card p1 library "Spark" as @spark
+mana p1 {R}{R}{R}{R}{R}{R}{R}{R}{G}{G}{G}{G}
+await-copy @tok @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @plain
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @bear
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+has-keyword @tok haste
+zone @bear stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+not-keyword @bear haste
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @spark as impulse target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+stack 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0 creature
+zone @bear battlefield

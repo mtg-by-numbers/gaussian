@@ -1,0 +1,32 @@
+# "Whenever you tap a land for mana": the land of another player adds one mana.
+scenario a-real-enchantment-adds-nothing-for-an-opponents-land
+cites 106.12
+source cr-rule 106.12
+seats 4
+format commander
+tag mana cast oracle multiplayer
+def "Stand-in Doubler" oracle 852657c0-18a4-4b28-b9ae-7728acdb5044
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Beast" oracle df7f697e-6886-4897-a024-61ae225c1b34
+
+[setup]
+card p2 battlefield "Stand-in Doubler" as @src
+card p1 battlefield "Stand-in Wood" as @l
+card p1 hand "Stand-in Beast" as @a
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @a
+
+[actions]
+p1 activate @l
+
+[expect]
+tapped @l
+pool p1 1
+pool p2 0

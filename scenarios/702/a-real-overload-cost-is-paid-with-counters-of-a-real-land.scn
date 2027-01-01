@@ -1,0 +1,31 @@
+# An overload cost of {4}{R}: 5 storage counters of a land pay it (CR 702.96a).
+scenario a-real-overload-cost-is-paid-with-counters-of-a-real-land
+cites 702.96a
+source cr-rule 702.96a
+seats 4
+format commander
+tag cost mana counters oracle multiplayer
+def "Stand-in Hold" oracle 4a6625bd-3dd2-45f1-8dc9-034c833fa90c
+def "Stand-in Vandal" oracle 3567c3c8-b3c7-45b7-935b-b1fdbc973720
+
+[setup]
+card p1 battlefield "Stand-in Hold" as @l counter storage 5
+card p1 hand "Stand-in Vandal" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable @c
+
+[actions]
+p1 cast @c
+p1 activate @l
+p1 choose 5
+
+[expect]
+zone @c stack
+counter @l storage 0

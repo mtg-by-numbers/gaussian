@@ -155,3 +155,20 @@ fn a_copy_takes_alt_opt_and_ref_seat_only() {
         "not the cast-from zone nor the mana spent"
     );
 }
+
+/// CR 707.10, 702.138b: a copy is not cast, so it neither escaped, nor was foretold, nor was cast by a permission of its own;
+/// that an alternative cost was paid it has. Every other cost it has as the spell does.
+#[test]
+fn a_copy_has_the_cost_paid_and_not_how_the_spell_was_cast() {
+    use reg::cast_by::{ESCAPE, FORETELL, OWN_YARD, PLAIN};
+    let gift = reg::GIFT.mask();
+    for alt in 0..32 {
+        let to = match alt {
+            ESCAPE | FORETELL => PLAIN,
+            OWN_YARD => 0,
+            a => a,
+        };
+        let zone = 2 << 5;
+        assert_eq!(reg::copied(alt | zone | gift), to | gift, "value {alt}");
+    }
+}

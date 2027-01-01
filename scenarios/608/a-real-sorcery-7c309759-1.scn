@@ -1,0 +1,47 @@
+# A real sorcery (Oracle id 7c309759), board 1 of 1, played on its own text and rulings.
+scenario a-real-sorcery-7c309759-1
+cites 608.1
+source cr-rule 608.1
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle 7c309759-e607-4bad-b615-f7c673e508ac
+def "Stand-in B" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Stand-in C" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Stand-in D" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in E" oracle e3886fe8-9b76-4613-8891-4ec74657c087
+def "Stand-in F" oracle 5f5e0b10-c8cf-450c-bfd3-bcb0528ec330
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 hand "Card Under Test" as @e
+card p1 hand "Stand-in B" as @h1
+card p1 hand "Stand-in C" as @h2
+card p1 hand "Stand-in D" as @h3
+card p1 graveyard "Stand-in E" as @a
+card p1 graveyard "Stand-in F" as @p
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @h1
+p1 choose @h2
+p1 choose @a
+p1 choose @p
+
+[expect]
+zone @a hand
+zone @p hand
+decision p1 priority

@@ -1,0 +1,33 @@
+# Four seats. The source triggers only on its attack on somebody richer than its controller
+# (CR 508.3a): p2 has as much life as p1, and p3, who has more, is not attacked. The one trigger is
+# that of 7264d3b3, which hears an attack on an opponent of its controller.
+scenario a-real-attack-on-a-player-with-no-more-life-than-you-does-not-trigger
+cites 508.3a
+source cr-rule 508.3a
+seats 4
+format commander
+tag combat attack trigger oracle multiplayer
+def "Tide Prince" oracle 171a0a09-4aee-466c-aebd-3b0d4c1f51b4
+def "Grave Mage" oracle 7264d3b3-fd46-4ea3-a85d-f0b068c331ad
+
+[setup]
+card p1 battlefield "Tide Prince" as @prince
+card p1 battlefield "Grave Mage"
+life p3 50
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @prince p2
+p1 attack done
+
+[expect]
+events TriggerPend 1

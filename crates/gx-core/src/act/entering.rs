@@ -69,7 +69,7 @@ use exceptions::Exceptions;
 use gx_prog::enter::counted;
 use gx_prog::filter::FilterCx;
 use gx_prog::spell::Cond;
-use gx_state::event::emit::{enter_face, kind_of};
+use gx_state::event::emit::{enter_face, host_seat, kind_of};
 use gx_state::event::{EmitStore, Event, EventKind as K, SEAT_NONE};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::{self, ObjRef};
@@ -102,6 +102,8 @@ mod spell_entry;
 pub(crate) mod spell_fact;
 pub(crate) mod stamps;
 pub(crate) mod turn;
+mod under;
+pub(crate) mod when;
 
 use own::entry_seat;
 pub(crate) use own::{create_owner, deferred_own};
@@ -259,7 +261,9 @@ fn is_departed_entry(ev: &Event, s: &Slot, n: usize, left: u8) -> bool {
     if left == 0 {
         return false;
     }
-    let seat = if ev.seat() != SEAT_NONE {
+    let seat = if let Some(seat) = zone::under(ev.c()) {
+        seat
+    } else if ev.seat() != SEAT_NONE {
         ev.seat()
     } else if s.zone == zone::stack(n) {
         s.controller()
@@ -388,13 +392,19 @@ fn scan_move<G: EmitStore + ?Sized>(
 /// onto the battlefield, CR 400.4a). The battlefield's zone id and the grant
 /// gate are each read at most once per call, the gate only under a move onto
 /// the battlefield.
-pub(crate) fn any<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, events: &[Event]) -> Scan {
+///
+/// `batch` holds `events`: its other rows name the exceptions that a token is made with.
+pub(crate) fn any<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    (events, batch): (&[Event], &[Event]),
+) -> Scan {
     let mut flags = 0u8;
     let (mut bf, mut grant) = (None, None);
     let mut seen = stamps::Seen::default();
     for ev in events {
         if ev.kind != K::ZoneMove as u8 || ev.cause == Cause::Cease as u8 {
-            flags |= if ev.kind == K::CeAdd as u8 && changed::is_if_creature(ev) {
+            flags |= if when::is(ev) {
                 Scan::ENTRIES
             } else if prog.has_turn_entries() && turn::has_entry(g, prog, ev) {
                 Scan::TURNS
@@ -413,7 +423,7 @@ pub(crate) fn any<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, events: 
             // face's own entry (choices, tapped, and counters).
             if granted {
                 flags |= Scan::ENTRIES | Scan::GRANTS;
-            } else if to_bf && own::create_entry(prog, ev).is_some() {
+            } else if to_bf && own::create_entry((prog, g.regions().patches), batch, ev).is_some() {
                 flags |= Scan::ENTRIES;
             }
         } else {
@@ -510,7 +520,6 @@ where
         let ev = room::staged(g, pcx.prog, ev, scan.0 & room::FLAG != 0);
         rows.push(Event { batch, ..ev })?;
     }
-    changed::filter_conditional(g, d, pcx, rows)?;
     let mut choosing = hosting;
     // CR 616.1g: how a created token enters is settled in phase 1.
     let which = if late::at_once(pcx.prog, rows.rows(), payload, scan.no_abilities()) {
@@ -520,7 +529,9 @@ where
         Which::Moved
     };
     if scan.has_entries() {
+        when::settle(g, d, pcx, rows, true)?;
         choosing |= apply(g, d, pcx, (rows, payload), (scan, which), &mut None)?;
+        when::settle(g, d, pcx, rows, false)?;
     }
     if scan.0 & Scan::TURNS != 0 {
         choosing |= turn::apply(g, d, pcx, rows)?;
@@ -532,8 +543,8 @@ where
 /// passing `c`'s filter (a graveyard its controller owns, or the
 /// battlefield), counted before the batch is written, so an object that enters
 /// from the graveyard or the hand that is counted is one of them, and in a
-/// count of the battlefield it never is; or the greatest power, the total toughness or the
-/// total mana value among them, on the one walk a condition counts by ([`counted`], CR 208.1, 202.3), 0 for none or less than 0
+/// count of the battlefield it never is; or the greatest power, the total toughness, the
+/// total mana value or the counters of a kind among them, on the one walk a condition counts by ([`counted`], CR 208.1, 202.3), 0 for none or less than 0
 /// (CR 107.1b). The amount is that times the number `c.cmp` holds. The
 /// controller is the one the object enters under (`own::counted_ctl`): the
 /// resolving spell's from the stack, the creator of a `Cause::Create` token,
@@ -550,23 +561,100 @@ pub(super) fn counted_amount<G: EmitStore + Source + ?Sized>(
 where
     G::Derived: Buffer,
 {
-    let (kind, times) = counted::parts(c.cmp);
-    // Engine point: wrong, "two counters for each" puts one.
-    let once = gx_state::mutant::on("enter-counted-times-dropped");
-    let times = if once { 1 } else { u16::from(times) };
     if let Some(n) = spell_fact::read(g, c, si, ev) {
-        return Ok(n.saturating_mul(times));
+        return Ok(n.saturating_mul(counted_times(c)));
     }
-    pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
     let controller = own::counted_ctl(g, si, ev);
     let cx = FilterCx {
         controller,
         ..FilterCx::EMPTY
     };
+    counted_over(g, d, pcx, c, (&cx, None))
+}
+
+/// [`counted_amount`] of a grant of the permanent `source` that `controller` controls: no fact of a
+/// spell, as nothing that enters is read (CR 614.1c, 614.12).
+#[cold]
+#[inline(never)]
+pub(super) fn granted_amount<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    c: &Cond,
+    (controller, source): (u8, u32),
+) -> Result<u16, ReplError>
+where
+    G::Derived: Buffer,
+{
+    match spell_fact::of_player(g, c, controller) {
+        Some(n) => Ok(n.saturating_mul(counted_times(c))),
+        None => {
+            let cx = FilterCx {
+                controller,
+                source,
+                ..FilterCx::EMPTY
+            };
+            counted_over(g, d, pcx, c, (&cx, None))
+        }
+    }
+}
+
+/// The number each of what the count `c` finds is times (CR 122.6).
+fn counted_times(c: &Cond) -> u16 {
+    // Engine point: wrong, "two counters for each" puts one.
+    let once = gx_state::mutant::on("enter-counted-times-dropped");
+    if once {
+        1
+    } else {
+        u16::from(counted::parts(c.cmp).1)
+    }
+}
+
+/// [`counted_amount`] over the objects themselves, tested with `cx` (its player, its permanent and what was chosen),
+/// without the object in slot `but`: a permanent that is turned face up is on the battlefield as it counts
+/// the others (CR 708.11).
+fn counted_over<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    c: &Cond,
+    (cx, but): (&FilterCx, Option<usize>),
+) -> Result<u16, ReplError>
+where
+    G::Derived: Buffer,
+{
+    let (kind, times) = (counted::parts(c.cmp).0, counted_times(c));
+    // Engine point (CR 708.11; wrong): it counts itself.
+    let but = but.filter(|_| !gx_state::mutant::on("turned-up-counts-itself"));
+    pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
     let v = d.view();
+    if kind == counted::DISTINCT {
+        let each = gx_state::mutant::on("enter-counted-distinct-is-count");
+        let mut seen = chars::values::Values::new(c.value as u8);
+        let mut fits = true;
+        crate::trigger::cond::each_passing(g, &v, pcx.prog, &c.filter, cx, |_, e| {
+            fits &= seen.add(pcx.prog, e, each).is_some();
+        });
+        // More values than the engine holds is a capacity stall, never a smaller number.
+        let n = fits.then(|| seen.number()).ok_or(ReplError::Staging)?;
+        return Ok(u16::try_from(n).unwrap_or(u16::MAX).saturating_mul(times));
+    }
     let mut n = 0i32;
-    crate::trigger::cond::each_passing(g, &v, pcx.prog, &c.filter, &cx, |i, e| {
+    if kind == counted::COUNTERS && !gx_state::mutant::on("enter-counted-counters-is-count") {
+        let mut on: crate::control::combat::SlotSet = [0; crate::control::activate::SLOT_WORDS];
+        crate::trigger::cond::each_passing(g, &v, pcx.prog, &c.filter, cx, |i, _| {
+            if let Some(w) = on.get_mut(i / 32) {
+                *w |= 1 << (i % 32);
+            }
+        });
+        let sum = crate::control::combat::members(&on, 0).fold(0u32, |n, i| {
+            n.saturating_add(crate::exec::counters::counters_on(g, i, c.value as u8))
+        });
+        return Ok(u16::try_from(sum).unwrap_or(u16::MAX).saturating_mul(times));
+    }
+    crate::trigger::cond::each_passing(g, &v, pcx.prog, &c.filter, cx, |i, e| {
         n = match kind {
+            _ if but == Some(i) => n,
             counted::MAX_POWER if !gx_state::mutant::on("enter-counted-max-is-count") => {
                 n.max(chars::power(&v, i).unwrap_or(0).into())
             }
@@ -600,6 +688,37 @@ pub(super) fn insert_counter(
             .with_c(c)
             .with_seat(seat),
     )
+}
+
+/// Stages at `at` the counters `acc` that object `me` enters with, put by `seat`; returns the row after
+/// them. What puts it there may give it counters too, in a row behind its move: those of one kind are one
+/// event, whatever gives them (CR 122.6, 614.1c), so an effect that adds to the number applies once
+/// (CR 614.5).
+fn stage_counters(
+    rows: &mut Rows<'_>,
+    (mut at, batch, me, seat): (usize, u16, u32, u8),
+    acc: grant::Counters,
+) -> Result<usize, ReplError> {
+    for (id, n) in acc.into_iter().take_while(|p| p.1 != 0) {
+        let end = rows.n;
+        let same = |r: &&mut Event| {
+            r.kind == K::AddCounters as u8 && r.a == me && (r.c() & 0xff) as u8 == id
+        };
+        // Engine point (CR 614.5, wrong): the counters of its own are an event of their own.
+        let apart = gx_state::mutant::on("entry-counters-two-events");
+        let staged = rows
+            .ev
+            .get_mut(at..end)
+            .and_then(|t| t.iter_mut().find(same));
+        if let Some(r) = staged.filter(|_| !apart) {
+            let amount = ((r.c() >> 8) + u32::from(n)).min(0xFF_FFFF);
+            *r = r.with_c(u32::from(id) | amount << 8).with_seat(seat);
+            continue;
+        }
+        insert_counter(rows, at, batch, me, seat, (id, n))?;
+        at += 1;
+    }
+    Ok(at)
 }
 
 /// Stages at `at`, behind the counters the object `me` of move `ev` (row `i`, slot `si`) enters
@@ -733,13 +852,8 @@ where
             choosing |= c;
             at = asks::along(rows, (a, ev.batch, me), own, &mut acc)?;
         }
-        for (id, n) in acc {
-            if n == 0 {
-                break;
-            }
-            insert_counter(rows, at, ev.batch, me, seat, (id, n))?;
-            at += 1;
-        }
+        spell_fact::tap(g, rows, i, &ev);
+        at = stage_counters(rows, (at, ev.batch, me, seat), acc)?;
         at = after_counters(g, pcx.prog, rows, (i, at, si, me), &ev, own_entry)?;
         i = at;
     }
@@ -751,6 +865,23 @@ where
 /// Aura's `Attach` or an entering permanent's `AddCounters`, named before
 /// the object exists.
 pub(crate) fn made<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usize, v: u32) -> bool {
+    made_in(g, rows, at, v) == Some(zone::battlefield(g.regions().n))
+}
+
+/// Whether the counters of row `at` are put on the object that a move before it makes: a permanent that enters
+/// with them ([`made`]), or a card that is exiled with them (CR 122.1, 400.7, 614.6).
+pub(crate) fn made_with<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &[Event],
+    at: usize,
+    v: u32,
+) -> bool {
+    let n = g.regions().n;
+    made_in(g, rows, at, v).is_some_and(|z| z == zone::battlefield(n) || z == zone::exile(n))
+}
+
+/// The zone in which the nearest `ZoneMove` of its slot before row `at` of `rows` makes the object `v`.
+fn made_in<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usize, v: u32) -> Option<u8> {
     let slot = ObjRef::from_u32(v).slot;
     let mv = rows
         .get(..at)
@@ -758,7 +889,7 @@ pub(crate) fn made<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usize, 
         .iter()
         .rev()
         .find(|m| kind_of(m.kind) == Some(K::ZoneMove) && ObjRef::from_u32(m.a).slot == slot);
-    mv.is_some() && g.regions().makes(mv, v)
+    g.regions().made_in(mv, v)
 }
 
 /// Whether `ev` names the object a move before it makes: `Attach`, `TurnFaceDown`,
@@ -770,7 +901,8 @@ pub(crate) fn names_moved(ev: &Event) -> bool {
         k if k == K::AddCounters as u8 || k == K::Designate as u8 => ev.a != 0,
         k if k == K::LinkSet as u8 => chosen::names_made_object(ev),
         k if k == K::SetFace as u8 => ev.cause == gx_state::event::emit::face_change::MELD,
-        k if k == K::ZoneMove as u8 => ev.cause == Cause::Cease as u8 && ev.b != 0,
+        k if k == K::ZoneMove as u8 => meld::is_meld_cease(ev),
+        k if k == K::DeclareAttacker as u8 => super::joins::asked(ev),
         _ => false,
     }
 }
@@ -785,21 +917,28 @@ pub(crate) fn resolves<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usi
     let live = |g: &mut G, v: u32| store::resolve(g.regions().slots, ObjRef::from_u32(v)).is_some();
     match kind_of(ev.kind) {
         Some(K::Attach) => {
-            (aura::host_pending(ev) || live(g, ev.b)) && (live(g, ev.a) || made(g, rows, at, ev.a))
+            (aura::host_pending(ev) || player_host(g, ev.b) || live(g, ev.b))
+                && (live(g, ev.a) || made(g, rows, at, ev.a))
         }
         Some(K::TurnFaceDown) => live(g, ev.a) || made(g, rows, at, ev.a),
         Some(K::SetFace) if meld::is_meld_face(ev) => live(g, ev.a) || made(g, rows, at, ev.a),
-        Some(K::AddCounters | K::Designate) if ev.a != 0 => {
-            live(g, ev.a) || made(g, rows, at, ev.a)
-        }
+        Some(K::AddCounters) if ev.a != 0 => live(g, ev.a) || made_with(g, rows, at, ev.a),
+        Some(K::Designate) if ev.a != 0 => live(g, ev.a) || made(g, rows, at, ev.a),
         Some(K::LinkSet) if chosen::names_made_object(ev) => {
             live(g, ev.a) || made(g, rows, at, ev.a)
         }
+        Some(K::DeclareAttacker) if super::joins::asked(ev) => made(g, rows, at, ev.a),
         _ => {
             let prev = at.checked_sub(1).and_then(|p| rows.get(p));
             g.regions().operands_resolve(ev, prev)
         }
     }
+}
+
+/// Whether the `Attach` operand `host` is a player still in the game (CR 303.4h, 800.4a).
+fn player_host<G: EmitStore + ?Sized>(g: &mut G, host: u32) -> bool {
+    let left = zone::left_seats(&g.regions().header.seat_fields);
+    host_seat(host).is_some_and(|s| left & (1 << s) == 0)
 }
 
 /// Whether row `at` names the object a move before it makes and has no
@@ -811,8 +950,9 @@ pub(crate) fn names_made<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: u
             || (kind_of(ev.kind) == Some(K::TurnFaceDown) && made(g, rows, at, ev.a))
             || (matches!(kind_of(ev.kind), Some(K::AddCounters | K::Designate))
                 && ev.a != 0
+                && made_with(g, rows, at, ev.a))
+            || ((chosen::names_made_object(ev) || super::joins::asked(ev))
                 && made(g, rows, at, ev.a))
-            || (chosen::names_made_object(ev) && made(g, rows, at, ev.a))
             || meld::names_made(g, rows, at, ev)
     })
 }

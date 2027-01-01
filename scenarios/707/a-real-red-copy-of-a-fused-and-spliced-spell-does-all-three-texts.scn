@@ -1,0 +1,84 @@
+# A green and blue fused spell (Oracle id 67a82d5e) with a draw text spliced onto it (Oracle id 5b17d3c5) is
+# copied by its own controller with the exception that the copy is red (Oracle id 50c53ae0). For neither half of
+# the copy the creature with protection from red (Oracle id 9a484eb3) is offered, although it is a legal target
+# of the spell copied; the copy does the left half, the right half and the spliced text, and then the original
+# does its three. Each time the left half puts three counters, the right half takes them off for three cards, and
+# the spliced text draws one more (CR 707.9b, 707.10, 707.10c, 702.16b, 702.47a, 702.102d).
+scenario a-real-red-copy-of-a-fused-and-spliced-spell-does-all-three-texts
+cites 707.10
+source cr-rule 707.10
+seats 4
+format commander
+tag copy exception splice fuse stack oracle multiplayer
+def "Twin Growth" oracle 67a82d5e-a9dc-4e8c-9d23-c6d6aa1e57d1
+def "Draw Splicer" oracle 5b17d3c5-6085-416e-9afd-8ed0639ae7d2
+def "Red Echo" oracle 50c53ae0-51ba-4046-ac74-87c65e688032
+def "Warded" oracle 9a484eb3-ae4a-465b-9dbc-f7a42a036e07
+def "Plain" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Twin Growth" as @host
+card p1 hand "Draw Splicer" as @splice
+card p1 hand "Red Echo" as @echo
+card p1 battlefield "Warded" as @warded
+card p1 battlefield "Plain" as @plain
+mana p1 {2}{G}{2}{U}{2}{U}{R}{R}
+card p1 library "Filler Card" x 30
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @host face 0 as fused
+p1 choose @splice
+p1 choose @warded
+p1 choose @warded
+p1 cast @echo target @host
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered target @plain
+not-offered target @warded
+
+[actions]
+p1 choose target @plain
+
+[expect]
+decision p1 choose
+offered target @plain
+not-offered target @warded
+
+[actions]
+p1 choose target @plain
+
+[expect]
+decision p1 priority main1
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @plain +1/+1 0
+count p1 hand 5
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @warded +1/+1 0
+count p1 hand 9
+zone @host graveyard

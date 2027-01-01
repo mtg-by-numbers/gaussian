@@ -46,11 +46,11 @@ fn choice_rows(mask: u8, mutation: Mutation) -> Result<Vec<AbilityRow>, String> 
 }
 
 /// The first restriction class of a spell subtype (CR 106.6): class `64 + k`
-/// is the subtype at index `k` of `Program::mana_subtypes`.
+/// is the subtype at index `k` of `Program::mana_only`.
 pub(super) const SUBTYPE_CLASS: u8 = 64;
 
 /// The scenario's `spend-only-subtype` names, in `def` order, each once
-/// (`Program::mana_subtypes` numbers them `64 + k`).
+/// (`Program::mana_only` numbers them `64 + k`).
 pub(super) fn def_subtypes(defs: &[&crate::dsl::Def]) -> Result<Vec<(String, bool)>, String> {
     let mut out: Vec<(String, bool)> = Vec::new();
     for d in defs {
@@ -67,21 +67,35 @@ pub(super) fn def_subtypes(defs: &[&crate::dsl::Def]) -> Result<Vec<(String, boo
     Ok(out)
 }
 
-/// The word of `def_subtypes` entry `(name, ability)` in the program's restricted-mana list
-/// (`Program::mana_subtypes`): a subtype id with its ability flag, or for a `ban-spells-except`
-/// name (`!T`) a prohibition entry holding the use code of card type `T` (CR 106.6, 118.12).
-pub(super) fn entry_word(name: &str, ability: bool, ids: &mut super::Ids) -> u16 {
-    use gx_prog::spell::{MANA_SUB_ABILITY, MANA_SUB_PAIR, MANA_SUB_PROHIBIT};
-    if let Some(ty) = name.strip_prefix('!') {
-        let code = match ty {
-            "Creature" => 2,
-            "Artifact" => 3,
-            "Planeswalker" => 4,
-            _ => 7,
+/// The row of `def_subtypes` entry `(name, ability)` in the program's table (`Program::mana_only`, CR 106.6): the
+/// spells of a subtype, with `ability` the abilities of its permanents too, or for a `ban-spells-except` name
+/// (`!T`) everything but the spells that are not of card type `T` (CR 118.12).
+pub(super) fn only_row(name: &str, ability: bool, ids: &mut super::Ids) -> gx_prog::mana_only::Row {
+    use gx_prog::filter::{Clause, Filter, patch, sig};
+    use gx_prog::mana_only::{Row, of_subtype};
+    if let Some(name) = name.strip_prefix('!') {
+        use gx_prog::subtype_kinds::ty;
+        let of = match name {
+            "Creature" => ty::CREATURE,
+            "Artifact" => ty::ARTIFACT,
+            "Planeswalker" => ty::PLANESWALKER,
+            _ => ty::LAND,
         };
-        return MANA_SUB_PAIR | MANA_SUB_PROHIBIT | code;
+        let mut f = Filter::ANY;
+        let bits = u128::from(of) << sig::TYPES;
+        f.clauses[0] = Clause {
+            mask: bits,
+            want: bits,
+            patch: patch::NONE,
+        };
+        f.n = 1;
+        return Row::all_but(Some(f));
     }
-    ids.id(name) | if ability { MANA_SUB_ABILITY } else { 0 }
+    let of = of_subtype(ids.id(name));
+    Row {
+        abilities: ability.then_some(of),
+        ..Row::spells(of)
+    }
 }
 
 /// This def's place in `def_subtypes`, when it names one.
@@ -168,7 +182,7 @@ pub(super) struct Typed {
 
 impl Typed {
     /// Reads the table once built: a program with such mana ranks its creature
-    /// types, at most 127, and keeps at most 26 restricted-mana subtypes beside
+    /// types, at most 127, and keeps at most 23 restricted-mana subtypes beside
     /// it, else `compile:chosen mana types`.
     pub(super) fn build(p: &ScenarioProgram) -> Result<Self, String> {
         let typed = |ops: &[Op], consts: &[u32]| {
@@ -187,16 +201,16 @@ impl Typed {
             return Ok(out);
         }
         out.on = true;
-        if p.mana_subtypes.len() > gx_core::mana::typed::FIXED_MAX {
-            return Err("compile:chosen mana types: more than 26 restricted subtypes".into());
+        if p.mana_only.len() > gx_core::mana::typed::FIXED_MAX {
+            return Err("compile:chosen mana types: more than 23 restrictions".into());
         }
         out.ranks = vec![0; usize::from(p.ids.end())];
         let mut n = 0u8;
         for id in 1..p.ids.end() {
             if p.ids.is_creature_subtype(id) {
                 n += 1;
-                if n > mana::MAX_RANK {
-                    return Err("compile:chosen mana types: more than 127 creature types".into());
+                if n >= mana::MAX_RANK {
+                    return Err("compile:chosen mana types: more than 126 creature types".into());
                 }
                 out.ranks[usize::from(id)] = n;
             }
@@ -218,18 +232,20 @@ impl Typed {
 /// The program's one mana rider: the haste rider of
 /// `mana-spent-on-a-creature-spell-gives-it-haste` (`Program::mana_riders`).
 pub(super) fn riders() -> &'static [gx_prog::mana_rider::Row] {
-    use gx_prog::mana_rider::{ANY_CREATURE, HASTE_EOT, Row};
+    use gx_prog::mana_rider::{Row, gives};
     const R: Row = Row {
-        test: ANY_CREATURE,
-        arg: 0,
-        grant: HASTE_EOT,
+        spells: Some(gx_prog::mana_only::of_types(
+            gx_prog::subtype_kinds::ty::CREATURE,
+        )),
+        gives: gives::HASTE_EOT,
         routine: 0,
+        mark: gx_prog::mana_rider::Mark { of: 0, from: 0 },
     };
     std::slice::from_ref(&R)
 }
 
 /// `mana-choice`'s abilities, after `equip`'s; `subtype` is this def's place in
-/// the program's restricted-mana subtypes (`Program::mana_subtypes`).
+/// the program's restricted-mana subtypes (`Program::mana_only`).
 pub(super) fn abilities(
     w: &ManaWords,
     m: Mutation,

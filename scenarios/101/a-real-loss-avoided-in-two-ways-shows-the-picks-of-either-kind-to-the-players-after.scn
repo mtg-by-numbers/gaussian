@@ -1,0 +1,80 @@
+# 524b00ea: each opponent of p1 loses 3 life unless they sacrifice a nonland permanent or discard a card. p2 sacrifices,
+# p3 discards. p3 knows what p2 chose while they choose either, and p4 knows of both (CR 101.4b): the permanent by name,
+# the card only as one that lies face down (CR 101.4a).
+scenario a-real-loss-avoided-in-two-ways-shows-the-picks-of-either-kind-to-the-players-after
+cites 101.4b
+source cr-rule 101.4b
+seats 4
+format commander
+tag oracle choice multiplayer apnap sacrifice
+def "Asker" oracle 524b00ea-0372-40f9-a6a1-76a8497a1ea6
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Asker" as @x counter loyalty 5
+card p2 battlefield "Plain Bear" as @a
+card p3 battlefield "Plain Bear" as @b
+card p4 battlefield "Plain Bear" as @c
+card p2 hand "Plain Bear" as @d
+card p3 hand "Plain Bear" as @e
+card p4 hand "Plain Bear" as @f
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+picked
+
+[actions]
+p2 choose target @a
+
+[expect]
+decision p3 choose
+picked @a
+
+[actions]
+p3 choose done
+
+[expect]
+decision p3 choose
+picked @a
+
+[actions]
+p3 choose @e
+
+[expect]
+decision p4 choose
+picked @a hidden
+
+[actions]
+p4 choose done
+
+[expect]
+decision p4 choose
+picked @a hidden
+
+[actions]
+p4 choose done
+
+[expect]
+decision p1 priority main1
+zone @a graveyard
+zone @b battlefield
+zone @c battlefield
+zone @d hand
+zone @e graveyard
+zone @f hand
+life p2 40
+life p3 40
+life p4 37

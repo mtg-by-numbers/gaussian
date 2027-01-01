@@ -1,0 +1,45 @@
+# CR 611.1, 509.1b: the giant with the Aura can't block, the other one can.
+scenario a-real-cramp-leech-keeps-its-host-from-blocking
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag continuous effect aura special-action block oracle multiplayer
+def "Cramp Leech" oracle 893c88cb-72ba-4f54-809c-bfac4d6efb74
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Cramp Leech" as @l
+card p1 battlefield "Plain Bear" as @bear
+card p2 battlefield "Hill Brute" as @a
+card p2 battlefield "Hill Brute" as @b
+mana p1 {R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @l target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers
+not-offered block @a @bear
+offered block @b @bear

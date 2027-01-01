@@ -1,0 +1,44 @@
+# CR 601.2f, 602.2b, 107.3a: the power-up of another creature of p1 costs {X}{U}{U}, and the giant takes three generic mana off
+# it. X is announced first and is generic mana of that cost, so with {U}{U}{C} X may be 4, and 5 may not.
+scenario a-real-giant-takes-three-off-the-x-of-a-power-up
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag costs activate counters x oracle multiplayer
+def "Green Giant" oracle 3508fd7d-ca02-47f9-8b0a-525f7bde4f57
+def "Tall Scout" oracle bd49a05c-ed51-4d69-ab9b-11192442ec17
+
+[setup]
+card p1 battlefield "Green Giant" as @g
+card p1 battlefield "Tall Scout" as @s
+mana p1 {C}{U}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 0
+
+[expect]
+offered amount 0
+offered amount 4
+not-offered amount 5
+
+[actions]
+p1 choose 4
+
+[expect]
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @s +1/+1 4

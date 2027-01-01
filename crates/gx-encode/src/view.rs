@@ -431,9 +431,9 @@ pub struct SeatView<'a> {
     /// Epoch stamp for the thread-local O(1) `slot -> pos` cache
     /// (`0` = not yet materialized for this view).
     slot_pos_epoch: core::cell::Cell<u32>,
-    /// The pick set of an open APNAP round, read on first use: the bytes of
-    /// the top `Choose` frame's slot bitset, as a range of the frame bytes.
-    picks: core::cell::OnceCell<Option<(usize, usize)>>,
+    /// Where the picks of the players before lie, read on first use: the slot
+    /// bitsets of the top `Choose` frame (CR 101.4b).
+    picks: core::cell::OnceCell<Option<gx_view::seat_view::PickSets>>,
     /// Optional printed card facts attached for leaf/view encoders (`rows/3`).
     facts: Option<&'a CardFacts>,
     /// The program, attached for the pick role of a library choice in a

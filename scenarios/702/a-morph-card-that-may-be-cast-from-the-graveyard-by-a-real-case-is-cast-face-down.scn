@@ -1,0 +1,74 @@
+# A creature card that was given "You may cast this card from your graveyard" and has morph may be cast from there
+# face down for {3} (CR 702.37c, 601.3e), with no land card to discard. A
+# land card with morph was no creature card as the permission was given, so it has none (CR 611.2c).
+scenario a-morph-card-that-may-be-cast-from-the-graveyard-by-a-real-case-is-cast-face-down
+cites 702.37c
+source cr-rule 702.37c
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Case of the Cold Plate" oracle 0d8730b5-f7ba-48b0-928d-d8b7685347d3
+def "Tide Trickster" oracle 11a163cc-ade3-4b55-b50e-3b3bf7e1962c
+def "Hidden Cave" oracle 3763de30-28e1-4689-a71c-07d2fea3a466
+def "Kind Word" oracle 195837b4-e5e4-479d-8dab-6ac77f9fcd83
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Tide Flat" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+card p1 battlefield "Case of the Cold Plate" as @case
+card p1 battlefield "White Field" x 1
+card p1 battlefield "Tide Flat" x 3
+card p1 hand "Kind Word" as @bless
+card p1 graveyard "Tide Trickster" as @a
+card p1 graveyard "Hidden Cave" as @land
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bless
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+life p1 45
+not-castable-as @a yard-face-down
+
+[actions]
+p1 activate @case ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable-as @a yard
+castable-as @a yard-face-down
+not-castable-as @a retrace-face-down
+not-castable-as @land yard-face-down
+
+[actions]
+p1 cast @a face 0 cast-as 6
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+face-down @a

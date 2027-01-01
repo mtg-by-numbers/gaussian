@@ -146,6 +146,12 @@ fn mana(pips: [u8; 6], generic: u8) -> ManaCost {
     }
 }
 
+fn mana_cost(pips: [u8; 6], generic: u8) -> Box<gx_ir::cost::Cost> {
+    Box::new(gx_ir::cost::Cost {
+        parts: vec![gx_ir::cost::CostPart::Mana(mana(pips, generic))],
+    })
+}
+
 /// CR 702.37a, 708.4: a `Morph` mechanic with cost `{2}{G}` lowers to
 /// `Ability::Keyword(Keyword::Morph(cost))`.
 #[test]
@@ -159,7 +165,7 @@ fn morph_mana_cost_lowers_to_keyword() {
         "null",
     ));
     let lowered = lower::judge(&schema, &f).expect("morph face lowers");
-    let want = mana([0, 0, 0, 0, 1, 0], 2);
+    let want = mana_cost([0, 0, 0, 0, 1, 0], 2);
     assert_eq!(
         lowered.card.abilities,
         vec![Ability::Keyword(Keyword::Morph(want))]
@@ -179,55 +185,37 @@ fn disguise_mana_cost_lowers_to_keyword() {
         "null",
     ));
     let lowered = lower::judge(&schema, &f).expect("disguise face lowers");
-    let want = mana([0, 0, 0, 1, 0, 0], 1);
+    let want = mana_cost([0, 0, 0, 1, 0, 0], 1);
     assert_eq!(
         lowered.card.abilities,
         vec![Ability::Keyword(Keyword::Disguise(want))]
     );
 }
 
-/// CR 702.37a, 702.168a: a non-mana cost, `{X}` cost, or a non-null amount or
-/// filter refuses `engine:mechanic <name>`.
+/// CR 702.37a, 702.168a: a non-null amount or filter refuses `engine:mechanic <name>`,
+/// while non-mana and `{X}` morph costs lower through the one cost reader.
 #[test]
 fn non_mana_cost_or_extra_fields_refuse_engine_mechanic() {
     let raw = mini_schema();
     let schema = Schema::new(&raw).expect("schema");
 
-    // Non-mana cost part (pay life).
+    // Non-mana cost part (pay life) lowers.
     let f_life = creature_face(&mech_node(
         "Morph",
         r#"{"parts": [{"Life": {"kind": "Constant", "args": 2}}]}"#,
         "null",
         "null",
     ));
-    assert_eq!(
-        lower::judge(&schema, &f_life).unwrap_err(),
-        vec!["engine:mechanic Morph".to_owned()]
-    );
+    assert!(lower::judge(&schema, &f_life).is_ok());
 
-    // Mana plus tap symbol.
-    let f_tap = creature_face(&mech_node(
-        "Morph",
-        r#"{"parts": [{"Mana": [{"Generic": 1}]}, "TapSymbol"]}"#,
-        "null",
-        "null",
-    ));
-    assert_eq!(
-        lower::judge(&schema, &f_tap).unwrap_err(),
-        vec!["engine:mechanic Morph".to_owned()]
-    );
-
-    // `{X}` in morph cost.
+    // `{X}` in morph cost lowers.
     let f_x = creature_face(&mech_node(
         "Morph",
         r#"{"parts": [{"Mana": ["X", {"Color": "Green"}]}]}"#,
         "null",
         "null",
     ));
-    assert_eq!(
-        lower::judge(&schema, &f_x).unwrap_err(),
-        vec!["engine:mechanic Morph".to_owned()]
-    );
+    assert!(lower::judge(&schema, &f_x).is_ok());
 
     // Non-null amount or filter refuses.
     let f_amount = creature_face(&mech_node(
@@ -276,8 +264,8 @@ fn creature_with_both_morph_and_disguise_keeps_both() {
     assert_eq!(
         lowered.card.abilities,
         vec![
-            Ability::Keyword(Keyword::Morph(mana([0, 0, 0, 0, 1, 0], 2))),
-            Ability::Keyword(Keyword::Disguise(mana([0, 0, 0, 1, 0, 0], 1))),
+            Ability::Keyword(Keyword::Morph(mana_cost([0, 0, 0, 0, 1, 0], 2))),
+            Ability::Keyword(Keyword::Disguise(mana_cost([0, 0, 0, 1, 0, 0], 1))),
         ]
     );
 }

@@ -125,10 +125,16 @@ fn free_cast_from_hand_lowers() {
     assert_eq!(
         body.effects,
         vec![Effect::May(vec![Effect::PlayCards(Box::new(PlayCards {
+            copies: None,
+            by: gx_ir::filter::PlayerRef::You,
             set: expected_set,
             free: true,
+            instead: None,
             count: 1,
-            into_exile: false,
+            into_exile: None,
+            plays: false,
+            any_mana_type: false,
+            spell_filter: None,
         }))])]
     );
 }
@@ -144,40 +150,62 @@ fn non_cast_action_refuses() {
     }
 }
 
+/// CR 608.2g, 118.9: a cast the text gives no free cost is paid for; a cost that is neither refuses.
 #[test]
-fn non_free_cost_refuses() {
-    let body = FREE_HAND_MV5.replace("\"Free\"", "\"Normal\"");
+fn a_normal_cost_is_paid_and_another_cost_refuses() {
+    let paid = FREE_HAND_MV5.replace("\"Free\"", "\"Normal\"");
+    let card = lower::lower(&face_rec(&spell(&paid))).expect("lowers");
+    let s = format!("{:?}", card.abilities[0]);
+    assert!(s.contains("PlayCards") && s.contains("free: false"), "{s}");
+    let other = FREE_HAND_MV5.replace("\"Free\"", "\"Another\"");
     assert_eq!(
-        lower::lower(&face_rec(&spell(&body))).err().as_deref(),
+        lower::lower(&face_rec(&spell(&other))).err().as_deref(),
         Some("shape:play cards cost")
     );
 }
 
-/// A term beside the cost (the operation that was `PlayWith`) and a set that
-/// is not a hand's stay refused.
+/// CR 118.9: "by paying .. rather than paying its mana cost" is the cost of the cast.
 #[test]
-fn another_term_or_zone_refuses() {
-    for (from, to, why) in [
-        (
-            "\"flash\": false",
-            "\"flash\": true",
-            "shape:play cards terms",
-        ),
-        ("\"group\": null", "\"group\": 1", "shape:play cards terms"),
-        (
-            "\"zone\": \"Hand\"",
-            "\"zone\": \"Graveyard\"",
-            "shape:play cards zone",
-        ),
+fn a_cost_rather_than_the_mana_cost_is_read() {
+    for (part, read) in [
+        ("LifeEqualToOwnManaValue", "Some(LifeOfManaValue)"),
+        ("EnergyEqualToOwnManaValue", "Some(EnergyOfManaValue)"),
+    ] {
+        let cost = format!(r#"{{"Alternate":{{"kind":"Cost","args":{{"parts":["{part}"]}}}}}}"#);
+        let body = FREE_HAND_MV5.replace("\"Free\"", &cost);
+        let card = lower::lower(&face_rec(&spell(&body))).expect("lowers");
+        let s = format!("{:?}", card.abilities[0]);
+        assert!(s.contains("free: false") && s.contains(&format!("instead: {read}")), "{s}");
+    }
+}
+
+/// A term beside the cost (the operation that was `PlayWith`) stays refused.
+#[test]
+fn another_term_refuses() {
+    for (from, to) in [
+        ("\"flash\": false", "\"flash\": true"),
+        ("\"group\": null", "\"group\": 1"),
     ] {
         let body = FREE_HAND_MV5.replace(from, to);
         assert_ne!(body, FREE_HAND_MV5, "{from}");
         assert_eq!(
             lower::lower(&face_rec(&spell(&body))).err().as_deref(),
-            Some(why),
+            Some("shape:play cards terms"),
             "{from}"
         );
     }
+}
+
+/// CR 608.2g, 404.1: a cast from a graveyard whose spell goes back to it is read as its zone.
+#[test]
+fn a_cast_from_a_graveyard_lowers() {
+    let body = FREE_HAND_MV5.replace("\"zone\": \"Hand\"", "\"zone\": \"Graveyard\"");
+    let card = lower::lower(&face_rec(&spell(&body))).expect("lowers");
+    let s = format!("{:?}", card.abilities[0]);
+    assert!(
+        s.contains("zone: Graveyard") && s.contains("into_exile: None"),
+        "{s}"
+    );
 }
 
 /// "If that spell would be put into your graveyard, exile it instead" (CR 614.1a): a cast that says
@@ -190,7 +218,7 @@ fn a_cast_from_a_graveyard_whose_spell_is_exiled_lowers() {
     let card = lower::lower(&face_rec(&spell(&body))).expect("lowers");
     let s = format!("{:?}", card.abilities[0]);
     assert!(
-        s.contains("zone: Graveyard") && s.contains("into_exile: true"),
+        s.contains("zone: Graveyard") && s.contains("into_exile: Some(Any)"),
         "{s}"
     );
 }
@@ -217,4 +245,31 @@ fn non_one_count_refuses() {
         lower::lower(&face_rec(&spell(&body))).err().as_deref(),
         Some("shape:play cards count")
     );
+}
+
+/// "If an instant spell cast this way would be put into your graveyard, exile it instead", the instruction after
+/// the cast, is a term of it (CR 614.1a); one about another result stays an effect no reader takes.
+#[test]
+fn an_exile_of_some_of_the_spells_cast_joins_the_cast() {
+    let exile = |result: u8| {
+        format!(
+            r#"{{"kind": "Effect", "args": {{"result": 4294967294, "operation": {{"kind": "CreateReplacement", "args": {{
+                "body": {{"instructions": [{{"kind": "Effect", "args": {{"result": 4294967295, "operation": {{
+                    "kind": "ModifyEvent", "args": {{"change": {{"SetDestination": "Exile"}}}}}}}}}}]}},
+                "duration": "Indefinite", "limit": "UntilExpired",
+                "event": {{"ZoneChange": {{"from": "Stack", "to": "Graveyard", "objects": {{"kind": "AllOf", "args": [
+                    {{"kind": "CardType", "args": "Instant"}},
+                    {{"kind": "InSet", "args": {{"kind": "Transition", "args": {{"phase": "After", "result": {result}}}}}}}
+                ]}}}}}}}}}}}}}}"#
+        )
+    };
+    let two = |result| {
+        let one = spell(FREE_HAND_MV5).replace("\"result\": 4294967294", "\"result\": 0");
+        let (at, _) = one.rmatch_indices(']').nth(2).expect("the steps");
+        format!("{},{}{}", &one[..at], exile(result), &one[at..])
+    };
+    let card = lower::lower(&face_rec(&two(0))).expect("lowers");
+    let s = format!("{:?}", card.abilities[0]);
+    assert!(s.contains("into_exile: Some(AllOf([Type(Instant)]))"), "{s}");
+    assert!(lower::lower(&face_rec(&two(7))).is_err());
 }

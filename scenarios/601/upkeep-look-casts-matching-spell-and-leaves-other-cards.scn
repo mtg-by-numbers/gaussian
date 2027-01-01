@@ -1,0 +1,44 @@
+# Upkeep top-library look with a spell-type filter (Oracle id 0b4fa1ba): a land card with an
+# Adventure (Oracle id 4cc014f3) is cast for free as its Adventure spell (CR 601.3e, 716.3a),
+# while a plain creature card on top is not offered and remains on top of the library.
+scenario upkeep-look-casts-matching-spell-and-leaves-other-cards
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag cast library oracle multiplayer
+def "Upkeep Seer" oracle 0b4fa1ba-9597-4db1-a77c-975ed839f57f
+def "Works Town" oracle 4cc014f3-05e0-442e-9dee-03eab1aa65a3
+def "Small Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Upkeep Seer" as @seer
+card p1 library "Works Town" as @adv
+card p1 library "Small Bear" as @bear
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+# Now in p1 upkeep with the upkeep trigger on the stack
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @adv
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @adv exile
+tokens p1 1
+zone @bear library

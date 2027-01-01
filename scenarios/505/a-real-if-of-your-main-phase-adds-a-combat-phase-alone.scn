@@ -1,0 +1,70 @@
+# A real Aura (Oracle id 99a6d7fe-40a1-4f2f-a3f6-6777884d5d1a) enters in its controller's main phase after
+# combat (CR 505.1): its creature untaps and one combat phase follows this phase, with no main phase
+# after it. The ending phase comes next.
+scenario a-real-if-of-your-main-phase-adds-a-combat-phase-alone
+cites 505.1 500.8
+source cr-rule 505.1
+seats 2
+format duel
+tag combat turn trigger oracle
+def "Stand-in Fervor" oracle 99a6d7fe-40a1-4f2f-a3f6-6777884d5d1a
+def "Stand-in Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Red Peak" as @m1
+card p1 battlefield "Red Peak" as @m2
+card p1 battlefield "Red Peak" as @m3
+card p1 battlefield "Red Peak" as @m4
+card p1 battlefield "Red Peak" as @m5
+card p1 hand "Stand-in Fervor" as @s
+card p1 battlefield "Stand-in Hound" as @h1
+turn p1 begin-combat number 3
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @h1 p2
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main2
+tapped @h1
+
+[actions]
+p1 activate @m1
+p1 activate @m2
+p1 activate @m3
+p1 activate @m4
+p1 activate @m5
+p1 cast @s target @h1
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+untapped @h1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @h1 p2
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority end

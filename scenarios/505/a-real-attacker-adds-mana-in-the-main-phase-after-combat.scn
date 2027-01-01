@@ -1,0 +1,36 @@
+# The attack trigger makes one that waits for the next main phase of the turn, the one after combat (CR 505.1).
+scenario a-real-attacker-adds-mana-in-the-main-phase-after-combat
+cites 505.1
+source cr-rule 505.1
+seats 2
+format duel
+tag trigger delayed attack mana oracle
+def "Storm Conduit" oracle 1c4cf7c9-9dc5-49da-8d43-1ecd41c74ad3
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Storm Conduit" as @storm
+card p1 library "Plain Bear" x 12
+card p2 library "Plain Bear" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @storm p2
+p1 pass
+p2 pass
+p1 pass-to p1 main2
+
+[expect]
+count p1 stack 1
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+pool p1 1

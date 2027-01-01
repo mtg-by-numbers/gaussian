@@ -1,0 +1,57 @@
+# Four seats. A real double-faced card (Oracle id 493b2820). Its front's size is the number of permanents its
+# controller controls that are Spirits, enchantments or both: itself, another Spirit and an Aura are three, an
+# opponent's Spirit is none (CR 604.3a). Its back, cast from the graveyard, is an Aura that gives its host +1/+1 for
+# each of them, itself included (CR 613.4c).
+scenario a-real-size-is-the-number-of-spirits-and-enchantments-on-both-faces
+cites 604.3a
+source cr-rule 604.3a
+seats 4
+format commander
+tag layer cda subtypes oracle multiplayer
+def "Dawn Warden" oracle 493b2820-c250-48bd-9f3c-e1b5639ee101
+def "Pale Guest" oracle ee049bf3-b31c-4dcc-996f-bb076848432b
+def "Wing Mantle" oracle 06413d87-d119-4c04-93d5-5ced7ad4a858
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Dawn Warden" as @warden
+card p1 graveyard "Dawn Warden" as @other
+card p1 battlefield "Pale Guest" as @guest
+card p1 battlefield "Wing Mantle" attached @guest as @mantle
+card p1 battlefield "Moss Bear" as @bear
+card p2 battlefield "Pale Guest" as @theirs
+mana p1 {W}{W}{3}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+stats @warden 3 3
+stats @bear 2 2
+
+[actions]
+p1 op DESTROY @mantle
+
+[expect]
+stats @warden 2 2
+
+[actions]
+p1 cast @other as disturb target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @warden 3 3
+stats @bear 5 5
+
+[actions]
+p1 op DESTROY @guest
+
+[expect]
+stats @warden 2 2
+stats @bear 4 4

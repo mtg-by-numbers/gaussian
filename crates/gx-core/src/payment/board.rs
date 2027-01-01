@@ -9,8 +9,8 @@ use gx_state::event::mana;
 use super::search::{Ask, Move};
 use super::step::bit;
 use super::table::{
-    CELLS, FEES, Fee, Goes, OBJS, OWN, Own, PLAIN, Plain, Play, ROWS, Row, Seat, Set, Split, State,
-    Zone, flag,
+    CELLS, FEES, Fee, Goes, Near, OBJS, OWN, Own, PLAIN, Plain, Play, ROWS, Row, Seat, Set, Split,
+    State, Sum, Zone, flag,
 };
 
 /// The rows of a seat, its position and a play: [`super::search::Ask`] with nothing borrowed.
@@ -38,20 +38,27 @@ pub struct Board {
     pub own: [Own; OWN],
     /// How many parts of its own cost.
     pub owns: u8,
+    /// [`Play::sum`].
+    pub sum: Option<Sum>,
+    /// [`Play::near`].
+    pub near: Option<Near>,
     /// [`Play::split`].
     pub split: Option<Split>,
     /// [`Play::delve`].
     pub delve: Set,
+    /// Whether delve can wait for the other parts.
+    pub late: bool,
     /// [`Play::help`].
     pub help: u64,
+    /// [`Play::most`].
+    pub most: u8,
     /// [`Play::keep`].
     pub keep: Set,
     /// The rows of what is still to be paid for a mana ability under way, a bit each: one of them is used
     /// next, and once.
     pub rest: u64,
-    /// Whether the way of the play's card to the stack could change what is here (CR 601.2a): the seat
-    /// was read with the card there, though it is not there yet.
-    pub moved: bool,
+    /// The slot and the face of the card that the play still has to put on the stack (CR 601.2a).
+    pub card: Option<(u16, u8)>,
 }
 
 /// The rows `set`, a bit each, once a row is put at place `at` ([`Board::put_row`]).
@@ -69,6 +76,7 @@ impl Board {
             field: 0,
             hand: 0,
             yard: 0,
+            again: 0,
             life: 0,
             pool: [0; mana::CELLS],
             spent: [0; PLAIN],
@@ -93,12 +101,16 @@ impl Board {
             goes: Goes::Stays,
         }; OWN],
         owns: 0,
+        sum: None,
+        near: None,
         split: None,
         delve: 0,
+        late: false,
         help: 0,
+        most: u8::MAX,
         keep: 0,
         rest: 0,
-        moved: false,
+        card: None,
     };
 
     /// Leaves out the rows that `keep` says no to.
@@ -194,6 +206,12 @@ impl Board {
             };
             self.seat.rows += 1;
         }
+        // Which of them were used since, by what they are here.
+        for x in (0..OBJS).filter(|x| s.again >> x & 1 != 0) {
+            let slot = from.seat.slots.get(x)?;
+            let mut here = self.seat.slots.iter().take(self.seat.objs.into());
+            self.state.again |= here.position(|s| s == slot).map_or(0, |y| 1 << y);
+        }
         Some(())
     }
 
@@ -219,9 +237,13 @@ impl Board {
             life: self.life,
             energy: self.energy,
             own: self.own.get(..self.owns.into()).unwrap_or(&[]),
+            sum: self.sum.as_ref(),
+            near: self.near,
             split: self.split,
             delve: self.delve,
+            late: self.late,
             help: self.help,
+            most: self.most,
             keep: self.keep,
         }
     }

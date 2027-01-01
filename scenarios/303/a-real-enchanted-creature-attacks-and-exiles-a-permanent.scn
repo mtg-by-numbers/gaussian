@@ -1,0 +1,53 @@
+# Four seats. A real creature (62ca69ed-ebd3-4e84-b17a-4bcc9488f8b3) with an Aura an opponent controls (090d88a9-7f2d-4bd1-a30a-7c48d05068be) attacks without tapping: it is
+# enchanted, and p2's artifact (16e555f2-5aa8-4100-a036-eed48db0e84a) is exiled.
+scenario a-real-enchanted-creature-attacks-and-exiles-a-permanent
+cites 303.4
+source cr-rule 303.4
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Krond" oracle 62ca69ed-ebd3-4e84-b17a-4bcc9488f8b3
+def "Card Aura" oracle 090d88a9-7f2d-4bd1-a30a-7c48d05068be
+def "Card Helm" oracle 16e555f2-5aa8-4100-a036-eed48db0e84a
+
+[setup]
+card p1 battlefield "Card Krond" as @w
+card p2 battlefield "Card Aura" attached @w as @u
+card p2 battlefield "Card Helm" as @e
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @w p2
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @e
+
+[expect]
+stack 1
+untapped @w
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+zone @e exile

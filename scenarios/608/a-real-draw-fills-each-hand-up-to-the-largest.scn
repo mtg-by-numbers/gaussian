@@ -1,0 +1,39 @@
+# Four seats. Each player with fewer cards in hand than the player with the most draws the difference
+# (CR 608.2h). As the spell resolves the hands are 0, 3, 1 and 3 cards: the first player draws three,
+# the third two, and the others none.
+scenario a-real-draw-fills-each-hand-up-to-the-largest
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag draw oracle multiplayer
+def "Stand-in Fewer" oracle 49e3c192-862f-483e-abd1-e22863ea88dd
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 hand "Stand-in Fewer" as @spell
+card p2 hand "Stand-in Bear" x 3
+card p3 hand "Stand-in Bear"
+card p4 hand "Stand-in Bear" x 3
+mana p1 {U}{U}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 3
+count p2 hand 3
+count p3 hand 3
+count p4 hand 3
+count p1 library 2
+count p3 library 3

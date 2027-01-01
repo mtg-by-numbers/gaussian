@@ -8,7 +8,7 @@ use gx_compile::routine::compile;
 use gx_ir::effect::{Body, Effect};
 use gx_ir::rule::Rule;
 use gx_prog::op::{Arg, Instr, Opcode};
-use gx_prog::player_rule::{FOR_GAME, kind};
+use gx_prog::player_rule::kind;
 
 fn body(rule: Rule) -> Body {
     Body {
@@ -118,19 +118,6 @@ fn flash_compiles_with_its_filter_as_the_number() {
         &Subtypes::default(),
     );
     assert_eq!(refused.expect_err("refuses"), "engine:turn rule flash filter");
-}
-
-/// No maximum hand size for the game is `GRANT_RULE` with the game bit on its
-/// kind (CR 402.2, 611.2a); a game rule never is a rule for the turn.
-#[test]
-fn a_game_rule_carries_the_game_bit() {
-    let game = Body {
-        targets: Vec::new(),
-        effects: vec![Effect::GameRule(Rule::NoMaxHandSize)],
-        ..Default::default()
-    };
-    let op = grant(&game);
-    assert_eq!(op.args[0], Arg::Imm(u16::from(kind::NO_MAX_HAND) | FOR_GAME));
 }
 
 /// Casting spells from your graveyard this turn is `GRANT_RULE #CAST_FROM_GRAVE`

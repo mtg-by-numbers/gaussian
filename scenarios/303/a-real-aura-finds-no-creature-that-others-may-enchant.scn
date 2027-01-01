@@ -1,0 +1,66 @@
+# p1 returns an Aura from the graveyard to the battlefield. The one creature there has an Aura that
+# lets no other Aura enchant it (Oracle id 6f78c1e2), so there is no legal object, and the Aura
+# stays in the graveyard (CR 303.4g). When another creature is there, that one alone is offered.
+scenario a-real-aura-finds-no-creature-that-others-may-enchant
+cites 303.4g
+source cr-rule 303.4g
+seats 4
+format commander
+tag attach prohibition oracle multiplayer
+def "Stand-in Ward" oracle 6f78c1e2-e38f-431b-8864-8aad982e9912
+def "Stand-in Wings" oracle f4e4060d-bfff-4991-9ae5-8f848304cd1e
+def "Stand-in Rite" oracle a41297c4-5c2d-475d-b1f5-439df30fbad7
+def "Stand-in Bird" oracle 01f07ab9-3c3e-4fea-9cd6-543a5b7056b8
+def "Stand-in Soldier" oracle 03e04034-48b5-4f1f-9859-2b46dedf4d8b
+
+[setup]
+card p1 battlefield "Stand-in Bird" as @bird
+card p1 battlefield "Stand-in Ward" as @ward attached @bird
+card p1 graveyard "Stand-in Wings" as @wings
+card p1 hand "Stand-in Rite" as @rite
+card p1 hand "Stand-in Rite" as @again
+card p1 hand "Stand-in Soldier" as @soldier
+mana p1 {W}{W}{W}{W}{W}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite
+p1 choose 1
+p1 choose done
+p1 choose target @wings
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+zone @wings graveyard
+
+[actions]
+p1 op MOVE @soldier battlefield
+p1 cast @again
+p1 choose 1
+p1 choose done
+p1 choose target @wings
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @soldier
+not-offered choose @bird
+
+[actions]
+p1 choose @soldier
+
+[expect]
+zone @wings battlefield
+attached @wings @soldier
+attached @ward @bird

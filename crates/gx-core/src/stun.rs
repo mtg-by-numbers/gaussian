@@ -13,10 +13,33 @@
 //! inline cells first; a permanent past them walks its spill chain
 //! (`sba_cand::counter::counters_in`, 01 "counter cell").
 
-use gx_state::event::{Event, EventKind as K};
+use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::{CounterCell, Slot};
+use gx_view::derive::{Buffer, PullCx, Source};
 use gx_view::sba_cand::counter::{self, STUN};
+
+use crate::replace::{self, ReplError};
+
+/// Whether the permanent `obj` can't become untapped now, so that no stun counter goes either (CR 614.17c,
+/// 122.1d): asked only where [`untap_or_unstun`] takes a counter.
+#[cold]
+#[inline(never)]
+pub(crate) fn barred<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    obj: u32,
+) -> Result<bool, ReplError>
+where
+    G::Derived: Buffer,
+{
+    // Engine point (CR 614.17c): wrong, the counter goes though the untap can't happen.
+    Ok(
+        !gx_state::mutant::on("stun-counter-goes-for-a-barred-untap")
+            && replace::barred(g, d, pcx, (&Event::untap(0, obj), &[]))?,
+    )
+}
 
 /// The event that untaps the tapped, phased-in battlefield permanent in slot
 /// `si` (CR 701.26a): `Untap`, or `RemoveCounters` of one stun counter when it

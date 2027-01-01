@@ -1,0 +1,95 @@
+# A real creature (Oracle id 55ad6a6b-1c44-4397-86ae-dd9221892b22; CR 707.10e,
+# 608.2h) may copy a spell a player casts at one other creature, and the copy
+# targets it. An Aura spell goes back to its owner's hand from the stack while the
+# ability waits, and an instant is exiled from there: each is copied as it last
+# was, the Aura's copy becomes a token on the creature, and nothing reaches the
+# creature each spell was cast at (four seats).
+scenario a-spell-returned-to-hand-is-copied-with-the-one-target-the-ability-names
+cites 707.10e 707.10 608.2h 707.10f
+source cr-rule 707.10e
+seats 4
+format commander
+tag copy stack trigger targets oracle multiplayer
+def "Echo Sprite" oracle 55ad6a6b-1c44-4397-86ae-dd9221892b22
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Wild Bond" oracle 9d2d6479-531c-4ce1-b52b-00e36fa63b64
+def "Swell" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Spell Recall" oracle d71cd08e-3e84-41ff-b9db-9e343c0af6b4
+def "Spell Exile" oracle 4b2e9aa9-6f91-41de-84b6-e9a89be06a53
+
+[setup]
+card p1 battlefield "Echo Sprite" as @sprite
+card p1 battlefield "Ash Bear" as @bear
+card p1 hand "Wild Bond" as @bond
+card p1 hand "Swell" as @s
+mana p1 {G}{G}
+card p2 hand "Spell Recall" as @recall
+card p2 hand "Spell Exile" as @exile
+mana p2 {U}{U}{U}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bond target @bear
+p1 pass
+p2 cast @recall target @bond
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @bond hand
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1
+power @sprite 4
+power @bear 2
+
+[actions]
+p1 cast @s target @bear
+p1 pass
+p2 cast @exile target @s
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @s exile
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+power @sprite 7
+power @bear 2

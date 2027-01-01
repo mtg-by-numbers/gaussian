@@ -21,12 +21,36 @@ struct Tail {
     colour: Option<String>,
     costs: Vec<(&'static str, String)>,
     producing: Option<String>,
+    /// The colour of each mana after the first.
+    more: Vec<String>,
+    /// `variable y = N`: how many objects are named to pay with.
+    paid: Option<u32>,
     hold: bool,
     /// `face front|back` (CR 712.8b): `Some(true)` casts the back face.
     back: Option<bool>,
 }
 
 impl Tail {
+    /// The colours after `producing`, one for each mana (CR 106.1b).
+    fn take_colours(&mut self, t: &mut &[Tok]) -> Result<(), Refusal> {
+        while let Some((Tok::Word(c), r)) = t.split_first()
+            && super::COLOURS.contains(&c.as_str())
+        {
+            self.more.push(c.clone());
+            *t = r;
+        }
+        if self.more.is_empty() {
+            return Err(match t.first() {
+                Some(other) => Refusal::unsupported("action:producing", format!("{other:?}")),
+                None => Refusal::invalid("`producing` needs a mana colour"),
+            });
+        }
+        if self.producing.replace(self.more.remove(0)).is_some() {
+            return Err(Refusal::invalid("duplicate `producing`"));
+        }
+        Ok(())
+    }
+
     /// `face front|back`: reads the word after `face`.
     fn take_face(&mut self, t: &mut &[Tok]) -> Result<(), Refusal> {
         let Some((v, r)) = t.split_first() else {
@@ -101,22 +125,29 @@ impl Reader<'_> {
         Ok(())
     }
 
-    /// `activate $x ability printed N ...`.
+    /// `activate $x ability printed N ...`, or `... ability granted $g slot N ...`.
     fn activate(&self, by: usize, rest: &[Tok], s: &Stmt) -> Result<Act, Refusal> {
-        let [
-            Tok::Alias(src),
-            Tok::Word(w),
-            Tok::Word(p),
-            Tok::Int(n),
-            tail @ ..,
-        ] = rest
-        else {
-            return Err(super::named::granted_ability(rest)
-                .unwrap_or_else(|| uns("action:activate-form", s)));
+        let (src, granted, n, tail) = match rest {
+            [
+                Tok::Alias(src),
+                Tok::Word(w),
+                Tok::Word(p),
+                Tok::Int(n),
+                tail @ ..,
+            ] if w == "ability" && p == "printed" && *n >= 1 => (src, None, n, tail),
+            [
+                Tok::Alias(src),
+                Tok::Word(w),
+                Tok::Word(g),
+                Tok::Alias(from),
+                Tok::Word(slot),
+                Tok::Int(n),
+                tail @ ..,
+            ] if w == "ability" && g == "granted" && slot == "slot" && *n >= 1 => {
+                (src, Some(from.clone()), n, tail)
+            }
+            _ => return Err(uns("action:activate-form", s)),
         };
-        if w != "ability" || p != "printed" || *n < 1 {
-            return Err(uns("action:activate-form", s));
-        }
         let t = self.tail(tail, s.block.as_deref())?;
         if t.back.is_some() {
             return Err(Refusal::unsupported("action:face", src.clone()));
@@ -131,6 +162,7 @@ impl Reader<'_> {
             by,
             source: src.clone(),
             ability: small(*n, "ability")?,
+            granted,
             creating: t.creating,
             targets: t.targets,
             groups: t.groups,
@@ -138,6 +170,7 @@ impl Reader<'_> {
             divisions: t.divisions,
             costs: t.costs,
             producing: t.producing,
+            more: t.more,
             x: t.x,
             colour: t.colour,
             hold: t.hold,
@@ -206,9 +239,8 @@ impl Reader<'_> {
                 _ => return Err(Refusal::unsupported("action:cancel", "cancel")),
             },
             Some("begin_cast") => Self::begin_cast(by, rest, s)?,
-            Some(v @ "take") => {
-                return Err(Refusal::unsupported(verb_kind(v), v.to_string()));
-            }
+            Some("take") if rest == [Tok::Word("special_action".into())] => Act::EndEffect(by),
+            Some("take") => return Err(uns("action:take", s)),
             _ => return Err(uns("action:verb", s)),
         };
         self.case.actions.push(act);
@@ -316,13 +348,27 @@ impl Reader<'_> {
                     by,
                     picks: self.choose_list(l, s)?,
                 },
-                Tok::Int(n) => Act::ChooseNumber { by, n: *n },
+                Tok::Int(n) => Act::ChooseNumber {
+                    by,
+                    of: of.clone(),
+                    n: *n,
+                },
                 v => match (self.target(std::slice::from_ref(v)), v) {
-                    (Ok(value), _) => Act::Choose { by, value },
+                    (Ok(value), _) => Act::Choose {
+                        by,
+                        of: of.clone(),
+                        value,
+                    },
                     (Err(_), Tok::Word(w)) => Act::ChooseWord {
                         by,
                         of: of.clone(),
                         word: w.clone(),
+                    },
+                    // A card's name (CR 201.4) keeps its quote, which no word has.
+                    (Err(_), Tok::Str(n)) => Act::ChooseWord {
+                        by,
+                        of: of.clone(),
+                        word: format!("\"{n}"),
                     },
                     (Err(_), _) => return Err(uns("action:choose-value", s)),
                 },
@@ -548,21 +594,7 @@ impl Reader<'_> {
                     }
                     None => return Err(Refusal::invalid("`creating` needs an alias")),
                 },
-                Tok::Word(w) if w == "producing" => match t.split_first() {
-                    Some((Tok::Word(c), r)) if super::COLOURS.contains(&c.as_str()) => {
-                        if out.producing.replace(c.clone()).is_some() {
-                            return Err(Refusal::invalid("duplicate `producing`"));
-                        }
-                        t = r;
-                    }
-                    Some((other, _)) => {
-                        return Err(Refusal::unsupported(
-                            "action:producing",
-                            format!("{other:?}"),
-                        ));
-                    }
-                    None => return Err(Refusal::invalid("`producing` needs a mana colour")),
-                },
+                Tok::Word(w) if w == "producing" => out.take_colours(&mut t)?,
                 Tok::Word(w) if w == "targeting" => loop {
                     let Some((one, r)) = t.split_first() else {
                         return Err(Refusal::invalid("`targeting` needs a target"));
@@ -590,6 +622,10 @@ impl Reader<'_> {
             self.choosing(&c, &mut out)?;
         }
         out.close_groups();
+        // `variable y` counts the objects the case names to pay with, and says nothing they do not.
+        if out.paid.is_some_and(|n| n as usize != out.costs.len()) {
+            return Err(Refusal::unsupported("action:choosing", "variable"));
+        }
         Ok(out)
     }
 
@@ -616,6 +652,9 @@ impl Reader<'_> {
             }
             (Some("variable"), [Tok::Word(x), Tok::Sym("="), Tok::Int(n)]) if x == "x" => {
                 out.x = Some(small(*n, "x")?)
+            }
+            (Some("variable"), [Tok::Word(y), Tok::Sym("="), Tok::Int(n)]) if y == "y" => {
+                out.paid = Some(small(*n, "y")?)
             }
             (
                 Some(k @ ("sacrifice" | "discard" | "exile" | "return")),
@@ -736,13 +775,5 @@ fn hold_only(tail: &[Tok], s: &Stmt) -> Result<bool, Refusal> {
         [] => Ok(false),
         [Tok::Word(h)] if h == "hold" => Ok(true),
         _ => Err(uns("action:modifier", s)),
-    }
-}
-
-fn verb_kind(v: &str) -> &'static str {
-    match v {
-        "take" => "action:take",
-        "variables" => "action:variables",
-        _ => "action:keep",
     }
 }

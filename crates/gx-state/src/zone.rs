@@ -46,6 +46,14 @@ pub const fn exile(n: usize) -> u8 {
 pub const fn command(n: usize) -> u8 {
     (3 * n + 3) as u8
 }
+/// Seat `s`'s Attraction deck, a pile in the command zone (CR 718.2).
+pub const fn attraction_deck(s: usize) -> u8 {
+    PER_SEAT_BLOCK + s as u8
+}
+/// Seat `s`'s junkyard, a pile in the command zone (CR 718.6a).
+pub const fn junkyard(s: usize) -> u8 {
+    PER_SEAT_BLOCK + 16 + s as u8
+}
 /// Reserved: ante (CR 407; 01 "Reserved capacity", 15).
 pub const ANTE: u8 = 64;
 /// Reserved: cards a subgame holds aside (CR 730).
@@ -76,9 +84,9 @@ pub enum ZoneKind {
     Ante,
     /// Reserved, CR 730.
     SubgameHeld,
-    /// Reserved per-seat block 0 (CR 718).
+    /// Per-seat block 0: an Attraction deck (CR 718.2).
     AttractionDeck,
-    /// Reserved per-seat block 1 (CR 701.51, 701.52).
+    /// Per-seat block 1: a junkyard (CR 718.6a).
     Junkyard,
     /// Reserved per-seat block 2 (CR 314).
     SchemeDeck,
@@ -342,6 +350,24 @@ pub fn header_of(index: &[u8; 256], z: u8) -> Option<usize> {
     }
 }
 
+/// Whether `s`, in a game of `n` seats, is a spell or ability that a departed player (`left`, the header's
+/// mask) owns or controls (an ability has no owner, CR 113.8). Of those only the one that was resolving still
+/// has its slot, for the rest of its text (CR 608.2m): it has ceased to exist (CR 800.4a), so nothing that
+/// counts, targets, moves, lists or shows the objects on the stack takes it.
+#[inline]
+pub fn ceased(s: &Slot, n: usize, left: u8) -> bool {
+    let has = |seat: u8| left >> (seat & 7) & 1 != 0;
+    s.zone == stack(n)
+        && left != 0
+        && (has(s.controller()) || s.stack_source == 0 && has(s.owner()))
+}
+
+/// The seats that have left the game, of the header's seat fields (13-seat-header `left`).
+#[inline]
+pub fn left_seats(seat_fields: &[u8; 8]) -> u8 {
+    seat_fields[core::mem::offset_of!(crate::store::d13_multiplayer::SeatHeader, left)]
+}
+
 /// Zone `z`'s slots, top first (01, "Decisions": iteration is a slice).
 #[inline]
 pub fn segment<'o>(order: &'o [u16], zones: &[ZoneHeader], index: &[u8; 256], z: u8) -> &'o [u16] {
@@ -492,6 +518,12 @@ pub fn position(order: &[u16], zones: &[ZoneHeader], h: usize, slot: u16) -> Opt
         .position(|&x| x == slot)
 }
 
+/// The incarnation of every library and hand card a seat's copy hides (12
+/// "Redact"): one that no object of a game reaches, so that a reference to an
+/// object that is gone names no hidden card (CR 400.7). Not `u16::MAX`, which a
+/// shuffle refuses as a wrap.
+pub const HIDDEN_INCARNATION: u16 = 0x7000;
+
 /// A slot no object holds: zone `NONE`, no subgame origin (15), no counter
 /// spill cell. Its incarnation is the caller's to keep.
 pub const FREE_SLOT: Slot = {
@@ -511,14 +543,17 @@ pub const FREE_CELL: CounterCell = CounterCell {
 };
 
 /// Whether a `ZoneMove` from zone `z` back into `z` moves the object within
-/// the segment: the library, a graveyard and the stack are ordered, so the
-/// position applies (CR 401.4, 404.1, 405.1); in every other zone the order
+/// the segment: the library, an Attraction deck, a graveyard and the stack are ordered, so the
+/// position applies (CR 401.4, 718.2, 404.1, 405.1); in every other zone the order
 /// means nothing and only the incarnation changes (CR 400.8 to 400.10).
+// inline(never), cold: inlined, a move between two zones pays for it too (0.4% of `trigger_wipe`).
+#[cold]
+#[inline(never)]
 pub const fn repositions(z: u8, n: usize) -> bool {
     z != NONE
         && matches!(
             kind(z, n),
-            ZoneKind::Library | ZoneKind::Graveyard | ZoneKind::Stack
+            ZoneKind::Library | ZoneKind::AttractionDeck | ZoneKind::Graveyard | ZoneKind::Stack
         )
 }
 
@@ -531,19 +566,15 @@ pub const fn next_incarnation(i: u16) -> u16 {
     }
 }
 
-/// The `k`-th card a run of draws takes from library segment `lib`: from its
+/// The `k`-th card a run of draws takes from the cards `lib` of a library ([`cards`]): from its
 /// top (CR 121.1).
 #[inline]
-pub fn drawn(lib: &[u16], k: usize) -> Option<u16> {
+pub fn drawn(mut lib: impl DoubleEndedIterator<Item = u16>, k: usize) -> Option<u16> {
     // Engine point (CR 121.1): wrong, a draw takes the bottom card.
     if crate::mutant::on("draw-takes-bottom-card") {
-        return lib
-            .len()
-            .checked_sub(k + 1)
-            .and_then(|i| lib.get(i))
-            .copied();
+        return lib.nth_back(k);
     }
-    lib.get(k).copied()
+    lib.nth(k)
 }
 
 /// The seats that know a slot's identity after it enters zone `to` (01,
@@ -588,6 +619,64 @@ pub fn known_after_widened(to: ZoneKind, owner: u8, n: usize, facts: &[SeatFacts
         widen_seat(owner, facts)
     } else {
         0
+    }
+}
+
+/// Engine point (CR 400.2): wrong, a card that everyone saw go to a hand is known there to its owner alone.
+pub(crate) fn lost_in_hand() -> bool {
+    crate::mutant::on("returned-card-lost-in-hand")
+}
+
+/// Engine point (CR 402.3): wrong, the rest of a hand stays known as a card nobody saw leaves it, so the card that
+/// left is known by what is missing.
+pub fn hand_stays_known() -> bool {
+    crate::mutant::on("hand-known-after-an-unseen-card-left")
+}
+
+/// [`known_after_widened`] of a card the seats `known` knew in a zone of kind `from`, once it is in the hand of
+/// `owner`: a hand it goes to from a public zone does not make anyone forget it (CR 400.2). A permanent or a spell
+/// is shown as it leaves (708.9); a card exiled face down is known to who saw it there. What a library gives up out
+/// of sight is known to its owner alone; a drawn card is its top card, which `fold_draw` carries over.
+pub fn known_in_hand(known: u8, from: ZoneKind, owner: u8, n: usize, facts: &[SeatFacts]) -> u8 {
+    let base = known_after_widened(ZoneKind::Hand, owner, n, facts);
+    if lost_in_hand() {
+        return base;
+    }
+    match from {
+        ZoneKind::Battlefield | ZoneKind::Stack => ((1u32 << n) - 1) as u8,
+        ZoneKind::Library | ZoneKind::Hand | ZoneKind::None => base,
+        _ => base | known,
+    }
+}
+
+/// The seats that know a card of seat `owner`, which the seats `known` knew in zone `from`, once it is put
+/// into a library (CR 400.2): whoever sees the card and the place it goes to knows it there, until the
+/// library is shuffled (CR 701.24a). So a card from a public zone stays known to who saw its face, to every
+/// seat when a permanent or a spell is shown as it leaves (CR 708.9), and a card from a hand to its owner.
+/// What moves inside a library is known to nobody by the move alone: whoever picks it out of sight says who
+/// saw it. When every player sees which card is moved (`shown`: the top card, one named out of a revealed
+/// hand), who knew it still does, wherever it was (CR 401.2, 701.20a).
+pub fn known_in_library(
+    (known, owner): (u8, u8),
+    (from, shown): (u8, bool),
+    n: usize,
+    facts: &[SeatFacts],
+) -> u8 {
+    // Engine point `public-card-lost-in-library` (CR 400.2): wrong, nobody knows a card once it is in a library.
+    if crate::mutant::on("public-card-lost-in-library") {
+        return 0;
+    }
+    // Engine points (CR 401.2): wrong, a card that all saw moved is lost to who knew it; and a card its owner
+    // picks out of sight is followed by who knew it.
+    let shown = (shown && !crate::mutant::on("shown-card-lost-in-library"))
+        || crate::mutant::on("unseen-pick-followed-into-library");
+    match kind(from, n) {
+        ZoneKind::Battlefield | ZoneKind::Stack => ((1u32 << n) - 1) as u8,
+        ZoneKind::Hand if shown => known | widen_seat(owner, facts),
+        ZoneKind::Library if shown => known,
+        ZoneKind::Hand => widen_seat(owner, facts),
+        ZoneKind::Library | ZoneKind::None => 0,
+        _ => known,
     }
 }
 
@@ -664,7 +753,24 @@ pub const fn unpack_dest(c: u32) -> (u8, Pos) {
     (to, pos)
 }
 
+/// The player that a move onto the battlefield, with destination `c`, names over every other rule of who
+/// controls what enters (CR 110.2, 616.1b), written by [`with_under`] where the position would be: a
+/// permanent has none, and [`POS_BOTTOM`] or a place in a library names nobody.
+pub const fn under(c: u32) -> Option<u8> {
+    match (c >> 8) & 0xFFFF {
+        p @ 1..=8 => Some((p - 1) as u8),
+        _ => None,
+    }
+}
+
+/// The destination `c`, the battlefield, with `seat` as the player it enters under ([`under`]).
+pub const fn with_under(c: u32, seat: u8) -> u32 {
+    c & 0xff | (seat as u32 + 1) << 8
+}
+
 mod class;
 mod fold;
-pub use class::{CAUSES, ZONE_KINDS, ZQ, ZoneClass, classify, zone_class};
+pub use class::{
+    CAUSES, ZONE_KINDS, ZQ, ZoneClass, cards, cards_from, cards_in, classify, no_card, zone_class,
+};
 pub use fold::{Parts, reset_transient};

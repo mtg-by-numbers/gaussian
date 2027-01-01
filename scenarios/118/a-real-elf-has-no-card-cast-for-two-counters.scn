@@ -1,0 +1,49 @@
+# Three counters are the cost, and the creatures of p1 hold two, both put there as the card was exiled. With a third the
+# card can be cast, and the kinds do not matter.
+scenario a-real-elf-has-no-card-cast-for-two-counters
+cites 118.3
+source cr-rule 118.3
+seats 2
+format duel
+tag cast cost counters exile oracle
+def "Stand-in Elf" oracle 2cabf7a4-17af-45c7-b314-a84f5dc0d070
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Giant" oracle d6d72f5f-8f5d-4180-b514-f22ff5482902
+
+[setup]
+card p1 battlefield "Stand-in Elf" as @elf
+card p1 battlefield "Stand-in Giant" as @b
+card p1 graveyard "Moss Bear" as @bear
+mana p1 {G}{1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @elf ability 1 target @bear
+p1 choose @b
+p1 pass
+p2 pass
+
+[expect]
+zone @bear exile
+counter @b -1/-1 2
+not-castable-as @bear held-cost
+
+[actions]
+p1 op ADD_COUNTERS @elf charge 1
+
+[expect]
+castable-as @bear held-cost
+
+[actions]
+p1 cast @bear as held-cost
+p1 choose @b
+p1 choose @elf
+p1 choose @b
+
+[expect]
+zone @bear stack
+counter @b -1/-1 0
+counter @elf charge 0

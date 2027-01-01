@@ -1,0 +1,58 @@
+# Four seats. The trigger of an attack on an opponent offers to put a creature of one of three
+# types from p1's hand onto the battlefield tapped, as one more attacker of the same opponent
+# (CR 508.3a, 508.4): the 4/4 attacks p3, the one attacked.
+scenario a-real-dragon-put-in-by-an-attack-attacks-the-attacked-opponent
+cites 508.3a
+source cr-rule 508.3a
+seats 4
+format commander
+tag combat attack trigger oracle multiplayer
+def "Winged Priest" oracle cb8d80c9-ed58-4f2d-aa8c-c383370c7f1a
+def "Slumber Dragon" oracle 0bf1f2c1-2148-4302-a6e7-d509a005a85f
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Winged Priest" as @k
+card p1 hand "Slumber Dragon" as @d
+card p1 hand "Field Hound" as @h
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @k p3
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @d
+not-offered choose @h
+
+[actions]
+p1 choose @d
+
+[expect]
+zone @d battlefield
+tapped @d
+attacking @d
+
+[actions]
+p1 pass-to p1 damage
+
+[expect]
+life p2 40
+life p4 40

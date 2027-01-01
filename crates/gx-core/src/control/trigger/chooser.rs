@@ -11,16 +11,22 @@
 //! while another player is asked: should somebody leave the game now, it says whether the
 //! ability went with its controller (CR 800.4a) or waits for another chooser.
 //!
+//! A target "chosen at random" is nobody's choice ([`draw`]): each target the decision would list is
+//! as likely, a `Chance` row of `Purpose::Pick` names one, and a single one is no draw. It is chosen
+//! as the ability is put on the stack or activated, so the players see it before they respond.
+//!
 //! Cost: a program with no such trigger tests one word of flags at a target decision.
 //!
 //! Design: [04-control-stack.md](../../../../../docs/hld/04-control-stack.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use gx_prog::side::{self, chooser};
+use gx_state::event::{EmitError, Event, Purpose, commit_guard, guard, undo_guard};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_view::derive::Program;
 
+use super::super::activate::{SLOT_WORDS, costs::random};
 use super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::{BOUND_AT, bound_word};
 use crate::legal::{Sink, class, class_of, code};
@@ -51,8 +57,8 @@ pub(super) fn who<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     (o, ctl): (ObjRef, u8),
 ) -> Who {
     match rule(cx.env.derive.prog, (routine, i)) {
-        Some(kind) => named(cx, f, kind, (o, ctl)),
-        None => Who::Seat(ctl),
+        Some(kind) if kind != chooser::AT_RANDOM => named(cx, f, kind, (o, ctl)),
+        _ => Who::Seat(ctl),
     }
 }
 
@@ -68,6 +74,64 @@ pub(in crate::control) fn rule(prog: &dyn Program, (routine, i): (u16, usize)) -
     }
     let r = prog.pick_rules(routine)?;
     (i < 8 && r.places >> i & 1 != 0).then_some(r.chooser)
+}
+
+/// Whether target `at` of a routine is chosen at random (CR 601.2c, 603.3d).
+#[inline]
+pub(in crate::control) fn at_random(prog: &dyn Program, at: (u16, usize)) -> bool {
+    rule(prog, at) == Some(chooser::AT_RANDOM)
+}
+
+/// Chooses a target at random for `seat` among those `list` lists for the decision, and gives it to
+/// `answer`, which writes it as it writes a chosen one. The draw and what it chose are all or
+/// nothing (D4): the stage run again after a stall draws anew.
+#[cold]
+pub(in crate::control) fn draw<
+    'e,
+    'p,
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'e, 'p, J, L, G, C>,
+    seat: u8,
+    list: impl FnOnce(&mut Ctx<'e, 'p, J, L, G, C>, &mut Sink) -> Result<(), StepError>,
+    answer: impl FnOnce(&mut Ctx<'e, 'p, J, L, G, C>, u32) -> Result<(), StepError>,
+) -> Result<(), StepError> {
+    let m = guard::<J, L, G>(cx.g, cx.log).map_err(super::super::stall)?;
+    let r = listed_one(cx, seat, list).and_then(|code| answer(cx, code));
+    if let Err(e) = r {
+        undo_guard::<J, L, G>(cx.g, cx.d, cx.log, m)?;
+        return Err(e);
+    }
+    commit_guard::<J, L, G>(cx.g, cx.log, m).map_err(|e| StepError::from(EmitError::Mark(e)))
+}
+
+/// One of the codes `list` lists, each as likely.
+#[inline(never)]
+fn listed_one<'e, 'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'e, 'p, J, L, G, C>,
+    seat: u8,
+    list: impl FnOnce(&mut Ctx<'e, 'p, J, L, G, C>, &mut Sink) -> Result<(), StepError>,
+) -> Result<u32, StepError> {
+    let mut codes = [0u32; SLOT_WORDS * 32 + 8];
+    let mut sink = Sink::all(&mut codes);
+    list(cx, &mut sink)?;
+    let n = sink.count();
+    let mut x = 0;
+    if n > 1 {
+        x = random::pick(cx, n)?;
+        let b = cx.batch()?;
+        let row = Event::chance(b, Purpose::Pick, n, x, C::FLAG).with_seat(seat);
+        cx.emit_with(&row, &[])?;
+    }
+    // Engine point (CR 603.3d): wrong, the first target is taken, whatever was drawn.
+    if gx_state::mutant::on("random-target-takes-first") {
+        x = 0;
+    }
+    let taken = codes.get(..n as usize).and_then(|c| c.get(x as usize));
+    taken.copied().ok_or(StepError::OutOfRange)
 }
 
 #[cold]

@@ -1,0 +1,123 @@
+# Each spell its controller casts from exile is copied (Oracle id 97a85a3e-258e-49b7-8ebe-7efee808da7a). The copy of a creature spell becomes
+# a token that has haste and is sacrificed as the end step begins; the creature itself has neither. The copy of an instant may
+# take a new target. A spell cast from the hand isn't copied.
+scenario a-real-copy-of-a-permanent-spell-cast-from-exile-has-haste-and-is-sacrificed
+cites 707.10f 707.10c 707.9a
+source cr-rule 707.10f
+seats 4
+format commander
+tag copy exile token multiplayer oracle
+def "Ember Glutton" oracle 97a85a3e-258e-49b7-8ebe-7efee808da7a
+def "Stand-in Impulse" oracle 584cf0fd-112a-4ca6-9c0e-1f3228a7d325
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Ember Glutton"
+card p1 hand "Stand-in Impulse" as @s
+card p1 hand "Moss Bear" as @plain
+card p1 library "Moss Bear" as @bear
+card p1 library "Spark" as @spark
+mana p1 {C}{C}{C}{R}{R}{R}{G}{G}{G}{G}
+await-copy @tok @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear exile
+zone @spark exile
+
+[actions]
+p1 cast @plain
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @bear as impulse
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+has-keyword @tok haste
+zone @bear stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @spark as impulse target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+life p2 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+not-keyword @bear haste
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0 creature
+zone @bear battlefield
+zone @plain battlefield

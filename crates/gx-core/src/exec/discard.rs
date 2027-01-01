@@ -86,7 +86,7 @@ impl Exec<'_> {
         let hand = zone::hand(usize::from(seat));
         let h = {
             let r = g.regions();
-            zone::segment(r.order, r.zones, r.index, hand).len()
+            zone::cards_in(r.order, r.zones, r.index, r.slots, hand, r.n)
         };
         let k = if n > h && gx_state::mutant::on("impossible-discard-does-nothing") {
             0
@@ -111,7 +111,7 @@ impl Exec<'_> {
                 reg: 0,
             });
         }
-        self.discard_hand(g, seat, h, pc)
+        self.discard_hand(g, seat, pc)
     }
 
     /// `DISCARD` of each player (`mode` 1) or each opponent (2): the suspension
@@ -142,27 +142,33 @@ impl Exec<'_> {
         })
     }
 
-    /// Every card of the seat's hand of `h` cards goes to its graveyard, in order.
+    /// Every card of the seat's hand goes to its graveyard, in order (skipping non-cards, CR 108.2).
     fn discard_hand<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
         seat: u8,
-        h: usize,
         pc: u16,
     ) -> Result<(), ExecError> {
         let hand = zone::hand(usize::from(seat));
         // Every card goes: no choice (CR 101.3).
         let to = pack_dest(zone::graveyard(usize::from(seat)), Pos::Top);
-        for i in 0..h {
+        let len = {
+            let r = g.regions();
+            zone::segment(r.order, r.zones, r.index, hand).len()
+        };
+        for i in 0..len {
             let o = {
                 let r = g.regions();
                 zone::segment(r.order, r.zones, r.index, hand)
                     .get(i)
                     .and_then(|&sl| {
-                        r.slots.get(usize::from(sl)).map(|s| ObjRef {
-                            slot: sl,
-                            incarnation: s.incarnation,
-                        })
+                        r.slots
+                            .get(usize::from(sl))
+                            .filter(|s| !zone::no_card(s, r.n))
+                            .map(|s| ObjRef {
+                                slot: sl,
+                                incarnation: s.incarnation,
+                            })
                     })
             };
             if let Some(o) = o {

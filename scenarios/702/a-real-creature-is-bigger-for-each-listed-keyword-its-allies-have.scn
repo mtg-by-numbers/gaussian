@@ -1,0 +1,64 @@
+# At the beginning of combat each other creature gets +1/+1 for each listed keyword it has then. "Hexproof from" a
+# colour is hexproof (CR 702.11d). "Partner with" a name is partner, a choice of a Background is another ability (CR
+# 702.124n). A creature that lost its abilities gets nothing (CR 613.1f).
+scenario a-real-creature-is-bigger-for-each-listed-keyword-its-allies-have
+cites 702.11d 702.124n
+source cr-rule 702.11d
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Many Gifts" oracle b9be5ce9-08bb-4361-940c-9031e429ba86
+def "Night Stalker" oracle 2dbe384b-71c4-43f9-be35-ba2894021b85
+def "Hidden Troll" oracle 0585ea6a-ef78-4386-a22c-6b8d8fc6c03c
+def "Quiet Pair" oracle 040f6f11-7fbe-4635-b935-442e41f1e704
+def "Field Sage" oracle 01ab3603-6c2f-4d65-9bb2-da95efdbe622
+def "Moon Deep" oracle 1f00edd6-4321-48a1-9053-77c77b922aeb
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Bog Hex" oracle 74c4c1e2-c50d-4c8f-889a-0d5674dc6d67
+def "Tide Flat" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Many Gifts" as @g
+card p1 battlefield "Night Stalker" as @from
+card p1 battlefield "Hidden Troll" as @hex2
+card p1 battlefield "Quiet Pair" as @with
+card p1 battlefield "Moon Deep" as @partner
+card p1 battlefield "Field Sage" as @back
+card p1 battlefield "Plain Cub" as @plain
+card p1 battlefield "Night Stalker" as @lost
+card p2 battlefield "Night Stalker" as @theirs
+card p2 hand "Bog Hex" as @hex
+autopay
+card p2 battlefield "Tide Flat" x 2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @hex target @plain
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @from 5 4
+stats @hex2 4 3
+stats @with 3 3
+stats @partner 7 9
+stats @back 2 4
+stats @plain 1 1
+stats @g 6 6
+stats @theirs 4 3

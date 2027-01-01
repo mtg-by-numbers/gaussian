@@ -1,21 +1,23 @@
 //! Seat view of the control stack (docs/hld/12-state-blob.md "Redact"; CR
 //! 400.2, 701.9): a seat blob carries no hidden slot's bit in a `Choose`
 //! frame's object picks and candidates, nor in a `Resolve` frame's set
-//! registers; every other frame byte is public. Both halves of the
+//! registers, nor what counts hidden cards; every other frame byte is public. Both halves of the
 //! agreement check (`gx-blob::redact` and `gx-view::seat_view::redact_frames`)
 //! are held to the same rule. Runs armed: no allocation.
 
 gx_alloc::install!();
 
-use gx_blob::StoreCodec;
-use gx_blob::redact::{N4, redact};
+use core::mem::offset_of;
+use gx_blob::redact::{N4, cover};
+use gx_blob::{CodecError, Invalid, StoreCodec};
 use gx_state::event::emit::{
-    CHOOSE_KIND, NO_BODY, RESOLVE_KIND, frame, frame_bytes, set_tail as tail,
+    CHOOSE_KIND, NO_BODY, REDACTED_RESOLVE, RESOLVE_KIND, TURN_KIND, frame, frame_bytes,
+    set_tail as tail,
 };
 use gx_state::event::{Event, EventKind as K, emit};
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
-use gx_state::store::d04_control_stack::{FrameChoose, FrameResolve};
+use gx_state::store::d04_control_stack::{FrameChoose, FrameResolve, FrameTurn};
 use gx_state::store::n4;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::seat_view;
@@ -108,7 +110,7 @@ fn redact_clears_a_hidden_hand_pick_in_a_choose_frame() {
     let armed = gx_alloc::check::arm();
     let end = g.encode(&mut blob).unwrap();
     for seat in 0..N as u8 {
-        let k = redact(&N4, &blob[..end], seat, &mut seat_blob).unwrap();
+        let k = cover(&N4, &blob[..end], seat, &mut seat_blob).unwrap();
         assert_eq!(k, end);
         back.decode(&seat_blob[..end]).unwrap();
         for &h in &hand[..2] {
@@ -128,8 +130,9 @@ struct Fixture {
     perm: usize,
     /// Offsets of the extra `Choose` frames: HAND, LIBRARY, YES_NO.
     ch: [usize; 3],
-    /// The `Resolve` frame's offset.
+    /// The `Resolve` and the `Turn` frame's offsets.
     res: usize,
+    turn: usize,
 }
 
 fn fixture() -> Fixture {
@@ -138,7 +141,7 @@ fn fixture() -> Fixture {
     let hand1 = in_zone(&g, zone::hand(1))[0];
     let lib = in_zone(&g, zone::library(0))[0];
     let perm = in_zone(&g, zone::battlefield(N))[0];
-    let mut res = 0;
+    let (mut res, mut turn) = (0, 0);
     for kind in 0..16u8 {
         let size = match kind {
             CHOOSE_KIND => FrameChoose::SIZE + SET,
@@ -149,6 +152,9 @@ fn fixture() -> Fixture {
         fill(&mut g, at, size);
         if kind == CHOOSE_KIND {
             g.frames[at + core::mem::offset_of!(FrameChoose, ckind)] = 2;
+        }
+        if kind == TURN_KIND {
+            turn = at;
         }
         if kind == RESOLVE_KIND {
             res = at;
@@ -194,6 +200,7 @@ fn fixture() -> Fixture {
         perm,
         ch,
         res,
+        turn,
     }
 }
 
@@ -207,10 +214,23 @@ fn every_frame_kind_redacts_as_the_audit_says() {
     let armed = gx_alloc::check::arm();
     let end = g.encode(&mut blob).unwrap();
     for seat in 0..N as u8 {
-        redact(&N4, &blob[..end], seat, &mut seat_blob).unwrap();
-        back.decode(&seat_blob[..end]).unwrap();
-        // The source with exactly the audit's bits cleared.
+        cover(&N4, &blob[..end], seat, &mut seat_blob).unwrap();
+        assert_eq!(
+            back.decode(&seat_blob[..end]),
+            Err(CodecError::Invalid(Invalid::RedactedResolve)),
+            "seat {seat}: decode refuses mid-resolution redacted copy"
+        );
+        back.decode_view(&seat_blob[..end]).unwrap();
+        // The source with exactly the audit's bits and counts cleared.
         let mut want = g.frames;
+        want[f.turn + offset_of!(FrameTurn, choices)..][..2].fill(0);
+        want[f.res + offset_of!(FrameResolve, regs)..f.res + offset_of!(FrameResolve, iter)].fill(0);
+        want[f.res + offset_of!(FrameResolve, aux)..][..4].fill(0);
+        if seat != g.control.seat && seat != g.control.answerer {
+            for at in &f.ch[..2] {
+                want[at + offset_of!(FrameChoose, min)..][..2].fill(0);
+            }
+        }
         let clear = |w: &mut [u8], at: usize, i: usize| w[at + i / 8] &= !(1 << (i % 8));
         let t = f.res + FrameResolve::SIZE + tail::SETS;
         for r in 0..2 {
@@ -228,7 +248,12 @@ fn every_frame_kind_redacts_as_the_audit_says() {
         clear(&mut want, lib + SET, f.lib);
         assert!(back.frames == want, "seat {seat}: frames differ");
         assert!(bit(&back.frames, hand, f.perm), "public bit stays");
-        assert!(back.control == g.control, "the control header is public");
+        let mut control = g.control;
+        control.flags |= REDACTED_RESOLVE;
+        if seat != control.seat && seat != control.answerer {
+            control.count = 0;
+        }
+        assert!(back.control == control, "the rest of the control header is public");
     }
     assert_eq!(armed.disarm(), 0);
 }
@@ -247,19 +272,32 @@ fn redact_frames_equals_the_blob_redaction() {
     let end = g.encode(&mut blob).unwrap();
     for seat in 0..N as u8 {
         assert_eq!(
-            redact(&N4, &blob[..end], seat, &mut seat_blob).unwrap(),
+            cover(&N4, &blob[..end], seat, &mut seat_blob).unwrap(),
             end
         );
         *copy = **g;
         seat_view::redact_slots(&mut copy.slots, seat, N);
-        seat_view::redact_links(&mut copy.links, &copy.slots, seat, N);
+        seat_view::redact_links(&mut copy.links, (&copy.slots, &copy.seat_facts), seat, N);
         let cleared =
             seat_view::redact_frames(&mut copy.frames, &copy.control, &copy.slots, seat, N);
+        seat_view::redact_counts(&mut copy.frames, &mut copy.control, seat);
+        seat_view::redact_rows(&mut copy.frames, &mut copy.control, &copy.slots, seat, N);
+        seat_view::redact_hidden(
+            &mut copy.slots,
+            &mut copy.facts,
+            &mut copy.order,
+            &copy.zones,
+            &mut copy.lki,
+            seat,
+            N,
+        );
         // Resolve: the library slot in two registers; Choose LIBRARY: the
         // library slot in two sets and the hand card in the candidates; the
         // HAND frame: the hand cards a seat does not own.
         let (not2, not1) = (usize::from(seat != 2), usize::from(seat != 1));
         assert_eq!(cleared, 2 + (not2 + not1) + 2 + not2, "seat {seat}");
+        // The generator is no part of a view: only the blob's copy blanks it (CR 401.2).
+        copy.header.rng = gx_state::store::d01_store_identity_zones::Header::ZERO.rng;
         assert_eq!(copy.encode(&mut view_blob).unwrap(), end);
         assert!(
             seat_blob[..end] == view_blob[..end],

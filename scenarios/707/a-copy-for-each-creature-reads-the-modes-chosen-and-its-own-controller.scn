@@ -1,0 +1,54 @@
+# Four seats: a real creature (Oracle id 9ea14a03-c6a2-49ec-953d-4249a2c27e1d; CR
+# 707.10d, 112.2) hears a modal instant (Oracle id
+# a1a49639-bcc4-4522-8862-c9fb13d40880) another player casts that targets only it.
+# Only the mode chosen has a target, so the other mode's restriction does not
+# matter, and whether the copy could target a creature is asked for the player
+# who will control the copy: that player's creature with hexproof (Oracle id
+# 385c1208-bfea-44e2-b236-4f38bc90db9f) gets one.
+scenario a-copy-for-each-creature-reads-the-modes-chosen-and-its-own-controller
+cites 707.10d 112.2 700.2c
+source cr-rule 707.10d
+seats 4
+format commander
+tag copy stack trigger targets oracle multiplayer
+def "Twin Drake" oracle 9ea14a03-c6a2-49ec-953d-4249a2c27e1d
+def "Veiled Scout" oracle 385c1208-bfea-44e2-b236-4f38bc90db9f
+def "Grove Charm" oracle a1a49639-bcc4-4522-8862-c9fb13d40880
+
+[setup]
+card p1 battlefield "Twin Drake" as @drake
+card p2 battlefield "Veiled Scout" as @scout
+card p2 hand "Grove Charm" as @charm
+mana p2 {G}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p2
+
+[actions]
+p2 cast @charm mode 0 target @drake
+
+[expect]
+count p2 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p2 stack 2
+count p1 stack 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @scout 3
+power @drake 4

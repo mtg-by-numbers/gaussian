@@ -502,10 +502,9 @@ fn leave(w: &mut W, sl: usize, dest: u8) {
     });
 }
 
-/// The six marks of a permanent or its copy that no reader finds again once
-/// the object is gone: the chosen size (read by `chars` for a permanent), the
-/// madness mark (read when it is set, from the batch), suspend's and an
-/// alternative cost's haste (`ce::riot` needs the incarnation to match), the
+/// The four marks of a permanent or its copy that no reader finds again once
+/// the object is gone: the chosen size (read by `chars` for a permanent), an alternative cost's
+/// haste (`ce::riot` needs the incarnation to match), the
 /// mana rider (read as the spell enters) and the prepared copy's tag (read for
 /// a copy in exile).
 #[test]
@@ -513,8 +512,6 @@ fn the_sweep_frees_an_object_mark_of_a_gone_object_and_keeps_a_live_ones() {
     use gx_core::marks::link;
     let marks = [
         link::CHOSEN_SIZE,
-        link::MADNESS,
-        link::SUSPEND_HASTE,
         link::ALT_HASTE,
         link::MANA_RIDER,
         link::PREPARED_COPY,
@@ -533,6 +530,25 @@ fn the_sweep_frees_an_object_mark_of_a_gone_object_and_keeps_a_live_ones() {
     assert_eq!(rows_of(&w, o), marks.len(), "nothing frees them before a turn");
     sweep(&mut w);
     assert_eq!(rows_of(&w, o), 0, "the sweep frees the gone object's marks");
+}
+
+/// CR 702.35a, 701.9a: the madness mark of a card in exile (value 0) says that it was discarded this
+/// turn, and only that question reads it later (`act::tally::arrived`). Its trigger, and that of a card
+/// with rebound (702.88a, the seat + 1), read the row of the batch that wrote it. So the sweep frees the
+/// mark of a card that stayed in exile, whatever its value.
+#[test]
+fn a_madness_or_rebound_mark_ends_with_its_turn_though_its_card_stays_in_exile() {
+    use gx_core::marks::link;
+    for value in [0, 1] {
+        let (mut w, _) = W::start(Book::new(q::ANY, q::ANY), 13);
+        let sl = w.put_card(4, zone::exile(4), 0);
+        let o = obj(&w, sl);
+        mark(&mut w, o, link::MADNESS, value);
+        assert_eq!(rows_of(&w, o), 1, "kept until the turn ends");
+        sweep(&mut w);
+        assert_eq!(rows_of(&w, o), 0, "another turn has begun");
+        assert_eq!(obj(&w, sl), o, "the card is still there");
+    }
 }
 
 /// A foretold, plotted or warped card is freed by the exile permit sweep, not

@@ -1,7 +1,8 @@
 //! `gx-core::control::leave::withdraw`: what a departure does to the
 //! decisions and frames that were open when it came (CR 104.3a, 800.4a):
 //! a leaver's own open cast or activation is rolled back first (another
-//! seat's open one defers the departure, #433), every pending decision is
+//! seat's open one defers the departure, #433, but not a payment in a
+//! resolution, [`beside_payment`]), every pending decision is
 //! withdrawn after, and a left seat's mana ability on top is popped.
 //!
 //! Design: [13-multiplayer.md](../../../../../docs/hld/13-multiplayer.md)
@@ -10,10 +11,12 @@
 
 use core::mem::offset_of;
 
-use gx_state::journal::{FullLog, Journal};
+use gx_state::event::emit::leave_cause;
+use gx_state::event::{EmitError, EmitStore, Event, EventKind, emit, next_batch};
+use gx_state::journal::{FullLog, Journal, MarkHandle};
 use gx_state::rng::ChanceSource;
 
-use super::super::{Ctx, FrameKind, GameStore, StepError};
+use super::super::{Ctx, DecisionKind, FrameKind, FrameRef, GameStore, StepError};
 use super::seat_in;
 
 /// CR 605.3b, 800.4a (#375): a mana ability with no cost part past mana and
@@ -66,8 +69,10 @@ pub const WITHDRAWN: u32 = u32::MAX;
 /// and, at a target stage, goes back to ordering when the ability ceased
 /// with its controller; the declarations find nothing of a left seat's to
 /// declare; `Mulligan` passes to the next live seat. One header read when
-/// no decision is pending. A cast's or activation's decisions never reach
-/// here: the frame was the leaver's and rolled back first, or another
+/// no decision is pending. A cast's or activation's decision reaches
+/// here only when a leaver was to choose its mode or a target and another
+/// player is left ([`passes_on`]): the frame asks its controller to name
+/// one. Else the frame was the leaver's and rolled back first, or another
 /// seat's and the departure waited ([`abandon_casts`]). A `Replace`
 /// frame that is not the top one (a departure batch that waits on a choice
 /// of its own) is never popped from under another: its applied sets are
@@ -86,6 +91,9 @@ pub(super) fn withdraw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     cx.answer(d.frame, WITHDRAWN)?;
     crate::legal::clear_tag(cx.env.legal_tag);
     let top = cx.top().is_some_and(|t| t.at == d.frame);
+    if let Some(f) = cx.frame(d.frame) {
+        super::super::sba::legend::departed(cx, f)?;
+    }
     match cx.frame(d.frame) {
         Some(f) if f.kind == FrameKind::TriggerOrder => {
             super::super::trigger::withdrawn(cx, f, left)
@@ -141,7 +149,8 @@ pub enum Abandon {
 /// leaver's when its seat (the caster, or the declaring seat) is in `mask`,
 /// or when the decision posed right now is a leaver's own (its seat, not
 /// the seat answering it: CR 724.1 lets another seat answer): the
-/// departure cannot wait on a decision only the leaver can make. When
+/// departure cannot wait on a decision only the leaver can make (a mode or a
+/// target goes to another player instead where one is left, [`passes_on`]). When
 /// every marked frame is a leaver's, the outermost one's mark is rolled
 /// back (the card back where it was, every payment undone) and the
 /// departure follows, never inside a mark a later rollback would undo.
@@ -162,13 +171,191 @@ pub fn abandon_casts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return Ok(Abandon::Blocked);
     };
     if let Some(h) = h {
-        crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, gx_state::journal::MarkHandle(h))?;
+        back_to(cx, MarkHandle(h))?;
     }
     Ok(Abandon::Done)
 }
 
-/// Whether a departure of seats `mask` waits now ([`abandon_casts`] would
-/// return [`Abandon::Blocked`]): read-only, so a host can tell a deferred
+/// The mark of a live player's cast or activation that only asked one of the seats `mask` to choose its
+/// mode or a target, when they can leave in the middle of it (CR 800.4g, 601.2b, 601.2c): another
+/// player is left for the controller to name, so the cast need not go back. It does go back when the
+/// spell, or the source of the ability, is a leaver's own object, which leaves with them (800.4a).
+/// A choice about paying is never passed on.
+pub(super) fn passes_on<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    mask: u8,
+) -> Result<Option<MarkHandle>, StepError> {
+    use super::super::{activate, cast};
+    use gx_state::store::ObjRef;
+    use gx_state::store::d05_cast_resolve::CastFrame;
+    let Some(d) = cx.decision()?.filter(|d| seat_in(mask, d.seat)) else {
+        return Ok(None);
+    };
+    let Some(f) = cx.frame(d.frame).filter(|f| {
+        f.kind == FrameKind::Cast && matches!(f.pc, cast::stage::ANNOUNCE | cast::stage::TARGETS)
+            || f.kind == FrameKind::Activate && f.pc == activate::stage::TARGETS
+    }) else {
+        return Ok(None);
+    };
+    let base = usize::from(f.at);
+    let caster = cx.read(base + offset_of!(CastFrame, seat), 1) as u8;
+    let mark = cx.read(base + offset_of!(CastFrame, mark), 4) as u32;
+    let o = ObjRef::from_u32(cx.read(base + offset_of!(CastFrame, obj), 4) as u32);
+    let others = cx.live_mask() & !mask & !(1u8 << (caster & 7));
+    let r = cx.g.regions();
+    let theirs = r
+        .slots
+        .get(usize::from(o.slot))
+        .is_none_or(|s| seat_in(mask, s.owner()));
+    // The one open mark of a frame: the outermost is this one's.
+    let alone =
+        !seat_in(mask, caster) && others != 0 && !theirs && walk(cx, mask)? == Some(Some(mark));
+    // Engine point (CR 800.4g): wrong, the whole cast goes back with the player who was asked.
+    let back = gx_state::mutant::on("cast-goes-back-with-its-chooser");
+    Ok((alone && !back).then_some(MarkHandle(mark)))
+}
+
+/// The mark of a payment that another player makes in a resolution, when no other mark is open (CR 104.3a, 118.12,
+/// 608.2d): seats `mask` leave beside it, and it goes on. A cast or an activation still makes them wait
+/// ([`abandon_casts`], #433), and so does a mana ability with a mark of its own inside the payment.
+pub(super) fn beside_payment<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    mask: u8,
+) -> Result<Option<MarkHandle>, StepError> {
+    use super::super::activate::flag::COST_ONLY;
+    use gx_state::journal::MarkOps;
+    use gx_state::store::d05_cast_resolve::CastFrame;
+    if !cx.g.regions().mb.is_open() || cx.decision()?.is_some_and(|d| seat_in(mask, d.seat)) {
+        return Ok(None);
+    }
+    let mut mark = None;
+    let mut at = cx.top();
+    while let Some(f) = at {
+        at = cx.frame(f.below);
+        let Some((h, seat)) = marked(cx, f) else {
+            continue;
+        };
+        let flags = cx.read(usize::from(f.at) + offset_of!(CastFrame, flags), 1) as u8;
+        // A special action has the flag too, but nothing resolves under it.
+        let pays = f.kind == FrameKind::Activate
+            && flags & COST_ONLY != 0
+            && at.is_some_and(|b| b.kind == FrameKind::Resolve);
+        if mark.is_some() || !pays || seat_in(mask, seat) {
+            return Ok(None);
+        }
+        mark = Some(MarkHandle(h));
+    }
+    // Engine point (CR 104.3a): wrong, a payment in a resolution keeps everybody in the game.
+    Ok(mark.filter(|_| !gx_state::mutant::on("payment-holds-a-bystander")))
+}
+
+/// Writes that those of the seats `mask` who have just left under mark `h` stay gone when the cast is taken back
+/// later: the rollback brings their `SeatLeaves` back and owes the rest of the departure again ([`owe_rest`])
+/// (03-events-journal "Keep records"; CR 734.1 reverses a cast, never a concession, 104.3a).
+pub(super) fn keep_gone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    mask: u8,
+    h: MarkHandle,
+) -> Result<(), StepError> {
+    use gx_state::journal::MarkOps;
+    let gone = mask & super::tail_state(cx.g).1;
+    // Engine point (CR 104.3a): wrong, a cast taken back brings the player who left back.
+    if gone == 0 || gx_state::mutant::on("cast-back-brings-its-chooser-back") {
+        return Ok(());
+    }
+    let mut out = [Event::ZERO; 8];
+    let n = super::batch::stage_leaves(&mut out, gone, leave_cause::CONCEDE, false)?;
+    let kept =
+        cx.g.regions()
+            .mb
+            .push_keep_of(h, 0, out.get(..n).unwrap_or(&[]));
+    kept.map(|_| ()).map_err(StepError::Stall)
+}
+
+/// Owes the rest of the departures that a rollback has just brought back (`keeps`, [`keep_gone`]): once, however
+/// many left under that mark. The step loop lands it before the next decision ([`super::leave_rest`]).
+/// Returns the seats.
+#[cold]
+pub(crate) fn owe_rest<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    keeps: &[Event],
+) -> Result<u8, EmitError> {
+    let gone = keeps
+        .iter()
+        .filter(|e| e.event_kind() == Some(EventKind::SeatLeaves))
+        .fold(0, |m, e| m | e.b as u8);
+    if gone != 0 {
+        let mut ev = super::tail_owed(true);
+        ev.batch = next_batch(g)?;
+        emit::<J, L, G>(g, d, log, &ev, &[])?;
+    }
+    Ok(gone)
+}
+
+/// Rolls the open cast or activation with mark `h` back (CR 734.1). What triggered on a departure in the middle
+/// of it (CR 104.3a, 603.2) was undone with the cast, but the departure was not ([`keep_gone`]): it triggers again.
+pub(in crate::control) fn back_to<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    h: MarkHandle,
+) -> Result<(), StepError> {
+    let gone = crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
+    // Engine point (CR 603.2): wrong, a cast taken back loses what triggered on the departure in it.
+    if gone == 0 || gx_state::mutant::on("cast-back-forgets-who-lost") {
+        return Ok(());
+    }
+    heard_again(cx, gone)
+}
+
+/// Whether a player left in the middle of the cast whose frame is at `at` ([`keep_gone`]).
+#[cold]
+pub(in crate::control) fn gone_since<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> bool {
+    use gx_state::journal::MarkOps;
+    use gx_state::store::d05_cast_resolve::CastFrame;
+    let h = MarkHandle(cx.read(at + offset_of!(CastFrame, mark), 4) as u32);
+    // Engine point (CR 608.2b): wrong, a target that left with its player takes the cast back.
+    !gx_state::mutant::on("departed-target-takes-the-cast-back")
+        && cx.g.regions().mb.keeps_kind(h, EventKind::SeatLeaves)
+}
+
+/// Finds the triggers of the departures of seats `gone`, whose `SeatLeaves` are written already.
+#[cold]
+fn heard_again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    gone: u8,
+) -> Result<(), StepError> {
+    use crate::act::lki::LeftRows;
+    let batch = cx.batch()?;
+    let mut out = [Event::ZERO; 8];
+    let n = super::batch::stage_leaves(&mut out, gone, leave_cause::CONCEDE, false)?;
+    let rows = out.get_mut(..n).unwrap_or(&mut []);
+    rows.iter_mut().for_each(|ev| ev.batch = batch);
+    let (rows, left) = (&*rows, LeftRows::default());
+    crate::trigger::with_matches(n, |m| -> Result<(), crate::trigger::TrigError> {
+        let derive = &mut cx.env.derive;
+        crate::trigger::look_back(cx.g, cx.d, derive, rows, batch, m)?;
+        crate::trigger::pend::<J, L, G>(cx.g, cx.d, cx.log, (rows, left), batch, m)?;
+        crate::trigger::after_write::<J, L, G>(cx.g, cx.d, cx.log, derive, (rows, left), batch, m)
+    })
+    .map_err(crate::trigger::step_error)
+}
+
+/// Whether a departure of seats `mask` that [`super::leave`] did not make waits ([`abandon_casts`] returned
+/// [`Abandon::Blocked`]): read-only, so a host can tell a deferred
 /// concession from one with nothing to do.
 pub fn blocked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -184,42 +371,25 @@ fn walk<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     mask: u8,
 ) -> Result<Option<Option<u32>>, StepError> {
     use gx_state::journal::MarkOps;
-    use gx_state::store::d05_cast_resolve::CastFrame;
     if !cx.g.regions().mb.is_open() {
         return Ok(Some(None));
     }
-    // A decision that is a leaver's own makes every open frame the leaver's.
-    let decides = cx.decision()?.is_some_and(|d| seat_in(mask, d.seat));
-    let (flags_at, mark_at, seat_at) = (
-        offset_of!(CastFrame, flags),
-        offset_of!(CastFrame, mark),
-        offset_of!(CastFrame, seat),
-    );
+    // A decision that is a leaver's own makes every open frame the leaver's; so does a declaration of blockers
+    // that a leaver makes for another player: it starts again (CR 509.1a). Any other decision that a leaver
+    // answers is still its seat's own, whose open cast or activation goes on (CR 800.4a).
+    // Engine point (CR 104.3a): wrong, who chooses another player's blocks can't leave.
+    let kept = || gx_state::mutant::on("block-chooser-cannot-leave");
+    let decides = cx.decision()?.is_some_and(|d| {
+        let blocks = d.kind == DecisionKind::DeclareBlockers;
+        seat_in(mask, d.seat) || blocks && seat_in(mask, d.answerer) && !kept()
+    });
     let mut at = cx.top();
     let mut mark = None;
     for _ in 0..=u8::MAX {
         let Some(f) = at else {
             break;
         };
-        let base = f.at as usize;
-        let found = match f.kind {
-            FrameKind::Cast => Some((
-                cx.read(base + mark_at, 4) as u32,
-                cx.read(base + seat_at, 1) as u8,
-            )),
-            FrameKind::Activate
-                if super::super::activate::flag::marked(cx.read(base + flags_at, 1) as u8) =>
-            {
-                Some((
-                    cx.read(base + mark_at, 4) as u32,
-                    cx.read(base + seat_at, 1) as u8,
-                ))
-            }
-            FrameKind::DeclareAttackers => super::super::combat::attack::open_mark_handle(cx, base),
-            FrameKind::DeclareBlockers => super::super::combat::block::open_mark_handle(cx, base),
-            _ => None,
-        };
-        if let Some((h, seat)) = found {
+        if let Some((h, seat)) = marked(cx, f) {
             if !decides && !seat_in(mask, seat) {
                 return Ok(None);
             }
@@ -231,4 +401,26 @@ fn walk<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         at = cx.frame(f.below);
     }
     Ok(Some(mark))
+}
+
+/// The undo mark that frame `f` holds open, and whose it is: the caster's, or the declaring or paying seat's.
+fn marked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<(u32, u8)> {
+    use super::super::{activate::flag, combat};
+    use gx_state::store::d05_cast_resolve::CastFrame;
+    let base = usize::from(f.at);
+    match f.kind {
+        FrameKind::DeclareAttackers => return combat::attack::open_mark_handle(cx, base),
+        FrameKind::DeclareBlockers => return combat::block::open_mark_handle(cx, base),
+        FrameKind::Cast => {}
+        FrameKind::Activate
+            if flag::marked(cx.read(base + offset_of!(CastFrame, flags), 1) as u8) => {}
+        _ => return None,
+    }
+    Some((
+        cx.read(base + offset_of!(CastFrame, mark), 4) as u32,
+        cx.read(base + offset_of!(CastFrame, seat), 1) as u8,
+    ))
 }

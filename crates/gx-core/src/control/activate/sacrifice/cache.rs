@@ -179,8 +179,6 @@ impl SacCache {
             (Some(slot), gone),
             &mut s,
         )?;
-        let mut t = *total;
-        t.generic = t.generic.saturating_sub(u16::from(gen_only));
-        Ok(ok(&s, &t))
+        Ok(ok(&s, &mana::any::helped(total, gen_only, self.admit)))
     }
 }

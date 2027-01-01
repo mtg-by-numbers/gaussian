@@ -1,0 +1,32 @@
+# Another nontoken creature of its controller dies: it is exiled and returns transformed; if they do, they make a 2/2
+# (Oracle id b96a8ad2; CR 118.12). Two die at once: the second ability finds it gone, so one token.
+scenario a-real-healer-that-left-makes-no-second-token
+cites 118.12
+source cr-rule 118.12
+seats 2
+format duel
+tag choice trigger oracle
+def "Stand-in Healer" oracle b96a8ad2-3d86-459b-a34f-19c9dc07c3c4
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Healer" as @x
+card p1 battlefield "Field Hound" as @a counter -1/-1 2
+card p1 battlefield "Field Hound" as @b counter -1/-1 2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+stack 0
+zone @a graveyard
+zone @b graveyard
+count p1 battlefield 2

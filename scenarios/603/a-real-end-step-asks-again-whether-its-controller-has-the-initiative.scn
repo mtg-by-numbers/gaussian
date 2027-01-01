@@ -1,0 +1,58 @@
+# The ability asks again as it resolves. p3 takes the initiative while it waits, so p1 no longer has
+# it and the ability does nothing. In p2's end step p2's does not trigger.
+scenario a-real-end-step-asks-again-whether-its-controller-has-the-initiative
+cites 603.4 727.3
+source cr-rule 603.4
+seats 4
+format commander
+tag oracle multiplayer
+def "Stand-in Guard" oracle 2d8ebb48-5f37-4b7e-b8ec-3296d9a039c7
+
+[setup]
+designate p1 initiative
+card p1 battlefield "Stand-in Guard" as @g
+card p2 battlefield "Stand-in Guard" as @q
+card p3 hand "Stand-in Guard" as @h
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10 11 12
+turn p1 main2
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 1
+
+[actions]
+p3 op MOVE @h battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+designated p3 initiative
+not-designated p1 initiative
+
+[actions]
+p1 pass-to p1 empty
+
+[expect]
+counter @g +1/+1 0
+events TriggerPend 4
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p2 end
+
+[expect]
+count p2 stack 0

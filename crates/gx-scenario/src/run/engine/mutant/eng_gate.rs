@@ -31,9 +31,9 @@ group! {
     /// again when the flag moves, so it keeps the answer of the last walk
     /// (CR 611.3a, 120.3).
     HistoryNotRewalked,
-    /// A count gate that reads the tapped status of the permanents it counts
-    /// is not decided again when a status alone moves, so it keeps the answer
-    /// of the last walk (CR 611.3a, 110.5).
+    /// A gate that reads the status of the permanents it counts, or of its host
+    /// (tapped, attacking, blocking), is not decided again when a status alone
+    /// moves, so it keeps the answer of the last walk (CR 611.3a, 110.5, 506.4).
     StatusNotRewalked,
     /// A count gate that reads the power or toughness of the permanents it
     /// counts (a rules-layer part's, final after layer 7) is not decided again
@@ -44,6 +44,9 @@ group! {
     /// this", never learns that name in the layer walk, so it reaches no
     /// creature (CR 201.5, 604.2, 611.3a).
     SourceNameUnread,
+    /// The permanents a gate counts, its host and its source are asked for the name, the size and the
+    /// keywords of their cards, as if no effect had changed them (CR 611.3a, 613.1).
+    AsksThePrintedCard,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -57,6 +60,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::StatusNotRewalked, "static-gate-status-not-rewalked"),
     (M::PowerNotRewalked, "static-gate-power-not-rewalked"),
     (M::SourceNameUnread, "static-source-name-unread"),
+    (M::AsksThePrintedCard, "static-gate-asks-the-printed-card"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -72,18 +76,31 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-static-gated-on-another-permanent-of-a-subtype",
             "a-real-static-gated-on-another-permanent-of-a-colour",
             "a-static-gated-on-controlling-no-untapped-land",
+            "a-real-creature-must-attack-until-its-controller-has-the-one-with-the-name",
+            "a-real-creature-grows-once-for-either-of-two-names",
+            "a-real-pair-of-equipment-is-stronger-while-both-are-worn",
+            "a-real-equipment-asks-its-own-controller-for-the-creature-that-wears-the-other",
+            "a-real-vehicle-is-a-creature-with-eight-of-its-name",
+            "a-real-bonus-asks-what-its-own-source-chose-and-nothing-when-it-chose-nothing",
         ],
     ),
     (
         M::HostFilterIgnored,
         &["611.3a"],
-        &["a-static-gated-on-its-hosts-colour"],
+        &[
+            "a-static-gated-on-its-hosts-colour",
+            "a-creature-with-counters-of-a-real-aura-stays-tapped-until-they-are-gone",
+            "a-real-aura-turns-damage-to-toughness-only-with-vigilance",
+            "a-real-aura-protects-its-creature-only-while-it-is-untapped",
+        ],
     ),
     (
         M::SourceNotTested,
         &["611.3a", "722.2a"],
         &[
             "a-static-gated-on-its-own-counters",
+            "a-real-creature-attacks-and-blocks-only-at-power-six",
+            "a-real-defender-attacks-at-power-five-of-its-own",
             "a-static-gated-on-its-source-being-dealt-damage-this-turn",
             "a-station-band-applies-at-its-charge-count",
         ],
@@ -109,7 +126,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::StatusNotRewalked,
         &["611.3a"],
-        &["a-static-gated-on-controlling-no-untapped-land"],
+        &[
+            "a-static-gated-on-controlling-no-untapped-land",
+            "a-real-aura-asks-whether-its-creature-is-attacking",
+            "a-real-aura-protects-its-creature-only-while-it-is-untapped",
+        ],
     ),
     (
         M::PowerNotRewalked,
@@ -120,6 +141,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::SourceNameUnread,
         &["611.3a"],
         &["a-static-over-its-sources-own-name-reaches-each-namesake"],
+    ),
+    (
+        M::AsksThePrintedCard,
+        &["611.3a"],
+        &[
+            "a-real-creature-attacks-and-blocks-only-at-power-six",
+            "a-real-creature-that-attacked-at-power-six-goes-on-attacking-with-less",
+            "a-real-defender-attacks-at-power-five-of-its-own",
+            "a-real-aura-turns-damage-to-toughness-only-with-vigilance",
+            "a-real-creature-must-attack-until-its-controller-has-the-one-with-the-name",
+            "a-real-vehicle-is-a-creature-with-eight-of-its-name",
+        ],
     ),
 ];
 
@@ -134,4 +167,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::StatusNotRewalked, "gx-view::ce::statics"),
     (M::PowerNotRewalked, "gx-view::ce::statics"),
     (M::SourceNameUnread, "gx-view::chars::scope"),
+    (M::AsksThePrintedCard, "gx-view::chars::scope"),
 ];

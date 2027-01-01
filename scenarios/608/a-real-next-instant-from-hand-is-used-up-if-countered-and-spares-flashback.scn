@@ -1,0 +1,90 @@
+# Four seats. A real creature's activated ability (Oracle id e65769f4) covers only the next instant or sorcery spell
+# cast from hand this turn (CR 608.2n, 614.1a, 611.2a). Casting an instant from the graveyard with flashback does not
+# use it up, so the next instant from hand still returns to hand; if a covered spell cast from hand is countered, it
+# goes to the graveyard and still uses the effect up.
+scenario a-real-next-instant-from-hand-is-used-up-if-countered-and-spares-flashback
+cites 608.2n
+source cr-rule 608.2n
+seats 4
+format commander
+tag cast resolve flashback counter oracle multiplayer
+def "Stand-in Monk" oracle e65769f4-50ae-482b-933b-ac5cf3843f2a
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Second Look" oracle fa85c5a2-8e83-4624-a35a-a0bbf17ecbb4
+def "Stop It" oracle cc187110-1148-4090-bbb8-e205694a39f5
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Monk" as @monk
+card p1 graveyard "Second Look" as @fb
+card p1 hand "Stand-in Bolt" as @b1
+card p1 hand "Stand-in Bolt" as @b2
+card p2 hand "Stop It" as @c1
+mana p1 {2}{R}{R}{2}{U}{R}{2}{R}{R}{R}{R}
+mana p2 {U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[actions]
+# First activation: flashback from graveyard must not consume it.
+p1 activate @monk
+p1 choose 1
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @fb as flashback
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @fb exile
+
+[actions]
+# Now cast @b1 from hand: still covered, returns to hand!
+p1 cast @b1 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b1 hand
+
+[actions]
+# Second activation: @b1 from hand is countered -> goes to graveyard AND uses up the effect.
+p1 activate @monk
+p1 choose 1
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @b1 target p2
+p1 pass
+p2 cast @c1 target @b1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @b1 graveyard
+
+[actions]
+# @b2 cast from hand afterward goes to graveyard because @b1 used up the effect.
+p1 cast @b2 target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b2 graveyard

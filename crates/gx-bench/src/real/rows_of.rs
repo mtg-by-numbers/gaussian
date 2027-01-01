@@ -55,7 +55,8 @@ impl RealBook {
 /// Whether some row has two or more cost-free mana abilities, or a granted one
 /// (`Features::flex_mana`). A granted one joins the abilities of whatever it
 /// is granted to (CR 113.10a, 605.1a), so it makes the program flexible on its
-/// own. Moved out of [`super::RealBook::of`] unchanged, the file-length cap.
+/// own, and so does a rule that takes mana off what mana abilities cost, which may bring one to nothing (CR
+/// 118.5, 601.2f). Moved out of [`super::RealBook::of`] unchanged, the file-length cap.
 pub(super) fn flex(rows: &[gx_compile::layout::Row]) -> bool {
     let free = |a: &&gx_compile::layout::AbilityRow| {
         a.mana
@@ -64,7 +65,15 @@ pub(super) fn flex(rows: &[gx_compile::layout::Row]) -> bool {
                 .iter()
                 .all(|l| l.kind == gx_prog::spell::leg::REQUIRES_CONTROL)
     };
+    let cheaper = |m: &gx_prog::costmod::CostMod| {
+        use gx_prog::costmod::flag;
+        m.which & gx_prog::spell::ability_sort::MANA != 0
+            && m.flags & (flag::ABILITIES | flag::INCREASE) == flag::ABILITIES
+    };
     rows.iter().any(|r| {
+        if r.cost_mods.mods.iter().any(cheaper) {
+            return true;
+        }
         let own = r
             .abilities
             .len()

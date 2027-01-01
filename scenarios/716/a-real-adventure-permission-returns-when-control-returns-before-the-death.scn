@@ -1,0 +1,74 @@
+# p1 owns two real adventurer cards (Oracle ids 5783facf-d26e-4aae-a753-b9dc553361c1 and
+# 6df03db9-e4b3-4931-94e3-c582d2b04110) that p2 controls. Two copies of a real Aura (Oracle
+# id 5912546a-acc2-448c-b042-64bdac5ec129) give control of an enchanted creature back to p1
+# before they die (CR 303.4, 613.1b): they die under their owner, lie in their owner's
+# graveyard, and p1's triggers let p1 cast each as an Adventure (CR 400.3, 716.3).
+scenario a-real-adventure-permission-returns-when-control-returns-before-the-death
+cites 716.1 611.1
+source cr-rule 716.1
+seats 4
+format commander
+tag oracle faces cast graveyard trigger multiplayer control
+def "Stand-in Rider" oracle 5783facf-d26e-4aae-a753-b9dc553361c1
+def "Stand-in Sleuth" oracle 6df03db9-e4b3-4931-94e3-c582d2b04110
+def "Stand-in Leash" oracle 5912546a-acc2-448c-b042-64bdac5ec129
+
+[setup]
+card p1 battlefield "Stand-in Rider" as @knight controller p2
+card p1 battlefield "Stand-in Sleuth" as @det controller p2
+card p1 hand "Stand-in Leash" as @leash1
+card p1 hand "Stand-in Leash" as @leash2
+mana p1 {6}{U}{U}{U}{U}{3}{B}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @leash1 target @knight
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 cast @leash2 target @det
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @knight p1
+controller @det p1
+
+[actions]
+p1 op DESTROY @knight
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @knight graveyard
+controller @knight p1
+castable-face @knight 1 inset
+not-castable-face @knight 0
+
+[actions]
+p1 op DESTROY @det
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @knight graveyard
+zone @det graveyard
+controller @det p1
+castable-face @knight 1 inset
+castable-face @det 1 inset
+not-castable-face @knight 0
+not-castable-face @det 0

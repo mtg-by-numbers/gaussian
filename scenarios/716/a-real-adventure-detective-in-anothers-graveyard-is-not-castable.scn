@@ -1,0 +1,52 @@
+# 6df03db9: p1 owns the card, p2 controls it when it dies. The card goes to p1's
+# graveyard (CR 400.3). The death trigger belongs to p2, and its "you may cast it from your
+# graveyard" means p2's graveyard (CR 109.5, 716.3), so p2 may not cast the card in p1's
+# graveyard; p1 has no permission either.
+scenario a-real-adventure-detective-in-anothers-graveyard-is-not-castable
+cites 716.1 109.4
+source cr-rule 716.1
+seats 4
+format commander
+tag oracle faces cast graveyard trigger multiplayer owner
+def "Stand-in Sleuth" oracle 6df03db9-e4b3-4931-94e3-c582d2b04110
+def "Black Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "White Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Sleuth" as @det controller p2
+card p1 battlefield "Black Swamp" x 4
+card p1 battlefield "White Plain" x 4
+card p2 battlefield "Black Swamp" x 4
+card p2 battlefield "White Plain" x 4
+card p1 library "Filler Card" x 40
+card p2 library "Filler Card" x 40
+card p3 library "Filler Card" x 40
+card p4 library "Filler Card" x 40
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @det
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @det graveyard
+controller @det p1
+not-castable-face @det 1 inset
+not-castable-face @det 0
+not-castable-impulse @det
+
+[actions]
+# p2's next main phase: p2 has no permission to cast p1's card out of p1's graveyard.
+p1 pass-to p2 main1
+
+[expect]
+decision p2 priority main1
+zone @det graveyard
+not-castable-face @det 1 inset
+not-castable-face @det 0
+not-castable-impulse @det

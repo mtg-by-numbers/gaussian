@@ -1,0 +1,46 @@
+# Under 6c728edd-ab67-44ce-b19d-aa98dfce68bb each Human creature of its player has the ability to
+# add one mana of any of its own colours: 1134eea5-e931-4cb2-9e30-64c227386d43 black, and no other
+# colour though a blue creature is there, which is no Human and has no such ability.
+scenario a-real-humans-player-taps-it-for-one-of-its-own-colours
+cites 105.2
+source cr-rule 105.2
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Warden" oracle 6c728edd-ab67-44ce-b19d-aa98dfce68bb
+def "Stand-in Rogue" oracle 1134eea5-e931-4cb2-9e30-64c227386d43
+def "Stand-in Sprite" oracle 08e6c786-d553-4c23-9137-cfad84146739
+def "Stand-in Ghoul" oracle 1e775053-ab50-4cf7-8eef-e19a6eb79e1b
+def "Stand-in Dart" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Healer" oracle 0c107664-a9fc-4684-8a1b-fa750401a6dd
+
+[setup]
+card p1 battlefield "Stand-in Warden" as @w
+card p1 battlefield "Stand-in Rogue" as @h
+card p1 battlefield "Stand-in Sprite" as @s
+card p1 hand "Stand-in Sprite" as @u
+card p1 hand "Stand-in Dart" as @o
+mana p1 {1}
+card p1 hand "Stand-in Ghoul" as @g
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @g
+not-offered cast @u
+not-offered cast @o
+not-offered activate @s
+
+not-offered activate @h 0
+offered activate @h 2
+
+[actions]
+p1 activate @h ability 2
+
+[expect]
+pool p1 2
+offered cast @g

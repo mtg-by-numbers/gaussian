@@ -1,0 +1,47 @@
+# A real Equipment (Oracle id d2da26d6) is attached by its equip ability to a creature its controller has,
+# which gets +1/+0; an opponent's creature is not offered, and it cannot be activated in the upkeep.
+scenario a-real-equip-moves-the-equipment
+cites 702.6b
+source cr-rule 702.6b
+seats 4
+format commander
+tag activate attach layers oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Torch" oracle d2da26d6-b0f7-4af0-9ce8-fb8d82fe2d85
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @a
+card p1 battlefield "Stand-in Torch" as @t attached @a
+card p1 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Bear" as @o
+mana p1 {C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+stats @a 3 2
+offered activate @t 0
+
+[actions]
+p1 activate @t ability 0
+
+[expect]
+offered target @b
+not-offered target @o
+
+[actions]
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @t @b
+stats @a 2 2
+stats @b 3 2
+pool p1 0

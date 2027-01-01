@@ -1,0 +1,51 @@
+# The {R} of 7e3085d8-9d46-41e0-ad9d-54c44d9ef267 pays for an Equipment spell and for an equip
+# ability, and for no other artifact spell and no other ability (CR 106.6, 702.6a).
+scenario a-real-dragoons-mana-pays-equipment-spells-and-equip-abilities
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Dragoon" oracle 7e3085d8-9d46-41e0-ad9d-54c44d9ef267
+def "Stand-in Gear" oracle 17042684-7af4-43a6-88c7-885032cfb27c
+def "Stand-in Top" oracle 13575cf9-65c1-4861-b21e-eb2155e07766
+def "Stand-in Raider" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+
+[setup]
+card p1 battlefield "Stand-in Dragoon" as @f
+card p1 battlefield "Stand-in Gear" as @gear
+card p1 battlefield "Stand-in Top" as @top
+card p1 hand "Stand-in Gear" as @new
+card p1 hand "Stand-in Top" as @art
+card p1 hand "Stand-in Raider" as @red
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @new
+offered activate @gear 0
+not-castable @art
+not-castable @red
+not-offered activate @top 0
+
+[actions]
+p1 activate @f
+
+[expect]
+pool p1 1
+castable @new
+offered activate @gear 0
+not-castable @art
+not-castable @red
+not-offered activate @top 0
+
+[actions]
+p1 activate @gear ability 0 target @f
+
+[expect]
+count p1 stack 1
+pool p1 0

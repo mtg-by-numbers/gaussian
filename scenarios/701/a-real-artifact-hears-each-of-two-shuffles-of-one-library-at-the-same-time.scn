@@ -1,0 +1,62 @@
+# Four seats. p1 sacrifices two real creatures (1b09d0cf-403c-4a15-aeee-602a1bdaf0c1) at the same time for p1's real sorcery (052e8e1c-d006-4c9f-90da-deafbbf7fed3):
+# each is shuffled into the library by an effect of its own. A real artifact (1beb81a8-b4aa-4964-93d2-2b5414fc6ce3) of p4 triggers for each,
+# so p1 takes 4 damage, though the library is shuffled once.
+scenario a-real-artifact-hears-each-of-two-shuffles-of-one-library-at-the-same-time
+cites 701.24f 603.2
+source cr-rule 701.24f
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card P" oracle 1beb81a8-b4aa-4964-93d2-2b5414fc6ce3
+def "Card Col" oracle 1b09d0cf-403c-4a15-aeee-602a1bdaf0c1
+def "Card Prank" oracle 052e8e1c-d006-4c9f-90da-deafbbf7fed3
+
+[setup]
+card p4 battlefield "Card P" as @p
+card p1 battlefield "Card Col" as @c
+card p1 battlefield "Card Col" as @e
+card p1 hand "Card Prank" as @d
+tape shuffle p1 6 5 4 3 2 1
+mana p1 {2}{B}{B}
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @d mode 2
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @c
+p1 choose @e
+
+[expect]
+decision p4 trigger-order
+
+[actions]
+p4 order 0
+
+[expect]
+count p1 library 6
+events Shuffle 1
+stack 2
+life p1 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 36
+stack 0

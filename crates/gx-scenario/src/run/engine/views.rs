@@ -45,7 +45,8 @@ fn steady(e: ChEntry) -> ChEntry {
 
 /// What a read of `derived` holds, copied out so a rebuild can be compared
 /// against it.
-struct Snapshot {
+#[derive(PartialEq, Eq)]
+pub(super) struct Snapshot {
     chars: Vec<ChEntry>,
     ce_entries: Vec<u8>,
     ce_orders: Vec<u8>,
@@ -66,7 +67,7 @@ fn viewed(b: &[u8]) -> &[u8] {
 
 impl Snapshot {
     /// The views as `v` holds them, `chars` history counters cleared.
-    fn of(v: &View<'_>) -> Snapshot {
+    pub(super) fn of(v: &View<'_>) -> Snapshot {
         Snapshot {
             chars: (0..v.s)
                 .map(|s| steady(chars::get(v, s).unwrap_or(ChEntry::ZERO)))
@@ -79,26 +80,22 @@ impl Snapshot {
         }
     }
 
-    /// The regions where `v` differs, named for the failure message.
-    fn differs_from(&self, v: &View<'_>) -> Vec<&'static str> {
+    /// The regions where `other` differs, named for the failure message.
+    pub(super) fn apart(&self, other: &Self) -> Vec<&'static str> {
         let mut names: Vec<&'static str> = Vec::new();
-        let slots = self.chars.len().min(v.s);
-        if (0..slots).any(|s| self.chars[s] != steady(chars::get(v, s).unwrap_or(ChEntry::ZERO))) {
-            names.push("chars");
-        }
         for (name, x, y) in [
-            ("ce entries", &self.ce_entries, v.ce_entries),
-            ("ce orders", &self.ce_orders, v.ce_orders),
-            ("trig_index", &self.trig_index, v.trig_index),
-            ("repl_index", &self.repl_index, v.repl_index),
-            ("sba_cand", &self.sba_cand, viewed(v.sba_cand)),
+            ("ce entries", &self.ce_entries, &other.ce_entries),
+            ("ce orders", &self.ce_orders, &other.ce_orders),
+            ("trig_index", &self.trig_index, &other.trig_index),
+            ("repl_index", &self.repl_index, &other.repl_index),
+            ("sba_cand", &self.sba_cand, &other.sba_cand),
         ] {
-            if x.as_slice() != y {
+            if x != y {
                 names.push(name);
             }
         }
-        if names.is_empty() && self.chars.len() != v.s {
-            names.push("no view (the slot counts differ)");
+        if self.chars != other.chars {
+            names.insert(0, "chars");
         }
         names
     }
@@ -112,7 +109,7 @@ pub(super) fn off_rebuild<G: Layout>(g: &mut Game<G>) -> Result<(), String> {
     let stale = Snapshot::of(&g.d.view());
     *g.d = *G::fresh_derived();
     pull_all(g)?;
-    let differs = stale.differs_from(&g.d.view());
+    let differs = stale.apart(&Snapshot::of(&g.d.view()));
     if differs.is_empty() {
         Ok(())
     } else {
@@ -165,6 +162,9 @@ impl<G: Layout> Game<G> {
                 if let Some(n) = self.prog.name_of(e.name) {
                     e.name = u32::from(name_key(Some(n)));
                 }
+                // `chars::copied`: how many faces an object under a copy effect has itself (CR 707.8a).
+                // Only a copy has it, so it always tells one from its card, and no seat is shown it.
+                e.set_n_sub(0);
                 ChEntry {
                     copy: Default::default(),
                     ..e

@@ -1,0 +1,46 @@
+# p1 casts a sorcery (Oracle id ee9f0b29) from the graveyard for its flashback cost of {X}{R}{R}{R} with X
+# = 2: it deals 2 damage (CR 702.34a, 107.3a).
+scenario a-real-flashback-cost-with-x-of-two-and-three-red-symbols-deals-x-damage
+cites 702.34a 107.3a 601.2b
+source cr-rule 702.34a
+seats 4
+format commander
+tag oracle cost multiplayer
+def "Fire Call" oracle ee9f0b29-8a54-4cb8-8e2c-7bd67c2184ba
+
+[setup]
+card p1 graveyard "Fire Call" as @s
+mana p1 {R}{R}{R}{2}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @s as flashback
+
+[actions]
+p1 cast @s as flashback
+
+[expect]
+offered amount 0..2
+not-offered amount 3
+
+[actions]
+p1 choose 2
+p1 choose target p3
+
+[expect]
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 38
+zone @s exile

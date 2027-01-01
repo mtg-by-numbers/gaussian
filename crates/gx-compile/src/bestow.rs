@@ -1,5 +1,5 @@
-//! `gx-compile::bestow`: a creature card with bestow (CR 702.103) and its
-//! bestowed face.
+//! `gx-compile::bestow`: a creature card with bestow (CR 702.103) or mutate
+//! (CR 702.140) and the face it has when it is cast for that cost.
 //!
 //! [`keyword`] records the bestow cost on the card's row ([`Row::bestow`]).
 //! [`face`] builds the row the program serves as the card's face 1
@@ -14,25 +14,29 @@
 //! another alternative cost is dropped: a spell is cast with at most one
 //! alternative cost (118.9a).
 //!
+//! [`mutate`] and [`mutating`] do the same for `Layout::Mutate`: the mutating creature
+//! spell is the card as it is, for its mutate cost, with one target, a non-Human creature
+//! with the same owner as the spell (CR 702.140a; `gx-core` reads whose "own" that is).
+//!
 //! Design: [702-b-faces.md](../../../docs/rules/702-b-faces.md).
 
 use gx_ir::card::Card;
 use gx_ir::cost::ManaCost;
-use gx_ir::filter::{CardType, Zone};
+use gx_ir::filter::{CardType, Filter, Relation, Zone};
 use gx_prog::spell::{FlexPip, Pips, Target};
 
-use crate::filter::{Refusal, Subtypes, zone_code};
+use crate::filter::{Refusal, Site, Subtypes, zone_code};
 use crate::layout::{Row, pips, types};
 use crate::mech::attach;
 
-/// A card's bestow cost (CR 702.103a).
+/// A card's bestow or mutate cost (CR 702.103a, 702.140a).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Bestow {
     /// The cost in pips (WUBRG C, snow, generic).
     pub cost: Pips,
     /// Its hybrid and Phyrexian pips (CR 107.4e, 107.4f).
     pub flex: Vec<FlexPip>,
-    /// The number of `{X}` symbols in the bestow cost (CR 107.3a).
+    /// The number of `{X}` symbols in the cost (CR 107.3a).
     pub x: u8,
 }
 
@@ -42,12 +46,69 @@ pub fn keyword(m: &ManaCost, c: &Card, row: &mut Row) -> Result<(), Refusal> {
     if !c.is(CardType::Creature) || row.bestow.is_some() {
         return Err("engine:bestow variant".into());
     }
-    row.bestow = Some(Bestow {
+    row.bestow = Some(of(m));
+    // Wrong compile (toggle `bestow-card-is-an-aura`, CR 702.103b): the card is an Aura wherever it is.
+    if crate::toggle::on("bestow-card-is-an-aura") {
+        (row.mech.attach, row.mech.enchant) = (attach::AURA, types::CREATURE);
+    }
+    Ok(())
+}
+
+/// CR 702.140a: records `m` as the mutate cost of creature card `c`. A
+/// noncreature card or a second mutate refuses `engine:mutate variant`.
+pub fn mutate(m: &ManaCost, c: &Card, row: &mut Row) -> Result<(), Refusal> {
+    if !c.is(CardType::Creature) || row.mutate.is_some() {
+        return Err("engine:mutate variant".into());
+    }
+    row.mutate = Some(of(m));
+    Ok(())
+}
+
+fn of(m: &ManaCost) -> Bestow {
+    Bestow {
         cost: pips(m),
         flex: crate::mech::flex_pips(m),
         x: m.x,
-    });
-    Ok(())
+    }
+}
+
+/// The face of `row`'s card cast for the alternative cost `b`: everything else is the card's
+/// (CR 118.9c, 202.3b), and no other alternative cost is paid with it (118.9a).
+fn at_cost(row: &Row, b: &Bestow) -> Row {
+    let mut face = row.clone();
+    (face.bestow, face.mutate) = (None, None);
+    (face.cost, face.flex, face.x) = (b.cost, b.flex.clone(), b.x);
+    face.no_cost = false;
+    face.casting
+        .records
+        .retain(|r| r.flags & gx_prog::casting::flag::ALTERNATIVE == 0);
+    face
+}
+
+/// The mutating creature spell of the card whose face 0 is `row` (module doc); `None` when it has no
+/// mutate.
+pub fn mutating(row: &Row, st: &Subtypes) -> Result<Option<Row>, Refusal> {
+    let Some(b) = row.mutate.as_ref() else {
+        // CR 118.6: a permission to cast it for a mutate cost it does not have.
+        let asked = |r: &gx_prog::casting::Casting| r.yard_mutate();
+        if row.casting.records.iter().any(asked) {
+            return Err("engine:mutate variant".into());
+        }
+        return Ok(None);
+    };
+    let mut face = at_cost(row, b);
+    let own = Filter::Owner(Relation::You);
+    // Wrong compile (toggle `mutate-takes-a-human`, CR 702.140a): any creature is taken.
+    let asked = if crate::toggle::on("mutate-takes-a-human") {
+        own
+    } else {
+        let human = Filter::Subtype("Human".into());
+        Filter::AllOf(vec![Filter::Not(Box::new(human)), own])
+    };
+    let mut target = Target::plain(1u8 << zone_code(Zone::Battlefield), types::CREATURE, false);
+    target.filter = crate::filter::compile(&asked, Site::SpellTarget, st)?;
+    face.targets = vec![target];
+    Ok(Some(face))
 }
 
 /// The bestowed face of the card whose face 0 is `row` (module doc); `None`
@@ -56,16 +117,12 @@ pub fn face(row: &Row, st: &Subtypes) -> Result<Option<Row>, Refusal> {
     let Some(b) = row.bestow.as_ref() else {
         return Ok(None);
     };
-    let mut face = row.clone();
-    face.bestow = None;
+    let mut face = at_cost(row, b);
     // CR 702.103a: the bestow cost is paid rather than the mana cost; the wrong
     // compile (toggle `bestow-face-printed-cost`) keeps the printed one.
-    if !crate::toggle::on("bestow-face-printed-cost") {
-        face.cost = b.cost;
-        face.flex = b.flex.clone();
-        face.x = b.x;
+    if crate::toggle::on("bestow-face-printed-cost") {
+        (face.cost, face.flex, face.x) = (row.cost, row.flex.clone(), row.x);
     }
-    face.no_cost = false;
     // CR 702.103b, 205.1b: an Aura enchantment, not a creature. The wrong
     // compile (toggle `bestowed-face-stays-creature`) keeps the card's types.
     if !crate::toggle::on("bestowed-face-stays-creature") {
@@ -81,9 +138,5 @@ pub fn face(row: &Row, st: &Subtypes) -> Result<Option<Row>, Refusal> {
     face.mech.enchant_controller = 0;
     let battlefield = 1u8 << zone_code(Zone::Battlefield);
     face.targets = vec![Target::plain(battlefield, types::CREATURE, false)];
-    // CR 118.9a: one alternative cost.
-    face.casting
-        .records
-        .retain(|r| r.flags & gx_prog::casting::flag::ALTERNATIVE == 0);
     Ok(Some(face))
 }

@@ -1,0 +1,77 @@
+# Four seats. p1 casts a real creature (3771c0d7-cea3-4c03-933d-f236f32ef2db) that creates two tokens, and a Human of p1's (17969b71-9612-45ff-b789-1c033f832154) dies. At p1's end step
+# its ability triggers. The creature itself dies in response, and the token is created all the same.
+scenario a-real-creature-makes-a-token-for-another-that-died-and-its-own-death-changes-nothing
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Noble" oracle 3771c0d7-cea3-4c03-933d-f236f32ef2db
+def "Card Man" oracle 17969b71-9612-45ff-b789-1c033f832154
+def "Card Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Card Hill" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Card Noble" as @n
+card p1 battlefield "Card Man" as @m
+card p1 battlefield "Card Hill" as @h
+card p1 hand "Card Bolt" as @b1
+card p1 hand "Card Bolt" as @b2
+mana p1 {2}{W}{B}{R}
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+count p1 battlefield 5
+
+[actions]
+p1 cast @b1 target @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 end
+
+[expect]
+zone @m graveyard
+stack 1
+count p1 battlefield 4
+
+[actions]
+p1 activate @h
+p1 cast @b2 target @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @n graveyard
+stack 1
+count p1 battlefield 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+count p1 battlefield 4

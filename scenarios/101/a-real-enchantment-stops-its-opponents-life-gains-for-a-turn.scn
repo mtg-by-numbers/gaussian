@@ -1,0 +1,103 @@
+# {R}: its controller's opponents can't gain life this turn (Oracle id 34f83b7a-45a7-40a8-abcb-31d7aae4cea1). An opponent's instant does nothing
+# (CR 119.7), a spell that would set their life total higher does not raise it (CR 119.5, 119.7), and their
+# lifelink gains nothing (CR 702.15b); its controller still gains life. In the next turn it is over.
+scenario a-real-enchantment-stops-its-opponents-life-gains-for-a-turn
+cites 101.2
+source cr-rule 101.2
+seats 3
+format commander
+tag life oracle multiplayer
+def "Stand-in Vortex" oracle 34f83b7a-45a7-40a8-abcb-31d7aae4cea1
+def "Quick Balm" oracle 9d5e82d3-79ac-4dbe-80e8-1db6dd6c8767
+def "Pale Balm" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "Pale Dawn" oracle 93da4a35-d2d8-476c-ad03-318101c0118b
+def "Pale Bat" oracle c650a7bc-e350-44a0-a698-d4a233d66156
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Moss Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+
+[setup]
+life p1 30
+life p2 14
+life p3 14
+card p1 battlefield "Stand-in Vortex" as @v
+card p1 battlefield "Moss Elf" as @elf
+card p2 battlefield "Pale Bat" as @bat
+card p2 battlefield "Plain Forest" as @f1
+card p2 battlefield "Plain Forest" as @f2
+card p1 hand "Pale Balm" as @mine
+card p1 hand "Pale Dawn" as @dawn
+card p2 hand "Quick Balm" as @balm
+card p2 hand "Quick Balm" as @later
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+mana p1 {R}{W}{W}{W}{W}{C}{C}{C}{C}{C}{C}{C}{C}
+mana p2 {G}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @v
+p1 pass
+p2 pass
+p3 pass
+p1 cast @mine
+p1 pass
+p2 cast @balm
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+life p2 14
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+life p1 35
+
+[actions]
+p1 cast @dawn target p2
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @dawn graveyard
+life p2 14
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p1 attack @elf p2
+p1 pass
+p2 pass
+p3 pass
+p2 block @bat @elf
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @elf graveyard
+life p2 14
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+life p2 13
+
+[actions]
+p2 cast @later pay @f1 pay @f2
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+life p2 19

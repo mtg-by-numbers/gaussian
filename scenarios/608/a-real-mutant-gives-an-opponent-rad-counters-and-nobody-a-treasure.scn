@@ -1,0 +1,41 @@
+# ddfa5c7d dies itself, with p3 as the target: p3 gets two rad counters and nobody creates a Treasure.
+scenario a-real-mutant-gives-an-opponent-rad-counters-and-nobody-a-treasure
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag player-choice oracle multiplayer
+def "Card A" oracle ddfa5c7d-bc47-43e0-9607-b3baa8e6a17d
+def "Card B" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p2 hand "Card B" as @k
+card p2 hand "Card B" as @k2
+mana p2 {2}{B}{B}{B}{B}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @k target @s
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s graveyard
+rad p3 2
+rad p1 0
+tokens p1 0
+tokens p3 0

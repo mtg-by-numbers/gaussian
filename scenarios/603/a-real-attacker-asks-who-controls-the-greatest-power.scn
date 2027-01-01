@@ -1,0 +1,67 @@
+# p1's real creature (Oracle id c07340bb-04b6-4a80-9999-727b8ab3534d) triggers as it attacks while
+# p1 controls one of the creatures of greatest power. The 5/4 is that as it attacks, so it
+# triggers. In answer a 1/3 of p3 becomes a 6/8, and as the ability resolves p1 controls none
+# of greatest power: it does nothing. The next time it attacks nothing triggers (CR 603.4).
+scenario a-real-attacker-asks-who-controls-the-greatest-power
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger flow multiplayer oracle
+def "Loud Rider" oracle c07340bb-04b6-4a80-9999-727b8ab3534d
+def "Stone Dwarf" oracle 0a1a0911-dcd5-4a2f-8deb-abb5b273b0fb
+
+[setup]
+card p1 battlefield "Loud Rider" as @rider
+card p3 battlefield "Stone Dwarf" as @theirs
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @rider p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 op ADD_COUNTERS @theirs +1/+1 5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @theirs 6 8
+tokens p1 0 creature
+
+[actions]
+p1 pass-to p1 main2
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack done
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @rider p2
+
+[expect]
+events TriggerPend 1
+stack 0

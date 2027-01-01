@@ -1,9 +1,9 @@
 # A copy of a transformed permanent has the values of the face that is up (CR 707.2, 712.8), under the name of the
 # exception. A creature that is a copy of the front of such a card is no double-faced card: told to transform,
-# it does nothing (CR 701.28a), and it keeps the ability of its exception.
+# it does nothing (CR 701.27d), and it keeps the ability of its exception.
 scenario a-real-creature-becomes-a-copy-of-the-face-that-is-up
-cites 701.27c
-source cr-rule 701.27c
+cites 701.27a
+source cr-rule 701.27a
 seats 4
 format commander
 tag copy exception oracle grant

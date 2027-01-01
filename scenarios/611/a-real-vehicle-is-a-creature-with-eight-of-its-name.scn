@@ -1,0 +1,51 @@
+# Oracle id 6ffe71c0-acb5-4ba9-8c2f-719330e1ea69 is an artifact creature as long as its controller controls eight permanents with its name.
+# p1 has seven and p2 one, which does not count. An artifact that enters as a copy has the name (CR 707.2): all eight
+# are creatures, p2's is not. One leaves, and none is.
+scenario a-real-vehicle-is-a-creature-with-eight-of-its-name
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format duel
+tag static oracle name vehicle copy
+def "Stand-in Airship" oracle 6ffe71c0-acb5-4ba9-8c2f-719330e1ea69
+def "Stand-in Mold" oracle 6c85271c-c711-49b0-a72e-9e576c33714d
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Airship" as @v1
+card p1 battlefield "Stand-in Airship" as @v2
+card p1 battlefield "Stand-in Airship" as @v3
+card p1 battlefield "Stand-in Airship" as @v4
+card p1 battlefield "Stand-in Airship" as @v5
+card p1 battlefield "Stand-in Airship" as @v6
+card p1 battlefield "Stand-in Airship" as @v7
+card p2 battlefield "Stand-in Airship" as @o
+card p1 battlefield "Stand-in Swamp"
+card p1 hand "Stand-in Mold" as @m
+mana p1 {3}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-type @v1 creature
+
+[actions]
+p1 cast @m
+p1 pass
+p2 pass
+p1 choose @v1
+
+[expect]
+has-type @v1 creature
+has-type @v7 artifact
+has-type @m creature
+not-type @o creature
+
+[actions]
+p1 op MOVE @v7 hand
+
+[expect]
+not-type @v1 creature
+not-type @m creature

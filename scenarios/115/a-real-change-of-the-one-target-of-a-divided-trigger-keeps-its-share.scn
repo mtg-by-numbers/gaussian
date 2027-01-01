@@ -1,0 +1,55 @@
+# A creature that died deals its power divided among any number of targets (Oracle id b8600894): all 5 to p2. p2 changes the target of the
+# ability (Oracle id c20a96f7) to p1, who takes the 5 (CR 115.7a, 601.2d).
+scenario a-real-change-of-the-one-target-of-a-divided-trigger-keeps-its-share
+cites 115.7a
+source cr-rule 115.7a
+seats 4
+format commander
+tag oracle target change multiplayer
+def "Stand-in Demon" oracle b8600894-3229-420e-9464-d92cf0a7d0fc
+def "Stand-in Bender" oracle c20a96f7-aa5a-4c15-b8b1-806685c99b27
+def "Big Wurm" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+
+[setup]
+card p1 battlefield "Stand-in Demon" as @x
+await-ability @t @x
+card p2 battlefield "Big Wurm" as @w
+card p2 hand "Stand-in Bender" as @s
+mana p2 {3}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @x
+p1 choose p2
+p1 choose done
+p1 choose 5
+p1 pass
+p2 cast @s target @t
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose p1
+offered target @w
+not-offered choose p2
+not-offered choose done
+
+[actions]
+p2 choose p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 35
+life p2 40
+damage @w 0

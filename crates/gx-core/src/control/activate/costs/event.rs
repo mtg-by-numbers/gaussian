@@ -12,7 +12,7 @@
 
 use gx_prog::part::{self, Does, Part, To, flag, from};
 use gx_prog::spell::{Ability, Leg};
-use gx_state::event::emit::CYCLED;
+use gx_state::event::emit::{CYCLED, NOT_BY_EFFECT, OWN_COST};
 use gx_state::event::{Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::mutant;
@@ -22,8 +22,8 @@ use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::{Buffer, ViewId};
 use gx_view::sba_cand::counter::MINUS_ONE;
 
-use super::super::super::{Ctx, FrameRef, GameStore, StepError, step};
-use super::{OBJ, SEAT, emit, kw, tap};
+use super::super::super::{Ctx, FrameKind, FrameRef, GameStore, StepError, step};
+use super::{OBJ, SEAT, emit_as, kw, tap};
 
 /// Who pays, and for what: what a payment's event names besides the object.
 #[derive(Clone, Copy, Debug, Default)]
@@ -50,9 +50,23 @@ pub(super) fn by<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     }
 }
 
+/// [`paying`] as it is only asked about, for the cost of an ability of the payer that need not have begun: that
+/// ability causes it (CR 601.2h, 602.2b), and not what resolves now.
+pub(in crate::control) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    part: (u8, u16),
+    o: ObjRef,
+    by: By,
+) -> Option<Event> {
+    paying(cx, part, o, by).map(|ev| {
+        let own = ev.kind == EventKind::ZoneMove as u8;
+        ev.with_flags(ev.flags() | if own { OWN_COST } else { 0 })
+    })
+}
+
 /// The event by which a part of kind `kind` and number `n` is paid with `o`; `None` where nothing
 /// happens to it, as to a permanent that is only shown (CR 701.4a).
-pub(in crate::control) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control) fn paying<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (kind, n): (u8, u16),
     o: ObjRef,
@@ -61,6 +75,11 @@ pub(in crate::control) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     let p = part::of(kind);
     match p.does {
         Does::Tap => Some(Event::tap(0, o.to_u32())),
+        Does::Untap => Some(untapping(cx, o)),
+        // Engine point (CR 701.3d): wrong, it stays attached.
+        Does::Unattach if mutant::on("unattach-cost-does-nothing") => None,
+        // CR 701.3d: it stays where it is.
+        Does::Unattach => Some(Event::new(EventKind::Unattach, 0).with_a(o.to_u32())),
         Does::Give => moved(cx, p, o, by),
         Does::Put | Does::Take => counted(cx, p, n, o, by),
         Does::Show if !on_battlefield(cx, usize::from(o.slot)) => {
@@ -72,6 +91,20 @@ pub(in crate::control) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
             )
         }
         _ => None,
+    }
+}
+
+/// The event by which `o` untaps as a cost, or loses a stun counter instead (CR 122.1d, 118.11).
+pub(super) fn untapping<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+) -> Event {
+    let r = cx.g.regions();
+    match r.slots.get(usize::from(o.slot)) {
+        Some(s) if !mutant::on("untap-cost-skips-stun") => {
+            crate::stun::untap_or_unstun(o.slot, r.counter_spill, s)
+        }
+        _ => Event::untap(0, o.to_u32()),
     }
 }
 
@@ -130,7 +163,11 @@ fn moved<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         To::Library if mutant::on("put-from-hand-top-to-bottom") => {
             (zone::library(owner), Pos::Bottom, Cause::Cost)
         }
-        To::Library => (zone::library(owner), Pos::Top, Cause::Cost),
+        // Engine point (wrong): the source goes to the top.
+        To::Bottom if !mutant::on("move-self-bottom-to-top") => {
+            (zone::library(owner), Pos::Bottom, Cause::Cost)
+        }
+        To::Library | To::Bottom => (zone::library(owner), Pos::Top, Cause::Cost),
     };
     let ev = Event::zone_move(0, o.to_u32(), pack_dest(to, pos), cause);
     // CR 702.29c: a discard paid as a cycling cost is marked.
@@ -190,13 +227,12 @@ fn counted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // Mutant: the blight puts one counter whatever its count.
         let one = mutant::on("cast-blight-one-counter");
         let word = u32::from(MINUS_ONE) | u32::from(if one { 1 } else { n }) << 8;
-        let ev = Event::new(EventKind::AddCounters, 0);
+        let ev = Event::new(EventKind::AddCounters, 0).with_cause(NOT_BY_EFFECT);
         // Mutant: the blight puts no counter.
         let puts = !mutant::on("blight-cost-no-counters");
         return puts.then(|| ev.with_a(o.to_u32()).with_c(word));
     }
-    // Mutant: the removal takes no counter.
-    if mutant::on("remove-counters-from-takes-none") {
+    if takes_none() {
         return None;
     }
     let word = kw::taken(cx, usize::from(o.slot), n)?;
@@ -204,16 +240,32 @@ fn counted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Some(super::counters::named(ev.with_c(word), by))
 }
 
-/// Pays part `l` of the activation `f` of `ab` with `o`, and says whether that pays ([`emit`]).
+/// Mutant: a removal from a picked permanent takes no counter.
+#[inline]
+pub(super) fn takes_none() -> bool {
+    mutant::on("remove-counters-from-takes-none")
+}
+
+/// Pays part `l` of the activation `f` of `ab` with `o`, and says whether that pays ([`emit_as`]).
 pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     (ab, l): (&Ability<'_>, &Leg),
     o: ObjRef,
 ) -> Result<bool, StepError> {
+    pay_as(cx, f, (ab, l), (o, None))
+}
+
+/// [`pay`] where paying with `o` is the act `did` as well, in the same batch.
+pub(super) fn pay_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (ab, l): (&Ability<'_>, &Leg),
+    (o, did): (ObjRef, Option<Event>),
+) -> Result<bool, StepError> {
     let by = by(cx, f, ab);
-    match of(cx, (l.kind, l.n), o, by) {
-        Some(ev) => emit(cx, f, &ev),
+    match paying(cx, (l.kind, l.n), o, by) {
+        Some(ev) => emit_as(cx, f, &ev, did),
         None => Ok(true),
     }
 }
@@ -228,7 +280,7 @@ pub(in crate::control) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     by: By,
 ) -> Result<usize, StepError> {
     let o = object(cx.g, si);
-    let Some(ev) = of(cx, part, o, by) else {
+    let Some(ev) = paying(cx, part, o, by) else {
         return Ok(at);
     };
     step::stage(cx, at, ev)?;
@@ -241,6 +293,7 @@ const fn kind(p: Part) -> Option<EventKind> {
     match p.does {
         _ if p.has(flag::UNASKED) || !p.picked() => None,
         Does::Give => Some(EventKind::ZoneMove),
+        Does::Untap => Some(EventKind::Untap),
         Does::Put => Some(EventKind::AddCounters),
         Does::Take => Some(EventKind::RemoveCounters),
         _ => None,
@@ -263,6 +316,40 @@ pub(in crate::control) fn gives_watched<
         .is_some_and(|e| cx.env.derive.prog.has_cant_move() && tap::cant_watched(cx, e))
 }
 
+/// Who causes what a cost takes, where whether it can happen is asked (CR 601.2h, 602.2b).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::control) enum Whose {
+    /// The spell or ability of the payer that has the cost, though it may not have begun.
+    Own,
+    /// What causes the events of now (`control::cause`): an instruction that makes the cost or the move.
+    Now,
+}
+
+/// Whose cost `l`, of an ability of the object in `me`, is part of: an instruction's when the payment it makes
+/// (`flag::COST_ONLY`) is about to begin or is the one open now, and else that ability's own, a mana ability
+/// asked for that payment too.
+pub(super) fn whose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (me, l): (u16, &Leg),
+) -> Whose {
+    if cx.env.made_cost {
+        return Whose::Now;
+    }
+    let mut f = cx.top();
+    while let Some(choice) = f.filter(|f| f.kind == FrameKind::Choose) {
+        f = cx.frame(choice.below);
+    }
+    let made = f
+        .filter(|f| f.kind == FrameKind::Activate)
+        .is_some_and(|f| {
+            let at = f.at as usize;
+            cx.read(at + super::super::FLAGS, 1) as u8 & super::super::flag::COST_ONLY != 0
+                && ObjRef::from_u32(cx.read(at + super::OBJ, 4) as u32).slot == me
+                && super::super::frame_ability(cx, f).is_some_and(|ab| ab.costs.contains(l))
+        });
+    if made { Whose::Now } else { Whose::Own }
+}
+
 /// Whether the event by which `seat` would pay a part of kind `k` and number `n` with the object in `si`
 /// can't happen, so that it is no candidate (CR 614.17b, 601.2h). Expects `Chars` pulled.
 pub(in crate::control) fn cant_give<
@@ -274,7 +361,7 @@ pub(in crate::control) fn cant_give<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (k, n): (u8, u16),
     si: usize,
-    seat: u8,
+    (seat, by): (u8, Whose),
 ) -> bool {
     let p = part::of(k);
     let Some(kind) = kind(p) else {
@@ -288,7 +375,7 @@ pub(in crate::control) fn cant_give<
         To::Forage => false,
         _ => !super::counters::watched(cx),
     };
-    !payable && cant_with(cx, kind, (k, n), si, seat)
+    !payable && cant_with(cx, kind, (k, n), si, (seat, by))
 }
 
 /// Whether an effect says that the event of kind `kind` that pays a part with the object in `si` can't
@@ -298,7 +385,7 @@ pub(super) fn cant_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     kind: EventKind,
     part: (u8, u16),
     si: usize,
-    seat: u8,
+    (seat, whose): (u8, Whose),
 ) -> bool {
     if !tap::cant_watched(cx, kind) {
         return false;
@@ -308,5 +395,9 @@ pub(super) fn cant_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         ..By::default()
     };
     let o = object(cx.g, si);
-    of(cx, part, o, by).is_some_and(|ev| tap::forbidden(cx, &ev).unwrap_or(false))
+    let ev = match whose {
+        Whose::Own => of(cx, part, o, by),
+        Whose::Now => paying(cx, part, o, by),
+    };
+    ev.is_some_and(|ev| tap::forbidden(cx, &ev).unwrap_or(false))
 }

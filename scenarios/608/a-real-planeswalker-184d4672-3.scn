@@ -1,0 +1,42 @@
+# A real planeswalker (Oracle id 184d4672), board 3 of 5, played on its own text and rulings.
+scenario a-real-planeswalker-184d4672-3
+cites 608.1 603.3
+source cr-rule 608.1
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle 184d4672-05a9-4182-8b3f-3561fb33ed62
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 battlefield "Card Under Test" as @s counter loyalty 4
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+decision p1 priority

@@ -1,0 +1,57 @@
+# Four seats. p1 takes two mulligans, the first of them free, and puts one card on the bottom (CR 103.5, 103.5c). Only
+# then may it act with its opening hand (CR 103.6), and the card on the bottom is none of it.
+scenario a-real-opening-hand-after-a-mulligan-is-the-hand-that-was-kept
+cites 103.6 103.5
+source cr-rule 103.6
+seats 4
+format duel
+start game
+tag game start oracle multiplayer
+def "Stand-in Ward" oracle 492e0e6c-8c27-4376-938b-f8a8b6205810
+def "Stand-in Law" oracle bc9f159b-984d-4b9f-8904-b38b5cb79636
+
+[setup]
+card p1 library "Stand-in Ward" as @a
+card p1 library "Stand-in Law" as @b
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p4 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p1 6 7 8 9 10 11 12 1 2 3 4 5
+tape shuffle p1 6 7 8 9 10 11 12 1 2 3 4 5
+
+[actions]
+p1 mulligan
+p2 keep
+p3 keep
+p4 keep
+p1 mulligan
+p1 keep
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+
+[actions]
+p1 choose @a
+
+[expect]
+zone @a library
+decision p1 choose
+offered choose @b
+offered choose done
+not-offered choose @a
+
+[actions]
+p1 choose @b
+
+[expect]
+zone @b battlefield
+count p1 hand 5
+decision p1 priority upkeep

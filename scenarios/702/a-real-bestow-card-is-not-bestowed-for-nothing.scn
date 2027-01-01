@@ -1,0 +1,45 @@
+# A sorcery shuffles its controller's library and exiles its top card, which they may play this turn
+# without paying its mana cost (Oracle id b3739b5a-5731-4c64-a244-815a363b0d5c). Bestow is an
+# alternative cost, and a spell takes one alternative cost only (CR 118.9a, 702.103a): the card (Oracle
+# id aedcd2fb-813a-4915-b7b9-ac7479863462) is cast for nothing as the creature alone, though there is a
+# creature to enchant.
+scenario a-real-bestow-card-is-not-bestowed-for-nothing
+cites 702.103a
+source cr-rule 702.103a
+seats 2
+format duel
+tag spell exile cast free oracle
+def "Stand-in Gift" oracle b3739b5a-5731-4c64-a244-815a363b0d5c
+def "Boon Beast" oracle aedcd2fb-813a-4915-b7b9-ac7479863462
+
+[setup]
+card p1 hand "Stand-in Gift" as @gift
+card p1 library "Boon Beast" as @card
+card p2 battlefield "Boon Beast" as @host
+card p2 library "Filler Card" x 8
+mana p1 {U}{U}{U}{U}{U}{U}
+turn p1 main1
+priority p1
+tape shuffle p1 1
+
+[actions]
+p1 cast @gift
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @card exile
+castable-as @card plotted
+not-castable-as @card plotted-other
+not-castable-face @card 1
+
+[actions]
+p1 cast @card as plotted
+p1 pass
+p2 pass
+
+[expect]
+zone @card battlefield
+pool p1 0

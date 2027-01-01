@@ -1,0 +1,47 @@
+# Two players have the permanent that gives their other legendary creatures ward {1} while it is untapped. One of the
+# two is tapped: a spell aimed at the legend beside it resolves, and one aimed at the other legend is countered
+# unless its caster pays (CR 611.3a, 702.21a).
+scenario a-real-guard-gives-its-legends-ward-only-while-it-is-untapped
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag keyword ward static oracle multiplayer
+def "Untapped Guard" oracle 413bc18b-1579-41b5-a778-3a29def52bb0
+def "Plain Legend" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Swell" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Untapped Guard" as @a
+card p1 battlefield "Plain Legend" as @yes
+card p3 battlefield "Untapped Guard" as @b tapped
+card p3 battlefield "Plain Legend" as @no
+card p2 hand "Swell" as @s
+card p2 hand "Swell" as @t
+mana p2 {G}{G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @s target @no
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @t target @yes
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+not-keyword @no ward
+has-keyword @yes ward
+stats @no 5 5
+stats @yes 2 2
+count p2 stack 0
+zone @t graveyard

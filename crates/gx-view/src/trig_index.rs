@@ -93,6 +93,8 @@ pub mod flags {
     /// "This ability triggers only once each turn" (CR 603.2h).
     pub const ONCE_EACH_TURN: u8 = 32;
     /// A delayed trigger that fires once and ends (CR 603.7b).
+    ///
+    /// On a row of a printed ability (no [`DELAYED`]): it triggers only once for its source (CR 603.2h).
     pub const ONCE: u8 = 64;
     /// A batch trigger whose routine reads `ObjSet::EventGroup` (CR 603.2c):
     /// collect matching members in the batch and carry the group to `Resolve`.
@@ -263,6 +265,111 @@ fn grouping(row: u8) -> u8 {
         | of(this::ONCE_EACH_TURN, flags::ONCE_EACH_TURN)
 }
 
+/// Whether `t` is a non-self card-destination trigger ("whenever a card / one or more cards is/are
+/// put into exile/hand/library").
+pub fn is_card_dest(t: &Trigger<'_>) -> bool {
+    const CARD_BIT: u128 = 1u128 << (gx_prog::filter::sig::STATUS + gx_prog::filter::status::CARD);
+    matches!(t.on, On::ToExile(_) | On::ToHand(_) | On::ToLibrary(_))
+        && t.this & gx_prog::spell::this::RELATION_MASK != gx_prog::spell::this::SOURCE
+        && (t.filter.clauses.iter())
+            .take(usize::from(t.filter.n))
+            .any(|cl| cl.mask & CARD_BIT != 0 && cl.want & CARD_BIT != 0)
+}
+
+/// [`flags::LOOK_BACK`] of a row that looks back in time (CR 603.10), or none.
+fn look_back(t: &Trigger<'_>) -> u8 {
+    // Engine point (CR 603.10a): wrong, card-destination rows drop LOOK_BACK.
+    let drop_card = mutant::on("card-dest-drops-look-back") && is_card_dest(t);
+    if (t.on.looks_back() || rebuild::force_look_back(t))
+        && !rebuild::drop_look_back(t)
+        && !drop_card
+    {
+        flags::LOOK_BACK
+    } else {
+        0
+    }
+}
+
+/// The event of a permanent that phases out, or in, which looks at it after the event (CR 603.10, 603.10b,
+/// 702.26a, 702.26c).
+fn phase_kind(on: On) -> EventKind {
+    match on {
+        // Engine point (CR 603.10b): the row hears a permanent phasing in.
+        On::PhasesOut if mutant::on("phases-out-hears-phase-in") => EventKind::PhaseIn,
+        On::PhasesOut => EventKind::PhaseOut,
+        _ if mutant::on("phases-in-hears-phase-out") => EventKind::PhaseOut,
+        _ => EventKind::PhaseIn,
+    }
+}
+
+/// The bucket of every face change.
+const SET_FACE: (EventKind, u8) = (EventKind::SetFace, 0);
+
+/// The qualifier of a row on a `Chance` event: a die for `On::RollsDie`, else a coin flip won.
+const fn chance_heard(on: On) -> u8 {
+    use crate::repl_index::chance;
+    if matches!(on, On::RollsDie) {
+        chance::HEARS_DIE
+    } else {
+        chance::HEARS_FLIP_WON
+    }
+}
+
+/// The `(EventKind, qualifier)` bucket key of an ordinary `On` trigger (exhaustive over `On`).
+fn event_kind(on: On) -> (EventKind, u8) {
+    const ZONE: (EventKind, u8) = (EventKind::ZoneMove, 0);
+    const ACT: (EventKind, u8) = (EventKind::Act, 0);
+    match on {
+        // CR 603.6, 702.29c-d (`zone_classes`).
+        On::Enter | On::CreatesToken | On::PlaysLand | On::PlaysLandFrom(_) => ZONE,
+        On::Die | On::Leave | On::LeaveAlive | On::ToExile(_) | On::LeaveToHand => ZONE,
+        On::ToHand(_) | On::ToLibrary(_) | On::LeaveToCommand | On::ToGraveyard => ZONE,
+        On::Countered | On::Sacrifice | On::LeaveGraveyard | On::Unattached => ZONE,
+        On::Mills | On::Discard => ZONE,
+        On::Step(s) => (EventKind::StepBegin, step_begin(s)),
+        On::Attacks | On::EntersAttacking => (EventKind::DeclareAttacker, 0),
+        On::Blocks => (EventKind::DeclareBlocker, 0),
+        On::Tapped => (EventKind::Tap, 0),
+        On::Untapped => (EventKind::Untap, 0),
+        // 601.2i: a spell becomes cast at `CastCommitted`; a copy (707.10) is `CopyStack`.
+        On::Cast => (EventKind::CastCommitted, 0),
+        On::CopiesSpell => (EventKind::CopyStack, 0),
+        On::Draw => (EventKind::Draw, 0),
+        On::GainLife => (EventKind::GainLife, 0),
+        On::LoseLife => (EventKind::LoseLife, 0),
+        On::Damage => (EventKind::DamageDealt, 0),
+        // Engine point (CR 701.27f): wrong, "transforms" hears a tap.
+        On::Transforms if mutant::on("transforms-read-as-tapped") => (EventKind::Tap, 0),
+        On::Transforms | On::Mutates | On::ClassLevel | On::DayNightChanges => SET_FACE,
+        // CR 715.2b, 122.6, 107.14: lore, object counters of one kind, seat energy.
+        On::Chapter => (EventKind::AddCounters, crate::sba_cand::counter::LORE),
+        On::Counter(k) => (EventKind::AddCounters, k),
+        On::GetsEnergy => (EventKind::AddCounters, gx_state::event::counter::ENERGY),
+        // Engine point: the bucket also hears a face change.
+        On::TurnedFaceUp if mutant::on("face-up-hears-set-face") => SET_FACE,
+        On::TurnedFaceUp => (EventKind::TurnFaceUp, 0),
+        On::Plotted => (EventKind::LinkSet, 0),
+        On::PlayerLoses => (EventKind::SeatLeaves, 0),
+        On::PhasesOut | On::PhasesIn => (phase_kind(on), 0),
+        On::ControlChange => (EventKind::ControlChange, 0),
+        On::DamagePrevented => (prevented_kind(), 0),
+        On::BecomesMonstrous | On::CompletesDungeon | On::Designated(_) => {
+            (EventKind::Designate, 0)
+        }
+        On::Shuffles => (EventKind::Shuffle, 0),
+        On::WinsFlip | On::RollsDie => (EventKind::Chance, chance_heard(on)),
+        On::Attached => (EventKind::Attach, 0),
+        // Returned above: a state trigger has no event; the rest are `EventKind::Act`.
+        On::State | On::ManifestDread | On::RingTempts | On::CommitsCrime | On::Room => ACT,
+        On::OpeningHand(_) | On::Unlock | On::FullyUnlock | On::Unblocked => ACT,
+        On::BlockersDeclared | On::BecomesTarget | On::PlayerBecomesTarget => ACT,
+        On::Activated(_) | On::Connives | On::ExertAttack | On::Exerts | On::Fights => ACT,
+        On::Crewed | On::Expend(_) | On::Dilemma | On::Scries | On::Surveils => ACT,
+        On::Proliferates | On::ObjectActs(_) | On::Acts(_) => ACT,
+        On::Explores | On::Exploits | On::Amasses => ACT,
+    }
+}
+
 fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
     let counters = t.on == On::Enter && t.this & counters::THIS != 0;
     // CR 106.12a, 605.1b: a "tapped for mana" row is a `Tap` row the engine
@@ -275,90 +382,9 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
     } else if for_mana {
         (EventKind::Tap, this::qualifier(t.this, MANA_C))
     } else {
-        match t.on {
-            On::Enter
-            | On::CreatesToken
-            | On::PlaysLand
-            | On::Die
-            | On::Leave
-            | On::LeaveToExile
-            | On::LeaveToHand
-            | On::ToGraveyard
-            | On::Countered
-            | On::Sacrifice
-            | On::LeaveGraveyard
-            | On::Unattached
-            | On::Discard => (EventKind::ZoneMove, 0), // CR 702.29c-d, `zone_classes`
-            On::Step(s) => (EventKind::StepBegin, step_begin(s)),
-            On::Attacks => (EventKind::DeclareAttacker, 0),
-            On::Blocks => (EventKind::DeclareBlocker, 0),
-            On::Tapped => (EventKind::Tap, 0),
-            On::Untapped => (EventKind::Untap, 0),
-            // 601.2i: a spell becomes cast at `CastCommitted`, its targets, X and
-            // costs set; a rolled-back proposal or a copy (707.10) emits none.
-            On::Cast => (EventKind::CastCommitted, 0),
-            // CR 707.10: the copy is not cast; its own event is `CopyStack`.
-            On::CopiesSpell => (EventKind::CopyStack, 0),
-            On::Draw => (EventKind::Draw, 0),
-            On::GainLife => (EventKind::GainLife, 0),
-            On::LoseLife => (EventKind::LoseLife, 0),
-            On::Damage => (EventKind::DamageDealt, 0),
-            // Engine point (CR 701.27f): wrong, "transforms" hears a tap.
-            On::Transforms if mutant::on("transforms-read-as-tapped") => (EventKind::Tap, 0),
-            On::Transforms | On::ClassLevel | On::DayNightChanges => (EventKind::SetFace, 0),
-            // CR 715.2b: chapter waits for lore counters on its Saga.
-            On::Chapter => (EventKind::AddCounters, crate::sba_cand::counter::LORE),
-            // CR 122.6: counters of one kind put on an object.
-            On::Counter(k) => (EventKind::AddCounters, k),
-            // CR 107.14: the seat counter row (not an object's counter of that id).
-            On::GetsEnergy => (EventKind::AddCounters, gx_state::event::counter::ENERGY),
-            // Engine point: the bucket also hears a face change.
-            On::TurnedFaceUp if mutant::on("face-up-hears-set-face") => (EventKind::SetFace, 0),
-            On::TurnedFaceUp => (EventKind::TurnFaceUp, 0),
-            // CR 603.9, 603.10b, 603.10f: a seat leaves; a permanent phases out.
-            On::PlayerLoses => (EventKind::SeatLeaves, 0),
-            // Engine point (CR 603.10b): the row hears a permanent phasing in.
-            On::PhasesOut if mutant::on("phases-out-hears-phase-in") => (EventKind::PhaseIn, 0),
-            On::PhasesOut => (EventKind::PhaseOut, 0),
-            // CR 702.26a, 702.26c, 603.10: a permanent phases in (post-event).
-            On::PhasesIn if mutant::on("phases-in-hears-phase-out") => (EventKind::PhaseOut, 0),
-            On::PhasesIn => (EventKind::PhaseIn, 0),
-            // CR 603.10d: a permanent changes controller.
-            On::ControlChange => (EventKind::ControlChange, 0),
-            // CR 615.13: a prevention, whatever made it.
-            On::DamagePrevented => (prevented_kind(), 0),
-            On::BecomesMonstrous => (EventKind::Designate, 0),
-            // Returned above: a state trigger has no event.
-            On::State
-            | On::ManifestDread
-            | On::RingTempts
-            | On::CommitsCrime
-            | On::Room
-            | On::Unlock
-            | On::FullyUnlock
-            | On::Unblocked
-            | On::BlockersDeclared
-            | On::BecomesTarget
-            | On::Connives
-            | On::ExertAttack
-            | On::Exerts
-            | On::Fights
-            | On::Crewed
-            | On::Expend(_)
-            | On::Dilemma
-            | On::Scries
-            | On::Surveils
-            | On::Explores
-            | On::Exploits
-            | On::Amasses => (EventKind::Act, 0),
-        }
+        event_kind(t.on)
     };
-    let mut f = if (t.on.looks_back() || rebuild::force_look_back(t)) && !rebuild::drop_look_back(t)
-    {
-        flags::LOOK_BACK
-    } else {
-        0
-    };
+    let mut f = look_back(t);
     f |= if counters {
         last::flags_of(t.this)
     } else {
@@ -655,7 +681,7 @@ fn lists_fast(
         if slot.status & status::FACE_DOWN != 0 {
             return false;
         }
-        if !copies && slot.pile == 0 {
+        if !copies && crate::ce::part::copy_val::patch(slot.base) == 0 {
             if !has_triggers && stub::defs(slot.card).is_empty() {
                 return false;
             }
@@ -668,7 +694,7 @@ fn lists_fast(
             return has_defs_with(prog, has_triggers, (slot.card, face));
         }
         return crate::chars::flags_at(chars, si) & crate::chars::ch_flag::LOST_ALL == 0
-            && crate::chars::ability_faces(prog, (copies, facts.piles), slot, chars, si)
+            && crate::chars::ability_faces(prog, (copies, facts.patches), slot, chars, si)
                 .any(|f| has_defs_with(prog, has_triggers, f));
     }
     lists_off_bf(
@@ -716,7 +742,7 @@ fn lists_off_bf(
         && ((pool && crate::chars::grants_at(chars, si).1 != 0)
             || (slot.status & status::FACE_DOWN == 0
                 && crate::chars::flags_at(chars, si) & crate::chars::ch_flag::LOST_ALL == 0
-                && crate::chars::ability_faces(prog, (copies, facts.piles), slot, chars, si)
+                && crate::chars::ability_faces(prog, (copies, facts.patches), slot, chars, si)
                     .any(|f| has_defs_with(prog, has_triggers, f))))
 }
 

@@ -1,0 +1,61 @@
+# Four seats. CR 602.2b: a real colourless land (Oracle id
+# 6a7f3e1f-6798-4644-b64c-7765f81f0938) taps and sacrifices itself to search
+# its controller's library for a basic land card and put it onto the
+# battlefield tapped. Activated on p2's turn, it sacrifices itself upfront,
+# offers only a basic land (not a nonbasic Swamp Mountain dual), and puts the
+# chosen basic land onto the battlefield tapped.
+scenario real-std-fetch-basic-land-tapped-opponent-turn-6a7f3e1f-a0
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle activated sacrifice fetch basic-land opponent-turn multiplayer
+def "Stand-in Expanse" oracle 6a7f3e1f-6798-4644-b64c-7765f81f0938
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Crypt" oracle 43985bbc-a0f6-4812-984e-392bc8562633
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7
+card p1 battlefield "Stand-in Expanse" as @fetch
+card p1 library "Stand-in Crypt" as @dual
+card p1 library "Stand-in Peak" as @basic
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @fetch 0
+
+[actions]
+p1 activate @fetch ability 0
+
+[expect]
+zone @fetch graveyard
+zone @basic library
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @basic
+not-offered choose @dual
+offered choose done
+
+[actions]
+p1 choose @basic
+
+[expect]
+zone @basic battlefield
+tapped @basic

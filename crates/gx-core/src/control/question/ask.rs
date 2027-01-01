@@ -31,12 +31,20 @@ const WALK: &[&str] = &[
     "coupled-bundle-of-many-skipped",
     "coupled-bundle-pair-first-only",
     "coupled-bundles-first-only",
+    "coupled-cost-alt-rest-lost",
+    "coupled-cost-colour-choice-rest-lost",
+    "coupled-cost-one-unit-alts",
+    "coupled-cost-refuses-colour-choice",
+    "coupled-cost-refuses-rider-mana",
     "coupled-cost-skips-ability-mana",
+    "coupled-cost-skips-multi",
+    "coupled-cost-source-mask-ignored",
     "coupled-counted-adds-one",
     "coupled-filter-first-colour-only-n",
     "coupled-filter-life-ignored",
     "coupled-filter-tap-only",
     "coupled-forfeit-mask-counted",
+    "coupled-hybrid-first-half-only",
     "coupled-left-out-unsaid",
     "coupled-pool-legs-ignored",
     "declared-attacker-always-taps-others",
@@ -78,8 +86,8 @@ const WALK: &[&str] = &[
     "tap-pick-counts-the-source",
     "tap-pick-given-source-unjudged",
     "tap-pick-lists-every-permanent",
-    "tapless-tap-leg-never-paired",
     "tap-then-sac-counted-once",
+    "tapless-tap-leg-never-paired",
     "yard-source-counted-without-cards",
 ];
 #[cfg(not(debug_assertions))]
@@ -89,6 +97,12 @@ const WALK: &[&str] = &[];
 #[inline(always)]
 pub(in crate::control) fn stands_down() -> bool {
     gx_state::mutant::one_of(WALK)
+}
+
+/// Whether the wrong engine is on whose judge knows of no discard as a cast begins ([`Announced`]): the
+/// payment search does not stand in for it then.
+pub(in crate::control) fn knows_of_no_discard() -> bool {
+    gx_state::mutant::one_of(&["announced-discard-uncounted"])
 }
 
 /// Whether the judge surely says that the payment of frame `f` can no longer be made: its window
@@ -128,7 +142,8 @@ where
     let holding = if taps || !hand.read() {
         [0; SLOT_WORDS]
     } else {
-        holding(cx, a.tells()).ok()?
+        let seat = crate::control::pay::payer(cx, f);
+        holding(cx, seat, a.tells()).ok()?
     };
     let all: u32 = of.iter().map(|w| w.count_ones()).sum();
     let mut left = a.bits(|s| hand::has(of, s) && !hand::has(&holding, s));
@@ -409,7 +424,10 @@ pub(in crate::control) fn yard_lost<
     id: (u16, u8, u8),
 ) -> bool {
     // Engine point (wrong): a source counts as a card to come though another cost taps it.
-    if unasked() || gx_state::mutant::on("escape-counts-a-tapped-source") {
+    if unasked()
+        || super::twice::count_alone()
+        || gx_state::mutant::on("escape-counts-a-tapped-source")
+    {
         return false;
     }
     let Ok(mut purse) = Purse::new(cx, seat) else {
@@ -681,7 +699,7 @@ pub(in crate::control) fn refuses<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     who: (FrameRef, u8),
     cost: (Pips, u128),
-) -> Option<impl Fn(Pips) -> bool> {
+) -> Option<impl Fn(Pips) -> bool + use<J, L, G, C>> {
     // Engine point (wrong): what the cost takes besides mana is counted as mana too.
     if stands_down() || gx_state::mutant::on("x-paid-by-what-the-cost-takes") {
         return None;

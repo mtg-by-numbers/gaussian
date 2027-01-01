@@ -1,0 +1,53 @@
+# CR 101.4. Four seats: every player chooses in turn order, then all the sacrifices happen at the
+# same time. The watcher of the first player leaves in that one event with the other players' creatures, so it sees
+# each of them die: more than one trigger of it waits to be put on the stack.
+scenario each-players-sacrifices-are-one-event-that-a-watcher-among-them-sees-whole
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag oracle multiplayer sacrifice trigger
+def "Stand-in Wash" oracle 8b834f83-951b-4b5c-b9f1-3d860baa3c0e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Beast" oracle df7f697e-6886-4897-a024-61ae225c1b34
+def "Stand-in Watcher" oracle 5acf1424-6886-4777-be9c-a845502e08bd
+
+[setup]
+card p1 hand "Stand-in Wash" as @w
+mana p1 {4}{W}{W}
+card p1 battlefield "Stand-in Beast" as @k1
+card p1 battlefield "Stand-in Watcher" as @x1
+card p1 library "Filler Card" x 8
+card p2 battlefield "Stand-in Beast" as @k2
+card p2 battlefield "Stand-in Bear" as @x2
+card p2 library "Filler Card" x 8
+card p3 battlefield "Stand-in Beast" as @k3
+card p3 battlefield "Stand-in Bear" as @x3
+card p3 library "Filler Card" x 8
+card p4 battlefield "Stand-in Beast" as @k4
+card p4 battlefield "Stand-in Bear" as @x4
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @k1
+p1 choose @k2
+p1 choose @k3
+p1 choose @k4
+
+[expect]
+zone @x1 graveyard
+zone @k1 battlefield
+zone @x2 graveyard
+zone @k2 battlefield
+zone @x3 graveyard
+zone @k3 battlefield
+zone @x4 graveyard
+zone @k4 battlefield
+decision p1 trigger-order

@@ -1,0 +1,54 @@
+# Red and green mana left as the main phase ends stays as colourless mana (CR 106.4): it pays no red cost, but it is still there in the next
+# player's turn. The mana of that player is lost. With the artifact gone, the mana is lost as the step ends.
+scenario a-real-artifact-keeps-unspent-mana-as-colourless-from-step-to-step
+cites 500.5
+source cr-rule 500.5
+seats 4
+format commander
+tag oracle multiplayer mana static
+def "Grey Engine" oracle add46292-470e-47fa-a261-4884d02e65fe
+def "Hot Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Grey Engine" as @h
+card p1 hand "Hot Spark" as @b
+card p2 battlefield "Plain Bear" as @o
+mana p1 {R}{R}{G}
+mana p2 {G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @b
+
+[actions]
+p1 pass-to p1 begin-combat
+
+[expect]
+pool p1 3
+pool p2 0
+not-offered cast @b
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+pool p1 3
+
+[actions]
+p2 op DESTROY @h
+
+[expect]
+zone @h graveyard
+pool p1 3
+
+[actions]
+p2 pass-to p2 draw
+
+[expect]
+pool p1 0

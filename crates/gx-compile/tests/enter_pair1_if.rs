@@ -93,8 +93,8 @@ fn unconditional_amounts_stay_out_of_the_conditional_pair() {
     assert_eq!(plain.entry().pair1_if, Cond::NONE);
 }
 
-/// What one conditional pair cannot hold refuses by name: two different
-/// tests, a pair 1 already taken by an unconditional kind, an amount that is
+/// Two different tests take a pair each (CR 702.33f). What the pairs cannot hold refuses by name: a
+/// third test, a pair 1 already taken by an unconditional kind, an amount that is
 /// not a constant.
 #[test]
 fn what_the_pair_cannot_hold_refuses() {
@@ -102,7 +102,13 @@ fn what_the_pair_cannot_hold_refuses() {
         (Counter::PlusOne, when(C::Kicked, Value::Fixed(1))),
         (Counter::PlusOne, when(raid(), Value::Fixed(1))),
     ];
-    assert_eq!(rows(two_tests).unwrap_err(), "engine:enter counters");
+    let e = rows(two_tests.clone()).unwrap().entry();
+    assert_eq!((e.counters[0].1, e.counters[1].1), (1, 1));
+    assert_eq!(e.pair1_if.kind, cond::KICKED);
+    assert_eq!(e.conds[0].kind, cond::ATTACKED_THIS_TURN);
+    let third = (Counter::PlusOne, when(C::KickedWith(1), Value::Fixed(1)));
+    let three_tests = two_tests.into_iter().chain([third]).collect();
+    assert_eq!(rows(three_tests).unwrap_err(), "engine:enter counters");
     let taken = vec![
         (Counter::PlusOne, Value::Fixed(1)),
         (Counter::MinusOne, Value::Fixed(1)),
@@ -157,4 +163,46 @@ fn two_bloodthirst_instances_add_under_one_test() {
     let e = rows(two).unwrap().entry();
     assert_eq!(e.counters[1].1, 5);
     assert_eq!(e.pair1_if.kind, cond::TURN_HISTORY);
+}
+
+/// CR 122.6, 702.33d: a second count is pair 1 with its own test, beside the first; "if it was kicked, a counter for
+/// each ..." is that count under `pair1_if`. A third count refuses.
+#[test]
+fn a_second_count_is_pair_one() {
+    use gx_ir::filter::{CardType, Filter, ObjSet, Relation, Zone};
+    let set = |t| {
+        Value::Count(Box::new(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: Filter::AllOf(vec![Filter::Type(t), Filter::Controller(Relation::You)]),
+        }))
+    };
+    let (a, b) = (set(CardType::Creature), set(CardType::Land));
+    let two = vec![(Counter::PlusOne, a.clone()), (Counter::PlusOne, b.clone())];
+    let e = rows(two.clone()).unwrap().entry();
+    let (x, y) = (e.counted().expect("the first"), e.counted_too().expect("the second"));
+    assert_ne!(x.filter, y.filter);
+    assert_eq!(e.pair1_if, Cond::NONE);
+    let e = rows(vec![(Counter::PlusOne, when(C::Kicked, a.clone()))]).unwrap().entry();
+    assert!(e.counted().is_none() && e.counted_too().is_some());
+    assert_eq!(e.pair1_if.kind, cond::KICKED);
+    let three = [two, vec![(Counter::PlusOne, a)]].concat();
+    assert_eq!(rows(three).unwrap_err(), "engine:enter counted twice");
+}
+
+/// CR 702.33d: counters of a second kind under the test of a count, or a count under the test of two kinds of
+/// counters, would have one cell for two uses, so both refuse by name.
+#[test]
+fn a_second_kind_beside_a_count_under_one_test_refuses() {
+    use gx_ir::filter::{CardType, Filter, ObjSet, Zone};
+    let count = Value::Count(Box::new(ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::Type(CardType::Creature),
+    }));
+    let each = (Counter::PlusOne, when(C::Kicked, count));
+    let shield = (Counter::Shield, when(C::Kicked, Value::Fixed(1)));
+    let named = "engine:enter counters under a test beside a second count";
+    assert_eq!(rows(vec![each.clone(), shield.clone()]).unwrap_err(), named);
+    assert!(rows(vec![shield, each]).is_err());
 }

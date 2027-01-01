@@ -69,18 +69,20 @@ mod forage_leg;
 mod fused_cost;
 mod gift;
 mod kick;
-mod kick_cost;
 pub(crate) mod legend;
 mod list_help;
 mod mode_cost;
 pub(crate) mod modes;
 mod must;
+pub(crate) mod noted;
 pub(in crate::control) mod on_stack;
 pub(crate) mod origin;
-mod origin_sig;
-pub(in crate::control) mod paid_cost;
+pub(crate) mod origin_sig;
+pub mod paid_cost;
 pub(crate) mod paid_object;
 mod per_target;
+pub(crate) mod places;
+mod price;
 pub(super) mod question;
 mod required_cost;
 pub(crate) mod reserve;
@@ -94,7 +96,7 @@ pub(super) mod tap_leg;
 mod target_pay;
 mod targets;
 mod timing;
-mod total;
+pub(super) mod total;
 pub(crate) mod turn_bound;
 mod twice;
 mod walk;
@@ -107,12 +109,19 @@ pub use faces::{arg as operand, split};
 pub use list_help::list;
 pub(in crate::control) use list_help::{Reads, list_with_afford, relist_moved, walk_of};
 pub(crate) use origin::inactive_alt_mask;
+pub use origin::ruled::would_auto_take;
+pub(in crate::control) use origin::top_permit::spend_sources;
+pub(in crate::control) use origin::{ruled::RecAt, spend::Spend};
 pub(super) use required_cost::additional_leg;
+pub use required_cost::{UNSAID, nth_way, way_of};
+pub(crate) use targets::code_of;
 pub use targets::{targets_of, targets_run};
 use timing::{header_byte, main_phase, stack_empty};
+pub(super) use total::spent_as;
 mod begin;
 mod resolving;
-pub use begin::{Ready, begin, open, prepare, push_spell};
+mod until_cast;
+pub use begin::{Ready, begin, chosen, open, push_spell};
 pub(crate) use resolving::face_payable;
 pub(super) use resolving::keep_unlisted;
 pub use resolving::{
@@ -136,8 +145,9 @@ const MODES: usize = offset_of!(CastFrame, modes);
 const FROM: usize = offset_of!(CastFrame, from);
 /// The frame's `face` and `cast_as` bytes, read as one u16 (PushSpell's `c`).
 const FACE: usize = offset_of!(CastFrame, face);
-/// Modes a mode word can name (`1 << v`).
-const MAX_MODES: u32 = 32;
+/// Modes a mode word can name (`1 << v`), below the mark of a word that is a fact of the cast.
+const MAX_MODES: u32 = 30;
+const _: () = assert!(1 << MAX_MODES == gx_state::event::stack_word::AS_CAST);
 /// The cost plan's `x` (05-cost-plan.toml): 601.2b and a power cost write it.
 pub(super) const X_AT: usize = PLAN + 14;
 /// The cost plan's `addl` (05-cost-plan.toml: optional additional costs, 601.2b).
@@ -180,17 +190,29 @@ fn spell_of<'p, G: EmitStore>(
 }
 
 /// [`spell_of`] for the frame's context: the madness `{X}` read only when the
-/// program has a madness card (`Env::has_madness`).
-fn spell_for<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// program has a madness card (`Env::has_madness`), and with what its permission has it cost more.
+#[inline(always)]
+pub(in crate::control::cast) fn spell_for<
+    'p,
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     prog: &'p dyn gx_view::derive::Program,
+    f: FrameRef,
     slot: u16,
 ) -> Option<Spell<'p>> {
-    if cx.env.has_madness {
+    let mut spell = if cx.env.has_madness {
         spell_of(cx.g, prog, slot)
     } else {
         plain_spell_of(cx.g, prog, slot)
+    };
+    if let Some(s) = &mut spell {
+        origin::top_permit::cost::raise(cx, f, s);
     }
+    spell
 }
 
 /// The frame's spell: at `stage::PROPOSE` the face named by `face` (601.2a).
@@ -202,7 +224,7 @@ fn frame_spell<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 ) -> Option<Spell<'p>> {
     let prog = cx.env.derive.prog;
     if f.pc != stage::PROPOSE {
-        spell_for(cx, prog, slot)
+        spell_for(cx, prog, f, slot)
     } else if cx.env.has_madness {
         origin::madness::spell_at(cx.g, prog, slot, face)
     } else {
@@ -216,14 +238,14 @@ fn plain_spell_of<'p, G: EmitStore>(
     prog: &'p dyn gx_view::derive::Program,
     slot: u16,
 ) -> Option<Spell<'p>> {
-    let (card, face) = {
+    let (at, cast_as) = {
         let s = g.regions().slots.get(slot as usize)?;
         if s.stack_source != 0 {
             return ability_effect(prog, s);
         }
-        (s.card, s.face)
+        ((s.card, s.face), s.cast_as)
     };
-    facedown::spell_of(prog, card, face)
+    facedown::cast_spell(prog, at, cast_as)
 }
 
 /// The effect of the ability on the stack `s`, whose targets a frame asks again
@@ -305,11 +327,31 @@ static EMPTY_SUPPLY: mana::Supply = mana::Supply::of([0; gx_state::event::mana::
 
 /// A way to cast that is not the printed cast from a hand.
 #[derive(Clone, Copy)]
-enum Way {
+pub(in crate::control) enum Way {
     /// The face's alternative cost.
     Alternative,
+    /// The cost at that place, which a rule gives (CR 118.9): the `.1`-th of them, counted from 1; 0 for the one of
+    /// the permission the card is cast by.
+    Given(origin::ruled::RecAt, u8),
     /// A permission of a graveyard card: the face and the mode of its cast code (CR 702.34a, 702.127a).
     Yard(u8, u8),
+}
+
+impl Way {
+    /// The hybrid and Phyrexian symbols of the cost that a cast of `card` this way pays, `face` the
+    /// one with the alternative cost ([`flex::symbols`]).
+    fn symbols(
+        self,
+        prog: &dyn gx_view::derive::Program,
+        (card, face): (u16, u8),
+    ) -> &[gx_prog::spell::FlexPip] {
+        let ((face, mode), alt) = match self {
+            Self::Given(at, _) => return origin::ruled::symbols(prog, at),
+            Self::Alternative => ((face, 0), true),
+            Self::Yard(face, mode) => (question::named(face, mode), false),
+        };
+        flex::symbols(prog, (card, face, mode), alt)
+    }
 }
 
 /// What one listing computes once (audit W4B-3, W4B-5): the seat's mana
@@ -341,6 +383,43 @@ struct Listing<const MODS: bool, const FLEX: bool> {
     /// The way being tested, where it is not the printed cast: what the judge is asked about
     /// (`Listing::asks`).
     way: Option<Way>,
+    /// How the permission of the cast being tested lets mana be spent on it (CR 609.4b): one that is held on
+    /// a card in exile; the rules over the seat's casts are asked beside it (`top_permit::listed`).
+    held: Spend,
+    /// The mana that the permission of the cast being tested has it cost more, for whichever of the card's costs
+    /// (CR 118.9d, 601.2f).
+    more: Pips,
+    /// The price of the cast being tested where the judge finds none itself: from a zone it does not read, kicked, or as
+    /// something resolves ([`twice::placed`]).
+    placed: Option<Placed>,
+    /// The cast is tested with a kicker paid, for whatever cost (CR 702.33d).
+    kicked: bool,
+}
+
+/// What a cast costs, as its test has it ([`Listing::placed`]).
+#[derive(Clone, Copy)]
+struct Placed {
+    /// The cost of the way it is cast, and what is beside it.
+    cost: Pips,
+    more: Pips,
+    /// Whether that is the printed cost.
+    printed: bool,
+    /// The cost has an X, whose least value with a target the judge does not know.
+    x: bool,
+    /// Whether it is kicked: the part of the kicker that is no mana is [`origin::kick_part`].
+    kicked: bool,
+}
+
+impl Placed {
+    fn of(spell: &Spell<'_>, printed: bool, kicked: bool) -> Self {
+        Self {
+            cost: spell.cost,
+            more: spell.additional,
+            printed,
+            x: spell.x != 0,
+            kicked,
+        }
+    }
 }
 
 impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
@@ -365,6 +444,10 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             shared: None,
             helped: false,
             way: None,
+            held: Spend::No,
+            more: [0; 8],
+            placed: None,
+            kicked: false,
         }
     }
 
@@ -379,6 +462,12 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             }
         }
         None
+    }
+
+    /// [`get_paid`](Self::get_paid) for one more copy, but for one that has an answer of its own.
+    #[inline(always)]
+    fn answered(&self, own: bool, (card, face): (u16, u8)) -> Option<bool> {
+        if own { None } else { self.get_paid(card, face) }
     }
 
     #[inline(always)]
@@ -537,7 +626,7 @@ pub fn abandon<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
 ) -> Result<Flow, StepError> {
     let h = MarkHandle(cx.read(f.at as usize + MARK, 4) as u32);
-    crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
+    super::leave::back_to(cx, h)?;
     // Engine point (CR 734.2): the seat whose cast was reversed loses priority.
     if gx_state::mutant::on("reversal-passes-priority") {
         let seat = cx.read(f.at as usize + SEAT, 1) as u8;
@@ -566,6 +655,8 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return abandon(cx, f);
     };
     match f.pc {
+        // CR 601.2a: which permission is used is announced first.
+        stage::PROPOSE if cx.read(at + PART, 1) != 0 => Ok(ask(seat)),
         stage::PROPOSE => propose(cx, f, o, &spell, seat),
         stage::ANNOUNCE => {
             if let Some(flow) = origin::announce(cx, f, o, &spell)? {
@@ -614,7 +705,10 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         stage::TOTAL => total::total(cx, f, o, &spell),
         stage::COSTS => cx.costing(f, |cx| costs::run(cx, f, o, seat)),
-        stage::MANA => pay::open(cx, f, seat),
+        stage::MANA => {
+            total::respend(cx, f)?;
+            pay::open(cx, f, seat)
+        }
         stage::PAY => {
             // CR 118.3a, 601.2h: the caster says which mana is spent.
             if super::spend::asks(cx, f)?
@@ -623,16 +717,34 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             {
                 return Ok(ask(seat));
             }
-            let t = cx.read_plan(at);
-            let admit = super::admit::admit(cx, f)?;
-            let Some(paid) = mana::pay_cells(cx, seat, &t, admit)? else {
-                return abandon(cx, f);
-            };
-            paid_mana(cx, f, (o, seat), paid)
+            pay_pool(cx, f, (o, seat))
         }
-        stage::COMMIT => commit(cx, f, o, seat),
+        stage::COMMIT => commit(cx, f, (o, &spell), seat),
         _ => Err(StepError::BadFrame(f.at)),
     }
+}
+
+/// Pays the mana of the cast in frame `f` from the pool (CR 601.2h). What delve pays after the other parts is left
+/// out of it ([`delve::after`]).
+fn pay_pool<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (o, seat): (ObjRef, u8),
+) -> Result<Flow, StepError> {
+    let (mut t, mut later) = (cx.read_plan(f.at as usize), 0);
+    let admit = super::admit::admit(cx, f)?;
+    let mut paid = mana::pay_cells(cx, seat, &t, admit)?;
+    if paid.is_none()
+        && let Some(n) = delve::after::owed(cx, f, seat)?
+    {
+        (t.generic, later) = (t.generic - n, n);
+        paid = mana::pay_cells(cx, seat, &t, admit)?;
+    }
+    let Some(paid) = paid else {
+        return abandon(cx, f);
+    };
+    delve::after::settle(cx, f, later)?;
+    paid_mana(cx, f, (o, seat), paid)
 }
 
 /// What the mana spent on the spell leaves behind, then the stage after it (CR 601.2h).
@@ -662,6 +774,7 @@ fn pay_as_said<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (o, seat) = frame_spell_of(cx, f);
     let cells = mana::pool(cx.g, seat);
     let paid = mana::spend(cx, seat, (cells, way))?;
+    delve::after::settle(cx, f, 0)?;
     paid_mana(cx, f, (o, seat), paid).map(|_| ())
 }
 
@@ -710,18 +823,20 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     // The card on the stack is a new object (400.7): its slot's
     // incarnation now. A move replaced away is no cast.
-    let new = {
-        let r = cx.g.regions();
-        let stack = zone::stack(r.n);
-        r.slots
-            .get(o.slot as usize)
-            .filter(|s| s.zone == stack)
-            .map(|s| ObjRef {
-                slot: o.slot,
-                incarnation: s.incarnation,
-            })
-    };
+    let r = cx.g.regions();
+    let stack = zone::stack(r.n);
+    let now = r.slots.get(usize::from(o.slot));
+    let new = now.filter(|s| s.zone == stack).map(|s| ObjRef {
+        slot: o.slot,
+        incarnation: s.incarnation,
+    });
+    let in_junkyard = now.is_some_and(|s| s.zone == zone::junkyard(usize::from(s.owner())));
     let Some(new) = new else {
+        // CR 718.6: the card is in a junkyard and stays there. It never was a spell: nothing is paid or cast.
+        if in_junkyard {
+            close(cx, f)?;
+            return handed_back(cx, f, seat);
+        }
         return abandon(cx, f);
     };
     // 601.2c, 702.174m: a gift-only target only follows a promise, which
@@ -731,6 +846,11 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Err(StepError::OutOfRange);
     }
     cx.set(at + OBJ, 4, u64::from(new.to_u32()))?;
+    // CR 611.2c: the permission gives the spell haste.
+    if price::gains_haste(cx, at) {
+        mana::rider::gains_haste(cx, new)?;
+    }
+    price::mark_enters(cx, at, new)?;
     cx.set(at + N_TGT, 1, announce::targets_for(spell, 0) as u64)?;
     let next = splice::Ops(cx).next_stage(f, o, spell, seat)?;
     cx.set_pc(f.at, next)?;
@@ -745,7 +865,7 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    o: ObjRef,
+    (o, spell): (ObjRef, &Spell<'_>),
     seat: u8,
 ) -> Result<Flow, StepError> {
     let at = f.at as usize;
@@ -766,16 +886,26 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if fl & flag::COMMITTED == 0 && !uncast {
         // CR 601.2b, 118.9: a spell cast by its alternative cost designates
         // which one (D-ARCH1 rule 2); the stack object keeps it through the
-        // carry mask when it resolves into a permanent.
-        if fl & flag::ALT != 0
-            || origin::escape::cast_with(cx.g, cx.env.derive.prog, o)
-            || (cx.env.has_madness && origin::madness::cast_with(cx.g, o))
+        // carry mask when it resolves into a permanent. So does a spell that was
+        // a foretold card, whatever it is cast for (CR 702.143c), or cast from a graveyard by its own
+        // permission (CR 601.3).
+        let given = origin::given::costed::mark(cx, at, o);
+        if given.is_some_and(|cost| cost != 0)
+            || given.is_none()
+                && (fl & flag::ALT != 0
+                    || origin::escape::cast_with(cx.g, cx.env.derive.prog, o)
+                    || (cx.env.has_madness && origin::madness::cast_with(cx.g, o))
+                    || origin::foretell::was(cx.g, o)
+                    || (cx.read(at + FACE, 2) >> 8) as u8 == origin::YARD)
         {
-            origin::designate_alt(cx, o)?;
+            origin::designate_alt(cx, o, given)?;
         }
+        flash_for::note(cx, o, fl)?;
+        modes::several::as_cast(cx, spell, (o, seat))?;
+        noted::write(cx, (o, seat))?;
         // `cause` is the zone the spell was cast from (03 `CastCommitted`).
         let from = origin::rebound::note(cx, at, o)?;
-        origin::rebound::note_leaving(cx, f.below, o)?;
+        origin::rebound::note_leaving(cx, f.below, (seat, o))?;
         let ev = Event::new(K::CastCommitted, 0)
             .with_a(o.to_u32())
             .with_cause(from);
@@ -784,12 +914,32 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             return Ok(Flow::Continue);
         }
     }
+    let from_hand = cx.read(at + FROM, 1) as u8 == crate::exec::zone_code::HAND;
+    until_cast::end(cx, o, from_hand)?;
+    close(cx, f)?;
+    crate::trigger::becomes_target::committed(cx, o, seat)?;
+    mana::rider::triggers(cx, o, seat)?;
+    handed_back(cx, f, seat)
+}
+
+/// Closes the cast's undo mark, so that nothing takes back what it did, and pops its frame `f`.
+fn close<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<(), StepError> {
     let h = MarkHandle(cx.read(f.at as usize + MARK, 4) as u32);
     close_mark_logged::<J, L, G>(cx.g, cx.log, h)
         .map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
     cx.pop()?;
-    crate::trigger::becomes_target::committed(cx, o, seat)?;
-    mana::rider::triggers(cx, o, seat)?;
+    Ok(())
+}
+
+/// What goes on once the frame `f` of a cast by `seat` is popped (CR 117.3c).
+fn handed_back<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+) -> Result<Flow, StepError> {
     // 608.2g: cast during a resolution, it returns to the `Resolve` frame
     // with no priority; the routine goes on.
     if cx
@@ -826,6 +976,8 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         stage::PAY => return super::spend::list(cx, f, sink),
         stage::COSTS => return cx.costing(f, |cx| costs::list(cx, f, sink)),
         stage::ANNOUNCE | stage::DIVIDE => return announce_list(cx, f, sink),
+        stage::PROPOSE => return origin::top_permit::each_turn::list(cx, f, sink),
+        stage::TOTAL => return origin::harmonize::list(cx, f, sink),
         stage::TARGETS => {}
         _ => return Ok(()),
     }
@@ -888,7 +1040,7 @@ fn chosen_at_cursor<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         return None;
     }
     let (o, i) = (obj(cx, f), cx.read(f.at as usize + CURSOR, 1) as usize);
-    chooser::place(prog, &spell_for(cx, prog, o.slot)?, o, i)
+    chooser::place(prog, &spell_for(cx, prog, f, o.slot)?, o, i)
 }
 
 /// The seats the caster may name to choose the target at `at`, while it is to name one.
@@ -913,7 +1065,7 @@ fn offer_target<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let prog = cx.env.derive.prog;
     let o = obj(cx, f);
     let i = cx.read(f.at as usize + CURSOR, 1) as usize;
-    let Some(spell) = spell_for(cx, prog, o.slot) else {
+    let Some(spell) = spell_for(cx, prog, f, o.slot) else {
         return Ok(());
     };
     // CR 115.7a: another legal target, and no answer that keeps the one it has.
@@ -945,15 +1097,16 @@ fn offer_target<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // CR 702.33g, 601.2c: a spell not kicked has no kicked-only target, so
     // a later one does not strand this choice.
     let specs = announce::active_targets(cx.g, &spell, o);
-    // CR 601.2c, 601.2h: a reduction read from the target offers only
-    // the targets that keep the cast payable.
-    if i == 0 && target_pay::offer(cx, f, o, &spell, sink)? {
-        return Ok(());
-    }
     // A view-pool stall reaches `step` counted, never a 0-option list (D5).
     // CR 601.2c, 700.2c: a modal spell chose its modes at 601.2b, so
     // look-ahead checks only the active targets of its chosen modes.
     let lookahead = !cx.env.has_casting || announce::lookahead(cx.g, prog, &spell, o, i);
+    // CR 601.2c, 601.2h: a reduction read from a target offers only
+    // the targets that keep the cast payable.
+    // New targets of a copy cost nothing (CR 115.7, 707.10c).
+    if !renews && target_pay::offer(cx, f, o, (&spell, (specs, i, lookahead)), sink)? {
+        return Ok(());
+    }
     // Decided once per listing: only new targets (CR 115.7, 707.10c)
     // may keep a target; every other cast lists as it always did.
     if renews {
@@ -983,6 +1136,12 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if f.pc == stage::COSTS {
         return cx.costing(f, |cx| costs::answer(cx, f, action));
     }
+    if f.pc == stage::TOTAL {
+        return origin::harmonize::answer(cx, f, action);
+    }
+    if f.pc == stage::PROPOSE {
+        return origin::top_permit::each_turn::answer(cx, f, action);
+    }
     if matches!(f.pc, stage::ANNOUNCE | stage::DIVIDE) {
         return announce_answer(cx, f, action);
     }
@@ -1004,7 +1163,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let a = arg_of(action);
     let v = candidates::answered(cx, a, o.slot)?;
     let prog = cx.env.derive.prog;
-    let spell = spell_for(cx, prog, o.slot);
+    let spell = spell_for(cx, prog, f, o.slot);
     let spec = splice::spec_at(cx.g, prog, o, spell.as_ref(), usize::from(i));
     let Some(spec) = spec else {
         return Err(StepError::OutOfRange);
@@ -1019,8 +1178,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Err(StepError::OutOfRange);
     }
     let by = controller(cx.g, o);
-    let colours = target::source_colours(cx, o.to_u32())?;
-    let ok = target::legal(cx, &spec, v, (by, o.to_u32()), colours)?
+    cx.pull(gx_view::derive::ViewId::Chars)?;
+    let (source, colours, q) = candidates::resolve_source_pulled(cx, o.slot, 0);
+    let ok = target::legal_from(cx, &spec, v, (by, source), colours, q)?
         && candidates::total::within_spell(cx, o, spell.as_ref(), (usize::from(i), v))?;
     // CR 707.10c: a target kept as it is (`DONE`) is answered before this.
     let repeats = usize::from(i) < spell.map_or(0, |s| s.targets.len())

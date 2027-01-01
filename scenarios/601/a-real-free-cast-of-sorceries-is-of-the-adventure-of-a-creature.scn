@@ -1,0 +1,53 @@
+# Four seats. Sorcery spells are cast free from the cards looked at: a creature card whose
+# Adventure is a sorcery may be cast as that Adventure.
+scenario a-real-free-cast-of-sorceries-is-of-the-adventure-of-a-creature
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag cast free adventure library oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Beast" oracle 7e84aff5-2cb6-4214-befd-3d2de31229e5
+def "Stand-in Hatch" oracle a0a79e9e-38cb-45d8-a7ec-7cf10ef7e5fc
+def "Stand-in Scroll" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+
+[setup]
+card p1 hand "Stand-in Hatch" as @c
+card p1 library "Stand-in Beast" as @k
+card p1 library "Stand-in Bear" as @b
+card p1 library "Stand-in Scroll" as @s
+tape pick 5 0
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+mana p1 {40}{G}{G}{U}{U}{R}{R}{W}{W}{B}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @k
+offered choose @s
+not-offered choose @b
+
+[actions]
+p1 choose @k
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @k exile
+tokens p1 1 creature

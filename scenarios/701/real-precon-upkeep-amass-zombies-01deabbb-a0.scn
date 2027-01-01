@@ -1,0 +1,62 @@
+# Four seats. CR 701.47a, 603.3: a real black enchantment (Oracle id
+# 01deabbb-af6a-4998-99a7-35b7cfa9ef77; rulings 2023-06-16) triggers at the
+# beginning of p1's upkeep to lose 1 life and amass Zombies 1. With no Army on
+# turn 1, it creates a 0/0 Zombie Army token and puts one +1/+1 counter on it;
+# on p1's next upkeep it puts a second +1/+1 counter on the existing Army
+# without creating another token.
+scenario real-precon-upkeep-amass-zombies-01deabbb-a0
+cites 701.47a 603.3
+source cr-rule 701.47a
+seats 4
+format commander
+tag oracle precon multiplayer amass trigger upkeep
+def "Stand-in Enchantment" oracle 01deabbb-af6a-4998-99a7-35b7cfa9ef77
+
+[setup]
+card p1 battlefield "Stand-in Enchantment" as @ench
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 39
+tokens p1 1 creature
+token @army "1/1 Zombie"
+counter @army +1/+1 1
+subtype @army Zombie
+subtype @army Army
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 upkeep
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 38
+tokens p1 1 creature
+counter @army +1/+1 2
+power @army 2
+toughness @army 2

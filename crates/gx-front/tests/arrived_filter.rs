@@ -8,7 +8,7 @@ gx_alloc::install!();
 use gx_front::fields;
 use gx_front::json::{Value, parse};
 use gx_front::lower::filter::filter;
-use gx_ir::filter::{CardType, Filter, Zone};
+use gx_ir::filter::{Arrival, CardType, CombatHistory, Filter, Zone};
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -18,9 +18,9 @@ fn json(s: &str) -> Value {
 #[test]
 fn the_release_shapes_lower_and_read_every_field() {
     let cases = [
-        (r#"{"kind":"ArrivedThisTurn","args":{"from":"Battlefield"}}"#, Some(Zone::Battlefield)),
-        (r#"{"kind":"ArrivedThisTurn","args":{"from":"Library"}}"#, Some(Zone::Library)),
-        (r#"{"kind":"ArrivedThisTurn","args":{"from":null}}"#, None),
+        (r#"{"kind":"ArrivedThisTurn","args":{"from":"Battlefield"}}"#, Arrival::From(Zone::Battlefield)),
+        (r#"{"kind":"ArrivedThisTurn","args":{"from":"Library"}}"#, Arrival::From(Zone::Library)),
+        (r#"{"kind":"ArrivedThisTurn","args":{"from":null}}"#, Arrival::Anywhere),
     ];
     for (raw, from) in cases {
         let v = json(raw);
@@ -35,9 +35,44 @@ fn the_release_shapes_lower_and_read_every_field() {
     );
     let want = Filter::AllOf(vec![
         Filter::Not(Box::new(Filter::Type(CardType::Land))),
-        Filter::ArrivedThisTurn(Some(Zone::Battlefield)),
+        Filter::ArrivedThisTurn(Arrival::From(Zone::Battlefield)),
     ]);
     assert_eq!(filter(&v).expect("the nonland count lowers"), want);
+}
+
+/// The same facts in the words of an event (CR 700.4, 404.1), and two narrower ones: "milled" is not
+/// every card put there from a library (CR 701.17a), and "discarded" (701.9a) holds a cycled card
+/// (702.29a). Another window is another question and refuses.
+#[test]
+fn the_event_form_lowers_and_its_neighbours_refuse() {
+    let of = |event: &str, window: &str| {
+        filter(&json(&format!(
+            r#"{{"kind":"History","args":{{"event":"{event}","window":"{window}"}}}}"#
+        )))
+    };
+    for (event, from) in [
+        ("DiedOrPutFromBattlefield", Arrival::From(Zone::Battlefield)),
+        ("PutIntoGraveyard", Arrival::Anywhere),
+        ("Milled", Arrival::Milled),
+        ("Discarded", Arrival::Discarded),
+        ("CycledOrDiscarded", Arrival::Discarded),
+    ] {
+        assert_eq!(of(event, "ThisTurn"), Ok(Filter::ArrivedThisTurn(from)), "{event}");
+        assert!(of(event, "ThisGame").is_err(), "{event}");
+        if event == "PutIntoGraveyard" {
+            assert_eq!(
+                of(event, "ThisCombat"),
+                Ok(Filter::CombatHistory(CombatHistory {
+                    did: CombatHistory::PUT_IN_YARD,
+                    this_combat: true,
+                    with: None,
+                })),
+                "{event}",
+            );
+        } else {
+            assert!(of(event, "ThisCombat").is_err(), "{event}");
+        }
+    }
 }
 
 /// A zone the arrival code folds into "any other zone", and a missing `from`,

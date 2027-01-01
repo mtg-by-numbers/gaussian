@@ -1,0 +1,60 @@
+# At its controller's end step an opponent named at random is the target and gains control of it (CR
+# 603.3d); from then on it hurts that player, and nobody gains life.
+scenario a-real-enchantment-goes-to-an-opponent-named-at-random
+cites 603.3d
+source cr-rule 603.3d
+seats 4
+format commander
+tag trigger target random oracle
+def "Stand-in Hunt" oracle e86bd38f-7804-449d-af29-21e96a56ab30
+def "Stand-in Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Stand-in Elk" oracle 22528380-4f47-4bd9-a1d4-79f700cba4f5
+
+[setup]
+card p1 battlefield "Stand-in Hunt" as @h
+tape pick 3 1
+tape pick 3 0
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+stack 1
+controller @h p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @h p3
+
+[actions]
+p1 pass-to p3 upkeep
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+life p3 36
+life p1 40
+
+[actions]
+p3 pass-to p3 end
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+controller @h p1
+tape-empty

@@ -1,0 +1,55 @@
+# Four seats. A creature with a disguise cost that holds X (4f452ce7-1166-4810-afed-ea5e156a6f52) is turned
+# face up with 0 chosen and paid for X (CR 702.168e): "up to X" asks for no target, nothing is exiled,
+# and as it leaves nothing returns (CR 607.2a).
+scenario a-real-turned-up-creature-with-x-of-zero-exiles-nothing-and-returns-nothing
+cites 607.2a 702.168e
+source cr-rule 702.168e
+seats 4
+format commander
+tag trigger target exile linked oracle
+def "Stand-in Angel" oracle 4f452ce7-1166-4810-afed-ea5e156a6f52
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Angel" as @v face-down
+card p2 battlefield "Stand-in Bear" as @b2
+card p3 graveyard "Stand-in Bear" as @g3
+mana p1 {W}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @v up
+p1 choose 0
+
+[expect]
+stack 1
+decision p1 priority main1
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-up @v
+zone @b2 battlefield
+zone @g3 graveyard
+
+[actions]
+p1 op DESTROY @v
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @v graveyard
+zone @b2 battlefield
+zone @g3 graveyard

@@ -1,0 +1,59 @@
+# CR 701.17a, 608.2: a real {1}{U} instant has its controller choose a card
+# name, then target player mills a card; matching the chosen name draws two
+# cards and missing draws one card (Oracle id
+# 72a7faa0-cb0c-4841-84f3-e340b19fe045). Copy 1 names the top card of p2's
+# library, mills it, and draws two cards; copy 2 names the same card against a
+# different top card, mills it, and draws one card. Four seats.
+scenario real-precon-name-mill-match-or-miss-draw-72a7faa0-a0
+cites 701.17a
+source cr-rule 701.17a
+seats 4
+format commander
+tag oracle multiplayer mill draw name
+def "Stand-in Guess" oracle 72a7faa0-cb0c-4841-84f3-e340b19fe045
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Elk" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+
+[setup]
+card p1 hand "Stand-in Guess" as @s1
+card p1 hand "Stand-in Guess" as @s2
+card p2 library "Stand-in Bear" as @p2_bear
+card p2 library "Stand-in Elk" as @p2_elk
+card p2 library "Filler Card" x 6
+card p1 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{U}{1}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s1 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose "Stand-in Bear"
+
+[expect]
+zone @s1 graveyard
+zone @p2_bear graveyard
+count p1 hand 3
+
+[actions]
+p1 cast @s2 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose "Stand-in Bear"
+
+[expect]
+zone @s2 graveyard
+zone @p2_elk graveyard
+count p1 hand 3

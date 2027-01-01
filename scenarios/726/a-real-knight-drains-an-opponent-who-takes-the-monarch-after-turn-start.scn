@@ -1,0 +1,101 @@
+# Four seats. A real creature (Oracle id 9dbfa01b-ce7e-4dd1-9257-0c89b831f477): ETB makes its
+# controller the monarch; whenever an opponent becomes the monarch, if its controller was the
+# monarch as the turn began, that opponent loses 2 life and the controller gains 2 life (CR 500.1, 726.2).
+scenario a-real-knight-drains-an-opponent-who-takes-the-monarch-after-turn-start
+cites 726.2
+source cr-rule 726.2
+seats 4
+format commander
+tag oracle trigger multiplayer
+def "Stand-in Knight" oracle 9dbfa01b-ce7e-4dd1-9257-0c89b831f477
+def "Stand-in Crown" oracle 1cb71772-592d-4dd1-91af-816933af760c
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+life p1 20
+life p2 20
+card p1 hand "Stand-in Knight" as @k
+card p2 hand "Stand-in Crown" as @c2
+card p2 battlefield "Stand-in Swamp" as @sw1
+card p2 battlefield "Stand-in Swamp" as @sw2
+card p2 battlefield "Stand-in Swamp" as @sw3
+card p2 battlefield "Stand-in Swamp" as @sw4
+mana p1 {3}{W}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+# p1 casts Knight and becomes monarch mid-turn.
+p1 cast @k
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Advance through p1's turn (main1, begin_combat, declare_attackers, end_combat, main2, end + monarch draw) to p2's main1.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# p2 upkeep & draw
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+# p2 becomes monarch on p2's turn: p1 was monarch at turn start, so Knight triggers!
+p2 activate @sw1
+p2 activate @sw2
+p2 activate @sw3
+p2 activate @sw4
+p2 cast @c2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p2 18
+life p1 22

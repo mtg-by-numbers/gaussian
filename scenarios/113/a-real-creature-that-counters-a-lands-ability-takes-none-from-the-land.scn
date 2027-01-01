@@ -1,0 +1,55 @@
+# CR 113.7, 608.2c. The ability that p1's creature counters is one of a land that is no artifact, creature or planeswalker:
+# the land does not become a creature and keeps its abilities.
+scenario a-real-creature-that-counters-a-lands-ability-takes-none-from-the-land
+cites 113.7
+source cr-rule 113.7
+seats 4
+format commander
+tag counter ability condition oracle multiplayer
+def "Hush Wizard" oracle 2993dc7d-723d-4a9b-94bd-4bb02a9f7243
+def "Camp" oracle 9cc02c16-8cf9-4ac7-9475-231c27121968
+
+[setup]
+card p1 hand "Hush Wizard" as @t
+card p2 battlefield "Camp" as @y
+await-ability @ping @y
+mana p1 {2}{U}
+mana p2 {2}{R}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p2
+
+[actions]
+p2 activate @y ability 1
+p2 pass
+p3 pass
+p4 pass
+p1 cast @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @ping
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stale @ping
+stack 0
+not-type @y creature
+offered activate @y
+
+[actions]
+p2 activate @y ability 1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+has-type @y creature

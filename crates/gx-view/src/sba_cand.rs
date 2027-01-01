@@ -43,6 +43,11 @@ pub use seat::{
 pub const OBJ_CHECKS: usize = 24;
 /// Seat SBA checks (09 "Data"); summary bits 23 to 28.
 pub const SEAT_CHECKS: usize = 6;
+/// Mark beside the summary's bits: the program has a ban ([`gx_prog::rare::CAST_BAN`]) and an Aura for a
+/// player ([`gx_prog::side::PLAYER_AURA`]), so an Aura may be a candidate that these sets can't show
+/// ([`SbaCand::has_bans`]).
+pub(crate) const BANS: u32 = 1 << 31;
+const _: () = assert!(OBJ_CHECKS + SEAT_CHECKS <= 31);
 
 /// Byte offsets of the parts, from the region's length (09 part table).
 #[derive(Clone, Copy)]
@@ -262,6 +267,8 @@ struct ProgFlags {
     has_sagas: bool,
     has_roles: bool,
     has_start_engines: bool,
+    /// Some player may have protection from an Aura on them ([`BANS`]).
+    has_bans: bool,
 }
 
 impl ProgFlags {
@@ -272,6 +279,10 @@ impl ProgFlags {
             has_sagas: prog.has_sagas(),
             has_roles: prog.role_subtype() != 0,
             has_start_engines: prog.has_start_engines(),
+            has_bans: prog.rare() & gx_prog::rare::CAST_BAN != 0
+                && prog.side_flags() & gx_prog::side::flag(gx_prog::side::PLAYER_AURA) != 0
+                // Engine point (CR 702.16c): wrong, no card enchants a player.
+                && !gx_state::mutant::on("player-aura-flag-off"),
         }
     }
 }
@@ -297,7 +308,7 @@ fn obj_bits_extra(
     }
     // CR 704.5r: more counters of a kind than the card states it may carry.
     if flags.has_counter_limits
-        && counter::over_limit(prog, v, (s, si), e, |k| counters_of(f, s, k)).is_some()
+        && counter::over_limit(prog, (v, f.patches), (s, si), e, |k| counters_of(f, s, k)).is_some()
     {
         b |= 1 << obj::COUNTERS;
     }
@@ -340,7 +351,10 @@ fn obj_bits_bf(
     }
     let has_counters = (s.counters_0 | s.counters_1 | s.counters_2) != 0
         || usize::from(s.spill) < f.counter_spill.len();
-    if types & ty::PLANESWALKER != 0 && (!has_counters || counters_of(f, s, counter::LOYALTY) == 0)
+    if types & ty::PLANESWALKER != 0
+        && (!has_counters || counters_of(f, s, counter::LOYALTY) == 0)
+        // Engine point (CR 704.5i): a planeswalker with loyalty 0 stays.
+        && !gx_state::mutant::on("zero-loyalty-stays")
     {
         b |= 1 << obj::LOYALTY;
     }
@@ -389,8 +403,8 @@ mod legend;
 #[cfg(debug_assertions)]
 #[doc(hidden)]
 pub use legend::group_probes;
-pub use legend::legend_key;
 use legend::*;
+pub use legend::{legend_key, same_legend};
 mod world;
 
 #[inline]
@@ -463,35 +477,17 @@ fn classify_with(
     e: &gx_state::store::d06_layers::ChEntry,
 ) -> Result<Option<act_sets::Class>, DeriveError> {
     let face = chars::ability_face(prog, copies, s, v.chars, si);
-    let mut m = [0u8; 3];
-    if let Some((card, f_idx)) = face {
-        if let Some((pm, _)) = prog.printed_ability_masks(card, f_idx) {
-            m = pm;
-        } else {
-            for i in 0..act_sets::MAX_ABILITIES {
-                let Some(ab) = prog.ability(card, f_idx, i) else {
-                    break;
-                };
-                let bit = 1u8 << i;
-                if ab.mana {
-                    m[1] |= bit;
-                } else {
-                    m[0] |= bit;
-                }
-                if ab.tap {
-                    m[2] |= bit;
-                }
-            }
-        }
+    let (mut m, _) = act_sets::printed_masks(prog, face);
+    if act_sets::is_overflow(m) {
+        return act_sets::try_classify(f, v, prog, si);
     }
     let granted = e.granted != 0;
     let has_sub = e.flags & chars::ch_flag::SUBTYPES != 0;
     if m == [0; 3] && !granted && !has_sub {
         return Ok(None);
     }
-    if e.flags & chars::ch_flag::LOST_ALL != 0 {
-        m = [0; 3];
-    }
+    let kept = !(act_sets::printed_lost(prog, e, face) as u8);
+    m = m.map(|x| x & kept);
     let basic = if has_sub {
         act_sets::basic_mana_mask(prog, e, face)
     } else {
@@ -955,6 +951,9 @@ fn retest_changed(
                 (grouped, world_live),
                 (&mut legend, &mut world),
             );
+            if prog.rare() & gx_prog::rare::PRINTED_BAN != 0 {
+                tested += attach::retest_siblings(f, sc, v, (lay, prog), si, live);
+            }
             if flags.has_roles {
                 tested += role::retest_siblings(f, sc, v, (lay, prog), si, live, &mut role_hosts);
             }
@@ -1076,7 +1075,9 @@ fn refresh_objects(
     if world {
         live = world::refresh(r.facts, &v, r.prog, sc, (lay, live))?;
     }
-    let summary = (u32::from(cmdr_ret) << obj::COMMANDER_RETURN) | obj_summary(sc, lay, live);
+    let marks = if flags.has_bans { BANS } else { 0 };
+    let summary =
+        marks | (u32::from(cmdr_ret) << obj::COMMANDER_RETURN) | obj_summary(sc, lay, live);
     Ok((summary, tested))
 }
 

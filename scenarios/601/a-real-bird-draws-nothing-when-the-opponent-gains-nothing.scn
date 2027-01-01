@@ -1,0 +1,68 @@
+# Oracle id 4c495e94-3194-47c7-8129-dd0a0f915daa: turned face up, a target opponent gains control of any number of target permanents of its
+# controller, who draws a card for each one that player gained control of this way (CR 601.2c, 608.2b, 613.1b,
+# 708.8). One ability names one creature, one names none, and one opponent leaves before it resolves.
+scenario a-real-bird-draws-nothing-when-the-opponent-gains-nothing
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag trigger target control oracle multiplayer
+def "Stand-in 4c495e94" oracle 4c495e94-3194-47c7-8129-dd0a0f915daa
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in 4c495e94" as @bird1 face-down
+card p1 battlefield "Stand-in 4c495e94" as @bird2 face-down
+card p1 battlefield "Stand-in 4c495e94" as @bird3 face-down
+mana p1 {U}{U}{U}{U}{U}{U}
+card p1 battlefield "Stand-in Bear" as @b1
+card p1 battlefield "Stand-in Bear" as @b2
+card p3 battlefield "Stand-in Bear" as @x
+card p1 library "Filler Card" x 14
+card p2 library "Filler Card" x 14
+card p3 library "Filler Card" x 14
+card p4 library "Filler Card" x 14
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @bird1 up
+p1 choose target p2
+p1 choose target @b1
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @b1 p2
+count p1 hand 1
+
+[actions]
+p1 play @bird2 up
+p1 choose target p3
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+controller @b2 p1
+
+[actions]
+p1 play @bird3 up
+p1 choose target p4
+p1 choose target @b2
+p1 choose done
+p4 concede
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+stack 0
+controller @b2 p1
+count p1 hand 1

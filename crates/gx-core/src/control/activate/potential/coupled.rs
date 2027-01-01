@@ -32,7 +32,7 @@ use super::legs::Budget;
 use super::slot::LifeBudget;
 use super::{
     Ctx, GameStore, SkipSlots, StepError, ability_of, chosen_ty, counted_yield, free, has_branch,
-    is_flow_op, life_cost, lost_ab, steady_count, try_ready, walk, yield_chosen,
+    is_flow_op, life_cost, lost_ab, own_ops, steady_count, try_ready, walk, yield_chosen,
 };
 use crate::mana::coupled::{INDEPENDENT, REPEAT, RETURNED, bundle_pair, flex_word, half_word};
 use crate::mana::{COUPLED_WORDS, Supply};
@@ -96,9 +96,22 @@ pub(super) fn free_or_mark(ab: &Ability<'_>, seen: &mut u8) -> bool {
     if shaped(ab) || pooled(ab) {
         *seen |= 1 << u8::from(!ab.tap);
     } else if ab.mana {
-        *seen |= if ab.tap { UNCOUNTED_TAP } else { UNCOUNTED };
+        *seen |= uncounted_bit(ab);
     }
     false
+}
+
+const fn uncounted_bit(ab: &Ability<'_>) -> u8 {
+    if ab.tap { UNCOUNTED_TAP } else { UNCOUNTED }
+}
+
+/// [`note`]s that no walk counts the mana ability `ab` of the object in `slot`.
+pub(super) fn uncounted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    ab: &Ability<'_>,
+) {
+    note(cx, slot, uncounted_bit(ab));
 }
 
 /// Notes `slot` in the environment when `seen` (its walk met a coupled-shaped
@@ -304,10 +317,10 @@ fn read_slot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     while want != 0 {
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
-        let Some(ab) = past.get(&*cx.d, prog, at, (slot, i, want != 0)) else {
+        let Some(ab) = past.get(cx, at, (slot, i, want != 0)) else {
             break;
         };
-        if !ab.mana || lost_ab(lost, slot, &ab) {
+        if !ab.mana || lost_ab(cx, lost, slot, &ab) {
             continue;
         }
         if free(&ab) {
@@ -707,7 +720,7 @@ pub(super) fn tap_free_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
         if ability_of(cx.g, &*cx.d, prog, slot, i)
-            .is_some_and(|ab| ab.mana && free(&ab) && !lost_ab(lost, slot, &ab))
+            .is_some_and(|ab| ab.mana && free(&ab) && !lost_ab(cx, lost, slot, &ab))
         {
             frees |= 1u64 << i;
         }
@@ -757,7 +770,7 @@ fn one_bundle(ab: &Ability<'_>, src: (u16, bool)) -> Option<[u32; COUPLED_WORDS]
         return None;
     }
     let (mut v, mut rest) = ([0u8; unit::TYPES], None);
-    for &op in ab.effect.ops {
+    for op in own_ops(ab.effect.ops) {
         if let Some(w) = yield_chosen(op, ab.effect.consts, src) {
             let (k, n) = (unit::key_of(w), ((w >> 16) & 0xff) as u8);
             if n == 0 || k & 0x00ff != 0 || *rest.get_or_insert(k & 0xf000) != k & 0xf000 {
@@ -844,7 +857,7 @@ fn rep_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// (merging equal keys), or `None` for branched/non-constant/overflow yields.
 fn const_words(ab: &Ability<'_>, src: (u16, bool)) -> Option<[u32; COUPLED_WORDS]> {
     let (mut out, mut len) = ([0u32; COUPLED_WORDS], 0usize);
-    for &op in ab.effect.ops {
+    for op in own_ops(ab.effect.ops) {
         if let Some(w) = yield_chosen(op, ab.effect.consts, src) {
             let (k, n) = (unit::key_of(w), ((w >> 16) & 0xff) as u8);
             if n == 0 || usize::from(unit::ty(k)) >= unit::TYPES {

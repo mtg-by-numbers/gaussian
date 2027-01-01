@@ -28,6 +28,13 @@ pub(crate) enum Kind {
     AttackWhere,
     Blocker,
     NoCombatDamage,
+    /// An instruction of its own (`Effect::CantBeRegenerated`), never a part.
+    NoRegen,
+    /// Rows of the can't class, not a part (`crate::replace::cant`).
+    CantHappen,
+    /// A made rule that makes a triggered ability of its object trigger an additional time
+    /// (CR 603.2d, 611.2b): one marked rules part, read by `gx-core::trigger::again`.
+    TriggersAgain,
 }
 
 /// Whether `x` is a rule for players or for no combat damage, which no static of objects holds.
@@ -35,7 +42,7 @@ pub(crate) const fn for_players(x: &Rule) -> bool {
     matches!(kind(x), Kind::Seat | Kind::NoCombatDamage)
 }
 
-/// The one place that says what sort of rule `x` is: no `_` arm, so a new rule must choose.
+/// The one place that says what sort of rule `x` is.
 pub(crate) const fn kind(x: &Rule) -> Kind {
     match x {
         Rule::CantAttack => Kind::Flag(CANT_ATTACK),
@@ -46,34 +53,46 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         Rule::IgnoreDefender => Kind::Flag(IGNORE_DEFENDER),
         Rule::ToughnessDamage => Kind::Flag(TOUGHNESS_DAMAGE),
         Rule::CantActivate => Kind::Flag(CANT_ACTIVATE),
-        // The amount is `ch_flag::spare::CREW_BONUS_POWER`; the front end lowers no other.
-        Rule::CrewBonus(_) => Kind::Flag(CREW_BONUS),
+        Rule::CantMakeMana => Kind::Flag(CANT_MAKE_MANA),
         Rule::Goad => Kind::Goad,
-        Rule::NoMaxHandSize
-        | Rule::ExtraLands(_)
-        | Rule::Hexproof
-        | Rule::UntapEachOtherStep
-        | Rule::MayStayTapped => Kind::Seat,
         Rule::FlashSpells(_) | Rule::CastFromGraveyard(_) => Kind::TurnSeat,
-        Rule::AttackTax { .. } | Rule::BlockTax(_) => Kind::Tax,
+        Rule::DeclareCost { .. } => Kind::Tax,
         Rule::MustBeBlockedByAll | Rule::MustBeBlockedByAllMatching(_) => Kind::Lure,
         Rule::MustBeBlocked
+        | Rule::MustBeBlockedBy(_)
+        | Rule::MustBeBlockedByTwo
+        | Rule::MustBeBlockedByExactlyOne
+        | Rule::MustAttackThatCombat
         | Rule::MustAttackHostController
+        | Rule::MustAttackOneOf(_)
         | Rule::MayExert
         | Rule::MayEnlist
         | Rule::MustBlock
         | Rule::MustBlockObject(_)
         | Rule::MustAttackPlayer(_) => Kind::CombatReq,
-        Rule::CantAttackYou { .. } | Rule::CantAttackUnless(_) | Rule::CantAttackIf(_) => {
-            Kind::AttackWhere
-        }
+        Rule::CantAttackYou { .. }
+        | Rule::CantAttackUnless(_)
+        | Rule::AttackNearest
+        | Rule::AttackDespite { .. }
+        | Rule::CantBlockUnless(_)
+        | Rule::CantAttackIf(_)
+        | Rule::MaxAttackersOnSelf(_) => Kind::AttackWhere,
         Rule::BlockedBy(_)
         | Rule::MaxBlockers(_)
         | Rule::CantBlockMatching(_)
         | Rule::MinBlockers(_)
+        | Rule::BlockedOnlyByAll
         | Rule::BlockExtra(_)
+        | Rule::BlockExtraEach(_)
+        | Rule::Company { .. }
+        | Rule::BlocksDespite(_)
         | Rule::AssignAsUnblocked { .. } => Kind::Blocker,
-        Rule::NoCombatDamage => Kind::NoCombatDamage,
+        Rule::NoCombatDamage | Rule::OnlyTheseAttack => Kind::NoCombatDamage,
+        Rule::CantBeRegenerated => Kind::NoRegen,
+        Rule::CantHappen(_) => Kind::CantHappen,
+        Rule::TriggersAgain(_) => Kind::TriggersAgain,
+        // Every other rule is about a player; `tests/rule_table.rs` names each and what it does.
+        _ => Kind::Seat,
     }
 }
 
@@ -113,9 +132,9 @@ pub const TOUGHNESS_DAMAGE: u16 = 256;
 /// The object's activated abilities can't be activated
 /// (`ch_flag::spare::CANT_ACTIVATE << ch_flag::RULE_SPARE_SHIFT`, CR 701.35a).
 pub const CANT_ACTIVATE: u16 = 1024;
-/// The object crews Vehicles as though its power were 2 greater
-/// (`ch_flag::spare::CREW_BONUS << ch_flag::RULE_SPARE_SHIFT`, CR 702.122a).
-pub const CREW_BONUS: u16 = 2048;
+/// The object's mana abilities can't be activated
+/// (`ch_flag::spare::CANT_MAKE_MANA << ch_flag::RULE_SPARE_SHIFT`, CR 602.5).
+pub const CANT_MAKE_MANA: u16 = 2048;
 
 /// The rule bits that live in the flags byte (`ch_flag::RULE_BITS >> 4`).
 pub const FLAG_BITS: u16 = CANT_ATTACK | CANT_BLOCK | CANT_BE_BLOCKED | MUST_ATTACK;
@@ -123,6 +142,9 @@ pub const FLAG_BITS: u16 = CANT_ATTACK | CANT_BLOCK | CANT_BE_BLOCKED | MUST_ATT
 /// a layer-6 one, so a later "loses all abilities" removes it (CR 613.7). It
 /// rides beside [`FLAG_BITS`] and sets no bit of the view.
 pub const GRANTED: u16 = 1 << 14;
+/// The object attacks in the combat phase that ends the effect, if able (CR 508.1d, 611.2a): no bit at all.
+/// The declaration of attackers reads the record's duration (`ce::dur::END_OF_COMBAT_OF`).
+pub const THAT_COMBAT: u16 = 0;
 /// A live rules-only effect's scope names a resolving seat in
 /// `CeRecord.regs[2]` (`gx_view::chars::ch_flag::RULE_LIVE_SEAT`; CR 611.2c, 115.1).
 pub const LIVE_SEAT: u16 = 1 << 12;
@@ -170,7 +192,10 @@ pub const fn bits(x: &Rule) -> Option<u16> {
         | Kind::CombatReq
         | Kind::AttackWhere
         | Kind::Blocker
-        | Kind::NoCombatDamage => None,
+        | Kind::NoCombatDamage
+        | Kind::NoRegen
+        | Kind::CantHappen
+        | Kind::TriggersAgain => None,
     }
 }
 
@@ -190,6 +215,7 @@ pub const fn effect_op(x: &Rule) -> Option<Op> {
         Rule::MustBeBlockedByAll => Some(Op::Rule(BLOCKED_BY_ALL)),
         Rule::MustBeBlocked => Some(Op::Rule(BE_BLOCKED)),
         Rule::Goad => Some(Op::Rule(GOAD)),
+        Rule::MustAttackThatCombat => Some(Op::Rule(THAT_COMBAT)),
         _ => op(x),
     }
 }
@@ -223,6 +249,9 @@ pub(crate) fn refusal(x: &Rule, site: &str) -> Refusal {
         Kind::CombatReq => "combat req",
         Kind::AttackWhere => "attack where",
         Kind::Goad => "goad",
+        Kind::NoRegen => "regeneration ban",
+        Kind::CantHappen => "event ban",
+        Kind::TriggersAgain => "trigger rule",
         Kind::Flag(_) | Kind::TurnSeat | Kind::Tax | Kind::Blocker | Kind::NoCombatDamage => {
             "combat tax"
         }

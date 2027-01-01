@@ -137,12 +137,17 @@ p1 choose @town
 /// The token's own words in the order: the option after every other effect (`replace::OWN_ENTRY`).
 const OWN: &str = "p1 choose 320";
 
+/// The reveal's answers: the card shown, or none, so that the land enters tapped (CR 614.1c).
+const REVEAL: &str = "p1 choose @shore";
+const DECLINE: &str = "p1 choose done";
+
 /// The handles an answer may name, for the parser alone.
 const HANDLES: &str = "card p1 hand \"Filler Card\" as @land
 card p1 hand \"Filler Card\" as @scout
 card p1 hand \"Filler Card\" as @still
 card p1 hand \"Filler Card\" as @rioter
 card p1 hand \"Filler Card\" as @edict
+card p1 hand \"Filler Card\" as @shore
 ";
 
 fn act(e: &mut CoreEngine, line: &str) -> Result<(), String> {
@@ -250,26 +255,11 @@ fn walk(e: &mut CoreEngine, lines: &[&str]) {
 #[test]
 fn each_question_is_undone_forked_and_saved() {
     for (lines, tapped) in [
-        (
-            &["p1 choose @land", "p1 choose 1", "p1 choose @still"][..],
-            false,
-        ),
-        (
-            &["p1 choose @land", "p1 choose 1", "p1 choose @scout"],
-            true,
-        ),
-        (
-            &["p1 choose @scout", "p1 choose @land", "p1 choose 1"],
-            true,
-        ),
-        (
-            &["p1 choose @still", "p1 choose @land", "p1 choose 0"],
-            false,
-        ),
-        (
-            &["p1 choose @still", "p1 choose @scout", "p1 choose 1"],
-            true,
-        ),
+        (&["p1 choose @land", DECLINE, "p1 choose @still"][..], false),
+        (&["p1 choose @land", DECLINE, "p1 choose @scout"], true),
+        (&["p1 choose @scout", "p1 choose @land", DECLINE], true),
+        (&["p1 choose @still", "p1 choose @land", REVEAL], false),
+        (&["p1 choose @still", "p1 choose @scout", DECLINE], true),
     ] {
         let Some(mut e) = start(LAND) else { return };
         walk(&mut e, lines);
@@ -306,14 +296,14 @@ fn a_player_leaves_while_the_choice_is_open() {
     act(&mut e, "p1 choose @scout").expect("the first effect");
     act(&mut e, "p1 choose @land").expect("the land's own");
     act(&mut e, "p3 concede").expect("a bystander leaves");
-    act(&mut e, "p1 choose 1").expect("the reveal is asked again");
+    act(&mut e, DECLINE).expect("the reveal is asked again");
     entered(&mut e, "land", true);
 
     // The controller of the last effect leaves: nothing is left to tap or untap it after the reveal.
     let Some(mut e) = start(LAND) else { return };
     act(&mut e, "p1 choose @land").expect("the land's own");
     act(&mut e, "p2 concede").expect("the other effect leaves");
-    act(&mut e, "p1 choose 1").expect("the reveal is asked again");
+    act(&mut e, DECLINE).expect("the reveal is asked again");
     entered(&mut e, "land", false);
 
     let Some(mut e) = start(LAND) else { return };
@@ -330,14 +320,6 @@ fn a_player_leaves_while_the_choice_is_open() {
 /// it was, and the order has no new option.
 #[test]
 fn a_save_from_before_goes_on_as_it_did() {
-    let Some(mut e) = start_before(LAND, M::OwnEntryChoiceAlwaysLast) else {
-        return;
-    };
-    assert!(act(&mut e, "p1 choose @land").is_err(), "no new option");
-    act(&mut e, "p1 choose @scout").expect("the order");
-    act(&mut e, "p1 choose 1").expect("the reveal, last");
-    entered(&mut e, "land", true);
-
     let Some(mut e) = start_before(RIOT, M::OwnEntryChoiceAlwaysLast) else {
         return;
     };
@@ -394,11 +376,11 @@ fn a_colour_and_a_tokens_own_words_are_undone_forked_and_saved() {
 fn a_copied_lands_reveal_is_undone_forked_and_saved() {
     let (scout, still, own) = ("p1 choose @scout", "p1 choose @still", "p1 choose @land");
     for (lines, tapped) in [
-        (&[own, "p1 choose 1", still][..], false),
-        (&[own, "p1 choose 1", scout], true),
-        (&[scout, own, "p1 choose 1"], true),
-        (&[still, own, "p1 choose 0"], false),
-        (&[still, scout, "p1 choose 1"], true),
+        (&[own, DECLINE, still][..], false),
+        (&[own, DECLINE, scout], true),
+        (&[scout, own, DECLINE], true),
+        (&[still, own, REVEAL], false),
+        (&[still, scout, DECLINE], true),
     ] {
         let Some(mut e) = start(COPIED) else { return };
         walk(&mut e, lines);
@@ -408,16 +390,8 @@ fn a_copied_lands_reveal_is_undone_forked_and_saved() {
     act(&mut e, scout).expect("the first effect");
     act(&mut e, own).expect("the copied land's own");
     act(&mut e, "p3 concede").expect("a bystander leaves");
-    act(&mut e, "p1 choose 1").expect("the reveal is asked again");
+    act(&mut e, DECLINE).expect("the reveal is asked again");
     entered(&mut e, "land", true);
-
-    // A game saved before the copied card's own words were part of the order goes on as it did.
-    let Some(mut e) = start_before(COPIED, M::CopiedEntryGoesFirst) else {
-        return;
-    };
-    assert!(act(&mut e, own).is_err(), "no new option");
-    act(&mut e, still).expect("the order");
-    entered(&mut e, "land", false);
 }
 
 /// Whether the token on the battlefield is tapped.

@@ -1,0 +1,79 @@
+# The flashback for {1} that a real creature (Oracle id ee8e6ef3-eb96-48bd-8619-8a9112b3d4f0) gives Lesson cards is a
+# cost in place of the mana cost, so what makes noncreature spells cost more and instant spells cost less changes it
+# as it changes any cost (CR 601.2f, 118.9d). The flashback at a card's own mana cost asks for its X (107.3a). Both
+# are there during the creature's controller's turn alone.
+scenario a-real-lotus-written-flashback-is-taxed-and-reduced-and-ends-outside-its-controllers-turn
+cites 702.34a 601.2f
+source cr-rule 702.34a
+seats 4
+format commander
+tag cast grant cost oracle multiplayer
+def "Lotus" oracle ee8e6ef3-eb96-48bd-8619-8a9112b3d4f0
+def "Drill" oracle 19963c90-e7b2-4935-adcd-d41f0faf401a
+def "Kindle Ray" oracle 0596920f-9946-42f4-a03b-24aab67f9f1b
+def "Toll Clerk" oracle aaf825b0-af0f-47a0-8b00-85f0614cef5d
+def "Giant" oracle 28045b32-4c1a-40e5-a15d-524d0f8fe6ec
+
+[setup]
+autopay
+card p1 battlefield "Lotus" as @lotus
+card p1 graveyard "Drill" as @drill
+card p1 graveyard "Kindle Ray" as @ray
+card p2 battlefield "Toll Clerk" as @clerk
+card p3 battlefield "Giant" as @theirs
+mana p1 {C}{R}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+# Another player's cheaper spells help no one else. {1} and one more.
+[actions]
+p1 cast @drill as given-written-flashback target @clerk
+
+[expect]
+pool p1 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @drill exile
+power @clerk 4
+
+# X is 0 or 1: {X}{R} and one more, of the {C}{R} left.
+[actions]
+p1 cast @ray as given-flashback
+
+[expect]
+offered amount 0
+
+[actions]
+p1 choose 0
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ray exile
+pool p1 0
+
+[actions]
+p1 op MOVE @drill graveyard
+p1 op MOVE @ray graveyard
+p1 op TAP @lotus
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+not-offered cast @drill face 13 cast-as 8

@@ -11,6 +11,11 @@
 //! instruction, so no earlier instruction shifts the index. `Either` lets the
 //! card be cast or played as a land; `CastSpell` only cast.
 //!
+//! "Look at the top three cards of your library. Put one of them into your hand, put one of them on
+//! the bottom of your library, and exile one of them. You may play the exiled card this turn" is the
+//! same permission after a look ([`exiled_by_look`]) whose chain is the body's first instructions, out
+//! of exile alone; the look is one effect, and its moved set is the cards it exiled.
+//!
 //! Every other shape keeps today's refusal: the mill is not the first
 //! instruction, the cards are not that mill's result, the controller is not the
 //! one who milled, or the permission has a term, a filter, another duration or
@@ -26,10 +31,6 @@ use crate::lower::{args, kind, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
 use gx_ir::filter::ObjSet;
-
-/// The parser kinds this lane lowers (joined to `lower::lowered`): none of its
-/// own; the permission is a shape of kinds the shared lowering reads.
-pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks: the `ability` hook rewrites the pair, the `effect` hook
 /// lowers the rewritten instruction.
@@ -55,6 +56,15 @@ fn ability(a: &Value) -> Answer<Ability> {
 /// The body with its permission after a first-instruction mill rewritten;
 /// `lead` effects stand before the body's own (an intervening if).
 fn rewrite(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
+    if let Some((at, r)) = exiled_by_look(ins)
+        && let Some((cards, cast_only)) = ins.get(at).and_then(|p| permission(p, &["Exile"]))
+        && of_result(cards, r)
+    {
+        let effect = i64::try_from(lead).map_err(|_| shape("permission over a milled card"))?;
+        let mut out = ins.to_vec();
+        out[at] = over(effect, cast_only);
+        return Ok(Some(out));
+    }
     let [mill, perm, ..] = ins else {
         return Ok(None);
     };
@@ -97,6 +107,16 @@ fn over(effect: i64, cast_only: bool) -> Value {
             ]),
         ),
     ])
+}
+
+/// The instructions of a look that starts the body and exiles the last of its cards, and the result
+/// of that exile (`library::look_read::BOTTOM_THEN_EXILE`).
+fn exiled_by_look(ins: &[Value]) -> Option<(usize, i64)> {
+    use crate::lower::library::look_read::{BOTTOM_THEN_EXILE, read};
+    let (used, parts) = read(ins, 0)?;
+    let exiles = |(k, v): &(&str, Value)| *k == "rest" && v.str() == Some(BOTTOM_THEN_EXILE);
+    let r = args(ins.get(used.checked_sub(1)?)?).get("result")?.int()?;
+    parts.ok()?.iter().any(exiles).then_some((used, r))
 }
 
 /// The result id of `inst` when it is a mill of the controller.

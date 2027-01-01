@@ -7,7 +7,7 @@ use super::cond::cond;
 use super::{keys_are, negate};
 use crate::fields;
 use crate::json::Value;
-use crate::lower::{Refusal, args, kind};
+use crate::lower::{Refusal, args, constant, kind};
 use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_ir::statics::{StaticAbility, StaticCond};
 
@@ -135,11 +135,4 @@ fn players(set: &Value, sign: &str, value: &Value, s: &StaticAbility) -> Option<
         ("GreaterOrEqual", 1) | ("Greater", 0) => Some(some),
         _ => None,
     }
-}
-
-/// The constant `v`.
-fn constant(v: &Value) -> Option<i64> {
-    (kind(v) == Some("Constant"))
-        .then(|| args(v).int())
-        .flatten()
 }

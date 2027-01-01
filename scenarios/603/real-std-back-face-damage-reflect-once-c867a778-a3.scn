@@ -1,0 +1,84 @@
+# Four seats. CR 603.3, 603.5: the back face of a real modal double-faced
+# legendary creature (Oracle id c867a778-97ef-4872-b890-b088b96a1281) triggers
+# whenever a controlled creature is dealt damage to optionally deal that much
+# damage to any target, usable only once each turn. On an opponent's turn,
+# declining the first damage trigger does not spend the once-per-turn limit,
+# accepting the second reflects 3 damage to p3 even though the damaged Bear
+# died, and a third damage event that turn cannot deal damage again.
+scenario real-std-back-face-damage-reflect-once-c867a778-a3
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger damage optional once-per-turn dfc multiplayer
+def "Stand-in Hero" oracle c867a778-97ef-4872-b890-b088b96a1281
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Hero" as @hero back-face
+card p1 battlefield "Stand-in Bear" as @b1
+card p1 battlefield "Stand-in Bear" as @b2
+card p2 hand "Stand-in Bolt" as @s1
+card p2 hand "Stand-in Bolt" as @bolt
+card p2 hand "Stand-in Bolt" as @s2
+mana p2 {R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @s1
+p2 choose target @hero
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose target p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+life p3 40
+
+[actions]
+p2 cast @bolt
+p2 choose target @b1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose target p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose yes
+
+[expect]
+zone @b1 graveyard
+life p3 37
+
+[actions]
+p2 cast @s2
+p2 choose target @b2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @b2 graveyard
+count p1 stack 0
+life p3 37

@@ -1,0 +1,52 @@
+# Damage that a chosen source would deal to anyone is dealt to the creature with the ability. A shield made by its other
+# ability is for damage to it, so it prevents 1 of what now comes to it (CR 614.9, 616.1f).
+scenario a-real-samurai-takes-what-a-chosen-source-deals-to-another-creature-less-its-shield
+cites 614.9
+source cr-rule 614.9
+seats 2
+format duel
+tag replace damage source oracle
+def "Card A" oracle e4acac65-112b-48fc-bea3-44747c1389a3
+def "Card B" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @c
+card p1 battlefield "Card C" as @bear
+card p2 hand "Card B" as @one
+card p2 hand "Card B" as @two
+mana p1 {W}{W}
+mana p2 {R}{R}
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+
+[actions]
+p2 cast @one target @bear
+p2 pass
+p1 activate @c ability 0
+p1 pass
+p2 pass
+p1 choose @one
+p2 pass
+p1 activate @c ability 1
+p1 pass
+p2 pass
+p2 pass
+p1 pass
+
+[expect]
+zone @bear battlefield
+damage @bear 0
+damage @c 1
+stack 0
+
+[actions]
+p2 cast @two target @bear
+p2 pass
+p1 pass
+
+[expect]
+zone @bear graveyard
+damage @c 1

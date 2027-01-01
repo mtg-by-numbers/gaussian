@@ -1,0 +1,70 @@
+# Four seats. As a real Aura enters, the creature it is on deals damage equal to its power to another target (Oracle id
+# 4eedf21c): the 6/4 with a +1/+1 counter deals 7 to p2, it and not the Aura. If the creature is destroyed in response,
+# and the Aura goes after it, it still deals the damage it had as it last was: 6 (CR 113.7a, 608.2h; published ruling
+# 2025-07-25).
+scenario a-real-aura-makes-its-host-deal-damage-equal-to-its-power
+cites 120.2 113.7a 608.2h
+source cr-rule 120.2
+seats 4
+format commander
+tag trigger count oracle multiplayer
+def "Stand-in Grudge" oracle 4eedf21c-0ad1-48da-a9fe-2ffdbf8371e9
+def "Ivory Wurm" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Stand-in Doom" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Ivory Wurm" as @w counter +1/+1 1
+card p1 battlefield "Ivory Wurm" as @v
+card p1 hand "Stand-in Grudge" as @x
+card p1 hand "Stand-in Grudge" as @y
+card p2 hand "Stand-in Doom" as @k
+mana p1 {R}{R}{4}
+mana p2 {B}{B}{1}
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 33
+
+[actions]
+p1 cast @y target @v
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p3
+p1 pass
+p2 cast @k target @v
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @v graveyard
+zone @y graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 34

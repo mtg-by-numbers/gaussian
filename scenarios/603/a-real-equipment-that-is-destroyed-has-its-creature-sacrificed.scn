@@ -1,0 +1,46 @@
+# Four seats. p2 destroys an Equipment (f4350c4e-7e53-4401-b889-14bed27bee9c): it left the battlefield, so it became unattached,
+# and its creature is sacrificed.
+scenario a-real-equipment-that-is-destroyed-has-its-creature-sacrificed
+cites 603.2e
+source cr-rule 603.2e
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Bone" oracle f4350c4e-7e53-4401-b889-14bed27bee9c
+def "Card Smash" oracle 0ff78353-a26e-4b5a-948d-1c3b41d2dd1f
+
+[setup]
+card p1 battlefield "Card Bear" as @w
+card p1 battlefield "Card Bone" attached @w as @e
+card p2 hand "Card Smash" as @k
+mana p2 {G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @k target @e
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 1
+zone @e graveyard
+zone @w battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+zone @w graveyard

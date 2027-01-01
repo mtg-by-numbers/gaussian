@@ -1,0 +1,75 @@
+# CR 702.143a (ruling 2021-02-05): a real {2}{W} instant that deals 5 damage to
+# a target tapped creature and has foretell {W} (Oracle id
+# 70528ca9-195c-49a5-9d83-d51df3b0591f) can be foretold from hand for {2} as a
+# special action during its owner's turn while a plain instant cannot. It cannot
+# be cast for its foretell cost on the same turn, but as an instant it can be
+# cast from exile for {W} on the next player's turn and destroys a tapped 4/4.
+# Four seats.
+scenario real-precon-foretell-instant-next-turn-70528ca9-a1
+cites 702.143a
+source cr-rule 702.143a
+seats 4
+format commander
+tag oracle multiplayer foretell special
+def "Stand-in Verdict" oracle 70528ca9-195c-49a5-9d83-d51df3b0591f
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Beast" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 hand "Stand-in Verdict" as @verdict
+card p1 hand "Stand-in Bolt" as @plain
+card p1 battlefield "Stand-in Meadow" as @meadow
+card p3 battlefield "Stand-in Beast" as @tapped_foe tapped
+card p3 battlefield "Stand-in Bear" as @untapped_foe
+mana p1 {2}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+playable @verdict foretell
+not-playable @plain foretell
+
+[actions]
+p1 play @verdict foretell
+
+[expect]
+zone @verdict exile
+face-down @verdict
+pool p1 0
+not-castable-as @verdict foretold
+
+[actions]
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+castable-as @verdict foretold
+
+[actions]
+p1 activate @meadow
+p1 cast @verdict face 1 as impulse target @tapped_foe
+
+[expect]
+zone @verdict stack
+face-up @verdict
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @verdict graveyard
+zone @tapped_foe graveyard
+zone @untapped_foe battlefield

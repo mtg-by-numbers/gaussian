@@ -130,7 +130,7 @@ fn release_player_damage_cards_compile() {
             .unwrap_or_else(|e| panic!("compile refused {id}: {e}"));
         reads += usize::from(row.reads_damage_pairs());
     }
-    // The combat-only card reads the always-written combat row: no gate.
+    // The combat-only card reads the combat row, which has a gate of its own.
     assert_eq!(reads, 6, "every any-damage row sets the gate its seat row needs");
     // Both `c0ebc1df` and `ccb0f59b` now lower and compile with their damage-pair filters.
     for id in ["c0ebc1df-51ea-413b-bb88-7666a53ad783", "ccb0f59b-7947-4563-9e16-5d23246f4232"] {
@@ -192,25 +192,62 @@ fn event_object_pair_filter_compiles_and_evaluates() {
     assert!(none.is_err());
 }
 
+/// CR 702.122c, 702.171c: each side of "crewed or saddled this turn" is one atom, whose value says
+/// which of the two was tapped; it sets the program's bit, and only the event's object needs an event.
+#[test]
+fn a_crewed_pair_compiles_to_one_atom_and_evaluates() {
+    use gx_ir::cost::PowerTap;
+    use gx_ir::filter::ObjRef;
+    use gx_prog::filter::atom::crewed;
+    let st = Subtypes::default();
+    let site = gx_compile::filter::fills::INTERVENING;
+    for (ir, value) in [
+        (Filter::Crewed(PowerTap::Crew, ObjRef::Source), crewed::SOURCE),
+        (Filter::Crewed(PowerTap::Crew, ObjRef::EventSubject), crewed::EVENT_OBJECT),
+        (
+            Filter::Crewed(PowerTap::Saddle, ObjRef::EventSubject),
+            crewed::EVENT_OBJECT | crewed::SADDLED,
+        ),
+        (Filter::CrewedBy(PowerTap::Crew, ObjRef::Source), crewed::BY_SOURCE),
+    ] {
+        let f = gx_compile::filter::compile_with(&ir, Site::Other, &st, site).expect("compiles");
+        assert_eq!((f.atoms[0].kind, f.atoms[0].value), (atom::CREWED, value), "{ir:?}");
+        assert!(f.reads_crewed() && !f.reads_damage_pair());
+        assert_eq!(f.reads_event_object(), crewed::names_event(value), "{ir:?}");
+        let cx = FilterCx::default();
+        assert!(filter::test(&f, &creature(turn_history::CREWED), &cx));
+        assert!(!filter::test(&f, &creature(turn_history::DEALT_TO_EVENT), &cx));
+    }
+    for other in [
+        Filter::CrewedBy(PowerTap::Crew, ObjRef::EventSubject),
+        Filter::Crewed(PowerTap::Neither, ObjRef::Source),
+    ] {
+        assert!(gx_compile::filter::compile_with(&other, Site::Other, &st, site).is_err());
+    }
+}
+
 /// CR 400.7, 404.1, 500.4: "put into a graveyard from <zone> this turn" compiles
 /// to one `ARRIVED_THIS_TURN` atom whose value is the zone's code (any zone: 0),
-/// shares `needs::DEFENDER`, and matches the code in `blocked_by` bits 6-7; a
+/// shares `needs::DEFENDER`, and matches the code in `blocked_by` bits 5 to 7; a
 /// zone the code cannot tell apart refuses.
 #[test]
 fn arrived_this_turn_compiles_to_the_zone_code_and_evaluates() {
-    use gx_ir::filter::Zone;
-    use gx_prog::filter::{atom::arrived, blocked_by::ARRIVED_SHIFT};
+    use gx_ir::filter::{Arrival, Zone};
+    use gx_prog::filter::{atom::arrived, blocked_by};
     let st = Subtypes::default();
     let cx = FilterCx::default();
     let at = |code: u8| Candidate {
         sig: 1u128 << (sig::TYPES + type_bit(CardType::Creature)),
-        blocked_by: code << ARRIVED_SHIFT,
+        blocked_by: blocked_by::arrived(code),
         ..Candidate::default()
     };
+    const CODES: [u8; 6] = [0, 1, 2, 3, arrived::MILLED, arrived::DISCARDED];
     let cases = [
-        (Some(Zone::Battlefield), arrived::BATTLEFIELD, [false, true, false, false]),
-        (Some(Zone::Library), arrived::LIBRARY, [false, false, true, false]),
-        (None, arrived::ANY, [false, true, true, true]),
+        (Arrival::From(Zone::Battlefield), arrived::BATTLEFIELD, [false, true, false, false, false, false]),
+        (Arrival::From(Zone::Library), arrived::LIBRARY, [false, false, true, false, true, false]),
+        (Arrival::Anywhere, arrived::ANY, [false, true, true, true, true, true]),
+        (Arrival::Milled, arrived::MILLED, [false, false, false, false, true, false]),
+        (Arrival::Discarded, arrived::DISCARDED, [false, false, false, false, false, true]),
     ];
     for (from, code, want) in cases {
         let ir = Filter::AllOf(vec![Filter::Type(CardType::Creature), Filter::ArrivedThisTurn(from)]);
@@ -219,7 +256,7 @@ fn arrived_this_turn_compiles_to_the_zone_code_and_evaluates() {
         assert_eq!((f.atoms[0].cmp, f.atoms[0].value), (cmp::EQ, i16::from(code)));
         assert!(f.reads_defender() && f.reads_arrived() && !f.reads_turn_history());
         assert_ne!(f.self_reads & facet::DESIGNATION, 0);
-        for (c, w) in (0..4).zip(want) {
+        for (c, w) in CODES.into_iter().zip(want) {
             assert_eq!(filter::test(&f, &at(c), &cx), w, "{from:?} on code {c}");
         }
         let neg = Filter::AllOf(vec![
@@ -227,11 +264,11 @@ fn arrived_this_turn_compiles_to_the_zone_code_and_evaluates() {
             Filter::Not(Box::new(Filter::ArrivedThisTurn(from))),
         ]);
         let n = compile(&neg, Site::Other, &st).expect("negated compiles");
-        for (c, w) in (0..4).zip(want) {
+        for (c, w) in CODES.into_iter().zip(want) {
             assert_eq!(filter::test(&n, &at(c), &cx), !w, "not {from:?} on code {c}");
         }
     }
-    let hand = Filter::ArrivedThisTurn(Some(Zone::Hand));
+    let hand = Filter::ArrivedThisTurn(Arrival::From(Zone::Hand));
     let e = compile(&hand, Site::Other, &st).expect_err("hand is not a code");
     assert_eq!(e, "engine:arrived from zone");
 }
@@ -274,4 +311,34 @@ fn release_arrived_cards_compile_and_read_arrivals() {
     let l = ix.lower_one(other).expect("lower").expect("lowered");
     let row = gx_compile::layout::compile(&l.card, &st).expect("compiles");
     assert!(!row.reads_arrivals());
+}
+
+/// CR 510.2, 120.3a: each card that asks which players were dealt combat damage by what turns the record on
+/// (`Row::reads_combat_seats`), whatever holds its filter: a target, a trigger, a routine's constants or
+/// a condition; a card that asks for damage of any kind does not.
+#[test]
+fn release_combat_seat_cards_turn_their_record_on() {
+    use gx_front::{lower::index::Index, ogram};
+    let Some(dir) = ogram::default_dir() else {
+        println!("turn_history_filter: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let ix = Index::open(&rel).expect("lowered cache index");
+    let st = Subtypes::default();
+    let reads = |id: &str| {
+        let l = (ix.lower_one(id).expect("lower")).unwrap_or_else(|| panic!("{id} lowers"));
+        let row = gx_compile::layout::compile(&l.card, &st);
+        row.unwrap_or_else(|e| panic!("{id} compiles: {e}"))
+            .reads_combat_seats()
+    };
+    for id in [
+        "1a20e805-c80b-4710-917b-706d29ec395e",
+        "2eb1b429-8d11-42f3-8815-5a60b6a4e2d5",
+        "6e64f1e0-ddd6-4ee7-8797-086e234b02e8",
+        "ccb0f59b-7947-4563-9e16-5d23246f4232",
+    ] {
+        assert!(reads(id), "{id}");
+    }
+    assert!(!reads("43f89524-4b22-4707-9aba-6eb4c01d75dc"), "any damage");
 }

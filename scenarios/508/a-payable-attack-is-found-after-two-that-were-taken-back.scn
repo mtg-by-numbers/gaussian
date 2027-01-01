@@ -1,0 +1,68 @@
+# Cards A and B (Oracle id 58edb282) cannot attack alone, each attacker costs {2} (Oracle id
+# ea9709b6), card B and the druid tap for mana, and p1 has three lands. Card B with the druid cannot
+# be paid, so that declaration is taken back, twice. Card A with card B is paid with the mana of the
+# druid, and the third try finds it. The creature with defender (Oracle id 35e684fd) can never
+# attack, so it is no company.
+scenario a-payable-attack-is-found-after-two-that-were-taken-back
+cites 508.1c
+source cr-rule 508.1c
+seats 4
+format commander
+tag combat oracle multiplayer mana
+def "Stand-in Loner" oracle 58edb282-a124-47bc-b123-1c34b6804f48
+def "Stand-in Druid" oracle 3f3b2c10-21f8-4e13-be83-4ef3fa36e123
+def "Stand-in Glow" oracle 81c223a5-5ff2-43e5-bd0b-25c4f72b2150
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Toll" oracle ea9709b6-4c37-4d5a-b04d-cd4c42e4f9dd
+def "Stand-in Wall" oracle 35e684fd-69e3-4137-bf15-94f705191f5e
+
+[setup]
+card p1 battlefield "Stand-in Loner" as @a
+card p1 battlefield "Stand-in Loner" as @b
+card p1 battlefield "Stand-in Druid" as @elf
+card p1 battlefield "Stand-in Glow" as @glow attached @b
+card p1 battlefield "Stand-in Forest" as @l1
+card p1 battlefield "Stand-in Forest" as @l2
+card p1 battlefield "Stand-in Forest" as @l3
+card p2 battlefield "Stand-in Toll" as @toll2
+card p3 battlefield "Stand-in Toll" as @toll3
+card p4 battlefield "Stand-in Toll" as @toll4
+card p1 battlefield "Stand-in Wall" as @wall
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat
+autopay
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b p2
+p1 attack @b p2
+
+[expect]
+decision p1 attackers
+offered attack @a p2
+not-offered attack @wall p2
+
+[actions]
+p1 attack @a p2
+
+[expect]
+done-not-offered
+offered attack @b p2
+
+[actions]
+p1 attack @b p2
+
+[expect]
+decision p1 priority
+attacking @a
+attacking @b
+tapped @elf
+tapped @l1
+tapped @l2
+tapped @l3

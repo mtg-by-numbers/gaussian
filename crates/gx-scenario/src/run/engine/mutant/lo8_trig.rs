@@ -31,6 +31,8 @@ group! {
     /// the condition on the first event only, so the others trigger whenever
     /// they occur (wrong, CR 603.2, 603.4).
     OrTriggerDropsTheCondition,
+    /// "From anywhere other than" a zone asks where the object is now, not what it left (CR 603.6c broken).
+    ElsewhereReadsWhereItIs,
     /// The events of one trigger on any of several, with "only once each
     /// turn", each count the limit apart, so the one ability triggers once for
     /// each event in a turn (wrong, CR 603.2h).
@@ -61,6 +63,7 @@ group! {
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[(M::TapIgnoresTappedState, "tap-ignores-tapped-state"),
+    (M::ElsewhereReadsWhereItIs, "elsewhere-reads-where-it-is"),
     (M::FaceDownSourceTriggers, "face-down-source-triggers"),
     (M::GrantedRuleSurvivesLoss, "granted-rule-survives-loss"),
     (
@@ -107,7 +110,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AnyOfFirstAlternativeOnly,
         &["603.1b"],
-        &["a-trigger-on-either-of-two-events-shares-one-body"],
+        &[
+            "a-trigger-on-either-of-two-events-shares-one-body",
+            "a-real-creature-spell-that-becomes-a-target-draws-its-controller-a-card",
+            "a-real-card-in-a-graveyard-returns-after-a-red-spell-or-a-red-planeswalker-hit",
+            "a-real-red-creature-or-spell-that-deals-damage-hits-its-controller-as-hard",
+        ],
     ),
     (
         M::OrTriggerDropsUpTo,
@@ -126,6 +134,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::OrTriggerDropsTheCondition,
         &["603.4"],
         &["a-trigger-on-either-of-two-events-under-a-condition-keeps-it-on-both"],
+    ),
+    (
+        M::ElsewhereReadsWhereItIs,
+        &["603.6c"],
+        &[
+            "a-real-creature-hears-a-creature-card-that-dies-is-milled-or-leaves-a-graveyard-once",
+            "a-real-creature-grows-as-an-artifact-of-its-owner-reaches-a-graveyard",
+        ],
     ),
     (
         M::SharedLimitCountsEachEvent,
@@ -182,6 +198,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OrTriggerDropsUpTo, "gx-front::lower::anyof"),
     (M::GivenOrTriggerFirstEventOnly, "gx-front::lower::grant"),
     (M::OrTriggerDropsTheCondition, "gx-front::lower::anyof"),
+    (M::ElsewhereReadsWhereItIs, "gx-core::trigger::program"),
     (M::SharedLimitCountsEachEvent, "gx-core::trigger::group"),
     (M::GrantedSelfRuleDropped, "gx-front::lower::grant"),
     (M::GrantedRuleSurvivesLoss, "gx-view::chars"),

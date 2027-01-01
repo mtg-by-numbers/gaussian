@@ -1,0 +1,41 @@
+# 4a17fb46 on one of two creatures with an ability for {1}: that asks {4}, the other creature its {1}. 4 mana are there.
+scenario an-ability-of-a-real-bonded-creature-costs-three-more
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag oracle costs activate multiplayer
+def "Stand-in Bond" oracle 4a17fb46-70db-4c9a-ac0e-dfc774345673
+def "Stand-in Merfolk" oracle 05f3638f-3c66-47bb-8a82-ad173e152573
+
+[setup]
+card p1 battlefield "Stand-in Merfolk" as @a
+card p1 battlefield "Stand-in Merfolk" as @b
+card p2 battlefield "Stand-in Bond" as @x attached @a
+mana p1 {C}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @a
+offered activate @b
+
+[actions]
+p1 activate @a
+
+[expect]
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @a 3 2
+stats @b 2 3

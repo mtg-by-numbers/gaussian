@@ -172,7 +172,8 @@ which is shuffled back writes every mill row, then the shuffle.
 The frame's sets and the `ChoiceMade` action code name entries by their
 `repl_index` number, so the number is pinned as a function of the store alone:
 the battlefield's indexed slots in slot order, each slot's definitions in
-definition order, the slot's counter rules entries (122.1c, 122.1h), a
+definition order, those of the statics it was given in the order of its layer-6 grants (CR 113.10, 613.7;
+`repl_index::given`), the slot's counter rules entries (122.1c, 122.1h), a
 commander's 903.9b rules entry right after its slot's own
 (a marked card in any zone but the command zone, [13](13-multiplayer.md)), then
 the live shield rows in row order. A battlefield slot is
@@ -283,7 +284,7 @@ set register must refuse `engine:set in a replacement`.
 Several candidates are not a choice when every order gives the same game, and
 then the first applies and nobody is asked. That holds only when they are one
 ability several times over: equal entries but for the source, whose sources are
-the same card under the same controller; mandatory, not for one use, with no
+the same card (the copied one, of a copy) under the same controller; mandatory, not for one use, with no
 shield row, and a routine that spends nothing of its source (umbra armor
 destroys its Aura, so two of them are still a choice). One other effect among
 the candidates brings the whole choice back. Regeneration shields on one
@@ -291,6 +292,33 @@ permanent are the exception to "no shield row": they are exact copies that end
 together, each a state of its own, so they are not asked either. Equal
 plain damage shields are not asked when each applies for all it can
 ("Shields" below).
+
+What another effect changes about an object that enters has one form, `gx_ir::enter::Changed`: what enters, whether
+only an object that wasn't cast, and the change (tapped, untapped, more counters, exiled instead; CR 614.1a, 614.1c,
+614.1d). `gx-front` `lower/replace.rs` reads it, `gx-compile` `replace/entering.rs` makes the row, for a permanent that
+says so and, as a shield row, for a spell or ability that says so for a time. Two more changes are shuffled into the
+owner's library instead (`routine::ZONE_REPL` argument `SHUFFLED`) and tapped and attacking (`ATTACKING`,
+[10](10-combat.md)). The filter reads the object as it would
+exist on the battlefield (CR 614.12); "wasn't cast" is a fact of the move, so it is the row's qualifier (`UNCAST`,
+`UNCAST_CARD`); so is "from exile or after being cast from exile" (`FROM_EXILE`), which reads where the spell was cast
+from in the facts of its object (CR 601.2a). Counters for the creature that the spell's own cost returned to a hand read
+the mana value the payment wrote down as that creature left (CR 608.2h). A token that would be exiled instead of entering is not created (CR 701.7a). More counters are added
+to those the object enters with, so what changes the number of counters sees them; several such effects are never
+ordered.
+
+"And it wasn't cycled" is a fact of the move too: the discard that pays for a card's own cycling carries a mark, and the
+row's qualifier `UNCYCLED` leaves that one out (CR 702.29a). "Has cycling" is asked of the object where it still is: a
+permanent that lost its abilities has none, one that copies a card with cycling has it (CR 613.1f, 707.2). No program
+gives cards in a hand cycling yet; the first that does is read here too.
+What would go to a graveyard may go to an end of its owner's library instead (`ZONE_REPL` arguments `LIBRARY_TOP`,
+`LIBRARY_BOTTOM` and, revealed first, `REVEALED_BOTTOM`; `replace::zone_redirect`). The owner orders cards that go to one
+end at one time (CR 401.4). So each such move gets a marker row behind it (`act::placed`: a `Shuffle` row with a cause byte
+of its own), and when every replacement has applied, the batch waits while two or more markers name one end of one
+library. The owner picks the card that goes next (`control::replace::entry::placing`), and its move is put in front of the
+others'. A marker whose card is alone or goes elsewhere after all (CR 616.1, 903.9b) is dropped; none is written. The
+others are told of such moves in the order of the objects' numbers, not in the owner's ([17](17-wire-protocol.md)).
+A card that a spell or ability of an opponent has you discard may go on top so, revealed (`REVEALED_TOP`), and not only in
+place of the graveyard: "anywhere else" is exile too, where madness has sent it by then (CR 616.1f).
 
 "Enters tapped" about a permanent that enters tapped already changes nothing, so it is
 left out of the order and not applied (`gx-core::replace::alike`; CR 616.1f). It stays while an
@@ -308,14 +336,38 @@ card's (`gx-core::act::entering::copying`). Asked before the order are the choic
 that way. One case is left out: a copy that enters together with a permanent whose own entry was staged
 with the batch, as nothing met it, has its copied entry staged with the answer too.
 
+What the effect that puts a permanent onto the battlefield says of it as it enters, "if it's a creature,
+it enters with a +1/+1 counter on it" or "if it's a creature, it's a Zombie in addition", is one gate
+(`gx-core::act::entering::when`; CR 614.1c, 614.12, 608.2c). The routine stages a `LinkSet` row
+`ENTERS_WHEN` behind the move (`DESIGNATE r, #ENTERS_WHEN, #filter`), and behind it the counters and effects
+it guards. The test is made of the permanent as it would exist on the battlefield, before what else replaces
+the entry reads it, and the gate goes, with what it guards when the test fails. For a permanent that may enter
+as a copy the gate waits in the `Replace` frame until that is answered (CR 616.1c). "If that card is a
+creature card" asks the card instead and has no reader here.
+
+"Under the control of an opponent of your choice" (CR 616.1b) is asked before everything else the entry does but
+the copy (CR 616.1c), for what is left is read of the permanent as that player would control it (CR 614.12;
+`gx-core::act::entering::under`). A lone opponent is not asked about. The answer stands in the position bits of the
+move, which a battlefield has no other use for (`gx_state::zone::with_under`), so every reader of who controls what
+enters sees it. A permanent that enters as a copy is asked once it is known what it copies.
+
+"It enters with your choice of a flying counter or a first strike counter" (CR 614.1c, 614.12a) stages one
+counter of each kind behind the entry and the question `COUNTER_CHOICE` before them. The answer comes ahead of
+what else replaces the entry, in turn order with the other players' questions, and takes away the counters
+that were not chosen (`gx-core::control::replace::entry::counters`), so a doubler sees only the chosen kind.
+
 "Instead create one of each" of several tokens is one effect and one entry
 (`gx-core::replace::each_token`; CR 614.1a). When it applies, it takes every
 creation row of the event it meets, not only the one at the cursor, and is spent
 for all rows that player creates (CR 614.5).
 
 **The creation of tokens** (`gx-core::replace::creation`; CR 111.1, 614.1a,
-616.1, 616.1g). The tokens one player creates at once are one event over several
-rows. At the first of them, phase 1 finds the effects on the creation over all of
+616.1, 616.1g). The tokens one creation makes for one player are one event over
+several rows. An instruction that names several kinds of token is one creation
+for each kind: an effect that changes the number or kind of the tokens applies to
+each of them (published ruling on 885d68de, 2021-06-18), so "plus an additional"
+adds one token for each kind.
+At the first row of the event, phase 1 finds the effects on the creation over all of
 them ("twice that many", "plus an additional", "instead create"), has that player
 order them, and applies each once, to every token it meets. The tokens of another
 player are an event of their own. Only when none is left does phase 1 look at how
@@ -330,7 +382,30 @@ An entry can ask something before its counters are replaced (read ahead, riot,
 unleash, devour, amplify, tribute). Phase 1 then stops at that token
 (`Phase1::Ahead`) and the frame at its `AHEAD` stage saves the place: `cursor` is
 the creation row + 1, with the applied sets of that row and of those after it. A
-`cursor` of 0 is a question about a card, before phase 1.
+`cursor` of 0 is a question about a card of the first player of the batch, before phase 1.
+
+Players answer in turn order (CR 101.4): the players before a card that asks something early
+order the effects on their own rows first. Phase 1 therefore stops at the first row of
+that card's player (`gx-core::replace::apnap::early_turn`), asks all early questions of that
+player, and goes on with their rows. The frame saves that row + 1 in `cursor`, with the bit
+`TURN` (`gx-core::replace::phase1`), which tells it from a token's place; nothing of the
+rows from there on is settled. The entry questions of the players before are asked there
+too, before the early ones. When no early choice comes sooner, phase 1 stops for such a question as
+well, at the first row after its player's, so nobody behind orders anything before it is answered. The player's rows begin at the first of their moves: a
+token made for another player can stand between a move and its question (`rider::join`). Phase 1 reads the
+state before the batch (CR 614.12), so an answer gives the rows before no new effect, and
+they are not looked at again. It can make a token, when the death of a devoured creature is
+replaced. The token stands in turn order: before what enters for the players behind the one who creates it
+(`rider::join`), so an earlier player orders its effects before the later player goes on (CR 101.4d), and
+phase 1 stops at it while a choice of a player before that one is open (`apnap::waits_for_earlier`). A batch about one player never stops there.
+
+The token a replacement creates is named by the card whose ability the source has (`replace::rider::token_of`):
+the copied card of a permanent that is a copy (CR 707.2), and of a merged one the component that says it
+(702.140e), never the source's own card.
+
+An entry of a merged permanent says which component it is of (`reserve` of the entry, 0 for the top;
+`gx-view::repl_index::face_of` alone reads it back), so its filter, its condition and its row are read on the card that
+has the ability (702.140e). The index is derived: nothing of it is saved.
 
 A token made in place of a death, a sacrifice or another move goes with that move
 (`gx-core::replace::rider`; CR 614.6, 800.4a). While the batch is staged, the
@@ -404,7 +479,8 @@ A spell that an effect has enter with more counters ("that creature enters with 
 counters") carries them as a mark, one link id for each row of `gx_prog::enter::ENTERS_WITH`,
 summed over every such effect; `own::granted` adds them to the same counters, so a replacement
 of the event sees them all (CR 614.1c, 616.1). The mark is the spell's: a copy of it, and the card as
-any later object, has none (CR 400.7, 707.10).
+any later object, has none (CR 400.7, 707.10). A spell that gains bloodthirst has its row too: the number holds the
+condition beside the count (`gx_prog::enter::under`), which is asked as the permanent enters (CR 614.12, 702.54a).
 A game whose program has no grant (`has_entry_grants()` false) pays one
 flag test per entering move. A program that has grant cards pays the pass only
 while a permanent *on the battlefield* carries grants: the gate walks the
@@ -463,6 +539,24 @@ resolves, while a live permanent keeps its mark. One batch making several
 such entries asks its choices in APNAP order (CR 101.4), each move grouped
 with its own mark row.
 
+A chosen player (CR 607.2d) is one more kind, read by five things and never by a relation to "you": an effect
+(`GET` of the kept value), a filter ("the chosen player controls", atom `CHOSEN_PLAYER`), a counted size (count
+word code `COUNT_CHOSEN_PLAYER`: the count that player would make as "you"), a damage replacement
+(`PLAYER_CHOSEN`, alone or beside that player's permanents) and a step's trigger row (seat byte
+`CHOSEN_PLAYER`). With no choice, or once that player left the game, each finds nobody (CR 800.4a), and a copy
+made after the entry has no choice (CR 607.5a). A face that names the chosen player and chooses none as it
+enters is refused.
+
+The player an Aura is attached to (CR 303.4b) is a player relation of an entry too (`PLAYER_ENCHANTED`), read from the
+Aura's host when the event happens, so it follows a move and finds nobody once the Aura is attached to no player.
+
+A type chosen that way can switch on another permanent's "enters with an additional counter" (CR 616.1f;
+`gx-core::act::entering::retype`). Such a type is asked before phase 1, like read ahead (operand `c` of its
+mark is 1), after the other early choices of its player: the counters are an event inside the entering, so what applies to them comes after the choice
+(616.1g). The new counters join the object's row of that kind, and every effect on counters reads the object
+with the type it named (`act::entering::grant::entering_read`, CR 614.12). One effect applies unasked, and
+for several that differ the player gets the ordinary question (616.1).
+
 An effect that exiles an object instead of letting it leave the battlefield in any other way
 (`Effect::ExileIfLeaves`, CR 614.1a) writes that same unearthed fact by `DESIGNATE obj,
 DESIGNATE_LEAVES_EXILED`, with no end step of its own: one mark and one redirect for both.
@@ -476,6 +570,8 @@ and a batch with no staged mark never sees the entry stage.
 creatures" and "reveal any number of cards from your hand that share a creature type with it" are
 entries (`Entry::devour`, `Entry::amplify`: the counters each pick earns) asked at the read-ahead
 stage: one `DEVOUR_LINK` or `AMPLIFY_LINK` mark after the move and one placeholder +1/+1 counter row.
+Devour of a quality (CR 702.82c) holds that quality in `conds[0]` (`Entry::devours`), and the question offers
+the permanents its controller controls that have it; without one it offers creatures.
 The question is one `Choose` frame of the object kind with a minimum of none and `DONE`, never a yes or
 no for each creature, over the creatures its controller controls or the cards of its hand that share a
 creature type. That type is one of the creature as it enters, with the exceptions of the copy it is (CR
@@ -503,27 +599,36 @@ at the opponent: 0 pays, 1 declines), then `TRIBUTE_PAID` or `TRIBUTE_UNPAID`, w
 `Cond::TributeNotPaid`, the row `cond::TRIBUTE_UNPAID`: it reads the mark when the event occurs and is not
 asked again on resolution, since the answer is fixed once the permanent is on the battlefield.
 
-**A price in life** (CR 614.1c, 614.12a, 119.4): an optional payment of life
-as a land enters, tapped without it, is one more staged mark, its amount
-in the row's operand (`control::replace::entry::price`). It is asked before
-phase 1, so the `LoseLife` row that a yes puts in the mark's place meets the
-replacements of a loss of life, and a no only sets the move's tapped bit. A
-player who cannot pay, after what the same batch already takes from them, is not
-asked. The row's source is the permanent, so a departure that takes the
-permanent takes the payment too (800.4a).
+**A price as it enters** (CR 614.1c, 614.12a, 118.12, 119.4): "you may pay 2 life",
+"you may reveal a Dragon card", "sacrifice a Forest instead" is one entry (`Entry::price`):
+one part of a cost (`gx_prog::part`), what hangs on it (enters tapped without it, goes to
+the graveyard instead, one or more +1/+1 counters with it, or one for each object paid),
+whether a permanent of that kind counts as well, and whether the player may decline. It is
+one more staged mark (`control::replace::entry::price`), asked before phase 1, so the rows
+that a payment puts in the mark's place meet the replacements of a loss of life, a discard
+or a sacrifice. What can be taken is the cost code's answer (`activate::costs`), less, for a
+part that moves it, what the batch moves already (614.13a); a player who can't pay is not
+asked. Life is a question of two answers, its amount in the row's operand; objects are one
+pick list. A sacrifice that is replaced is still paid (118.12). The life row's source is the
+permanent, so a departure that takes the permanent takes the payment too (800.4a).
 
 **Entering as a copy** (CR 614.1c, 614.12, 616.1c, 707.2, 707.5, 707.6): "you may have it enter as
 a copy of a permanent" is an entry (`Entry::copy`: the permanents it may copy, and whether it
 enters tapped) asked first, at the read-ahead stage. Staging inserts one `ENTRY_COPY_LINK` mark
-after the move and none of the rest of its entry. The answer is a permanent on the battlefield now
+after the move and none of the rest of its entry. The answer is a permanent on the battlefield now, or a
+card in a graveyard when the text says so (it is still there, whatever moves with the batch: CR 614.12a),
 that passes the filter as `chars` reads it (a choice, so hexproof does not matter), or none (kind
 `TYPE`, as an Aura's host choice: `CHOOSE | 0` is none); with nothing to copy nothing is asked.
 Once the answers are in, `act::entering::copying::restage` stages the entry the chosen permanent's
 copiable values name (`ChEntry::copy`), else the printed one, and for a permanent one `CeAdd` of the
 built-in layer-1a routine `BUILTIN_ENTRY_COPY_ROUTINE`, in the entering batch, lasting while it is on
-the battlefield (CR 603.6a). A copied card's own "may enter as a copy" is asked again, the records staged so far say what the entry is now (CR 707.5, 614.5, 616.2; declining keeps that card as printed). A permanent that only leads back to a
+the battlefield (CR 603.6a). A created token has the text of the card it copies, so it is asked too, once its creation is settled, each token for itself, and it stops the batch at its own row (CR 707.5, 616.1g). A copied card's own "may enter as a copy" is asked again, the records staged so far say what the entry is now (CR 707.5, 614.5, 616.2; declining keeps that card as printed). A permanent that only leads back to a
 state the entry already had (the same copied values, tapped or not as it is now) is not offered: that
-is a lap of an optional loop (CR 733.2), so the asking ends whoever answers (`copying::Chain`). Cost: the
+is a lap of an optional loop (CR 733.2), so the asking ends whoever answers (`copying::Chain`). Counters
+the same text adds to the copy ("an additional +1/+1 counter if it's a creature") are in the entry's
+counter cells, marked `copy::WITH`: at most two pairs, each under a test of the object as it enters,
+of the permanent it copies, or under none (`Entry::copy_counter`), and none when it copies nothing (CR 614.1c,
+614.12); they join the counters of the copied text in one event. Cost: the
 read-ahead path of a batch whose move has such an entry; the grant gate (`act::entering::gate`)
 opens for a battlefield move while a layer-1a record lives, and for this record only when
 the card it copied carries entry grants.
@@ -546,6 +651,26 @@ are one event (CR 615.5). A step says whether it counts the damage there was or 
 (`Step::prevented`; `then::place` decides as above). Two copies of an effect that each
 change their own permanent are a choice (CR 616.1), and the one chosen takes all the damage of that
 time (`body::one_for_all`).
+
+**Another number of counters** (CR 122.1, 122.6, 614.1a): one entry whose affected code names permanents,
+players or both, so it applies once to a kind put on a thing (614.5). Who puts them is the seat of a
+permanent's row; a player's row names who gets them, so there it is who controls the spell or ability at
+work, or the source of the damage (120.3b, 122.6a). "If an effect would put" is qualifier `PUT_BY_EFFECT`: it
+passes over a row of cause `NOT_BY_EFFECT` (a cost, a turn's lore counter, a result of damage). Counters an
+entry has changed are an effect's from then on, so they lose that cause (614.16).
+
+A body whose one step is `MORE` or `PREVENT` leaves damage: `replace::body::change` reads a number as
+the damage would be dealt (`body::number`: the counters of a kind on the replacement's permanent, that
+permanent's power, or the creatures its controller controls) and adds it to the amount or takes it
+off (CR 614.1a, 615.1).
+`SET` makes the amount the step's own number. `SHUFFLE_IN` stages the move of what the damage would be
+dealt to and the shuffle of its owner's library, which is shuffled wherever the object goes (CR 701.24c);
+`HEAL` stages a `ClearDamage` before the damage, which is dealt (CR 120.6).
+
+A body row holds what the damage itself must be (`Body::when`, `Body::than`): at least or at most so
+much, or of a source that shares a colour with the creature. `body::hears` asks it beside the filters, on
+the amount and the source the row has when the question comes, so damage another effect has changed is asked
+about anew (CR 616.1f). A condition on the board is a `Program::repl_cond` row and not a field here.
 
 **Shields** (CR 615.7 to 615.11): a shield's routine prevents
 `min(amount, remaining)` and the reduced damage continues. A shield is
@@ -601,6 +726,9 @@ applicable prevention still applies once (the applied set, CR 615.12a), a
 shield stages a `ShieldUse` with `b = 0` and leaves `remaining` untouched, a
 static prevention changes nothing, and the row is dealt in full. A use that
 prevented nothing triggers no "damage is prevented" watcher (CR 615.13).
+"Damage can't be prevented" as a printed ability, or for a turn, is an entry of class CANT with the
+routine `NONE | NOT_PREVENTED`: phase 1 applies it first of all, before protection, and it sets that
+bit on the row (`shield::settles`). A game without such an entry pays one bit test for each damage row.
 
 **What was prevented** (CR 615.13, `replace::noted`). When an ability waits for prevented
 damage, each prevention stages an `Act` row of action `DAMAGE_PREVENTED` at the batch's end, with the
@@ -627,7 +755,9 @@ rows of its routine (side table `SHIELD_ROW`, `gx-prog::side`): "you" in one is 
 `controller` and the source its `source`. `Effect::MakeReplacement` is the one record
 of such an effect (`gx-front::lower::replace_made` reads it, `gx-compile::routine::made`
 compiles it): the row keeps the one object or player the effect names, and what the effect
-describes is a filter. A body row says what happens in
+describes is a filter. An effect worded as a permanent's own replacement is
+`Effect::MakePrinted`: the same reader reads the words, `replace::row` compiles them and each row
+becomes a shield row; the player the effect names is the one the row keeps. A body row says what happens in
 place of damage or of a draw (`gx_prog::repl::body`). "Except the first one they draw in each of
 their draw steps" is the qualifier `LATER_DRAW`: the `Step` frame of a draw step keeps how many cards
 the active player had drawn as it began (`control::step::draws`). Body rows share the shield
@@ -663,6 +793,12 @@ whole row and zero it, journalled through the `SHIELD_ROW` undo pool code.
 `ShieldUse` journals `SHIELD_REMAINING` while the shield stands: a use that
 spends the row goes straight to the free path, whose row record already holds
 `remaining`, so it writes no second record for the same bytes (#469).
+
+A body row whose text reads the object that made it (CR 615.5) keeps that object's last-known row from when it
+leaves (CR 608.2h), as a delayed record does (`act::delayed_source`; [08](08-triggers.md)): `source` is then the
+LKI row + 1, one reference to it, and `emit::maker` reads who made the row either way. Used up, such a row is
+not freed but stands for nobody (`emit::shield_spent`): the ability that runs the text takes the last-known row
+over, and a `ShieldEnd` frees the shield's.
 
 The row's `expires` nibble names the clock that ends it
 (`emit::shield_dur`, read through `emit::dur`): 0, end of turn; 1, until its
@@ -751,6 +887,98 @@ resumed from its `Replace` frame never stages a result twice.
 only an unreplaced draw from an empty library writes `SEAT_STATUS`, the
 drew-from-empty flag that 704.5b reads ([03](03-events-journal.md), [09](09-sba.md)).
 
+What takes the place of a draw may ask, look at cards or read what it did itself (body act `RUN`,
+`gx_prog::repl::body`). Such a routine can't run inside `act`: it needs frames. The row of the draw
+becomes an `Act` row with cause `act_kind::DRAW_ROUTINE` (a the source, b the routine, c the number
+of key rows behind it, the seat the player who would draw), and phase 1 stops there (CR 121.2: what
+was before it in the batch is done first). `control::replace::ran` does the rest:
+
+- The batch waits in its `Replace` frame at stage `RUN` (4). `begin` puts the routine on the stack as
+  an ability with a `Resolve` frame over it and sets stage `RAN` (5).
+- When the routine ends only that ability ceases: no player gets priority, no state-based action is
+  checked and no trigger is put on the stack (CR 117.3b, 603.3, 704.3 speak of a resolution, and the
+  one going on is the effect that draws). Then the batch goes on with its next draw. The replaced
+  draw gives no card to the rest of its effect (CR 121.6c, 614.11b).
+- A draw the routine makes itself is still the event that was replaced (CR 614.5), so it starts with
+  the effects applied so far. A key row names each of them: a its source with the incarnation, b its
+  shield and routine, c its kind, qualifier and class, flags its place among equal ones. The numbers
+  of the replacement index would not do: the routine moves cards and the index is numbered anew. A
+  source that left and came back is another object (CR 400.7) and may apply.
+- What the routine does is caused by the controller of the permanent whose effect it is, also when that
+  isn't the player who would draw (`ran::cause`; CR 109.5, 614.6): a card that asks whether an opponent
+  makes its owner discard it is answered from there. This is our reading; no ruling names the case.
+- The "you" of the routine is the player who would draw. If they leave the game the routine ends with
+  them (CR 800.4a) and the draws of the others go on. An effect for a number of draws is used up before its
+  routine asks anything, so it is gone with nobody (`control::replace::ran::use_shields`; CR 614.5).
+- An effect may make such a replacement for a draw to come ("the next time you would draw a card this turn, ...
+  instead"). Its routine is a trigger row of the card that no event triggers, as a printed one's is
+  (`layout::granted::made_in_place_of_draws`); the body row names it, and the card is the source also when it is gone.
+  A routine that needs a target of the ability that made it is refused (`compile:target register`): nothing keeps it.
+- "If you can't, you lose the game" counts what the instruction before it moved (`lower::pay::moved::must`; CR 609.3).
+- No row of this kind is committed. A frame without room for the keys and more than 16 equal effects stop by name
+  (`StepError::Unbuilt`).
+- A draw could be made while a cost is paid, by damage that a mana ability deals (CR 605.3b, 615.5). Its routine
+  would run there and then, above the `Activate` frame. The one card that leads there is off by name (`b187aeeb`,
+  `gx-front` `lower/held.rs`): automatic payment answers a question of another player, and a player who loses the
+  game as the cost of an attack is paid leaves it open.
+- A draw that no routine makes pays one look at the kind of the top frame (`ran::resolves`), and only
+  when some effect could replace it.
+
+"One or more cards" and "two or more cards" are about all the cards of one instruction (CR 121.2a), which such an
+effect meets before any of the single draws is looked at (CR 616.1g):
+
+- Where such an effect applies, `DRAW`, the draw step and the monarch's draw stage one row in place of their draws:
+  an `Act` with cause `act_kind::ABOUT_TO`, as for a scry, with the qualifier `DRAWS` and the number of cards in c
+  (`replace::whole_draw`). Its text runs as above, for the player who would draw, and "that many" is the number.
+- Two cards that an effect puts in place of one draw are such an instruction again (`drawn::again`). When no effect
+  is on it, it is its single draws again (`drawn::expands`).
+- An instruction of which that player can't draw even the first card is left alone: nothing takes the place of what
+  can't happen (CR 614.17c). One who may draw one of two cards "would draw two" (CR 121.2b).
+
+The same row and frame run what follows damage that was prevented, when a step of the static rewrite can't say
+it (CR 615.5: "that damage is prevented, then ..."; `replace::body`, `replace::drawn::behind`):
+
+- One effect follows all the damage of one time with one row, whose high half of b is the amount of all that
+  damage. The rows stand behind every other row, so the rest of the damage and its results are written first.
+- A text that follows a prevention is no part of the damage, so what it does starts with nothing applied. A text that an
+  "instead" puts beside the damage (`body::change`: the source deals it, and the effect deals that much to another player) is
+  a part of the one event as it was changed (CR 614.5, 616.1f): its row has the applied set of the damage, key rows
+  name each effect as behind a draw's routine, and the damage the routine deals starts with them.
+- The routine reads that amount as a trigger on that damage would (`Ctx::EventN`). Its "you" is the controller of
+  the effect as the damage would be dealt. Damage that can't be prevented is still followed (CR 615.12), but a text
+  about what was "prevented this way" has nothing to follow.
+- It runs in the middle of a payment too, as a routine in place of a draw does. What triggers in it waits until the
+  cast is over (CR 603.3).
+- A player's loss of the game and the destruction of an object become such a row too (`Repl::TextInstead`;
+  `replace::body::in_place`; CR 104.3, 614.6, 701.8a). The row keeps the object, which the text names as the other
+  object of its event (`ObjRef::EventOther`). An effect for the next time is used up by it.
+- A state-based action that such a text replaced was still an action: the `Sba` frame turns to stage `FOLLOWED`, and
+  the actions are checked again before a player gets priority (CR 704.3; `control::sba::followed`).
+- Two permanents whose texts do something to the permanent itself, or keep a card exiled with it (CR 607.2a), are two
+  effects, and the affected player chooses (CR 616.1): their step is about `on::SOURCE` (`spends_its_own`).
+- An effect that sends one spell elsewhere as it resolves is a created row of that spell (`Repl::AsResolves`;
+  CR 608.2n, 614.1a): its qualifier is `RESOLVED`, so a spell that is countered goes to the graveyard, and it goes
+  with its source gone (CR 611.2a). What follows the exile ("it becomes plotted", "return it") is the text behind it.
+  Rebound that is given is such a row with rebound's own routine (CR 702.88a), and the program says that it has rebound.
+- A move to a graveyard that goes to exile and has "when you do, ..." or anything else behind it that no step says
+  has a row of its own for each object that moves (`replace::body::behind_move`; CR 614.6, 603.12a). The row names
+  the card in exile, not the object that left (CR 400.7), so a text can return it later. A text that asks what the
+  object was, or how many there were, is not read.
+- An object that goes to exile instead is exiled with the source of the effect (CR 607.2a). On a face with an ability
+  that reads those cards, the row of the move has one more step, which writes the link behind the move and what the
+  source has the ability from (CR 607.5): the link is there though the source left at that time. A replacement that an
+  effect makes, and one of an object's own move, is refused on such a face.
+- What a text moves in place of a loss could die at the same time, and then a player chooses where it goes: such a
+  text is not read.
+- What is done *instead* of damage is part of that event (CR 614.6) and is never such a row: the front end refuses
+  what no step says.
+
+Known: while the routine runs, and so while it asks, its ability is an object on the stack, and a count
+of the objects there would include it. No routine of a compiled card makes such a count. Before a card
+whose routine reads the stack, or lets a player do so, comes on, that object has to be left out of what
+the rules see of the stack: the one place that lists its objects skips the ability of a `Resolve` frame
+right above a `Replace` frame at stage `RAN`.
+
 **Protection** (CR 702.16e; w5-attach2): protection from a quality is a
 prevention effect that is always on, so it is not an index entry. Phase 1
 checks a `DamageDealt` row before its probe: a live damaged permanent whose
@@ -798,6 +1026,14 @@ row keeps as its recipient (whom the damage was for is then a filter row). Damag
 anyway stays. A body row that only changes the amount is one of the static forms (multiply, add); "the
 next time" stages one `ShieldUse` with the first damage it changed, which ends it (CR 614.1a, 615.8).
 
+"The next time damage would be dealt to this creature" is all the damage of one time, whatever its sources; "the next
+time a source would deal damage" is that source's. The first is refused at compile: a prevention that covers a part of
+that damage can meet it source by source, and the order the player chose for all of it is not kept (CR 615.7, 616.1).
+An effect that names one object ("the next time target creature would deal combat damage") keeps that object as its
+row's recipient, and its definition calls it its own source; the text that follows the damage is of what made the
+effect (CR 113.7). It lasts when its maker has left the game, so one in place of damage that only its maker carries
+out is refused (CR 800.4b).
+
 ### Read-sets and write-sets
 
 | Element | Reads (facets) | Writes (facets) |
@@ -832,6 +1068,14 @@ slot that is or was a source is dirty or owed, and whether only the shield
 rows moved.
 
 ![Which part of repl_index is rebuilt: Full, Slots or Shields](img/07-repl-rebuild.svg)
+
+**Given replacement effects** (CR 113.10, 614.1a). A static whose rows are replacement definitions
+(`GrantedStatic::repl`) is given like any other: the walk of `chars` keeps its routine in the grantee's chain, a later
+"loses all abilities" drops it (613.1f), and a chain that changes owes this view the slot. `repl_index::given` lists the
+rows with the grantee as their source, so "you" is its controller and "this object" the grantee. Such a row names what it is
+about by a fixed code (the grantee, what that is attached to, a player, anything), as a filter row belongs to the face that
+gives it. A program that gives none (`Program::gives_replacement`) pays one flag test a refresh, and a game whose grant
+pool is empty one read more; no slot is looked at.
 
 The kept words are what make the two cheaper forms possible. They sit in the
 top five bucket sets (ids 123 to 127, which no bucket key uses): the

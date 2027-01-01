@@ -8,7 +8,7 @@ pub const COUNT: u8 = 1;
 /// The source passes the filter.
 pub const SOURCE: u8 = 2;
 /// The source is on the battlefield under the controller's control and has
-/// the Ring-bearer designation (CR 701.54e).
+/// the Ring-bearer designation (CR 701.54e); with value 1, another creature is.
 pub const RING_BEARER: u8 = 3;
 /// The object the source is attached to now passes the filter (CR 301.5, 303.4).
 pub const ATTACHED: u8 = 4;
@@ -25,7 +25,7 @@ pub const KICKED: u8 = 6;
 pub const GIFT_PROMISED: u8 = 7;
 /// The controller's life against that of its opponents still in the game
 /// (CR 603.4, 119.1, 800.4a), as `value` says: [`AHEAD`] (some opponent has
-/// more), [`BEHIND`], [`NONE_AHEAD`] or [`NONE_LEVEL`].
+/// more), [`BEHIND`], [`NONE_AHEAD`], [`NONE_LEVEL`], [`SOME_LEADS`] or [`EVENT_LEADS`].
 pub const OPP_MORE_LIFE: u8 = 8;
 /// The controller's number of objects passing the filter against that of its
 /// opponents still in the game, each count read with that seat as the
@@ -41,6 +41,13 @@ pub const NONE_AHEAD: i16 = 2;
 /// No opponent has as many: "if you have more cards in hand than each opponent".
 /// True with no opponent left.
 pub const NONE_LEVEL: i16 = 3;
+/// Some one player in the game has more than each other player.
+pub const SOME_LEADS: i16 = 4;
+/// The player the event names has more than each other player.
+pub const EVENT_LEADS: i16 = 5;
+/// No other player has more than the source's defending player (CR 506.2, 508.5). False while there
+/// is no such player.
+pub const DEFENDER_UNBEATEN: i16 = 6;
 /// The controller controls an object passing the filter whose property
 /// (`value`, a `filter::prop` code: power, toughness or mana value) is the
 /// greatest among all objects passing it, ties included (CR 603.4, 202.3).
@@ -95,7 +102,8 @@ pub const IN_WINDOW: i16 = 0x100;
 /// you're the monarch", tested when the event occurs; the routine tests
 /// it again on resolution with a `GET` of `filter::prop::MONARCH`.
 pub const MONARCH: u8 = 21;
-/// Whose monarchy a [`MONARCH`] row asks, in its `value`; its `cmp` 1 negates the row (CR 726.2).
+/// Whose monarchy a [`MONARCH`] row asks, in the low byte of its `value`; the high byte is the id of
+/// the designation asked (CR 727.2: 1 the initiative); its `cmp` 1 negates the row (CR 726.2).
 pub mod monarch {
     /// The controller's.
     pub const YOU: i16 = 0;
@@ -103,6 +111,11 @@ pub mod monarch {
     pub const ANY: i16 = 1;
     /// That of some opponent of the controller.
     pub const OPPONENT: i16 = 2;
+
+    /// The `value` that asks `who` about designation `id`.
+    pub const fn of(who: i16, id: u8) -> i16 {
+        who | (id as i16) << 8
+    }
 }
 /// A this-turn tally (the id in the filter slot, as [`TALLY_NTH`] carries
 /// it; with [`super::tally::EVERY_SEAT`] summed over every seat, else the
@@ -132,8 +145,11 @@ pub const ONLY_TARGET: i16 = 2;
 /// targets (CR 603.2, 608.2c): its event group is the targets that pass the filter as it triggers, not
 /// the spell.
 pub const TARGETS_ARE_GROUP: i16 = 4;
-/// The source's spell, or the permanent it became, was cast for its
-/// alternative cost: the `facts` word's `ALT` is not 0 (CR 118.9,
+/// The [`SPELL_TARGETS`] row's `value` bit for "that targets a creature or player": a target player passes
+/// as well (CR 115.9b).
+pub const OR_A_PLAYER: i16 = 8;
+/// The source's spell, or the permanent it became, was cast for the
+/// alternative cost `value` (`casting::alt`): the `facts` word's `ALT` (CR 118.9,
 /// 702.74a, 603.4).
 pub const ALT_PAID: u8 = 27;
 /// Some one of the two member conditions of the row holds (CR 603.4):
@@ -142,7 +158,8 @@ pub const ALT_PAID: u8 = 27;
 /// [`NONE`] is no member and never holds.
 pub const ANY_OF: u8 = 28;
 /// Both member conditions of the row hold (CR 603.4): "if A and B"; a
-/// member of kind [`NONE`] is no member and holds.
+/// member of kind [`NONE`] is no member and holds. Among the conditions of a face's replacements and player
+/// rules (`Program::repl_cond`), the `value` rows after it hold together (CR 611.3a).
 pub const ALL_OF: u8 = 29;
 /// The source's renowned designation (0 or 1) compares by `cmp` with
 /// `value` (CR 702.112a, 603.4): "if it isn't renowned" is `EQ 0`.
@@ -182,8 +199,11 @@ pub const MANA_SPENT: u8 = 36;
 pub const MAX_SPEED: u8 = 37;
 /// The source's spell, or the permanent it became, was cast (CR 601.2a,
 /// 603.4): `value` 0 holds when the `facts` word's cast-from zone is not 0,
-/// else when it is `value` (the zone code + 1).
+/// else when it is `value` (the zone code + 1). `cmp == cmp::NE` negates the test.
 pub const CAST_FROM: u8 = 38;
+/// Flag bit on [`CAST_FROM`]'s `value` requiring the source to have been cast by
+/// its controller (`facts::CAST_BY_OTHER == 0`, CR 601.2a, 603.4).
+pub const CAST_FROM_BY_YOU: i16 = 0x100;
 /// The attackers of the event's player: the creatures passing the filter that
 /// were declared as attacking the player the `DeclareAttacker` event names
 /// (CR 508.1b, 508.3b; never a planeswalker or a battle, never one that
@@ -326,6 +346,65 @@ pub const LIFE_OVER_START: u8 = 68;
 /// event's kind from below `value` to `value` or more (CR 122.7, 603.2): "when the fourth plan
 /// counter is put on this enchantment". Tested when the event occurs, never at resolution.
 pub const COUNTER_NTH: u8 = 69;
+/// The condition the row's own routine starts with, run when the event occurs by the ops the
+/// ability runs again as it resolves: the general intervening "if" (CR 603.4). The value names the
+/// ops ([`super::tested::span`]).
+pub const TESTED: u8 = 70;
+/// The delayed trigger still holds something: an object it was made with is where it was then, "if
+/// the player hasn't played the card" (CR 603.4, 603.7c, 400.7). Read of the record's held set, so
+/// only a delayed trigger that holds one has it.
+pub const HOLDS: u8 = 71;
+/// A spell or ability causes the event: its cost or its effect does it (CR 608.2, 601.2h, 614.6), read of
+/// the control stack as the event occurs, and `value` is what is asked of it.
+pub const CAUSED: u8 = 72;
+/// The [`CAUSED`] row's `value` bits of who controls the cause: [`super::seat::ANY`], `YOU`, `OPPONENT`,
+/// or all of them for the player the event names.
+pub const CAUSED_BY: i16 = 3;
+/// The [`CAUSED`] row's `value` bit: the filter is read of the cause, which must be on the stack.
+pub const CAUSED_IS: i16 = 4;
+/// The [`CAUSED`] row's `value` bit: whatever causes the event, or nothing does, but no player plays the land it moves
+/// (CR 305.4, 701.18a).
+pub const CAUSED_UNPLAYED: i16 = 8;
+
+/// It is one of the controller's own first `value` turns of the game (CR 500.1, 102.1): their turn
+/// now, and of the turns they have begun at most so many. `cmp` [`super::cmp::NE`] negates it.
+pub const FIRST_TURNS: u8 = 73;
+/// The permanent the event taps is being declared as an attacker (CR 508.1, 508.1f; `value` 1), or
+/// isn't (0). Tested when the event occurs, never at resolution.
+pub const DECLARED_ATTACKER: u8 = 75;
+/// The turn is the one the delayed trigger waits for (CR 603.7a, 603.7b): of `value`
+/// [`EXTRA_TURN`] the extra turn that was added as it was made, of [`NEXT_TURN`] the next turn of its
+/// controller, of [`NEXT_TURN_OF_ANY`] the next turn. Read of the number the record keeps (`gx_prog::delayed::TURN`), so only a delayed
+/// trigger of such a key has it.
+pub const ITS_TURN: u8 = 74;
+/// The `value` of [`ITS_TURN`] for the extra turn that the op before the `DELAY` added.
+pub const EXTRA_TURN: i16 = 0;
+/// The `value` of [`ITS_TURN`] for the next turn of the trigger's controller.
+pub const NEXT_TURN: i16 = 1;
+/// The `value` of [`ITS_TURN`] for the next turn, whoever's it is.
+pub const NEXT_TURN_OF_ANY: i16 = 2;
+/// The `value` of [`ITS_TURN`] for a turn of the player the record keeps, this one or a later one.
+pub const TURN_OF_KEPT: i16 = 3;
+/// The `value` of [`ITS_TURN`] for the next turn of the player the record keeps.
+pub const NEXT_TURN_OF_KEPT: i16 = 4;
+/// The draw is not the first of its player in that player's own draw step (CR 504.1, 121.2, 603.2),
+/// read as the card is drawn. `cmp` [`super::cmp::NE`] negates it.
+pub const LATER_DRAW: u8 = 76;
+
+/// The source's defending player (CR 506.2, 508.5: also the controller of the planeswalker it
+/// attacks) has a number of counters that compares by `cmp` with the low byte of `value`; the
+/// high byte is the seat counter's id (CR 122.1). False while there is no such player.
+pub const DEFENDER_COUNTERS: u8 = 77;
+
+/// The player the damage event was dealt to is the defending player (CR 506.2, 508.5) of the source, or with
+/// `value` 1 of what it is attached to. Read as the event occurs.
+pub const DAMAGED_DEFENDER: u8 = 78;
+
+/// The damage of the event compares by `cmp` with the toughness that the creature it was dealt to had as it was dealt,
+/// whatever damage was marked on it (CR 120.3, 603.2).
+pub const DAMAGE_VS_TOUGHNESS: u8 = 79;
+/// The ability's controller is activating a craft ability (CR 602.2, 702.167a), read as the event occurs.
+pub const CRAFTING: u8 = 80;
 
 /// The kinds answered for a condition read outside a trigger, where no event
 /// stands: a cast's, a cast ban's, a player rule's and a replacement's
@@ -344,7 +423,9 @@ pub const OUTSIDE_TRIGGER: &[u8] = &[
     LIFE,
     OPPONENTS,
     MONARCH,
+    CHOSEN_WORD,
     TURN_HISTORY,
+    ATTACKED_THIS_TURN,
     ACTIVE,
     DEFENDER_MOST_LIFE,
     RENOWNED,
@@ -355,6 +436,12 @@ pub const OUTSIDE_TRIGGER: &[u8] = &[
     CITYS_BLESSING,
     DURING_COMBAT,
     STEP,
+    PARTY_SIZE,
+    DISTINCT_COLOURS,
+    FIRST_TURNS,
+    DISTINCT_POWERS,
+    DEFENDER_COUNTERS,
+    DISTINCT_TYPES,
 ];
 
 /// The name of `kind` in [`ALL`].
@@ -437,4 +524,15 @@ pub const ALL: &[(u8, &str)] = &[
     (DISTINCT_COLOURS, "DISTINCT_COLOURS"),
     (LIFE_OVER_START, "LIFE_OVER_START"),
     (COUNTER_NTH, "COUNTER_NTH"),
+    (TESTED, "TESTED"),
+    (HOLDS, "HOLDS"),
+    (CAUSED, "CAUSED"),
+    (FIRST_TURNS, "FIRST_TURNS"),
+    (DECLARED_ATTACKER, "DECLARED_ATTACKER"),
+    (ITS_TURN, "ITS_TURN"),
+    (LATER_DRAW, "LATER_DRAW"),
+    (DEFENDER_COUNTERS, "DEFENDER_COUNTERS"),
+    (DAMAGED_DEFENDER, "DAMAGED_DEFENDER"),
+    (DAMAGE_VS_TOUGHNESS, "DAMAGE_VS_TOUGHNESS"),
+    (CRAFTING, "CRAFTING"),
 ];

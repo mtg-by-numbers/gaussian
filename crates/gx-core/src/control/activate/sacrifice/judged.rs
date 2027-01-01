@@ -265,7 +265,7 @@ pub(super) fn after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let Some(mut ab) = activate::ability_of(cx.g, &*cx.d, prog, slot, i) else {
         return Ok(OPEN);
     };
-    ab.cost = costs::reduce::reduced_total(cx, seat, slot, &ab)?;
+    ab.cost = costs::reduce::total(cx, seat, slot, &ab)?;
     let Some(add) = activate::question::coming(cx, slot, &ab)? else {
         return Ok(OPEN);
     };
@@ -276,7 +276,7 @@ pub(super) fn after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         let first = asked.gone_first(slot, i);
         // What it gives others is off in `first`.
         let told = first.tells();
-        let frees = || question::holds_effects(cx, slot, told);
+        let frees = || question::holds_effects(cx, (seat, slot), &asked, told);
         return Ok(match first.way(&Change::default()) {
             Ok(w) if w.can_begin((slot, i), frees) => Answer::Yes,
             Err(e @ Answer::Unknown(_)) => e,
@@ -313,7 +313,7 @@ pub(super) fn asked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let a = match f.kind {
         FrameKind::Cast | FrameKind::Activate => question::window(cx, f, to_come),
         // An attack or block cost: what is tapped for it is tapped already (CR 508.1f).
-        _ => question::mana_alone(cx, seat, (total.saturating_pips(), admit), to_come),
+        _ => question::mana_alone(cx, seat, (total.saturating_pips(), admit), to_come, Some(f)),
     };
     a.ok().map(Asked::as_asked)
 }

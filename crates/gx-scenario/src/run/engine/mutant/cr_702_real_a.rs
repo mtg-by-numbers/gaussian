@@ -77,8 +77,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::BloodthirstOneCounter,
-        &["702.54"],
-        &["a-real-bloodthirst-creature-enters-with-counters-after-an-opponent-is-damaged"],
+        &["702.54", "702.54a"],
+        &[
+            "a-real-bloodthirst-creature-enters-with-counters-after-an-opponent-is-damaged",
+            "a-real-creature-gives-bloodthirst-to-the-other-colourless-creatures-of-its-side",
+            "a-real-devoid-creature-and-a-colourless-token-enter-with-the-bloodthirst-they-are-given",
+            "a-real-spell-that-gained-bloodthirst-asks-for-the-damage-as-its-creature-enters",
+        ],
     ),
 ];
 

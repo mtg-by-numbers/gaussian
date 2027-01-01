@@ -1,0 +1,37 @@
+# On its turn a player may once have a creature add X mana, {U} or {R} each, X being its power (CR 602.5b): a creature with two
+# +1/+1 counters pays for one spell for {U}{R}, and not for a second.
+scenario a-real-creature-adds-mana-of-two-colours-as-much-as-its-power-once-each-turn
+cites 601.2g 602.5b
+source cr-rule 601.2g
+seats 4
+format commander
+tag mana counters oracle multiplayer
+def "Black Mage" oracle 0452be2a-e97a-4269-a9e3-b616265ecb2e
+def "Spark Bird" oracle 126844f5-3a95-48cb-80f2-d7e4b0005350
+
+[setup]
+card p1 battlefield "Black Mage" as @m counter +1/+1 2
+card p1 hand "Spark Bird" as @s
+card p1 hand "Spark Bird" as @t
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable @s
+
+[actions]
+p1 cast @s pay @m
+p1 choose 0
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s battlefield
+not-castable @t

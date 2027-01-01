@@ -1,0 +1,52 @@
+# CR 701.24c, 721.3d, 903.9b. A commander (1fc31651) is cast from the command zone as its Omen. As it resolves it would be
+# shuffled into its owner's library, and p1 puts it into the command zone instead. The library is shuffled all the same:
+# the card that was on the bottom is on top, and p1 draws it.
+scenario a-real-commander-cast-as-an-omen-goes-to-the-command-zone-and-its-library-is-shuffled
+cites 701.24c
+source cr-rule 701.24c
+seats 4
+format commander
+tag commander library shuffle replacement oracle multiplayer
+def "Stand-in Dragon" oracle 1fc31651-70fe-4a58-9b7e-7359510bba51
+def "Hill Ogre" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+commander p1 "Stand-in Dragon" as @c
+mana p1 {1}{W}
+card p1 library "Hill Ogre" as @low
+card p1 library "Filler Card" x 3
+card p1 library "Hill Ogre" as @high
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+tape shuffle p1 5 4 3 2 1
+p1 cast @c face 1 as inset
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @c
+
+[expect]
+zone @c command
+tokens p1 1 creature
+count p1 library 5
+count p1 graveyard 0
+events Shuffle 1
+tape-empty
+
+[actions]
+p1 op DRAW p1 1
+
+[expect]
+zone @high library
+zone @low hand

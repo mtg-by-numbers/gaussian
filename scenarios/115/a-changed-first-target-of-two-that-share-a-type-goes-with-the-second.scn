@@ -36,7 +36,6 @@ p1 pass
 p2 cast @t target @k
 p2 pass
 p1 pass
-p2 choose yes
 
 [expect]
 decision p2 choose

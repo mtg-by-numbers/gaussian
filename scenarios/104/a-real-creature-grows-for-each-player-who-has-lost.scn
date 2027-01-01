@@ -1,0 +1,46 @@
+# CR 104.3, 104.3a: a real creature (Oracle id a08393b5) gets +10/+10 for each player who has lost the game. p2 concedes
+# before it enters, p3 goes to 0 life after.
+scenario a-real-creature-grows-for-each-player-who-has-lost
+cites 104.3 104.3a
+source cr-rule 104.3
+seats 4
+format commander
+tag static multiplayer-loss oracle multiplayer
+def "Stand-in Great Frog" oracle a08393b5-603b-41c4-aa03-2ae9c74884a7
+
+[setup]
+card p1 hand "Stand-in Great Frog" as @frog
+card p4 battlefield "Stand-in Great Frog" as @other
+life p3 1
+mana p1 {2}{G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+power @other 3
+
+[actions]
+p2 concede
+p1 cast @frog
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+power @frog 13
+toughness @frog 13
+power @other 13
+
+[actions]
+p1 op LOSE_LIFE p3 1
+p1 pass
+
+[expect]
+lost p3
+power @frog 23
+toughness @frog 23
+power @other 23

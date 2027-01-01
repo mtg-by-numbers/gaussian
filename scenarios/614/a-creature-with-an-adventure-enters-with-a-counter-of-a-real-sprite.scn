@@ -1,0 +1,32 @@
+# It needs not have been on the Adventure; a creature without one gets nothing (CR 614.12, 716.2; ruling 2019-10-04).
+scenario a-creature-with-an-adventure-enters-with-a-counter-of-a-real-sprite
+cites 614.12 614.1c 716.2
+source cr-rule 614.12
+seats 2
+format duel
+tag enter counter adventure oracle
+def "Lantern Sprite" oracle fe87e290-8e9d-4269-ad1f-bb31e6eeb7da
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Rose Beast" oracle 7e84aff5-2cb6-4214-befd-3d2de31229e5
+
+[setup]
+card p1 battlefield "Lantern Sprite"
+card p1 hand "Rose Beast" as @rb
+card p1 hand "Bear" as @b1
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rb
+p1 pass
+p2 pass
+p1 cast @b1
+p1 pass
+p2 pass
+
+[expect]
+counter @rb +1/+1 1
+counter @b1 +1/+1 0

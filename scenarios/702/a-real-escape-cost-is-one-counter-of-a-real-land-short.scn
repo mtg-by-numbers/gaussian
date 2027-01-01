@@ -1,0 +1,25 @@
+# An escape cost of {2}{R}: one red mana and 1 storage counter(s) of a land are one too few (CR 702.138a).
+scenario a-real-escape-cost-is-one-counter-of-a-real-land-short
+cites 702.138a
+source cr-rule 702.138a
+seats 4
+format commander
+tag cost mana counters oracle multiplayer
+def "Stand-in Hold" oracle 4a6625bd-3dd2-45f1-8dc9-034c833fa90c
+def "Stand-in Satyr" oracle 46fd9b9e-ef8f-41d6-9f1d-040bb7fe74c1
+
+[setup]
+card p1 battlefield "Stand-in Hold" as @l counter storage 1
+card p1 graveyard "Stand-in Satyr" as @c
+card p1 graveyard "Filler Card" as @g1
+card p1 graveyard "Filler Card" as @g2
+mana p1 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @c escape

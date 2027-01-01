@@ -1,0 +1,58 @@
+# Issue #8094 (CR 608.2d, 614.17b): a direct counter pick without a target
+# excludes a creature that can't have counters put on it (6f2f4c31). With an
+# ordinary creature beside it, only the ordinary creature is offered; with
+# 6f2f4c31 alone, nothing is asked.
+scenario a-real-menace-counter-pick-excludes-creature-that-cant-have-counters
+cites 614.17b
+source cr-rule 614.17b
+seats 4
+format commander
+tag oracle choice replace
+def "Stand-in Kill" oracle 8b50de69-121a-48c4-bd7c-c8858f35f6ed
+def "Stand-in Bare" oracle 6f2f4c31-74dc-4a52-96ad-94c3d51398d1
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Bare" as @bare
+card p1 battlefield "Stand-in Bear" as @b1
+card p2 battlefield "Stand-in Bear" as @b2
+card p1 hand "Stand-in Kill" as @sp1
+card p1 hand "Stand-in Kill" as @sp2
+mana p1 {6}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+# First cast: p1 controls both @bare and @b1, so only @b1 is offered.
+p1 cast @sp1 target @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+not-offered choose @bare
+offered choose @b1
+
+[actions]
+p1 choose @b1
+
+[expect]
+zone @b2 graveyard
+has-keyword @b1 menace
+not-keyword @bare menace
+decision p1 priority
+
+[actions]
+# Second cast destroys @b1, leaving p1 with only @bare: nothing is asked.
+p1 cast @sp2 target @b1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b1 graveyard
+not-keyword @bare menace
+decision p1 priority

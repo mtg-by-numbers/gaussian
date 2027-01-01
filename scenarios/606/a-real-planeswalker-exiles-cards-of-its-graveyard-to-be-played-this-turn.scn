@@ -1,0 +1,61 @@
+# The last ability (Oracle id 91babc5f) exiles any number of target cards of its controllers graveyard, adds {R} for
+# each, and they may play those cards this turn; a spell cast from exile deals 2 to each opponent and gains 2 life.
+scenario a-real-planeswalker-exiles-cards-of-its-graveyard-to-be-played-this-turn
+cites 606.4
+source cr-rule 606.4
+seats 4
+format commander
+tag oracle multiplayer
+def "Stand-in Scholar" oracle 91babc5f-ebeb-4894-8c35-b0f60249cb80
+def "Stand-in Smash" oracle b5f4b732-099c-46e7-a03d-d8e4c78245b8
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Two" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Rock" oracle ac2711b7-318d-478a-b69c-d44baff46f2d
+
+[setup]
+card p1 battlefield "Stand-in Scholar" as @w counter loyalty 7
+card p1 graveyard "Stand-in Smash" as @s
+card p1 graveyard "Stand-in Plains" as @l
+card p1 graveyard "Stand-in Two" as @left
+card p2 battlefield "Stand-in Rock" as @r
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 2
+p1 choose target @s
+p1 choose target @l
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s exile
+zone @l exile
+zone @left graveyard
+counter @w loyalty 1
+pool p1 2
+
+[actions]
+p1 play @l
+p1 cast @s as impulse target @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+zone @l battlefield
+zone @r graveyard
+life p1 42

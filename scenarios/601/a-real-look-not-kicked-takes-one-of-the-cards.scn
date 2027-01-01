@@ -1,0 +1,51 @@
+# The instant of Oracle id e921839f-9d91-41a9-bc89-016af3c757aa cast without its kicker, though its controller
+# has the mana (CR 601.2b): with three lands they, and no other player, see three cards and take one of them.
+scenario a-real-look-not-kicked-takes-one-of-the-cards
+cites 601.2b
+source cr-rule 601.2b
+seats 3
+format commander
+tag kicker look library hand oracle multiplayer
+def "Card A" oracle e921839f-9d91-41a9-bc89-016af3c757aa
+def "Blue Bay" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p2 battlefield "Blue Bay" x 3
+card p1 battlefield "Blue Bay"
+card p2 hand "Card A" as @s
+mana p2 {U}{U}{C}{C}
+card p2 library "Filler Card" as @a
+card p2 library "Filler Card" as @b
+card p2 library "Filler Card" as @c
+card p2 library "Filler Card" as @d
+card p2 library "Filler Card" x 5
+card p1 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p2 main1
+priority p2
+tape pick 2 0
+
+[actions]
+p2 cast @s kick 0
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+offered choose @a
+offered choose @b
+offered choose @c
+not-offered choose @d
+known @a p2
+known @c p2
+
+[actions]
+p2 choose @b
+
+[expect]
+zone @b hand
+zone @a library
+zone @c library
+count p2 hand 1
+count p2 library 8
+stack 0

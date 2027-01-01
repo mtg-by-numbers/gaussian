@@ -1,0 +1,49 @@
+# Four seats. A real instant (Oracle id 290faa28-450e-4797-9a8f-642d8af3f82a) targets a creature of
+# p2 and one of p3, controlled by different players. In response p2 destroys the first with a real
+# instant: a creature that left has no controller in common with the second, which returns (CR 608.2b).
+scenario one-of-two-targets-of-different-players-returns-though-the-other-left
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag oracle target multiplayer
+def "The Return" oracle 290faa28-450e-4797-9a8f-642d8af3f82a
+def "The Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dusk Stinger" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 hand "The Return" as @t
+mana p1 {U}{C}
+card p2 hand "The Bolt" as @s
+mana p2 {R}
+card p2 battlefield "Moss Bear" as @a
+card p3 battlefield "Dusk Stinger" as @c
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @t target @a target @c
+p1 pass
+p2 cast @s target @a
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @a graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+zone @c hand

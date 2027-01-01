@@ -1,0 +1,48 @@
+# Four seats. The same Aura acts when the enchanted creature blocks. Of two target Equipment
+# one has left the battlefield by the time the ability resolves: the other is attached.
+scenario a-real-aura-has-its-creature-take-up-equipment-as-it-blocks
+cites 701.3
+source cr-rule 701.3
+seats 4
+format commander
+tag attach trigger aura combat oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Blade" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Stand-in Coat" oracle 6f2ba142-5e7c-4709-ae03-e028cb2a9872
+
+[setup]
+card p2 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Coat" as @c attached @a
+card p2 battlefield "Stand-in Blade" as @e1
+card p2 battlefield "Stand-in Blade" as @e2
+card p1 battlefield "Stand-in Bear" as @x
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @a @x
+p2 choose target @e1
+p2 choose target @e2
+p2 op DESTROY @e1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @e1 graveyard
+attached @e2 @a
+stats @a 6 4

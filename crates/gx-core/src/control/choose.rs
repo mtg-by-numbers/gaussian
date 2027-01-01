@@ -21,9 +21,10 @@
 //! **A choice outlives its chooser** (CR 800.4g). A single chooser's choice
 //! posed by a resolving spell or ability, whose chooser left the game before
 //! picking, is made by a player the resolving object's controller picks
-//! ([`kind::PLAYER`], `choose/player.rs`): the frame keeps [`PASS_ON`] in its
-//! choice byte and gains a `PLAYER` frame above it, whose pick becomes its
-//! own `seat`, so it poses the same choice to the new chooser. A `PAY`,
+//! ([`kind::PLAYER`], `choose/player.rs`): the frame gains a
+//! `PLAYER` frame above it, whose pick becomes its
+//! own `seat`, so it poses the same choice to the new chooser. Once that
+//! controller has left too, the next live seat in turn order chooses. A `PAY`,
 //! `YES_NO` or `FLOW` choice is "whether to pay a cost" (800.4f) and stays
 //! declined, as does an APNAP round (each seat makes its own choice) and any
 //! choice of a rule's own (800.4h, `control::replace`).
@@ -53,18 +54,19 @@ use super::{
     Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError, priority,
     replace, step,
 };
-use crate::control::activate::power;
 use crate::legal::operand::OBJECT_BASE;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use gx_view::derive::{Buffer, ViewId};
 
 // The families' kinds, one file each (`kind::FLOW`, `LIBRARY`, `MODAL`,
 // `DAMAGE`, `PLAYER`), and the kind table itself (`kind`).
-mod chosen;
+pub(crate) mod chosen;
+mod counter_kind;
 mod damage;
 pub mod departed;
 pub(super) mod discard;
 mod flow;
+mod judged;
 pub mod kind;
 pub(crate) mod library;
 pub(crate) mod miracle;
@@ -77,10 +79,11 @@ pub(crate) mod pay;
 pub mod player;
 pub mod role;
 mod round;
+pub(crate) mod rule;
 pub(crate) mod set;
 pub mod several;
 
-pub use role::{PickRole, role};
+pub use role::{NumberFor, PickRole, number_for, role};
 pub use round::apnap_done;
 
 /// The kind table: runs `$e` with `$m` naming the module of family kind
@@ -152,10 +155,10 @@ mod delivery;
 pub use cands::pick_shape;
 pub(crate) use cands::picked_slot;
 use cands::{answers, any_left, framed, open, open_marked, open_one};
-pub use chosen::{asks_copy, asks_host, entry_link};
+pub use chosen::{Placed, asks_copy, asks_host, entry_link, placed};
 pub use delivery::deliver;
 use delivery::deliver_all;
-pub(in crate::control) use delivery::forget_leavers;
+pub(in crate::control) use delivery::{Picks, forget_leavers, leavers_pick_stays, picks_of};
 
 const H: usize = FrameHeader::SIZE;
 const CKIND: usize = offset_of!(FrameChoose, ckind);
@@ -182,13 +185,7 @@ pub const APNAP: u8 = 0x80;
 
 /// `ckind` bit on an `OBJECT` choice: the candidates are permanents of any
 /// controller and seats, `CHOOSE_OBJS` (`choose/mixed.rs`, CR 701.34a).
-pub const MIXED: u8 = 0x20;
-
-/// `ckind` bit: this single chooser's choice has passed to a `PLAYER` frame
-/// above it (CR 800.4g, `choose/player.rs`). The bit is cleared when that
-/// frame hands its pick over; a frame that keeps it with no seat left to
-/// choose declines as before (CR 800.4a).
-pub const PASS_ON: u8 = 0x40;
+pub const MIXED: u8 = gx_state::event::emit::choose_pick::MIXED;
 
 /// `ckind` bit on a `PAY` ask: "unless you pay" (CR 118.12), read by [`is_unless`].
 pub const UNLESS: u8 = 0x10;
@@ -232,7 +229,7 @@ pub const fn size(s: usize) -> usize {
 
 /// Bytes of one slot bitset in a `Choose` frame at slot count `s`.
 const fn set_bytes(s: usize) -> usize {
-    s.div_ceil(8).next_multiple_of(8)
+    gx_state::event::emit::choose_pick::set_bytes(s)
 }
 
 /// Whether `seat` is in `mask` (no shift past the width).
@@ -277,8 +274,20 @@ pub(crate) fn clamp_bounds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     pull_chars(cx)?;
     let seat = byte(cx.g, at + SEAT);
     let (v, g) = (cx.d.view(), &mut *cx.g);
+    // CR 107.1b: a signed-total rule (power) can admit an object over the limit once a
+    // negative-power pick lowers the sum; cap by all marked objects, not only those that fit now.
+    // Engine point (CR 107.1b): wrong, cap picks to what fits at the start.
+    let raw_set = k == kind::SET
+        && rule::signed_total(g, at)
+        && !gx_state::mutant::on("total-power-clamps-at-start");
     let objs = (0..slots(g))
-        .filter(|&i| open_marked(g, &v, at, k, seat, i))
+        .filter(|&i| {
+            if raw_set {
+                set::member(g, at, i) && !picked_slot(g, at, i)
+            } else {
+                open_marked(g, &v, at, k, seat, i)
+            }
+        })
         .count();
     let cands = (objs + mixed::open_seats(g, at)).min(usize::from(u8::MAX)) as u8;
     let (min, max) = (byte(cx.g, at + MIN), byte(cx.g, at + MAX));
@@ -378,8 +387,9 @@ pub fn kind_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-/// Whether `Choose` frame `f` is an entry choice: `TYPE`, `COLOUR` or `WORD`, or a pick list that
-/// goes into the frame below it (devour's and amplify's; CR 702.82a, 702.38a).
+/// Whether the answer to `Choose` frame `f` goes into the frame right below it. Above a `Replace`
+/// frame that has a mark waiting, that is a choice of a permanent as it enters, whatever it asks for
+/// (CR 614.12a, 702.82a, 702.38a).
 pub(in crate::control) fn is_entry_choice<
     J: Journal,
     L: FullLog + ?Sized,
@@ -389,23 +399,28 @@ pub(in crate::control) fn is_entry_choice<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> bool {
-    match ckind(cx, f) & 0x0f {
-        kind::TYPE | kind::COLOUR | kind::WORD => true,
-        // Engine point (CR 800.4a): wrong, the pick list of a creature that left stays.
-        kind::OBJECT => {
-            cx.read(f.at as usize + DEST, 2) as u16 == f.below
-                && !gx_state::mutant::on("pick-list-outlives-its-creature")
-        }
+    // Engine points (CR 800.4a): wrong, the pick list of a creature that left stays, and so does
+    // the choice of a player.
+    let stays = match ckind(cx, f) & 0x0f {
+        kind::OBJECT => gx_state::mutant::on("pick-list-outlives-its-creature"),
+        kind::PLAYER => player_choice_stays(),
         _ => false,
-    }
+    };
+    cx.read(f.at as usize + DEST, 2) as u16 == f.below && !stays
+}
+
+/// Engine point (CR 800.4a): wrong, the choice of a player outlives its permanent, and waits for a
+/// player who left.
+fn player_choice_stays() -> bool {
+    gx_state::mutant::on("player-choice-outlives-its-permanent")
 }
 
 pub(crate) use chosen::frame_kind;
 
-/// Whether a program has anything to offer in the entry choice of `link`:
-/// a creature-type subtype (CR 205.3m) or any colour (CR 105.1).
-pub fn any_candidate(prog: &dyn gx_view::derive::Program, link: u16) -> bool {
-    chosen::any_candidate(prog, link)
+/// Whether a program has anything to offer in the entry choice of kind `k` of a face that says
+/// `except`: a creature type, say (CR 205.3m), or any colour (CR 105.1).
+pub fn any_candidate(prog: &dyn gx_view::derive::Program, k: u8, except: Option<u8>) -> bool {
+    chosen::any_candidate(prog, k, except)
 }
 
 /// The `Choose` frame's handler: the next pick's decision, or the seat is
@@ -430,14 +445,13 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     pull_chars(cx)?;
     let convoke_dest = super::cast::convoke::Ops(cx).is_choose(at);
-    let crew = power::of(cx, at);
-    let left = if ck & 0x0f == kind::NAME {
-        name::total(cx.env.derive.prog) > 0
+    let judged = judged::of(cx, at);
+    let left = if let Some(some) = answers_left(cx, f, ck & 0x0f) {
+        some
     } else if let Some(cast_f) = convoke_dest {
         super::cast::convoke::Ops(cx).list_open((cast_f, at, seat), None)
-    } else if let Some(p) = crew {
-        let set = power::open(cx, at, &p);
-        set.iter().any(|&w| w != 0)
+    } else if let Some(j) = &judged {
+        judged::left(cx, at, j)?
     } else {
         discard::left(cx, at, ck & 0x0f, seat)
     };
@@ -449,7 +463,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         picked
     };
-    if has(live, seat) && picked < max && left {
+    // Wrong engine (CR 800.4a): the question waits for a player who left.
+    let asked = has(live, seat) || gx_state::mutant::on("order-waits-for-a-departed-player");
+    if asked && picked < max && left {
         return Ok(Flow::Decide(Ask {
             seat,
             answerer: seat,
@@ -483,7 +499,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(Flow::Continue);
     }
     let n = deliver_all(cx, f)?;
-    cx.pop()?;
+    delivery::close(cx, f)?;
     // The object picks are one batch through `act`, after the pop, so a
     // batch that waits in a `Replace` frame sits above the destination
     // (CR 514.1, 101.4; D4, W4-2).
@@ -492,6 +508,29 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         super::cast::cost_link::delve(cx, dest, n, done)?;
     }
     Ok(Flow::Continue)
+}
+
+/// Whether the question `f` of kind `k` still has an answer; `None` for a kind whose picks are
+/// objects, which [`discard::left`] reads. What it asks about may leave the game with a player
+/// while it is open (CR 104.3a, 800.4a): with no answer left it is over, and delivers none. Each
+/// kind with a list of its own is named here, beside [`enumerate`], which lists the answers.
+#[inline]
+fn answers_left<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    k: u8,
+) -> Option<bool> {
+    match k {
+        kind::NAME => {
+            let rule = name::rule(cx, usize::from(f.at));
+            Some(name::any(cx.env.derive.prog, rule))
+        }
+        kind::OPTION => Some(option::any_left(cx.g, usize::from(f.at))),
+        kind::DAMAGE => Some(damage::any_left(cx, f)),
+        // Yes and no, always both.
+        kind::YES_NO | kind::FLOW | kind::MODAL | kind::PAY => Some(true),
+        _ => None,
+    }
 }
 
 /// [`run`] of a choice that runs apart from the picks below; `None` for any other.
@@ -504,7 +543,13 @@ fn apart<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // CR 614.1c, 614.12, 614.12b: an entering permanent's "as this enters,
     // choose ..." answers itself, then hands the answer to the `Replace` frame
     // below it (`choose/chosen.rs`).
-    if matches!(ck & 0x0f, kind::TYPE | kind::COLOUR | kind::WORD) {
+    let entry_name = |cx: &mut Ctx<'_, '_, J, L, G, C>| {
+        let dest = cx.read(usize::from(f.at) + DEST, 2) as u16;
+        cx.frame(dest).is_some_and(|g| g.kind == FrameKind::Replace)
+    };
+    if matches!(ck & 0x0f, kind::TYPE | kind::COLOUR | kind::WORD)
+        || ck & 0x0f == kind::NAME && entry_name(cx)
+    {
         return Some(chosen::run(cx, f));
     }
     // CR 800.4g: the controller of the object a departed chooser's choice was
@@ -544,6 +589,14 @@ pub(crate) fn picked_objs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     n
 }
 
+/// The most picks the `Choose` frame `f` takes.
+pub(crate) fn most<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> u8 {
+    byte(cx.g, f.at as usize + MAX)
+}
+
 /// Base added to a slot operand for kind `k`: [`OBJECT_BASE`] for object
 /// choices (`HAND`, `PERMANENT`, `OBJECT`), `0` for `LIBRARY` and `SET` (not
 /// object operands, `Operand::Library`: a card picked by slot, CR 701.23a,
@@ -573,9 +626,8 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if let Some(paid) = several::of(cx, f) {
         return several::answer(cx, at, paid, action);
     }
-    // A crew or saddle list answers by the power its picks add up to.
-    match power::of(cx, at) {
-        Some(p) => power::answer(cx, at, &p, action),
+    match judged::of(cx, at) {
+        Some(j) => judged::answer(cx, at, &j, action),
         None => answer(cx, f, d, action),
     }
 }
@@ -623,7 +675,7 @@ fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     if answers(k) {
         let x = arg_of(action) as usize;
-        if x > 1 {
+        if pay::no_answer(cx, (f, k), x) {
             return Err(StepError::OutOfRange);
         }
         let bit = 1u16.checked_shl(u32::from(d.seat)).unwrap_or(0);
@@ -668,7 +720,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         return Ok(());
     }
     if ckind(cx, f) & 0x0f == kind::NAME {
-        name::list(cx, sink);
+        name::list(cx, f, sink);
         return Ok(());
     }
     if ckind(cx, f) & 0x0f == kind::OPTION {
@@ -698,9 +750,8 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if let Some(cast_f) = super::cast::splice::Ops(cx).is_choose(at) {
         return super::cast::splice::Ops(cx).enumerate(cast_f, at, sink);
     }
-    if let Some(p) = power::of(cx, at) {
-        power::list(cx, at, &p, sink);
-        return Ok(());
+    if let Some(j) = judged::of(cx, at) {
+        return judged::list(cx, at, &j, sink);
     }
     if several::list(cx, f, sink) || discard::list(cx, at, sink) {
         return Ok(());
@@ -740,4 +791,76 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         sink.push(code(class::DONE, 0));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::control::{Env, StoreRng};
+    use gx_prog::op::choose_hand::rule as pick_rule;
+    use gx_state::journal::NoJournal;
+    use gx_state::scratch::n2::Scratch;
+    use gx_state::store::d06_layers::ChEntry;
+    use gx_state::store::n2;
+    use gx_state::zone;
+    use gx_view::derive::NoProgram;
+
+    /// A `TOTAL_POWER` rule caps `max` by all marked candidates (CR 107.1b) so a negative-power
+    /// pick can still make room for an object over the limit; `TOTAL_MANA_VALUE` (never negative)
+    /// still caps by what fits at the start.
+    #[test]
+    fn clamp_bounds_keeps_room_for_signed_total_power_only() {
+        let mut g = n2::Store::EMPTY;
+        let mut d = n2::Derived::ZERO;
+        let mut x = Scratch::ZERO;
+        let bf = zone::battlefield(2);
+        let set_entry = |d: &mut n2::Derived, slot: usize, pow: i16, mv: u8| {
+            let base = slot * ChEntry::SIZE;
+            let po = base + offset_of!(ChEntry, power);
+            d.chars[po..po + 2].copy_from_slice(&pow.to_le_bytes());
+            d.chars[base + offset_of!(ChEntry, mana_value)] = mv;
+            // Mark slot as a creature (type bit 0 in signature) so `prop_of` reads its power.
+            d.chars[base] = 1;
+        };
+        // Slot 0: power -3, mv 2. Slot 1: power 5, mv 5.
+        for s in [0usize, 1] {
+            g.slots[s].zone = bf;
+            g.slots[s].incarnation = 1;
+        }
+        set_entry(&mut d, 0, -3, 2);
+        set_entry(&mut d, 1, 5, 5);
+
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &NoProgram, &mut x);
+        let mut log = ();
+        let mut cx =
+            Ctx::<NoJournal, (), n2::Store, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
+
+        let push_set = |cx: &mut Ctx<'_, '_, NoJournal, (), n2::Store, StoreRng>, w: u16| {
+            let at = push(
+                cx,
+                &Spec {
+                    kind: kind::SET,
+                    seat: 0,
+                    min: 0,
+                    max: 255,
+                    apnap: false,
+                    dest: 0,
+                    reg: 0,
+                },
+            )
+            .unwrap();
+            set::begin_one(cx, at, 0).unwrap();
+            set::begin_one(cx, at, 1).unwrap();
+            rule::set(cx, at, w).unwrap();
+            clamp_bounds(cx, at).unwrap();
+            byte(cx.g, usize::from(at) + MAX)
+        };
+
+        let pow_max = push_set(&mut cx, pick_rule::pack(pick_rule::TOTAL_POWER, 4));
+        assert_eq!(pow_max, 2, "total power keeps both marked objects");
+
+        let mv_max = push_set(&mut cx, pick_rule::pack(pick_rule::TOTAL_MANA_VALUE, 4));
+        assert_eq!(mv_max, 1, "total mana value caps to what fits at start");
+    }
 }

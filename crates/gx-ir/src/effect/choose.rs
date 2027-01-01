@@ -12,7 +12,7 @@ pub use choose_act::{ChooseAct, ChooseActKind};
 mod choose_rest;
 pub use choose_rest::{ChooseRest, RestChooser};
 mod pick;
-pub use pick::{KEPT, Pick};
+pub use pick::{ChoosePile, KEPT, Pick, PickRule, Share};
 mod choose_kinds;
 pub use choose_kinds::{ChooseKinds, KindsChooser};
 mod choose_each;

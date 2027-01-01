@@ -1,0 +1,40 @@
+# CR 608.2h: The real spell (Oracle id fe1a9af0) counters a spell if no mana was spent to cast it. A spell worth 4 that its caster cast
+# without paying its mana cost is countered.
+scenario a-real-counter-counters-a-spell-cast-without-paying-its-mana-cost
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag counter mana spent free oracle multiplayer
+def "Stand-in Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Rollick" oracle 0456ec64-2c81-4763-a352-8ff64a4c3d6b
+def "Stand-in Hound" oracle 0e6fe04f-b20d-4df9-a7ac-edebc3bcc9be
+def "Stand-in Voider" oracle fe1a9af0-1774-4d54-b59f-f42dc8afcbe9
+
+[setup]
+commander p1 "Stand-in Cub" battlefield as @c
+card p1 graveyard "Stand-in Cub" as @q
+card p1 hand "Stand-in Rollick" as @r
+card p2 battlefield "Stand-in Hound" as @b
+card p2 hand "Stand-in Voider" as @v
+mana p2 {U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @r target @b
+p1 pass
+p2 cast @v target @r
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @r graveyard
+count p1 stack 0
+zone @b battlefield

@@ -160,7 +160,7 @@ fn per_opponent_until_exile_lowers_and_compiles() {
 }
 
 #[test]
-fn unsupported_per_player_shape_keeps_count_per_player_refusal() {
+fn a_required_target_for_each_opponent_has_seven_places_none_optional() {
     let card_json = r#"{
         "characteristics": {
             "card_types": ["Sorcery"],
@@ -205,6 +205,8 @@ fn unsupported_per_player_shape_keeps_count_per_player_refusal() {
         }]
     }"#;
     let rec = face_rec(card_json);
-    let err = lower::lower(&rec).expect_err("unlowered shape must refuse");
-    assert_eq!(err, "Count::PerPlayer");
+    let ir = lower::lower(&rec).expect("lowers");
+    let row = layout::compile(&ir, &Subtypes::default()).expect("compiles");
+    // CR 601.2c: every opponent's place must be filled; the engine passes over a player who is not there.
+    assert_eq!((row.targets.len(), row.up_to), (7, 0));
 }

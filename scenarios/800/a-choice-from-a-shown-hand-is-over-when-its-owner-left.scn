@@ -1,0 +1,53 @@
+# Four seats. A spell of p1 shows two cards of p2's hand and p1 chooses one for p2 to discard. While
+# p1 chooses, p2 concedes and the hand leaves the game with them (CR 104.3a, 800.4a): nothing is left
+# to choose, and the spell finishes.
+scenario a-choice-from-a-shown-hand-is-over-when-its-owner-left
+cites 800.4
+source cr-rule 800.4
+seats 4
+format commander
+tag multiplayer oracle discard reveal cast targets
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Hard Bargain" oracle 2dc6da5d-c4d1-4f2c-8f46-11a935bc0044
+
+[setup]
+card p1 hand "Hard Bargain" as @one
+card p1 hand "Hard Bargain" as @two
+card p2 hand "Moss Bear" as @a
+card p2 hand "Pale Field" as @b
+mana p1 {B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @a
+
+[expect]
+decision p2 choose
+not-offered choose done
+
+[actions]
+p2 choose @b
+
+[expect]
+decision p1 choose
+known @a p1
+known @b p3
+offered choose @a
+offered choose @b
+
+[actions]
+p2 concede
+
+[expect]
+decision p1 priority main1

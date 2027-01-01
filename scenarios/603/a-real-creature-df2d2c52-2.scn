@@ -1,0 +1,51 @@
+# A real creature (Oracle id df2d2c52), board 2 of 2, played on its own text and rulings.
+scenario a-real-creature-df2d2c52-2
+cites 603.3 608.1 608.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle df2d2c52-475b-4057-9cf8-7886700f0fae
+def "Stand-in B" oracle 706ae742-1807-44b7-a4fa-f2e26f61519a
+def "Stand-in C" oracle ecb81888-589b-4486-a444-e0c26384854e
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 hand "Card Under Test" as @e
+card p1 hand "Stand-in B" as @a
+card p1 hand "Stand-in C" as @s
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# CR 608.2d: the land Aura could not be attached to the creature and is no choice.
+[expect]
+decision p1 choose
+offered choose @s
+not-offered choose @a
+
+[actions]
+p1 choose @s
+
+[expect]
+zone @s battlefield
+attached @s @e
+zone @a hand
+decision p1 priority

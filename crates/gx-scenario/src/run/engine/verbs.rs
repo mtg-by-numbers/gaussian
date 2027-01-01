@@ -8,7 +8,7 @@
 use super::{CoreEngine, Counts, Either, Game, Layout, ScenarioTape, not_impl, refused};
 use crate::dsl::{Action, Arg};
 use crate::run::Refusal;
-use gx_core::control::{Ctx, DecisionKind, FrameKind, Topic, cast};
+use gx_core::control::{Ctx, Decision, DecisionKind, FrameKind, Topic, cast};
 use gx_core::legal::{self, class, code};
 use gx_state::event::emit::cast_as;
 use gx_state::{journal::Full, store::ObjRef, zone};
@@ -28,6 +28,10 @@ pub struct CastInfo(
     pub (u8, u8),
     pub u8,
     pub Option<(u8, u8)>,
+    /// The kicker records that objects pay and no mana does, a bit each.
+    pub u8,
+    /// The fewest and the most modes it has when its extra cost is paid, and the same when it is not (CR 702.33d).
+    pub Option<[(u8, u8); 2]>,
 );
 
 /// The casts a zone offers by a play permission: `(paid, free)`, each the face
@@ -49,6 +53,8 @@ const FROM_GRAVEYARD: Offers = (
         // A flashback the card was given (CR 702.34a, 113.10).
         (4, 9),
         (0, 10),
+        // Disturb: the back face cast transformed from the graveyard (CR 702.146a, 712.8c).
+        (1, 5),
         // "You may play that card this turn" of a card in a graveyard (CR 601.3).
         (0, 12),
         (8, 15),
@@ -67,7 +73,10 @@ const FROM_EXILE: Offers = (&[(0, 12), (1, 12), (2, 12), (3, 12), (4, 12), (6, 1
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum CastPending {
     None,
-    AltCost,
+    /// Alternative-cost question at announce (CR 118.9, 601.2b): bit 0 is the
+    /// mana cost, bit 1 the card's own alternative cost, and bits 2.. are costs
+    /// given by rules.
+    AltCost(u16),
     CostChoice,
     Kick(u8),
     Gift,
@@ -77,6 +86,8 @@ pub enum CastPending {
     /// A divided amount's share (CR 601.2d).
     Share,
     CostLeg,
+    /// The creature harmonize may tap (CR 702.180b), asked at the total.
+    Harmonize,
     /// A hybrid or Phyrexian symbol's payment (CR 107.4e, 107.4f, 601.2b).
     Flex,
     Mana,
@@ -126,6 +137,11 @@ impl Answer {
             ..Self::of(Kind::Verb, DONE_IF_OPEN)
         }
     }
+    /// `DONE` after the picks of a list, only if that list still asks: it ends by itself when nothing
+    /// more can be picked.
+    pub(super) fn done_of_list() -> Self {
+        Self::of(Kind::Verb, DONE_OF_LIST)
+    }
     pub(super) fn of(kind: Kind, want: u32) -> Self {
         Self {
             want,
@@ -142,6 +158,8 @@ const TARGET_DONE: u32 = u32::MAX;
 /// An answer that closes a still-open target stage with `DONE`, or does
 /// nothing when the picks already filled it (CR 601.2c, 603.3d).
 pub(super) const DONE_IF_OPEN: u32 = u32::MAX - 1;
+/// [`Answer::done_of_list`]: no code of the engine's.
+pub(super) const DONE_OF_LIST: u32 = u32::MAX - 2;
 
 /// The parsed pairs of one `cast` or `activate` action.
 #[derive(Default)]
@@ -507,14 +525,23 @@ impl<G: Layout> Game<G> {
             .take(8)
             .enumerate()
             .fold(0u8, |m, (i, c)| m | (u8::from(c.entwine()) << i));
+        let objects = (rows.iter().filter(|c| c.is_kick()).take(8).enumerate())
+            .filter(|(_, c)| c.alt.kind != 0 && c.pips == [0; 8])
+            .fold(0u8, |m, (i, _)| m | 1 << i);
+        let when = (self.prog.spell(card, 0)).and_then(|sp| self.prog.mode_when(sp.routine));
+        let picks = when.map(|w| [(w.then.min, w.then.max), (w.otherwise.min, w.otherwise.max)]);
         let m0 = self.prog.spell(card, 0).map_or(0, |sp| sp.modes);
         let mut nm = paid[0];
         let mut nothing = None;
         if lay == L::NORMAL {
             nothing = self.first_listed(sl, free)?;
-            nm = self.first_listed(sl, paid)?.or(nothing).unwrap_or(nm);
+            let listed = self.first_listed(sl, paid)?.or(nothing);
+            nm = match listed {
+                None => self.sole_cast(sl)?.unwrap_or(nm),
+                Some(way) => way,
+            };
         }
-        Ok(CastInfo(lay, fl, k, m0, nm, ent, nothing))
+        Ok(CastInfo(lay, fl, k, m0, nm, ent, nothing, objects, picks))
     }
 
     /// The first of `casts`, each a face nibble and a mode, that the pending
@@ -532,17 +559,138 @@ impl<G: Layout> Game<G> {
         Ok(None)
     }
 
+    /// The face nibble and the mode of the one way the pending decision lists to cast the card in `slot`
+    /// face up: face down is a way that is said (CR 708.4).
+    fn sole_cast(&mut self, slot: usize) -> Result<Option<(u8, u8)>, Refusal> {
+        let Some(dec) = self.pending()? else {
+            return Ok(None);
+        };
+        let codes = self.legal_codes(&dec)?.into_iter();
+        let mut ways = codes
+            .filter(|&c| gx_core::legal::class_of(c) == class::CAST)
+            .map(|c| cast::split(gx_core::legal::arg_of(c)))
+            .filter(|c| usize::from(c.0) == slot && c.2 != cast_as::FACE_DOWN);
+        Ok(match (ways.next(), ways.next()) {
+            (Some((_, face, mode)), None) => Some((face, mode)),
+            _ => None,
+        })
+    }
+
+    /// The operand the pending decision lists for the cast of `h`, a card of several faces, as `face` in
+    /// the mode `mode` a cast from the hand has: itself, or the one of a permission to cast the card from
+    /// where it is, which names the face by its place among the card's options (CR 601.3e, 709.3).
+    fn cast_permitted(&mut self, h: &str, (face, mode): (u8, u8)) -> Result<(u8, u8), Refusal> {
+        use gx_view::ce::part::layout as L;
+        let as_said = (face, mode);
+        let Some(sl) = self.live_slot(h).or_else(|| self.follow(h)) else {
+            return Ok(as_said);
+        };
+        let r = self.g.regions();
+        let Some(s) = r.slots.get(sl) else {
+            return Ok(as_said);
+        };
+        let lay = self.prog.layout(s.card);
+        let at = (s.zone, r.n);
+        if lay == L::NORMAL || self.first_listed(sl, &[as_said])?.is_some() {
+            return Ok(as_said);
+        }
+        let halves = matches!(lay, L::SPLIT | L::ROOM);
+        let i = if halves { face.saturating_sub(1) } else { face };
+        let kind = zone::kind(at.0, at.1);
+        let ways: Vec<(u8, u8)> = match kind {
+            zone::ZoneKind::Graveyard if !halves && face == 0 => {
+                let own = FROM_GRAVEYARD.0.iter().copied();
+                own.filter(|&(_, m)| m != cast_as::TRANSFORMED).collect()
+            }
+            zone::ZoneKind::Graveyard => {
+                let typed = if halves { 5 + i } else { 5 };
+                let given = [(4 + face, 9), (6 + face, 9), (8 + face, 9)];
+                let by_rule = [(10 + 2 * i, 15), (typed, 15), (face, 10)];
+                by_rule.into_iter().chain(given).collect()
+            }
+            zone::ZoneKind::Exile if !halves && face == 0 => FROM_EXILE.0.to_vec(),
+            zone::ZoneKind::Exile => (0..4).map(|price| (8 + 2 * price + i, 12)).collect(),
+            zone::ZoneKind::Library if !halves && face == 0 => FROM_LIBRARY.0.to_vec(),
+            zone::ZoneKind::Library => vec![(4 + i, 13), (10 + 2 * i, 13), (2, 13)],
+            _ => return Ok(as_said),
+        };
+        Ok(self.first_listed(sl, &ways)?.unwrap_or(as_said))
+    }
+
     /// Whether the announce stage's open decision is a hybrid or Phyrexian
-    /// symbol's payment choice: the face has such symbols and the decision
-    /// lists only numbered choices.
-    fn flex_pending(&mut self, card: u16, face: u8) -> Result<bool, Refusal> {
-        if self.prog.flex_pips(card, face).is_empty() {
+    /// symbol's payment choice: the cost paid ([`Self::flex_symbols`]) has such
+    /// symbols and the decision lists only numbered choices.
+    fn flex_pending(&mut self, card: (u16, u8), instead: bool) -> Result<bool, Refusal> {
+        if self.flex_symbols(card, instead).is_empty() {
             return Ok(false);
         }
         Ok(self.listed(code(class::CHOOSE, 0))? || self.listed(code(class::CHOOSE, 1))?)
     }
 
-    fn cast_probe(&mut self, h: &str) -> Result<(CastPending, bool, bool, bool), Refusal> {
+    /// The hybrid and Phyrexian symbols of the cost a cast pays: the mana cost's, or those of the
+    /// cost paid `instead` of it (CR 107.4e, 118.9).
+    pub(super) fn flex_symbols(
+        &self,
+        (card, face): (u16, u8),
+        instead: bool,
+    ) -> Vec<gx_prog::spell::FlexPip> {
+        let rows = self.cast_rows(card, face);
+        let other = rows.iter().map(|c| c.symbols.all()).find(|s| !s.is_empty());
+        let other = other.filter(|_| instead);
+        other.unwrap_or(self.prog.flex_pips(card, face)).to_vec()
+    }
+
+    /// Whether `obj` was cast for an alternative cost, as the core's facts hold it.
+    fn alt_fact(&mut self, obj: u32) -> bool {
+        let facts = gx_core::facts::of(&mut *self.g, None, obj);
+        gx_state::facts::get(facts, gx_state::facts::ALT) != 0
+    }
+
+    fn announce_pending(
+        &mut self,
+        (d, card, face, as_, fl, fr, cur, addl): (Decision, u16, u8, u8, u8, u8, u8, u16),
+    ) -> Result<CastPending, Refusal> {
+        let instead = as_ != cast_as::NORMAL || fl & cast::flag::ALT != 0;
+        let rs = self.cast_rows(card, face);
+        let ha = rs.iter().any(|c| c.alternative());
+        let hc = rs.iter().any(|c| c.choice());
+        let wp = gx_prog::casting::rider::WARP;
+        let wok = !(self.prog.has_alt_riders() && self.prog.alt_rider(card, face) == wp && fr != 1);
+        let aok = fl & (cast::flag::FREE | cast::flag::ALT_ASKED) == 0
+            && !matches!(as_, 8 | 12 | 16 | cast_as::FACE_DOWN);
+        let mut ways = 0u16;
+        if aok {
+            for c in self.legal_codes(&d)? {
+                if gx_core::legal::class_of(c) == class::CHOOSE {
+                    let arg = gx_core::legal::arg_of(c);
+                    if arg < 16 {
+                        ways |= 1u16 << arg;
+                    }
+                }
+            }
+        }
+        let asked = cast::asked(&mut *self.g, &self.prog, d.frame);
+        let has_given = self.prog.rare() & gx_prog::rare::COST_INSTEAD != 0;
+        Ok(if ha && wok && aok && ways == 0b11 {
+            CastPending::AltCost(0b11)
+        } else if is_given_alt_ways(has_given, aok, asked, ha, ways) {
+            CastPending::AltCost(ways)
+        } else if cast::way_of(addl) == cast::UNSAID && hc {
+            CastPending::CostChoice
+        } else {
+            match asked {
+                Some(cast::Asked::Kick(_, _)) => CastPending::Kick(cur),
+                Some(cast::Asked::Gift) => CastPending::Gift,
+                Some(cast::Asked::Mode) => CastPending::Mode,
+                Some(cast::Asked::X) => CastPending::X,
+                Some(cast::Asked::Mana(..)) => CastPending::Mana,
+                _ if self.flex_pending((card, face), instead)? => CastPending::Flex,
+                _ => CastPending::None,
+            }
+        })
+    }
+
+    fn cast_probe(&mut self, h: &str) -> Result<(CastPending, bool, bool), Refusal> {
         use core::mem::offset_of as off;
         use gx_state::store::d05_cast_resolve::CastFrame as CF;
         let d = self.pending()?.filter(|d| d.kind == DecisionKind::Choose);
@@ -550,9 +698,10 @@ impl<G: Layout> Game<G> {
         let (mut p, mut ann) = (CastPending::None, None);
         let (ob_h, fa) = {
             let r = self.g.regions();
-            let fa = cast_costs::paying(r.frames, r.control.used, r.control.top).is_some_and(|f| {
-                f.kind == FrameKind::Cast
-                    && r.frames[usize::from(f.at) + off!(CF, flags)] & cast::flag::ALT != 0
+            let top_cast = cast_costs::paying(r.frames, r.control.used, r.control.top)
+                .filter(|f| f.kind == FrameKind::Cast);
+            let fa = top_cast.is_some_and(|f| {
+                r.frames[usize::from(f.at) + off!(CF, flags)] & cast::flag::ALT != 0
             });
             let ob_h = sl.and_then(|i| {
                 r.slots
@@ -568,6 +717,7 @@ impl<G: Layout> Game<G> {
                     cast::stage::TARGETS => p = CastPending::Target,
                     cast::stage::COSTS => p = CastPending::CostLeg,
                     cast::stage::DIVIDE => p = CastPending::Share,
+                    cast::stage::TOTAL => p = CastPending::Harmonize,
                     cast::stage::ANNOUNCE => {
                         let b = &r.frames[usize::from(d.frame)..];
                         let ob = u32::from_le_bytes(b[off!(CF, obj)..][..4].try_into().unwrap());
@@ -584,45 +734,15 @@ impl<G: Layout> Game<G> {
             }
             (ob_h, fa)
         };
-        if let Some((d, card, face, as_, fl, fr, cur, addl)) = ann {
-            let rs = self.cast_rows(card, face);
-            let ha = rs.iter().any(|c| c.alternative());
-            let hc = rs.iter().any(|c| c.choice());
-            let wp = gx_prog::casting::rider::WARP;
-            let wok =
-                !(self.prog.has_alt_riders() && self.prog.alt_rider(card, face) == wp && fr != 1);
-            let aok = fl & (cast::flag::FREE | cast::flag::ALT_ASKED) == 0
-                && !matches!(as_, 8 | 12 | 16 | cast_as::FACE_DOWN);
-            let two = d.count == 2
-                && self.listed(code(class::CHOOSE, 0))?
-                && self.listed(code(class::CHOOSE, 1))?;
-            p = if ha && wok && aok && two {
-                CastPending::AltCost
-            } else if addl & (1 << 14) == 0 && hc {
-                CastPending::CostChoice
-            } else {
-                match cast::asked(&mut *self.g, &self.prog, d.frame) {
-                    Some(cast::Asked::Kick(_, _)) => CastPending::Kick(cur),
-                    Some(cast::Asked::Gift) => CastPending::Gift,
-                    Some(cast::Asked::Mode) => CastPending::Mode,
-                    Some(cast::Asked::X) => CastPending::X,
-                    Some(cast::Asked::Mana(..)) => CastPending::Mana,
-                    _ if self.flex_pending(card, face)? => CastPending::Flex,
-                    _ => CastPending::None,
-                }
-            };
+        if let Some(ann) = ann {
+            p = self.announce_pending(ann)?;
         }
-        let dn = matches!(p, CastPending::Mode | CastPending::Target)
-            && self.listed(code(class::DONE, 0))?;
-        let win = p == CastPending::Mana && self.window_open()?;
-        let alt = fa
-            || ob_h.is_some_and(|o| {
-                gx_state::facts::get(
-                    gx_core::facts::of(&mut *self.g, None, o),
-                    gx_state::facts::ALT,
-                ) != 0
-            });
-        Ok((p, dn, win, alt))
+        let dn = matches!(
+            p,
+            CastPending::Mode | CastPending::Target | CastPending::CostLeg
+        ) && self.listed(code(class::DONE, 0))?;
+        let alt = fa || ob_h.is_some_and(|o| self.alt_fact(o));
+        Ok((p, dn, alt))
     }
 }
 
@@ -634,14 +754,60 @@ impl CoreEngine {
             Either::N8(g) => g.cast_info(s, h),
         })
     }
-    pub fn cast_probe(
-        &mut self,
-        h: &str,
-    ) -> Option<Result<(CastPending, bool, bool, bool), Refusal>> {
+    pub fn cast_permitted(&mut self, h: &str, fm: (u8, u8)) -> Option<Result<(u8, u8), Refusal>> {
+        Some(match self.game.as_mut()? {
+            Either::N2(g) => g.cast_permitted(h, fm),
+            Either::N4(g) => g.cast_permitted(h, fm),
+            Either::N8(g) => g.cast_permitted(h, fm),
+        })
+    }
+    pub fn cast_probe(&mut self, h: &str) -> Option<Result<(CastPending, bool, bool), Refusal>> {
         Some(match self.game.as_mut()? {
             Either::N2(g) => g.cast_probe(h),
             Either::N4(g) => g.cast_probe(h),
             Either::N8(g) => g.cast_probe(h),
+        })
+    }
+
+    pub fn autopay(&mut self) -> bool {
+        match self.game.as_mut() {
+            Some(Either::N2(g)) => g.autopay(),
+            Some(Either::N4(g)) => g.autopay(),
+            Some(Either::N8(g)) => g.autopay(),
+            None => false,
+        }
+    }
+
+    pub fn has_cost_instead(&self) -> bool {
+        match self.game.as_ref() {
+            Some(Either::N2(g)) => g.prog.rare() & gx_prog::rare::COST_INSTEAD != 0,
+            Some(Either::N4(g)) => g.prog.rare() & gx_prog::rare::COST_INSTEAD != 0,
+            Some(Either::N8(g)) => g.prog.rare() & gx_prog::rare::COST_INSTEAD != 0,
+            None => false,
+        }
+    }
+
+    /// Whether casting `h` as `(face, mode)` for `seat` would auto-take a rule-given
+    /// alternative cost (`COST_INSTEAD`, CR 118.9, 601.2b) without posing `AltCost`.
+    pub fn would_auto_take_given(
+        &mut self,
+        seat: u8,
+        h: &str,
+        fm: (u8, u8),
+    ) -> Option<Result<bool, Refusal>> {
+        Some(match self.game.as_mut()? {
+            Either::N2(g) => g.would_auto_take_given(seat, h, fm),
+            Either::N4(g) => g.would_auto_take_given(seat, h, fm),
+            Either::N8(g) => g.would_auto_take_given(seat, h, fm),
+        })
+    }
+
+    /// The way to pay the cost choice a cast asks for ([`cast_costs`]), for an object named as `kind`.
+    pub fn cost_way(&mut self, kind: Option<&str>) -> Option<Result<Option<u32>, Refusal>> {
+        Some(match self.game.as_mut()? {
+            Either::N2(g) => g.cost_way(kind),
+            Either::N4(g) => g.cost_way(kind),
+            Either::N8(g) => g.cost_way(kind),
         })
     }
 }
@@ -710,6 +876,29 @@ fn verb_answer(mana: Option<bool>, o: u32) -> Answer {
 }
 
 impl<G: Layout> Game<G> {
+    /// Whether casting `h` as `(face, mode)` for `seat` would auto-take a rule-given
+    /// alternative cost without posing `AltCost`.
+    fn would_auto_take_given(
+        &mut self,
+        seat: u8,
+        h: &str,
+        (face, mode): (u8, u8),
+    ) -> Result<bool, Refusal> {
+        let Some(slot) = self.live_slot(h).or_else(|| self.follow(h)) else {
+            return Ok(false);
+        };
+        let arg = cast::operand(slot as u16, face, mode);
+        let mut no_log = ();
+        let mut env = gx_core::control::Env::new(&mut self.tape, &self.prog, &mut *self.walk);
+        let mut cx = Ctx::<gx_state::journal::Undo, (), G, ScenarioTape>::new(
+            &mut self.g,
+            &mut self.d,
+            &mut no_log,
+            &mut env,
+        );
+        cast::would_auto_take(&mut cx, seat, arg).map_err(|e| refused(format!("{e:?}")))
+    }
+
     /// Whether ability `i8` of the permanent in `slot` is a mana ability (CR
     /// 605.1a), `None` when the card table does not say; its self costs leave
     /// `costs` (the engine pays them itself).
@@ -739,5 +928,51 @@ impl<G: Layout> Game<G> {
             }
         }
         Ok(mana)
+    }
+}
+
+/// Whether the open announce `Choose` bitmask `ways` is a rule-given alternative-cost
+/// question (CR 118.9, 601.2b) rather than a multi-way additional cost choice (`CostChoice`):
+/// requires a `COST_INSTEAD` rule in play, an unasked alternative-cost stage, at least one
+/// bit above `0b11`, and bit 1 clear unless the face has its own alternative cost.
+fn is_given_alt_ways(
+    has_given: bool,
+    aok: bool,
+    asked: Option<cast::Asked>,
+    ha: bool,
+    ways: u16,
+) -> bool {
+    has_given
+        && aok
+        && matches!(asked, None | Some(cast::Asked::Other))
+        && ways & !0b11 != 0
+        && (ha || ways & 0b10 == 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_given_alt_ways;
+    use gx_core::control::cast;
+
+    #[test]
+    fn three_way_cost_choice_is_not_given_alt_cost() {
+        // Without a COST_INSTEAD rule in play, a 3-way cost choice (0b111) is never AltCost.
+        assert!(!is_given_alt_ways(false, true, None, false, 0b111));
+        // Even with a COST_INSTEAD rule in play, a 3-way cost choice on a face without its
+        // own alternative cost sets bit 1 (0b111) and must not be mistaken for AltCost.
+        assert!(!is_given_alt_ways(true, true, None, false, 0b111));
+        // A rule-given alternative cost alongside the printed cost sets bits 0 and 2 (0b101).
+        assert!(is_given_alt_ways(true, true, None, false, 0b101));
+        // A face with its own alternative cost plus a rule-given cost sets bits 0, 1, 2 (0b111).
+        assert!(is_given_alt_ways(true, true, None, true, 0b111));
+        // Already asked or inside a later announce stage -> false.
+        assert!(!is_given_alt_ways(true, false, None, false, 0b101));
+        assert!(!is_given_alt_ways(
+            true,
+            true,
+            Some(cast::Asked::Mode),
+            false,
+            0b101
+        ));
     }
 }

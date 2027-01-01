@@ -14,7 +14,8 @@ group! {
     /// A later target of an "up to N target" word may repeat an object an
     /// earlier target of the word chose (CR 601.2c): the word's taken
     /// targets are not read. Engine point `up-to-target-may-repeat` in
-    /// `gx-core::control::cast::candidates::upto::taken`.
+    /// `gx-core::control::cast::candidates::upto::taken`, and in `gx-core::control::cast::run::taken` for a
+    /// word of X or any number of targets.
     UpToTargetMayRepeat,
     /// An "up to" target never lists `DONE`: every pick must be made (CR
     /// 601.2c). Engine point `up-to-done-not-offered` in
@@ -35,6 +36,8 @@ group! {
     /// point `up-to-empty-target-asked` in `gx-core::control::cast::candidates::upto`,
     /// read by the trigger and the cast target stages.
     UpToEmptyTargetAsked,
+    /// A place for a target of a player who is not in the game must be filled (wrong, CR 601.2c, 800.4a).
+    AbsentPlayerTargetAsked,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -50,6 +53,7 @@ pub const POINTS: &[(M, &str)] = &[
         "optional-later-target-strands-first",
     ),
     (M::UpToEmptyTargetAsked, "up-to-empty-target-asked"),
+    (M::AbsentPlayerTargetAsked, "absent-player-target-asked"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -59,6 +63,15 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::AbsentPlayerTargetAsked,
+        &["601.2c", "603.3d"],
+        &[
+            "a-real-theft-is-not-cast-while-an-opponent-has-nothing-to-take",
+            "a-real-horror-goads-for-the-opponents-still-in-the-game",
+            "a-real-theft-between-two-players-has-one-target",
+        ],
+    ),
     (
         M::UpToEmptyTargetAsked,
         &["115.6", "601.2c", "602.2b"],
@@ -82,6 +95,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-two-damage-recipient-spell-enforces-distinct-targets",
             "a-real-trigger-of-up-to-seven-targets-takes-each-chosen-and-no-more",
             "a-real-x-target-damage-spell-hits-creatures-and-players",
+            "an-exact-x-target-of-a-divided-spell-is-not-offered-twice",
         ],
     ),
     (
@@ -132,6 +146,10 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::cast::candidates::feasible::joint",
     ),
     (M::UpToEmptyTargetAsked, "gx-core::control::trigger::targets"),
+    (
+        M::AbsentPlayerTargetAsked,
+        "gx-core::control::cast::candidates::upto",
+    ),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

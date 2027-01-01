@@ -88,11 +88,24 @@ fn random_hand_look_and_next_upkeep_lower_and_refuse_near_misses() {
         next: true,
         hold: None,
         player: None,
+        number: None,
+        first: false,
+        waits: Some(gx_ir::ability::Waits::NextTurn),
+        combat: false,
     }))];
     assert_eq!(
         spell_effects(&delayed_upkeep("NextTurn", "UpkeepBegins", all, you)),
         Ok(want_dt)
     );
+
+    // CR 603.7c: the target player is kept by the trigger.
+    let kept = spell_effects(&delayed_upkeep("NextTurn", "UpkeepBegins", all, tgt)).expect("lowers");
+    let [Effect::DelayedTrigger(d)] = kept.as_slice() else {
+        panic!("{kept:?}");
+    };
+    assert_eq!(d.player, Some(PlayerRef::Target(0)));
+    let held = Effect::Draw(PlayerSet::One(PlayerRef::Held), Num::Fixed(1));
+    assert_eq!(d.body.effects, vec![held]);
 
     for bad in [
         rlook("Controller", one, "Hand", look0),
@@ -102,7 +115,6 @@ fn random_hand_look_and_next_upkeep_lower_and_refuse_near_misses() {
         rlook("Chance", one, "Hand", rev),
         delayed_upkeep("NextTurn", "EndStepBegins", all, you),
         delayed_upkeep("NextTurn", "UpkeepBegins", you, you),
-        delayed_upkeep("NextTurn", "UpkeepBegins", all, tgt),
     ] {
         assert!(spell_effects(&bad).is_err(), "must refuse: {bad}");
     }

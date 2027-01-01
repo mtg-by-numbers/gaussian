@@ -6,7 +6,7 @@
 //! |---|---|
 //! | `Transition { phase: After, result: r }` over a `Move` of a zone set onto the battlefield, the affected set of a `CreateContinuousEffect` | `ObjSet::Created(i)`, `i` the mover's effect index: the objects it put onto the battlefield | 608.2c, 611.2c, 400.7 |
 //! | the same `Transition`, the `Move` returning the cards an earlier exile left in exile (`InZone { zone: Exile, objects: Transition { phase: After, result: r } }`; "exile it, then return that card ... it gains first strike") | `ObjSet::Created(i)`, the exile read as `MovedWhere(j, Zone(Exile))` | 400.7, 406.1, 608.2c |
-//! | `Transition { phase: After, result: r }` (or `One(Result { phase: After, result: r, index: 0 })`, also inside a creature-type guard on `EventSubject` when adding creature subtypes) over a `Move` of one object onto the battlefield, the affected set of an indefinite type- or colour-changing `CreateContinuousEffect` | `ObjSet::Entering(i)` | 611.2e, 614.12 |
+//! | `Transition { phase: After, result: r }` (or `One(Result { phase: After, result: r, index: 0 })`, also inside a creature-type guard on `EventSubject` when adding creature subtypes) over a `Move` of one object, or of the targets, onto the battlefield, the affected set of an indefinite type- or colour-changing `CreateContinuousEffect` | `ObjSet::Entering(i)` | 611.2e, 614.12 |
 //!
 //! `m1_thisway` asks [`run`] while it resolves a node and [`moved`] when it
 //! reads one back; any other read of such a move keeps its refusal. The
@@ -31,9 +31,6 @@ use crate::json::Value;
 use crate::lower::{Refusal, args, kind, results, shape};
 use gx_ir::ability::Ability;
 use gx_ir::filter::{Filter, ObjSet};
-
-/// The parser kinds this lane lowers: none, it only marks nodes for `m1_thisway`.
-pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks: rewrites one-object entering-change pairs over `Result`.
 pub const HOOKS: Hooks = Hooks {
@@ -73,7 +70,7 @@ pub(super) fn moved(v: &Value) -> Result<ObjSet, Refusal> {
 
 /// `n` when it is `Transition { phase: After, result: r }` read by a
 /// `CreateContinuousEffect` and `r` names an earlier `Move` of a zone set (or
-/// one object whose effect says what it is) onto the battlefield that lowers
+/// one object or the targets, whose effect says what they are) onto the battlefield that lowers
 /// to one effect: the node marked with that effect's index and [`ENTERED`]
 /// (CR 608.2c, 611.2c, 611.2e, 400.7). Any other read of such a move keeps its
 /// refusal.
@@ -96,11 +93,56 @@ pub(super) fn marked_in_zone(v: &Value) -> bool {
         && a.get("objects").is_some_and(|t| t.get(ENTERED).is_some() && t.get(EFFECT).is_some())
 }
 
+fn is_manifest_op(op: &Value) -> bool {
+    kind(op) == Some("Manifest")
+        || (kind(op) == Some("Keyword")
+            && args(op)
+                .get("action")
+                .is_some_and(|a| a.get("ManifestDread").is_some()))
+}
+
+fn has_created_of_manifest(v: &Value) -> bool {
+    match v {
+        Value::Obj(m) => {
+            if let Some(ins) = m.iter().find(|(k, _)| k == "instructions").and_then(|(_, x)| x.arr()) {
+                for (i, inst) in ins.iter().enumerate() {
+                    if kind(inst) == Some("Effect")
+                        && args(inst).get("operation").is_some_and(is_manifest_op)
+                        && let Some(r) = args(inst).get("result").and_then(Value::int)
+                        && ins
+                            .get(i + 1..)
+                            .is_some_and(|rest| rest.iter().any(|later| mentions_created(later, r)))
+                    {
+                        return true;
+                    }
+                }
+            }
+            m.iter().any(|(_, x)| has_created_of_manifest(x))
+        }
+        Value::Arr(xs) => xs.iter().any(has_created_of_manifest),
+        _ => false,
+    }
+}
+
+fn mentions_created(v: &Value, r: i64) -> bool {
+    if kind(v) == Some("Created") && args(v).int() == Some(r) {
+        return true;
+    }
+    match v {
+        Value::Obj(m) => m.iter().any(|(_, x)| mentions_created(x, r)),
+        Value::Arr(xs) => xs.iter().any(|x| mentions_created(x, r)),
+        _ => false,
+    }
+}
+
 fn transition(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     let op_j = args(&ins[j]).get("operation").unwrap_or(&Value::Null);
     if kind(n) != Some("Transition")
         || n.get(EFFECT).is_some()
-        || kind(op_j) != Some("CreateContinuousEffect")
+        || !matches!(
+            kind(op_j),
+            Some("CreateContinuousEffect" | "NoteObjects" | "PutCounters")
+        )
         || args(n).get("phase").and_then(Value::str) != Some("After")
     {
         return Ok(None);
@@ -115,6 +157,15 @@ fn transition(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     };
     let op = args(&ins[i]).get("operation").unwrap_or(&Value::Null);
     let o = args(op);
+    // Manifest / manifest dread puts one or more cards onto the battlefield face down
+    // (CR 701.40a, 701.62a, 608.2c): a later instruction reads those creatures as `Created(i)`.
+    if is_manifest_op(op) {
+        let idx = i64::try_from(results::start(&ins[..i])?).map_err(|_| shape("this way source"))?;
+        return Ok(Some(with(&with(n, EFFECT, Value::Int(idx)), ENTERED, Value::Bool(true))));
+    }
+    if kind(op_j) == Some("PutCounters") {
+        return Ok(None);
+    }
     // A look chain whose take enters with counters is one effect that
     // answers for its `Move`'s result (CR 122.6, 701.20a).
     if kind(op) == Some("GxLookArrange") && o.get("counter").is_some() {
@@ -122,15 +173,15 @@ fn transition(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
         return Ok(Some(with(&with(n, EFFECT, Value::Int(idx)), ENTERED, Value::Bool(true))));
     }
     let objects = o.get("objects").unwrap_or(&Value::Null);
-    let single = kind(objects) == Some("One");
+    let named = named(objects);
     if kind(op) != Some("Move")
-        || (!zone_set(objects) && !(single && i + 1 == j))
+        || (!zone_set(objects) && !(named && i + 1 == j))
         || o.get("destination").and_then(|d| d.get("Battlefield")).is_none()
     {
         return Ok(None);
     }
-    let enters = says_is(args(op_j), single)?;
-    if single && !enters {
+    let enters = kind(op_j) == Some("CreateContinuousEffect") && says_is(args(op_j), named)?;
+    if named && !enters {
         return Ok(None);
     }
     let before = results::start(&ins[..i])?;
@@ -145,6 +196,14 @@ fn transition(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     Ok(Some(if enters { with(&made, ENTERS, Value::Bool(true)) } else { made }))
 }
 
+/// Whether a `Move`'s objects are one object, or the ability's targets, each in a place of its own
+/// once their word is spread ("return each of them ... They're artifacts").
+fn named(objects: &Value) -> bool {
+    let one = |x: &Value| matches!(kind(x), Some("One" | "Targets"));
+    let all = || args(objects).arr().is_some_and(|xs| xs.iter().all(one));
+    one(objects) || kind(objects) == Some("Union") && all()
+}
+
 /// The prefix `ins[..=i]` with any earlier-mill or exile read on `objects` marked.
 fn prefix_upto(
     ins: &[Value],
@@ -156,10 +215,10 @@ fn prefix_upto(
     // A return of an earlier exile's cards reads that exile: the prefix is
     // counted with the read marked, as the body lowers it (CR 400.7, 406.1).
     let mut upto = ins[..=i].to_vec();
-    if let Some(marked) = super::m1_earlier::prefix(ins, i)? {
+    if let Some(marked) = crate::lower::results::prefix(ins, i)? {
         upto = marked;
     } else if kind(objects) == Some("InZone") {
-        let Some(read) = crate::lower::exile_read::exiled_in_zone(&ins[..i], i, objects, None)?
+        let Some(read) = crate::lower::exile_read::exiled_in_zone(&ins[..i], i, objects)?
         else {
             return Ok(None);
         };
@@ -174,17 +233,18 @@ fn prefix_upto(
 /// has an end (`shape:group enters with other types`); when `single` is true, those stay after the
 /// entry (`Ok(false)`).
 fn says_is(a: &Value, single: bool) -> Result<bool, Refusal> {
-    const KINDS: [&str; 6] =
-        ["SetCardTypes", "ReplaceCardTypes", "AddCardType", "RemoveCardType", "Subtypes", "Colors"];
-    let has = |ks: &[&str]| {
-        a.get("changes")
-            .and_then(Value::arr)
-            .is_some_and(|cs| cs.iter().any(|c| kind(c).is_some_and(|k| ks.contains(&k))))
+    let changes = || a.get("changes").and_then(Value::arr).unwrap_or(&[]).iter().map(kind);
+    let is = |k| {
+        let types = matches!(
+            k,
+            Some("SetCardTypes" | "ReplaceCardTypes" | "AddCardType" | "RemoveCardType")
+        );
+        types || matches!(k, Some("Subtypes" | "Colors"))
     };
-    if !has(&KINDS) {
+    if !changes().any(is) {
         return Ok(false);
     }
-    if has(&["SetBasePowerToughness"]) || a.get("duration").and_then(Value::str) != Some("Indefinite") {
+    if changes().any(|k| k == Some("SetBasePowerToughness")) || a.get("duration").and_then(Value::str) != Some("Indefinite") {
         return if single { Ok(false) } else { Err(shape("group enters with other types")) };
     }
     Ok(true)
@@ -194,6 +254,9 @@ fn says_is(a: &Value, single: bool) -> Result<bool, Refusal> {
 /// battlefield followed by an indefinite type- or colour-changing effect over
 /// `One(Result { phase: After, index: 0 })` (CR 611.2e, 614.12).
 fn ability(a: &Value) -> Answer<Ability> {
+    if has_created_of_manifest(a) {
+        return Some(Err(shape("created of manifest")));
+    }
     if !has_one_pair(a) {
         return None;
     }
@@ -397,7 +460,7 @@ fn zone_set(objects: &Value) -> bool {
     let a = args(objects);
     kind(objects) == Some("Zone")
         // The cards of an earlier mill that pass a test ("each creature card milled this way").
-        || super::m1_earlier::matching(objects)
+        || crate::lower::results::matching(objects)
         || (kind(objects) == Some("InZone")
             && a.get("zone").and_then(Value::str) == Some("Exile")
             && a.get("objects").is_some_and(|t| {

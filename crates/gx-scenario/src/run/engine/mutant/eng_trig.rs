@@ -49,6 +49,23 @@ group! {
     MiracleAskedAfterEveryDraw,
     /// A card revealed for miracle puts no trigger on the stack (CR 702.94a).
     MiracleRevealWithoutTrigger,
+    /// A card in a hand that was given miracle asks nothing as it is drawn (wrong, CR 113.10, 702.94a).
+    GivenMiracleAsksNothing,
+    /// Only the top card of a permanent is checked for giving miracle, missing lower cards of a merged permanent (wrong, CR 702.140e, 702.94a).
+    GivenMiracleTopCardOnly,
+    /// A card with miracle asks for one of them and not for each (wrong, CR 113.2c, 702.94a).
+    OneMiracleAsks,
+    /// The second of two miracles that a card was given by the same ability asks again after each answer (wrong, CR
+    /// 113.2c, 702.94a).
+    SameMiracleAsksWithoutEnd,
+    /// Of the miracles a card was given for one cost, one asks (wrong, CR 113.2c, 702.94a).
+    MiraclesOfOneCostAskOnce,
+    /// A card cast for the miracle it was given costs its mana cost (wrong, CR 118.9).
+    GivenMiraclePaysTheManaCost,
+    /// A card in a hand can't be cycled for a cost it was given (wrong, CR 113.10, 702.29a).
+    GivenCyclingNotOffered,
+    /// A card that was given cycling is no card with cycling (wrong, CR 113.10, 702.29b).
+    GivenCyclingNotHad,
     /// A leaves-the-battlefield trigger of its own source carries no count of
     /// the +1/+1 counters the source had as it last existed: it reads 0
     /// (CR 603.10a, 702.43a).
@@ -93,6 +110,20 @@ pub const POINTS: &[(M, &str)] = &[
         M::MiracleRevealWithoutTrigger,
         "miracle-reveal-without-trigger",
     ),
+    (M::GivenMiracleAsksNothing, "given-miracle-asks-nothing"),
+    (M::GivenMiracleTopCardOnly, "given-miracle-top-card-only"),
+    (M::OneMiracleAsks, "one-miracle-asks"),
+    (
+        M::SameMiracleAsksWithoutEnd,
+        "same-miracle-asks-without-end",
+    ),
+    (M::MiraclesOfOneCostAskOnce, "miracles-of-one-cost-ask-once"),
+    (
+        M::GivenMiraclePaysTheManaCost,
+        "given-miracle-pays-the-mana-cost",
+    ),
+    (M::GivenCyclingNotOffered, "given-hand-ability-not-offered"),
+    (M::GivenCyclingNotHad, "given-cycling-is-not-had"),
     (M::DiesCountersReadZero, "dies-counters-read-zero"),
     (M::DelayedControllerActive, "delayed-controller-active"),
     (M::DelayedDamageNamesNone, "delayed-damage-names-none"),
@@ -165,13 +196,79 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::MiracleOnAnyDraw,
-        &["702.94", "702.94a"],
-        &["a-real-miracle-card-drawn-second-in-the-turn-asks-nothing"],
+        &["702.94", "702.94a", "607.2d"],
+        &[
+            "a-real-miracle-card-drawn-second-in-the-turn-asks-nothing",
+            "a-real-creature-card-drawn-first-in-a-turn-is-shown-and-draws-a-card",
+            "a-real-basic-land-drawn-first-in-a-turn-draws-a-card-and-no-other-land-does",
+            "a-real-judge-lets-its-player-show-the-first-card-of-any-turn",
+        ],
     ),
     (
         M::MiracleAskedAfterEveryDraw,
+        &["702.94a", "607.2d"],
+        &[
+            "a-real-miracle-question-stands-between-the-two-draws-a-replacement-made",
+            "a-real-judge-asks-between-the-two-draws-that-one-was-replaced-by",
+        ],
+    ),
+    (
+        M::GivenMiracleAsksNothing,
         &["702.94a"],
-        &["a-real-miracle-question-stands-between-the-two-draws-a-replacement-made"],
+        &[
+            "a-real-dragon-gives-a-sorcery-card-miracle-on-another-players-turn",
+            "a-real-given-miracle-is-asked-about-before-the-second-draw-that-replaced-one",
+        ],
+    ),
+    (
+        M::GivenMiracleTopCardOnly,
+        &["702.140e", "702.94a"],
+        &[
+            "a-real-merged-permanent-whose-lower-card-gives-miracle-asks",
+            "a-real-copy-of-a-merged-miracle-giver-asks-after-the-original-dies",
+            "two-real-merged-permanents-with-lower-miracle-givers-each-ask",
+        ],
+    ),
+    (
+        M::OneMiracleAsks,
+        &["702.94a"],
+        &[
+            "a-real-card-with-miracle-is-offered-for-its-own-cost-and-for-the-one-it-was-given",
+            "two-real-givers-of-miracle-at-two-costs-each-ask-and-a-copy-of-one-asks-no-more",
+        ],
+    ),
+    (
+        M::SameMiracleAsksWithoutEnd,
+        &["113.2c"],
+        &[
+            "a-real-miracle-given-twice-by-the-same-card-is-declined-for-each",
+            "a-real-miracle-given-twice-by-the-same-card-is-cast-once",
+        ],
+    ),
+    (
+        M::MiraclesOfOneCostAskOnce,
+        &["113.2c"],
+        &[
+            "a-real-miracle-given-twice-is-cast-though-the-first-trigger-is-countered",
+            "a-real-miracle-of-the-same-card-is-asked-about-after-the-giver-of-the-one-before-left",
+            "a-real-miracle-given-twice-by-the-same-card-is-cast-once",
+            "a-real-miracle-given-twice-by-the-same-card-is-declined-for-each",
+        ],
+    ),
+    (
+        M::GivenMiraclePaysTheManaCost,
+        &["702.94a"],
+        &["a-real-given-miracle-is-cast-for-its-cost-after-its-giver-has-left"],
+    ),
+    (
+        M::GivenCyclingNotOffered,
+        &["702.29a"],
+        &["a-real-land-card-in-the-hand-is-cycled-for-the-cost-it-was-given"],
+    ),
+    (
+        M::GivenCyclingNotHad,
+        &["702.29a"],
+        &["a-real-card-that-was-given-cycling-is-a-card-with-cycling-as-it-is-discarded"],
     ),
     (
         M::MiracleRevealWithoutTrigger,
@@ -209,6 +306,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-this-turn-trigger-destroys-what-the-chosen-creature-hit",
             "a-real-this-turn-trigger-destroys-a-creature-hit-by-first-strike",
             "a-real-this-turn-trigger-is-silent-for-damage-to-the-chosen-creature",
+            "a-real-instants-chosen-creature-deals-on-what-it-is-dealt-not-what-it-deals",
+            "a-real-instants-chosen-creature-deals-on-all-that-two-blockers-deal-it-at-once",
+            "a-real-instant-gains-life-for-an-attackers-damage-to-the-chosen-creature-alone",
         ],
     ),
     (
@@ -236,7 +336,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MadnessSpellExiled, "gx-core::control::cast::origin"),
     (
         M::MadnessBranchUnpaid,
-        "gx-core::control::cast::origin::madness",
+        "gx-core::control::cast::origin::alt_ask",
     ),
     (
         M::MadnessXUnannounced,
@@ -250,6 +350,17 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::MiracleRevealWithoutTrigger,
         "gx-core::control::choose::miracle",
+    ),
+    (M::GivenMiracleAsksNothing, "gx-core::trigger::miracle"),
+    (M::GivenMiracleTopCardOnly, "gx-core::trigger::miracle"),
+    (M::OneMiracleAsks, "gx-core::trigger::miracle"),
+    (M::SameMiracleAsksWithoutEnd, "gx-core::trigger::miracle"),
+    (M::MiraclesOfOneCostAskOnce, "gx-core::trigger::miracle"),
+    (M::GivenCyclingNotOffered, "gx-core::control::activate::hand"),
+    (M::GivenCyclingNotHad, "gx-view::chars::abilities"),
+    (
+        M::GivenMiraclePaysTheManaCost,
+        "gx-core::control::cast::origin::madness",
     ),
     (M::DiesCountersReadZero, "gx-core::trigger"),
     (M::DelayedControllerActive, "gx-core::exec::delay"),

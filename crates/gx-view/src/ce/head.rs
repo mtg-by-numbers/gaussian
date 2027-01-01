@@ -58,8 +58,9 @@ pub mod special {
     /// [`COLOUR_REACHED`].
     pub const GRANTS_TRIGGER: u32 = 1 << 20;
     /// Shift of the 8-bit seat mask (bits 21 to 28, one per seat) of the seats
-    /// that control a live `UNTIL_YOUR_NEXT_TURN` record (CR 611.2b), written
-    /// by every `ce` build.
+    /// that control a live `UNTIL_YOUR_NEXT_TURN` or `END_OF_YOUR_NEXT_TURN` record, or whose combat phase
+    /// an `END_OF_COMBAT_OF` record waits for, or whose turn a `DURING_NEXT_TURN_OF` record does (CR 611.2a, 611.2b, 800.4m),
+    /// written by every `ce` build.
     pub const NEXT_TURN_SHIFT: u32 = 21;
     /// Some static entry reads a status-only facet: its program filter (tapped,
     /// or attacking and blocking; CR 611.3a, 506.4) or a counted P/T part
@@ -195,9 +196,14 @@ pub const fn reach_src_at(s: usize) -> usize {
 }
 
 /// The active player `chars` last walked with, plus one; 0 for none
-/// ([`ACTIVE_SHIFT`]).
+/// ([`ACTIVE_SHIFT`]): the low nibble of that byte, the step in the high nibble.
 pub(crate) fn walked_active(orders: &[u8]) -> u8 {
-    (u32_at(orders, DYN_CODES) >> ACTIVE_SHIFT) as u8
+    ((u32_at(orders, DYN_CODES) >> ACTIVE_SHIFT) as u8) & 0x0f
+}
+
+/// The step `chars` last walked with, plus one; 0 for none.
+pub(crate) fn walked_step(orders: &[u8]) -> u8 {
+    (((u32_at(orders, DYN_CODES) >> ACTIVE_SHIFT) as u8) >> 4) & 0x0f
 }
 
 /// The departed seats `chars` last walked with ([`LEFT_SHIFT`]).
@@ -213,7 +219,14 @@ pub(crate) fn set_walked_left(orders: &mut [u8], left: u8) {
 
 /// Records that `chars` walked with active player `seat` ([`walked_active`]).
 pub(crate) fn set_walked_active(orders: &mut [u8], seat: u8) {
-    let word = u32_at(orders, DYN_CODES) & !(0xff << ACTIVE_SHIFT);
+    let word = u32_at(orders, DYN_CODES) & !(0x0f << ACTIVE_SHIFT);
     let seat = u32::from(seat) + 1;
     set_u32(orders, DYN_CODES, word | (seat << ACTIVE_SHIFT));
+}
+
+/// Records that `chars` walked with step `step` ([`walked_step`]).
+pub(crate) fn set_walked_step(orders: &mut [u8], step: u8) {
+    let word = u32_at(orders, DYN_CODES) & !(0xf0 << ACTIVE_SHIFT);
+    let step = u32::from(step) + 1;
+    set_u32(orders, DYN_CODES, word | (step << (ACTIVE_SHIFT + 4)));
 }

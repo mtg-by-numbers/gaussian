@@ -45,6 +45,12 @@ pub mod link {
     /// (`ACT_LIMIT_BIT | routine`, CR 602.5b), disjoint from card ids and from
     /// `ENGINE`. A bit, not an id.
     pub const ACT_LIMIT_BIT: u16 = 0x8000;
+    /// The card an ability comes from that its source has as one of "all activated abilities of" a set
+    /// (`gx_prog::spell::LINK_ORIGIN`, CR 607.5): on the ability on the stack and on each card it exiles,
+    /// `value` that card's tag. An object-lifetime mark (CR 400.7), freed by `control::links` with the link.
+    pub const LINK_ORIGIN: u16 = gx_prog::spell::LINK_ORIGIN;
+    /// The same beside a row of [`RESOLVED`], with the same owner. Per-turn.
+    pub const RESOLVED_ORIGIN: u16 = 0x7E9A;
     /// The one id shared by every loyalty ability of one permanent (CR 606.3).
     pub const LOYALTY: u16 = 0xFFFF;
 
@@ -74,6 +80,17 @@ pub mod link {
     /// Id on a permanent holding the player its controller chose as it entered
     /// (a seat; CR 607.2, 614.12).
     pub const CHOSEN_PLAYER: u16 = gx_prog::chosen::link(gx_prog::chosen::kind::PLAYER);
+    /// Id on a permanent, or on a spell or ability on the stack, holding the card name chosen for
+    /// it (a name id; CR 201.4, 607.2d, 608.2d, 614.12).
+    pub const CHOSEN_NAME: u16 = gx_prog::chosen::link(gx_prog::chosen::kind::NAME);
+    /// Id on a permanent holding the number its controller chose as it entered (CR 107.1, 607.2d,
+    /// 614.12).
+    pub const CHOSEN_NUMBER: u16 = gx_prog::chosen::link(gx_prog::chosen::kind::NUMBER);
+    /// The card type an entering permanent's controller chose for it (CR 205.2a, 607.2d), kept as
+    /// the kinds above are; object lifetime.
+    pub const CHOSEN_CARD_TYPE: u16 = gx_prog::chosen::link(gx_prog::chosen::kind::CARD_TYPE);
+    /// Odd or even, chosen as a permanent enters (CR 607.2d); object lifetime.
+    pub const CHOSEN_PARITY: u16 = gx_prog::chosen::link(gx_prog::chosen::kind::PARITY);
     /// Id on a spell on the stack holding how many +1/+1 counters effects had it enter with, over
     /// all of them (CR 614.1c, 614.12); read as it enters. An object-lifetime mark (CR 400.7).
     pub const ENTERS_WITH_PLUS: u16 = gx_prog::enter::ENTERS_WITH[0].link;
@@ -81,34 +98,63 @@ pub mod link {
     pub const ENTERS_WITH_LOYALTY: u16 = gx_prog::enter::ENTERS_WITH[1].link;
     /// The same of a given sunburst's counters: charge, or +1/+1 on a creature (CR 702.44a).
     pub const ENTERS_WITH_CHARGE: u16 = gx_prog::enter::ENTERS_WITH[2].link;
-    /// Id on an ability on the stack made while a copy effect had unlinked its
-    /// source's entry choice (CR 607.5a): no choice was made for it, whatever
-    /// its source is or where it is as it resolves (CR 113.7a). `value` is 1.
-    /// An object-lifetime mark (CR 400.7).
-    pub const MADE_UNLINKED: u16 = 0x7F4E;
+    /// The same of finality counters (CR 122.1h).
+    pub const ENTERS_WITH_FINALITY: u16 = gx_prog::enter::ENTERS_WITH[3].link;
+    /// The same of +1/+1 counters under a condition, which the value holds too
+    /// ([`gx_prog::enter::under`]; CR 702.54a).
+    pub const ENTERS_WITH_UNDER: u16 = gx_prog::enter::ENTERS_WITH[4].link;
+    /// Id on a spell on the stack whose permanent enters tapped because of how it was cast (CR
+    /// 614.1d). An object-lifetime mark (CR 400.7).
+    pub const ENTERS_TAPPED: u16 = gx_prog::enter::ENTERS_TAPPED_LINK;
+    /// Id on an ability on the stack made while a copy effect gave its source its abilities
+    /// (`gx_prog::spell::MADE_UNLINKED`, CR 607.5, 607.5a): no choice was made for it, whatever its source
+    /// is or where it is as it resolves (CR 113.7a), and the cards exiled with its source before are none
+    /// of its. On a card in exile: such an ability exiled it. `value` is the number of the copy effect
+    /// (`gx_view::chars::chosen::EFFECT_NUMBER`); it is not read beside [`LINK_ORIGIN`]. An
+    /// object-lifetime mark (CR 400.7).
+    pub const MADE_UNLINKED: u16 = gx_prog::spell::MADE_UNLINKED;
+    /// Id on a permanent that keeps a choice for the abilities a later copy effect gives it, one row for each such
+    /// effect (`gx_prog::chosen::given`, CR 607.5): the choice, its kind and the number of the effect. An
+    /// object-lifetime mark (CR 400.7).
+    pub const GIVEN_CHOICE: u16 = gx_prog::chosen::given::LINK;
     /// Retired, never reused: the Ring's tempt count (CR 701.54c) is the seat
     /// fact `ring_level` (`gx_state::facts`, D-ARCH1).
     pub const RING_LEVEL: u16 = 0x7F54;
     /// The seat mask this source dealt combat damage to this turn, written by
     /// the settlement of a combat `DamageDealt` row (CR 510.2, 120.3a;
-    /// D-M1S-1). Per-turn: the row's existence is the turn. The range's first
+    /// D-M1S-1), only when `Program::reads_combat_seats`. Per-turn: the row's existence is the turn. The range's first
     /// id, `0x7E01`, stays free: `tests/link_turn_class.rs` holds it as the
     /// per-turn stand-in that equals no registered id.
     pub const DAMAGE_SEAT: u16 = 0x7E02;
-    /// Id on a card its controller may cast from the graveyard until the turn
-    /// ends, holding that controller's seat (CR 601.3): the `MAY_CAST` op
-    /// writes it and the cast listing (`control::cast::origin::turn_permit`)
-    /// reads it. M1T-7's.
-    pub const CAST_THIS_TURN: u16 = 0x7E03;
-    /// Id on a card with mayhem in the graveyard its owner discarded it to this turn (CR
-    /// 702.187b, 400.7), written as it arrives (`act::tally::arrived`). Per-turn; no value:
-    /// a hand holds only its owner's cards (CR 400.3), so who discarded it is its owner, the
-    /// one player who may cast it from there.
+    /// Retired, never reused: that a card with mayhem was discarded this turn (CR 702.187b) is the
+    /// code of its arrival, `gx_state::facts::ARRIVED`.
     pub const DISCARDED: u16 = 0x7E90;
     /// Id on a permanent that a text asking for "another" counted as it entered this turn
     /// (`gx_prog::spell::tally::OWN_ENTRY`, which says what the value holds), written by
     /// `act::tally::another`. Per-turn; no row in a game without such a text.
     pub const OWN_ENTRY: u16 = gx_prog::spell::tally::OWN_ENTRY;
+    /// Id on an object that counters were put on this turn, those it entered with included (CR
+    /// 122.6): who put them (`gx_prog::spell::tally::COUNTERS_PUT`, which says what the value
+    /// holds), written by `act::counters_put`. Per-turn; no row in a game that does not ask.
+    pub const COUNTERS_PUT: u16 = gx_prog::spell::tally::COUNTERS_PUT;
+    /// Id on one of two paired creatures (CR 702.95b): `value` is the other's 16-bit tag. Written by
+    /// `exec::pair`, read by `gx_view::chars::pairs`, freed by `control::pairs` as the pair ends (CR
+    /// 702.95e) and with its owner.
+    pub const PAIRED: u16 = gx_prog::enter::PAIR_LINK;
+    /// Id on a creature that was declared as an attacker in some player's last finished turn (CR
+    /// 508.1): a bit for each such seat. Written by `control::last_attacks` as a turn ends, read by
+    /// `gx_view::chars::last_attack`; freed with its object. No row in a game that does not ask.
+    pub const LAST_ATTACKS: u16 = gx_prog::enter::LAST_ATTACKS_LINK;
+    /// Id on a permanent that has dealt damage since it became the object it is (CR 120.2a, 400.7): the
+    /// `gx_prog::enter::has_dealt` bits. Written by `replace::has_dealt` in the batch of the damage, read
+    /// by `gx_view::chars::last_attack::dealt`. No row in a game that does not ask. A full pool takes the row
+    /// of a permanent that is gone and never one of a permanent that is there (`emit::link`).
+    pub const HAS_DEALT: u16 = gx_prog::enter::HAS_DEALT_LINK;
+    /// Id on a token created by an ability of a permanent that another ability of it refers to ("created with
+    /// this", CR 607.2c): that permanent's tag, there or gone. Written by `LINK` after the creation, read as a
+    /// card link is (`gx_view::ce::linked`), freed with the token, or by `control::links` once nothing can ask.
+    /// A full pool stalls the game; it gives up no row of a token that is there.
+    pub const CREATED_WITH: u16 = gx_prog::enter::CREATED_WITH_LINK;
     /// Id on a Saga with read ahead holding the chapter number its controller
     /// chose as it entered (1 to its final chapter number; CR 702.155b,
     /// 715.3b). Per-turn: it lasts exactly the turn the Saga entered, the turn
@@ -133,12 +179,27 @@ pub mod link {
     /// (a full pool reclaims engine marks and card links, never this id).
     /// Per-turn; CR 514.2 ends the effect in the cleanup step.
     pub const TURN_RULE: u16 = 0x7E08;
-    /// Id like [`TURN_RULE`] (same value) for a rule that lasts the rest of the
-    /// game (CR 611.2a, 402.2). Its range, [`GAME`], is no engine mark and no
-    /// per-turn mark: the turn sweep never frees it and a full pool never
-    /// reclaims a row of it, so the dead owner (the spell that resolved) does
-    /// not end it. The rule is the seat's, read by seat alone.
+    /// The second page of [`TURN_RULE`]: the same rows for the rule kinds 16 to 31, the value
+    /// holding the kind less 16 (`turn_rule::link_of`).
+    pub const TURN_RULE_PAGE: u16 = 0x7E3C;
+    /// Id beside a [`TURN_RULE_PAGE`] row about the next spell of a chosen creature type (CR 607.2d): the
+    /// same owner, the value the type's subtype id. Each resolution owns its own pair, so two such rules of
+    /// one player keep their two types. Per-turn as the row is, and cleared with it.
+    pub const NEXT_SPELL_TYPE: u16 = 0x7E9B;
+    /// Id on a spell a "next spell" rule covered as it was cast, or that mana was spent on which says so (CR 106.6): it can't be countered (CR 101.2,
+    /// 611.2a). The value is 1. It goes with the object (CR 400.7) and no copy has it (CR 707.10).
+    pub const SPELL_UNCOUNTERABLE: u16 = 0x7FBA;
+    /// Retired, never written: a rule that lasts the rest of the game (CR 611.2a, 402.2) is an ability
+    /// the player has (`control::player_rules::seat_records`).
     pub const GAME_RULE: u16 = 0x7C00;
+    /// Id on the spell or ability that resolved and said that permanents of some types don't untap during
+    /// a seat's next untap step (CR 502.3, 611.2a, 611.2c). The value is the seat in bits 0 to 2, the mask
+    /// of card types from bit 3 and [`UNTAP_SKIP_ALL`]. In [`GAME`], for the step can be turns away: the
+    /// dead owner does not end it, and no sweep and no full pool takes it. Every row of the seat goes at
+    /// the end of its next untap step that happens (`control::step::untap`), its only reader.
+    pub const UNTAP_SKIP: u16 = 0x7C02;
+    /// Bit 15 of an [`UNTAP_SKIP`] value: the permanents of every player, not only the seat's own.
+    pub const UNTAP_SKIP_ALL: u16 = 0x8000;
     /// The first of 64 ids, one for each `(ability index, controller seat)`
     /// pair (`once_taken_id(index, seat)`): the action "you may do it, but only
     /// once each turn" of a triggered ability was taken this turn by that seat
@@ -181,27 +242,18 @@ pub mod link {
     /// source's `ObjRef`, so a new object has none (CR 400.7), one row for each
     /// (owner, id, value) (`LINK_BY_VALUE`). Per-turn.
     pub const ACT_COUNT: u16 = 0x7E20;
-    /// First of [`ACT_TALLY_SLOTS`] ids, one for each ability of an object
-    /// whose most uses each turn is a count (CR 602.5b): `ACT_TALLY_KEY + j`
-    /// valued with the routine id binds slot `j` to that ability. The owner is
-    /// the source's `ObjRef` (CR 400.7). Per-turn.
-    pub const ACT_TALLY_KEY: u16 = 0x7E10;
-    /// First of [`ACT_TALLY_SLOTS`] ids: `ACT_TALLY_N + j` holds how many
-    /// times the ability of slot `j` ([`ACT_TALLY_KEY`]) was activated this
-    /// turn, rewritten in place each use, so no use count is capped by an id
-    /// range. Per-turn.
-    pub const ACT_TALLY_N: u16 = 0x7E14;
-    /// First of [`ACT_TALLY_SLOTS`] ids for a granted count-limited activated
-    /// ability (CR 602.5b, 602.5c): `ACT_TALLY_GRANT_KEY + j` valued with the
-    /// grant key (`is_ts_valued`) binds slot `j` to that grant. Per-turn.
-    pub const ACT_TALLY_GRANT_KEY: u16 = 0x7E18;
-    /// First of [`ACT_TALLY_SLOTS`] ids: `ACT_TALLY_GRANT_N + j` holds how many
-    /// times the granted ability of slot `j` ([`ACT_TALLY_GRANT_KEY`]) was
-    /// activated this turn. Per-turn.
-    pub const ACT_TALLY_GRANT_N: u16 = 0x7E1C;
-    /// How many count-limited abilities of one object [`ACT_TALLY_KEY`] tells
-    /// apart in a turn.
-    pub const ACT_TALLY_SLOTS: u16 = 4;
+    /// First of [`ACT_TALLY_BITS`] ids: `ACT_TALLY + b` valued with the routine id says bit `b` of how often
+    /// that printed ability was activated this turn is set, for one whose uses are counted (CR 602.5b;
+    /// `control::activate::costs::loyalty::tally`). The owner is the source's `ObjRef` (CR 400.7), one row for each
+    /// `(owner, id, value)` (`LINK_BY_VALUE`). Per-turn.
+    pub const ACT_TALLY: u16 = 0x7E10;
+    /// The same of a given ability (CR 602.5c), valued with the grant key (`is_ts_valued`). Per-turn.
+    pub const ACT_TALLY_GRANT: u16 = 0x7EB0;
+    /// On an ability on the stack that was given and whose uses are counted: the grant key its rows of
+    /// [`ACT_TALLY_GRANT`] have (`is_ts_valued`, CR 113.2c; `spell_legs::COUNT_ONLY`). Per-turn.
+    pub const ACT_TALLY_OF: u16 = ACT_TALLY_GRANT + ACT_TALLY_BITS;
+    /// How many bits a count of uses has.
+    pub const ACT_TALLY_BITS: u16 = 16;
     /// How many ability indexes [`ONCE_TAKEN`] has an id for.
     pub const ONCE_TAKEN_N: u8 = gx_prog::spell::cond::ONCE_TAKEN_N;
     /// Id on a declared attacker holding the seats it was declared against as a
@@ -222,8 +274,9 @@ pub mod link {
     pub const EXERT_ATTACK: u16 = 0x7E0A;
     /// Id on a creature tapped to enlist (CR 702.154a): the value is the
     /// enlisting attacker's tag (`trigger::link::tag`). Written at the pick,
-    /// cleared when the declaration closes and pends the keyword trigger, and
-    /// rolled back on an unpayable attack tax (CR 508.1j). Per-turn.
+    /// cleared when the combat phase ends (and rolled back on an unpayable
+    /// attack tax, CR 508.1j), so both the keyword trigger and "if it enlisted
+    /// a creature this combat" (CR 702.154c) read it until combat ends. Per-turn.
     pub const ENLISTED_BY: u16 = 0x7E0D;
     /// Per-turn (source, recipient) damage pair (CR 120.3, 603.10a): owner is
     /// the permanent source's `ObjRef`, value is the recipient's 16-bit tag
@@ -272,19 +325,62 @@ pub mod link {
     /// 601.2c, 603.2). Per-turn; written where targets are heard (`trigger::becomes_target`), in a program
     /// that asks for the first one.
     pub const TARGETED_TURN: u16 = 0x7E91;
+    /// What happened to this object this turn, a bit each: read and written through [`super::done`] alone.
+    /// Per-turn. "Became tapped" is noted in the commit of the batch that taps it (`trigger::tapped::mark`),
+    /// in a program that asks for the first time; "can't be regenerated" by the effect that says it.
+    pub const DONE_THIS_TURN: u16 = 0x7E93;
+    /// Id on a permanent holding the excess damage dealt to it this turn (CR 120.10), up to
+    /// `u16::MAX`: written and read by `replace::excess` alone, in a program that reads excess
+    /// damage (`gx_prog::rare::EXCESS`). It stays when the permanent leaves (CR 608.2h). Per-turn.
+    pub const EXCESS_DAMAGE: u16 = 0x7E94;
+    /// The first of [`gx_prog::spell::tally::MAX_SUMS`] ids on an object that keep the damage it was
+    /// dealt this turn, or that it dealt (CR 120.4), one row for each player who controlled the source
+    /// (`LINK_BY_VALUE`; `gx_prog::spell::tally::damage_sum`): written by `act::tally::sums` and read by
+    /// `exec::tally`, in a program that reads such a sum. They stay when the object leaves (CR
+    /// 608.2h). Per-turn.
+    pub const DAMAGE_SUM: u16 = 0x7EA0;
     /// Which durations of this ability on the stack ended before their effect began (CR 611.2b); on a
     /// permanent, the same for a trigger of it that waits to be put there. Per-turn (the stack is empty
     /// as a turn begins); written and read by `act::while_over` alone.
     pub const WHILE_OVER: u16 = 0x7E95;
+    /// Id on an object that was one of two targets that must share a creature type, as it left: a
+    /// creature type it last had, one row for each (`LINK_BY_VALUE`), `u16::MAX` for every type and 0
+    /// for none (CR 205.3m, 608.2h). Per-turn (the stack is empty as a turn begins); written and read
+    /// by `act::left_types` alone.
+    pub const LEFT_TYPES: u16 = 0x7E97;
+    /// Id on a permanent tapped to crew another (CR 702.122b, 702.122c): the value is that
+    /// one's tag (`trigger::link::tag`), one row for each pair (`LINK_BY_VALUE`). Its owner is the
+    /// whole reference, so an object that left and came back has none (CR 400.7). Written as the
+    /// cost is paid (`activate::costs::power`), in a program that asks (`gx_prog::rare::CREWED`),
+    /// and read by `facts` alone. Per-turn.
+    pub const CREWED: u16 = 0x7E98;
+    /// [`CREWED`] for a permanent tapped to saddle another (CR 702.171c).
+    pub const SADDLED: u16 = 0x7E99;
+    /// Id on an object that was a target of a spell or ability whose target filter reads its
+    /// controller (`ControllerOf(Target(i))`), as it left: the seat that last controlled it
+    /// (`LINK_BY_VALUE`, CR 608.2b, 608.2h, 113.7a). Per-turn (the stack is empty as a turn
+    /// begins); written and read by `act::left_types` alone.
+    pub const LEFT_CONTROLLER: u16 = 0x7E9C;
+    /// Id on a declared attacker holding the players it was declared against this turn, a bit a seat (CR 508.1b,
+    /// 508.6): kept through its later combats, unlike [`ATTACKED_SEATS`], which one attacker holds for each seat of
+    /// one step. An attack on a planeswalker or a battle, and a creature put onto the battlefield attacking (CR
+    /// 508.4), add none. Written with the declaration (`control::combat::attack_tap`) and only in a program that
+    /// asks ([`gx_prog::side::ATTACKED_PLAYERS`]). Its owner is the whole reference, so an object that left and came
+    /// back has none (CR 400.7). Per-turn.
+    pub const ATTACKED_PLAYERS: u16 = 0x7E9D;
+    /// Ids on a creature declared as a blocker (CR 509.1g), one for each combat phase of the turn: the value is
+    /// the tag of an attacker it blocked (`trigger::link::tag`), one row for each pair (`LINK_BY_VALUE`). Written
+    /// and read by `control::combat::history` alone, in a program that asks (`gx_prog::side::COMBAT_HISTORY`). Per-turn.
+    pub const BLOCKED_PAIR: (u16, u16) = (0x7E80, 0x7E8F);
+    /// Id on a creature: the number of the combat phase it was last declared as an attacker in (low byte) and as
+    /// a blocker (high byte; CR 508.1, 509.1g); on a card in a graveyard (a distinct object, CR 400.7), the combat
+    /// phase it was put there in (low byte; CR 404.1, 506.1). Written and read as [`BLOCKED_PAIR`] is. Per-turn.
+    pub const COMBAT_PHASES: u16 = 0x7E9E;
     /// Id on an entering permanent with riot holding the index its
     /// controller chose as it entered: 0 the additional +1/+1 counter, 1
     /// haste (CR 702.136a). An object-lifetime mark: the haste it carries
     /// (`gx_view::ce::riot`) lasts as long as the permanent (CR 400.7).
     pub const RIOT: u16 = 0x7F5C;
-    /// Id on a reveal land (CR 701.20a, 118.12) holding the index its
-    /// controller chose as it entered: 0 reveal a card from hand, 1 enter
-    /// tapped. Asked only when a card can be revealed. An object-lifetime mark.
-    pub const REVEAL: u16 = 0x7F66;
     /// Id of a staged optional life payment, or else tapped, (CR
     /// 614.1c, 119.4): its answer 0 pays, 1 enters it tapped. Taken out by the
     /// entry stage, so no permanent keeps it.
@@ -296,17 +392,32 @@ pub mod link {
     pub const UNLEASH: u16 = 0x7F67;
     /// Id on a card a discard exiled by its own madness (CR 702.35a): the
     /// batch's `LinkSet` of it pends the madness trigger
-    /// (`trigger::madness`). An object-lifetime mark, so CR 400.7 ends it
-    /// when the card leaves exile. Rules sub-orch run 27's.
+    /// (`trigger::madness`). CR 400.7 ends it when the card leaves exile, and the next turn's
+    /// beginning if it stays: what was discarded then was not discarded in that turn (701.9a).
     pub const MADNESS: u16 = 0x7F5E;
-    /// Id on a permanent its controller cast as a creature spell by suspend
-    /// (CR 702.62a): value 1 while it has haste. Staged with the entering
-    /// move; a control change sets it to 0 ("until you lose control of the
-    /// spell or the permanent it becomes"). An object-lifetime mark.
-    pub const SUSPEND_HASTE: u16 = 0x7F5F;
     /// Id on a card in exile that an effect gave suspend (CR 702.62a): value 1. Read only by
     /// `trigger::suspend`; an object-lifetime mark, so CR 400.7 ends it when the card leaves.
     pub const GIVEN_SUSPEND: u16 = 0x7FB1;
+    /// Id of a staged gate: what follows it for the object holds only if that passes a filter as it
+    /// enters (CR 614.12; `act::entering::when`). It is taken out of the batch and never emitted.
+    pub const ENTERS_WHEN: u16 = 0x7FB6;
+    /// Id on a permanent that entered with a keyword its card does not have ("and with flying",
+    /// CR 614.1c, 702.33d): value one more than the keyword's bit number. `gx_view::ce::riot` reads
+    /// it; an object-lifetime mark.
+    pub const ENTERED_KEYWORD: u16 = 0x7FB7;
+    /// Id of a staged "it enters with your choice of a flying counter or a first strike counter"
+    /// (CR 614.1c, 614.12a): its row operand the counter kinds, one in each byte, and
+    /// `chosen::ALL_BUT` in its flags. Staged only: the entry stage of a `Replace` frame takes it out.
+    pub const COUNTER_CHOICE: u16 = 0x7FB8;
+    /// Id of a staged "it enters under the control of an opponent of your choice" (CR 614.1c, 616.1b):
+    /// value the seat. Staged only: the entry stage of a `Replace` frame takes it out and names the
+    /// player in the move itself.
+    pub const ENTERS_UNDER: u16 = 0x7FB9;
+    /// Id on a resolving spell or ability of what a player secretly chose for it (CR 101.4): value the answer in
+    /// bits 0 to 7, who chose it in 8 to 10, whose it is in 12 to 14, bit 15 once all are revealed
+    /// (`gx_state::event::emit::secret`), a row for each answer (`LINK_APPEND`). `exec::secret` writes it, shows it and frees it as the resolution ends;
+    /// the owner may be gone by then.
+    pub const SECRET_CHOICE: u16 = gx_state::event::emit::SECRET_LINK;
     /// Id on a card its owner foretold (CR 702.143a, 702.143c): value
     /// `seat | turn << 3`, the seat that may cast it and the low 13 bits of
     /// the turn it was foretold in (`control::cast::origin::foretell`). Staged
@@ -327,9 +438,13 @@ pub mod link {
     /// activated, "activate only once" (CR 602.5b): an object-lifetime mark, so
     /// CR 400.7 ends it with the object (`control::activate::costs::loyalty`).
     pub const ACT_ONCE: u16 = 0x7F65;
+    /// Id on a permanent holding the routine id of a triggered ability that has triggered, "triggers only
+    /// once" (CR 603.2h): an object-lifetime mark, so CR 400.7 ends it with the object (`trigger::pend`).
+    pub const TRIG_ONCE_EVER: u16 = 0x7FC9;
     /// Id on a spell paid with rider mana whose creature filter it passed
     /// (CR 106.6, 601.2h): bit 0 for haste until end of turn, bit 1 for
-    /// indefinite haste while on the battlefield. Read as the permanent enters
+    /// indefinite haste while on the battlefield. A permission that gives the spell haste writes bit 0
+    /// too (CR 611.2c, `origin::top_permit::grant`). Read as the permanent enters
     /// (`mana::rider::entering`). An object-lifetime mark (CR 400.7).
     pub const MANA_RIDER: u16 = 0x7F68;
     /// Id on an object held by a delayed trigger record (CR 603.7c, 400.7):
@@ -347,6 +462,13 @@ pub mod link {
     pub const SPENT_GC: u16 = 0x7F6C;
     /// Snow mana spent to cast it (`mana::spent`).
     pub const SPENT_SNOW: u16 = 0x7F6D;
+    /// Id on a spell and the permanent it becomes, one `LINK_BY_VALUE` row for each question of
+    /// `Program::mana_sources` some mana spent to cast it answers (CR 106.3, 601.2h): value `question << 13 |
+    /// units` (`mana::spent`).
+    pub const MANA_FROM: u16 = 0x7FC5;
+    /// Id on the permanent whose mana answers a question about itself (`mana_rider::of_itself`) in a player's pool,
+    /// the last one that made such mana for them (CR 106.3): value `question << 4 | seat + 1` (`mana::spent`).
+    pub const PRODUCED: u16 = 0x7FC6;
     /// Id on a card exiled by its warp delayed trigger (CR 702.185a, 702.185b):
     /// value `owner | turn << 3` as [`FORETOLD`]'s (`control::cast::origin::exile_permit`),
     /// so its owner may cast it from exile on a later turn. Staged with the
@@ -409,12 +531,16 @@ pub mod link {
     /// (`trigger::repl_reflex`); the pool row it also writes is an
     /// object-lifetime mark (CR 400.7) nothing reads.
     pub const REPL_REFLEX: u16 = 0x7F7E;
-    /// Id on a spell holding the 16-bit tag (`tag`) of each noncreature
-    /// permanent tapped to pay its cost by improvise or convoke, one
-    /// `LINK_BY_VALUE` row per permanent, written beside [`CONVOKED`] (which
-    /// holds the creatures). The payment window reads both: a permanent tapped
+    /// Id on the object that a permanent entered as a copy of, when the text that let it says "when you do" (CR
+    /// 603.12, 707.9e): `c` the permanent, `value` the routine of that ability, the cause (shifted left once) the
+    /// seat that controls it. The batch's row pends it (`trigger::repl_reflex`), as with [`REPL_REFLEX`].
+    pub const COPIED_WHEN: u16 = 0x7FC2;
+    /// Id on a spell or ability holding the 16-bit tag (`tag`) of each permanent
+    /// tapped to pay its cost by improvise or waterbend, one `LINK_BY_VALUE` row
+    /// per permanent, written beside [`CONVOKED`] (which holds the creatures that
+    /// convoked). The payment window reads both: a permanent tapped
     /// to pay the total cost is never given up for mana afterwards (CR 601.2g,
-    /// 601.2h, 702.51a, 702.126a). An object-lifetime mark (CR 400.7).
+    /// 601.2h, 701.67a, 702.51a, 702.126a). An object-lifetime mark (CR 400.7).
     pub const TAP_PAID: u16 = 0x7F7F;
     /// Id on a spell or ability on the stack whose text refers to an object its
     /// cost took ("the sacrificed creature"): `value` is that object's 16-bit tag
@@ -429,6 +555,11 @@ pub mod link {
     /// 609.7a, 608.2h). Object-lifetime marks (CR 400.7).
     pub const GONE_CARD: u16 = 0x7F83;
     pub const GONE_LOOKS: u16 = 0x7F84;
+    /// Id on each card but the first of a melded or merged permanent that reached a public zone
+    /// (`gx_state::event::emit::pile`, CR 713.8c, 731.3c): `value` is the 16-bit tag (`tag`) of
+    /// the permanent's first card as it arrived in the same move. Read by `FOLLOW` alone.
+    /// Object-lifetime mark (CR 400.7).
+    pub const PILE_FIRST: u16 = 0x7F85;
 
     /// Ids on a resolving spell about to leave the stack with text still to run (CR
     /// 608.2m, 800.4a; `control::resolve::later`): `value` is the routine of a fused
@@ -447,6 +578,9 @@ pub mod link {
         (ENTERS_WITH_PLUS, "ENTERS_WITH_PLUS"),
         (ENTERS_WITH_LOYALTY, "ENTERS_WITH_LOYALTY"),
         (ENTERS_WITH_CHARGE, "ENTERS_WITH_CHARGE"),
+        (ENTERS_WITH_FINALITY, "ENTERS_WITH_FINALITY"),
+        (ENTERS_WITH_UNDER, "ENTERS_WITH_UNDER"),
+        (ENTERS_TAPPED, "ENTERS_TAPPED"),
         (PREPARED_COPY, "PREPARED_COPY"),
         (MANA_WHEN_SPENT, "MANA_WHEN_SPENT"),
         (ENTRY_COPY, "ENTRY_COPY"),
@@ -469,15 +603,22 @@ pub mod link {
         (CHOSEN_WORD, "CHOSEN_WORD"),
         (CHOSEN_SIZE, "CHOSEN_SIZE"),
         (CHOSEN_PLAYER, "CHOSEN_PLAYER"),
+        (CHOSEN_NAME, "CHOSEN_NAME"),
+        (CHOSEN_NUMBER, "CHOSEN_NUMBER"),
+        (CHOSEN_CARD_TYPE, "CHOSEN_CARD_TYPE"),
+        (CHOSEN_PARITY, "CHOSEN_PARITY"),
         (MADE_UNLINKED, "MADE_UNLINKED"),
         (RING_LEVEL, "RING_LEVEL (retired)"),
         (DAMAGE_SEAT, "DAMAGE_SEAT"),
-        (CAST_THIS_TURN, "CAST_THIS_TURN"),
         (READ_AHEAD, "READ_AHEAD"),
         (PLAY_PERMIT, "PLAY_PERMIT"),
         (PERMIT_TYPES, "PERMIT_TYPES"),
         (TURN_RULE, "TURN_RULE"),
-        (GAME_RULE, "GAME_RULE"),
+        (TURN_RULE_PAGE, "TURN_RULE_PAGE"),
+        (NEXT_SPELL_TYPE, "NEXT_SPELL_TYPE"),
+        (SPELL_UNCOUNTERABLE, "SPELL_UNCOUNTERABLE"),
+        (GAME_RULE, "GAME_RULE (retired)"),
+        (UNTAP_SKIP, "UNTAP_SKIP"),
         (once_taken_id(0, 0), "ONCE_TAKEN_0_0"),
         (once_taken_id(0, 1), "ONCE_TAKEN_0_1"),
         (once_taken_id(0, 2), "ONCE_TAKEN_0_2"),
@@ -542,6 +683,8 @@ pub mod link {
         (once_taken_id(7, 5), "ONCE_TAKEN_7_5"),
         (once_taken_id(7, 6), "ONCE_TAKEN_7_6"),
         (once_taken_id(7, 7), "ONCE_TAKEN_7_7"),
+        (LINK_ORIGIN, "LINK_ORIGIN"),
+        (RESOLVED_ORIGIN, "RESOLVED_ORIGIN"),
         (RESOLVED, "RESOLVED_0"),
         (RESOLVED + 1, "RESOLVED_1"),
         (RESOLVED + 2, "RESOLVED_2"),
@@ -566,22 +709,39 @@ pub mod link {
         (ACT_COUNT_GRANT + 5, "ACT_COUNT_GRANT_5"),
         (ACT_COUNT_GRANT + 6, "ACT_COUNT_GRANT_6"),
         (ACT_COUNT_GRANT + 7, "ACT_COUNT_GRANT_7"),
-        (ACT_TALLY_KEY, "ACT_TALLY_KEY_0"),
-        (ACT_TALLY_KEY + 1, "ACT_TALLY_KEY_1"),
-        (ACT_TALLY_KEY + 2, "ACT_TALLY_KEY_2"),
-        (ACT_TALLY_KEY + 3, "ACT_TALLY_KEY_3"),
-        (ACT_TALLY_N, "ACT_TALLY_N_0"),
-        (ACT_TALLY_N + 1, "ACT_TALLY_N_1"),
-        (ACT_TALLY_N + 2, "ACT_TALLY_N_2"),
-        (ACT_TALLY_N + 3, "ACT_TALLY_N_3"),
-        (ACT_TALLY_GRANT_KEY, "ACT_TALLY_GRANT_KEY_0"),
-        (ACT_TALLY_GRANT_KEY + 1, "ACT_TALLY_GRANT_KEY_1"),
-        (ACT_TALLY_GRANT_KEY + 2, "ACT_TALLY_GRANT_KEY_2"),
-        (ACT_TALLY_GRANT_KEY + 3, "ACT_TALLY_GRANT_KEY_3"),
-        (ACT_TALLY_GRANT_N, "ACT_TALLY_GRANT_N_0"),
-        (ACT_TALLY_GRANT_N + 1, "ACT_TALLY_GRANT_N_1"),
-        (ACT_TALLY_GRANT_N + 2, "ACT_TALLY_GRANT_N_2"),
-        (ACT_TALLY_GRANT_N + 3, "ACT_TALLY_GRANT_N_3"),
+        (ACT_TALLY, "ACT_TALLY_0"),
+        (ACT_TALLY + 1, "ACT_TALLY_1"),
+        (ACT_TALLY + 2, "ACT_TALLY_2"),
+        (ACT_TALLY + 3, "ACT_TALLY_3"),
+        (ACT_TALLY + 4, "ACT_TALLY_4"),
+        (ACT_TALLY + 5, "ACT_TALLY_5"),
+        (ACT_TALLY + 6, "ACT_TALLY_6"),
+        (ACT_TALLY + 7, "ACT_TALLY_7"),
+        (ACT_TALLY + 8, "ACT_TALLY_8"),
+        (ACT_TALLY + 9, "ACT_TALLY_9"),
+        (ACT_TALLY + 10, "ACT_TALLY_10"),
+        (ACT_TALLY + 11, "ACT_TALLY_11"),
+        (ACT_TALLY + 12, "ACT_TALLY_12"),
+        (ACT_TALLY + 13, "ACT_TALLY_13"),
+        (ACT_TALLY + 14, "ACT_TALLY_14"),
+        (ACT_TALLY + 15, "ACT_TALLY_15"),
+        (ACT_TALLY_GRANT, "ACT_TALLY_GRANT_0"),
+        (ACT_TALLY_GRANT + 1, "ACT_TALLY_GRANT_1"),
+        (ACT_TALLY_GRANT + 2, "ACT_TALLY_GRANT_2"),
+        (ACT_TALLY_GRANT + 3, "ACT_TALLY_GRANT_3"),
+        (ACT_TALLY_GRANT + 4, "ACT_TALLY_GRANT_4"),
+        (ACT_TALLY_GRANT + 5, "ACT_TALLY_GRANT_5"),
+        (ACT_TALLY_GRANT + 6, "ACT_TALLY_GRANT_6"),
+        (ACT_TALLY_GRANT + 7, "ACT_TALLY_GRANT_7"),
+        (ACT_TALLY_GRANT + 8, "ACT_TALLY_GRANT_8"),
+        (ACT_TALLY_GRANT + 9, "ACT_TALLY_GRANT_9"),
+        (ACT_TALLY_GRANT + 10, "ACT_TALLY_GRANT_10"),
+        (ACT_TALLY_GRANT + 11, "ACT_TALLY_GRANT_11"),
+        (ACT_TALLY_GRANT + 12, "ACT_TALLY_GRANT_12"),
+        (ACT_TALLY_GRANT + 13, "ACT_TALLY_GRANT_13"),
+        (ACT_TALLY_GRANT + 14, "ACT_TALLY_GRANT_14"),
+        (ACT_TALLY_GRANT + 15, "ACT_TALLY_GRANT_15"),
+        (ACT_TALLY_OF, "ACT_TALLY_OF"),
         (ATTACKED_SEATS, "ATTACKED_SEATS"),
         (EXERT_ATTACK, "EXERT_ATTACK"),
         (ENLISTED_BY, "ENLISTED_BY"),
@@ -590,22 +750,57 @@ pub mod link {
         (TRIG_ONCE_GRANT, "TRIG_ONCE_GRANT"),
         (ACT_ONCE_TURN_GRANT, "ACT_ONCE_TURN_GRANT"),
         (MODES_GAME, "MODES_GAME"),
-        (DISCARDED, "DISCARDED"),
+        (DISCARDED, "DISCARDED (retired)"),
         (OWN_ENTRY, "OWN_ENTRY"),
+        (COUNTERS_PUT, "COUNTERS_PUT"),
+        (PAIRED, "PAIRED"),
+        (LAST_ATTACKS, "LAST_ATTACKS"),
+        (HAS_DEALT, "HAS_DEALT"),
+        (CREATED_WITH, "CREATED_WITH"),
+        (GIVEN_CHOICE, "GIVEN_CHOICE"),
         (MODES_TURN, "MODES_TURN"),
         (ATTACKS_TURN, "ATTACKS_TURN"),
         (TARGETED_TURN, "TARGETED_TURN"),
+        (DONE_THIS_TURN, "DONE_THIS_TURN"),
+        (EXCESS_DAMAGE, "EXCESS_DAMAGE"),
+        (DAMAGE_SUM, "DAMAGE_SUM_0"),
+        (DAMAGE_SUM + 1, "DAMAGE_SUM_1"),
+        (DAMAGE_SUM + 2, "DAMAGE_SUM_2"),
+        (DAMAGE_SUM + 3, "DAMAGE_SUM_3"),
         (WHILE_OVER, "WHILE_OVER"),
+        (LEFT_TYPES, "LEFT_TYPES"),
+        (CREWED, "CREWED"),
+        (SADDLED, "SADDLED"),
+        (LEFT_CONTROLLER, "LEFT_CONTROLLER"),
+        (ATTACKED_PLAYERS, "ATTACKED_PLAYERS"),
+        (BLOCKED_PAIR.0, "BLOCKED_PAIR_0"),
+        (BLOCKED_PAIR.0 + 1, "BLOCKED_PAIR_1"),
+        (BLOCKED_PAIR.0 + 2, "BLOCKED_PAIR_2"),
+        (BLOCKED_PAIR.0 + 3, "BLOCKED_PAIR_3"),
+        (BLOCKED_PAIR.0 + 4, "BLOCKED_PAIR_4"),
+        (BLOCKED_PAIR.0 + 5, "BLOCKED_PAIR_5"),
+        (BLOCKED_PAIR.0 + 6, "BLOCKED_PAIR_6"),
+        (BLOCKED_PAIR.0 + 7, "BLOCKED_PAIR_7"),
+        (BLOCKED_PAIR.0 + 8, "BLOCKED_PAIR_8"),
+        (BLOCKED_PAIR.0 + 9, "BLOCKED_PAIR_9"),
+        (BLOCKED_PAIR.0 + 10, "BLOCKED_PAIR_10"),
+        (BLOCKED_PAIR.0 + 11, "BLOCKED_PAIR_11"),
+        (BLOCKED_PAIR.0 + 12, "BLOCKED_PAIR_12"),
+        (BLOCKED_PAIR.0 + 13, "BLOCKED_PAIR_13"),
+        (BLOCKED_PAIR.0 + 14, "BLOCKED_PAIR_14"),
+        (BLOCKED_PAIR.1, "BLOCKED_PAIR_15"),
+        (COMBAT_PHASES, "COMBAT_PHASES"),
         (RIOT, "RIOT"),
-        (REVEAL, "REVEAL"),
         (ENTER_PRICE, "ENTER_PRICE"),
         (UNLEASH, "UNLEASH"),
         (MADNESS, "MADNESS"),
         (REPL_REFLEX, "REPL_REFLEX"),
+        (COPIED_WHEN, "COPIED_WHEN"),
         (TAP_PAID, "TAP_PAID"),
         (PAID_OBJECT, "PAID_OBJECT"),
         (GONE_CARD, "GONE_CARD"),
         (GONE_LOOKS, "GONE_LOOKS"),
+        (PILE_FIRST, "PILE_FIRST"),
         (LATER_TEXT, "LATER_TEXT"),
         (LATER_SEAT, "LATER_SEAT"),
         (LATER_OBJECT.0, "LATER_OBJECT_0"),
@@ -616,18 +811,25 @@ pub mod link {
         (LATER_OBJECT.0 + 5, "LATER_OBJECT_5"),
         (LATER_OBJECT.0 + 6, "LATER_OBJECT_6"),
         (LATER_OBJECT.1, "LATER_OBJECT_7"),
-        (SUSPEND_HASTE, "SUSPEND_HASTE"),
         (GIVEN_SUSPEND, "GIVEN_SUSPEND"),
+        (ENTERS_WHEN, "ENTERS_WHEN"),
+        (ENTERED_KEYWORD, "ENTERED_KEYWORD"),
+        (COUNTER_CHOICE, "COUNTER_CHOICE"),
+        (ENTERS_UNDER, "ENTERS_UNDER"),
+        (SECRET_CHOICE, "SECRET_CHOICE"),
         (FORETOLD, "FORETOLD"),
         (PLOTTED, "PLOTTED"),
         (ALT_HASTE, "ALT_HASTE"),
         (ACT_ONCE, "ACT_ONCE"),
+        (TRIG_ONCE_EVER, "TRIG_ONCE_EVER"),
         (MANA_RIDER, "MANA_RIDER"),
         (HELD, "HELD"),
         (SPENT_WU, "SPENT_WU"),
         (SPENT_BR, "SPENT_BR"),
         (SPENT_GC, "SPENT_GC"),
         (SPENT_SNOW, "SPENT_SNOW"),
+        (MANA_FROM, "MANA_FROM"),
+        (PRODUCED, "PRODUCED"),
         (WARPED, "WARPED"),
         (LOYALTY, "LOYALTY"),
     ];
@@ -643,9 +845,16 @@ pub mod link {
         (PREPARED_COPY, PREPARED_COPY),
         (DAMAGE_PAIR, DAMAGE_PAIR),
         (ENLISTED_BY, ENLISTED_BY),
+        (CREWED, SADDLED),
+        BLOCKED_PAIR,
         (CONVOKED, CONVOKED),
         (TAP_PAID, TAP_PAID),
         (PAID_OBJECT, PAID_OBJECT),
+        (PAIRED, PAIRED),
+        (CREATED_WITH, CREATED_WITH),
+        (PILE_FIRST, PILE_FIRST),
+        (LINK_ORIGIN, LINK_ORIGIN),
+        (RESOLVED_ORIGIN, RESOLVED_ORIGIN),
         LATER_OBJECT,
         (ONCE_TAKEN, ONCE_TAKEN_LAST),
         (RESOLVED, RESOLVED + ONCE_TAKEN_N as u16 - 1),
@@ -713,6 +922,9 @@ pub mod routine {
     /// card returns to its owner's hand, run by `control::trigger::until`
     /// (`until::UNTIL_RETURN_HAND_OPS`).
     pub const UNTIL_RETURN_HAND: u16 = 0x7F3F;
+    /// The "until" return of a permanent that phased out and is tapped as it phases in this way
+    /// (CR 610.4), run by `control::trigger::until`.
+    pub const UNTIL_PHASE_IN_TAPPED: u16 = 0x7F51;
     /// Myriad's end-of-combat exile (CR 702.116a, 603.7): the token the delayed
     /// record names is exiled.
     pub const MYRIAD_EXILE: u16 = 0x7F44;
@@ -738,6 +950,9 @@ pub mod routine {
     /// Blitz's end-step sacrifice (CR 702.152a): the permanent the delayed
     /// record names is sacrificed.
     pub const BLITZ_SAC: u16 = 0x7F3B;
+    /// The sacrifice of a permanent whose spell was cast by its own permission as though it had flash (CR 601.3, 603.7), at
+    /// the next cleanup step: whoever controls the permanent the delayed record names sacrifices it.
+    pub const OWN_FLASH_SAC: u16 = 0x7F50;
     /// Warp's end-step exile (CR 702.185a): the permanent the delayed record
     /// names is exiled and marked [`super::link::WARPED`] for a later-turn
     /// cast from exile by its owner.
@@ -769,6 +984,11 @@ pub mod routine {
     /// Synthetic cost-ability keys of unlocking a Room's left and right door
     /// (CR 116.2m, 709.5e).
     pub const COST_KEY_DOOR: (u16, u16) = (0x7F65, 0x7F66);
+    /// Synthetic cost-ability key of paying for the end of an effect (CR 116.2c).
+    pub const COST_KEY_END_EFFECT: u16 = 0x7F67;
+    /// Synthetic cost-ability key of plotting the top card of a library for its
+    /// mana cost, the plot cost a rule gives it (CR 116.2k, 702.170a).
+    pub const COST_KEY_GIVEN_PLOT: u16 = 0x7F68;
     /// Mask of a routine operand: a routine id is 15 bits (below
     /// `trig_index::ABILITY_RECORD`).
     pub const ROUTINE: u16 = 0x7FFF;
@@ -794,6 +1014,11 @@ pub mod routine {
         (RAD_MILL, RAD_MILL, "RAD_MILL"),
         (UNTIL_RETURN, UNTIL_RETURN, "UNTIL_RETURN"),
         (UNTIL_RETURN_HAND, UNTIL_RETURN_HAND, "UNTIL_RETURN_HAND"),
+        (
+            UNTIL_PHASE_IN_TAPPED,
+            UNTIL_PHASE_IN_TAPPED,
+            "UNTIL_PHASE_IN_TAPPED",
+        ),
         (MYRIAD_EXILE, MYRIAD_EXILE, "MYRIAD_EXILE"),
         (ENCORE_SAC, ENCORE_SAC, "ENCORE_SAC"),
         (SIEGE_DEFEAT, SIEGE_DEFEAT, "SIEGE_DEFEAT"),
@@ -803,6 +1028,7 @@ pub mod routine {
         (REPL_REFLEX, REPL_REFLEX, "REPL_REFLEX"),
         (DASH_RETURN, DASH_RETURN, "DASH_RETURN"),
         (BLITZ_SAC, BLITZ_SAC, "BLITZ_SAC"),
+        (OWN_FLASH_SAC, OWN_FLASH_SAC, "OWN_FLASH_SAC"),
         (WARP_EXILE, WARP_EXILE, "WARP_EXILE"),
         (SPEED_UP, SPEED_UP, "SPEED_UP"),
         (SUSPEND_UPKEEP, SUSPEND_UPKEEP, "SUSPEND_UPKEEP"),
@@ -813,6 +1039,16 @@ pub mod routine {
         (COST_KEY_FORETELL, COST_KEY_FORETELL, "COST_KEY_FORETELL"),
         (COST_KEY_PLOT, COST_KEY_PLOT, "COST_KEY_PLOT"),
         (COST_KEY_DOOR.0, COST_KEY_DOOR.1, "COST_KEY_DOOR"),
+        (
+            COST_KEY_END_EFFECT,
+            COST_KEY_END_EFFECT,
+            "COST_KEY_END_EFFECT",
+        ),
+        (
+            COST_KEY_GIVEN_PLOT,
+            COST_KEY_GIVEN_PLOT,
+            "COST_KEY_GIVEN_PLOT",
+        ),
         (ROUTINE, ROUTINE, "ROUTINE"),
     ];
 
@@ -821,6 +1057,7 @@ pub mod routine {
 }
 
 pub mod attacks;
+pub mod done;
 pub mod read;
 pub mod turn_rule;
 

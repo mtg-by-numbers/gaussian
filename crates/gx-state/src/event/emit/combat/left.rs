@@ -30,10 +30,12 @@ pub fn left_defending(rows: &[Combatant], o: u32) -> u8 {
         .map_or(0, |c| c.defending)
 }
 
-/// A combatant that leaves combat: its row, and the left row it gets.
+/// A combatant that leaves combat: its row, whether it was an attacked planeswalker (not a
+/// battle, CR 702.19e), and the left row it gets.
 #[derive(Clone, Copy)]
 pub(in super::super) struct Leaves {
     pub(super) row: usize,
+    pub(super) removed_pw: bool,
     left: Option<(Combatant, Place)>,
 }
 
@@ -48,8 +50,12 @@ enum Place {
 
 impl Leaves {
     /// With no left row.
-    pub(super) const fn plain(row: usize) -> Self {
-        Self { row, left: None }
+    pub(super) const fn plain(row: usize, removed_pw: bool) -> Self {
+        Self {
+            row,
+            removed_pw,
+            left: None,
+        }
     }
 }
 
@@ -99,6 +105,7 @@ impl<B: MarkOps> Regions<'_, B> {
         &mut self,
         row: usize,
         clear: bool,
+        removed_pw: bool,
         ev: u16,
     ) -> Result<Leaves, EmitError> {
         let left = self.left_of(row, clear);
@@ -107,7 +114,11 @@ impl<B: MarkOps> Regions<'_, B> {
             Some((_, Place::At(i))) => self.save_combatant(i, ev)?,
             Some((_, Place::Oldest(n))) => self.save_last(n, ev)?,
         }
-        Ok(Leaves { row, left })
+        Ok(Leaves {
+            row,
+            removed_pw,
+            left,
+        })
     }
 
     /// Writes the left row of a combatant whose own is cleared.

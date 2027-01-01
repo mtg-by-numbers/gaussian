@@ -1,0 +1,52 @@
+# fbdffef0 attacks p2: p1 flips three coins and wins the first and the last. Two tokens enter tapped and
+# attacking, each a player that p1 chooses.
+scenario a-real-attacker-brings-a-token-for-each-of-three-flips-won
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag coin trigger oracle multiplayer
+def "Card A" oracle fbdffef0-9119-4650-9f92-58e8a664db6f
+
+[setup]
+card p1 battlefield "Card A" as @a
+tape coin heads
+tape coin tails
+tape coin heads
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events Chance 3
+decision p1 choose
+
+[actions]
+p1 choose p3
+p1 choose p4
+
+[expect]
+tokens p1 2 creature
+decision p1 priority
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 36
+life p3 39
+life p4 39

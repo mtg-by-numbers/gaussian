@@ -1,0 +1,28 @@
+# Mana for an instant or sorcery pays for one that is cast from the top of the library.
+scenario instant-sorcery-mana-pays-for-library-permission-cast
+cites 106.6 601.2g
+source cr-rule 106.6
+seats 4
+format commander
+tag payment oracle multiplayer
+def "Top Perm" oracle 93a0e938-b916-47ec-9803-369e885e253c
+def "Test Maker" oracle 3cd9bac9-0abc-43d8-9f84-94f965f7a2e0
+def "Test Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Test Spell" oracle d87190d0-bda3-4ad9-84b2-019f751999ce
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Top Perm"
+card p1 battlefield "Test Maker"
+card p1 battlefield "Test Fen" x 2
+card p2 battlefield "Stand-in Bear"
+card p1 library "Test Spell" as @sp
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @sp top

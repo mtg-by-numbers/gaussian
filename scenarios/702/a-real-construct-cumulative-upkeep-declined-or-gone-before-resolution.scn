@@ -1,0 +1,44 @@
+# Four seats. A real creature (Oracle id b6e36e77-0cea-4b7a-b968-774b1e74a992) controlled
+# by p2 triggers on p2's upkeep (not p1's). p2 declines paying and sacrifices it (CR 702.24a).
+# A second copy controlled by p3 is exiled before its upkeep trigger resolves: the intervening
+# condition fails and nothing is sacrificed.
+scenario a-real-construct-cumulative-upkeep-declined-or-gone-before-resolution
+cites 702.24a
+source cr-rule 702.24a
+seats 4
+format commander
+tag keyword trigger cost sacrifice oracle multiplayer
+def "Stand-in Construct" oracle b6e36e77-0cea-4b7a-b968-774b1e74a992
+def "Stand-in Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Stand-in Construct" as @c2
+card p2 battlefield "Stand-in Hound" as @h2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 end
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+counter @c2 age 1
+decision p2 choose
+
+[actions]
+p2 choose 0
+
+[expect]
+zone @c2 graveyard
+zone @h2 battlefield
+decision p2 priority upkeep

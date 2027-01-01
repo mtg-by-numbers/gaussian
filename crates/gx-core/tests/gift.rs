@@ -57,6 +57,19 @@ const WITH_GIFT_GY: [Target; 2] = [
     },
 ];
 
+/// A creature card in a graveyard for the spell without its gift, a player with it promised.
+const EITHER: [Target; 2] = [
+    Target {
+        gift_only: false,
+        unkicked_only: true,
+        ..WITH_GIFT_GY[1]
+    },
+    Target {
+        gift_only: true,
+        ..PLAYER_TGT
+    },
+];
+
 struct Book {
     ops: [Op; 4],
     n: usize,
@@ -340,4 +353,24 @@ fn an_up_to_gift_only_target_with_no_candidate_still_offers_promise() {
     let mut w = World::with_book(Book::with_targets(&WITH_GIFT_GY, 1 << 1));
     let d = w.gift_decision();
     assert!(d.count > 1, "promise remains offered for an up-to target");
+}
+
+/// CR 702.174m, 601.2c, 734.1: with no legal target for the text without the gift, no promise is
+/// not offered and not accepted, and the promised spell asks for its own target alone.
+#[test]
+fn a_gift_spell_with_a_target_only_when_promised_offers_only_the_promises() {
+    let mut w = World::with_book(Book::with_targets(&EITHER, 0));
+    let d = w.gift_decision();
+    let armed = gx_alloc::check::arm();
+    assert_eq!(usize::from(d.count), SEATS - 2, "each live opponent, no 0");
+    assert!((0..d.count).all(|i| arg_of(w.code(&d, i)) != 0));
+    assert_eq!(
+        w.resume_raw(&d, code(class::CHOOSE, 0)),
+        Err(StepError::OutOfRange)
+    );
+    let t = decision(w.apply(&d, 0));
+    assert_eq!(usize::from(t.count), SEATS - 1, "one player target is asked");
+    let p = decision(w.apply(&t, 0));
+    assert_eq!(p.kind, DecisionKind::Priority, "and no other");
+    assert_eq!(armed.disarm(), 0);
 }

@@ -132,8 +132,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::InstantOnlyPays,
-        &["602.5e", "601.2g"],
-        &["each-mana-of-any-colour-lists-only-the-colours-that-pay-without-an-ability-used-only-as-an-instant"],
+        &["602.5e", "601.2g", "605.3a"],
+        &[
+            "each-mana-of-any-colour-lists-only-the-colours-that-pay-without-an-ability-used-only-as-an-instant",
+            "a-real-glass-cat-makes-mana-only-with-priority",
+            "a-real-glass-jewel-makes-mana-only-with-priority",
+        ],
     ),
     (
         M::JudgeSymbolLifeForgotten,
@@ -198,8 +202,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::JudgeLostConditionCouldReturn,
-        &["601.2g", "605.3a"],
-        &["each-mana-of-any-colour-lists-only-blue-beside-a-source-that-needs-an-artifact"],
+        &["601.2f"],
+        &["a-land-that-asks-for-five-lands-adds-nothing-beside-a-creature-given-up-for-mana"],
     ),
 ];
 

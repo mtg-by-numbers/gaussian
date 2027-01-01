@@ -1,0 +1,47 @@
+# Four seats. A trigger on its controller attacking a player taps a creature of that player: p1
+# attacks p3, so only p3's creature is a legal target (CR 508.3e, 601.2c).
+scenario a-real-goad-takes-only-a-creature-of-the-attacked-player
+cites 508.3e
+source cr-rule 508.3e
+seats 4
+format commander
+tag combat attack trigger target oracle multiplayer
+def "Many Eyes" oracle 47fde936-be71-4550-826b-b98d139cc57a
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Many Eyes"
+card p1 battlefield "Field Hound" as @a
+card p2 battlefield "Field Hound" as @two
+card p3 battlefield "Field Hound" as @three
+card p4 battlefield "Field Hound" as @four
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p3
+
+[expect]
+decision p1 choose
+not-offered choose @two
+not-offered choose @four
+
+[actions]
+p1 choose @three
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @three
+untapped @two
+untapped @four

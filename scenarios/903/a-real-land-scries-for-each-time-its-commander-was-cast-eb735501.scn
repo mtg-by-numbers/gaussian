@@ -1,0 +1,93 @@
+# Four seats. A real land (Oracle id eb735501) adds one mana of any colour
+# with its second ability; spending that mana on the commander scries X, where
+# X is the number of times the commander has been cast from the command zone
+# this game, this cast included (CR 903.8, 601.2i, 106.6, 603.7a). Four seats.
+scenario a-real-land-scries-for-each-time-its-commander-was-cast-eb735501
+cites 903.8 106.6
+source cr-rule 903.8
+seats 4
+format commander
+tag oracle mana trigger scry commander cast
+def "Stand-in Hall" oracle eb735501-19e7-4910-aa6a-6667fff6f4e5
+def "Stand-in Hound" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+commander p1 "Stand-in Hound" as @reg
+card p1 battlefield "Stand-in Hall" as @hall
+card p1 library "Stand-in Wood" as @top1
+card p1 library "Stand-in Plain" as @top2
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+mana p1 {4}
+turn p1 main1
+priority p1
+
+# First cast: the mana of the land is spent on the commander, so X is 1.
+[actions]
+p1 activate @hall ability 1
+
+[expect]
+tapped @hall
+pool p1 4
+castable @reg
+
+[actions]
+p1 cast @reg
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @top1
+not-offered choose @top2
+
+[actions]
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @reg battlefield
+
+[actions]
+p1 op DESTROY @reg
+
+[expect]
+zone @reg graveyard
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @reg command
+
+# Second cast: the commander has now been cast from the command zone twice, so X is 2.
+[actions]
+p1 op UNTAP @hall
+p1 activate @hall ability 1
+
+[expect]
+tapped @hall
+pool p1 3
+castable @reg
+
+[actions]
+p1 cast @reg
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @top1
+offered choose @top2

@@ -1,0 +1,90 @@
+# CR 602.1c, 603.7 (ruling 2025-04-04): a real land (Oracle id
+# 33a90122-7280-4481-9b97-5879194cae40) activates {2}{W}, {T} to set up a
+# delayed trigger creating two tapped attacking 1/1 Warrior tokens whenever p1
+# attacks this turn, sacrificed at the next end step. Bouncing the land before
+# combat does not stop the delayed trigger when p1 attacks, the Warriors deal
+# combat damage to p2, and both are sacrificed at the end step. Four seats.
+scenario real-std-land-delayed-attack-warriors-source-gone-33a90122-a2
+cites 602.1c
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle multiplayer activated delayed-trigger tokens sacrifice source-gone
+def "Stand-in Camp" oracle 33a90122-7280-4481-9b97-5879194cae40
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bounce" oracle dc4a4996-108a-4aac-850f-2d9f76403446
+
+[setup]
+card p1 battlefield "Stand-in Camp" as @land
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 hand "Stand-in Bounce" as @bnc
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{W}
+mana p2 {U}{U}
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @land 1
+
+[actions]
+p1 activate @land ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @bnc target @land
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @land hand
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p2
+p1 choose p2
+
+[expect]
+tokens p1 2 creature
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 36
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0 creature

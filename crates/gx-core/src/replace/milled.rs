@@ -5,11 +5,16 @@
 //! damage wait together for the questions of the batch. A player who leaves meanwhile is dealt no damage, so nobody
 //! mills for it. Until the batch is written, each such row therefore says in `b` whose damage it is for
 //! ([`settle`]); [`super::rider::unlink`] takes it off.
+//!
+//! And how many cards a mill is of when an effect changes that ([`more`]; CR 614.1a).
 
-use super::{Event, K, Rows, result};
+use super::{Event, K, ReplEntry, ReplError, Rows, result, routine};
 use gx_state::event::EmitStore;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, ZoneKind};
+use gx_view::ce::part::Program;
+use gx_view::derive::{Source, View};
+use gx_view::repl_index::qual;
 
 /// The mark of a row that has a note, in the bits of `b` that a move into a graveyard has no use for. Below it: the
 /// seat whose damage the row is for, a seat whose damage found the library too short, and how many cards it lacked.
@@ -27,7 +32,8 @@ pub(super) fn noted(ev: &Event) -> bool {
     mills(ev) && ev.b & 0xF000_0000 == MARK
 }
 
-fn mills(ev: &Event) -> bool {
+/// Whether `ev` mills a card (CR 701.17a).
+pub(crate) fn mills(ev: &Event) -> bool {
     ev.event_kind() == Some(K::ZoneMove) && ev.cause == Cause::Mill as u8
 }
 
@@ -104,8 +110,8 @@ fn depth<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> Option<(u8, usize)> {
     if zone::kind(z, r.n) != ZoneKind::Library {
         return None;
     }
-    let lib = zone::segment(r.order, r.zones, r.index, z);
-    Some((z, lib.iter().position(|&s| s == slot)?))
+    let mut lib = zone::cards(r.order, r.zones, r.index, r.slots, (z, r.n));
+    Some((z, lib.position(|s| s == slot)?))
 }
 
 /// Whether row `ev` mills for damage to a player who is not among the seats `live`.
@@ -194,4 +200,89 @@ fn edge<G: EmitStore + ?Sized>(
         }
     }
     best
+}
+
+/// Whether entry `e` changes an event of several rows, a mill or a creation ([`super::tokens::once_for_event`]), at
+/// its row `ev` of `staged`: once for the event (CR 614.5).
+#[inline(always)]
+pub(super) fn once_for_event<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ch: &View<'_>,
+    (e, ev): (&ReplEntry, &Event),
+    staged: &[Event],
+) -> bool {
+    (e.qualifier != qual::MILLED || first_met(g, prog, ch, (e, ev), staged))
+        && super::tokens::once_for_event(e, ev, staged, |r| {
+            super::affected_ok(g, prog, ch, e, (r, staged))
+        })
+}
+
+/// Whether `ev` is the row of `staged` that takes the change of entry `e` to a mill: a player's mill is one event of
+/// as many rows as cards (CR 701.17a), and the first of them that meets the affected filter of `e` takes it.
+#[cold]
+#[inline(never)]
+fn first_met<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ch: &View<'_>,
+    (e, ev): (&ReplEntry, &Event),
+    staged: &[Event],
+) -> bool {
+    let of = super::owner_of(g, ev.a);
+    let first = staged.iter().find(|r| {
+        mills(r)
+            && !(mills(ev) && super::owner_of(g, r.a) != of)
+            && super::affected_ok(g, prog, ch, e, (r, staged))
+    });
+    first.is_none_or(|first| first.a == ev.a)
+}
+
+/// The mill that begins at row `at` is of another number of cards, as routine `id` says (CR 614.1a, 701.17a):
+/// the next cards of that library go too, as many as there are (CR 701.17b). What applied to the mill
+/// applied to all its cards (CR 614.5).
+#[cold]
+#[inline(never)]
+pub(super) fn more<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &mut Rows<'_>,
+    at: usize,
+    id: u16,
+) -> Result<u8, ReplError> {
+    let first = *rows.ev.get(at).ok_or(ReplError::Staging)?;
+    let seat = super::owner_of(g, first.a).ok_or(ReplError::Staging)?;
+    let done = rows.applied_of(at);
+    let (mut last, mut n) = (at, 0u32);
+    for i in at..rows.n {
+        let Some(ev) = rows.ev.get(i).copied() else {
+            break;
+        };
+        if mills(&ev) && super::owner_of(g, ev.a) == Some(seat) {
+            (last, n) = (i, n + 1);
+            let mut all = rows.applied_of(i);
+            all.iter_mut().zip(&done).for_each(|(a, d)| *a |= *d);
+            rows.set_applied(i, all)?;
+        }
+    }
+    // The library's lack was noted for the cards the effect found (`note`), and is the same.
+    let next = if noted(&first) {
+        with_lack(with_seat(first, SHORT, NOBODY), 0)
+    } else {
+        first
+    };
+    let arg = u32::from(routine::arg(id));
+    // Engine point (CR 614.1a, wrong): one card more, whatever the effect says.
+    let by = match routine::form(id) {
+        _ if gx_state::mutant::on("milled-one-more") => 1,
+        routine::MULTIPLY => n.saturating_mul(arg.saturating_sub(1)),
+        _ => arg,
+    };
+    for _ in 0..by {
+        let Some(obj) = super::zone_redirect::next_mill_card(g, rows, seat) else {
+            break;
+        };
+        rows.insert_child(last, next.with_a(obj))?;
+        last += 1;
+    }
+    Ok(result::MODIFIED)
 }

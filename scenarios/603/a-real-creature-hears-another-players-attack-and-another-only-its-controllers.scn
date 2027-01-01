@@ -1,0 +1,74 @@
+# Four seats. A real Aura (6d2eb412-e09b-4ab3-8653-b458e9f38eff) of p1 is attached to p2, and p1 controls a real creature (65114758-9a75-43a7-96e8-0aa68faa6b24). p3 attacks p2:
+# p1's ability triggers twice, as any creature attacking will do. p3, who attacks, gains the life as well each time.
+scenario a-real-creature-hears-another-players-attack-and-another-only-its-controllers
+cites 603.2d 508.3b
+source cr-rule 603.2d
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Isshin" oracle 65114758-9a75-43a7-96e8-0aa68faa6b24
+def "Card Curse" oracle 6d2eb412-e09b-4ab3-8653-b458e9f38eff
+def "Card Vamp" oracle 26b077df-7a05-459a-b5ff-bf27767bb519
+
+[setup]
+card p1 battlefield "Card Isshin" as @i
+card p1 hand "Card Curse" as @c
+mana p1 {2}{W}
+card p3 battlefield "Card Vamp" as @v
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack @v p2
+
+[expect]
+stack 1
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+stack 3
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+stack 0
+life p1 43
+life p3 44

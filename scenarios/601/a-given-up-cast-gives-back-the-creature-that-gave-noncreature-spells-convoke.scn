@@ -1,0 +1,64 @@
+# Four seats. A creature (Oracle id 03cd7583-d054-4359-8c94-7776c54198ed) gives convoke to noncreature spells p1
+# casts from exile. It is sacrificed for mana during such a cast, so the red mana cannot be paid. p1 gives the cast up
+# and everything is as before it (CR 702.51a, 734.1).
+# p1 has more permanents than the payment search looks through, so it can't tell that this choice loses the payment.
+scenario a-given-up-cast-gives-back-the-creature-that-gave-noncreature-spells-convoke
+cites 601.2h
+source cr-rule 601.2h
+seats 4
+format commander
+tag keyword convoke cast exile rollback mana oracle multiplayer
+def "Stand-in Thrasher" oracle 03cd7583-d054-4359-8c94-7776c54198ed
+def "Stand-in Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Stand-in Shock" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Thrasher" as @pt
+card p1 battlefield "Stand-in Giant" as @r
+card p1 battlefield "Stand-in Bear" as @g
+card p1 battlefield "Stand-in Altar" as @altar
+card p1 battlefield "Stand-in Bear" x 32
+card p1 hand "Stand-in Bear" as @disc
+card p1 library "Stand-in Shock" as @ex_shock
+card p1 library "Stand-in Bear" as @ex_bear
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 draw
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @disc
+p1 choose @ex_shock
+p1 cast @ex_shock as impulse target p2
+p1 activate @altar ability 0
+p1 choose @pt
+
+[expect]
+decision p1 choose
+offered choose abandon
+
+[actions]
+p1 choose abandon
+
+[expect]
+zone @pt battlefield
+untapped @altar
+zone @r battlefield
+untapped @r
+zone @g battlefield
+zone @ex_shock exile
+castable-impulse @ex_shock
+pool p1 0
+decision p1 priority main1

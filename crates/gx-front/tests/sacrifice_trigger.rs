@@ -72,3 +72,24 @@ fn a_sacrifice_lowers_with_its_players_and_objects() {
 fn a_sacrifice_that_names_no_objects_refuses() {
     assert!(event(&sacrifices(YOU, "null")).is_err());
 }
+
+/// CR 701.17a: "whenever a player mills a nonland card" keeps who mills and what the card is.
+#[test]
+fn a_mill_lowers_with_its_player_and_card() {
+    let land = r#"{"kind":"Not","args":{"kind":"CardType","args":"Land"}}"#;
+    let ev = |players: &str, objects: &str| {
+        format!(r#"{{"Player":{{"event":"MillsCard","objects":{objects},"players":{players}}}}}"#)
+    };
+    match event(&ev(OTHERS, land)) {
+        Ok(TriggerEvent::Mills {
+            players,
+            cards,
+            by_player: false,
+        }) => {
+            assert_eq!(players, PlayerSet::Opponents(PlayerRef::You));
+            assert!(matches!(cards, Filter::Not(_)), "{cards:?}");
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(event(&ev(YOU, "null")).is_err(), "no card named");
+}

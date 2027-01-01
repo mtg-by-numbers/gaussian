@@ -49,6 +49,21 @@ pub struct Body {
     /// The player who chooses some of the targets in place of the controller (CR 601.2c, 603.3d);
     /// `None` when the controller chooses them all.
     pub chooser: Option<TargetChooser>,
+    /// Of a reflexive trigger: the objects its text names from the text before it, taken along as its event
+    /// group (CR 603.12, 608.2c).
+    pub carries: Carries,
+}
+
+/// The objects a reflexive trigger takes along as its event group (CR 603.12, 608.2c).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Carries {
+    /// None of its own: its text names those of the event of the trigger that puts it, if any.
+    #[default]
+    Nothing,
+    /// Those the instruction it follows moved or made.
+    Done,
+    /// One object the text before it names, "that creature": a target of the ability that puts it.
+    Object(ObjRef),
 }
 
 /// Targets a player other than the controller chooses (CR 601.2c, 603.3d). They are still the
@@ -68,18 +83,26 @@ pub enum Chooser {
     Player(PlayerRef),
     /// An opponent the controller names: "target creature of an opponent's choice".
     AnOpponent,
+    /// Nobody: "target creature chosen at random".
+    AtRandom,
 }
 
-/// A characteristic a [`TargetTotal`] sums (CR 202.3, 208.1).
+/// A characteristic a [`TargetTotal`] sums or compares (CR 202.3, 208.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum TotalProp {
     /// Mana value.
     ManaValue,
     /// Power.
     Power,
+    /// Toughness, compared alone.
+    Toughness,
+    /// Names, compared alone (CR 201.2b).
+    Name,
+    /// The controller, compared alone (CR 109.4).
+    Controller,
 }
 
-/// The bound of a [`TargetTotal`] (the sum is at most the cap).
+/// What a [`TargetTotal`] asks: the sum is at most the cap, or the targets compare so.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum TotalCap {
     /// A number written on the card.
@@ -87,24 +110,29 @@ pub enum TotalCap {
     /// The X announced with the spell or ability, or the source's cast X for a
     /// triggered ability (CR 107.3a, 107.3m).
     X,
+    /// "With different ...": no two targets are the same in it (CR 201.2b).
+    Apart,
+    /// "With equal ...": all targets are the same in it.
+    Alike,
 }
 
-/// "Total `prop` N or less" over the `places` targets from `start` (CR 601.2c).
+/// "Total `prop` N or less", or "with different" or "equal `prop`", over the `places` targets from `start` (CR 601.2c).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TargetTotal {
     /// The word's first target.
     pub start: u8,
     /// The places it spreads over.
     pub places: u8,
-    /// What is summed.
+    /// What is summed or compared.
     pub prop: TotalProp,
-    /// The most the sum may be.
+    /// The most the sum may be, or how they compare.
     pub cap: TotalCap,
 }
 
 /// A target word spread over `places` optional targets from `start` of which
 /// at most `max` are chosen, `max` read from the game when the ability's
-/// targets are chosen (times kicked, an event's amount, a count of objects).
+/// targets are chosen (times kicked, an event's amount, a count of objects). With no places in a
+/// trigger that chooses modes, `max` is the most modes ("choose up to X", CR 700.2, 603.3c).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TargetRead {
     /// The word's first target.
@@ -124,7 +152,7 @@ pub struct TargetCount {
     pub start: u8,
     /// The places it spreads over.
     pub places: u8,
-    /// "X target ...": fewer than X may not be chosen.
+    /// "X target ...": fewer than X may not be chosen, nor fewer than the number `Body::read` has.
     pub min_x: bool,
     /// More than X may not be chosen.
     pub max_x: bool,

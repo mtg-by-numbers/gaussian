@@ -1,0 +1,55 @@
+# CR 708.5 (ruling 2024-02-02): activating 6afe9cc7's {2} ability lets only its controller
+# look at face-down creatures others control on the battlefield until end of turn, not
+# face-down spells on the stack; other opponents do not learn them.
+scenario a-real-activated-ability-lets-you-look-at-others-face-down-creatures-until-end-of-turn
+cites 708.5
+source cr-rule 708.5
+seats 4
+format commander
+def "LookGolem" oracle 6afe9cc7-80e4-4607-8633-6013d96bd19c
+def "HiddenElf" oracle dfe51046-12db-4be8-a4b4-ffa6359cac15
+[setup]
+card p1 battlefield "LookGolem" as @golem
+card p2 hand "HiddenElf" as @old
+card p2 hand "HiddenElf" as @stack_fd
+mana p1 {2}
+mana p2 {6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+[actions]
+# p2 casts @old face down and it resolves onto the battlefield.
+p2 cast @old as face-down
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+# p2 casts @stack_fd face down; while it is on the stack, p1 activates @golem.
+p2 cast @stack_fd as face-down
+p2 pass
+p3 pass
+p4 pass
+p1 activate @golem ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+# p1 sees @old on the battlefield, does NOT see @stack_fd on the stack, and p3/p4 see neither.
+known @old p1
+not-known @old p3
+not-known @old p4
+not-known @stack_fd p1
+[actions]
+# Now @stack_fd resolves onto the battlefield; p1's until-end-of-turn rule sees it too.
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+known @stack_fd p1
+not-known @stack_fd p3
+not-known @stack_fd p4

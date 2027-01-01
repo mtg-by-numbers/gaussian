@@ -1,0 +1,44 @@
+# Exhaust abilities of its player's other permanents cost {2} less: {3} is paid with one mana. Its own, {4}{R}{G}, isn't
+# cheaper, and two mana don't pay the {3} of an opponent's.
+scenario a-real-boss-takes-two-off-the-exhaust-abilities-of-others
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag costs activate oracle multiplayer
+def "Pit Boss" oracle 48296cc0-0141-47c6-9ec8-ada6171fee6f
+def "Hot Head" oracle 2158c73d-421b-4c94-af06-dd89cb8d3126
+
+[setup]
+card p1 battlefield "Pit Boss" as @b
+card p1 battlefield "Hot Head" as @j
+card p2 battlefield "Hot Head" as @k
+mana p1 {R}{G}{C}{C}
+mana p2 {C}{C}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @j
+not-offered activate @b
+
+[actions]
+p1 activate @j
+
+[expect]
+pool p1 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+counter @j +1/+1 1
+not-offered activate @k

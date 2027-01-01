@@ -1,5 +1,5 @@
 //! Compiling "reveal the top card of a library, then act on it" (CR 701.20a,
-//! 701.20b, 608.2c, 608.2h): `Library::RevealTop` and the readers `ObjSet::Moved(i)`
+//! 701.20b, 608.2c, 608.2h): `Library::RevealTops` and the readers `ObjSet::Moved(i)`
 //! and `ObjSet::MovedWhere(i, f)` of its card.
 
 gx_alloc::install!();
@@ -23,9 +23,9 @@ fn compile(effects: Vec<Effect>) -> Result<routine::Compiled, String> {
 }
 
 fn reveal() -> Effect {
-    Effect::Library(Box::new(Library::RevealTop {
-        player: PlayerRef::You,
-        n: 1,
+    Effect::Library(Box::new(Library::RevealTops {
+        players: PlayerSet::One(PlayerRef::You),
+        n: Value::Fixed(1),
     }))
 }
 
@@ -75,10 +75,16 @@ fn a_mana_value_is_read_from_the_card() {
 
 fn cast(set: ObjSet) -> Effect {
     Effect::PlayCards(Box::new(PlayCards {
+        copies: None,
+        by: gx_ir::filter::PlayerRef::You,
         set,
         free: true,
+        instead: None,
         count: 1,
-        into_exile: false,
+        into_exile: None,
+        plays: false,
+        any_mana_type: false,
+        spell_filter: None,
     }))
 }
 
@@ -87,7 +93,10 @@ fn draw_if_on_top() -> Effect {
     let top = ObjSet::MovedWhere(0, Box::new(Filter::Zone(gx_ir::filter::Zone::Library)));
     Effect::If {
         cond: Cond::Compare(Value::Count(Box::new(top)), Cmp::Ge, Value::Fixed(1)),
-        then: vec![Effect::Draw(PlayerSet::One(PlayerRef::You), Value::Fixed(1))],
+        then: vec![Effect::Draw(
+            PlayerSet::One(PlayerRef::You),
+            Value::Fixed(1),
+        )],
         otherwise: vec![],
     }
 }
@@ -110,7 +119,11 @@ fn a_capped_cast_is_of_a_copy_of_the_set() {
     assert!(c.contains(&code("SET_OP s1, s0, #1")), "{c:?}");
     assert!(c.contains(&code("CAST s1, #3, r1")), "{c:?}");
     let plain = compile(vec![reveal(), cast(ObjSet::Moved(0))]).expect("compiles");
-    assert!(codes(&plain).contains(&code("CAST s1, #65, #65535")), "{:?}", codes(&plain));
+    assert!(
+        codes(&plain).contains(&code("CAST s1, #65, #65535")),
+        "{:?}",
+        codes(&plain)
+    );
 }
 
 /// A cap that is no mana value test refuses.

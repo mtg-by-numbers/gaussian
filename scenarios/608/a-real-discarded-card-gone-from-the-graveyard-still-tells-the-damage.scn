@@ -1,0 +1,72 @@
+# A sorcery discards a card, draws one, and, when the discarded card was no land, deals damage equal to its mana value
+# (Oracle id 921e7f6b-bf49-46f1-9fdd-b0e5fde5a5a1; CR 608.2h, 400.7j). The discarded card is exiled from the graveyard
+# before the trigger resolves: its mana value is still what the damage is, not that of the card drawn in between.
+scenario a-real-discarded-card-gone-from-the-graveyard-still-tells-the-damage
+cites 608.2h 400.7j
+source cr-rule 608.2h
+seats 3
+format commander
+tag discard reflexive damage oracle multiplayer
+def "Stand-in Encore" oracle 921e7f6b-bf49-46f1-9fdd-b0e5fde5a5a1
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+def "Stand-in Great Wurm" oracle 03ad624e-71f6-4f72-8ce0-7700e83458d9
+def "Stand-in Crypt" oracle 1573f7f9-672c-421a-b1ac-3d0d8aea59ca
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Encore" as @s
+card p1 hand "Stand-in Bear" as @d
+card p1 hand "Stand-in Forest" as @keep
+card p1 library "Stand-in Great Wurm" as @drawn
+card p2 battlefield "Stand-in Wurm" as @t
+card p2 battlefield "Stand-in Crypt" as @x
+mana p1 {R}{4}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+offered choose @d
+offered choose @keep
+
+[actions]
+p1 choose @d
+
+[expect]
+zone @d graveyard
+zone @drawn hand
+offered choose @t
+
+[actions]
+p1 choose @t
+p1 pass
+p2 activate @x target p1
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+zone @d exile
+damage @t 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+damage @t 2
+zone @t battlefield
+stack 0

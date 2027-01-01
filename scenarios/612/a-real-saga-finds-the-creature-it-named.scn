@@ -1,0 +1,63 @@
+# Four seats. Chapter II of a real Saga (Oracle id ef7fce1b) makes a creature a legendary 6/6 of one creature type with a set
+# name and no abilities (612.8); an artifact creature is no artifact any more (205.1a). Chapter III has a Mutant fight
+# "another target creature" of that name: it is offered that creature, whose card has another name, and no other.
+scenario a-real-saga-finds-the-creature-it-named
+cites 612.8
+source cr-rule 612.8
+seats 4
+format commander
+tag name saga fight layer oracle multiplayer
+def "Old Chapters" oracle ef7fce1b-0d95-4f92-a8ad-09d9756fa0e4
+def "Tin Drake" oracle 1070ede7-c81d-4c77-a1a9-6f243432a640
+def "Odd Cleric" oracle 4d27a90b-dae4-48a0-9eb2-e199ff548867
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Old Chapters" as @s counter lore 1
+card p1 battlefield "Odd Cleric" as @m
+card p2 battlefield "Tin Drake" as @a
+card p3 battlefield "Tin Drake" as @other
+card p3 battlefield "Moss Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 5
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @s lore 1
+p1 choose target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @a 6 6
+not-type @a artifact
+subtype @a Horror
+not-subtype @a Gargoyle
+not-keyword @a flying
+has-keyword @other flying
+
+[actions]
+p1 op ADD_COUNTERS @s lore 1
+p1 choose target @m
+
+[expect]
+offered target @a
+not-offered target @other
+not-offered target @bear
+
+[actions]
+p1 choose target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m graveyard
+zone @a battlefield
+damage @a 1

@@ -1,0 +1,30 @@
+# p1 controls two creatures (Oracle id 58582fac), each of which adds a card to p1's instructions to draw while
+# p1 has one card or none in hand. p1's draw step draws one card: one effect makes it two, then the other
+# three, as the hand is still empty. Nothing is drawn yet when the second is applied.
+scenario two-real-sphinxes-add-a-card-each-to-one-draw
+cites 616.1f 121.2a
+source cr-rule 616.1f
+seats 4
+format commander
+tag oracle replace draw multiplayer
+def "Deep Sphinx" oracle 58582fac-4c42-4a1c-9ab1-4a892b500da4
+
+[setup]
+card p1 battlefield "Deep Sphinx" as @s
+card p1 battlefield "Deep Sphinx" as @t
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 3
+count p1 library 5

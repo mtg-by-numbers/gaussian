@@ -1,0 +1,46 @@
+# Spells cost {1} more. A spell cast for life equal to its mana value costs the tax and its kicker in mana. The next is not
+# cast with no mana for the tax.
+scenario a-real-spell-for-life-from-the-top-is-kicked-and-taxed-in-mana
+cites 118.3 601.2h
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Stand-in Citadel" oracle 2bd111bb-ce02-414c-b5b7-e0e037d8d96b
+def "Stand-in Sphere" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+def "Stand-in Faerie" oracle 109f7a7d-dc08-4c8f-8065-93c620a9194e
+
+[setup]
+card p1 battlefield "Stand-in Citadel" as @src
+card p2 battlefield "Stand-in Sphere" as @sphere
+card p1 library "Stand-in Faerie" as @a
+card p1 library "Stand-in Faerie" as @b
+mana p1 {U}{C}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @a top-limited
+
+[actions]
+p1 cast @a as top-limited
+p1 choose 1
+
+[expect]
+life p1 39
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+counter @a +1/+1 2
+not-castable-as @b top-limited

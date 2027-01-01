@@ -1,0 +1,57 @@
+# Two of the four modes (Oracle id 1943cbb0-2b12-4450-90af-060b8c8627c3): opponents can't gain life this turn, and 3 damage to each opponent. An
+# opponent answers the damage too late: their instant gains nothing (CR 119.7); the caster still gains life.
+scenario a-real-instant-stops-life-gains-and-deals-damage
+cites 101.2 700.2
+source cr-rule 101.2
+seats 3
+format commander
+tag life oracle multiplayer
+def "Stand-in Order" oracle 1943cbb0-2b12-4450-90af-060b8c8627c3
+def "Quick Balm" oracle 9d5e82d3-79ac-4dbe-80e8-1db6dd6c8767
+def "Pale Balm" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+
+[setup]
+life p1 20
+life p2 20
+life p3 20
+card p1 hand "Stand-in Order" as @k
+card p1 hand "Pale Balm" as @mine
+card p2 hand "Quick Balm" as @balm
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+mana p1 {R}{G}{W}{C}
+mana p2 {G}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k mode 0 mode 1
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+life p1 20
+life p2 17
+life p3 17
+
+[actions]
+p1 pass
+p2 cast @balm
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+zone @balm graveyard
+life p2 17
+
+[actions]
+p1 cast @mine
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+life p1 25

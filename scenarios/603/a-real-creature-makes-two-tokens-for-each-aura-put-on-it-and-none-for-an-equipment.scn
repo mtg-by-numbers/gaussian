@@ -1,0 +1,93 @@
+# Four seats. A creature (ac5c0078-e2f1-4ac1-8748-575d69e09cf8) hears an Aura of its player enter on it and one of p2,
+# not an Equipment and not an Aura on another creature.
+scenario a-real-creature-makes-two-tokens-for-each-aura-put-on-it-and-none-for-an-equipment
+cites 603.2e
+source cr-rule 603.2e
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Aura" oracle 090d88a9-7f2d-4bd1-a30a-7c48d05068be
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Blood" oracle 13aeccd5-cca2-4249-904d-d5516f977440
+def "Card Gear" oracle c48cf069-eb20-4a61-b58c-b031ec22a5f0
+def "Card Red" oracle 05c62f91-2a5b-4cba-8e66-78fb370ea409
+def "Card Sap" oracle ac5c0078-e2f1-4ac1-8748-575d69e09cf8
+
+[setup]
+card p1 battlefield "Card Sap" as @w
+card p1 battlefield "Card Bear" as @v
+card p1 battlefield "Card Gear" as @e
+card p1 hand "Card Aura" as @a
+card p1 hand "Card Blood" as @c
+card p2 hand "Card Red" as @r
+mana p1 {B}{B}
+mana p2 {1}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @e target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+tokens p1 0 creature
+
+[actions]
+p1 cast @a target @v
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+tokens p1 0 creature
+
+[actions]
+p1 cast @c target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+tokens p1 2 creature
+
+[actions]
+p1 pass
+p2 cast @r target @w
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+tokens p1 4 creature

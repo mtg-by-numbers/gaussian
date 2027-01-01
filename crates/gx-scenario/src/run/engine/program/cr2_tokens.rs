@@ -32,14 +32,7 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
     // "Whenever you manifest dread" (CR 701.62b).
     TriggerWord {
         name: "manifests-dread",
-        on: |m| {
-            let on = if m == Mutation::Cr2Tokens(M::DreadTriggerSilent) {
-                On::Tapped
-            } else {
-                On::ManifestDread
-            };
-            (on, seat::YOU)
-        },
+        on: |_| (On::ManifestDread, seat::YOU),
     },
 ];
 

@@ -1,0 +1,47 @@
+# The precombat main phase of the first player begins and they roll a 2 to visit their Attractions. The one with
+# 2 lit up is visited, the one without is not, nor is another player's; its controller draws a card.
+scenario a-real-attraction-is-visited-as-the-main-phase-begins
+cites 703.4g 505.5 718.4 701.52a 702.159a
+source cr-rule 703.4g
+seats 4
+format commander
+tag attraction oracle multiplayer
+def "Stand-in Ride" oracle 2155f3d8-c876-42bc-b546-a476425a4133
+def "Stand-in Crypt" oracle fcd0ef3b-46dc-4a1c-8163-8c2319769419
+
+[setup]
+card p1 battlefield "Stand-in Ride" as @a
+card p1 battlefield "Stand-in Crypt" as @b
+card p1 graveyard "Filler Card"
+card p2 battlefield "Stand-in Ride" as @c
+tape die 6 2
+turn p1 upkeep
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 pass-to p1 draw
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+stack 1
+count p1 hand 1
+tape-empty
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 2
+count p2 hand 0
+stack 0

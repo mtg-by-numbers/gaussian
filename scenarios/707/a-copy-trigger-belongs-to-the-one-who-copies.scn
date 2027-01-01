@@ -63,7 +63,7 @@ life p4 39
 decision p3 choose
 
 [actions]
-p3 choose 3
+p3 choose p4
 
 [expect]
 decision p2 priority main1

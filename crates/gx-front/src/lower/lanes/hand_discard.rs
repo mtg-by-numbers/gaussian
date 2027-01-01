@@ -8,15 +8,13 @@
 
 use super::Hooks;
 use crate::json::Value;
+use crate::lower::result_set::kept;
 use crate::lower::{Refusal, args, filter, kind};
 use gx_ir::discard::Discard;
 use gx_ir::effect::{ChooseCards, Destination, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
-
-/// None here: the kinds it reads are in `lower::kinds::LOWERED`.
-pub const KINDS: &[&str] = &[];
 
 /// No hook: `ability::instructions` calls [`triple`].
 pub const HOOKS: Hooks = Hooks::NONE;
@@ -464,6 +462,95 @@ fn matched_look_exile_until(
     Some((2, lowered))
 }
 
+/// The one player and the filter of `ChooseObjects` by the ability's controller of one card among
+/// that player's graveyard and hand.
+fn choose_of_two_zones(inst: &Value) -> Option<(u64, &Value, &Value)> {
+    let (r1, "ChooseObjects", ca) = effect_op(inst)? else {
+        return None;
+    };
+    if !keys(ca, &["constraints", "count", "objects", "player"])
+        || !field(ca, "constraints").arr().is_some_and(<[_]>::is_empty)
+        || choose_count(field(ca, "count")) != Some(1)
+        || kind(field(ca, "player")) != Some("AbilityController")
+    {
+        return None;
+    }
+    let ma = args(field(ca, "objects"));
+    if kind(field(ca, "objects")) != Some("Matching") || !keys(ma, &["filter", "objects"]) {
+        return None;
+    }
+    let union = field(ma, "objects");
+    let arms = (kind(union) == Some("Union")).then(|| args(union).arr())??;
+    let [yard, hand] = arms else {
+        return None;
+    };
+    let from = cards_of_one(yard, "Graveyard")?;
+    (cards_of_one(hand, "Hand") == Some(from)).then(|| (r1, from, field(ma, "filter")))
+}
+
+/// The one player whose cards in `zone` are the set `v`, all of them.
+fn cards_of_one<'a>(v: &'a Value, zone: &str) -> Option<&'a Value> {
+    let za = (kind(v) == Some("Zone")).then(|| args(v))?;
+    let ps = field(za, "scope").get("Players")?;
+    let players = field(ps, "players");
+    (keys(za, &["filter", "kind", "scope"])
+        && keys(field(za, "scope"), &["Players"])
+        && keys(ps, &["players", "zone"])
+        && field(za, "kind").str() == Some("Card")
+        && kind(field(za, "filter")) == Some("Any")
+        && field(ps, "zone").str() == Some(zone)
+        && kind(players) == Some("One"))
+    .then(|| args(players))
+}
+
+/// "Choose a [filter] card from that player's graveyard or hand and exile it" (CR 608.2d, 406.1),
+/// with every instruction after it: one of them reads the card it exiled.
+fn matched_either_zone(
+    ins: &[Value],
+    at: usize,
+    base: usize,
+) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
+    let (r1, from_v, filter_v) = choose_of_two_zones(ins.get(at)?)?;
+    let r2 = move_selected_exile(ins.get(at + 1)?, r1)?;
+    let list = later_reads(&ins[at + 1..], (r1, r1, r2))?;
+    let lowered = (|| {
+        let from = filter::player_ref(from_v)?;
+        let filter = lower_hand_filter(filter_v, from)?;
+        let arm = |zone| ObjSet::Zone {
+            zone,
+            players: Some(PlayerSet::One(from)),
+            filter: filter.clone(),
+        };
+        let pick = Effect::ChooseCards(Box::new(ChooseCards {
+            player: PlayerRef::You,
+            set: ObjSet::Union(vec![arm(Zone::Graveyard), arm(Zone::Hand)]),
+            n: 1,
+            upto: false,
+            to: Some(Destination::Exile),
+            tapped: false,
+        }));
+        let mut out = vec![kept::keep_as(r2, pick)?];
+        rest(&mut out, &ins[at + 2..], &list, base + 1)?;
+        Ok(out)
+    })();
+    Some((ins.len() - at, lowered))
+}
+
+/// Lowers `list`, the marked copy of the instructions `ins` that stand from effect `base` on.
+fn rest(
+    out: &mut Vec<Effect>,
+    ins: &[Value],
+    list: &[Value],
+    base: usize,
+) -> Result<(), Refusal> {
+    let since = crate::fields::mark();
+    out.extend(crate::lower::ability::instructions_at(list, base)?);
+    for (old, new) in ins.iter().zip(list) {
+        crate::fields::read_rewritten(since, old, new);
+    }
+    Ok(())
+}
+
 fn lower_action(
     action: Kind,
     from_v: &Value,
@@ -523,6 +610,15 @@ fn lower_action(
     Ok(out)
 }
 
+/// The instructions after the exile `ins[0]` of result `r2`, their reads of the card it exiled
+/// naming a set kept under an id of its own (CR 608.2c); `None` when none reads it there, or one
+/// reads the hand shown or the choice.
+fn later_reads(ins: &[Value], (r0, r1, r2): (u64, u64, u64)) -> Option<Vec<Value>> {
+    let (exile, rest) = ins.split_first()?;
+    let list = kept::later(rest, r2, exile)?;
+    (!list.iter().any(|x| reads_any(x, r0, r1, None))).then_some(list)
+}
+
 /// Lowers `Reveal`/`LookAt(Hand)` + `ChooseObjects` + `DiscardObjects`,
 /// `Reveal(Hand)` + `ChooseObjects` + `Move(Exile)` (+ optional `ReturnAfter`),
 /// or `LookAt(Hand)` + optional `PayCost(PlayerAction(LookAt + ChooseObjects +
@@ -536,6 +632,9 @@ pub(crate) fn triple(
         return Some(hit);
     }
     if let Some(hit) = matched_reveal_pay_discard(ins, at, base) {
+        return Some(hit);
+    }
+    if let Some(hit) = matched_either_zone(ins, at, base) {
         return Some(hit);
     }
     let (r0, reveal, from_v) = reveal_or_look_hand(ins.get(at)?)?;
@@ -553,6 +652,18 @@ pub(crate) fn triple(
     } else {
         return None;
     };
+    if matches!(action, Kind::Exile)
+        && let Some(list) = later_reads(&ins[at + 2..], (r0, r1, r2))
+    {
+        let lowered = (|| {
+            let mut out = lower_action(action, from_v, chooser_v, count, raw_filter, base)?;
+            let pick = out.pop().ok_or_else(|| "shape:kept move".to_owned())?;
+            out.push(kept::keep_as(r2, pick)?);
+            rest(&mut out, &ins[at + 3..], &list, base + 2)?;
+            Ok(out)
+        })();
+        return Some((ins.len() - at, lowered));
+    }
     let r2_live = (r2 < UNUSED).then_some(r2);
     let r3_live = r3.filter(|&x| x < UNUSED);
     if ins[at + used..]

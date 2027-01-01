@@ -1,0 +1,39 @@
+# Three storage counters of a land pay the {1}{R}{R} to turn a creature face up, and two do not (CR 702.37e, 605.3a).
+scenario a-real-creature-turns-up-with-counters-of-a-real-land
+cites 702.37e 605.3a
+source cr-rule 702.37e
+seats 4
+format commander
+tag mana cost oracle multiplayer
+def "Stand-in Hold" oracle 4a6625bd-3dd2-45f1-8dc9-034c833fa90c
+def "Stand-in Goat" oracle a084bca4-fe72-443e-adf4-ab5456c7e699
+
+[setup]
+card p1 battlefield "Stand-in Hold" as @l counter storage 3
+card p1 battlefield "Stand-in Goat" as @m face-down
+card p2 battlefield "Stand-in Hold" as @k counter storage 2
+card p2 battlefield "Stand-in Goat" as @n face-down
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+playable @m up
+
+[actions]
+p1 play @m up
+p1 activate @l
+p1 choose 3
+
+[expect]
+face-up @m
+counter @l storage 0
+
+[actions]
+p1 pass
+
+[expect]
+not-playable @n up

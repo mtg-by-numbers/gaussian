@@ -1,0 +1,79 @@
+# A real creature (Oracle id 5482ddb1), board 2 of 2, played on its own text and rulings.
+scenario a-real-creature-5482ddb1-2
+cites 602.2b 608.1
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle 5482ddb1-7f7d-492a-aa3d-67c037062cc3
+def "Stand-in B" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 battlefield "Card Under Test" as @s
+card p1 hand "Stand-in B" as @l
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 main2
+priority p4
+
+[actions]
+p4 pass-to p1 main1
+p1 op LOSE_LIFE p2 1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 op LOSE_LIFE p2 1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 op LOSE_LIFE p2 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op ADD_MANA p1 598016
+p1 op ADD_MANA p1 598272
+p1 op ADD_MANA p1 598528
+p1 op ADD_MANA p1 598784
+p1 op ADD_MANA p1 599040
+p1 cast @l target p2
+p1 activate @s target @l
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 34
+life p3 37
+zone @s graveyard
+decision p1 priority

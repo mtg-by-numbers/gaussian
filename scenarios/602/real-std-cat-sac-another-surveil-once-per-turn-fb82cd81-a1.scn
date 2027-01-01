@@ -1,0 +1,78 @@
+# Four seats. CR 602.1c, 602.2b, 602.5b: a real 3/2 legendary Cat Warrior
+# (Oracle id fb82cd81-0e71-43ab-88f9-b1fa158f5138) has a once-per-turn
+# activated ability that sacrifices another creature to surveil 1. With no
+# other creature it is not offered (cannot sacrifice itself); sacrificing a
+# Bear surveils the top card to graveyard and locks the ability for the rest
+# of p1's turn, then p1 activates it again on p2's turn to keep the next top.
+scenario real-std-cat-sac-another-surveil-once-per-turn-fb82cd81-a1
+cites 602.1c 602.2b 602.5b
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle activated sacrifice surveil once-per-turn opponent-turn multiplayer
+def "Stand-in Cat" oracle fb82cd81-0e71-43ab-88f9-b1fa158f5138
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Cat" as @cat
+card p1 battlefield "Stand-in Bear" as @b1
+card p1 battlefield "Stand-in Bear" as @b2
+card p1 library "Stand-in Bolt" as @top1
+card p1 library "Stand-in Bear" as @top2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[expect]
+offered activate @cat 0
+
+[actions]
+p1 activate @cat ability 0
+p1 choose @b1
+
+[expect]
+zone @b1 graveyard
+not-offered activate @cat 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @top1
+
+[expect]
+zone @top1 graveyard
+not-offered activate @cat 0
+
+[actions]
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @cat 0
+
+[actions]
+p1 activate @cat ability 0
+p1 choose @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+zone @b2 graveyard
+zone @top2 library
+not-offered activate @cat 0

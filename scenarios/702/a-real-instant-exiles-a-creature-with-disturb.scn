@@ -1,0 +1,51 @@
+# CR 702.146a: a creature whose face up has disturb may be the target, whoever controls it, and so may an enchantment;
+# a creature with another cast from the graveyard, and one with none, may not.
+scenario a-real-instant-exiles-a-creature-with-disturb
+cites 702.146a
+source cr-rule 702.146a
+seats 4
+format commander
+tag keyword target exile oracle multiplayer
+def "Spirit Ban" oracle b43e25d8-1c8b-4316-84f3-c4ec6f77092e
+def "Dawn Watcher" oracle 600db821-4210-4996-a3f7-e05a143e50c2
+def "Web Citizen" oracle 2d1a15dc-3123-4425-b036-a3b5a83fcdf8
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "War Song" oracle e3886fe8-9b76-4613-8891-4ec74657c087
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p1 hand "Spirit Ban" as @exo
+card p1 battlefield "White Field" x 2
+card p2 battlefield "Dawn Watcher" as @dis
+card p3 battlefield "Web Citizen" as @may
+card p3 battlefield "War Song" as @song
+card p4 battlefield "Plain Bear" as @bear
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 cast @exo
+
+[expect]
+offered target @dis
+offered target @song
+not-offered target @may
+not-offered target @bear
+
+[actions]
+p1 choose target @dis
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @dis exile

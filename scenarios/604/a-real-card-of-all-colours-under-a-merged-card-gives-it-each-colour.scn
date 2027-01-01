@@ -1,0 +1,33 @@
+# A blue card with mutate is put over 86f94f8e-f45e-42fc-8ad6-e9bdfaaa997d, whose text says that it has every colour. That ability defines the
+# creature's colours (CR 604.3a, 702.140e); the card types are the top card's alone.
+scenario a-real-card-of-all-colours-under-a-merged-card-gives-it-each-colour
+cites 604.3a
+source cr-rule 604.3a
+seats 4
+format commander
+tag faces oracle
+def "Five Banner Golem" oracle 86f94f8e-f45e-42fc-8ad6-e9bdfaaa997d
+def "Tide Lurker" oracle 0b718d21-6873-4613-ad15-660d30527fcd
+
+[setup]
+card p1 battlefield "Five Banner Golem" as @b
+card p1 hand "Tide Lurker" as @u
+mana p1 {1}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @u face 1 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+colour @b W U B R G
+not-type @b artifact

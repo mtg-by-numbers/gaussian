@@ -1,0 +1,42 @@
+# A creature spell cast from the top by a permission with no rider gives no
+# additional +1/+1 counter, even when a second top permission is on the
+# battlefield that would give one (CR 614.1c). The caster may use the plain
+# permission; the rider belongs to the other permission's cast alone.
+scenario a-top-cast-by-the-plain-permission-gives-no-counter
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag cast library permission counters oracle
+def "Stand-in Host" oracle 529178e8-425e-4d59-948c-ca7d0663f6ff
+def "Stand-in Vizier" oracle 4f890d42-e4f1-4eed-aa6c-718865de8927
+def "Stand-in Mutant" oracle 315ddc7a-c39c-43d9-b134-23acbd865e3e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+mana p1 {G}{B}
+card p1 battlefield "Stand-in Host" as @host
+card p1 battlefield "Stand-in Vizier" as @plain
+card p1 library "Stand-in Mutant" as @m
+card p1 library "Stand-in Bear" x 10
+card p2 library "Stand-in Bear" x 10
+card p3 library "Stand-in Bear" x 10
+card p4 library "Stand-in Bear" x 10
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 priority main1
+castable-as @m top
+
+[actions]
+p1 cast @m as top
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m battlefield
+counter @m +1/+1 0

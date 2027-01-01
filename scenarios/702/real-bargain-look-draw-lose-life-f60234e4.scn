@@ -1,0 +1,56 @@
+# CR 702.166a, 702.166b: a real {2}{B} instant (Oracle id
+# f60234e4-9b53-47a5-a21a-82c80b5af072) has bargain: unbargained it draws 2
+# and loses 2 life; bargained it also looks at the top 4, puts up to 2 back on
+# top and the rest into the graveyard. Both options are played.
+scenario real-bargain-look-draw-lose-life-f60234e4
+cites 702.166a 702.166b
+source cr-rule 702.166b
+seats 2
+format duel
+tag oracle bargain kicker library draw
+def "Stand-in Spell" oracle f60234e4-9b53-47a5-a21a-82c80b5af072
+def "Stand-in Mox" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Spell" as @s1
+card p1 hand "Stand-in Spell" as @s2
+card p1 battlefield "Stand-in Mox" as @mox
+card p1 library "Stand-in Bear" as @c1
+card p1 library "Stand-in Bear" as @c2
+card p1 library "Stand-in Bear" as @c3
+card p1 library "Stand-in Bear" as @c4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {2}{B}{2}{B}
+turn p1 main1
+priority p1
+
+[actions]
+# Unbargained: draws 2, loses 2 life, nothing milled.
+p1 cast @s1 kick 0
+p1 pass
+p2 pass
+
+[expect]
+life p1 18
+count p1 hand 3
+zone @mox battlefield
+
+[actions]
+# Bargained: sacrifices @mox, looks at 4, puts 2 back on top, 2 to gy, draws 2, loses 2 life.
+p1 cast @s2 kick 1
+p1 choose @mox
+p1 pass
+p2 pass
+p1 choose @c3
+p1 choose @c4
+p1 choose @c3
+
+[expect]
+zone @mox graveyard
+life p1 16
+count p1 graveyard 5
+count p1 hand 4
+zone @c3 hand
+zone @c4 hand

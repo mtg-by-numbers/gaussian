@@ -1,0 +1,26 @@
+# Neither the real creature (Oracle id 8c1fda45) nor a commander attacks: nothing triggers (CR 508.3c, 603.2).
+scenario a-real-creature-does-not-hear-the-attack-of-another-creature
+cites 508.3d
+source cr-rule 508.3d
+seats 2
+format duel
+tag combat oracle trigger
+def "Stand-in Pup" oracle 8c1fda45-09f1-4b58-a487-e11c868e1357
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Pup" as @pup
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @bear p2
+
+[expect]
+events TriggerPend 0
+decision p1 priority attackers

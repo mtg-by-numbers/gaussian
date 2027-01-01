@@ -1,0 +1,53 @@
+# CR 603.2, 608.2h, 111.1: a real 6/6 creature (Oracle id
+# f409e869-ea1a-4e08-b19e-949436d01cc1) creates X 1/1 red Officer tokens on
+# entry where X is the count of differently named lands its controller controls
+# (ruling 2026-10-07), and puts a +1/+1 counter on a target creature when it or
+# another creature its controller controls dies.
+scenario real-etb-tokens-distinct-lands-death-f409e869
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag oracle trigger token counter land
+def "Stand-in Officer" oracle f409e869-ea1a-4e08-b19e-949436d01cc1
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Sac" oracle 0a57ac2e-276b-41ea-89f4-287f530114c6
+
+[setup]
+card p1 hand "Stand-in Officer" as @cmdr
+card p1 battlefield "Stand-in Plains"
+card p1 battlefield "Stand-in Plains"
+card p1 battlefield "Red Peak"
+card p1 battlefield "Stand-in Sac" as @sac
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {5}{W}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cmdr
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+# 3 lands, 2 distinct names -> 2 Officer tokens (not 3).
+token @t1 "1/1 Officer"
+token @t2 "1/1 Officer"
+tokens p1 2
+
+[actions]
+p1 activate @sac sacrifice @t1
+p1 choose target @cmdr
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+counter @cmdr +1/+1 1
+power @cmdr 7
+toughness @cmdr 7

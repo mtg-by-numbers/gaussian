@@ -1,10 +1,10 @@
-//! A delayed trigger at the next upkeep keeps the controller of the spell the
+//! A delayed trigger at the next upkeep keeps the target player, or the controller of the spell the
 //! creating one targets (CR 603.7c); any other reference to the target refuses.
 
 gx_alloc::install!();
 
 use gx_front::json::parse;
-use gx_front::lower::{self};
+use gx_front::lower;
 use gx_front::ogram::FaceRec;
 use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
@@ -71,12 +71,22 @@ fn the_controller_of_the_target_is_kept_and_read_as_held() {
     assert_eq!(d.body.effects, vec![want]);
 }
 
+/// "That player": the target itself, whatever the announcement lets it be.
+#[test]
+fn the_target_player_is_kept_and_read_as_held() {
+    let target = r#"{"kind":"Target","args":{"index":0,"slot":0}}"#;
+    let d = delayed(&face(&one(target), "")).expect("lowers");
+    assert_eq!(d.player, Some(PlayerRef::Target(0)));
+    let want = Effect::DrawUpTo { player: PlayerRef::Held, n: gx_ir::value::Value::Fixed(2) };
+    assert_eq!(d.body.effects, vec![want]);
+}
+
+/// The owner of a target stays refused: with no target the player is still chosen (CR 608.2d).
 #[test]
 fn every_other_reference_to_the_creating_target_still_refuses() {
     let owner = r#"{"kind":"OwnerOf","args":{"kind":"Target","args":{"index":0,"slot":0}}}"#;
-    let target = r#"{"kind":"Target","args":{"index":0,"slot":0}}"#;
     let other = r#"{"kind":"ControllerOf","args":{"kind":"Target","args":{"index":1,"slot":1}}}"#;
-    for (players, decider) in [(one(owner), ""), (one(target), ""), (one(CONTROLLER_OF_TARGET), other)] {
+    for (players, decider) in [(one(owner), ""), (one(CONTROLLER_OF_TARGET), other)] {
         assert!(delayed(&face(&players, decider)).is_err(), "{players} {decider}");
     }
 }

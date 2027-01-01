@@ -1,0 +1,51 @@
+# The last chapter of a Saga (Oracle id 1863ba60-f786-4e52-90fc-f3135ca0257f) deals 1 damage to each opponent.
+# Nobody is at 0 life, so the Saga is exiled, not sacrificed, and its controller casts it again that turn: a
+# new object with one lore counter (CR 400.7).
+scenario a-real-saga-exiled-by-its-last-chapter-is-cast-again-that-turn
+cites 400.7
+source cr-rule 400.7
+seats 3
+format commander
+tag saga exile cast damage oracle multiplayer
+def "Card A" oracle 1863ba60-f786-4e52-90fc-f3135ca0257f
+
+[setup]
+card p1 battlefield "Card A" as @s counter lore 2
+mana p1 {U}{R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @s lore 1
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+life p2 39
+life p3 39
+life p1 40
+zone @s exile
+count p1 hand 0
+
+[actions]
+p1 cast @s as impulse
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @s battlefield
+counter @s lore 1
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+tokens p1 1 artifact

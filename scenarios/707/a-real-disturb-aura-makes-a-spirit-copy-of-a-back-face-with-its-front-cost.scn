@@ -1,0 +1,40 @@
+# A real card is cast with disturb as an Aura on a transformed permanent (Oracle id
+# 5768fe50-a134-492c-a725-5ed02610c39f). At its player's upkeep it makes a token copy of that permanent with
+# an exception; the token shows the back face and has the front face's mana value, 3 (CR 707.8a, 712.6d).
+scenario a-real-disturb-aura-makes-a-spirit-copy-of-a-back-face-with-its-front-cost
+cites 707.9 702.146a
+source cr-rule 707.9
+seats 4
+format commander
+tag copy faces oracle multiplayer
+def "Spirit Mimic" oracle 5768fe50-a134-492c-a725-5ed02610c39f
+def "Two Faces" oracle 600db821-4210-4996-a3f7-e05a143e50c2
+
+[setup]
+card p1 graveyard "Spirit Mimic" as @x
+card p1 battlefield "Two Faces" as @h back-face
+await-copy @t @h
+mana p1 {3}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @x as disturb target @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @t 2 1
+has-keyword @t flying
+mana-value @t 3

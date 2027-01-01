@@ -116,8 +116,8 @@ struct Book {
     add_g: [Op; 3],
     offering: [Casting; 2],
     discard_flash: [Casting; 2],
-    choice_flash: [Casting; 2],
-    choice_alt: [Casting; 2],
+    choice_flash: [Casting; 3],
+    choice_alt: [Casting; 3],
     extra: [[Casting; 2]; 7],
     lens_rules: [PlayerRule; 1],
 }
@@ -184,8 +184,12 @@ impl Book {
             choice_flash: [
                 Casting {
                     flags: flag::CHOICE,
-                    pips: TWO,
                     alt: sac_cre,
+                    ..Default::default()
+                },
+                Casting {
+                    flags: flag::CHOICE,
+                    pips: TWO,
                     ..Default::default()
                 },
                 Casting {
@@ -197,8 +201,12 @@ impl Book {
             choice_alt: [
                 Casting {
                     flags: flag::CHOICE,
-                    pips: TWO,
                     alt: sac_cre,
+                    ..Default::default()
+                },
+                Casting {
+                    flags: flag::CHOICE,
+                    pips: TWO,
                     ..Default::default()
                 },
                 Casting {

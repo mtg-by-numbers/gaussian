@@ -1,6 +1,6 @@
 //! Schema 240 (grammar v0.19.x and v0.20.x) spellings and refusals:
 //! - `ObjectFilter::HasBasicLandType` lowers as the five basic land types (CR 305.6),
-//! - `m1p_zonerepl` accepts the explicit `IsCard` / `AnyOf[IsCard, Token]` forms,
+//! - `replace_dies` accepts the explicit `IsCard` / `AnyOf[IsCard, Token]` forms,
 //! - `m1p_reveal` lowers `ExileLibraryUntil` + `ExileUntilMatches` chains,
 //! - `m1_t15` accepts `SelectionConstraint::CanMoveTo` matching the following
 //!   battlefield `Move` (restricting the pick to permanent cards, CR 608.2d),
@@ -92,7 +92,7 @@ fn s240_graveyard_replacement_card_filters_lower() {
             c.abilities,
             vec![Ability::Replacement(Repl::ToGraveyardInstead {
                 objects: want,
-                to: Destination::Exile,
+                to: Destination::Exile, uncycled: false,
             })]
         );
     }
@@ -118,7 +118,7 @@ fn exile_library_until_lowers_with_the_cast_of_the_found_card_or_alone() {
     let shown = format!("{:?}", body.effects);
     assert_eq!(body.effects[0], until(Some(KEPT)), "{shown}");
     assert!(
-        shown.contains("PlayCards { set: Moved(128), free: true, count: 1"),
+        shown.contains("PlayCards { set: Moved(128), copies: None, free: true, instead: None, by: You, count: 1"),
         "{shown}"
     );
     let Ability::Spell(body) = &lower::lower(&face(&spell(head))).expect("alone").abilities[0]
@@ -162,12 +162,12 @@ fn unlowered_s240_shapes_refuse_by_kind_name() {
             "Expr::ConvokeCount",
         ),
         (
-            r#"{"args":{"operation":{"args":{"actor":{"args":{"kind":"AbilityController"},"kind":"One"},"anchor":"AfterCurrentPhase","at_start":null,"count":{"args":1,"kind":"Constant"},"phases":"Combat"},"kind":"AddPhases"},"result":0},"kind":"Effect"}"#,
+            r#"{"args":{"operation":{"args":{"actor":{"args":{"kind":"AbilityController"},"kind":"One"},"anchor":"AfterSecondMainPhase","at_start":null,"count":{"args":1,"kind":"Constant"},"phases":"Combat"},"kind":"AddPhases"},"result":0},"kind":"Effect"}"#,
             "Operation::AddPhases",
         ),
         (
             r#"{"args":{"operation":{"args":{"amount":{"args":2,"kind":"Constant"},"any_number":false,"kind":{"PowerToughness":[1,1]},"objects":{"args":{"kind":"Source"},"kind":"One"},"required":{"args":{"kind":"Source"},"kind":"One"}},"kind":"DistributeCounters"},"result":0},"kind":"Effect"}"#,
-            "Operation::DistributeCounters",
+            "shape:shared counters",
         ),
         (
             r#"{"args":{"operation":{"args":{"amount":{"args":{"args":{"from":"Exile","phase":"After","result":0,"to":"Graveyard"},"kind":"TransitionWhere"},"kind":"CountObjects"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"GainLife"},"result":1},"kind":"Effect"}"#,
@@ -178,13 +178,13 @@ fn unlowered_s240_shapes_refuse_by_kind_name() {
         assert_eq!(lower::lower(&face(&spell(ins))).expect_err(want), want);
     }
     let min_schema = json::parse(
-        br#"{"schema":{"types":{"Ability":{"Enum":{"adjacent":true,"variants":[["Spell",{"Named":[["body",{"Named":"Program"}]]}]]}},"Program":{"Struct":{"Named":[["instructions",{"Vec":{"Named":"Instruction"}}]]}},"Instruction":{"Enum":{"adjacent":true,"variants":[["Effect",{"Named":[["operation",{"Named":"Operation"}]]}]]}},"Operation":{"Enum":{"adjacent":true,"variants":[["AddPhases",{"Named":[["anchor",{"Option":{"Named":"TurnPartAnchor"}}]]}]]}},"TurnPartAnchor":{"Enum":{"adjacent":false,"variants":[["AfterCurrentPhase","Unit"]]}}}}}"#,
+        br#"{"schema":{"types":{"Ability":{"Enum":{"adjacent":true,"variants":[["Spell",{"Named":[["body",{"Named":"Program"}]]}]]}},"Program":{"Struct":{"Named":[["instructions",{"Vec":{"Named":"Instruction"}}]]}},"Instruction":{"Enum":{"adjacent":true,"variants":[["Effect",{"Named":[["operation",{"Named":"Operation"}]]}]]}},"Operation":{"Enum":{"adjacent":true,"variants":[["AddPhases",{"Named":[["anchor",{"Option":{"Named":"TurnPartAnchor"}}]]}]]}},"TurnPartAnchor":{"Enum":{"adjacent":false,"variants":[["AfterSecondMainPhase","Unit"]]}}}}}"#,
     )
     .expect("mini schema");
     let why = lower::judge(&Schema::new(&min_schema).unwrap(), &face(&spell(cases[1].0)))
         .expect_err("judged refusal");
     assert!(
-        why.iter().any(|k| k == "TurnPartAnchor::AfterCurrentPhase"),
+        why.iter().any(|k| k == "Operation::AddPhases"),
         "{why:?}"
     );
 }

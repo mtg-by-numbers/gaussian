@@ -1,0 +1,59 @@
+# Four seats. A real enchantment (473a7998-669d-4181-83fe-f178a2e781f0) of p1, whose library is empty. p1 draws a card for a real
+# instant (fa85c5a2-8e83-4624-a35a-a0bbf17ecbb4) and returns the one creature card (14c8f55d-d177-4c25-a931-ebeb9e6062a0) of their graveyard instead; then again, when
+# none is there, and p1 loses the game.
+scenario a-real-enchantment-returns-a-creature-in-place-of-a-draw-from-no-library
+cites 614.11
+source cr-rule 614.11
+seats 4
+format commander
+tag replacement draw oracle multiplayer
+def "Card Tomb" oracle 473a7998-669d-4181-83fe-f178a2e781f0
+def "Card One" oracle fa85c5a2-8e83-4624-a35a-a0bbf17ecbb4
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Card Tomb" as @a
+card p1 graveyard "Card Bear" as @b
+card p1 graveyard "Card Swamp" as @s
+card p1 hand "Card One" as @o
+card p1 hand "Card One" as @o2
+card p2 graveyard "Card Bear" as @c
+mana p1 {2}{U}{U}
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @o
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @b
+not-offered choose @s
+
+[actions]
+p1 choose @b
+
+[expect]
+events SeatLeaves 0
+zone @b battlefield
+decision p1 priority
+
+[actions]
+p1 cast @o2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events SeatLeaves 1
+events Draw 0
+zone @c graveyard

@@ -100,6 +100,17 @@ pub fn activated(stock: &Stock<'_>, i: usize, f: &Face) -> Made {
     out
 }
 
+fn moves_this_to_field(ops: &[Op]) -> bool {
+    ops.iter().any(|o| match o {
+        Op::Move(text::Sel::This, text::Place::Field(..)) => true,
+        Op::May(b) | Op::Noted(_, b) | Op::Each(_, _, b) | Op::Later(b) | Op::UntilEnd(b) => {
+            moves_this_to_field(b)
+        }
+        Op::If(_, a, b) => moves_this_to_field(a) || moves_this_to_field(b),
+        _ => false,
+    })
+}
+
 fn elsewhere_case(
     stock: &Stock<'_>,
     i: usize,
@@ -108,12 +119,15 @@ fn elsewhere_case(
     (hand, n, ab_i): (bool, usize, usize),
     v: &Value,
 ) -> Result<Vec<Shown>, &'static str> {
+    let enters = text::text(v).is_some_and(|t| moves_this_to_field(&t.ops));
     let quiet = f.abilities.iter().all(|b| {
         if std::ptr::eq(b, this) {
             return true;
         }
         match b.kind.as_str() {
-            "Triggered" => (hand || !b.value.get("event").is_some_and(own_entry)) && settled(b),
+            "Triggered" => {
+                ((hand && !enters) || !b.value.get("event").is_some_and(own_entry)) && settled(b)
+            }
             "Scoped" => {
                 b.value.get("ability").and_then(|x| str_at(x, &["kind"])) != Some("Triggered")
                     && idle(b)

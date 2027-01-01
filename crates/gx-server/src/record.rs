@@ -31,12 +31,15 @@ use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use gx_state::event::Event;
+use gx_state::event::{Event, EventKind};
 use gx_state::journal::{FullLog, FullLogError, FullMark};
+use gx_state::store::ObjRef;
+use gx_state::store::d01_store_identity_zones::Slot;
 use gx_view::ce::part::Program;
 
 use crate::json::Out;
 use crate::session::{N, Session, Setup};
+use crate::view;
 use crate::wire::{self, Value};
 
 /// The record's and the export's version: 2 adds recorded leaves to 17's
@@ -123,15 +126,13 @@ pub fn replay<P: Program>(
     for (k, e) in entries.iter().enumerate() {
         match *e {
             Entry::Answer(id) => {
+                let tag = s.tag().unwrap_or(0);
                 let p = s
                     .posed()
                     .ok_or_else(|| format!("entry {k}: no decision posed"))?;
-                let a = crate::session::Answer {
-                    tag: p.decision.tag,
-                    ids: vec![id],
-                };
+                let a = crate::session::Answer { tag, ids: vec![id] };
                 let seat = p.decision.answerer;
-                s.answer(seat, &a)
+                s.answer_recorded(seat, &a)
             }
             Entry::Leave(seat) => s.concede(seat),
         }
@@ -595,18 +596,31 @@ pub fn unfinished(dir: &Path) -> Result<Vec<String>, String> {
     Ok(ids)
 }
 
-/// The `Full` journal's sink: this transition's events, how many went
+/// One event, with the objects its operands `a` and `b` name as it, and what happened at the same
+/// time, left them and the seats that had left the game: what [`view::write_event`] writes it from, whenever it does.
+#[derive(Debug, Clone, Copy)]
+pub struct Happened {
+    /// The event.
+    pub ev: Event,
+    /// The slots of its operands `a` and `b`.
+    pub objs: [Option<Slot>; 2],
+    /// The mask of the seats that had left.
+    pub left: u8,
+}
+
+/// The `Full` journal's sink: the events not yet told to every seat, how many went
 /// before (a mark's `ring_tail` is absolute), and the `gxchain64` hash of
 /// every event of the game (gx-log, the `Full` journal ring's fold; F34).
 /// A mark carries the hash, so a rollback puts it back exactly, past
 /// events already sent included.
 #[derive(Debug, Clone)]
 pub(crate) struct Collect {
-    pub(crate) rows: Vec<Event>,
+    pub(crate) rows: Vec<Happened>,
     pub(crate) base: u64,
     pub(crate) hash: u64,
-    /// A rollback reached events already sent (CR 734): seats resync.
-    pub(crate) rolled_back: bool,
+    /// The lowest place a rollback went back to since it was last taken up
+    /// (`session::held`): who was told of a later event resyncs (CR 734).
+    pub(crate) undone: Option<u64>,
 }
 
 impl Default for Collect {
@@ -615,24 +629,75 @@ impl Default for Collect {
             rows: Vec::new(),
             base: 0,
             hash: gx_log::log::SEED,
-            rolled_back: false,
+            undone: None,
         }
+    }
+}
+
+impl Collect {
+    /// The number of events of the game so far.
+    pub(crate) fn end(&self) -> u64 {
+        self.base + self.rows.len() as u64
+    }
+
+    /// Drops the rows before place `to`.
+    pub(crate) fn drop_to(&mut self, to: u64) {
+        let k = to.saturating_sub(self.base).min(self.rows.len() as u64);
+        self.rows.drain(..k as usize);
+        self.base += k;
     }
 }
 
 impl FullLog for Collect {
     fn append(&mut self, ev: &Event) {
-        self.rows.push(*ev);
+        self.rows.push(Happened {
+            ev: *ev,
+            objs: [None; 2],
+            left: 0,
+        });
         self.hash = gx_log::log::step(self.hash, &ev.to_bytes());
+    }
+    fn folded(&mut self, ev: &Event, slots: &[Slot], left: u8) {
+        let of = |v: u32| slots.get(usize::from(v as u16)).copied();
+        let of_ref = |v: u32| {
+            (v != 0)
+                .then(|| gx_state::store::resolve(slots, ObjRef::from_u32(v)))
+                .flatten()
+                .and_then(|s| slots.get(usize::from(s)).copied())
+        };
+        if let Some(row) = self.rows.last_mut().filter(|_| view::is_sent(ev)) {
+            let b = if ev.event_kind() == Some(EventKind::PushAbility) {
+                of_ref(ev.b)
+            } else {
+                of(ev.b)
+            };
+            (row.objs, row.left) = ([of(ev.a), b], left);
+        }
+        // What happens at once is seen once it all has: a card exiled face down is
+        // never seen face up. Only a reveal and a look show a card by themselves.
+        let same = |r: &&mut Happened| ev.batch != 0 && r.ev.batch == ev.batch;
+        for row in self.rows.iter_mut().rev().skip(1).take_while(same) {
+            if matches!(
+                row.ev.event_kind(),
+                Some(EventKind::Reveal | EventKind::LookAt)
+            ) {
+                continue;
+            }
+            for (obj, v) in row.objs.iter_mut().zip([row.ev.a, row.ev.b]) {
+                if obj.is_some() && v as u16 == ev.a as u16 {
+                    *obj = of(v);
+                }
+            }
+        }
     }
     fn mark(&self) -> FullMark {
         FullMark {
-            ring_tail: self.base + self.rows.len() as u64,
+            ring_tail: self.end(),
             chain_hash: self.hash,
         }
     }
     fn check(&self, m: FullMark) -> Result<(), FullLogError> {
-        let tail = self.base + self.rows.len() as u64;
+        let tail = self.end();
         if m.ring_tail > tail {
             return Err(FullLogError::Ahead {
                 mark: m.ring_tail,
@@ -646,14 +711,39 @@ impl FullLog for Collect {
         match m.ring_tail.checked_sub(self.base) {
             Some(k) => self.rows.truncate(k as usize),
             None => {
-                // Events already sent are undone: the stream restarts at
-                // the mark's position (F34).
+                // Events already sent to all are undone: the stream restarts
+                // at the mark's position (F34).
                 self.rows.clear();
                 self.base = m.ring_tail;
-                self.rolled_back = true;
             }
         }
+        self.undone = Some(self.undone.map_or(m.ring_tail, |u| u.min(m.ring_tail)));
         self.hash = m.chain_hash;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gx_state::zone::{self, Cause, FREE_SLOT};
+
+    /// A card shown and moved at the same time was seen as it was shown (CR 701.20a); a card moved and
+    /// hidden at the same time was not seen.
+    #[test]
+    fn a_reveal_keeps_who_saw_the_card_and_a_move_does_not() {
+        let known = |known| [Slot { known, ..FREE_SLOT }];
+        let obj = 1 << 16;
+        let mut log = Collect::default();
+        let show = Event::new(EventKind::Reveal, 5).with_a(obj);
+        let to = u32::from(zone::library(0));
+        let away = Event::zone_move(5, obj, to, Cause::Effect);
+        let hide = Event::new(EventKind::Conceal, 5).with_a(obj);
+        for (ev, seen) in [(show, 0xf), (away, 0xf), (hide, 0)] {
+            log.append(&ev);
+            log.folded(&ev, &known(seen), 0);
+        }
+        let saw = |i: usize| log.rows[i].objs[0].map(|s: Slot| s.known);
+        assert_eq!([saw(0), saw(1)], [Some(0xf), Some(0)]);
     }
 }

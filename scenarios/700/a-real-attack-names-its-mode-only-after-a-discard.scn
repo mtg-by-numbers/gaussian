@@ -1,0 +1,46 @@
+# One mode at random (CR 700.2b), and its controller's choice instead once they discarded a card
+# this turn. The condition is asked as the ability is put on the stack (CR 603.3c).
+scenario a-real-attack-names-its-mode-only-after-a-discard
+cites 700.2b
+source cr-rule 700.2b
+seats 4
+format commander
+tag trigger modes oracle
+def "Stand-in Mary" oracle 867b3923-692c-4444-a071-518a290e43d8
+def "Stand-in Elk" oracle 22528380-4f47-4bd9-a1d4-79f700cba4f5
+
+[setup]
+card p1 battlefield "Stand-in Mary" as @m
+card p1 battlefield "Stand-in Elk" as @e
+tape pick 3 2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @m p2
+p1 attack done
+
+[expect]
+stack 1
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 42
+life p2 38
+life p4 38
+tape-empty

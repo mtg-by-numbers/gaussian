@@ -70,14 +70,31 @@ pub(crate) fn line(
     if c.targets > p {
         return Err("engine:effect copy registers".into());
     }
-    let obj = crate::effects::object_operand(&of, t)?;
     let except = if except.is_empty() {
         0
     } else {
         // The abilities it gives take the place of the effect table past this effect's own.
         crate::routine::m1p::copytok::template(except, 1, c, t)?
     };
-    t.lines.push(format!("COPY_VALUE r{p}, {obj}, #{except}"));
     c.regs = c.regs.max(q + 1);
+    let read =
+        |t: &mut Text<'_>, obj: &str| t.lines.push(format!("COPY_VALUE r{p}, {obj}, #{except}"));
+    let of = if crate::toggle::on("picked-copy-is-source") && matches!(of, ObjRef::Moved(_)) {
+        ObjRef::Source
+    } else {
+        of
+    };
+    let obj = match of {
+        ObjRef::Target(_) | ObjRef::Paid(_) => crate::routine::m1p::copytok::copied_operand(of, t)?,
+        // CR 603.2, 608.2h: the event's object, as it last existed once it has left.
+        ObjRef::EventSubject => {
+            return crate::routine::evmember::each(c, t, |_, t, member| {
+                read(t, member);
+                Ok(())
+            });
+        }
+        of => crate::effects::object_operand(&of, t)?,
+    };
+    read(t, &obj);
     Ok(())
 }

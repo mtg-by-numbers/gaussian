@@ -1,0 +1,40 @@
+# Four seats. p1 controls a permanent-colour mana land alongside a green
+# creature and a colourless artifact, while p2 controls a red planeswalker
+# (CR 105.2, 106.1, 605.1a): only green mana is offered and added.
+scenario chosen-permanent-colour-mana-adds-controlled-colour-only
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle multiplayer mana
+def "Crater Land" oracle ebddf68c-1b22-4313-83e1-13a5c1aec19e
+def "Field Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Iron Relic" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Red Walker" oracle f4da7a43-e9d5-47ea-b2f0-3cf55a156f4a
+
+[setup]
+card p1 battlefield "Crater Land" as @crater
+card p1 battlefield "Field Bear" as @g1
+card p1 battlefield "Iron Relic" as @cl
+card p2 battlefield "Red Walker" as @r2 counter loyalty 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @crater 4
+not-offered activate @crater 0
+not-offered activate @crater 1
+not-offered activate @crater 2
+not-offered activate @crater 3
+
+[actions]
+p1 activate @crater ability 4
+
+[expect]
+tapped @crater
+pool p1 1
+stack 0

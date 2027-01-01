@@ -1,0 +1,22 @@
+# The giant has two counters: one makes the mana, the other pays for the ability of the beast.
+scenario a-real-creature-gives-one-counter-for-mana-and-one-for-the-ability
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag oracle cost mana
+def "Stand-in Counter Beast" oracle b8c748ed-7ba2-4f92-a9de-5080382c2fc2
+def "Stand-in Marked Giant" oracle 8fe687aa-d134-4a29-9c93-64086c4a1977
+
+[setup]
+card p1 battlefield "Stand-in Counter Beast" as @x
+card p1 battlefield "Stand-in Marked Giant" as @g counter -1/-1 2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @x

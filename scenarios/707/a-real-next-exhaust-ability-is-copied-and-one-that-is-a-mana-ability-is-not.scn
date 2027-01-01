@@ -1,0 +1,78 @@
+# Four seats. A real creature (Oracle id 49bfecc3-6258-454e-a8fd-fc49098a0898) has the next exhaust ability
+# that isn't a mana ability copied. p1 activates an exhaust ability that is one
+# (68c7e459-0932-4644-a3c0-9a1eae1db7a3): it is not copied and the trigger still waits (CR 605.1a, 603.7a).
+# The next, of another real creature (380d8d64-9aec-4656-b5b8-d336ebf803c8), is copied: two counters (CR
+# 707.10). A second one of that turn is not.
+scenario a-real-next-exhaust-ability-is-copied-and-one-that-is-a-mana-ability-is-not
+cites 707.10
+source cr-rule 707.10
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card A" oracle 49bfecc3-6258-454e-a8fd-fc49098a0898
+def "Card L" oracle 68c7e459-0932-4644-a3c0-9a1eae1db7a3
+def "Card T" oracle 380d8d64-9aec-4656-b5b8-d336ebf803c8
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card L" as @l
+card p1 battlefield "Card T" as @t
+mana p1 {2}{G}{R}{R}{3}
+card p1 library "Filler Card" as @l11
+card p1 library "Filler Card" as @l12
+card p1 library "Filler Card" as @l13
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @l ability 0
+
+[expect]
+count p1 stack 0
+
+[actions]
+p1 activate @t ability 0
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @t +1/+1 2
+
+[actions]
+p1 activate @t ability 1
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+has-keyword @a defender

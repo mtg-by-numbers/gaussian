@@ -1,0 +1,50 @@
+# A real sorcery (Oracle id e36f4649) may be cast by showing a hand without a land card: a Forest card goes to
+# the hand. A player with a land card in hand pays.
+scenario a-real-spell-is-free-for-a-shown-hand-without-lands
+cites 112.1
+source cr-rule 112.1
+seats 4
+format commander
+tag cast cost library reveal oracle
+def "Stand-in Source" oracle e36f4649-934d-4e8a-bd5f-39f164ea6937
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Source" as @x
+card p1 hand "Stand-in Bear" as @b
+card p1 library "Green Wood" as @f
+tape shuffle p1 1 2 3 4 5 6 7 8
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @x
+
+[actions]
+p1 cast @x
+
+[expect]
+pool p1 0
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @f
+
+[expect]
+zone @f hand
+count p1 hand 2
+zone @x graveyard

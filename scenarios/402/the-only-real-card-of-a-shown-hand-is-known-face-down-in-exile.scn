@@ -1,0 +1,48 @@
+# CR 402.3, 702.143a: p2 has shown their hand of one card (06ada754) and exiles it face down for its
+# foretell (ee05fc58). It can be no other, so every player still knows which card lies there.
+scenario the-only-real-card-of-a-shown-hand-is-known-face-down-in-exile
+cites 402.3 702.143a
+source cr-rule 402.3
+seats 4
+format commander
+tag hand visibility oracle multiplayer
+def "Hand Shower" oracle 06ada754-da78-4eda-8be7-3ac4f06115c4
+def "Later Bird" oracle ee05fc58-1356-4b2f-b9ce-bda8cc716aee
+
+[setup]
+card p1 battlefield "Hand Shower" as @r
+mana p1 {U}{B}
+card p2 hand "Later Bird" as @b
+mana p2 {2}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @r target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+known @b p1
+known @b p2
+known @b p3
+known @b p4
+
+[actions]
+p2 play @b foretell
+
+[expect]
+zone @b exile
+known @b p1
+known @b p2
+known @b p3
+known @b p4

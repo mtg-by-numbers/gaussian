@@ -1,0 +1,94 @@
+# White Auras give a creature protection from green (Oracle id 727ab7f2-741e-4442-b5cb-e3032549fa87), from red (Oracle id 73f84440-425f-4cf5-b01a-3ae89f1f6e37), from black (Oracle id 7861ac9b-3024-4935-804c-2ca4c5a46bf4) and
+# from blue (Oracle id fc0bf1d0-46a2-4305-ab2e-466d79d60ab2). All four stay, and a spell of each of those colours may be aimed at the creature
+# beside it and not at that one.
+scenario four-real-auras-give-protection-from-a-colour-each
+cites 702.16n 702.16b
+source cr-rule 702.16n
+seats 2
+format commander
+tag keyword protection attach oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Moss Veil" oracle 727ab7f2-741e-4442-b5cb-e3032549fa87
+def "Ember Veil" oracle 73f84440-425f-4cf5-b01a-3ae89f1f6e37
+def "Ash Veil" oracle 7861ac9b-3024-4935-804c-2ca4c5a46bf4
+def "Tide Veil" oracle fc0bf1d0-46a2-4305-ab2e-466d79d60ab2
+def "Stand-in Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Doom" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Stand-in Return" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Bear" as @cub
+card p1 hand "Moss Veil" as @g
+card p1 hand "Ember Veil" as @r
+card p1 hand "Ash Veil" as @b
+card p1 hand "Tide Veil" as @u
+card p2 hand "Stand-in Spark" as @spark
+card p2 hand "Stand-in Doom" as @doom
+card p2 hand "Stand-in Growth" as @growth
+card p2 hand "Stand-in Return" as @return
+mana p1 {W}{W}{W}{W}
+mana p2 {R}{B}{B}{B}{G}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g target @bear
+p1 pass
+p2 pass
+p1 cast @r target @bear
+p1 pass
+p2 pass
+p1 cast @b target @bear
+p1 pass
+p2 pass
+p1 cast @u target @bear
+p1 pass
+p2 pass
+
+[expect]
+attached @g @bear
+attached @r @bear
+attached @b @bear
+attached @u @bear
+
+[actions]
+p1 pass
+p2 cast @growth
+
+[expect]
+not-offered target @bear
+offered target @cub
+
+[actions]
+p2 choose target @cub
+p2 cast @spark
+
+[expect]
+not-offered target @bear
+offered target @cub
+
+[actions]
+p2 choose target @cub
+p2 cast @return
+
+[expect]
+not-offered target @bear
+offered target @cub
+
+[actions]
+p2 choose target @cub
+p2 cast @doom
+
+[expect]
+not-offered target @bear
+offered target @cub
+
+[actions]
+p2 choose target @cub
+
+[expect]
+zone @doom stack

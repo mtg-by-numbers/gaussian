@@ -1,0 +1,61 @@
+# As it enters, target creature an opponent controls returns to its owner's hand, and its owner can't cast spells with that name until the
+# controller's next turn (Oracle id 5398362d-c45e-4d56-a622-8be1124730b9): neither that card nor another of the name. Another creature
+# can be cast, and a third player may cast one of the name.
+scenario a-real-creature-returns-a-creature-and-its-owner-cannot-cast-that-name
+cites 101.2 201.2a
+source cr-rule 101.2
+seats 4
+format commander
+tag keyword multiplayer oracle cast name
+def "Mirror Mage" oracle 5398362d-c45e-4d56-a622-8be1124730b9
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Sliver" oracle 06e0459f-d691-4470-884a-27c09b6612d2
+def "Green Stone" oracle 376ee366-e082-402f-b4db-6592fcfcacd2
+
+[setup]
+card p1 hand "Mirror Mage" as @mage
+card p2 battlefield "Moss Bear" as @bear
+card p2 hand "Moss Bear" as @other
+card p2 hand "Plain Sliver" as @sliver
+card p3 hand "Moss Bear" as @third
+card p2 battlefield "Green Stone" as @s1
+card p2 battlefield "Green Stone" as @s2
+card p3 battlefield "Green Stone" as @s3
+card p3 battlefield "Green Stone" as @s4
+mana p1 {W}{U}{1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @mage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear hand
+zone @mage battlefield
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+not-offered cast @bear
+not-offered cast @other
+offered cast @sliver
+
+[actions]
+p2 pass-to p3 main1
+
+[expect]
+offered cast @third

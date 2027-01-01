@@ -1,0 +1,40 @@
+# p1 has a legend with two names (last by slot) and one legend with each of the names. Each name is a
+# choice of its own and nothing leaves between the two (CR 704.5j, 704.3, 709.4a). The one with two
+# names loses the first choice and wins the second: it goes with the first, the third one with it.
+scenario a-legend-with-two-names-last-is-kept-by-one-choice-and-goes-by-the-other
+cites 704.5j
+source cr-rule 704.5j
+seats 4
+format commander
+tag sba legend name faces multiplayer
+def "Gate Hall" legendary enchantment cost {R}{U}{U} half "Gate Left" half "Gate Right" layout room
+def "Gate Left" legendary enchantment cost {R}
+def "Gate Right" legendary enchantment cost {U}{U}
+
+[setup]
+card p1 battlefield "Gate Left" as @left
+card p1 battlefield "Gate Right" as @right
+card p1 battlefield "Gate Hall" as @hall
+turn p1 main1
+priority p1
+
+[actions]
+p1 choose @left
+
+[expect]
+decision p1 choose
+offered choose @hall
+offered choose @right
+not-offered choose @left
+zone @hall battlefield
+zone @left battlefield
+zone @right battlefield
+
+[actions]
+p1 choose @hall
+
+[expect]
+decision p1 priority
+zone @hall graveyard
+zone @left battlefield
+zone @right graveyard

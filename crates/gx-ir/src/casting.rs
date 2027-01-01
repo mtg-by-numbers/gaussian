@@ -34,6 +34,48 @@ pub enum FlashCost {
     Cost(Box<crate::cost::Cost>),
 }
 
+/// The alternative cost a question names: "if its evoke cost was paid" (CR 118.9, 601.2b).
+/// Another alternative cost paid for the same spell is no answer to it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum AltCost {
+    /// CR 702.74a.
+    Evoke,
+    /// CR 702.176a.
+    Impending,
+    /// CR 702.109a.
+    Dash,
+    /// CR 702.152a.
+    Blitz,
+    /// CR 702.185a.
+    Warp,
+    /// CR 702.190a.
+    Sneak,
+    /// CR 702.137a.
+    Spectacle,
+    /// CR 702.117a.
+    Surge,
+    /// CR 702.173a.
+    Freerunning,
+    /// CR 702.188a.
+    WebSlinging,
+    /// CR 702.96a.
+    Overload,
+    /// CR 702.148a, and awaken's branch (CR 702.113a).
+    Cleave,
+    /// CR 702.138a.
+    Escape,
+    /// CR 702.187a.
+    Mayhem,
+    /// CR 702.35a.
+    Madness,
+    /// CR 702.143c: the card was foretold, whatever was paid to cast it.
+    Foretell,
+    /// No cost, as that: it was cast from a graveyard as its own permission says (CR 601.3).
+    OwnYard,
+    /// CR 702.76a.
+    Prowl,
+}
+
 /// One way to cast, for the card that has it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Casting {
@@ -56,10 +98,6 @@ pub enum Casting {
     /// CR 702.33c: optional additional mana cost paid any number of times
     /// (multikicker).
     Multikicker(Pips),
-    /// CR 601.3, 113.6: its owner may cast it from their graveyard for its own
-    /// mana cost while they control a permanent with this subtype, and it is
-    /// not exiled when it leaves the stack.
-    FromGraveyardWhileControl(String),
     /// CR 702.51a: each creature tapped while casting this spell pays for {1}
     /// or one mana of that creature's colour.
     Convoke,
@@ -100,6 +138,12 @@ pub enum Casting {
     /// only when the permission is used ("You may cast this spell as though
     /// it had flash if you pay {2} more to cast it").
     FlashFor(Pips),
+    /// CR 601.2b, 107.3a: the X announced can't be greater than the greatest toughness among creatures its caster
+    /// controls.
+    XAtMostToughness,
+    /// CR 601.3c, 702.8a: [`FlashFor`](Self::FlashFor) for a cost that is no mana ("if you behold a Dragon as an
+    /// additional cost to cast it").
+    FlashWith(Box<crate::cost::CostPart>),
     // Rules chunk r33 (IR 199, D-LABEL)
     /// CR 702.109a: dash's rider on the face's one alternative cost: "If
     /// this spell's dash cost was paid, return the permanent this spell
@@ -203,6 +247,39 @@ pub enum Casting {
     /// Disturb (CR 702.146a): its owner may cast it from their graveyard transformed, as its back
     /// face, for this mana cost.
     Disturb(Box<crate::cost::Cost>),
+    /// Harmonize (CR 702.180a): its owner may cast it from their graveyard for this mana cost, less
+    /// generic mana for the power of one untapped creature they tap for it; then it is exiled.
+    Harmonize(Box<crate::cost::Cost>),
+    /// The keyword of the face's one alternative cost, compiled before it, that has no rider of its
+    /// own to name it (CR 118.9): what a question for that cost compares.
+    AltKeyword(AltCost),
+    // tables (D-LABEL append)
+    /// CR 601.3, 118.8: its owner may cast it from that zone, their graveyard or exile, for its own
+    /// mana cost and these parts besides, none for a bare permission; it is not exiled after. Under
+    /// a [`Casting::If`] it holds only while the condition does.
+    OwnFrom(crate::filter::Zone, Box<crate::cost::Cost>),
+    /// CR 601.3, 702.140a: its owner may cast it from their graveyard for its mutate cost, and no other.
+    YardMutate,
+    /// CR 601.3, 702.152a, 702.185a: its owner may cast it from their graveyard for its blitz or warp cost, and no other.
+    YardAlt,
+    // given abilities (D-LABEL append)
+    /// CR 601.3, 702.8a, 603.7: it may be cast as though it had flash, for no more mana. Cast when only this let it be, the
+    /// permanent it becomes is sacrificed by its controller at the beginning of the next cleanup step.
+    FlashUntilCleanup,
+    /// CR 601.2b, 601.2i, 118.8b: an optional additional cost paid at most once, as
+    /// [`Self::KickerCost`] is, and a condition whose answer is noted once, as the spell becomes cast:
+    /// [`Kicked`](crate::flow::Cond::Kicked) then says that the cost was paid or that the condition
+    /// held. A copy wasn't cast, so of the two it has the cost alone (CR 707.10).
+    OptionalOr(Box<crate::cost::Cost>, Box<crate::flow::Cond>),
+    /// CR 702.162a: More Than Meets the Eye — may cast this card converted (back face up) from any
+    /// zone from which it may be played, by paying this mana cost rather than its mana cost.
+    MoreThanMeetsTheEye(Box<crate::cost::Cost>),
+    /// CR 118.8b, 601.2b, 601.2f: an optional additional cost paid any number of times, and what the spell costs less
+    /// for each ("you may sacrifice any number of creatures; this spell costs {2} less for each"). It is no kicker.
+    OptionalEach(Box<crate::cost::Cost>, Pips),
+    /// Mayhem without a cost (CR 702.187c): its owner may play the card from their graveyard if they discarded it
+    /// this turn. Appended under D-LABEL.
+    MayhemLand,
 }
 
 /// A combat-phase timing window for spells and activated abilities (CR 506.8, 506.8g).
@@ -210,15 +287,10 @@ pub enum Casting {
 pub enum CombatWindow {
     /// "Only during combat" (CR 506.8c).
     DuringCombat,
-    /// "Only during combat before blockers are declared" (CR 506.8b, 506.8c, 506.8e).
-    DuringCombatBeforeBlockers,
     /// "Only during your turn, before attackers are declared" (CR 506.8a, 506.8d, 506.8e).
     YourTurnBeforeAttackers,
     /// "Only before the combat damage step" (CR 506.8d, 506.8e).
     BeforeCombatDamage,
-    /// "Only during combat after blockers are declared" (CR 506.8f, 506.8c); closed
-    /// for a combat phase whose declare blockers step is skipped. Appended.
-    DuringCombatAfterBlockers,
     // fam-periods
     /// A part of the turn, in the turns named (CR 500.1, 102.1, 506.8).
     During(Period, Turns),
@@ -247,6 +319,24 @@ pub enum Period {
     Main,
     /// The first combat phase of the turn (CR 506.1, 500.8).
     FirstCombat,
+    /// Any combat phase before its blockers are declared (CR 506.8b, 506.8c, 506.8e).
+    CombatBeforeBlockers,
+    /// Any combat phase after its blockers are declared (CR 506.8c, 506.8f); closed
+    /// for one whose declare blockers step is skipped.
+    CombatAfterBlockers,
+    /// Before the first combat phase's attackers are declared (CR 506.8a, 506.8d, 506.8e).
+    BeforeAttackers,
+    /// Before the first combat phase begins (CR 506.8d, 506.8e).
+    BeforeCombat,
+    /// After the first combat phase ends (CR 506.8d).
+    AfterCombat,
+    /// Before the first combat phase begins, or during any combat phase before its blockers are declared
+    /// (CR 506.8b, 506.8c, 506.8e).
+    BeforeCombatOrBeforeBlockers,
+    /// The first end step of the turn (CR 513.1, 500.8).
+    FirstEndStep,
+    /// Any extra turn (CR 500.7).
+    ExtraTurn,
 }
 
 /// Whose turns a [`Period`] is in (CR 102.1).

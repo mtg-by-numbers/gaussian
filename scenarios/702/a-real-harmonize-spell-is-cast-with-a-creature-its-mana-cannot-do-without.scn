@@ -1,0 +1,38 @@
+# Four seats. The spell of Oracle id c5da5c31 is cast from the graveyard for its harmonize cost, {5}{U}, with one blue mana:
+# the creature of power 5 that is tapped takes {5} off (CR 702.180a). The cast is listed for that alone.
+scenario a-real-harmonize-spell-is-cast-with-a-creature-its-mana-cannot-do-without
+cites 702.180a
+source cr-rule 702.180a
+seats 4
+format commander
+tag keyword graveyard cost oracle multiplayer
+def "Draw Stand" oracle c5da5c31-0cf1-4393-8701-eda7880ecebc
+def "Five Stand" oracle 0d3d0da2-73fe-4f8a-b13c-23981eb7e2ee
+
+[setup]
+card p1 graveyard "Draw Stand" as @s
+card p1 battlefield "Five Stand" as @c
+mana p1 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @s harmonize
+
+[actions]
+p1 cast @s as harmonize
+
+[expect]
+decision p1 choose
+offered choose @c
+
+[actions]
+p1 choose @c
+
+[expect]
+tapped @c
+zone @s stack

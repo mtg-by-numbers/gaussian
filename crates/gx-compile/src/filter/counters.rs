@@ -2,14 +2,15 @@
 //! the [`atom::COUNTERS`] atom: `value` packs the counter-pool id in the low
 //! byte ([`atom::ANY_COUNTER`] for every kind) and the threshold in the high
 //! byte. The count is read from the object's counter cells, so only a site
-//! whose engine reads it ([`AT_TARGET`], [`AT_ROUTINE`], [`AT_SCOPE`]) may
-//! carry the atom; anywhere else (a trigger's subject, a cost) it refuses
+//! whose engine reads it ([`AT_TARGET`], [`AT_ROUTINE`], [`AT_COST`], [`AT_SCOPE`]) may
+//! carry the atom; anywhere else (a trigger's subject) it refuses
 //! `engine:counter filter site` rather than test a count never read.
 
+use gx_ir::effect::Counter;
 use gx_ir::value::{Cmp, Value};
-use gx_prog::filter::{atom, atom::MAX_COUNTER_THRESHOLD, needs};
+use gx_prog::filter::{atom, atom::MAX_COUNTER_THRESHOLD, cmp, needs};
 
-use super::{Lit, Refusal, cmp_code, invert};
+use super::{Lit, Refusal, Subtypes, cmp_code, invert};
 
 /// The [`needs`] bit a target site fills for this atom: the engine counts the
 /// candidate's counters at choice, at castability and on resolution.
@@ -17,6 +18,10 @@ pub(super) const AT_TARGET: u16 = needs::COUNTERS;
 /// The [`needs`] bit a routine site fills for this atom: `FOR_EACH_OBJ`,
 /// `COUNT`, a choice and a search count the candidate's counters.
 pub(super) const AT_ROUTINE: u16 = needs::COUNTERS;
+
+/// The [`needs`] bit a cost leg fills for this atom (CR 118.3, 601.2h): `gx-core::control::cast::costs` and
+/// `activate::costs::pick` count the counters of what could be taken.
+pub(super) const AT_COST: u16 = needs::COUNTERS;
 
 /// The [`needs`] bit a static's program scope fills for this atom (FILT-14,
 /// CR 611.3a, 122.1): `chars` counts the member's counters as the walk tests
@@ -54,9 +59,23 @@ pub(super) const KINDS: &str = "engine:counter filter kinds";
 /// The refusal of a threshold that is not a constant in `0..=127`.
 const THRESHOLD: &str = "compile:counter filter count";
 
+/// The kind byte of a counters atom that counts `kind` (CR 122.1).
+pub(crate) fn id(kind: Counter, st: &Subtypes) -> Result<u8, Refusal> {
+    match kind {
+        Counter::EachKind => Ok(atom::ANY_COUNTER),
+        k => crate::routine::counter::of(k, st),
+    }
+}
+
 /// The counters atom of `kind cmp value`; `neg` tests the opposite comparison
 /// (an absent counter is a count of 0, so "not N or more" holds for it).
-pub(super) fn compile(kind: u8, c: Cmp, value: &Value, neg: bool) -> Result<Lit, Refusal> {
+pub(super) fn compile(
+    kind: Counter,
+    c: Cmp,
+    value: &Value,
+    neg: bool,
+    st: &Subtypes,
+) -> Result<Lit, Refusal> {
     let Value::Fixed(n) = value else {
         return Err(THRESHOLD.into());
     };
@@ -68,6 +87,15 @@ pub(super) fn compile(kind: u8, c: Cmp, value: &Value, neg: bool) -> Result<Lit,
     Ok(Lit::Atom(
         atom::COUNTERS,
         cmp_code(c),
-        (n << 8) | i16::from(kind),
+        (n << 8) | i16::from(id(kind, st)?),
     ))
+}
+
+/// The counters atom that asks whether the object holds an odd (`odd`) or even number of counters
+/// of every kind together (CR 122.1, 107.1): zero is even, and the comparison ignores the threshold.
+pub(super) fn parity(odd: bool) -> Lit {
+    // Wrong on purpose (test-only): odd and even change places.
+    let odd = odd != crate::toggle::on("odd-and-even-swapped");
+    let op = if odd { cmp::ODD } else { cmp::EVEN };
+    Lit::Atom(atom::COUNTERS, op, i16::from(atom::ANY_COUNTER))
 }

@@ -13,8 +13,10 @@ use gx_front::json;
 use gx_front::lower;
 use gx_front::ogram::{self, FaceRec};
 use gx_ir::ability::Ability;
+use gx_ir::casting::Casting;
 use gx_ir::change::Change;
 use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet};
+use gx_ir::keyword::Keyword;
 use gx_ir::statics::Scope;
 
 /// 4f890d42: look at the top card, cast creature spells from it, mana of any type.
@@ -164,7 +166,7 @@ fn another_rider_refuses_by_name() {
     assert!(!got.is_empty(), "a changed duration must not lower");
     assert!(
         got.iter()
-            .any(|k| k.contains("Duration") || k.contains("AddAbilityUntil")),
+            .any(|k| k == "shape:play permission rider"),
         "{got:?}"
     );
 }
@@ -327,6 +329,7 @@ fn a_once_each_turn_cast_lowers_by_zone() {
                 free,
                 your_turn,
                 any_number: false,
+                lands: false,
             }],
             "{zone} {cost}"
         );
@@ -352,4 +355,281 @@ fn another_once_each_turn_shape_refuses() {
         let got = r.err().unwrap_or_default();
         assert!(!got.is_empty(), "{zone} {cost} {during} {limit} lowered");
     }
+}
+
+/// "[Players] play with [cards] revealed": the subject, the cards and who sees them.
+fn revealed(players: &str, hand: bool, audience: &str) -> String {
+    let zone = if hand { "Hand" } else { "Library" };
+    let cards = format!(
+        r#"{{"args":{{"filter":{{"kind":"Any"}},"kind":"Card","scope":{{"Players":{{"players":{AFFECTED},"zone":"{zone}"}}}}}},"kind":"Zone"}}"#
+    );
+    let objects = if hand {
+        cards
+    } else {
+        format!(
+            r#"{{"args":{{"count":{{"args":1,"kind":"Constant"}},"from":"Top","objects":{cards}}},"kind":"Take"}}"#
+        )
+    };
+    format!(
+        r#"{{"abilities":[{{"args":{{"affected":{{"Players":{players}}},"changes":[{{"args":{{"Visibility":{{"audience":"{audience}","objects":{objects}}}}},"kind":"PlayerRule"}}],"kind":"Ordinary"}},"kind":"Static"}}],"characteristics":{{"card_types":["Enchantment"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{{"Color":"Green"}}],"power_toughness":null,"subtypes":[],"supertypes":[]}},"name":"Stub","schema_version":246}}"#
+    )
+}
+
+/// CR 401.5, 402.3, 701.20: cards every player sees, for you, your opponents or every player; a hand
+/// that only its owner sees is no such rule, and the top card you may look at any time is one for you
+/// alone.
+#[test]
+fn cards_played_with_revealed_lower_for_each_subject() {
+    let all = r#"{"kind":"All"}"#;
+    let foes = r#"{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}"#;
+    for (players, set) in [
+        (MINE, PlayerSet::One(PlayerRef::You)),
+        (foes, PlayerSet::Opponents(PlayerRef::You)),
+        (all, PlayerSet::All),
+    ] {
+        for hand in [false, true] {
+            let Some((scope, changes)) = the_static(&revealed(players, hand, "Everyone")) else {
+                return;
+            };
+            assert_eq!(scope, Scope::Players(set));
+            assert_eq!(changes, [Change::PlayRevealed { hand, alone: false }]);
+        }
+    }
+    let top = the_static(&revealed(MINE, false, "AffectedPlayer")).expect("the release is there");
+    let (hand, alone) = (false, true);
+    assert_eq!(top, (you(), vec![Change::PlayRevealed { hand, alone }]));
+    for (players, hand) in [(MINE, true), (all, false), (foes, false)] {
+        assert!(judge(&revealed(players, hand, "AffectedPlayer")).is_none_or(|r| r.is_err()));
+    }
+}
+
+/// CR 708.5: a look at creatures others control is one at their face-down ones; at your own, at others'
+/// permanents of another type, or for every player, it is no such rule.
+#[test]
+fn a_look_at_others_face_down_creatures_lowers() {
+    let look = |ty: &str, whose: &str, audience: &str| {
+        let top = r#""args":{"count":"#;
+        let card = revealed(MINE, false, audience);
+        let at = card.find(top).expect("the top card") - 1;
+        let end = card[at..].find(r#""kind":"Take"}"#).expect("its end") + at + 14;
+        let zone = format!(
+            r#"{{"args":{{"filter":{{"args":[{{"args":"{ty}","kind":"CardType"}},{{"args":{{"args":{{"kind":"AbilityController"}},"kind":"{whose}"}},"kind":"ControlledBy"}}],"kind":"AllOf"}},"kind":"Permanent","scope":{{"Shared":"Battlefield"}}}},"kind":"Zone"}}"#
+        );
+        format!("{}{zone}{}", &card[..at], &card[end..])
+    };
+    for whose in ["OthersThan", "OpponentsOf"] {
+        let Some(got) = the_static(&look("Creature", whose, "AffectedPlayer")) else {
+            return;
+        };
+        assert_eq!(got, (you(), vec![Change::LookFaceDown]));
+    }
+    for (ty, whose, audience) in [
+        ("Creature", "One", "AffectedPlayer"),
+        ("Land", "OthersThan", "AffectedPlayer"),
+        ("Creature", "OthersThan", "Everyone"),
+    ] {
+        assert!(judge(&look(ty, whose, audience)).is_none_or(|r| r.is_err()));
+    }
+}
+
+/// CR 118.8, 601.2f: a permission to cast from the graveyard "by paying 1 life in addition" says so beside it. A cost of
+/// instructions and not of parts refuses by its name.
+#[test]
+fn an_additional_cost_of_a_permission_lowers_beside_it() {
+    let lower = |card: &str| {
+        let card = json::parse(card.as_bytes()).expect("sample JSON parses");
+        let all = card.get("abilities").and_then(json::Value::arr).expect("abilities");
+        lower::ability::ability(&all[0])
+    };
+    let plain = each_turn("Graveyard", "Normal", "null", "null");
+    assert!(lower(&plain).is_ok(), "the cards' own costs are read");
+    let life = r#"{"Additional":{"args":{"parts":[{"Life":{"args":1,"kind":"Constant"}}]},"kind":"Cost"}}"#;
+    let more = plain.replacen(r#""cost":"Normal""#, &format!(r#""cost":{life}"#), 1);
+    assert_ne!(plain, more);
+    let Ok(gx_ir::ability::Ability::Static(s)) = lower(&more) else {
+        panic!("a static: {:?}", lower(&more));
+    };
+    let [Change::PlayLimited { free: false, .. }, Change::CastCost { cost, added: true }] = s.changes.as_slice() else {
+        panic!("a permission and its cost: {:?}", s.changes);
+    };
+    assert!(matches!(cost, gx_ir::change::GivenCost::Parts(c) if c.parts.len() == 1), "{cost:?}");
+    let odd = more.replacen(r#""kind":"Cost""#, r#""kind":"Program""#, 1);
+    assert_eq!(lower(&odd).err().as_deref(), Some("PlayCost::Additional"));
+}
+
+/// A spell: look at the top two cards of a target opponent's library and exile them face down; the
+/// player `who` may look at and play them while they are exiled.
+fn hidden(who: &str) -> String {
+    let moved = r#"{"args":{"phase":"After","result":1},"kind":"Transition"}"#;
+    let target = r#"{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"}"#;
+    let looked = r#"{"args":{"objects":{"args":0,"kind":"Observed"},"zone":"Library"},"kind":"InZone"}"#;
+    format!(
+        r#"{{"abilities":[{{"args":{{"announcement":{{"modes":null,"targets":[{{"chooser":null,"constraints":[],"count":{{"Exactly":{{"args":1,"kind":"Constant"}}}},"distribute":null,"filter":{{"kind":"Any"}},"kind":"Player","players":{{"args":{{"kind":"AbilityController"}},"kind":"OpponentsOf"}},"slot":0}}]}},"body":{{"instructions":[
+        {{"args":{{"operation":{{"args":{{"objects":{{"args":{{"count":{{"args":2,"kind":"Constant"}},"from":"Top","objects":{{"args":{{"filter":{{"kind":"Any"}},"kind":"Card","scope":{{"Players":{{"players":{target},"zone":"Library"}}}}}},"kind":"Zone"}}}},"kind":"Take"}},"player":{{"kind":"AbilityController"}}}},"kind":"LookAt"}},"result":0}},"kind":"Effect"}},
+        {{"args":{{"operation":{{"args":{{"destination":{{"Exile":{{"arrival":{{"counters":[],"states":[]}},"visibility":"FaceDown"}}}},"objects":{looked},"qualifiers":[]}},"kind":"Move"}},"result":1}},"kind":"Effect"}},
+        {{"args":{{"operation":{{"args":{{"affected":{{"Players":{who}}},"changes":[{{"args":{{"Visibility":{{"audience":"AffectedPlayer","objects":{moved}}}}},"kind":"PlayerRule"}},{{"args":{{"PlayPermission":{{"action":"Either","cards":{moved},"cast_effects":null,"counter_payment":null,"filter":{{"kind":"Any"}},"origins":["Exile"],"terms":{{"cast_filter":null,"condition":null,"cost":"Normal","during":null,"effects":[],"face_down":null,"flash":false,"into_exile":false,"limit":null,"may_look":false,"spend_as":null,"then":null}}}}}},"kind":"PlayerRule"}}],"duration":{{"WhileAnyExiled":{moved}}},"evaluation":"LiveObjects","source":{{"kind":"Source"}}}},"kind":"CreateContinuousEffect"}},"result":4294967295}},"kind":"Effect"}}]}}}},"kind":"Spell"}}],"characteristics":{{"card_types":["Sorcery"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{{"Generic":3}}],"power_toughness":null,"subtypes":[],"supertypes":[]}}}}"#
+    )
+}
+
+/// CR 406.3: the player who looked may look at the cards already, so the leave to look says
+/// nothing more; given to another player it is a right of its own, and refuses by name.
+#[test]
+fn a_leave_to_look_is_dropped_only_for_the_player_who_looked() {
+    lower::lower(&face_rec(&hidden(MINE))).expect("the player who looked may look already");
+    let other = r#"{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"}"#;
+    assert_eq!(
+        lower::lower(&face_rec(&hidden(other))).err().as_deref(),
+        Some("shape:hidden cards another player may look at")
+    );
+}
+
+/// A permission over the cards in exile that `filter` passes: what may be done with them, and its terms.
+fn exiled(filter: &str, action: &str, (spend, flash, limit): (&str, bool, &str)) -> String {
+    format!(
+        r#"{{"abilities":[{{"args":{{"affected":{{"Players":{MINE}}},"changes":[{{"args":{{"PlayPermission":{{"action":"{action}","cards":{{"args":{{"filter":{filter},"kind":"Card","scope":{{"Shared":"Exile"}}}},"kind":"Zone"}},"cast_effects":null,"counter_payment":null,"filter":{{"kind":"Any"}},"origins":["Exile"],"terms":{{"cast_filter":null,"condition":null,"cost":"Normal","during":null,"effects":[],"face_down":null,"flash":{flash},"into_exile":false,"limit":{limit},"may_look":false,"spend_as":{spend},"then":null}}}}}},"kind":"PlayerRule"}}],"kind":"Ordinary"}},"kind":"Static"}}],"characteristics":{{"card_types":["Enchantment"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{{"Generic":2}}],"power_toughness":null,"subtypes":[],"supertypes":[]}}}}"#
+    )
+}
+
+/// CR 305.1, 601.3, 607.2a: "you may play cards exiled with this" and its terms; one spell each turn is a
+/// limit no rule of the engine counts, so it refuses by name.
+#[test]
+fn a_permission_over_the_cards_exiled_with_this_lowers() {
+    use gx_ir::filter::{ObjSet, Zone};
+    let with = r#"{"args":{"kind":"Source"},"kind":"ExiledWith"}"#;
+    let cards = Box::new(ObjSet::Zone {
+        zone: Zone::Exile,
+        players: None,
+        filter: Filter::ExiledWith { link: 0 },
+    });
+    for (action, lands, casts) in [
+        ("Either", true, true),
+        ("PlayLand", true, false),
+        ("CastSpell", false, true),
+    ] {
+        for (spend, any_mana_type, flash) in [("null", false, true), (r#""AnyType""#, true, false)] {
+            let Some((scope, got)) = the_static(&exiled(with, action, (spend, flash, "null")))
+            else {
+                return;
+            };
+            assert_eq!(scope, you());
+            let want = Change::PlayFromExile {
+                cards: cards.clone(),
+                spells: Box::new(Filter::Any),
+                lands,
+                casts,
+                any_mana_type,
+                flash,
+            };
+            assert_eq!(got, [want], "{action}");
+        }
+    }
+    // CR 406.3: a look at them beside the permission is a rule of its own; every player's isn't read.
+    let look = |audience: &str| {
+        let own = exiled(with, "CastSpell", ("null", false, "null"));
+        let set = format!(r#"{{"args":{{"filter":{with},"kind":"Card","scope":{{"Shared":"Exile"}}}},"kind":"Zone"}}"#);
+        let look = format!(r#""changes":[{{"args":{{"Visibility":{{"audience":"{audience}","objects":{set}}}}},"kind":"PlayerRule"}},"#);
+        own.replacen(r#""changes":["#, &look, 1)
+    };
+    let (_, got) = the_static(&look("AffectedPlayer")).expect("the release is there");
+    assert!(got.contains(&Change::LookExiled(cards.clone())) && got.len() == 2, "{got:?}");
+    assert!(judge(&look("Everyone")).is_none_or(|r| r.is_err()));
+    let once = exiled(with, "CastSpell", ("null", false, r#"{"EachTurn":1}"#));
+    let why = judge(&once).expect("the release is there").err();
+    assert_eq!(why, Some(vec!["shape:play permission limit".to_owned()]));
+}
+
+/// CR 118.9: what a spell cast from exile by a permission costs rather than its mana cost is read where it is life equal
+/// to its mana value. The listing holds one such cost for a card, so another one refuses.
+#[test]
+fn a_card_in_exile_is_cast_for_life_equal_to_its_mana_value_alone() {
+    use gx_ir::change::GivenCost;
+    let with = r#"{"args":{"kind":"Source"},"kind":"ExiledWith"}"#;
+    let own = exiled(with, "CastSpell", ("null", false, "null"));
+    let rather = |part: &str| {
+        let cost = format!(r#""cost":{{"Alternate":{{"args":{{"parts":[{part}]}},"kind":"Cost"}}}}"#);
+        own.replacen(r#""cost":"Normal""#, &cost, 1)
+    };
+    let Some((_, got)) = the_static(&rather(r#""LifeEqualToOwnManaValue""#)) else {
+        return;
+    };
+    let cost = Change::CastCost { cost: GivenCost::LifeOfManaValue, added: false };
+    assert!(matches!(&got[..], [Change::PlayFromExile { .. }, c] if *c == cost), "{got:?}");
+    let why = judge(&rather(r#"{"Life":{"args":2,"kind":"Constant"}}"#)).expect("the release is there").err();
+    assert_eq!(why, Some(vec!["shape:play permission terms".to_owned()]));
+}
+
+/// "This spell has flash as long as you control a Merfolk" (4c3f87d7, CR 601.3d, 702.8a): the permission to
+/// cast it then, and the flash it has while that is true. A count of mana values in a graveyard (da8a93c6)
+/// isn't read for the second, so the whole refuses.
+#[test]
+fn flash_while_a_condition_holds_is_a_permission_and_a_static() {
+    let face = |left: &str, n: u8| {
+        format!(
+            r#"{{"abilities":[{{"args":{{"args":{{"left":{left},"test":{{"args":{{"comparison":"GreaterOrEqual","value":{{"args":{n},"kind":"Constant"}}}},"kind":"Compare"}}}},"kind":"Compare"}},"kind":"FlashIf"}}],"characteristics":{{"card_types":["Enchantment"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{{"Color":"Blue"}}],"power_toughness":null,"subtypes":[],"supertypes":[]}}}}"#
+        )
+    };
+    let mine = |filter: &str, kind: &str, zone: &str| {
+        format!(
+            r#"{{"args":{{"filter":{filter},"kind":"{kind}","scope":{{"Players":{{"players":{MINE},"zone":"{zone}"}}}}}},"kind":"Zone"}}"#
+        )
+    };
+    let merfolk = mine(r#"{"args":"Merfolk","kind":"Subtype"}"#, "Permanent", "Battlefield");
+    let Some(one) = judge(&face(&format!(r#"{{"args":{merfolk},"kind":"CountObjects"}}"#), 1)) else {
+        return;
+    };
+    let one = one.expect("lowers").card.abilities;
+    assert!(matches!(&one[0], Ability::Casting(c) if matches!(&**c, Casting::If(_, r) if **r == Casting::FlashFor(vec![]))));
+    assert!(matches!(&one[1], Ability::Static(s) if s.scope == Scope::This
+        && s.changes == [Change::GrantKeyword(Keyword::Flash)] && s.cond.is_some()));
+    let yard = mine(r#"{"kind":"Any"}"#, "Card", "Graveyard");
+    let values = format!(r#"{{"args":{{"objects":{yard},"property":"ManaValue"}},"kind":"CountDistinct"}}"#);
+    let refused = judge(&face(&values, 5)).expect("the release is there").expect_err("refuses");
+    assert_eq!(refused, ["Expr::CountDistinct"]);
+}
+
+/// CR 601.3e: "as though they had flash" goes beside the permission over the top card, and an empty list of effects is
+/// none.
+#[test]
+fn flash_from_the_top_lowers_beside_the_permission() {
+    let card = each_turn("Library", "Normal", "null", "null");
+    let flash = card.replace(r#""flash":false"#, r#""flash":true"#);
+    assert_ne!(card, flash);
+    let Some((_, plain)) = the_static(&card) else {
+        return;
+    };
+    let (_, with) = the_static(&flash).expect("the release is there");
+    let [top @ Change::PlayFromTop { .. }] = plain.as_slice() else {
+        panic!("one permission: {plain:?}");
+    };
+    let rider = Change::CastEnters {
+        tapped: false,
+        finality: false,
+        plus: false,
+        exiled: false,
+        heard: false,
+        flash: true,
+    };
+    assert_eq!(with, vec![top.clone(), rider]);
+}
+
+/// CR 614.1a: a spell cast from the graveyard by a permission that says so is exiled after.
+#[test]
+fn spells_from_the_graveyard_that_are_exiled_after_lower() {
+    let card = each_turn("Graveyard", "Normal", "null", "null");
+    let after = card.replace(r#""into_exile":false"#, r#""into_exile":true"#);
+    assert_ne!(card, after);
+    let Some((_, plain)) = the_static(&card) else {
+        return;
+    };
+    let (_, with) = the_static(&after).expect("the release is there");
+    let rider = Change::CastEnters {
+        tapped: false,
+        finality: false,
+        plus: false,
+        exiled: true,
+        heard: false,
+        flash: false,
+    };
+    assert_eq!(plain.len(), 1, "{plain:?}");
+    assert_eq!(with, vec![plain[0].clone(), rider]);
 }

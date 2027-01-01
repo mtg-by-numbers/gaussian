@@ -16,6 +16,8 @@ use gx_prog::filter::{atom, cmp};
 
 fn card(subtype: &str) -> Card {
     Card {
+        lights: 0,
+        stickers: None,
         types: vec![gx_ir::filter::CardType::Artifact],
         supertypes: vec![],
         subtypes: vec![subtype.to_owned()],

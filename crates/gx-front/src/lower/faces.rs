@@ -11,6 +11,8 @@
 //! multi-face layout keeps its one `Layout::<layout>` refusal. A `meld` record lowers as
 //! [`Layout::Meld`] (CR 701.42, 712.1) with its partner and melded card named
 //! ([`Lowered::meld`]).
+//! A `flip` layout with two faces lowers as [`Layout::Flip`] (CR 710.1): face 1 is
+//! the lower half, with the card's own mana cost (CR 710.1c).
 //! A `prepare` layout with two faces lowers as [`Layout::Prepare`] (CR 723.1): the
 //! card is its main face, and face 1 is the prepare spell, never cast from the
 //! card (CR 723.3, 723.4).
@@ -23,9 +25,7 @@ use super::{Lowered, Refusal, judge_as, shape, split};
 use crate::census::Schema;
 use crate::json::Value;
 use crate::ogram::FaceRec;
-use gx_ir::ability::Ability;
 use gx_ir::card::Layout;
-use gx_ir::casting::Casting;
 use std::collections::BTreeSet;
 
 /// The kinds that refuse one card, else its lowering. `faces` are the card's
@@ -50,6 +50,7 @@ pub fn judge_card(schema: &Schema, faces: &[&FaceRec]) -> Result<Lowered, Vec<Re
         // the partner and the melded card come from the record's context.
         let meld = front.layout == "meld";
         let mut one = judge_as(schema, front, meld)?;
+        mark_own_name(&mut one);
         if meld {
             one.layout = Layout::Meld;
             one.meld = front.meld.clone();
@@ -59,6 +60,7 @@ pub fn judge_card(schema: &Schema, faces: &[&FaceRec]) -> Result<Lowered, Vec<Re
     let layout = match (front.layout.as_str(), rest.len()) {
         ("transform", 1) => Layout::Transforming,
         ("modal_dfc", 1) => Layout::Modal,
+        ("flip", 1) => Layout::Flip,
         ("adventure", 1) => {
             let inset = subtypes(&rest[0].card);
             // CR 721.1: an Omen's inset carries the Omen subtype.
@@ -106,30 +108,27 @@ pub fn judge_card(schema: &Schema, faces: &[&FaceRec]) -> Result<Lowered, Vec<Re
     }
     let mut judged = judged.into_iter().flatten();
     let mut out = judged.next().expect("a front face");
-    let mut back_name = String::new();
     for back in judged {
-        back_name = back.name;
+        out.face_names.push(back.name);
         out.kinds.extend(back.kinds);
         out.faces.push(back.card);
     }
     out.layout = layout;
+    keep_cost(&mut out);
     if matches!(layout, Layout::Split | Layout::Room) {
-        return split::combine_card(out, &back_name);
-    }
-    unread_copy(out, rest)
-}
-
-/// A copy with exceptions of a permanent whose back face is up is read without its front face's mana value
-/// (CR 707.8a, 202.3b), so a disturb card whose back makes one is refused until it is read right.
-fn unread_copy(out: Lowered, backs: &[&FaceRec]) -> Result<Lowered, Vec<Refusal>> {
-    let disturb =
-        |a: &Ability| matches!(a, Ability::Casting(c) if matches!(**c, Casting::Disturb(_)));
-    if out.card.abilities.iter().any(disturb) && backs.iter().any(|f| excepts(&f.card)) {
-        return Err(vec![shape(
-            "token copy with exceptions made by a back face",
-        )]);
+        return split::combine_card(out);
     }
     Ok(out)
+}
+
+/// CR 710.1c: flipping changes neither colour nor mana cost, and the lower half of a
+/// flip card prints none: it has the card's.
+fn keep_cost(l: &mut Lowered) {
+    if l.layout == Layout::Flip && !crate::toggle::on("lower-half-has-no-cost") {
+        for lower in &mut l.faces {
+            lower.cost.clone_from(&l.card.cost);
+        }
+    }
 }
 
 /// How many release face records `l` lowered from: a split card's face 0 is
@@ -142,15 +141,32 @@ pub fn records(l: &Lowered) -> usize {
     }
 }
 
-/// Whether a reading makes a copy with exceptions (CR 707.9).
-fn excepts(v: &Value) -> bool {
-    if let Some(kv) = v.obj() {
-        let some = |x: &Value| x.arr().is_some_and(|l| !l.is_empty());
-        return kv
-            .iter()
-            .any(|(k, x)| (k == "exceptions" && some(x)) || excepts(x));
+/// Rewrites `Filter::Named(card.name)` inside `GainKeywordsOf` to `SharesNameWith(Source)`
+/// so the compiler knows the exclusion names the source's own printed name.
+fn mark_own_name(one: &mut Lowered) {
+    use gx_ir::ability::Ability;
+    use gx_ir::change::Change;
+    use gx_ir::filter::{Filter, ObjRef, ObjSet};
+    fn rewrite(f: &mut Filter, own: &str) {
+        match f {
+            Filter::Named(n) if n == own => *f = Filter::SharesNameWith(ObjRef::Source),
+            Filter::Not(inner) => rewrite(inner, own),
+            Filter::AllOf(v) | Filter::AnyOf(v) => v.iter_mut().for_each(|x| rewrite(x, own)),
+            _ => {}
+        }
     }
-    v.arr().is_some_and(|l| l.iter().any(excepts))
+    let own = one.name.clone();
+    for a in &mut one.card.abilities {
+        if let Ability::Static(s) = a {
+            for c in &mut s.changes {
+                if let Change::GainKeywordsOf(of) = c
+                    && let ObjSet::Zone { filter, .. } = &mut of.set
+                {
+                    rewrite(filter, &own);
+                }
+            }
+        }
+    }
 }
 
 /// Whether a face's reading is an instant or a sorcery (CR 723.1, 716.1).

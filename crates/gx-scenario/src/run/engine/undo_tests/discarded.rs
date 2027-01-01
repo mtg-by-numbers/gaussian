@@ -17,3 +17,9 @@ fn a_discard_revealed_and_shuffled_away_is_undone_saved_and_loaded() {
         "701/a-discarded-creature-revealed-and-shuffled-away-is-still-a-creature-card",
     );
 }
+
+/// A card is drawn, and discarded for a later draw of the same batch, whose rows are still held (CR 121.6b, 402.3).
+#[test]
+fn a_card_drawn_and_discarded_by_one_batch_of_draws_is_undone_saved_and_loaded() {
+    each_action_undone_and_forked("121/a-real-card-drawn-and-then-discarded-by-one-replaced-draw");
+}

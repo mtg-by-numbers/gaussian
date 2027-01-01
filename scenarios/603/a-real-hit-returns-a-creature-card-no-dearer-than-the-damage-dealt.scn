@@ -1,0 +1,74 @@
+# Four seats. A 3/3 that deals combat damage to a player may return a target creature card with mana value no more
+# than that damage from its controller's graveyard (Oracle id e286d1aa). It deals 3: the cards of mana value 2 and 3 are
+# offered and the one of 4 is not. A second one, shrunk to 1 power, deals 1 to p3 at the same time: no card is cheap
+# enough, so its trigger leaves the stack and asks for nothing.
+scenario a-real-hit-returns-a-creature-card-no-dearer-than-the-damage-dealt
+cites 603.3d 608.2h
+source cr-rule 603.3d
+seats 4
+format commander
+tag trigger count oracle multiplayer
+def "Stand-in Spirit" oracle e286d1aa-bb74-4568-98b5-a693ac7a369d
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stone Ox" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Stand-in Spirit" as @c
+card p1 battlefield "Stand-in Spirit" as @d counter -1/-1 2
+card p1 graveyard "Moss Bear" as @two
+card p1 graveyard "Stone Ox" as @three
+card p1 graveyard "Stand-in Giant" as @four
+card p2 graveyard "Moss Bear" as @theirs
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c p2
+p1 attack @d p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+
+[expect]
+life p2 37
+life p3 39
+decision p1 choose
+offered target @two
+offered target @three
+not-offered target @four
+not-offered target @theirs
+
+[actions]
+p1 choose target @three
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+count p1 stack 0
+zone @three battlefield
+zone @two graveyard
+zone @four graveyard

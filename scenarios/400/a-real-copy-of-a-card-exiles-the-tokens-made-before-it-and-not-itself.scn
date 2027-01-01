@@ -1,0 +1,63 @@
+# Four seats. A real creature (Oracle id 68cc5065-0514-4adf-885f-da554e1db00a) exiles a creature card that was
+# put into a graveyard this turn (a new object there, CR 400.7), makes a token copy of it, and exiles all OTHER
+# tokens of that type its controller has: the token just made stays, the one made before goes (CR 608.2c).
+scenario a-real-copy-of-a-card-exiles-the-tokens-made-before-it-and-not-itself
+cites 400.7
+source cr-rule 400.7
+seats 4
+format commander
+tag oracle multiplayer token copy exile other
+def "Stand-in Weaver" oracle 68cc5065-0514-4adf-885f-da554e1db00a
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Strike" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Stand-in Weaver" as @w1
+card p1 battlefield "Stand-in Weaver" as @w2
+card p1 hand "Stand-in Strike" as @k1
+card p1 hand "Stand-in Strike" as @k2
+card p2 battlefield "Card B" as @x
+card p3 battlefield "Card B" as @y
+mana p1 {2}{B}{B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k1 target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @k2 target @y
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @w1
+p1 choose @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+zone @x exile
+
+[actions]
+p1 activate @w2
+p1 choose @y
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+zone @y exile
+zone @w1 battlefield
+stack 0

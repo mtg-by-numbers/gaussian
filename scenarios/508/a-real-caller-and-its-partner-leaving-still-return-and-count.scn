@@ -1,0 +1,73 @@
+# CR 508.6, 608.2b, 113.7a. Two opponents are attacked and dc25bdde targets a mana-value 2 card in the graveyard.
+# Both attackers are destroyed before the trigger resolves: the count of players attacked this combat still
+# stands (ruling of 2016-08-23), so the target remains legal and returns to the battlefield.
+scenario a-real-caller-and-its-partner-leaving-still-return-and-count
+cites 508.6
+source cr-rule 508.6
+seats 4
+format commander
+tag combat trigger oracle multiplayer graveyard
+def "Grave Caller" oracle dc25bdde-1c73-4c61-99d8-b772aae278cd
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dark Word" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Marsh Land" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Grave Caller" as @c
+card p1 battlefield "Plain Cub" as @x
+card p1 graveyard "Plain Cub" as @two
+card p2 hand "Dark Word" as @m2
+card p2 battlefield "Marsh Land" as @b21
+card p2 battlefield "Marsh Land" as @b22
+card p2 battlefield "Marsh Land" as @b23
+card p3 hand "Dark Word" as @m3
+card p3 battlefield "Marsh Land" as @b31
+card p3 battlefield "Marsh Land" as @b32
+card p3 battlefield "Marsh Land" as @b33
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1 number 5
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c p2
+p1 attack @x p3
+p1 order 0
+p1 choose target @two
+p1 pass
+p2 cast @m2 target @x pay @b21 pay @b22 pay @b23
+p2 pass
+p3 cast @m3 target @c pay @b31 pay @b32 pay @b33
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c graveyard
+zone @x graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @two battlefield
+stack 0

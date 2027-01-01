@@ -1,0 +1,35 @@
+# The one planeswalker of p1 has no planeswalker type (Oracle id 4c2196e5), so the creature of Oracle id c92c7744
+# counts none: nobody is asked and nobody has proliferated (CR 205.3j, 701.34a).
+scenario a-real-creature-does-not-proliferate-with-no-typed-planeswalker
+cites 701.34a
+source cr-rule 701.34a
+seats 4
+format commander
+tag counters planeswalker oracle multiplayer
+def "Stand-in Weaver" oracle c92c7744-0c92-4a36-9ada-4ffca812009e
+def "Stand-in Listener" oracle cf4a3b1a-4b87-473e-be1f-3aa3da45c28e
+def "No Type Walker" oracle 4c2196e5-6ed7-4cd2-b8e7-f01aff236569
+
+[setup]
+card p1 battlefield "Stand-in Weaver" as @t
+card p1 battlefield "Stand-in Listener" as @d
+card p1 battlefield "No Type Walker" as @b counter loyalty 4
+mana p1 {W}{U}{B}{R}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+life p1 40
+stack 0

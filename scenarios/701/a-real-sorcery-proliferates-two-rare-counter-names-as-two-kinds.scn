@@ -1,0 +1,38 @@
+# A real sorcery (Oracle id afbc348a) proliferates once: a permanent with counters of two names that few cards use
+# gets one more of each, and a player's permanent that was not picked gets none.
+scenario a-real-sorcery-proliferates-two-rare-counter-names-as-two-kinds
+cites 701.34a 122.6
+source cr-rule 701.34a
+seats 4
+format commander
+tag counters oracle multiplayer
+def "Stand-in Growth" oracle afbc348a-7b27-4577-8c24-cd6d5b894dc1
+def "Sore Idol" oracle 12436f2f-eaed-4b46-8570-81316ce15962
+def "Cordial Jar" oracle 76f839b0-1d4c-4ad9-b44f-a8a13d6d109f
+
+[setup]
+card p1 battlefield "Sore Idol" as @x counter pain 1 counter elixir 3
+card p2 battlefield "Cordial Jar" as @y counter elixir 2 counter pain 5
+card p1 hand "Stand-in Growth" as @s
+mana p1 {1}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s x 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @x
+p1 choose done
+
+[expect]
+counter @x pain 2
+counter @x elixir 4
+counter @y elixir 2
+counter @y pain 5

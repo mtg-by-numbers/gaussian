@@ -1,0 +1,43 @@
+# One or more modes, each for a different opponent (CR 603.3c, 601.2c). With one opponent the choice
+# ends at the first mode.
+scenario a-real-dying-creature-has-one-mode-for-its-one-opponent
+cites 603.3c
+source cr-rule 603.3c
+seats 2
+tag trigger modes oracle
+def "Stand-in Lich" oracle 6dc7f837-158f-4ccf-86a5-a07a20891ec5
+def "Stand-in Outlet" oracle 0dcefc00-9425-43e3-bd47-1e34fff8b0e2
+
+[setup]
+card p1 battlefield "Stand-in Lich" as @d
+card p1 battlefield "Stand-in Outlet" as @o
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @o sacrifice @d
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+offered mode 2
+not-offered choose done
+
+[actions]
+p1 choose 2
+
+[expect]
+not-offered mode 0
+offered choose p2
+not-offered choose p1
+
+[actions]
+p1 choose p2
+p1 pass
+p2 pass
+
+[expect]
+life p2 15

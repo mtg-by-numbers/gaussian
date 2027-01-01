@@ -12,8 +12,8 @@ use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use core::cell::Cell;
 use gx_ir::filter::{
-    CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, StackAbility,
-    Supertype, Top, Zone,
+    CardType, ChosenQuality, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation,
+    StackAbility, Supertype, Zone,
 };
 use gx_ir::keyword::Keyword;
 use gx_ir::value::{Cmp, Value as Num};
@@ -87,7 +87,7 @@ pub fn supertype(n: &str) -> Result<Supertype, Refusal> {
 mod aliases;
 mod paid;
 pub use aliases::{SUBTYPE_ALIASES, subtype};
-pub(crate) use paid::{cost_objects, paid_performed_exempt};
+pub(crate) use paid::cost_objects;
 
 /// A colour name; colourless is not a colour (CR 105.1).
 pub fn colour(n: &str) -> Option<Colour> {
@@ -118,7 +118,7 @@ pub fn zone(n: Option<&str>) -> Result<Zone, Refusal> {
 /// An `Expr` that is a number the engine reads: a constant or X.
 pub fn number(v: &Value) -> Result<Num, Refusal> {
     // An M1 lane's lowering (SEAM-M1), else today's arms.
-    if let Some(r) = super::lanes::number(v) {
+    if let Some(r) = super::lanes::number(v).or_else(|| super::results::number(v)) {
         return r;
     }
     match kind(v) {
@@ -132,8 +132,15 @@ pub fn number(v: &Value) -> Result<Num, Refusal> {
         // or entry replacement reads it; `gx-compile` refuses it elsewhere).
         Some("CastX") if kind(args(v)) == Some("Source") => Ok(Num::X),
         Some("CountObjects") => count_objects(args(v)),
+        Some("PaidCountersRemoved") => {
+            super::lanes::paid_cast::counters_removed(args(v)).map_or_else(|| refuse("Expr", v), Ok)
+        }
         // In a damage trigger's body only (the dmgtrig family).
         Some("EventAmount") => super::dmgtrig::amount().map_or_else(|| refuse("Expr", v), Ok),
+        // CR 603.7c: the number a delayed trigger keeps, marked by the `m1p_delayed` lane.
+        Some(super::lanes::m1p_delayed::HELD_NUMBER) => {
+            Ok(Num::Expr(Box::new(gx_ir::arith::Expr::EventAmount)))
+        }
         // The arith family, else today's refusal by the `Expr::` kind.
         _ => super::arith::number(v).unwrap_or_else(|| refuse("Expr", v)),
     }
@@ -161,38 +168,98 @@ pub fn obj_ref(v: &Value) -> Result<ObjRef, Refusal> {
     match kind(v) {
         Some("Source") => Ok(ObjRef::Source),
         Some("Target") => target_index(args(v)).map(ObjRef::Target),
+        // CR 113.7a: the source of the ability that is a target.
+        Some("SourceOf") if kind(args(v)) == Some("Target") => {
+            target_index(args(args(v))).map(ObjRef::SourceOf)
+        }
         // CR 113.10, 201.5a: the object that gives the ability, never the one that has it.
         Some("GrantingObject") => Ok(ObjRef::GrantingObject),
-        Some("AttachedTo") if kind(args(v)) == Some("Source") => Ok(ObjRef::AttachedToSource),
-        // CR 301.5, 303.4, 608.2h: the host of a target (live, else last known),
-        // or of the source's host ("the creature enchanted Equipment is attached to").
+        // CR 701.54e: "your Ring-bearer"; another player's is no text yet.
+        Some("RingBearer") if kind(args(v)) == Some("AbilityController") => Ok(ObjRef::RingBearer),
+        // CR 603.2, 608.2h: the spell or ability that a permanent or a player became the target of,
+        // or the ability that was activated.
+        Some("EventStackObject") if super::evsubj::in_target_body() => Ok(ObjRef::EventOther),
+        Some("EventOther") if let Some(o) = super::evsubj::host() => Ok(o),
+        Some("Damage") => {
+            super::dmgtrig::dealer(args(v)).map_or_else(|| refuse("ObjectRef", v), Ok)
+        }
         // CR 608.2c: the object the enclosing "for each object" is at.
         Some("Bound") => super::each_object::bound(v).map_or_else(|| refuse("ObjectRef", v), Ok),
-        Some("AttachedTo") => match kind(args(v)) {
-            Some("Bound") => {
-                super::each_object::host(args(v)).ok_or_else(|| shape("attached to another object"))
-            }
-            Some("Target") => target_index(args(args(v))).map(ObjRef::HostOfTarget),
-            Some("AttachedToCurrentOrLastKnown") if kind(args(args(v))) == Some("Source") => {
-                Ok(ObjRef::HostOfSourceHost)
-            }
-            _ => Err(shape("attached to another object")),
-        },
-        // CR 608.2h, 303.4: the source's host now, or the one it last had
-        // once the source left (an Aura sacrificed as the cost).
-        Some("AttachedToCurrentOrLastKnown") if kind(args(v)) == Some("Source") => {
-            Ok(ObjRef::AttachedToSourceLki)
+        Some("AttachedTo" | "AttachedToCurrentOrLastKnown") => host_ref(v),
+        Some("Earlier")
+            if args(v).get("what").and_then(Value::str) == Some("Sacrificed")
+                && super::null(args(v).get("by"))
+                && super::lanes::paid_cast::has_additional() =>
+        {
+            Ok(ObjRef::Paid(0))
         }
-        Some("AttachedToCurrentOrLastKnown") => Err(shape("attached to another object")),
+        // CR 400.7j, 608.2c: the one object an earlier instruction moved.
+        Some(super::result_set::kept::KEPT_ONE) => super::result_set::kept::object(v),
+        // CR 603.10, 701.9a: "that card", where the discard put it.
+        Some("Discarded") if super::evsubj::in_discard_body() => Ok(ObjRef::EventSubject),
+        // CR 603.2, 608.2h: "that creature", the one object the trigger's event is about.
+        Some("EventSubject") if super::evsubj::named() => Ok(ObjRef::EventSubject),
+        Some("EventSubject") if super::evsubj::own_event() => Ok(ObjRef::Source),
         // CR 400.7j: the object an activated ability's cost moved (as paid, or
         // what the payment made of it).
-        Some("Query") => match paid_object(v, ("Before", "Inputs"))
-            .or_else(|| paid_object(v, ("After", "Performed")))
-        {
-            Some(k) => Ok(ObjRef::Paid(k)),
-            None => refuse("ObjectRef", v),
-        },
+        Some("Query") => query_ref(v),
         _ => refuse("ObjectRef", v),
+    }
+}
+
+/// The object a `Query` names (CR 400.7j, 608.2h): the creature attached to the source, or the
+/// cost part that paid part `k` of this activated ability.
+fn query_ref(v: &Value) -> Result<ObjRef, Refusal> {
+    if attached_creature_query(v) {
+        return Ok(ObjRef::AttachedToSource);
+    }
+    paid_object(v, ("Before", "Inputs"))
+        .or_else(|| paid_object(v, ("After", "Performed")))
+        .map_or_else(|| refuse("ObjectRef", v), |k| Ok(ObjRef::Paid(k)))
+}
+
+/// The one creature attached to the source: `Query{index: 0, objects: Matching{objects:
+/// One(AttachedTo(Source)), filter: CardType Creature}}` (CR 301.5, 303.4, 608.2h).
+fn attached_creature_query(v: &Value) -> bool {
+    let a = args(v);
+    if a.get("index").and_then(Value::int) != Some(0) {
+        return false;
+    }
+    let Some(o) = a.get("objects") else {
+        return false;
+    };
+    let oa = args(o);
+    let Some(one) = oa.get("objects") else {
+        return false;
+    };
+    let f = oa.get("filter").unwrap_or(&Value::Null);
+    kind(o) == Some("Matching")
+        && kind(one) == Some("One")
+        && kind(args(one)) == Some("AttachedTo")
+        && kind(args(args(one))) == Some("Source")
+        && kind(f) == Some("CardType")
+        && args(f).str() == Some("Creature")
+}
+
+/// The object that `v` says another one is attached to (CR 301.5, 303.4).
+fn host_ref(v: &Value) -> Result<ObjRef, Refusal> {
+    let of = args(v);
+    let other = || shape("attached to another object");
+    match (kind(v), kind(of)) {
+        (Some("AttachedTo"), Some("Source")) => Ok(ObjRef::AttachedToSource),
+        (Some("AttachedTo"), Some("Bound")) => super::each_object::host(of).ok_or_else(other),
+        // CR 608.2h: the host of a target (live, else last known), or of the source's host
+        // ("the creature enchanted Equipment is attached to").
+        (Some("AttachedTo"), Some("Target")) => target_index(args(of)).map(ObjRef::HostOfTarget),
+        (Some("AttachedTo"), Some("AttachedToCurrentOrLastKnown"))
+            if kind(args(of)) == Some("Source") =>
+        {
+            Ok(ObjRef::HostOfSourceHost)
+        }
+        // CR 608.2h, 303.4: the source's host now, or the one it last had
+        // once the source left (an Aura sacrificed as the cost).
+        (Some("AttachedToCurrentOrLastKnown"), Some("Source")) => Ok(ObjRef::AttachedToSourceLki),
+        _ => Err(other()),
     }
 }
 
@@ -215,11 +282,31 @@ pub(crate) fn paid_object(v: &Value, (want_phase, want_view): (&str, &str)) -> O
 /// became in the zone it moved to (CR 400.7: "not the card this became in the
 /// graveyard", 400.7e, 603.6), or the card the object of its event became there.
 /// Those only lower inside a trigger on that zone change, [`SELF_MOVED_TO`];
-/// anywhere else the query keeps [`obj_ref`]'s refusal.
+/// anywhere else the query keeps [`obj_ref`]'s refusal. "The creature [this] is paired with" (CR
+/// 702.95b) is a test, not an object held; what anything else is paired with refuses.
 fn same_object(v: &Value) -> Result<Filter, Refusal> {
+    if kind(v) == Some("PairedWith") && kind(args(v)) == Some("Source") {
+        return Ok(Filter::Paired { with_source: true });
+    }
     match (source_card_zone(v), SELF_MOVED_TO.with(Cell::get)) {
         (Some(z), Some((to, card))) if z == to => Ok(Filter::SameObject(card)),
         _ => Ok(Filter::SameObject(obj_ref(v)?)),
+    }
+}
+
+/// The filter `f` of cards in zone `z`: in a trigger on its source's own move there, "another" is no
+/// test of the object that moved but of the card it became (CR 400.7e).
+fn another(z: Zone, f: Filter) -> Filter {
+    let moved = SELF_MOVED_TO.with(Cell::get) == Some((z, ObjRef::SourceCard));
+    // Wrong lowering (scenario mutant): the source's own card is offered.
+    if !moved || z == Zone::Battlefield || crate::toggle::on("own-card-is-another") {
+        return f;
+    }
+    let not = |o| Filter::Not(Box::new(Filter::SameObject(o)));
+    match f {
+        f if f == not(ObjRef::Source) => not(ObjRef::SourceCard),
+        Filter::AllOf(fs) => Filter::AllOf(fs.into_iter().map(|f| another(z, f)).collect()),
+        f => f,
     }
 }
 
@@ -246,6 +333,15 @@ fn source_card_zone(v: &Value) -> Option<Zone> {
     zone(sa.get("zone").and_then(Value::str)).ok()
 }
 
+/// The set of the one object `o`: that of the event, a block pair's other creature (CR 509.3d) or
+/// the card discarded, is the one-member group its trigger carries.
+pub(super) fn one(o: ObjRef) -> ObjSet {
+    match o {
+        ObjRef::EventSubject => ObjSet::EventGroup,
+        o => ObjSet::One(o),
+    }
+}
+
 /// The register of `Target { slot, index }`: the slot's target, index 0
 /// (the lowering keeps one target per slot, slot = announcement order).
 pub fn target_index(a: &Value) -> Result<u8, Refusal> {
@@ -261,6 +357,8 @@ pub fn target_index(a: &Value) -> Result<u8, Refusal> {
 pub fn player_ref(v: &Value) -> Result<PlayerRef, Refusal> {
     match kind(v) {
         Some("AbilityController") => Ok(PlayerRef::You),
+        // CR 607.2d: a player chosen inside a resolution was named by `players::chosen` before.
+        Some("Chosen") if super::statics::is_inert(args(v)) => Ok(PlayerRef::Chosen),
         // CR 603.7c: the player a delayed trigger keeps, marked by the
         // `m1p_delayed` lane (never in parsed card data).
         Some(super::lanes::m1p_delayed::HELD_PLAYER) => Ok(PlayerRef::Held),
@@ -467,6 +565,7 @@ pub(crate) fn relation_of(p: PlayerSet) -> Option<Relation> {
             Relation::DefendingPlayerOfSource
         }
         PlayerSet::One(PlayerRef::EnchantedBy(ObjRef::Source)) => Relation::EnchantedPlayer,
+        PlayerSet::One(PlayerRef::Chosen) => Relation::ChosenPlayer,
         PlayerSet::One(PlayerRef::Bound(k)) => Relation::Bound(k),
         PlayerSet::One(PlayerRef::ControllerOf(o)) => Relation::ControllerOf(o),
         PlayerSet::One(PlayerRef::DefendingPlayerOf(o)) => Relation::DefendingPlayerOf(o),
@@ -486,8 +585,10 @@ fn prop(v: &Value) -> Result<Prop, Refusal> {
 /// A `ColorCount` test as the colour-count atoms the filter has (CR 105.2a,
 /// 105.2b, 105.2c): none is colourless, one is monocoloured (neither
 /// multicoloured nor colourless), two or more is multicoloured, and one or
-/// more is not colourless. Any other count names no atom and refuses.
+/// more is not colourless. Five is every colour (CR 105.1). Any other count
+/// names no atom and refuses, "not all five" among them: it has a clause for each colour.
 fn colour_count(c: Cmp, n: Num) -> Result<Filter, Refusal> {
+    const COLOURS: [Colour; 5] = [Colour::W, Colour::U, Colour::B, Colour::R, Colour::G];
     let is = |want: i32| matches!(n, Num::Fixed(k) if k == want);
     Ok(match c {
         Cmp::Eq if is(0) => Filter::Colourless,
@@ -498,6 +599,9 @@ fn colour_count(c: Cmp, n: Num) -> Result<Filter, Refusal> {
         Cmp::Gt if is(1) => Filter::Multicoloured,
         Cmp::Ge if is(2) => Filter::Multicoloured,
         Cmp::Ge if is(1) => Filter::Not(Box::new(Filter::Colourless)),
+        Cmp::Eq | Cmp::Ge if is(5) => {
+            Filter::AllOf(COLOURS.into_iter().map(Filter::Colour).collect())
+        }
         _ => return Err(shape("color count")),
     })
 }
@@ -519,9 +623,33 @@ pub fn scope(v: &Value) -> Result<(Zone, Option<PlayerSet>), Refusal> {
     Err("ZoneScope::?".into())
 }
 
+/// Whether `f` asks that the object is not on the battlefield.
+pub(super) fn off_field(f: &Filter) -> bool {
+    match f {
+        Filter::AllOf(all) => all.iter().any(off_field),
+        Filter::Not(z) => **z == Filter::Zone(Zone::Battlefield),
+        _ => false,
+    }
+}
+
 /// The filter that matches nothing (`Not(Any)`).
 fn nothing() -> Filter {
     Filter::Not(Box::new(Filter::Any))
+}
+
+/// "With power greater than its base power" (CR 208.4b): the power of the object asked against that
+/// object's own base power, both as it is or was last (CR 608.2h).
+fn power_vs_base(p: &Value, test: &Value) -> Option<Result<Filter, Refusal>> {
+    let v = test.get("value")?;
+    let a = args(v);
+    let own = kind(v) == Some("ObjectProperty")
+        && a.get("property").and_then(Value::str) == Some("BasePower")
+        && a.get("object").and_then(kind) == Some("Candidate")
+        && a.get("information").and_then(Value::str) == Some("CurrentOrLastKnown");
+    (own && p.str() == Some("Power")).then(|| {
+        let c = comparison(test.get("comparison").unwrap_or(&Value::Null))?;
+        Ok(Filter::BaseSize(Prop::Power, c, None))
+    })
 }
 
 /// The filter of a `Property` test: a characteristic against a number (CR 105.2a: a colour count is
@@ -529,16 +657,64 @@ fn nothing() -> Filter {
 fn property(a: &Value) -> Result<Filter, Refusal> {
     let p = a.get("property").unwrap_or(&Value::Null);
     let t = a.get("test").unwrap_or(&Value::Null);
+    // "With mana value 2 or 3": one of the tests holds.
+    if kind(t) == Some("AnyOf") {
+        let mut each = args(t).arr().unwrap_or(&[]);
+        if crate::toggle::on("takes-the-first-number-alone") {
+            each = each.get(..1).unwrap_or(each);
+        }
+        let each: Result<Vec<Filter>, Refusal> = each.iter().map(|t| tested(p, t)).collect();
+        return each.map(Filter::AnyOf);
+    }
+    tested(p, t)
+}
+
+/// The filter of one comparison `t` of the characteristic `p` ([`property`]).
+fn tested(p: &Value, t: &Value) -> Result<Filter, Refusal> {
     if kind(t) != Some("Compare") {
         return refuse("NumberTest", t);
     }
     let ta = args(t);
-    let c = comparison(ta.get("comparison").unwrap_or(&Value::Null))?;
+    if let Some(f) = power_vs_base(p, ta) {
+        return f;
+    }
+    let word = ta.get("comparison").and_then(Value::str);
+    let same = word == Some("SameParity");
+    // CR 607.2d: odd or even as the source's controller chose, or the other of the two.
+    if p.str() == Some("ManaValue") && ta.get("value").and_then(kind) == Some("ChosenParity") {
+        let chosen = Filter::ChosenQuality(ChosenQuality::Parity);
+        return match word {
+            Some("SameParity") => Ok(chosen),
+            Some("DifferentParity") => Ok(Filter::Not(Box::new(chosen))),
+            _ => refuse("Comparison", t),
+        };
+    }
     let n = number(ta.get("value").unwrap_or(&Value::Null))?;
-    if p.str() == Some("ColorCount") {
-        colour_count(c, n)
-    } else {
-        Ok(Filter::Compare(prop(p)?, c, n))
+    // CR 107.1: as odd or as even as that number.
+    if same {
+        return match (p.str(), n) {
+            (Some("Power" | "Toughness" | "ManaValue"), Num::Fixed(n)) => {
+                Ok(Filter::Parity(prop(p)?, n & 1 == 1))
+            }
+            _ => refuse("Comparison", t),
+        };
+    }
+    let c = comparison(ta.get("comparison").unwrap_or(&Value::Null))?;
+    // CR 208.4b: a base size is compared with a printed number.
+    let base = |size| match n {
+        Num::Fixed(n) => Ok(Filter::BaseSize(size, c, Some(n))),
+        _ => refuse("Property", p),
+    };
+    match p.str() {
+        Some("ColorCount") => colour_count(c, n),
+        Some("BasePower") => base(Prop::Power),
+        Some("BaseToughness") => base(Prop::Toughness),
+        // CR 208.1: the sum of the two sizes, compared with a fixed number.
+        Some("TotalPowerAndToughness") => match n {
+            Num::Fixed(n) => Ok(Filter::TotalSize(c, n)),
+            _ => refuse("Property", p),
+        },
+        _ => Ok(Filter::Compare(prop(p)?, c, n)),
     }
 }
 
@@ -552,6 +728,9 @@ pub(crate) fn an_opponent(v: &Value) -> bool {
 /// "Controlled by" (CR 109.4).
 fn controlled_by(a: &Value) -> Result<Filter, Refusal> {
     if let Some(r) = super::players::dealt::controlled_by(a) {
+        return r;
+    }
+    if let Some(r) = super::players::quality::controlled_by(a) {
         return r;
     }
     // CR 601.2c: "they control", of the opponent who chooses the target.
@@ -572,8 +751,13 @@ fn controlled_by(a: &Value) -> Result<Filter, Refusal> {
 }
 
 /// "Owned by" (CR 108.3).
-fn owned_by(a: &Value) -> Result<Filter, Refusal> {
-    Ok(match player_set(a)? {
+pub(super) fn owned_by(a: &Value) -> Result<Filter, Refusal> {
+    // CR 108.3, 608.2c: "owned by a player other than [the loop's player]".
+    if kind(a) == Some("OthersThan") && kind(args(a)) == Some("Bound") {
+        let b = super::players::binding(args(args(a)))?;
+        return Ok(Filter::Not(Box::new(Filter::Owner(Relation::Bound(b)))));
+    }
+    Ok(match controlled_player_set(a)? {
         // CR 108.3, 111.2: every object has an owner.
         PlayerSet::All => Filter::Any,
         p => match relation_of(p) {
@@ -581,6 +765,12 @@ fn owned_by(a: &Value) -> Result<Filter, Refusal> {
             // CR 108.3, 115.1: cards or permanents a chosen target player owns.
             // CR 108.3, 608.2c: or the player the enclosing "each player" is at.
             Some(r @ (Relation::TargetPlayer(_) | Relation::Bound(_)))
+                if kind(a) == Some("One") =>
+            {
+                Filter::Owner(r)
+            }
+            // CR 108.3, 506.2: what the player the source attacks owns; 303.4: what the enchanted player does.
+            Some(r @ (Relation::DefendingPlayerOfSource | Relation::EnchantedPlayer))
                 if kind(a) == Some("One") =>
             {
                 Filter::Owner(r)
@@ -602,9 +792,16 @@ fn in_zone(a: &Value) -> Result<Filter, Refusal> {
         }
         // CR 603.2, 506.2: "that player's graveyard", "defending player's". A card
         // there has no controller, so its owner is read as one (CR 108.4a).
-        Some(r @ (Relation::EventSubject | Relation::DefendingPlayerOfSource)) => {
-            Filter::AllOf(vec![Filter::Zone(z), Filter::Controller(r)])
+        Some(Relation::DefendingPlayerOf(ObjRef::EventSubject))
+            if crate::toggle::on("defending-yard-allows-any-owner") =>
+        {
+            Filter::Zone(z)
         }
+        Some(
+            r @ (Relation::EventSubject
+            | Relation::DefendingPlayerOfSource
+            | Relation::DefendingPlayerOf(ObjRef::EventSubject)),
+        ) => Filter::AllOf(vec![Filter::Zone(z), Filter::Controller(r)]),
         _ => return Err(shape("zone owner")),
     })
 }
@@ -678,18 +875,46 @@ pub(super) fn ability(f: Filter) -> Filter {
     and(Filter::StackAbility(StackAbility::Any), f)
 }
 
+/// What `v` says the source's controller chose as it entered (CR 607.2).
+fn chosen(v: &Value) -> Result<Filter, Refusal> {
+    Ok(match args(v).str() {
+        Some("CreatureType") => Filter::ChosenType,
+        Some("Color") => Filter::ChosenColour,
+        Some("CardName") => Filter::ChosenName,
+        Some("CardType") => Filter::ChosenQuality(ChosenQuality::CardType),
+        Some("LandType") => Filter::ChosenQuality(ChosenQuality::LandType),
+        _ => return refuse("ObjectFilter", v),
+    })
+}
+
+/// Lowers `AllOf(a)`, propagating `ControlledBy(One(AbilityController | EventSubject))` into
+/// `evsubj::active_players` so state filters like `ControlledSinceTurnBegan` know the owner.
+fn all_of(a: &Value) -> Result<Filter, Refusal> {
+    let own = a.arr().and_then(|xs| {
+        xs.iter().find_map(|x| {
+            (kind(x) == Some("ControlledBy") && kind(args(x)) == Some("One")).then(
+                || match kind(args(args(x))) {
+                    Some("AbilityController") => Some(true),
+                    Some("EventSubject") => Some(false),
+                    _ => None,
+                },
+            )?
+        })
+    });
+    Ok(Filter::AllOf(match own {
+        Some(own) => super::evsubj::active_players(own, || all(a))?,
+        None => all(a)?,
+    }))
+}
+
 /// An `ObjectFilter`.
 pub fn filter(v: &Value) -> Result<Filter, Refusal> {
-    // An M1 lane's lowering (SEAM-M1), else today's arms.
-    if let Some(r) = super::lanes::filter(v) {
-        return r;
-    }
     let a = args(v);
     let s = || a.str().unwrap_or("?");
     Ok(match kind(v) {
         Some("Any") => Filter::Any,
-        Some("AllOf") => Filter::AllOf(all(a)?),
-        Some("AnyOf") => Filter::AnyOf(all(a)?),
+        Some("AllOf") => all_of(a)?,
+        Some("AnyOf") => super::history::object::any_of(all(a)?),
         Some("Not") => Filter::Not(Box::new(filter(a)?)),
         Some("CardType") => Filter::Type(card_type(s())?),
         Some("Supertype") => Filter::Supertype(supertype(s())?),
@@ -703,19 +928,30 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
                 return Err(format!("SubType::{tag}"));
             }
         },
-        Some("Color") => colour(s()).map_or(Filter::Colourless, Filter::Colour),
+        Some("Color") => Filter::Colour(colour(s()).ok_or_else(|| format!("Color::{}", s()))?),
         Some("Name") => super::meld::named(a)?,
         Some("Colorless") => Filter::Colourless,
+        Some("HasKeyword") if kind(a) == Some("Landwalk") => super::family_filter::landwalk(a)?,
         Some("HasKeyword") => kind(a)
             .and_then(Keyword::of)
             .map(Filter::Keyword)
             .ok_or_else(|| format!("Keyword::{}", kind(a).unwrap_or("?")))?,
         Some("HasKeywordFamily") => super::family_filter::filter(s())?,
+        Some("HasActivatedAbility") => super::family_filter::ability(a)?,
+        // CR 607.2a: the ability's source exiled it.
+        Some("ExiledWith" | "InSet") if link(v) => Filter::ExiledWith { link: 0 },
+        // CR 607.2c: the ability's source created it.
+        Some("CreatedWith") if kind(a) == Some("Source") => Filter::CreatedWith,
         Some("ControlledBy") => controlled_by(a)?,
         Some("OwnedBy") => owned_by(a)?,
         Some("Cast") => super::cast_filter::filter(a)?,
+        Some("Condition") => super::history::object::candidate(a)?,
+        Some("EnteredFrom") => entered_from(v, a)?,
         Some("SameObject") => same_object(a)?,
+        Some("InSet") => in_targets(v)?,
         Some("AttachedTo") => super::host_filter::attached_to(a)?,
+        // CR 303.4, 603.2: a permanent attached to the named player.
+        Some("AttachedToPlayer") => Filter::AttachedToPlayer(player_ref(a)?),
         // CR 301.5, 303.4: a permanent that passes the filter is attached to the object.
         Some("HasAttached") => Filter::HasAttached(Box::new(filter(a)?)),
         // CR 509.1h, 509.2, 608.2h: attacking creature blocked by the named object.
@@ -723,30 +959,33 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         // CR 509.1g: a creature blocking the named object.
         Some("BlockingObject") => Filter::BlockingObject(obj_ref(a)?),
         // CR 201.2a, 105.2, 205.2a: shares a name, a colour or a type with a target or a set.
-        Some(k) if super::shares::KINDS.contains(&k) => super::shares::filter(k, a)?,
+        Some(k) if super::shares::reads(k) => super::shares::filter(k, a)?,
         Some(super::shares::ALIKE) => super::shares::alike(a)?,
         Some("Property") => property(a)?,
         Some("Token") if crate::toggle::on("token-filter-reads-spell") => Filter::Spell,
         Some("Token") if crate::toggle::on("token-filter-matches-none") => nothing(),
         Some("Token") => Filter::Token,
-        // CR 120.3, 608.2c: "dealt damage this way", by the spell itself.
-        Some("DamagedBy") => super::dmgby::filter(a)?,
+        // CR 120.3, 608.2c: "dealt damage this way", where no reader of the step's set is.
+        Some("DamagedBy") => return Err(shape("damaged this way")),
         Some("Tapped") => Filter::Tapped,
-        // CR 700.10, 702.51c, 400.7: object history ("activated this turn", "convoked it", arrivals).
-        Some("History" | "ArrivedThisTurn") if let Some(f) = super::transform::history(v) => f,
+        // CR 700.10, 702.51c, 702.154c, 400.7: object history ("activated this turn", "convoked it", arrivals).
+        Some("History" | "ArrivedThisTurn") if let Some(f) = super::history::object::history(v) => {
+            f
+        }
         // CR 700.9: a counter, an Equipment, or its controller's Aura on it.
         Some("Modified") => Filter::Modified,
         Some("Attacking") => Filter::Attacking,
         Some("AttackingDefender") => attacking(args(v))?,
         Some("Blocking") => Filter::Blocking,
         Some("IsCard") => Filter::Card,
+        // CR 701.9c: a face-down card has undefined characteristics; a public or revealed card
+        // has defined characteristics.
+        Some("HasDefinedCharacteristics") => Filter::Not(Box::new(Filter::FaceDown)),
         Some("HasBasicLandType") => basic_land_type(),
         // CR 607.2: what the source's controller chose as it entered.
-        Some("Chosen") => match a.str() {
-            Some("CreatureType") => Filter::ChosenType,
-            Some("Color") => Filter::ChosenColour,
-            _ => return refuse("ObjectFilter", v),
-        },
+        Some("Chosen") => chosen(v)?,
+        // CR 123.4: a stickered object, or one with a sticker of a kind.
+        Some("State") if let Some(f) = super::sticker::state(a) => f,
         // CR 702.185a: a spell cast for its warp cost.
         Some("State") if a.str() == Some("Warped") => Filter::Warped,
         // The cmdr family, else today's refusal (`ObjectFilter::State`).
@@ -797,9 +1036,31 @@ pub fn and(a: Filter, b: Filter) -> Filter {
     }
 }
 
+/// The Rooms of "unlocked doors among [Rooms]" (CR 709.5): the card data counts the Rooms `v` that have an
+/// unlocked door; the text counts the doors, and a Room with both unlocked has two, so it is read as the text has it.
+pub(super) fn doors_of(v: &Value) -> Option<&Value> {
+    let f = args(v).get("filter")?;
+    let doors = kind(v) == Some("Matching")
+        && kind(f) == Some("State")
+        && args(f).str() == Some("UnlockedDoor");
+    args(v).get("objects").filter(|_| doors)
+}
+
 /// Counts objects in `v`, summing arms of a `Union` only when every arm
 /// targets a distinct zone (guaranteed disjoint, no double counting).
 fn count_objects(v: &Value) -> Result<Num, Refusal> {
+    if let Some(f) = were_attached(v) {
+        return Ok(Num::Expr(Box::new(gx_ir::arith::Expr::WereAttached(
+            Box::new(f?),
+        ))));
+    }
+    if let Some(n) = super::lanes::paid_cast::announced(v) {
+        return Ok(n);
+    }
+    if let Some(rooms) = doors_of(v) {
+        let doors = gx_ir::arith::Expr::DoorsOf(set(rooms)?);
+        return Ok(Num::Expr(Box::new(doors)));
+    }
     if kind(v) != Some("Union") {
         return Ok(Num::Count(Box::new(set(v)?)));
     }
@@ -808,21 +1069,66 @@ fn count_objects(v: &Value) -> Result<Num, Refusal> {
     if parts.len() == 1 {
         return Ok(Num::Count(Box::new(parts.pop().unwrap())));
     }
-    let mut zones = Vec::with_capacity(parts.len());
-    for p in &parts {
-        let ObjSet::Zone { zone, .. } = p else {
-            return Err(shape("count union"));
-        };
-        if zones.contains(zone) {
-            return Err(shape("count union"));
-        }
-        zones.push(*zone);
+    if !disjoint(&parts) {
+        return Err(shape("count union"));
     }
     let mut iter = parts.into_iter().map(|s| Num::Count(Box::new(s)));
     let first = iter.next().ok_or_else(|| shape("count union"))?;
     Ok(iter.fold(first, |acc, x| {
         Num::Expr(Box::new(gx_ir::arith::Expr::Add(acc, x)))
     }))
+}
+
+/// The zone an object entered from, whoever's it was (CR 603.6a): a zone of some players refuses.
+fn entered_from(v: &Value, a: &Value) -> Result<Filter, Refusal> {
+    match scope(a)? {
+        (z, None | Some(PlayerSet::All)) => Ok(Filter::EnteredFrom(z)),
+        _ => refuse("ObjectFilter", v),
+    }
+}
+
+/// The filter of what was attached to the creature that died, when that is the set `v` (CR 603.10a);
+/// `None` for any other set.
+fn were_attached(v: &Value) -> Option<Result<Filter, Refusal>> {
+    let a = args(v);
+    let test = a
+        .get("filter")
+        .filter(|f| kind(f) == Some("WasAttachedTo"))?;
+    (kind(v) == Some("Matching") && kind(args(test)) == Some("EventSubject")).then_some(())?;
+    Some(match set(a.get("objects")?) {
+        Ok(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter,
+        }) => Ok(filter),
+        Ok(_) => Err(shape("were attached")),
+        Err(why) => Err(why),
+    })
+}
+
+/// Whether `parts` are objects of different zones: an object is in one of them alone, so what
+/// goes over the arms one by one meets it once (CR 400.1).
+fn disjoint(parts: &[ObjSet]) -> bool {
+    let zone = |p: &ObjSet| match p {
+        ObjSet::Zone { zone, .. } => Some(*zone),
+        _ => None,
+    };
+    // CR 608.2c, 115.1: a chosen target beside a zone, one pick among both, is a target
+    // object, and the cards a reveal showed are the moved set, neither a second zone; the
+    // union holds each as a set of objects.
+    let target = |p: &ObjSet| {
+        matches!(
+            p,
+            ObjSet::One(ObjRef::Target(_))
+                | ObjSet::One(ObjRef::TargetBecame(_))
+                | ObjSet::Moved(_)
+                | ObjSet::MovedWhere(..)
+        )
+    };
+    parts.iter().enumerate().all(|(i, p)| match zone(p) {
+        Some(z) => !parts[..i].iter().any(|q| zone(q) == Some(z)),
+        None => target(p),
+    })
 }
 
 /// Whether `v` is a `Zone` object set whose `scope.Players.players` is a `Union`.
@@ -878,32 +1184,70 @@ pub fn set_list(v: &Value, out: &mut Vec<ObjSet>) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// The set `all` without `those` (CR 608.2c).
+fn all_but(all: ObjSet, those: ObjSet) -> ObjSet {
+    // Wrong lowering (scenario mutant): nothing is left out.
+    if crate::toggle::on("earlier-beside-ignored") {
+        return all;
+    }
+    ObjSet::Without(Box::new(all), Box::new(those))
+}
+
+/// "Other than it": the objects of a zone without one named object, or without what an earlier
+/// instruction moved (CR 608.2c), the set `v` with members `a`.
+fn without_one(v: &Value, a: &Value) -> Result<ObjSet, Refusal> {
+    let out = a.get("excluding").unwrap_or(&Value::Null);
+    let all = set(a.get("objects").unwrap_or(&Value::Null));
+    if kind(out) != Some("One") {
+        return match (all?, set(out)?) {
+            (
+                all @ (ObjSet::Zone { .. } | ObjSet::Moved(_) | ObjSet::MovedWhere(..)),
+                those @ (ObjSet::Moved(_) | ObjSet::MovedWhere(..) | ObjSet::MovedBefore(..)),
+            ) => Ok(all_but(all, those)),
+            _ => refuse("ObjectSet", v),
+        };
+    }
+    let o = obj_ref(args(out))?;
+    match all? {
+        ObjSet::Zone {
+            zone,
+            players,
+            filter,
+        } => Ok(ObjSet::Zone {
+            zone,
+            players,
+            filter: and(filter, Filter::Not(Box::new(Filter::SameObject(o)))),
+        }),
+        _ => refuse("ObjectSet", v),
+    }
+}
+
 /// An `ObjectSet`.
 pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
     // An M1 lane's lowering (SEAM-M1), else today's arms.
-    if let Some(r) = super::lanes::set(v) {
+    if let Some(r) =
+        (super::xrun::set(v).or_else(|| super::lanes::set(v))).or_else(|| super::results::set(v))
+    {
         return r;
     }
     let a = args(v);
     match kind(v) {
         Some("Union") => match a.arr().unwrap_or(&[]) {
             [one] => set(one),
-            _ => Err(shape("object set union")),
+            // "From your hand or graveyard", "your commander, wherever it is".
+            _ => {
+                let mut arms = Vec::new();
+                set_list(v, &mut arms)?;
+                match disjoint(&arms) {
+                    true => Ok(ObjSet::Union(arms)),
+                    false => Err(shape("object set union")),
+                }
+            }
         },
         // CR 603.2, 608.2c: the object a trigger fired for, read as a set, is
         // the one-member event group a single-event trigger carries (M1-12a).
-        // Only the bare reference lowers: `obj_ref` still refuses
-        // `EventSubject`, so `ControllerOf(EventSubject)`, a property read on
-        // it and an `ObjectMatches` over it keep their kind refusals.
         Some("One") if kind(a) == Some("EventSubject") => Ok(ObjSet::EventGroup),
-        // CR 509.3d: "that creature" of a block pair, the same one-member group.
-        Some("One")
-            if kind(a) == Some("BlockPair")
-                && obj_ref(a).is_ok_and(|o| o == ObjRef::EventSubject) =>
-        {
-            Ok(ObjSet::EventGroup)
-        }
-        Some("One") => Ok(ObjSet::One(obj_ref(a)?)),
+        Some("One") => obj_ref(a).map(one),
         Some("Targets") => a
             .int()
             .and_then(|s| u8::try_from(s).ok())
@@ -914,41 +1258,27 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
         // not count a token copy; the data says only `Permanent` there.
         Some("Zone") if owned_name_permanent(a) => Err(shape("owned name on the battlefield")),
         // CR 607.2a: "the cards exiled with this".
-        Some("Zone") if let Some(linked) = linked_set(v) => linked,
+        Some("Zone") if let Some(linked) = linked_set(v).or_else(|| linked_elsewhere(v)) => linked,
         Some("Zone") => {
             let (zone, players) = scope(a.get("scope").unwrap_or(&Value::Null))?;
             let k = object_kind(a.get("kind").unwrap_or(&Value::Null))?;
-            let f = filter(a.get("filter").unwrap_or(&Value::Null))?;
-            Ok(ObjSet::Zone {
+            let raw = a.get("filter").unwrap_or(&Value::Null);
+            let all = |f| ObjSet::Zone {
                 zone,
                 players,
                 filter: and(k, f),
-            })
-        }
-        // CR 401.1: the top cards of a library.
-        Some("Take") => {
-            let (player, n) = super::library::top(v)?;
-            Ok(ObjSet::Top(Box::new(Top { player, n })))
-        }
-        // "Other than it": a zone's objects without one named object.
-        Some("Difference") => {
-            let out = a.get("excluding").filter(|x| kind(x) == Some("One"));
-            let Some(o) = out.map(|x| obj_ref(args(x))).transpose()? else {
-                return refuse("ObjectSet", v);
             };
-            match set(a.get("objects").unwrap_or(&Value::Null))? {
-                ObjSet::Zone {
-                    zone,
-                    players,
-                    filter,
-                } => Ok(ObjSet::Zone {
-                    zone,
-                    players,
-                    filter: and(filter, Filter::Not(Box::new(Filter::SameObject(o)))),
-                }),
-                _ => refuse("ObjectSet", v),
+            match beside(raw) {
+                Some(split) => {
+                    let (rest, those) = split?;
+                    Ok(all_but(all(rest), those))
+                }
+                None => Ok(all(another(zone, filter(raw)?))),
             }
         }
+        // CR 401.1, 404.2: cards taken from an end of a library or graveyard.
+        Some("Take") => Ok(ObjSet::Top(Box::new(super::library::top(v)?))),
+        Some("Difference") => without_one(v, a),
         Some("Matching") => matching_zone(v, a),
         Some("EventGroup") => Ok(ObjSet::EventGroup),
         // CR 510.2, 608.2c: the sources of a damage trigger's recipient group.
@@ -960,8 +1290,123 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
             .map(ObjSet::Created)
             .ok_or_else(|| shape("created objects")),
         // CR 607.2a, 607.3: "the exiled card", each card the source exiled that is still there.
-        Some("InZone") => still_exiled(a).map_or_else(|| refuse("ObjectSet", v), set),
+        Some("InZone") => still_exiled(a)
+            .or_else(|| others_exiled(a))
+            .map_or_else(|| refuse("ObjectSet", v), set),
+        // CR 903.3, 903.3e: "your commanders", in the command zone or on the
+        // battlefield; the compiler reads the commander wherever it is.
+        Some("AnyZone") => any_zone_set(a, v),
         _ => refuse("ObjectSet", v),
+    }
+}
+
+/// The object set of an `AnyZone` filter: a union of its zone arms, else a
+/// refusal.
+fn any_zone_set(a: &Value, v: &Value) -> Result<ObjSet, Refusal> {
+    match any_zone_arms(a) {
+        Some(arms) => Ok(ObjSet::Union(arms)),
+        None => refuse("ObjectSet", v),
+    }
+}
+
+/// "Your commanders" in every zone: `AnyZone` of "a commander you own"
+/// lowers to one arm for every zone, so the compiler and a routine read the
+/// commanders wherever they are (CR 903.3, 903.3e). Any other filter is `None`.
+pub(super) fn any_zone_arms(f: &Value) -> Option<Vec<ObjSet>> {
+    let filter = filter(f).ok()?;
+    let mut has = (false, false);
+    if !commander_filter(&filter, &mut has) || has != (true, true) {
+        return None;
+    }
+    let zones: &[Zone] = if crate::toggle::on("any-zone-command-zone-dropped") {
+        &[Zone::Battlefield]
+    } else {
+        &[
+            Zone::Library,
+            Zone::Hand,
+            Zone::Battlefield,
+            Zone::Graveyard,
+            Zone::Stack,
+            Zone::Exile,
+            Zone::Command,
+        ]
+    };
+    Some(
+        zones
+            .iter()
+            .copied()
+            .map(|zone| ObjSet::Zone {
+                zone,
+                players: None,
+                filter: filter.clone(),
+            })
+            .collect(),
+    )
+}
+
+/// Folds one conjunction of a commander set's filter into "is a commander"
+/// and "is owned by the ability's controller"; `Card` and `Permanent` name
+/// the zone's object kind and carry no further test.
+fn commander_filter(f: &Filter, has: &mut (bool, bool)) -> bool {
+    match f {
+        Filter::AllOf(v) => v.iter().all(|x| commander_filter(x, has)),
+        Filter::Commander => {
+            has.0 = true;
+            true
+        }
+        Filter::Owner(Relation::You) => {
+            has.1 = true;
+            true
+        }
+        Filter::Card | Filter::Permanent => true,
+        _ => false,
+    }
+}
+
+/// The filter `f` of a set that leaves out what an earlier instruction made or moved ("other than
+/// those", CR 608.2c), without that test, and the objects it leaves out.
+fn beside(f: &Value) -> Option<Result<(Filter, ObjSet), Refusal>> {
+    let out = |x: &&Value| {
+        let those = args(args(x));
+        kind(x) == Some("Not")
+            && matches!(kind(args(x)), Some("InSet" | "SameObject"))
+            && (kind(those) == Some("Created") && args(those).int().is_some()
+                || super::results::marked(those))
+    };
+    let xs = (kind(f) == Some("AllOf")).then(|| args(f).arr())??;
+    let mut those = xs.iter().filter(out);
+    let (Some(x), None) = (those.next(), those.next()) else {
+        return None;
+    };
+    let rest = xs.iter().filter(|x| !out(x)).map(filter);
+    Some(
+        rest.collect::<Result<_, _>>()
+            .and_then(|rest| Ok((Filter::AllOf(rest), set(args(args(x)))?))),
+    )
+}
+
+/// "One of those", the targets of one word (CR 115.1, 608.2c): the object is one of its places.
+/// The picks of an "X target" word have no places to name, and every other set stays refused.
+fn in_targets(v: &Value) -> Result<Filter, Refusal> {
+    let whole = || refuse("ObjectFilter", v);
+    let set = args(v);
+    let places = match kind(set) {
+        Some("Targets") => std::slice::from_ref(set),
+        Some("Union") if set.get(super::xrun::RUN).is_none() => args(set).arr().unwrap_or(&[]),
+        _ => return whole(),
+    };
+    let one = |x: &Value| {
+        let place = (kind(x) == Some("Targets"))
+            .then(|| args(x).int())
+            .flatten();
+        let place = place.and_then(|p| u8::try_from(p).ok()).map(ObjRef::Target);
+        place.map_or_else(whole, |o| Ok(Filter::SameObject(o)))
+    };
+    let mut any = places.iter().map(one).collect::<Result<Vec<_>, _>>()?;
+    match any.len() {
+        0 => whole(),
+        1 => Ok(any.remove(0)),
+        _ => Ok(Filter::AnyOf(any)),
     }
 }
 
@@ -983,8 +1428,7 @@ fn owned_name_permanent(a: &Value) -> bool {
 }
 
 /// Whether filter `f` is the link to the source: `ExiledWith(Source)`, or `InSet` of the cards
-/// in exile that pass it (CR 607.2a). As a test of one object `ExiledWith` is refused: the object
-/// has no source to read a pool for.
+/// in exile that pass it (CR 607.2a).
 fn link(f: &Value) -> bool {
     match kind(f) {
         Some("ExiledWith") => kind(args(f)) == Some("Source"),
@@ -1006,6 +1450,13 @@ fn exile_cards(v: &Value) -> Option<&Value> {
             == Some("Exile"))
     .then(|| a.get("filter"))
     .flatten()
+}
+
+/// Refuses objects exiled with this in a zone other than exile: what this exiled is a card in exile
+/// (CR 607.2a), so the test would find nothing there.
+fn linked_elsewhere(v: &Value) -> Option<Result<ObjSet, Refusal>> {
+    let asks = exile_cards(v).is_none() && super::players::holds(v, "ExiledWith");
+    asks.then(|| Err(shape("exiled with outside exile")))
 }
 
 /// "The cards exiled with this" (CR 607.1, 607.2a, 607.3), narrowed by the other members of an
@@ -1037,6 +1488,15 @@ pub(super) fn linked_set(objects: &Value) -> Option<Result<ObjSet, Refusal>> {
     }))
 }
 
+/// Every card exiled with this, with no other test (CR 607.2a).
+pub(super) fn linked_all() -> ObjSet {
+    ObjSet::Zone {
+        zone: Zone::Exile,
+        players: None,
+        filter: Filter::ExiledWith { link: 0 },
+    }
+}
+
 /// Whether `v` is every card exiled with this, with no other test ([`linked_set`]).
 pub(super) fn is_linked(v: &Value) -> bool {
     let all = Filter::ExiledWith { link: 0 };
@@ -1052,10 +1512,40 @@ fn still_exiled(a: &Value) -> Option<&Value> {
     (a.get("zone")?.str() == Some("Exile")).then_some(all)
 }
 
+/// "The other cards exiled this way": those an earlier instruction exiled without some of them. A
+/// card that left exile since is another object and no member (CR 400.7, 608.2c).
+fn others_exiled(a: &Value) -> Option<&Value> {
+    let d = a.get("objects").filter(|d| kind(d) == Some("Difference"))?;
+    let exiled = super::results::marked(args(d).get("objects")?);
+    (exiled && a.get("zone")?.str() == Some("Exile")).then_some(d)
+}
+
+/// The one object and the zone of "it, if it is still there": `InZone { One(o), z }`, or the
+/// `Query` of index 0 over it.
+pub(super) fn one_still_in(v: &Value) -> Option<(&Value, &str)> {
+    let q = args(v);
+    let set = match (kind(v)?, kind(q)) {
+        ("One", Some("Query")) if args(q).get("index").and_then(Value::int) == Some(0) => {
+            args(q).get("objects")?
+        }
+        _ => v,
+    };
+    let one = args(set)
+        .get("objects")
+        .filter(|_| kind(set) == Some("InZone"))?;
+    let at = args(set).get("zone").and_then(Value::str)?;
+    (kind(one) == Some("One")).then_some((one, at))
+}
+
 /// The set of `One(Query(set))` as [`still_exiled`] reads it: "the exiled card".
 pub(super) fn the_exiled(one: &Value) -> Option<&Value> {
     let one = Some(one).filter(|o| kind(o) == Some("One"))?;
-    let query = Some(args(one)).filter(|q| kind(q) == Some("Query"))?;
+    linked_one(args(one))
+}
+
+/// The set of `query` when it is the one card, or each of the cards, exiled with this ([`is_linked`]).
+pub(super) fn linked_one(query: &Value) -> Option<&Value> {
+    let query = Some(query).filter(|q| kind(q) == Some("Query"))?;
     if args(query).get("index").and_then(Value::int) != Some(0) {
         return None;
     }
@@ -1090,7 +1580,15 @@ fn present_state_only(f: &Value) -> bool {
         Some("ControlledBy" | "OwnedBy") => kind(args(f)) != Some("Matching"),
         Some("State") => matches!(
             args(f).str(),
-            Some("Transformed" | "FaceDown" | "Equipped" | "Enchanted" | "Unblocked" | "Commander")
+            Some(
+                "Transformed"
+                    | "FaceDown"
+                    | "Equipped"
+                    | "Enchanted"
+                    | "Unblocked"
+                    | "Commander"
+                    | "Suspected"
+            )
         ),
         Some(
             "Any"
@@ -1127,28 +1625,76 @@ fn present_state_only(f: &Value) -> bool {
     }
 }
 
+/// Whether `f` asks only how an object came to enter: whether and from where it was cast, what was
+/// spent, the zone it entered from. None of it changes, so what is asked as the event occurs is not
+/// asked again (CR 603.4, 608.2h).
+fn how_it_came(f: &Filter) -> bool {
+    match f {
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().all(how_it_came),
+        Filter::Not(f) => how_it_came(f),
+        f => matches!(
+            f,
+            Filter::WasCast
+                | Filter::WasCastByYou
+                | Filter::CastFrom(_)
+                | Filter::EnteredFrom(_)
+                | Filter::ManaWasSpent
+        ),
+    }
+}
+
 /// Lowers `ObjectSet::Matching { filter, objects }` when `filter` passes
-/// [`present_state_only`] and `objects` lowers to an [`ObjSet::Zone`]
-/// (CR 109.2, 506.4, 608.2c).
+/// [`present_state_only`] and `objects` lowers to an [`ObjSet::Zone`] or a set
+/// of objects an earlier instruction revealed (CR 109.2, 506.4, 608.2c), or to
+/// a union of them, each arm tested.
 fn matching_zone(v: &Value, a: &Value) -> Result<ObjSet, Refusal> {
     let f_node = a.get("filter").unwrap_or(&Value::Null);
+    if a.get("objects").and_then(kind) == Some("EventGroup") {
+        let f = filter(f_node)?;
+        return match how_it_came(&f) || present_state_only(f_node) {
+            true => Ok(ObjSet::EventGroupWhere(Box::new(f))),
+            false => Err(shape("event group test")),
+        };
+    }
     if !present_state_only(f_node) {
         return refuse("ObjectSet", v);
     }
     let pred = filter(f_node)?;
-    let Ok(ObjSet::Zone {
-        zone,
-        players,
-        filter: zf,
-    }) = set(a.get("objects").unwrap_or(&Value::Null))
-    else {
-        return refuse("ObjectSet", v);
+    let passing = |s: ObjSet| match s {
+        ObjSet::Zone {
+            zone,
+            players,
+            filter,
+        } => Some(ObjSet::Zone {
+            zone,
+            players,
+            filter: and(filter, pred.clone()),
+        }),
+        // CR 608.2c: the cards a reveal showed, narrowed by the same test.
+        // Wrong lowering (scenario mutant, CR 608.2c): every card revealed passes.
+        ObjSet::Moved(k) if crate::toggle::on("shown-hand-filter-ignored") => {
+            Some(ObjSet::Moved(k))
+        }
+        ObjSet::Moved(k) => Some(ObjSet::MovedWhere(k, Box::new(pred.clone()))),
+        ObjSet::MovedWhere(k, filter) => {
+            Some(match crate::toggle::on("shown-hand-filter-ignored") {
+                true => ObjSet::MovedWhere(k, filter),
+                false => ObjSet::MovedWhere(k, Box::new(and(*filter, pred.clone()))),
+            })
+        }
+        _ => None,
     };
-    Ok(ObjSet::Zone {
-        zone,
-        players,
-        filter: and(zf, pred),
-    })
+    let set = match set(a.get("objects").unwrap_or(&Value::Null)) {
+        // CR 111.1, 608.2c: "if the token isn't a creature".
+        Ok(ObjSet::Created(n)) => Some(ObjSet::CreatedWhere(n, Box::new(pred))),
+        Ok(ObjSet::Union(arms)) => {
+            let arms: Option<Vec<_>> = arms.into_iter().map(passing).collect();
+            arms.map(ObjSet::Union)
+        }
+        Ok(one) => passing(one),
+        Err(_) => None,
+    };
+    set.map_or_else(|| refuse("ObjectSet", v), Ok)
 }
 
 /// The player set of an `AttackingDefender`. CR 508.1b: a creature attacks
@@ -1162,12 +1708,41 @@ fn attacking(a: &Value) -> Result<Filter, Refusal> {
         (None, Some(p)) => (p, true),
         _ => return Err(shape("attacking defender")),
     };
-    match relation_of(player_set(players)?) {
+    let players = player_set(players)?;
+    // CR 508.1b: "attacking a player" and not a planeswalker or a battle, whoever the player is.
+    if !walkers && players == PlayerSet::All {
+        // Test-only wrong lowering (docs/hld/16-scenarios.md, "Oracle faces").
+        if crate::toggle::on("attacking-a-player-is-attacking") {
+            return Ok(Filter::Attacking);
+        }
+        return Ok(Filter::AnyOf(
+            [Relation::You, Relation::Opponent]
+                .map(Filter::AttackingPlayer)
+                .into(),
+        ));
+    }
+    match relation_of(players) {
         Some(r @ (Relation::You | Relation::Opponent)) => Ok(if walkers {
             Filter::AttackingPlayerOrWalker(r)
         } else {
             Filter::AttackingPlayer(r)
         }),
+        // CR 603.2, 508.3e: "attacking that player", the one the event names.
+        // CR 607.2d: the attacked player is the one that the permanent keeps.
+        // CR 608.2c: the player whom a loop over players is at.
+        Some(r @ (Relation::EventSubject | Relation::ChosenPlayer | Relation::Bound(_)))
+            if !walkers =>
+        {
+            // Wrong lowering (scenario mutant): any opponent's attackers count for each bound player.
+            let r = if matches!(r, Relation::Bound(_))
+                && crate::toggle::on("attacking-bound-player-is-any-opponent")
+            {
+                Relation::Opponent
+            } else {
+                r
+            };
+            Ok(Filter::AttackingPlayer(r))
+        }
         _ => Err(shape("attacking defender")),
     }
 }
@@ -1188,14 +1763,26 @@ mod tests {
     }
 
     #[test]
-    fn stack_run_word_lowers_and_general_inset_stays_refused() {
+    fn a_set_of_targets_is_its_places_and_a_run_word_the_run() {
         let s = parse_v(
             r#"{"kind":"Zone","args":{"scope":{"Shared":"Stack"},"kind":"Spell","filter":{"kind":"InSet","args":{"kind":"Union","args":[{"kind":"Targets","args":0}],"x_run_word":true}}}}"#,
         );
         assert_eq!(set(&s).unwrap(), ObjSet::RunWord);
 
         let tgt = parse_v(r#"{"kind":"InSet","args":{"kind":"Targets","args":0}}"#);
-        assert_eq!(filter(&tgt).unwrap_err(), "ObjectFilter::InSet");
+        let place = |i| Filter::SameObject(ObjRef::Target(i));
+        assert_eq!(filter(&tgt).unwrap(), place(0));
+        // Two words' places; the picks of an "X target" word, and any other set, stay refused.
+        let two = r#"{"kind":"InSet","args":{"kind":"Union","args":[{"kind":"Targets","args":0},{"kind":"Targets","args":1}]}}"#;
+        assert_eq!(
+            filter(&parse_v(two)).unwrap(),
+            Filter::AnyOf(vec![place(0), place(1)])
+        );
+        let run = two.replace("]}}", r#"],"x_run_word":true}}"#);
+        let made = r#"{"kind":"InSet","args":{"kind":"Created","args":0}}"#;
+        for no in [run.as_str(), made] {
+            assert_eq!(filter(&parse_v(no)).unwrap_err(), "ObjectFilter::InSet");
+        }
     }
 
     #[test]
@@ -1261,6 +1848,10 @@ mod tests {
         let created = parse_v(
             r#"{"kind":"Matching","args":{"filter":{"kind":"CardType","args":"Creature"},"objects":{"kind":"Created","args":0}}}"#,
         );
-        assert_eq!(set(&created).unwrap_err(), "ObjectSet::Matching");
+        let creature = Filter::Type(CardType::Creature);
+        assert_eq!(
+            set(&created).unwrap(),
+            ObjSet::CreatedWhere(0, Box::new(creature))
+        );
     }
 }

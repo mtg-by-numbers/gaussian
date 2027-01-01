@@ -1,0 +1,99 @@
+# Four seats. A real artifact (Oracle id 0179bc62-823e-46b9-b536-342904fedafc) taps and exiles
+# itself: each player exiles the top seven cards of their library, and until the activator's next
+# turn players may play cards they exiled this way (not the artifact itself, exiled as a cost) and
+# can't play lands or cast spells from their hand (CR 607.2a, 305.1, 601.3, 611.2a). Both effects
+# hold through opponents' turns and end as the activator's next turn begins.
+scenario a-real-vessel-exiles-seven-each-and-bars-playing-from-hand-until-your-next-turn
+cites 607.2a
+source cr-rule 607.2a
+seats 4
+format commander
+tag oracle exile cast land prohibition duration multiplayer
+def "Stand-in Vessel" oracle 0179bc62-823e-46b9-b536-342904fedafc
+def "Blue Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Quick Aid" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+
+[setup]
+card p1 battlefield "Stand-in Vessel" as @vessel
+card p1 hand "Blue Island" as @p1_hand_land
+card p1 hand "Quick Aid" as @p1_hand_spell
+card p1 library "Blue Island" as @p1_top_land
+card p1 library "Quick Aid" as @p1_top_spell
+card p1 library "Filler Card" x 10
+card p2 hand "Blue Island" as @p2_hand_land
+card p2 hand "Quick Aid" as @p2_hand_spell
+card p2 library "Blue Island" as @p2_top_land
+card p2 library "Quick Aid" as @p2_top_spell
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+card p1 battlefield "Blue Island" as @u1
+card p2 battlefield "Blue Island" as @u2
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @vessel
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @vessel exile
+zone @p1_top_land exile
+zone @p1_top_spell exile
+zone @p2_top_land exile
+zone @p2_top_spell exile
+# Exiled as a cost, not by the effect: not playable.
+not-castable-impulse @vessel
+# Playing from hand is barred for both lands and spells.
+not-playable @p1_hand_land
+not-castable @p1_hand_spell
+# Cards p1 exiled from library are playable; p2's are not playable by p1.
+playable @p1_top_land
+castable-impulse @p1_top_spell
+not-castable-impulse @p2_top_spell
+
+[actions]
+# p1 plays their exiled land and casts their exiled spell.
+p1 play @p1_top_land
+p1 cast @p1_top_spell as impulse pay @u1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @p1_top_land battlefield
+zone @p1_top_spell graveyard
+
+[actions]
+# On p2's turn, p2 is barred from hand plays but may play p2's own exiled cards.
+p1 pass-to p2 main1
+
+[expect]
+not-playable @p2_hand_land
+not-castable @p2_hand_spell
+playable @p2_top_land
+castable-impulse @p2_top_spell
+
+[actions]
+p2 play @p2_top_land
+p2 cast @p2_top_spell as impulse pay @u2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @p2_top_land battlefield
+zone @p2_top_spell graveyard
+
+[actions]
+# On p1's next turn, both effects have ended: hand plays are open again.
+p2 pass-to p1 main1
+
+[expect]
+playable @p1_hand_land
+castable @p1_hand_spell

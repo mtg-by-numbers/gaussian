@@ -1,0 +1,36 @@
+# p1's real spell (Oracle id affa0b6c-a9fd-49fc-b9ce-9a3486af8320) makes a tapped Zombie for each card that went
+# from p1's hand or library to p1's graveyard this turn: five milled and the one it has p1 discard.
+# A creature that died is not one. Six.
+scenario a-real-spell-counts-the-cards-from-your-hand-or-library
+cites 701.17a
+source cr-rule 701.17a
+seats 2
+format duel
+tag history oracle
+def "Card A" oracle affa0b6c-a9fd-49fc-b9ce-9a3486af8320
+def "Card B" oracle 446a9d7e-9c1a-4e83-8342-2ed5acae2eed
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @it
+card p1 hand "Card B" as @mill
+card p1 hand "Filler Card" as @d
+card p1 battlefield "Card C" as @x sick
+mana p1 {U}{3}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @mill target p1
+p1 pass
+p2 pass
+p1 op DESTROY @x
+p1 cast @it
+p1 pass
+p2 pass
+p1 choose @d
+
+[expect]
+tokens p1 6 creature

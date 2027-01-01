@@ -1,0 +1,63 @@
+# Four seats. A real creature, 6/6 with thirteen +1/+1 counters, gets +1/+0 by its ability:
+# its power becomes 20 this way and a second ability with a target of its own is put on the
+# stack. The next activation makes it 21 and nothing more happens.
+scenario a-real-creature-whose-power-becomes-20-this-way-deals-20-damage
+cites 603.3d
+source cr-rule 603.3d
+seats 4
+format commander
+tag reflexive damage oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Dragon" oracle cd54438d-7f9d-4d80-b15b-0f0bf4becc15
+
+[setup]
+card p1 battlefield "Stand-in Dragon" as @c counter +1/+1 13
+card p2 battlefield "Stand-in Bear" as @b
+mana p1 {R}{R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @c 20
+offered target @b
+offered target @c
+offered choose p3
+
+[actions]
+p1 choose target p3
+
+[expect]
+count p1 stack 1
+life p3 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 20
+
+[actions]
+p1 activate @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @c 21
+count p1 stack 0
+life p3 20

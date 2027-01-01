@@ -1,0 +1,61 @@
+# Each land card in p1's hand has cycling for {R} while p1 controls an enchantment (CR 113.10, 702.29a). A land card is
+# discarded and draws a card. A creature card has none, nor a land card of p2, nor a second copy of the enchantment in the
+# hand: that one has its own cycling for {2} alone.
+scenario a-real-land-card-in-the-hand-is-cycled-for-the-cost-it-was-given
+cites 702.29a
+source cr-rule 702.29a
+seats 4
+format commander
+tag cycling grant oracle multiplayer
+def "Shifting Ground" oracle 10da681b-50bd-4a1b-9934-f0c90e0af55c
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+card p1 battlefield "Shifting Ground" as @g
+card p1 hand "Red Ridge" as @land
+card p1 hand "Red Ridge" as @land2
+card p1 hand "Moss Bear" as @bear
+card p1 hand "Shifting Ground" as @copy
+card p2 hand "Red Ridge" as @theirs
+mana p1 {R}
+mana p2 {R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @bear
+not-offered activate @copy 0
+not-offered activate @copy 1
+offered activate @land 1
+offered activate @land2 1
+
+[actions]
+p1 activate @land ability 1 discard @land
+
+[expect]
+zone @land graveyard
+stack 1
+not-offered activate @land2 1
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority
+not-offered activate @theirs 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @land2 hand
+count p1 hand 4
+stack 0

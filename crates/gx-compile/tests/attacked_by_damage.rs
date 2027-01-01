@@ -2,8 +2,8 @@
 //! or planeswalker the source is attacking compiles to a `GET` of the
 //! attacker's current attack target and a `DEAL_DAMAGE` that reads it, so a
 //! target that does not exist (a battle, a departed planeswalker, an object
-//! not attacking) leaves the register dead and the op skips. Any other object
-//! refuses by name.
+//! not attacking) leaves the register dead and the op skips. The object of the
+//! event may be the attacker; any other refuses by name.
 //!
 //! The card is invented IR: no card text.
 
@@ -73,7 +73,7 @@ fn the_source_deals_damage_to_what_it_attacks() {
     );
 }
 
-/// Any object but the ability's own source refuses by name.
+/// Any object but the ability's own source or its event's refuses by name.
 #[test]
 fn another_attacker_refuses() {
     let e = compile(&body(ObjRef::Target(0)), &Subtypes::default()).err();
@@ -116,4 +116,31 @@ fn the_whole_face_compiles() {
     ] {
         assert!(ops.contains(&want), "{want:?} in {ops:?}");
     }
+}
+
+/// CR 603.2, 608.2h: the attacker the event names is read in the loop over the event's group.
+#[test]
+fn the_object_of_the_event_may_be_the_attacker() {
+    let mut card = attacker();
+    card.abilities = vec![Ability::Triggered {
+        event: TriggerEvent::Attacks(Filter::Any),
+        body: body(ObjRef::EventSubject),
+    }];
+    let row = layout::compile(&card, &Subtypes::default()).expect("it compiles");
+    let ops: Vec<Instr> = row.triggers[0]
+        .ops
+        .iter()
+        .map(|o| Instr::decode(*o).expect("a compiled op decodes"))
+        .collect();
+    let at = |op| ops.iter().position(|i| i.op == op).expect("the op is there");
+    let (each, get) = (at(Opcode::ForEachObj), at(Opcode::Get));
+    assert!(each < get && get < at(Opcode::DealDamage), "{ops:?}");
+    assert_eq!(ops[get].args[1], ops[each].args[0], "{ops:?}");
+}
+
+/// A spell attacks nothing.
+#[test]
+fn a_spell_refuses() {
+    let e = compile(&body(ObjRef::Source), &Subtypes::default()).err();
+    assert_eq!(e.as_deref(), Some("compile:attacked by outside a trigger"));
 }

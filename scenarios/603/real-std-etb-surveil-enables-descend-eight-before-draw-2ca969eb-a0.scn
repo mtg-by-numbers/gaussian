@@ -1,0 +1,65 @@
+# CR 603.3 (ruling 2023-11-10): a real {2}{B}{B} 4/4 Spirit Horror (Oracle id
+# 2ca969eb-3d79-4d1f-8d9d-7b8204ad166a) triggers on entry to surveil 2, then
+# draw a card and lose 3 life for each card left on top, and has Descend 8
+# drain on draw. Starting with 7 permanent cards in graveyard, binning 1 via
+# surveil 2 reaches 8 before drawing the other, triggering Descend 8 to drain
+# p2 for 1 life. Four seats.
+scenario real-std-etb-surveil-enables-descend-eight-before-draw-2ca969eb-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger enters surveil descend draw
+def "Stand-in Revenant" oracle 2ca969eb-3d79-4d1f-8d9d-7b8204ad166a
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Revenant" as @rev
+card p1 graveyard "Stand-in Bear" x 7
+card p1 library "Stand-in Bear" as @top1
+card p1 library "Stand-in Wood" as @top2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rev
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @top1
+offered choose @top2
+
+[actions]
+p1 choose @top1
+p1 choose done
+
+[expect]
+zone @top1 graveyard
+zone @top2 hand
+life p1 37
+decision p1 choose
+
+[actions]
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+life p1 38

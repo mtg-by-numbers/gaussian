@@ -1,0 +1,84 @@
+# CR 603.2, 603.2c, 404.1. Oracle id 98441834 makes an Insect the first time in a turn that land cards,
+# one or several at once, come to its controller's graveyard. Lands p2 mills are not p1's. A creature
+# card is no land. Two lands p1 mills at once are the first time; a land p1 sacrifices later is not.
+scenario a-real-trigger-hears-the-first-land-cards-put-into-your-graveyard-in-a-turn
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag trigger graveyard mill token oracle multiplayer
+def "Card A" oracle 98441834-7da0-4d9f-88a4-a342a9b2a4c3
+def "Card B" oracle 446a9d7e-9c1a-4e83-8342-2ed5acae2eed
+def "Card C" oracle 83101ba8-a569-4827-8c53-9ca0dfcd59a7
+def "Card D" oracle 08cb8a30-9cb4-4517-bee5-8848aa60d1a2
+def "Card E" oracle 115dabbd-1a09-4641-a428-92fcbfd82ae9
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Card A" as @insects
+card p1 battlefield "Card D" as @orb
+card p1 battlefield "Card E" as @dog
+card p1 battlefield "Stand-in Wood" as @later
+card p1 hand "Card B" as @m1
+card p1 hand "Card C" as @m2
+card p1 hand "Bear" as @x
+card p2 library "Stand-in Wood" x 5
+card p1 library "Stand-in Wood" x 2
+mana p1 {U}{U}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @m1 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @dog
+p1 choose @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p2 graveyard 5
+zone @x graveyard
+events TriggerPend 0
+
+[actions]
+p1 cast @m2 target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+
+[actions]
+p1 activate @orb
+p1 choose @later
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @later graveyard
+events TriggerPend 1
+tokens p1 1 creature

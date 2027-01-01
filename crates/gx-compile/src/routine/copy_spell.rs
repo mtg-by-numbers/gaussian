@@ -4,7 +4,7 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | `CopySpell { spell, controller, times: n, retarget: true }` | `COPY_STACK_OBJECT rD, <spell>, <seat>`, `n` times, each into its own `rD` | 707.10, 707.10c |
-//! | `CopySpellTo` with a set | `COPY_STACK_OBJECT_TO` per member, then `ORDER_COPIES` of the copies made | 707.10d |
+//! | `CopySpellTo` with a set | `COPY_STACK_OBJECT_TO` per member, then `ORDER_COPIES` of the copies made (`JUMP_IF rD` over a member that got none) | 707.10d |
 //! | the same with `retarget: false` | `COPY_STACK_OBJECT_SAME`, which never asks for new targets | 707.10 |
 //!
 //! `<spell>` is the register of the target, `ctx.self` for the resolving
@@ -31,7 +31,7 @@ use super::guards::resolve_obj;
 use super::{Compiled, Text, player};
 use crate::filter::Refusal;
 use gx_ir::effect::{CopySpell, CopySpellTo, CopyTo, Effect};
-use gx_ir::filter::{ObjRef, PlayerRef};
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef};
 use gx_ir::value::Value;
 
 thread_local! {
@@ -84,6 +84,13 @@ fn change(spell: ObjRef, op: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result
     if crate::toggle::on("change-targets-lost") {
         return Ok(());
     }
+    // The spell a trigger is about is the member of its event group (CR 603.2).
+    if spell == ObjRef::EventSubject {
+        return super::evmember::each(c, t, |_, t, s| {
+            t.lines.push(format!("{op} {s}"));
+            Ok(())
+        });
+    }
     // Scoped wrong compile (CR 115.7a): the ability changes its own targets.
     let s = if crate::toggle::on("change-targets-own-spell") {
         "ctx.self".to_owned()
@@ -122,13 +129,28 @@ pub(super) fn line(x: &CopySpell, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     } else {
         "COPY_STACK_OBJECT_SAME"
     };
+    // CR 707.9, 707.10: the copy's exceptions, a template of the routine; the abilities among them are an entry
+    // of its effect table, as those of a token copy are (CR 707.9a).
+    let except = match &x.except {
+        e if e.is_empty() => None,
+        e if n.is_none() || e.this_ability => {
+            return Err("engine:copy spell exceptions".into());
+        }
+        e => Some(super::m1p::copytok::template(e, 0, c, t)?),
+    };
     let make = |c: &mut Compiled, t: &mut Text<'_>, spell: &str| {
         let Some(n) = n else {
             return counted(x, op, spell, &who, c, t);
         };
         for _ in 0..n {
             let d = t.reg()?;
-            t.lines.push(format!("{op} r{d}, {spell}, {who}"));
+            t.lines.push(match except {
+                Some(tmpl) => {
+                    let packed = gx_prog::copy::pack_op(d, x.retarget, tmpl);
+                    format!("COPY_STACK_OBJECT_EXCEPT #{packed}, {spell}, {who}")
+                }
+                None => format!("{op} r{d}, {spell}, {who}"),
+            });
         }
         Ok(())
     };
@@ -154,10 +176,16 @@ fn guards(spell: ObjRef, c: &Compiled, t: &Text<'_>) -> Result<(), Refusal> {
         return Err("engine:copy spell in a mana ability".into());
     }
     // CR 701.6a, 707.10: a spell already countered in this routine left the stack and has no held image.
-    if t.effects
-        .iter()
-        .any(|e| matches!(e, Effect::Counter(gx_ir::filter::ObjSet::One(o), _) if *o == spell))
-    {
+    if t.effects.iter().any(|e| {
+        matches!(
+            e,
+            Effect::Counter(gx_ir::filter::ObjSet::One(o), _)
+                | Effect::CounterWhen {
+                    on: gx_ir::filter::ObjSet::One(o),
+                    ..
+                } if *o == spell
+        )
+    }) {
         return Err("engine:copy countered spell".into());
     }
     if t.batched {
@@ -189,9 +217,8 @@ pub(super) fn line_to(x: &CopySpellTo, c: &mut Compiled, t: &mut Text<'_>) -> Re
         return Ok(());
     }
     let d = t.reg()?;
-    // The copies made, counted for their order (CR 707.10d): `tmp` is 1 only
-    // when this step made one (an operand that is dead skips the op).
-    let (n, tmp) = (t.reg()?, t.reg()?);
+    // The copies made, counted for their order (CR 707.10d).
+    let n = t.reg()?;
     let copy = |lines: &mut Vec<String>, spell: &str, o: &str| match &who {
         Some(w) => {
             lines.push(format!("LOAD r{d}, {w}"));
@@ -208,12 +235,27 @@ pub(super) fn line_to(x: &CopySpellTo, c: &mut Compiled, t: &mut Text<'_>) -> Re
         CopyTo::Each(set) => {
             t.lines.push(format!("LOAD r{n}, #0"));
             SPELL.set(Some(spell.to_owned()));
-            let made = each_obj_ops(set, (true, false, false), t, c, |o, lines| {
+            let one = |o: &str, lines: &mut Vec<String>| {
                 copy(lines, spell, o);
-                lines.push(format!("LOAD r{tmp}, #0"));
-                lines.push(format!("EQ r{tmp}, r{d}, r{d}"));
-                lines.push(format!("ADD r{n}, r{n}, r{tmp}"));
-            });
+                // A step that made no copy leaves `d` dead, and a dead condition is not
+                // jumped on: the count stays (CR 707.10d).
+                let at = lines.len();
+                // Scoped wrong compile (CR 707.10d): such a step ends the count.
+                if !crate::toggle::on("copy-order-count-lost") {
+                    lines.push(format!("JUMP_IF r{d}, #{}", at + 2));
+                    lines.push(format!("JUMP #{}", at + 3));
+                    lines.push(format!("ADD r{n}, r{n}, #1"));
+                } else {
+                    lines.push(format!("ADD r{n}, r{n}, r{d}"));
+                }
+            };
+            // CR 608.2c: "that token" is one of the tokens an effect made instead of one.
+            let made = if one_token(set, t) {
+                super::attach::one_made(set, &PlayerRef::You, c, t)
+                    .and_then(|s| super::mill_this_way::each_in(s, None, false, c, t, one))
+            } else {
+                each_obj_ops(set, (true, false, false), t, c, one)
+            };
             SPELL.set(None);
             made?;
             // Their controller orders the copies as they go on the stack.
@@ -227,6 +269,17 @@ pub(super) fn line_to(x: &CopySpellTo, c: &mut Compiled, t: &mut Text<'_>) -> Re
     }
     let spell = resolve_obj(x.spell, t)?;
     make(c, t, &spell)
+}
+
+/// Whether `set` is what an effect that makes one token made: more than one, when a replacement
+/// effect doubled it (CR 614.1a).
+fn one_token(set: &ObjSet, t: &Text<'_>) -> bool {
+    let ObjSet::Created(k) = set else {
+        return false;
+    };
+    matches!(t.effects.get(usize::from(*k)), Some(Effect::CreateTokens(x)) if x.count == Value::Fixed(1))
+        // Scoped wrong compile (CR 608.2c, 707.10d): a copy for each token made.
+        && !crate::toggle::on("copy-for-each-made-token")
 }
 
 /// The copies of a count read at resolution (CR 702.40a): the count is held in

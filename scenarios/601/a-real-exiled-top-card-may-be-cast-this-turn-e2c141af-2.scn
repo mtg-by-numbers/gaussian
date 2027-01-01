@@ -1,0 +1,57 @@
+# CR 601.3b: the card the ability exiles may be cast this turn.
+# A card left in the library may not.
+scenario a-real-exiled-top-card-may-be-cast-this-turn-e2c141af-2
+cites 601.3b
+source cr-rule 601.3b
+seats 2
+format duel
+tag cast oracle
+def "Card A" oracle e2c141af-925e-42bd-8d83-e1a71f4c9794
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle e740ce2f-2134-473c-afa1-1b6d2d1e38ef
+def "Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Land" as @f1
+card p1 battlefield "Land" as @f2
+card p1 battlefield "Card A" as @c
+card p1 battlefield "Card B" as @x
+card p1 library "Card B" as @t1
+card p1 library "Card B" as @t2
+card p1 library "Card B" as @t3
+card p1 library "Card B" as @t4
+card p1 library "Card B" as @t5
+card p1 library "Card B" as @t6
+mana p1 {W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}{C}{C}{C}{C}{C}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c ability 0 sacrifice @x
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target p1
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @t1 exile
+
+[expect]
+castable-as @t1 held-any
+castable-as @t2 held-any
+not-castable-impulse @t3
+
+[actions]
+p1 cast @t1 as held-any
+p1 pass
+p2 pass
+
+[expect]
+zone @t1 battlefield

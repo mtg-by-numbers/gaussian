@@ -9,6 +9,7 @@ gx_alloc::install!();
 use gx_front::ir::ability::{Ability, Step, TriggerEvent};
 use gx_front::ir::effect::Effect;
 use gx_front::ir::filter::{CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
+use gx_front::ir::tokens::EnterState;
 use gx_front::ir::value::Value as Num;
 use gx_front::json::{Value, parse};
 use gx_front::lower::mech;
@@ -40,12 +41,14 @@ fn mobilize_makes_attacking_warriors_and_sacrifices_them() {
     };
     assert_eq!(event, TriggerEvent::Attacks(Filter::SameObject(ObjRef::Source)));
     assert!(body.targets.is_empty());
-    let [Effect::CreateTokensAttacking(made, tapped, at), Effect::DelayedTrigger(d)] =
-        body.effects.as_slice()
-    else {
+    let [Effect::TokensEnter(x), Effect::DelayedTrigger(d)] = body.effects.as_slice() else {
         panic!("tokens attacking, then a delayed trigger");
     };
-    assert!(*tapped && at.is_none(), "tapped, each token's controller chooses");
+    assert_eq!(x.state, EnterState::Attacking(None), "each token's controller chooses");
+    let Effect::CreateTokens(made) = &x.make else {
+        panic!("tokens");
+    };
+    assert!(made.face.tapped);
     assert_eq!(made.count, Num::Fixed(2));
     assert_eq!(made.who, PlayerRef::You);
     assert_eq!(made.face.types, vec![CardType::Creature]);
@@ -74,7 +77,8 @@ fn mobilize_with_a_count_reads_it_on_resolution() {
     };
     assert!(matches!(
         body.effects.first(),
-        Some(Effect::CreateTokensAttacking(m, true, None)) if !matches!(m.count, Num::Fixed(_))
+        Some(Effect::TokensEnter(x))
+            if matches!(&x.make, Effect::CreateTokens(m) if m.face.tapped && !matches!(m.count, Num::Fixed(_)))
     ));
 }
 

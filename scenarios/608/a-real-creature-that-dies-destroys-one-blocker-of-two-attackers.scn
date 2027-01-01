@@ -1,0 +1,55 @@
+# Four seats. A creature blocks two attackers, and another blocks only the second. The first attacker
+# (Oracle id a2404d88-0621-49ae-9908-052c23a96ac6) is destroyed: its trigger destroys the creature that
+# was blocking both (CR 603.10a, 608.2h), and the blocker of the second attacker alone stays.
+scenario a-real-creature-that-dies-destroys-one-blocker-of-two-attackers
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle combat block trigger dies destroy multiplayer
+def "Stand-in Votary" oracle a2404d88-0621-49ae-9908-052c23a96ac6
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Rough Colossus" oracle 2457a9f7-8a46-4c7a-b35e-bcbf4a79c365
+def "Twin Guard" oracle 7261dc6d-7669-4682-977b-1304f57a201d
+
+[setup]
+card p1 battlefield "Stand-in Votary" as @holy
+card p1 battlefield "Field Hound" as @hound
+card p2 battlefield "Twin Guard" as @twin
+card p2 battlefield "Rough Colossus" as @other
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @holy p2
+p1 attack @hound p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @twin @holy
+p2 block @twin @hound
+p2 block @other @hound
+p1 op DESTROY @holy
+p1 pass
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @twin graveyard
+zone @other battlefield
+zone @hound battlefield

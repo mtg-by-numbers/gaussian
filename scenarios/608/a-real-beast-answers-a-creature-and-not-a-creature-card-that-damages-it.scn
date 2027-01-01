@@ -1,0 +1,42 @@
+# A creature card discarded for its ability deals damage to the Beast from the graveyard and is no creature (CR 109.2): nothing triggers. A
+# creature on the battlefield that damages it takes as much.
+# Real Oracle cards:
+# - Card F (57d411c6-68d8-441d-885f-17412f6503c2): a Beast that deals as much damage as a creature or spell dealt to it, to that creature or the spell's controller.
+# - Card C (b72fd535-0051-4f59-9d99-75895f751006): a creature card, {1}{R}, discard it: 2 damage to any target.
+# - Card W (29b3cb3e-aeb1-43eb-8095-9f7881aa34bd): a 1/1 creature, {T}: 1 damage to any target.
+scenario a-real-beast-answers-a-creature-and-not-a-creature-card-that-damages-it
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag trigger damage oracle
+def "Card F" oracle 57d411c6-68d8-441d-885f-17412f6503c2
+def "Card C" oracle b72fd535-0051-4f59-9d99-75895f751006
+def "Card W" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+
+[setup]
+card p1 battlefield "Card F" as @f
+card p2 hand "Card C" as @c
+card p2 battlefield "Card W" as @w
+mana p2 {R}{1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 activate @c target @f discard @c
+p2 pass-to p2 empty
+
+[expect]
+damage @f 2
+events TriggerPend 0
+
+[actions]
+p2 activate @w target @f
+p2 pass-to p2 empty
+
+[expect]
+damage @f 3
+zone @w graveyard
+events TriggerPend 1

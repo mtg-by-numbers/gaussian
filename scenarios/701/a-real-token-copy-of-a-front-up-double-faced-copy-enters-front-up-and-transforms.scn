@@ -1,0 +1,94 @@
+# Four seats. A double-faced permanent with its front face up becomes a copy of another permanent (a
+# single-faced creature, or the front face of another double-faced card) until end of turn, and a token
+# copy is made: by CR 707.8a the token is double-faced with both faces taking the copied face, enters
+# front face up (not a transformed permanent, CR 701.27h), and transforms afterwards without taking the
+# copied double-faced card's back face.
+scenario a-real-token-copy-of-a-front-up-double-faced-copy-enters-front-up-and-transforms
+cites 701.27h
+source cr-rule 701.27h
+seats 4
+format commander
+tag copy token faces static oracle multiplayer
+def "Card A" oracle 07b4f5b5-47ef-43a5-af71-51693d775d4b
+def "Card B" oracle d2aff0ea-5474-4329-ae6a-80ee4908ee8d
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card G" oracle 9b5cf592-8385-4115-b27a-98f42bdf6329
+def "Card D" oracle 14221c18-7801-49c9-a2c8-53b8c5181d63
+def "Card E" oracle 9e2adca5-f39c-4a09-bcce-8238ebac2c4a
+
+[setup]
+card p1 battlefield "Card A" as @m
+card p1 battlefield "Card B" as @k1
+card p1 battlefield "Card B" as @k2
+card p1 battlefield "Card C" as @b
+card p1 battlefield "Card G" as @g
+card p2 hand "Card D" as @x1
+card p2 hand "Card D" as @x2
+mana p2 {2}{G}{G}{U}{U}
+card p1 hand "Card E" as @cc1
+card p1 hand "Card E" as @cc2
+mana p1 {2}{U}{U}{U}{U}
+await-copy @t1 @b
+await-copy @t2 @g
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @x1 target @k1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose @b
+p1 cast @cc1 target @k1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @t1 2 2
+front-face-up @t1
+stats @m 0 5
+
+[actions]
+p1 pass
+p2 cast @x2 target @k2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose @g
+p1 cast @cc2 target @k2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @t2 2 2
+front-face-up @t2
+not-keyword @t2 flying
+stats @m 0 5
+
+[actions]
+p1 op SET_FACE @t1 0 0
+
+[expect]
+stats @t1 2 2
+back-face-up @t1
+stats @m 1 5
+
+[actions]
+p1 op SET_FACE @t2 0 0
+
+[expect]
+stats @t2 2 2
+back-face-up @t2
+not-keyword @t2 flying
+stats @m 2 5

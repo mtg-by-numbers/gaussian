@@ -1,0 +1,68 @@
+# Four seats. A real Aura has the enchanted creature take up any number of target Equipment of
+# its controller whenever it attacks. One is on another creature and is moved, one is on none,
+# and one is left out. The Equipment of p2 is not offered. 2/2, +2/+2 of the Aura and twice
+# +2/+0: 8/4.
+scenario a-real-aura-has-its-creature-take-up-any-number-of-target-equipment
+cites 701.3 115.6
+source cr-rule 701.3
+seats 4
+format commander
+tag attach trigger aura oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Blade" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Stand-in Coat" oracle 6f2ba142-5e7c-4709-ae03-e028cb2a9872
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @a
+card p1 battlefield "Stand-in Coat" as @c attached @a
+card p1 battlefield "Stand-in Bear" as @o
+card p1 battlefield "Stand-in Blade" as @e1 attached @o
+card p1 battlefield "Stand-in Blade" as @e2
+card p1 battlefield "Stand-in Blade" as @e3
+card p2 battlefield "Stand-in Blade" as @f
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @a 4 4
+stats @o 4 2
+has-keyword @a first-strike
+has-keyword @a vigilance
+subtype @a Soldier
+
+[actions]
+p1 attack @a p3
+p1 attack done
+
+[expect]
+offered target @e1
+offered target @e2
+offered target @e3
+not-offered target @f
+
+[actions]
+p1 choose target @e1
+p1 choose target @e2
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @e1 @a
+attached @e2 @a
+unattached @e3
+unattached @f
+stats @a 8 4
+stats @o 2 2

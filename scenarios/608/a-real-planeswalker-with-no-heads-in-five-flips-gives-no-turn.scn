@@ -1,0 +1,45 @@
+# Five coins, no heads (75ed6946): no extra turn, and p2 is next.
+scenario a-real-planeswalker-with-no-heads-in-five-flips-gives-no-turn
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag planeswalker coin extra turn oracle multiplayer
+def "Stand-in Walker" oracle 75ed6946-e7b1-4bf8-a05c-62a2ba5a6c79
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @w counter loyalty 7
+tape coin tails
+tape coin tails
+tape coin tails
+tape coin tails
+tape coin tails
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w graveyard
+events Chance 5
+tape-empty
+
+# Then the next player in turn order.
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 priority upkeep

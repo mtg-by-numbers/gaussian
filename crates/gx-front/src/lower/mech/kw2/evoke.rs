@@ -12,6 +12,7 @@ use super::super::{Refusal, args, kind, null};
 use crate::json::Value;
 use crate::toggle;
 use gx_ir::ability::{Ability, TriggerEvent};
+use gx_ir::casting::AltCost;
 use gx_ir::effect::{Body, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
@@ -61,7 +62,10 @@ fn sacrificed() -> Ability {
     let effects = if toggle::on("evoke-if-dropped") {
         vec![sacrifice]
     } else {
-        vec![Effect::Intervening(Cond::AltCostPaid), sacrifice]
+        vec![
+            Effect::Intervening(Cond::AltCostPaid(AltCost::Evoke)),
+            sacrifice,
+        ]
     };
     Ability::Triggered {
         event: TriggerEvent::ZoneChange {

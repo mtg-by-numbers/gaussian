@@ -294,7 +294,7 @@ const SAMPLE_STATICS: [Static; 1] = [Static {
     zones: 0,
 }];
 
-const SAMPLE_MANA_SUBTYPES: [u16; 2] = [5, 6];
+const SAMPLE_MANA_ONLY: [gx_prog::mana_only::Row; 1] = [gx_prog::mana_only::Row::all_but(None)];
 
 const SAMPLE_MORPH_FLEX: [gx_prog::spell::Leg; 1] = [gx_prog::spell::Leg {
     kind: gx_prog::spell::leg::FLEX_PIP,
@@ -302,10 +302,10 @@ const SAMPLE_MORPH_FLEX: [gx_prog::spell::Leg; 1] = [gx_prog::spell::Leg {
     filter: gx_prog::filter::Filter::ANY,
 }];
 
-const SAMPLE_MUTATE: gx_prog::filter::Filter = gx_prog::filter::Filter::ANY;
 
 #[rustfmt::skip]
-const SAMPLE_WATCH: [gx_prog::spell::tally::Watch; 1] = [gx_prog::spell::tally::Watch { edge: 1, filter: gx_prog::filter::Filter::ANY }];
+static SAMPLE_KEPT: [gx_prog::spell::tally::Kept; 1] = [gx_prog::spell::tally::Kept { span: 1, of: 1 }];
+const SAMPLE_WATCH: [gx_prog::spell::tally::Watch; 1] = [gx_prog::spell::tally::Watch { edge: 1, filter: gx_prog::filter::Filter::ANY, batches: false, span: 0 }];
 const SAMPLE_CHECKS: [gx_prog::combat::Check; 1] = [gx_prog::combat::Check {
     kind: gx_prog::combat::Kind::BlockRequire,
     scope: gx_prog::combat::Scope::SelfOnly,
@@ -313,6 +313,7 @@ const SAMPLE_CHECKS: [gx_prog::combat::Check; 1] = [gx_prog::combat::Check {
     pips: [0; 8],
     who: gx_prog::filter::Filter::ANY,
     by: gx_prog::filter::Filter::ANY,
+    ..gx_prog::combat::Check::NONE
 }];
 
 const SAMPLE_PLAYER_RULES: [gx_prog::player_rule::PlayerRule; 1] =
@@ -330,11 +331,13 @@ const SAMPLE_GRANTS: [gx_prog::enter::Grant; 1] = [gx_prog::enter::Grant {
     per_types: 0,
     per_subtype: 7,
     flags: 0,
+    ..gx_prog::enter::Grant::NONE
 }];
 
 const SAMPLE_PICK: gx_prog::spell::ModePick = gx_prog::spell::ModePick {
     min: 1,
     max: 3,
+    by: gx_prog::spell::PickBy::Choice,
     surcharge: [0, 0, 0, 0, 1, 0, 0, 0],
     budget: 0,
 };
@@ -367,7 +370,7 @@ impl Program for NonDefault {
         }
     }
     fn subtypes(&self, _: u16, _: u8) -> gx_prog::filter::Subtypes {
-        [1, 2, 3, 4]
+        [1, 2, 3, 4, 5, 6]
     }
     fn subtype_types(&self, _: u16) -> u16 {
         0b1000
@@ -384,6 +387,7 @@ impl Program for NonDefault {
     #[rustfmt::skip] fn has_aftermath(&self) -> bool { true }
     #[rustfmt::skip] fn has_chance_rows(&self) -> bool { true }
     #[rustfmt::skip] fn has_damage_pairs(&self) -> bool { true }
+    #[rustfmt::skip] fn reads_combat_seats(&self) -> bool { false }
     #[rustfmt::skip] fn tally_reads(&self) -> u64 { 0x5A5A }
     fn features(&self) -> Features {
         Features { faces: true, triggers: true, flex_mana: true }
@@ -414,6 +418,8 @@ impl Program for NonDefault {
     fn turn_entry(&self, _: u16, _: u8) -> gx_prog::enter::Entry { gx_prog::enter::Entry { choose: [gx_prog::chosen::kind::COLOUR, 0], ..gx_prog::enter::Entry::NONE } }
     #[rustfmt::skip]
     fn has_entry_grants(&self) -> bool { true }
+    #[rustfmt::skip]
+    fn has_yard_entry_grants(&self) -> bool { true }
     #[rustfmt::skip]
     fn entry_grants(&self, _: u16, _: u8) -> &[gx_prog::enter::Grant] { &SAMPLE_GRANTS }
     fn identity(&self, _: u16) -> u8 {
@@ -455,6 +461,9 @@ impl Program for NonDefault {
     fn has_graveyard_abilities(&self) -> bool {
         true
     }
+    fn gives_hand_abilities(&self) -> bool {
+        true
+    }
     fn has_graveyard_triggers(&self) -> bool {
         true
     }
@@ -482,6 +491,9 @@ impl Program for NonDefault {
     fn has_plot(&self) -> bool {
         true
     }
+    fn plots_from_top(&self) -> bool {
+        true
+    }
     fn plot_cost(&self, _: u16) -> Option<gx_prog::spell::Pips> {
         Some([0, 0, 0, 1, 0, 0, 0, 2])
     }
@@ -506,14 +518,20 @@ impl Program for NonDefault {
     fn has_madness(&self) -> bool { true }
     fn madness_cost(&self, _: u16, _: u8) -> Option<gx_prog::spell::Pips> { Some([8, 7, 6, 5, 4, 3, 2, 1]) }
     fn madness_x(&self, _: u16, _: u8) -> u8 { 1 }
+    fn has_first_tap(&self) -> bool { true }
+    fn has_first_counter(&self) -> bool { true }
+    fn has_activated_trigger(&self) -> bool { true }
     fn has_miracle(&self) -> bool { true }
+    fn gives_split_second(&self) -> bool { false }
     fn miracle(&self, _: u16, _: u8) -> bool { true }
     fn has_restricted_mana(&self) -> bool {
         true
     }
-    fn mana_subtypes(&self) -> &[u16] {
-        &SAMPLE_MANA_SUBTYPES
+    fn mana_only(&self) -> &[gx_prog::mana_only::Row] {
+        &SAMPLE_MANA_ONLY
     }
+    #[rustfmt::skip]
+    fn mana_tells_copies_apart(&self) -> bool { true }
     fn has_rules(&self) -> bool {
         true
     }
@@ -533,18 +551,22 @@ impl Program for NonDefault {
     }
     #[rustfmt::skip]
     fn has_play_permits(&self) -> bool { true }
+    fn has_loyalty_grants(&self) -> bool { true }
     #[rustfmt::skip]
     fn has_retain_mana(&self) -> bool { true }
     #[rustfmt::skip]
     fn has_mana_spent(&self) -> bool { true }
     #[rustfmt::skip]
     fn has_spell_copy(&self) -> bool { true }
+    fn some_routine(&self, is: &mut dyn FnMut(u16) -> bool) -> bool { is(7) }
     fn has_source_pick(&self) -> bool { true }
+    fn links_cards(&self) -> bool { true }
+    fn has_delayed_source(&self) -> bool { true }
     fn player_rules(&self, _: u16, _: u8) -> &[gx_prog::player_rule::PlayerRule] {
         &SAMPLE_PLAYER_RULES
     }
-    fn cant_be_countered(&self, _: u16, _: u8) -> bool {
-        true
+    fn cant_be_countered(&self, _: u16, _: u8) -> Option<&gx_prog::spell::Cond> {
+        Some(&gx_prog::spell::Cond::NONE)
     }
     fn trigger_cant_be_countered(&self, _: u16) -> bool {
         true
@@ -588,6 +610,8 @@ impl Program for NonDefault {
     fn has_start_engines(&self) -> bool {
         true
     }
+    #[rustfmt::skip]
+    fn has_whole_draws(&self) -> bool { true }
     fn has_yard_grants(&self) -> bool {
         true
     }
@@ -609,11 +633,17 @@ impl Program for NonDefault {
     }
     #[rustfmt::skip]
     fn name_count(&self) -> u32 { 11 }
+    #[rustfmt::skip]
+    fn numbered_name(&self, number: u32) -> u32 { number + 7 }
     fn ward_life(&self, _: u16, _: u8) -> u8 {
         2
     }
     #[rustfmt::skip]
     fn has_sagas(&self) -> bool { true }
+    #[rustfmt::skip]
+    fn attraction_subtype(&self) -> u16 { 46 }
+    #[rustfmt::skip]
+    fn lights(&self, _: u16, _: u8) -> u8 { 0b10_0110 }
     fn saga_subtype(&self) -> u16 {
         44
     }
@@ -632,6 +662,11 @@ impl Program for NonDefault {
         2
     }
     #[rustfmt::skip]
+    fn has_end_costs(&self) -> bool { false }
+    fn end_cost(&self, _: u16, _: u8) -> Option<gx_prog::spell::Pips> {
+        Some([1, 0, 0, 0, 0, 0, 0, 0])
+    }
+    #[rustfmt::skip]
     fn has_bands(&self) -> bool { true }
     fn trigger_band(&self, _: u16, _: u8, _: u8) -> u32 {
         0x04_030B
@@ -644,18 +679,18 @@ impl Program for NonDefault {
     fn enters_prepared(&self, _: u16, _: u8) -> bool {
         true
     }
-    #[rustfmt::skip]
-    fn has_mutate(&self) -> bool { true }
-    fn mutate_target(&self, _: u16) -> Option<&gx_prog::filter::Filter> {
-        Some(&SAMPLE_MUTATE)
-    }
     fn copy_except(&self, _: u16) -> gx_prog::copy::CopyExcept {
         gx_prog::copy::CopyExcept { flags: 4, ..gx_prog::copy::CopyExcept::NONE }
     }
     #[rustfmt::skip]
     fn history_watches(&self) -> &[gx_prog::spell::tally::Watch] { &SAMPLE_WATCH }
+    fn history_kept(&self) -> &[gx_prog::spell::tally::Kept] { &SAMPLE_KEPT }
     #[rustfmt::skip]
     fn reads_arrivals(&self) -> bool { true }
+    #[rustfmt::skip]
+    fn reads_counters_put(&self) -> bool { true }
+    fn reads_pairs(&self) -> bool { true }
+    fn keeps_choices(&self) -> bool { true }
     #[rustfmt::skip]
     fn mana_with_prev(&self, _: u16) -> bool { true }
 }
@@ -669,12 +704,12 @@ impl Program for Wrap {
 fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.face(5, 0).name, 6);
     assert_eq!(p.face_down(0).power, 9);
-    assert_eq!(p.subtypes(1, 0), [1, 2, 3, 4]);
+    assert_eq!(p.subtypes(1, 0), [1, 2, 3, 4, 5, 6]);
     assert_eq!(p.subtype_types(1), 0b1000);
     assert_eq!(p.statics(1, 0), &SAMPLE_STATICS);
     assert_eq!(p.layout(1), layout::SPLIT);
     assert_eq!(p.split_flags(1), split::AFTERMATH);
-    assert!(p.has_aftermath() && p.has_chance_rows() && p.has_damage_pairs() && p.features().faces && p.tally_reads() == 0x5A5A);
+    assert!(p.has_aftermath() && p.has_chance_rows() && p.has_damage_pairs() && !p.reads_combat_seats() && p.features().faces && p.tally_reads() == 0x5A5A);
     assert_eq!(p.part(7, 0), Some(SAMPLE_PART));
     assert!(p.features().triggers && p.features().flex_mana);
     assert!(p.has_landwalk());
@@ -684,6 +719,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.attachment_subtypes(), [44, 45]);
     assert!(p.has_entries() && p.has_turn_entries() && p.turn_entry(1, 0).choose == [gx_prog::chosen::kind::COLOUR, 0]);
     assert!(p.has_entry_grants());
+    assert!(p.has_yard_entry_grants());
     assert_eq!(p.entry_grants(1, 0), &SAMPLE_GRANTS);
     assert_eq!(p.identity(1), 0b10101);
     assert!(p.has_flex_pips());
@@ -699,10 +735,12 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.hand_abilities(1, 0), 0b11);
     assert_eq!(p.printed_abilities(1, 0), 0b1);
     assert!(p.has_graveyard_abilities());
+    assert!(p.gives_hand_abilities());
     assert!(p.has_graveyard_triggers());
     assert_eq!(p.trigger_zone(1, 0, 0), 2);
     assert!(p.has_cda());
     assert!(p.has_casting() && p.has_suspend() && p.has_foretell() && p.has_plot());
+    assert!(p.plots_from_top());
     assert_eq!(p.suspend(0), Some((4, [2, 1, 0, 0, 0, 0, 0, 0])));
     assert_eq!(p.foretell_cost(0), Some([0, 1, 0, 0, 0, 0, 0, 3]));
     assert_eq!(p.plot_cost(0), Some([0, 0, 0, 1, 0, 0, 0, 2]));
@@ -717,21 +755,26 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.suspend_flex(0), &SAMPLE_MORPH_FLEX);
     assert!(p.has_madness() && p.madness_x(0, 0) == 1);
     assert!(p.has_miracle() && p.miracle(0, 0));
+    assert!(!p.gives_split_second());
+    assert!(p.has_first_tap() && p.has_first_counter() && p.has_activated_trigger());
     assert_eq!(p.madness_cost(0, 0), Some([8, 7, 6, 5, 4, 3, 2, 1]));
-    assert!(p.has_restricted_mana());
-    assert_eq!(p.mana_subtypes(), &SAMPLE_MANA_SUBTYPES);
+    assert!(p.has_restricted_mana() && p.mana_tells_copies_apart());
+    assert_eq!(p.mana_only(), &SAMPLE_MANA_ONLY);
     assert!(p.has_rules());
     assert!(p.has_unless_rules());
     assert!(p.has_combat_checks() && !p.has_as_unblocked());
     assert_eq!(p.combat_checks(1, 0), &SAMPLE_CHECKS);
     assert!(p.has_player_rules());
     assert!(p.has_play_permits());
+    assert!(p.has_loyalty_grants());
     assert!(p.has_retain_mana());
     assert!(p.has_mana_spent());
     assert!(p.has_spell_copy());
-    assert!(p.has_source_pick());
+    assert!(p.has_source_pick() && p.links_cards());
+    assert!(p.some_routine(&mut |r| r == 7) && !p.some_routine(&mut |r| r != 7));
+    assert!(p.has_delayed_source());
     assert_eq!(p.player_rules(1, 0), &SAMPLE_PLAYER_RULES);
-    assert!(p.cant_be_countered(1, 0));
+    assert!(p.cant_be_countered(1, 0).is_some());
     assert!(p.trigger_cant_be_countered(1));
     assert!(p.has_class_levels());
     assert_eq!(p.static_min_level(1, 0, 0), 2);
@@ -745,6 +788,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
         p.has_static_conds()
             && p.has_start_engines()
             && p.has_yard_grants()
+            && p.has_whole_draws()
             && p.has_dynamic_static_conds()
             && p.has_ascend()
             && p.gives_designations() == 4
@@ -753,18 +797,21 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.static_cond_arg(1, 0, 0), (0b100, 3));
     assert_eq!(p.choosable_names(), &[3, 7]);
     assert_eq!(p.name_count(), 11);
+    assert_eq!(p.numbered_name(4), 11);
     assert_eq!(p.ward_life(1, 0), 2);
     assert!(p.has_sagas() && p.read_ahead(1, 0) && p.has_rooms() && p.has_bands());
     assert_eq!(p.saga_subtype(), 44);
+    assert_eq!((p.attraction_subtype(), p.lights(1, 0)), (46, 0b10_0110));
     assert_eq!(p.final_chapter(1, 0), 3);
     assert_eq!(p.trigger_chapter(1, 0, 0), 2);
     assert_eq!(p.trigger_door(1, 0, 0), 2);
     assert_eq!(p.trigger_band(1, 0, 0), 0x04_030B);
     assert_eq!(p.ability_band(1), 0xFF_010B);
-    assert!(p.has_prepare() && p.enters_prepared(1, 0) && p.has_mutate() && p.reads_arrivals() && p.mana_with_prev(1));
-    assert_eq!(p.mutate_target(1), Some(&SAMPLE_MUTATE));
+    assert!(!p.has_end_costs());
+    assert!(p.has_prepare() && p.enters_prepared(1, 0) && p.reads_arrivals() && p.reads_counters_put() && p.reads_pairs() && p.keeps_choices() && p.mana_with_prev(1));
     assert_eq!(p.copy_except(1).flags, gx_prog::copy::flag::NO_COST);
     assert_eq!(p.history_watches(), &SAMPLE_WATCH[..]);
+    assert_eq!(p.history_kept(), &SAMPLE_KEPT[..]);
 }
 
 #[test]

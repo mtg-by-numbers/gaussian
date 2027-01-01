@@ -1,11 +1,11 @@
-//! The counters an object had as it left, sent with the triggers its leaving makes (CR 122.2,
-//! 603.10a, 608.2h): the tail of a `TriggerPend` row (`gx_state`'s `spill::kept`).
+//! The counters an object had as it left, and what it fought, sent with the triggers its leaving
+//! makes (CR 122.2, 509.1g, 603.10a, 608.2h): the tail of a `TriggerPend` row (`gx_state`'s `spill::kept`).
 //!
 //! Every trigger that holds the object's last-known row carries them, whichever ability reads
 //! them: the row is one for all of them, and the first to be written makes it.
 //!
 //! Cost: one length test a trigger; the rest only when the batch kept some
-//! (`act::lki::left::any_counted`).
+//! (`act::lki::left::any_kept`).
 
 use gx_state::event::emit::{KeptCells, staged_len};
 use gx_state::event::{EmitStore, Event, EventKind as K, emit};
@@ -23,7 +23,7 @@ pub(super) fn own(p: &Pending) -> impl Fn(u32) -> bool {
     move |o| own.contains(&o)
 }
 
-/// Emits the `TriggerPend` row `ev` of `words`, with the counters of each object that `holds`
+/// Emits the `TriggerPend` row `ev` of `words`, with what is kept of each object that `holds`
 /// says the trigger is about.
 #[inline(always)]
 pub(super) fn emit_pend<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(

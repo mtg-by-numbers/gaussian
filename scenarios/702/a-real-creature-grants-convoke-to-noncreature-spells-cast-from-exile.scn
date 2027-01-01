@@ -1,0 +1,96 @@
+# 03cd7583 (CR 702.51a, 613.1f): noncreature spells you cast from exile have
+# convoke. Its precombat-main trigger discards a card and exiles the top two
+# cards of your library, letting you play the chosen one this turn. With zero
+# mana, the exiled instant is castable via convoke (tapping the red source
+# itself), while an identical instant in hand is not. Destroying the source
+# while the spell is on the stack does not stop the spell from resolving.
+scenario a-real-creature-grants-convoke-to-noncreature-spells-cast-from-exile
+cites 702.51
+source cr-rule 702.51a
+seats 4
+format commander
+tag cast convoke exile oracle multiplayer
+def "Stand-in Thrasher" oracle 03cd7583-d054-4359-8c94-7776c54198ed
+def "Stand-in Shock" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Murder" oracle c0ce7d5a-68fd-41f3-b5ba-a1a178cee9ec
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Thrasher" as @thrasher
+card p1 hand "Stand-in Shock" as @hand_shock
+card p1 hand "Stand-in Bear" as @disc
+card p2 hand "Stand-in Murder" as @murder
+card p2 battlefield "Stand-in Swamp" as @sw1
+card p2 battlefield "Stand-in Swamp" as @sw2
+card p2 battlefield "Stand-in Swamp" as @sw3
+card p2 battlefield "Stand-in Swamp" as @sw4
+card p2 battlefield "Stand-in Swamp" as @sw5
+card p1 library "Stand-in Shock" as @ex_shock
+card p1 library "Stand-in Bear" as @ex_bear
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 draw
+priority p1
+
+[actions]
+# Advance from draw to precombat main1 so @thrasher's trigger fires.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Precombat main1 trigger on stack: resolve it.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# May discard a card: discard @disc, then choose @ex_shock of the two exiled cards.
+p1 choose @disc
+p1 choose @ex_shock
+
+[expect]
+zone @disc graveyard
+zone @ex_shock exile
+zone @ex_bear exile
+castable-impulse @ex_shock
+not-castable @hand_shock
+
+[actions]
+# Cast @ex_shock from exile with 0 mana using granted convoke (tapping red @thrasher for {R}).
+p1 cast @ex_shock as impulse target p2
+
+[expect]
+offered convoke
+
+[actions]
+p1 convoke
+
+[expect]
+offered choose @thrasher
+
+[actions]
+p1 choose @thrasher
+# With @ex_shock on the stack, p2 destroys @thrasher before @ex_shock resolves.
+p1 pass
+p2 activate @sw1
+p2 activate @sw2
+p2 activate @sw3
+p2 activate @sw4
+p2 activate @sw5
+p2 cast @murder target @thrasher
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @thrasher graveyard
+zone @ex_shock graveyard
+life p2 38
+decision p1 priority

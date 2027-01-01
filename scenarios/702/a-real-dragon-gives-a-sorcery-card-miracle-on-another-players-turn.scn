@@ -1,0 +1,88 @@
+# In an opponent's upkeep a creature's controller discards a card and draws one, the first that turn: a sorcery card, which has
+# miracle for {2} while it is in that hand (CR 702.94a, 113.10). It is revealed and cast then, for {2} and not for its mana cost. In
+# the next opponent's upkeep the first card is a creature card, and nothing is asked.
+scenario a-real-dragon-gives-a-sorcery-card-miracle-on-another-players-turn
+cites 702.94a
+source cr-rule 702.94a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Old Teller" oracle 61a41cf1-60cc-45ba-aa98-493c14e87d9d
+def "Stand-in Two" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tide Flat" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+card p1 battlefield "Old Teller" as @g
+card p1 hand "Plain Cub" as @h1
+card p1 hand "Plain Cub" as @h2
+card p1 library "Stand-in Two" as @m
+card p1 library "Filler Card" x 2
+card p1 library "Plain Cub" as @c
+card p1 battlefield "Tide Flat" as @i
+card p1 battlefield "Tide Flat" as @j
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 end
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose @h1
+
+[expect]
+decision p1 choose
+zone @h1 graveyard
+zone @m hand
+count p2 stack 0
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p2 priority upkeep
+zone @m hand
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose 1
+
+[expect]
+new-object @m
+zone @m stack
+tapped @i
+tapped @j
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @m graveyard
+count p1 hand 3
+
+[actions]
+p2 pass-to p3 upkeep
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p1 choose @h2
+
+[expect]
+decision p3 priority upkeep
+zone @c hand
+count p1 stack 0

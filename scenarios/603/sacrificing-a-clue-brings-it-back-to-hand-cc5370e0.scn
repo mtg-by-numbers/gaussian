@@ -1,0 +1,33 @@
+scenario sacrificing-a-clue-brings-it-back-to-hand-cc5370e0
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag oracle
+def "Card A" oracle cc5370e0-a0e6-4958-a6f2-093a3868b575
+def "Card B" oracle 2f7b46c1-3d82-4fd9-9882-589315cab47b
+
+[setup]
+card p1 graveyard "Card A" as @a
+card p1 battlefield "Card B" as @c
+mana p1 {C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @a hand
+zone @c graveyard

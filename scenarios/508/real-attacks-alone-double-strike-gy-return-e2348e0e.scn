@@ -1,0 +1,82 @@
+# CR 508.1m, 603.3d: a real {2}{W}{B} 3/4 legendary creature (Oracle id
+# e2348e0e-eeca-47b5-9417-bf4470ec29bb) grants double strike to a creature you
+# control that attacks alone and returns a target permanent card with mana value
+# 3 or less from your graveyard to the battlefield whenever it deals combat
+# damage to a player. Attacking alone triggers double strike and returns two
+# eligible cards across both combat damage steps (excluding a MV 5 card);
+# attacking with two creatures on the next turn does not grant double strike.
+scenario real-attacks-alone-double-strike-gy-return-e2348e0e
+cites 508.1m 603.3d
+source cr-rule 508.1m
+seats 2
+format duel
+tag oracle combat double-strike trigger graveyard
+def "Stand-in Knight" oracle e2348e0e-eeca-47b5-9417-bf4470ec29bb
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Three" oracle 092f2c34-1f75-4998-b219-2cf1ca73656d
+def "Stand-in Five" oracle 0d3d0da2-73fe-4f8a-b13c-23981eb7e2ee
+
+[setup]
+card p1 battlefield "Stand-in Knight" as @knight
+card p1 graveyard "Stand-in Bear" as @mv2
+card p1 graveyard "Stand-in Three" as @mv3
+card p1 graveyard "Stand-in Five" as @mv5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+# Attack alone (sole attacker): gains double strike, deals 3 first-strike + 3 regular damage.
+p1 pass
+p2 pass
+p1 attack @knight p2
+p1 pass
+p2 pass
+
+[expect]
+has-keyword @knight double-strike
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p2 17
+decision p1 choose
+offered target @mv3
+offered target @mv2
+not-offered target @mv5
+
+[actions]
+p1 choose target @mv3
+p1 pass
+p2 pass
+# Second combat damage step: deals 3 more damage and returns @mv2.
+p1 pass
+p2 pass
+p1 choose target @mv2
+p1 pass
+p2 pass
+
+[expect]
+life p2 14
+zone @mv3 battlefield
+zone @mv2 battlefield
+zone @mv5 graveyard
+
+[actions]
+# Next p1 combat: attacking with two creatures does not trigger double strike.
+p1 pass-to p2 main1
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @knight p2
+p1 attack @mv2 p2
+p1 attack done
+
+[expect]
+not-keyword @knight double-strike
+not-keyword @mv2 double-strike

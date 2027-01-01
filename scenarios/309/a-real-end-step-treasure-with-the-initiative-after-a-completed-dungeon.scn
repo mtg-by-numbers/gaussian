@@ -1,0 +1,84 @@
+# At the beginning of their end step a player with the initiative makes a Treasure, or three if they
+# have completed a dungeon. Four ventures took p1 through one.
+scenario a-real-end-step-treasure-with-the-initiative-after-a-completed-dungeon
+cites 309.7
+source cr-rule 309.7
+seats 4
+format commander
+tag oracle multiplayer
+def "Night Scout" oracle afc1c443-93e3-4ef4-a404-1d9fc13e0b02
+def "Iron Gate" oracle a53baf90-8d0c-4900-9f24-893ad31628ec
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+designate p1 initiative
+card p1 battlefield "Night Scout"
+card p1 battlefield "Blue Isle" x 20
+card p1 battlefield "Iron Gate" as @gate
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+[actions]
+p1 activate @gate ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @gate ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @gate ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+p1 activate @gate ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+dungeons-completed p1 1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+p1 pass-to p1 empty
+
+[expect]
+tokens p1 3 artifact

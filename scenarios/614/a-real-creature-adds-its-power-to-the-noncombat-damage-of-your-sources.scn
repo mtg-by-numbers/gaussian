@@ -1,0 +1,63 @@
+# Noncombat damage from a source p1 controls to p2 or p2's permanents is as much more as the creature's
+# power, read as it would be dealt (CR 208.1): 2, then 5. Combat damage, damage to p1's own
+# creature and damage from p2's source are what they are.
+scenario a-real-creature-adds-its-power-to-the-noncombat-damage-of-your-sources
+cites 614.1a 208.1
+source cr-rule 614.1a
+seats 2
+format duel
+tag replacement damage oracle
+def "Far Archer" oracle c8f8b4ed-8455-45cd-a24c-e2f42cd5e5b1
+def "Sudden Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Stand-in Rogue" oracle 1134eea5-e931-4cb2-9e30-64c227386d43
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Far Archer" as @arch
+card p1 battlefield "Plain Bear" as @mine
+card p2 battlefield "Plain Bear" as @their
+card p2 battlefield "Stand-in Rogue" as @tough
+card p1 hand "Sudden Growth" as @grow
+mana p1 {G}
+card p1 library "Plain Bear" x 12
+card p2 library "Plain Bear" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @mine p2 1
+p1 op DEAL_DAMAGE @mine @tough 1
+p1 op DEAL_DAMAGE @mine @arch 1
+
+[expect]
+life p2 17
+damage @tough 3
+damage @arch 1
+
+[actions]
+p1 op DEAL_DAMAGE @their @mine 1
+
+[expect]
+damage @mine 1
+
+[actions]
+p1 cast @grow target @arch
+p1 pass
+p2 pass
+p1 op DEAL_DAMAGE @mine p2 1
+
+[expect]
+life p2 11
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @mine p2
+p1 pass
+p2 pass
+p2 block done
+p1 pass-to p1 main2
+
+[expect]
+life p2 9

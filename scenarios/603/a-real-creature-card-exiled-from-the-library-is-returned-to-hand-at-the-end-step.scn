@@ -1,0 +1,72 @@
+# A sorcery (Oracle id ce690a21-8117-420e-be00-cd6d9923a812) destroys the artifacts of the opponents, exiles
+# as many cards from the top of the library and puts a creature card among them onto the battlefield. The
+# delayed trigger returns that permanent to its owner's hand, and not the other exiled card (CR 603.7c,
+# 608.2c).
+scenario a-real-creature-card-exiled-from-the-library-is-returned-to-hand-at-the-end-step
+cites 603.7c
+source cr-rule 603.7c
+seats 3
+format commander
+tag delayed library hand oracle multiplayer
+def "Card A" oracle ce690a21-8117-420e-be00-cd6d9923a812
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Elder Bear" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+def "Five Bear" oracle a13b02c2-7ec1-4032-99cc-c76fe512914e
+def "Tin Rock" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+
+[setup]
+card p1 hand "Card A" as @s
+card p2 battlefield "Tin Rock" as @r
+card p3 battlefield "Tin Rock" as @q
+card p1 battlefield "Tin Rock" as @own
+card p1 library "Bear" as @b
+card p1 library "Elder Bear" as @c
+card p1 battlefield "Five Bear" as @mine
+mana p1 {R}{R}{C}{C}{C}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p1 choose yes
+p1 choose @b
+
+[expect]
+zone @b battlefield
+zone @c exile
+zone @own battlefield
+zone @r graveyard
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+offered attack @b p2
+
+[actions]
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+zone @b battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @b hand
+zone @c exile
+zone @mine battlefield
+stack 0

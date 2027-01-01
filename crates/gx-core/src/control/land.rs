@@ -25,6 +25,8 @@
 //!   it in `lands_played`. The player keeps priority with the pass count at
 //!   zero, and CR 117.5's loop runs again before the next decision.
 
+use gx_prog::player_rule::{gate, kind};
+use gx_state::event::emit::enter_face;
 use gx_state::event::{EmitStore, Event};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -34,7 +36,7 @@ use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::Buffer;
 
 use super::cast::faces::on_adventure;
-use super::cast::origin::{exile_permit, top_permit};
+use super::cast::origin::{exile_permit, exile_rule, permit, top_permit};
 use super::{Ctx, FrameRef, GameStore, StepError, player_rules, priority, step};
 use crate::legal::{Sink, class, code};
 
@@ -79,6 +81,12 @@ pub mod action {
     pub const UNLOCK_LEFT: u32 = 7;
     /// Pay the mana cost of a Room's locked right half to unlock it.
     pub const UNLOCK_RIGHT: u32 = 8;
+    /// Pay for the end of an effect that lasts until its controller does
+    /// (CR 116.2c, 611.2a; `control::special::end_effect`).
+    pub const END_EFFECT: u32 = 9;
+    /// Pay the mana cost of the top card of the library, which a rule gives it as its plot cost, and exile it
+    /// face up (CR 116.2k, 702.170a; `control::special::plot`); its own plot cost is [`PLOT`].
+    pub const GIVEN_PLOT: u32 = 10;
 }
 
 /// The land card type bit (02-signature order).
@@ -86,46 +94,80 @@ pub(crate) const LAND: u16 = 1 << 8;
 
 /// Lands a seat may play this turn (CR 305.2): one, plus one more for each
 /// active "you may play an additional land on each of your turns" permanent
-/// that seat controls (CR 305.2, `Program::player_rules`). The one place the
-/// limit is read. A program with no player rule pays one flag test here and
+/// that seat controls (CR 305.2, `Program::player_rules`), and none while a rule says that
+/// the seat can't play lands (CR 101.2). The one place the limit is read. A program with no player rule pays one flag test here and
 /// never walks the battlefield.
 pub fn limit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
 ) -> Result<u8, StepError> {
+    Ok(left_open(cx, seat)?.0)
+}
+
+/// [`limit`], and whether a rule bars `seat`'s lands from the hand alone (CR 101.2, 305.1): one walk finds both.
+fn left_open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<(u8, bool), StepError> {
     if !cx.env.derive.prog.has_player_rules() {
         // A rule an effect gave for the turn needs no card with a player rule;
         // a program with no such effect reads no row.
-        return Ok(if cx.env.derive.prog.has_turn_rules() {
+        let n = if cx.env.derive.prog.has_turn_rules() {
             turn_limit(cx.g, seat)
         } else {
             1
-        });
+        };
+        return Ok((n, false));
     }
     cx.pull(gx_view::derive::ViewId::Chars)?;
-    Ok(limit_of(cx.env.derive.prog, cx.g, &cx.d.view(), seat))
+    Ok(rules_of(cx.env.derive.prog, cx.g, &cx.d.view(), seat))
 }
 
-/// [`limit`] from an already pulled `chars` view and a store: a resolution
-/// reads the limit through [`crate::exec`], where no [`Ctx`] is in scope.
+/// The plain part of a `CANT_PLAY_LANDS` rule's `n`: 0 bars every zone, [`cant_play_lands::FROM_HAND`](gx_prog::player_rule::cant_play_lands) bars only the hand.
+#[inline]
+fn plain(n: u8) -> u8 {
+    // Engine point (CR 305.2, 611.3a): wrong, the condition bits are read as the number.
+    if gx_state::mutant::on("land-ban-reads-raw-number") {
+        n
+    } else {
+        gate::plain(n)
+    }
+}
+
+/// [`left_open`] from an already pulled `chars` view.
 /// Only a program with a player rule reaches this walk (CR 305.2).
 #[cold]
 #[inline(never)]
-pub(crate) fn limit_of<G: EmitStore + ?Sized>(
+fn rules_of<G: EmitStore + gx_view::derive::Source + ?Sized>(
     prog: &dyn gx_view::derive::Program,
     g: &mut G,
     v: &gx_view::derive::View<'_>,
     seat: u8,
-) -> u8 {
+) -> (u8, bool) {
     let mut n = if prog.has_turn_rules() {
         u16::from(turn_limit(g, seat))
     } else {
         1
     };
-    for r in player_rules::collect(prog, g, v, seat, gx_prog::player_rule::kind::EXTRA_LANDS) {
-        n += u16::from(r.n);
+    // CR 101.2: "can't play lands" wins over every permission to, so no play is left, however many the
+    // seat has made.
+    let (mut banned, mut hand) = (false, false);
+    let want = |k| matches!(k, kind::EXTRA_LANDS | kind::CANT_PLAY_LANDS);
+    player_rules::each_where(prog, g, v, seat, want, |r| match r.what() {
+        kind::EXTRA_LANDS => n = n.saturating_add(u16::from(plain(r.n))),
+        _ => match plain(r.n) {
+            0 => banned = true,
+            gx_prog::player_rule::cant_play_lands::FROM_HAND => hand = true,
+            _ => {}
+        },
+    });
+    // Engine point (CR 101.2): wrong, a ban on lands from the hand is not read.
+    let hand = hand && !gx_state::mutant::on("play-from-hand-ban-allows-lands");
+    // Engine point (CR 305.2): wrong, the ban is not read.
+    if banned && !gx_state::mutant::on("land-play-ban-unread") {
+        return (0, hand);
     }
-    n.min(u16::from(u8::MAX)) as u8
+    (n.min(u16::from(u8::MAX)) as u8, hand)
 }
 
 /// One land play, plus the plays the effects that resolved this turn gave
@@ -164,12 +206,23 @@ pub(super) fn play_left<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     Ok(active == Some(seat) && played(cx.g, seat) < limit(cx, seat)?)
 }
 
+/// Which land plays are open to a seat, cards aside (CR 305.1, 305.2).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Open {
+    /// None.
+    Shut,
+    /// Any but one from the hand, which a rule bars (CR 101.2).
+    BeyondHand,
+    /// Any.
+    All,
+}
+
 /// Whether `seat` may play a land now assuming the stack is empty (CR 305.1
-/// to 305.3, 116.2a): active seat, main phase, a land play left.
+/// to 305.3, 116.2a): active seat, main phase, a land play left; and from where.
 pub(super) fn may_play_empty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-) -> Result<bool, StepError> {
+) -> Result<Open, StepError> {
     use core::mem::offset_of;
     use gx_state::store::d13_multiplayer::SeatHeader;
     let (active, cursor) = {
@@ -189,21 +242,25 @@ pub(super) fn may_play_empty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     // Engine point (CR 505.6b): a seat that is not the active seat may play a land.
     let other_seat = active != Some(seat) && !gx_state::mutant::on("land-play-any-seat");
     if other_seat || !main {
-        return Ok(false);
+        return Ok(Open::Shut);
     }
     let played = played(cx.g, seat);
-    // CR 305.2: the base land-play limit is always at least 1 (no rule lowers
-    // it below 1), so zero lands played always leaves a play open without
-    // walking the battlefield for `EXTRA_LANDS`.
-    if played == 0 {
-        return Ok(true);
+    // CR 305.2: the base land-play limit is at least 1 unless a rule says that the seat can't play
+    // lands, so in a program without one, zero lands played leaves a play open without a walk of the battlefield.
+    if played == 0 && !player_rules::may_ban_lands(cx.env.derive.prog) {
+        return Ok(Open::All);
     }
-    let limit = limit(cx, seat)?;
+    let (limit, hand_barred) = left_open(cx, seat)?;
     // Engine point `land-play-allows-equal` (CR 305.2a): wrong, a land play is
     // legal while the lands played do not exceed the limit.
-    Ok(played < limit
+    let open = played < limit
         || (played == limit && gx_state::mutant::on("land-play-allows-equal"))
-        || (gx_state::mutant::on("land-permission-ignores-limit") && permission_land(cx, seat)))
+        || (gx_state::mutant::on("land-permission-ignores-limit") && permission_land(cx, seat));
+    Ok(match (open, hand_barred) {
+        (false, _) => Open::Shut,
+        (true, true) => Open::BeyondHand,
+        (true, false) => Open::All,
+    })
 }
 
 /// Engine point `land-permission-ignores-limit` (CR 305.2b), cold: whether a
@@ -223,13 +280,13 @@ fn permission_land<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 fn may_play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-) -> Result<bool, StepError> {
+) -> Result<Open, StepError> {
     let empty = {
         let r = cx.g.regions();
         zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).is_empty()
     };
     if !empty {
-        return Ok(false);
+        return Ok(Open::Shut);
     }
     may_play_empty(cx, seat)
 }
@@ -262,17 +319,57 @@ fn land_playable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         (face == action::PLAY_LAND || !back_kept()) && exile_permit::land_permitted(cx, seat, slot);
     let prog = cx.env.derive.prog;
     let n = cx.g.regions().n;
+    let discarded = discarded_at(cx.g, slot);
     cx.g.regions()
         .slots
         .get(usize::from(slot))
         .filter(|s| {
             permitted
+                || (face == action::PLAY_LAND && mayhem(prog, s, seat, discarded))
                 || s.zone == zone::hand(usize::from(seat))
                 || (face == action::PLAY_LAND && on_adventure(s, seat, n))
         })
         .is_some_and(|s| {
             face < 2 && land_faces(prog, prog.features().faces, s.card) & (1 << face) != 0
         })
+}
+
+/// Whether the card now in `slot` arrived where it is by being discarded this turn.
+pub(super) fn discarded_at<G: GameStore>(g: &mut G, slot: u16) -> bool {
+    let incarnation = (g.regions().slots.get(usize::from(slot))).map_or(0, |s| s.incarnation);
+    crate::marks::discarded(g, ObjRef { slot, incarnation }.to_u32())
+}
+
+/// Whether the card in `s` has mayhem without a cost and lies in `seat`'s graveyard, `discarded` there this turn:
+/// then they may play it (CR 702.187c).
+pub(super) fn mayhem(
+    prog: &dyn gx_view::derive::Program,
+    s: &gx_state::store::d01_store_identity_zones::Slot,
+    seat: u8,
+    discarded: bool,
+) -> bool {
+    // Engine point (CR 702.187c): wrong, a card that was milled may be played too.
+    let was = discarded || gx_state::mutant::on("mayhem-land-of-any-card");
+    was && s.zone == zone::graveyard(usize::from(seat))
+        && prog.casting(s.card, 0).iter().any(|c| c.mayhem())
+}
+
+/// The bit of a land play's action byte that says which use of a permission it takes, when it can be
+/// played with several that differ: `USE | k << 1 | face`, `k` from 1. The first is the plain play.
+const USE: u8 = 0x40;
+
+/// The action byte of the land play with `face` up that takes use `k` of the permissions that cover it.
+pub const fn with_use(face: u8, k: u8) -> u8 {
+    USE | k << 1 | face
+}
+
+/// The face and the use that the action byte `b` of a land play names.
+pub const fn face_and_use(b: u8) -> (u8, usize) {
+    if b & USE != 0 {
+        (b & 1, ((b & !USE) >> 1) as usize)
+    } else {
+        (b, 0)
+    }
 }
 
 /// Engine point (CR 712.12): wrong, a card a permission names is a land by its main face alone.
@@ -292,6 +389,7 @@ pub(super) fn push_slot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         let hand = x.zone == zone::hand(usize::from(x.owner()));
         (land_faces(prog, faced, x.card), hand)
     });
+    let mut more = [0; 2];
     for a in [action::PLAY_LAND, action::PLAY_BACK] {
         // CR 712.12: outside the hand, a card with a land on its back is asked for each face.
         let open = faces & (1 << a) != 0
@@ -299,11 +397,82 @@ pub(super) fn push_slot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
                 || faces & 2 == 0
                 || land_playable(cx, seat, slot, a)
                 || top_permit::land_ok(cx, seat, (slot, a as u8))?);
-        if open && !sink.push(code(class::SPECIAL, operand(slot, a as u8))) {
+        if open
+            && !kept_out(cx, seat, (slot, a as u8))?
+            && !sink.push(code(class::SPECIAL, operand(slot, a as u8)))
+        {
+            return Ok(false);
+        }
+        if open
+            && !hand
+            && let Some(n) = more.get_mut(a as usize)
+        {
+            *n = more_uses(cx, seat, (slot, a as u8))?;
+        }
+    }
+    if more == [0; 2] {
+        return Ok(true);
+    }
+    // CR 601.3: the same play with each other use of a permission, for its player to choose from.
+    for act in USE..=USE | 0x3F {
+        let (face, k) = face_and_use(act);
+        if k != 0
+            && more.get(usize::from(face)).is_some_and(|&n| k <= n)
+            && !sink.push(code(class::SPECIAL, operand(slot, act)))
+        {
             return Ok(false);
         }
     }
     Ok(true)
+}
+
+/// How many uses past the first the land play of the graveyard card in `slot`, its face `face` up, can take.
+fn more_uses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    at: (u16, u8),
+) -> Result<usize, StepError> {
+    let n = top_permit::uses(cx, seat, at)?.len();
+    if n < 2 || land_playable(cx, seat, at.0, at.1.into()) || kept_out(cx, seat, at)? {
+        return Ok(0);
+    }
+    Ok(n - 1)
+}
+
+/// Whether an effect says that the card in `slot`, played by `seat` with face `face` up, can't enter
+/// the battlefield (CR 614.17): the same row [`play`] would propose, held against what can't happen. "Can't"
+/// wins over what lets a player play the card (CR 101.2), so the play isn't offered; it would leave the
+/// game as it was, to be offered again. One flag test for a program with no such effect.
+fn kept_out<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, face): (u16, u8),
+) -> Result<bool, StepError> {
+    // Engine point (CR 101.2): wrong, the play is offered.
+    if !cx.env.derive.prog.has_cant_enter() || gx_state::mutant::on("land-that-cant-enter-offered")
+    {
+        return Ok(false);
+    }
+    let ev = entering(cx, seat, (slot, face))?;
+    super::activate::forbidden(cx, &ev)
+}
+
+/// The move to the battlefield that is `seat`'s play of the land in `slot` with face `face` up (CR 305.1, 712.9: it
+/// enters with the face it was played as, `b`, 0 the main face).
+fn entering<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, face): (u16, u8),
+) -> Result<Event, StepError> {
+    let slots = cx.g.regions().slots;
+    let incarnation = (slots.get(usize::from(slot)))
+        .map(|s| s.incarnation)
+        .ok_or(StepError::OutOfRange)?;
+    let o = ObjRef { slot, incarnation };
+    let to = pack_dest(zone::battlefield(cx.layout_seats()), Pos::Bottom);
+    Ok(Event::zone_move(0, o.to_u32(), to, Cause::Play)
+        .with_seat(seat)
+        .with_b(u32::from(face)))
 }
 
 /// Adds to `walk`, which holds the hand, the other slots whose land plays
@@ -320,6 +489,10 @@ pub(super) fn beyond_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
 ) -> Result<(), StepError> {
     super::cast::faces::adventures(cx.g, seat, walk);
     exile_permit::lands(cx, seat, walk);
+    if !cx.env.derive.prog.has_play_permits() {
+        return Ok(());
+    }
+    exile_rule::slots(cx, seat, true, walk);
     top_permit::lands(cx, seat, walk)
 }
 
@@ -332,11 +505,12 @@ pub(super) fn list_empty_stack<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     seat: u8,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
-    if !may_play_empty(cx, seat)? {
-        return Ok(());
-    }
+    let mut walk = match may_play_empty(cx, seat)? {
+        Open::Shut => return Ok(()),
+        Open::BeyondHand => super::cast::SlotWalk::empty(),
+        Open::All => super::cast::SlotWalk::hand(cx.g, seat),
+    };
     let faced = cx.env.derive.prog.features().faces;
-    let mut walk = super::cast::SlotWalk::hand(cx.g, seat);
     beyond_hand(cx, seat, &mut walk)?;
     while let Some(slot) = walk.pop() {
         if !push_slot(cx, (seat, faced), slot, sink)? {
@@ -374,44 +548,56 @@ pub fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     arg: u32,
 ) -> Result<(), StepError> {
-    let (slot, face) = split(arg);
+    let (slot, act) = split(arg);
+    let (face, with) = face_and_use(act);
+    let at = (slot, face);
     let face = u32::from(face);
-    let at = (slot, face as u8);
     let permitted =
         face < 2 && !land_playable(cx, seat, slot, face) && top_permit::land_ok(cx, seat, at)?;
-    if !may_play(cx, seat)? || !(permitted || land_playable(cx, seat, slot, face)) {
+    let open = may_play(cx, seat)?;
+    let hand = zone::hand(usize::from(seat));
+    let slots = cx.g.regions().slots;
+    let in_hand = slots.get(usize::from(slot)).is_some_and(|s| s.zone == hand);
+    if open == Open::Shut
+        || open == Open::BeyondHand && in_hand
+        || !(permitted || land_playable(cx, seat, slot, face))
+        || kept_out(cx, seat, at)?
+        || with != 0 && !permitted
+    {
         return Err(StepError::OutOfRange);
     }
-    let inc =
-        cx.g.regions()
-            .slots
-            .get(usize::from(slot))
-            .map(|s| s.incarnation)
-            .ok_or(StepError::OutOfRange)?;
-    let o = ObjRef {
-        slot,
-        incarnation: inc,
-    };
-    if permitted {
-        top_permit::spend_land(cx, seat, at)?;
+    let mut ev = entering(cx, seat, at)?;
+    if permitted && !top_permit::spend_land(cx, seat, at, with)? {
+        return Err(StepError::OutOfRange);
+    }
+    let exile = zone::exile(cx.g.regions().n);
+    if cx
+        .g
+        .regions()
+        .slots
+        .get(usize::from(slot))
+        .is_some_and(|s| s.zone == exile)
+    {
+        let by = permit::used(cx, seat, at, None);
+        // CR 614.1d: a permission may say that its land enters tapped.
+        if by.tapped {
+            ev = ev.with_b(ev.b | enter_face::TAPPED);
+        }
+        // CR 601.3, 305.1: a permission to play one card is used up by the land.
+        permit::use_up(cx, by.one)?;
     }
     priority::after_action(cx, f)?;
     // Engine point (CR 405.6d): the land play is put on the stack.
-    let to = if gx_state::mutant::on("land-play-uses-stack") {
-        pack_dest(zone::stack(cx.layout_seats()), Pos::Top)
-    } else {
-        pack_dest(zone::battlefield(cx.layout_seats()), Pos::Bottom)
-    };
-    // CR 712.9: it enters with the face it was played as (`b`, 0 the main face).
-    // Engine point: wrong, a land played as its back face enters front face up.
-    let face = if gx_state::mutant::on("modal-land-enters-front") {
-        0
-    } else {
-        face
-    };
-    let ev = Event::zone_move(0, o.to_u32(), to, Cause::Play)
-        .with_seat(seat)
-        .with_b(face);
+    if gx_state::mutant::on("land-play-uses-stack") {
+        let to = pack_dest(zone::stack(cx.layout_seats()), Pos::Top);
+        ev = Event::zone_move(0, ev.a, to, Cause::Play)
+            .with_seat(seat)
+            .with_b(ev.b);
+    }
+    // Engine point (CR 712.9): wrong, a land played as its back face enters front face up.
+    if gx_state::mutant::on("modal-land-enters-front") {
+        ev = ev.with_b(0);
+    }
     // A replacement choice pushes its `Replace` frame above this one; the
     // `Priority` frame poses again once it pops.
     step::propose_one(cx, f.at, ev)?;

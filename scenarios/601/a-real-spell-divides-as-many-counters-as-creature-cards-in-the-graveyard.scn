@@ -1,0 +1,51 @@
+# Oracle id c19f4a43-85bb-4070-a237-171597c94ec3: three creature cards in the graveyard, three counters, two and one; the third creature
+# gets none, and all three gain vigilance (CR 601.2d, 608.2c).
+scenario a-real-spell-divides-as-many-counters-as-creature-cards-in-the-graveyard
+cites 601.2d
+source cr-rule 601.2d
+seats 4
+format commander
+tag oracle counter target multiplayer
+def "Card A" oracle c19f4a43-85bb-4070-a237-171597c94ec3
+def "Card O" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card S" oracle 7397036f-8114-47cc-b52f-c532a6845d16
+
+[setup]
+card p1 hand "Card A" as @s
+card p1 graveyard "Card B" x 3
+card p1 graveyard "Card S"
+card p1 battlefield "Card B" as @x
+card p1 battlefield "Card B" as @y
+card p1 battlefield "Card B" as @z
+card p2 battlefield "Card O" as @a
+card p3 battlefield "Card O" as @b
+card p4 battlefield "Card O" as @c
+mana p1 {1}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @x target @y target done divide 2 1
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @x +1/+1 2
+counter @y +1/+1 1
+counter @z +1/+1 0
+has-keyword @x vigilance
+has-keyword @z vigilance
+not-keyword @a vigilance
+stack 0

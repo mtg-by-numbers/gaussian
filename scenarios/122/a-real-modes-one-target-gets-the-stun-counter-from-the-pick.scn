@@ -1,0 +1,42 @@
+# The second mode of a real sorcery (Oracle id 14c3e48b-4c4e-4787-8c50-0e3aee19aa23) has one target: it is
+# the only one a stun counter can go on (CR 608.2d).
+scenario a-real-modes-one-target-gets-the-stun-counter-from-the-pick
+cites 122.1d
+source cr-rule 122.1d
+seats 2
+format duel
+tag counter target modal oracle
+def "Stand-in Stairs" oracle 14c3e48b-4c4e-4787-8c50-0e3aee19aa23
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Bear" as @c
+card p1 hand "Stand-in Stairs" as @s
+turn p1 main1 number 3
+priority p1
+mana p1 {W}{W}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+
+[actions]
+p1 cast @s mode 1 target @a
+p1 choose done
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+not-offered choose @b
+not-offered choose done
+
+[actions]
+p1 choose @a
+
+[expect]
+tapped @a
+untapped @b
+counter @a stun 1
+counter @b stun 0

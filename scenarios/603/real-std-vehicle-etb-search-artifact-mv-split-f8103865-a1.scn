@@ -1,0 +1,80 @@
+# Four seats. CR 603.3 (ruling 2025-02-07): a real 6/5 vigilance Vehicle
+# (Oracle id f8103865-5086-4f16-a35a-a56acdab1547) triggers on entry to
+# optionally search its controller's library for an artifact card, putting it
+# onto the battlefield if mana value 2 or less or into hand otherwise, then
+# shuffling only if searched. Copy 1 finds a mana value 2 artifact (enters the
+# battlefield); copy 2 finds a mana value 3 artifact (goes to hand); a non-
+# artifact is not offered.
+scenario real-std-vehicle-etb-search-artifact-mv-split-f8103865-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger enters search artifact mana-value multiplayer
+def "Stand-in Vehicle" oracle f8103865-5086-4f16-a35a-a56acdab1547
+def "Stand-in Stone" oracle ef5d7b38-b782-4fb0-b6cd-3da36995ab39
+def "Stand-in Globe" oracle f6de5bd7-7704-4a0c-a27a-9e565e49f5e9
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7
+tape shuffle p1 1 2 3 4 5 6
+card p1 hand "Stand-in Vehicle" as @v1
+card p1 hand "Stand-in Vehicle" as @v2
+mana p1 {8}{W}{W}{U}{U}
+card p1 library "Stand-in Bear" as @nonart
+card p1 library "Stand-in Stone" as @mv2
+card p1 library "Stand-in Globe" as @mv3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @v1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @mv2
+offered choose @mv3
+not-offered choose @nonart
+
+[actions]
+p1 choose @mv2
+
+[expect]
+zone @mv2 battlefield
+events Shuffle 1
+
+[actions]
+p1 cast @v2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @mv3
+
+[expect]
+zone @mv3 hand
+events Shuffle 2

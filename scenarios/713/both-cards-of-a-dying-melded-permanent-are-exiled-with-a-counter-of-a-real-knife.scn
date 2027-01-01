@@ -1,0 +1,48 @@
+# A melded permanent would die. Both of its cards are exiled, and what is done to it as it goes there is done to both: each
+# has a hit counter (CR 713.8c, 614.6).
+scenario both-cards-of-a-dying-melded-permanent-are-exiled-with-a-counter-of-a-real-knife
+cites 713.8c
+source cr-rule 713.8c
+seats 4
+format commander
+tag replace exile meld oracle multiplayer
+def "Quiet Knife" oracle 1822f924-51ba-4f81-92cc-6c5d741a33f9
+def "Strike Down" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Meld Land" oracle 0e735ba6-7fd1-4d12-b20c-21525dc1e2b5
+def "Meld Partner" oracle 7cb29569-48e1-4782-9906-fad155ebfafe
+def "Whole Beast" oracle f4905c40-003e-4992-b8d7-3f07ba09c686
+
+[setup]
+card p1 battlefield "Meld Land" as @land
+card p1 battlefield "Meld Partner" as @part
+await @whole "Whole Beast"
+card p2 battlefield "Quiet Knife" as @s
+card p2 hand "Strike Down" as @k
+mana p2 {B}{B}{B}
+mana p1 {W}{W}{W}{U}{U}{U}{B}{B}{B}{B}{B}{B}{R}{R}{R}{G}{G}{G}{4}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @land ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @part
+p1 pass
+p2 cast @k target @whole
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @land exile
+zone @part exile
+now-counter @land hit 1
+now-counter @part hit 1

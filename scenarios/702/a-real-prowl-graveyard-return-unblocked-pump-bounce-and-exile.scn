@@ -1,0 +1,136 @@
+# CR 702.76a: exercises d2964a68 (graveyard return on Goblin/Rogue combat damage + Prowl {1}{B}), dadae60e
+# (unblocked Rogue +2/+1 + Prowl {1}{B}), d39a1e12 (Prowl {3}{U} + ETB bounce per opponent), and f8526509
+# (Prowl {2}{B} + ETB if prowled exile 3 from target opponent's library) across four seats.
+scenario a-real-prowl-graveyard-return-unblocked-pump-bounce-and-exile
+cites 702.76a
+source cr-rule 702.76a
+seats 4
+format commander
+tag keyword cost alternative combat oracle multiplayer
+def "Card P5" oracle d2964a68-36d9-4b05-8f34-540969b410bf
+def "Card P6" oracle dadae60e-b91e-435f-85e0-518dfa419530
+def "Card P7" oracle d39a1e12-bb6b-4e7a-96a4-5dab98084716
+def "Card P8" oracle f8526509-2e14-4ac0-b1de-cf4ee7d4f875
+def "Sneak Rogue" oracle 5a55641b-0818-4418-a2e5-44157056353c
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dark Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Blue Cove" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+tape shuffle p2 1 2 3
+card p1 graveyard "Card P5" as @snitch
+card p1 battlefield "Card P6" as @bandit
+card p1 hand "Card P7" as @thief
+card p1 hand "Card P8" as @squad
+card p1 battlefield "Sneak Rogue" as @rogue
+card p1 battlefield "Dark Bog" as @b1
+card p1 battlefield "Dark Bog" as @b2
+card p1 battlefield "Dark Bog" as @b3
+card p1 battlefield "Dark Bog" as @b4
+card p1 battlefield "Dark Bog" as @b5
+card p1 battlefield "Dark Bog" as @b6
+card p1 battlefield "Dark Bog" as @b7
+card p1 battlefield "Blue Cove" as @u1
+card p1 battlefield "Blue Cove" as @u2
+card p1 battlefield "Blue Cove" as @u3
+card p1 battlefield "Blue Cove" as @u4
+card p2 battlefield "Bear" as @b_p2
+card p3 battlefield "Bear" as @b_p3
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" as @p2_1
+card p2 library "Filler Card" as @p2_2
+card p2 library "Filler Card" as @p2_3
+card p2 library "Filler Card" x 3
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+# Sneak Rogue (unblockable 1/2) attacks p4 -> bandit triggers (+2/+1 -> 3/3), deals 3 combat damage ->
+# snitch in graveyard triggers -> p1 returns snitch to hand!
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @rogue p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Bandit unblocked trigger resolves -> @rogue is 3/3.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Advance from declare blockers to combat damage.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Combat damage dealt (3 to p4) -> snitch GY trigger resolves -> yes (return to hand).
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+life p4 37
+zone @snitch hand
+
+[actions]
+p1 pass-to p1 main2
+# Cast snitch for Prowl {1}{B}, thief for Prowl {3}{U}, squad for Prowl {2}{B}.
+p1 cast @snitch
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @snitch battlefield
+
+[actions]
+p1 cast @thief
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Thief ETB: bounce @b_p2 (p2) and @b_p3 (p3), nothing for p4.
+p1 choose @b_p2
+p1 choose @b_p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @thief battlefield
+zone @b_p2 hand
+zone @b_p3 hand
+
+[actions]
+p1 cast @squad
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Squad ETB (prowled): target p2, exile 3 cards from p2's library.
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @p2_1
+p1 choose @p2_2
+p1 choose @p2_3
+
+[expect]
+zone @squad battlefield
+count p2 exile 3

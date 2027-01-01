@@ -56,14 +56,42 @@ pub(super) fn leg(c: &ActCond) -> Result<spell::Leg, Refusal> {
             filter: tally::history_filter(id, crate::routine::m1p::history::code(cmp)),
         });
     }
+    // CR 602.5: one of two tallies is enough.
+    if let ActCond::Either(a, b) = c {
+        let (first, second) = (leg(a)?, leg(b)?);
+        let mut asked = tally::asked(&second);
+        let (Some(other), None) = (asked.next(), asked.next()) else {
+            return Err("compile:activation mode".into());
+        };
+        if [&first, &second]
+            .iter()
+            .any(|l| l.kind != leg::REQUIRES_CONTROL || l.n & tally::ACT_HISTORY == 0)
+        {
+            return Err("compile:activation mode".into());
+        }
+        return Ok(spell::Leg {
+            filter: tally::or_history(first.filter, other),
+            ..first
+        });
+    }
+    // CR 602.5e, 605.3a: no count and no turn; a leg of its own says who pays has no time for it.
+    if *c == ActCond::AsInstant {
+        return Ok(spell::Leg {
+            kind: leg::INSTANT_ONLY,
+            n: 0,
+            filter: gx_prog::filter::Filter::ANY,
+        });
+    }
     let n = match *c {
         ActCond::YourTurn => leg::YOUR_TURN,
+        ActCond::ByAnOpponent => leg::YOUR_TURN | gx_prog::spell_legs::NOT_CONTROLLER,
         ActCond::YourUpkeep => leg::YOUR_TURN | leg::YOUR_UPKEEP,
         ActCond::CombatWindow(w) => {
             leg::YOUR_TURN | leg::COMBAT_WINDOW | u16::from(crate::casting::combat_window_code(w))
         }
         ActCond::MaxSpeed => leg::MAX_SPEED,
         ActCond::CitysBlessing => leg::MAX_SPEED | leg::BLESSING,
+        ActCond::DungeonCompleted => leg::MAX_SPEED | leg::DUNGEON,
         ActCond::CardsIn { zone, n, exact } => {
             let z = match zone {
                 Zone::Graveyard => 0,
@@ -206,6 +234,7 @@ fn watched<'a>(c: &'a ActCond, out: &mut Vec<(WatchEdge, &'a Filter)>) {
         } => out.push((WatchEdge::Attacked, &Filter::Any)),
         ActCond::Watched { edge, filter, .. } => out.push((*edge, filter)),
         ActCond::AllOf(all) => all.iter().for_each(|c| watched(c, out)),
+        ActCond::Either(a, b) => [a, b].into_iter().for_each(|c| watched(c, out)),
         _ => {}
     }
 }
@@ -221,16 +250,16 @@ pub(in crate::layout) fn name_watches(
     let mut asked = Vec::new();
     watched(c, &mut asked);
     let mut asked = asked.into_iter();
-    for l in legs.iter_mut().filter(|l| l.n & tally::ACT_HISTORY != 0) {
-        let Some((id, op)) = tally::history_of(&l.filter).filter(|h| h.0 & UNNAMED == UNNAMED)
-        else {
-            continue;
-        };
-        let (edge, f) = asked.next().ok_or("compile:activation watch")?;
-        let own = crate::routine::m1p::history::watch_of_source(edge, f, watches, st)?;
-        l.filter = tally::history_filter(id & !UNNAMED | own, op);
-    }
-    Ok(())
+    legs.iter_mut().try_for_each(|l| {
+        tally::rename(l, |id| {
+            if id & UNNAMED != UNNAMED {
+                return Ok(None);
+            }
+            let (edge, f) = asked.next().ok_or("compile:activation watch")?;
+            let own = crate::routine::m1p::history::watch_of_source(edge, f, watches, st)?;
+            Ok(Some(id & !UNNAMED | own))
+        })
+    })
 }
 
 /// Pushes the legs of the condition `c` onto `legs`: one, or one for each
@@ -265,7 +294,7 @@ pub(in crate::layout) fn power_up_of(
     own: Option<&gx_ir::cost::ManaCost>,
 ) -> Result<(), Refusal> {
     use gx_ir::cost::FlexPip;
-    if !r.legs.iter().any(leg::by_own_cost) {
+    if !r.legs.iter().any(|l| l.kind == leg::LESS_BY_OWN_COST) {
         return Ok(());
     }
     let asks = |c: gx_ir::filter::Colour| r.cost.get(c as usize).is_some_and(|&n| n > 0);
@@ -291,6 +320,33 @@ pub(in crate::layout) fn not_granted(limits: &gx_ir::ability::Limits) -> Result<
     Ok(())
 }
 
+/// The leg that asks every player still in the game, or each opponent against the activator (CR 602.5).
+fn of_players(c: &ActCond, st: &crate::filter::Subtypes) -> Result<spell::Leg, Refusal> {
+    let one = |c: &ActCond, bits: fn(u16) -> Option<u16>| {
+        let l = super::act_cond(c, st)?;
+        let n = bits(l.n).filter(|_| l.kind == leg::REQUIRES_CONTROL);
+        let kind = spell_legs::REQUIRES_OPPONENT;
+        n.map(|n| spell::Leg { kind, n, ..l })
+            .ok_or_else(|| "compile:activation mode".into())
+    };
+    match c {
+        // CR 102.1: the count of the activator's own cards, asked of every player.
+        ActCond::SomePlayer(c) => one(c, |n| {
+            (n & leg::CARDS_IN != 0).then_some(n | spell_legs::ANYONE)
+        }),
+        // CR 109.5: each side counted as the count leg counts.
+        ActCond::OpponentLeads { by, filter } => {
+            let filter = filter.clone();
+            let mut l = one(&ActCond::Controls { n: 1, filter }, |_| {
+                Some(spell_legs::OPP_MORE)
+            })?;
+            l.n |= u16::from(*by);
+            Ok(l)
+        }
+        _ => Err("compile:activation mode".into()),
+    }
+}
+
 /// The leg of [`ActCond::DifferentAmong`], [`ActCond::YardAndBoard`],
 /// [`ActCond::Not`] of the activator's turn, a permanent count or a card count at least `n`, or
 /// [`ActCond::LifeAtLeast`] (CR 602.5b); an `AllOf` is its arms' legs, each
@@ -298,6 +354,7 @@ pub(in crate::layout) fn not_granted(limits: &gx_ir::ability::Limits) -> Result<
 pub(super) fn more(c: &ActCond, st: &crate::filter::Subtypes) -> Result<spell::Leg, Refusal> {
     let compile = |f: &Filter| crate::filter::compile(f, crate::filter::Site::Other, st);
     let (kind, n, filter) = match c {
+        ActCond::AsInstant => return leg(c),
         ActCond::DifferentAmong { prop, n, filter } => {
             let bit = match prop {
                 DistinctProp::Names => spell_legs::DIFF_NAMES,
@@ -340,6 +397,8 @@ pub(super) fn more(c: &ActCond, st: &crate::filter::Subtypes) -> Result<spell::L
             let l = super::act_cond(inner, st)?;
             return Ok(spell::Leg { n: l.n | bit, ..l });
         }
+        ActCond::Either(..) => return leg(c),
+        ActCond::SomePlayer(_) | ActCond::OpponentLeads { .. } => return of_players(c, st),
         // CR 406.1, 108.3: the exiled cards the activator owns.
         ActCond::ExileOwned(n @ 1..) => (
             leg::REQUIRES_CONTROL,

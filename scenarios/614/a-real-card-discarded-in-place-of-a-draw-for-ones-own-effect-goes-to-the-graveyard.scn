@@ -1,0 +1,58 @@
+# Four seats. p1's own real enchantment (Oracle id eae87919-6322-4bd2-ae9c-b1ce25d686da) has a player discard a
+# card in place of a draw. p2's real spell (6d42dff5-97ec-4768-b112-84a3584d0b87) has each player draw two, and p1
+# discards a real card (ee2ab1ab-be1e-4e56-99f2-7784f7350b41) that enters the battlefield when an opponent's
+# ability causes its discard. Our reading, no ruling: p1's enchantment causes it, so it goes to the graveyard
+# although an opponent's spell caused the draw (CR 109.5, 614.6).
+scenario a-real-card-discarded-in-place-of-a-draw-for-ones-own-effect-goes-to-the-graveyard
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag draw replace choose oracle multiplayer
+def "Card A" oracle eae87919-6322-4bd2-ae9c-b1ce25d686da
+def "Card B" oracle ee2ab1ab-be1e-4e56-99f2-7784f7350b41
+def "Card C" oracle 6d42dff5-97ec-4768-b112-84a3584d0b87
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 hand "Card B" as @b
+card p2 hand "Card C" as @c
+mana p2 {U}{U}
+card p1 library "Filler Card" as @l1
+card p1 library "Filler Card" as @l2
+card p1 library "Filler Card" as @l3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @c
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @b
+
+[expect]
+zone @b graveyard
+zone @l1 hand
+decision p1 choose
+
+[actions]
+p1 choose @l1
+
+[expect]
+zone @l1 graveyard
+zone @l2 hand
+count p1 hand 1
+count p2 graveyard 3
+life p1 40
+decision p2 priority main1

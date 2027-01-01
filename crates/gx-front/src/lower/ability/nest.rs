@@ -6,9 +6,10 @@
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use super::{Effect, Refusal, Value, args, effects_of, field, kind};
+use crate::lower::filter;
 use crate::lower::flow;
 use crate::lower::keyword_act;
-use crate::lower::lanes::m1_t4::{field_mut, node};
+use crate::lower::total_word::{field_mut, node};
 
 thread_local! {
     /// The index of the top-level effect whose nested body is being lowered.
@@ -30,7 +31,16 @@ pub(super) fn effects_at(
         ENCLOSING.set(prev);
         return r.map(|e| vec![e]);
     }
+    if let Some(r) = crate::lower::enter::when::put(op, |op| effects_at(op, base, enclosing)) {
+        return r;
+    }
     if let Some(r) = crate::lower::library::exile_with_counters(op, enclosing.unwrap_or(base)) {
+        return r;
+    }
+    if let Some(r) = crate::lower::library::put_transformed_attached(op) {
+        return r;
+    }
+    if let Some(r) = crate::lower::token_entry::with_more(op, base) {
         return r;
     }
     let mut list = effects_of(op)?;
@@ -55,19 +65,19 @@ pub(super) fn nested(
     r
 }
 
-/// A move of one target "still in the graveyard" as the conditional it says: if the target is a
-/// card in a graveyard, move it (CR 400.7, 608.2c). `None` for every other instruction.
-pub(super) fn if_still_there(inst: &Value) -> Option<Value> {
+/// A move of one object "from your graveyard", or of "it, if it is still exiled"
+/// ([`filter::one_still_in`]), as the conditional it says: if the target of a graveyard move, or
+/// an object no set of moved ones names, is there, move it (CR 400.7, 608.2c, 614.6). `None` for
+/// every other instruction.
+pub(in crate::lower) fn if_still_there(inst: &Value) -> Option<Value> {
     let op = field(args(inst), "operation");
     let there = field(args(op), "objects");
-    let one = field(args(there), "objects");
-    let read = kind(inst) == Some("Effect")
-        && kind(op) == Some("Move")
-        && kind(there) == Some("InZone")
-        && field(args(there), "zone").str() == Some("Graveyard")
-        && kind(one) == Some("One")
-        && kind(args(one)) == Some("Target");
-    if !read {
+    if kind(inst) != Some("Effect") || kind(op) != Some("Move") {
+        return None;
+    }
+    let (one, at) = filter::one_still_in(there)?;
+    let target = kind(args(one)) == Some("Target") && at == "Graveyard";
+    if !target && (filter::set(there).is_ok() || filter::obj_ref(args(one)).is_err()) {
         return None;
     }
     let obj =
@@ -76,7 +86,7 @@ pub(super) fn if_still_there(inst: &Value) -> Option<Value> {
     let mut then = inst.clone();
     let of = field_mut(field_mut(&mut then, "args")?, "operation")?;
     *field_mut(field_mut(of, "args")?, "objects")? = one.clone();
-    let zone = obj(vec![("Shared", Value::Str("Graveyard".into()))]);
+    let zone = obj(vec![("Shared", Value::Str(at.into()))]);
     let test = vec![
         ("object", args(one).clone()),
         ("filter", node("InZone", zone)),

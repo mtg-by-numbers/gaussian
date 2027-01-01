@@ -1,0 +1,50 @@
+# Four seats. A real 0/5 with a +1/+1 counter gets +1/+0 for each transformed permanent its controller controls (Oracle
+# id 07b4f5b5). A double-faced permanent counts while its back face is up: once it transforms, no longer once it turns
+# back, and an opponent's never (CR 701.27h, 613.4c).
+scenario a-real-power-counts-the-transformed-permanents-you-control
+cites 613.4c 701.27h
+source cr-rule 613.4c
+seats 4
+format commander
+tag static count faces oracle multiplayer
+def "Stand-in Mutant" oracle 07b4f5b5-47ef-43a5-af71-51693d775d4b
+def "Stand-in Gargoyle" oracle 9b5cf592-8385-4115-b27a-98f42bdf6329
+
+[setup]
+card p1 battlefield "Stand-in Mutant" as @m counter +1/+1 1
+card p1 battlefield "Stand-in Gargoyle" as @stone
+card p2 battlefield "Stand-in Gargoyle" as @theirs
+mana p1 {6}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+stats @m 1 6
+
+[actions]
+p1 activate @stone ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+back-face-up @stone
+stats @m 2 6
+
+[actions]
+p2 op SET_FACE @theirs 0 0
+
+[expect]
+back-face-up @theirs
+stats @m 2 6
+
+[actions]
+p1 op SET_FACE @stone 0 0
+
+[expect]
+stats @m 1 6

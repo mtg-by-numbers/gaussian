@@ -62,10 +62,27 @@ pub(super) fn once(ev: &TriggerEvent, other: Option<&gx_ir::filter::Filter>, bit
     }
 }
 
+/// The row's condition of [`cond`] and [`pair_cond`] with its `this` bits, and its `members`: a test of the damage
+/// against a toughness is asked beside that of the pair's other object (CR 120.3, 603.2).
+pub(super) fn pair_row(
+    ev: &TriggerEvent,
+    other: Option<&gx_ir::filter::Filter>,
+    (members, got): ([Cond; 2], (Cond, u8)),
+    st: &Subtypes,
+) -> Result<((Cond, u8), [Cond; 2]), Refusal> {
+    let got = cond(ev, got)?;
+    if other.is_some() && got.0.kind == cond::DAMAGE_VS_TOUGHNESS {
+        let (pair, marks) = pair_cond(ev, other, (Cond::NONE, got.1), st)?;
+        let (row, members) = super::nth::both(pair, got.0)?;
+        return Ok(((row, marks), members));
+    }
+    Ok((pair_cond(ev, other, got, st)?, members))
+}
+
 /// The row's condition for the other creature of a block pair (CR 509.3d,
 /// 603.2): the test of the creature the row's own filter does not read, made
 /// as the event occurs. `got`, from the earlier steps, must be empty.
-pub(super) fn pair_cond(
+fn pair_cond(
     ev: &TriggerEvent,
     other: Option<&gx_ir::filter::Filter>,
     got: (Cond, u8),

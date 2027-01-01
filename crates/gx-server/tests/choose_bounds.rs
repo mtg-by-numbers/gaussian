@@ -20,7 +20,7 @@ use gx_front::lower::Lowered;
 use gx_server::json::Out;
 use gx_server::posed::Posed;
 use gx_server::session::{Answer, N, Session, Setup, St};
-use gx_server::view::{Defs, For, write_ask};
+use gx_server::view::{Defs, For, Numbers, write_ask};
 use gx_server::wire::{self, Value};
 use gx_state::event::EmitStore;
 use gx_state::event::emit::frame;
@@ -77,10 +77,12 @@ fn ask_bounds(g: &mut St, p: &Posed) -> (Option<i64>, Option<i64>) {
     let mut defs = Defs::default();
     out.obj();
     {
+        let nums = Numbers::of(g);
         let mut f = For {
             g,
             seat: 0,
             defs: &mut defs,
+            nums: &nums,
         };
         write_ask(&mut out, &mut f, None, &NoBook, p);
     }

@@ -1,0 +1,95 @@
+# CR 607.3, 607.2a, 707.2: the first creature's enter trigger is copied and exiles permanents of mana
+# value 2 and 4. Its token copy exiles one of mana value 3. Each leaver's X is what it exiled itself.
+scenario a-real-token-copy-of-a-leaver-is-sized-by-its-own-exiled-card-only
+cites 607.3 607.2a
+source cr-rule 607.3
+seats 4
+format commander
+tag oracle multiplayer linked exile imprint
+def "Stand-in Apparition" oracle d90af00a-d322-4265-9954-7b1e80702e18
+def "Stand-in Echoer" oracle cf751552-156f-4f81-ac94-9814dce099f9
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Courser" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Stand-in Double" oracle 9e2adca5-f39c-4a09-bcce-8238ebac2c4a
+
+[setup]
+card p1 hand "Stand-in Apparition" as @s
+card p1 battlefield "Stand-in Echoer" as @echo
+card p2 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Giant" as @b
+card p2 battlefield "Stand-in Courser" as @c
+card p1 hand "Stand-in Double" as @double
+await-ability @t @s
+mana p1 {W}{W}{C}
+mana p1 {2}
+mana p1 {C}{U}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @a
+p1 activate @echo
+p1 choose target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a exile
+zone @b exile
+
+[actions]
+p1 cast @double target @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c exile
+token @u "2/2 Spirit"
+
+[actions]
+p1 op DESTROY @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @x "6/6"
+
+[actions]
+p1 op DESTROY @u
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @y "3/3"

@@ -1,0 +1,28 @@
+# The one card in hand can be discarded for the cost or for {B}, not for both.
+scenario a-hand-card-is-the-discard-or-the-mana-of-a-cast-from-the-library
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag oracle
+def "Card 0" oracle 10758aa7-0f64-499f-8010-514e8fc31b7e
+def "Card 1" oracle ba95f24d-42da-48ce-bcf1-1b7c4b3c45b5
+def "Card 2" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Card 3" oracle c11e84a1-dbda-429b-8cd6-fd0deaefc689
+def "Card 4" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Card 0" as @r
+card p1 battlefield "Card 1" as @i
+card p1 battlefield "Card 2" as @l1
+card p1 library "Card 3" as @a
+card p1 hand "Card 4" as @x
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @a top

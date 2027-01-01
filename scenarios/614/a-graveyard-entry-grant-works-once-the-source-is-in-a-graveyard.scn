@@ -1,0 +1,36 @@
+# A graveyard-scoped entry grant gives nothing while its card is on the
+# battlefield and one counter once the card is in its owner's graveyard (CR 113.6b).
+scenario a-graveyard-entry-grant-works-once-the-source-is-in-a-graveyard
+cites 614.1c 614.12 113.6b
+source cr-rule 614.12
+seats 4
+format commander
+tag counters entry oracle
+engine-only "the cards are put onto the battlefield by an op: how they enter is the fact, and casting them adds nothing"
+def "Stand-in Source" oracle 539be0f3-0863-4d44-87ee-5912dd003475
+def "Stand-in Soldier" oracle 17969b71-9612-45ff-b789-1c033f832154
+
+[setup]
+card p1 battlefield "Stand-in Source" as @s
+card p1 hand "Stand-in Soldier" as @h1
+card p1 hand "Stand-in Soldier" as @h2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @h1 battlefield
+
+[expect]
+counter @h1 +1/+1 0
+
+[actions]
+p1 op MOVE @s graveyard
+p1 op MOVE @h2 battlefield
+
+[expect]
+zone @s graveyard
+counter @h2 +1/+1 1

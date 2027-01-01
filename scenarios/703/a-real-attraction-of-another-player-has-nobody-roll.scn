@@ -1,0 +1,26 @@
+# The active player controls no Attraction, so nobody rolls as their main phase begins, though another player
+# controls one.
+scenario a-real-attraction-of-another-player-has-nobody-roll
+cites 703.4g
+source cr-rule 703.4g
+seats 4
+format commander
+tag attraction oracle multiplayer
+def "Stand-in Ride" oracle 2155f3d8-c876-42bc-b546-a476425a4133
+
+[setup]
+card p2 battlefield "Stand-in Ride" as @a
+tape die 6 1
+turn p1 upkeep
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+events Chance 0
+stack 0

@@ -55,6 +55,11 @@ impl<G: Layout> Game<G> {
     /// Names each permanent that melded since the last look, and follows each
     /// named one to its first card once its two cards are apart.
     pub(super) fn follow_melds(&mut self) {
+        while let Some((h, part, cards)) = self.unnamed_merge() {
+            self.melds.insert(h, cards);
+            // The spell became a part of the permanent, which stays the object it was (CR 731.2c).
+            self.pinned_handles.insert(part);
+        }
         while let Some((permanent, cards)) = self.unnamed_meld() {
             let at = permanent.obj.slot;
             let r = self.g.regions();
@@ -88,6 +93,45 @@ impl<G: Layout> Game<G> {
                 b.card = m.first;
             }
         }
+    }
+
+    /// The handles of a permanent of two merged cards and of the card that merged with it, and the two cards, the top
+    /// one first: once they are apart, the permanent's handle goes with that one (CR 731.3).
+    fn unnamed_merge(&mut self) -> Option<(String, String, Meld)> {
+        if self.g.facts().piles.iter().all(|p| pile_comp(p, 0) == 0) {
+            return None;
+        }
+        let names: Vec<String> = self.handles.keys().cloned().collect();
+        let part = |g: &mut Self, h: &String| {
+            !g.pinned_handles.contains(h) && !g.melds.contains_key(h) && g.became_a_part(h)
+        };
+        for h in names
+            .iter()
+            .filter(|h| part(self, h))
+            .cloned()
+            .collect::<Vec<_>>()
+        {
+            let Some(at) = self.follow(&h) else {
+                continue;
+            };
+            let r = self.g.regions();
+            let there = |b: &Bound| store::resolve(r.slots, b.obj).map(usize::from) == Some(at);
+            let host = self
+                .handles
+                .iter()
+                .find(|(o, b)| **o != h && there(b) && !self.melds.contains_key(*o));
+            let Some(host) = host.map(|(o, _)| o.clone()) else {
+                continue;
+            };
+            let row = usize::from(r.slots[at].pile).checked_sub(1)?;
+            let pile = self.g.facts().piles.get(row).copied()?;
+            if pile_comp(&pile, 2) != 0 {
+                continue;
+            }
+            let [first, partner] = [0, 1].map(|i| comp_card(pile_comp(&pile, i)));
+            return Some((host, h, Meld { first, partner }));
+        }
+        None
     }
 
     /// A melded permanent on the battlefield that no handle of [`Self::melds`]
@@ -124,9 +168,12 @@ impl<G: Layout> Game<G> {
 
     fn loose_meld_cards(&mut self) -> Vec<usize> {
         self.follow_melds();
+        let r = self.g.regions();
         let apart = |(h, m): (&String, &Meld)| {
             let b = self.handles.get(h)?;
-            (b.card == m.first).then_some(m.partner)
+            let whole = (r.slots.get(usize::from(b.obj.slot)))
+                .is_some_and(|s| s.pile != 0 && s.incarnation == b.obj.incarnation);
+            (b.card == m.first && !whole).then_some(m.partner)
         };
         let cards: Vec<u16> = self.melds.iter().filter_map(apart).collect();
         if cards.is_empty() {

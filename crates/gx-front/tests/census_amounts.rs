@@ -139,7 +139,7 @@ fn a_shifted_modes_amount_is_read() {
 }
 
 /// CR 608.2d, 105.1: a colour chosen on resolution and a life gain counted by the
-/// permanents of it, lowered as one list per colour (`sb_colour`).
+/// permanents of it, lowered as one list per colour (`lower::chosen`).
 #[test]
 fn a_count_of_the_chosen_colour_is_read() {
     let choose = format!(

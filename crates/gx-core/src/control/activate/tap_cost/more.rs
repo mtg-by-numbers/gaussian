@@ -176,7 +176,7 @@ impl More {
         let at = plain::face_of(cx.g, &*cx.d, prog, slot);
         let (mut taps, mut own, mut other) = (false, (0u32, (0u16, 0u8)), false);
         for i in (0..64u8).filter(|i| want >> i & 1 != 0) {
-            let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, slot, i) else {
+            let Some((ab, _)) = plain::ability_in(cx, at, slot, i) else {
                 break;
             };
             if !ab.mana {

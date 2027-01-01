@@ -1,0 +1,64 @@
+# A real artifact (Oracle id 83447e57) triggers on a blue spell of any player: its controller may pay {3} to
+# untap a permanent. A spell of another color does nothing.
+scenario a-real-artifact-untaps-for-each-blue-spell
+cites 118.12 701.26b
+source cr-rule 118.12
+seats 4
+format commander
+tag trigger cost untap target color oracle
+def "Stand-in Source" oracle 83447e57-06f7-4e7b-91d4-7b8f71ea0676
+def "Stand-in Ingot" oracle bd9e416a-89b3-4912-be9b-49fce6a93dc9
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Walker" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Stand-in Glance" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+
+[setup]
+card p1 battlefield "Stand-in Source" as @x
+card p1 battlefield "Stand-in Ingot" as @i tapped
+card p1 battlefield "Blue Isle" as @l1
+card p1 battlefield "Blue Isle" as @l2
+card p1 battlefield "Blue Isle" as @l3
+card p2 hand "Stand-in Walker" as @w
+card p2 hand "Stand-in Glance" as @o
+mana p2 {U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @w
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @o
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @i
+
+[expect]
+stack 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose yes
+p1 activate @l1
+p1 activate @l2
+p1 activate @l3
+
+[expect]
+untapped @i

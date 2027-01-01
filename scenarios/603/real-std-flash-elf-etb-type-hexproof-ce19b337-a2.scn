@@ -1,0 +1,94 @@
+# Four seats. CR 603.3, 608.2b (rulings 2025-11-17): a real 4/2 flash convoke
+# Elf (Oracle id ce19b337-9266-471d-bec3-49eb7f0e62ac) triggers on entry to
+# choose a creature type and give other controlled permanents of that type
+# hexproof and indestructible until end of turn. Flashed in on p2's turn in
+# response to removal on p1's other Elf, choosing Elf saves that other Elf
+# (making p2's Bolt fizzle), while the entering Elf itself is not another
+# permanent and still dies to p2's second removal spell.
+scenario real-std-flash-elf-etb-type-hexproof-ce19b337-a2
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger enters flash hexproof indestructible multiplayer
+def "Stand-in Guard" oracle ce19b337-9266-471d-bec3-49eb7f0e62ac
+def "Stand-in Elf" oracle 16fb84e1-0bc7-469c-bd73-40747be56d9e
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Murder" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 hand "Stand-in Guard" as @guard
+card p1 battlefield "Stand-in Elf" as @ally
+card p2 hand "Stand-in Bolt" as @bolt
+card p2 hand "Stand-in Murder" as @murd
+mana p1 {3}{G}{G}
+mana p2 {1}{B}{B}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @bolt
+p2 choose target @ally
+p2 pass
+p3 pass
+p4 pass
+p1 cast @guard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @guard battlefield
+count p1 stack 1
+count p2 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose Elf
+
+[expect]
+count p1 stack 0
+count p2 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @bolt graveyard
+zone @ally battlefield
+damage @ally 0
+
+[actions]
+p2 cast @murd
+
+[expect]
+decision p2 choose
+offered target @guard
+not-offered target @ally
+
+[actions]
+p2 choose target @guard
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @guard graveyard
+zone @ally battlefield

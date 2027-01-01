@@ -14,6 +14,7 @@ use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
+use super::super::history;
 use super::super::{Ctx, GameStore, StepError};
 use crate::control::FrameRef;
 use crate::control::step::{propose, stage};
@@ -36,6 +37,7 @@ pub(super) fn declared<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     cx.set_pc(f.at, super::pc::POP)?;
     super::super::pull(cx)?;
     spread_bands(cx)?;
+    history::blocked(cx)?;
     if !super::per_blocker_mutant() {
         observe_blockers(cx)?;
     }

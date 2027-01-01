@@ -1,0 +1,76 @@
+# Four seats. A real spell (Oracle id 2c3c3bec-00f0-4de2-b929-73f1c9276ec4), both modes chosen
+# with a commander on the battlefield (CR 700.2): the target opponent chooses which creature they
+# lose, and then each other creature of the caster, the new one too, becomes a copy of the one the
+# caster chose.
+scenario a-real-spell-takes-a-creature-and-then-copies-one-for-each-other
+cites 700.2
+source cr-rule 700.2
+seats 4
+format commander
+tag multiplayer oracle trigger
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Old Wurm" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Card Swap" oracle 2c3c3bec-00f0-4de2-b929-73f1c9276ec4
+
+[setup]
+card p1 battlefield "Moss Bear" as @cmd commander
+card p1 battlefield "Old Wurm" as @w
+card p1 hand "Card Swap" as @s
+mana p1 {U}{3}
+card p2 battlefield "Hill Brute" as @b
+card p2 battlefield "Moss Bear" as @b2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s mode 0 mode 1 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose @b
+offered choose @b2
+not-offered choose @w
+
+[actions]
+p2 choose @b
+
+[expect]
+offered choose @b
+offered choose @w
+not-offered choose @b2
+
+[actions]
+p1 choose @w
+
+[expect]
+controller @b p1
+power @w 6
+power @b 6
+power @cmd 6
+power @b2 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+power @b 3
+controller @b p1
+power @cmd 2

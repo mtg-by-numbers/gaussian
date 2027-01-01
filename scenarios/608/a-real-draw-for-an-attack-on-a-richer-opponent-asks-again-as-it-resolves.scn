@@ -1,0 +1,37 @@
+# Four seats. The same ability: p3 has 41 life when p2 attacks and 38 as it resolves, no more than
+# another opponent of p1, so it does nothing (CR 608.2a).
+scenario a-real-draw-for-an-attack-on-a-richer-opponent-asks-again-as-it-resolves
+cites 608.2a
+source cr-rule 608.2a
+seats 4
+format commander
+tag combat attack trigger oracle multiplayer
+def "Feather Sage" oracle d11e627b-8a48-411d-a261-2c9a02a758ba
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Feather Sage" as @sage
+card p2 battlefield "Field Hound" as @a
+life p3 41
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat number 3
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a p3
+p2 op LOSE_LIFE p3 3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p2 hand 0
+counter @sage +1/+1 0

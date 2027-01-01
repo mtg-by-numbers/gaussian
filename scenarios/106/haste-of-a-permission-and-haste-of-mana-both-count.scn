@@ -1,0 +1,50 @@
+# The permission of a real creature (Oracle id a1602bd0-f346-43cf-86ec-1dd300a7f2ed) gives a creature
+# spell cast from the top of the library haste until end of turn. The same card on top is cast, and the
+# mana of a real land (Oracle id 32fe7ac4-86f5-44af-9f73-ee8f6a9ce2ba) pays for it, which gives it haste
+# with no end. Both count: on the next turn the creature still has haste.
+scenario haste-of-a-permission-and-haste-of-mana-both-count
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast permission keyword mana oracle multiplayer
+def "Sky Guide" oracle a1602bd0-f346-43cf-86ec-1dd300a7f2ed
+def "Stand-in Hall" oracle 32fe7ac4-86f5-44af-9f73-ee8f6a9ce2ba
+
+[setup]
+card p1 battlefield "Sky Guide" as @guide
+card p1 library "Sky Guide" as @card
+card p1 battlefield "Stand-in Hall" as @hall
+mana p1 {R}{2}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @hall ability 0
+p1 cast @card as top-granted
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @card battlefield
+life p1 17
+has-keyword @card haste
+not-keyword @guide haste
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+has-keyword @card haste

@@ -1,0 +1,46 @@
+# With two of the real permanent (Oracle id 2fc42640) p2's creatures are separated twice, and only a creature that is
+# in both chosen piles can attack (CR 508.1c, 700.3).
+scenario a-real-pile-chosen-twice-lets-only-what-is-in-both-attack
+cites 700.3
+source cr-rule 700.3
+seats 2
+format duel
+tag combat oracle pile trigger
+def "Stand-in Piles" oracle 2fc42640-983a-49ca-9020-7756135077b4
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Piles" as @p1
+card p1 battlefield "Stand-in Piles" as @p2
+card p2 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Bear" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+p1 order 0
+p2 pass
+p1 pass
+p1 choose @a
+p1 choose @b
+p1 choose done
+p2 choose yes
+p2 pass
+p1 pass
+p1 choose @b
+p1 choose @c
+p1 choose done
+p2 choose yes
+p2 pass
+p1 pass
+
+[expect]
+decision p2 attackers
+offered attack @b p1
+not-offered attack @a p1
+not-offered attack @c p1

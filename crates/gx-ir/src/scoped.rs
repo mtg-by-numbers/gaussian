@@ -34,6 +34,9 @@ pub enum ScopeZone {
     /// Exile (CR 113.6b): a triggered ability that says it works while its
     /// card is exiled, as a suspended card's do (CR 702.62).
     Exile,
+    /// The stack (CR 113.6b): a static of a spell that says it works there, and raises what the
+    /// spells that target it cost.
+    Stack,
 }
 
 /// An ability that works from a zone other than the battlefield.

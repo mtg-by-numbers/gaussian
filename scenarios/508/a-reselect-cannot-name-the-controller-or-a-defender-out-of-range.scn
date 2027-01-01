@@ -43,7 +43,7 @@ offered mode 1
 not-offered mode 2
 
 [actions]
-p1 choose 1
+p1 choose p4
 p1 pass-to p1 main2
 
 [expect]

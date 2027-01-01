@@ -1,14 +1,8 @@
 //! `gx-front::lower::replace`: a permanent's own replacement and prevention
 //! effects that are not how it enters (CR 614.1, 614.1a, 615.1).
 //!
-//! Lowered, both battlefield replacements that name the whole event:
+//! Lowered, all battlefield replacements that name the whole event:
 //!
-//! - "Prevent all combat damage that would be dealt to this permanent": the
-//!   event is `Damage` with `grouping` `SourceRecipient`, `kind` `Combat`,
-//!   `subject` `Recipient`, no test on the source, and the recipient
-//!   `SameObject(Source)`; the body is one `ModifyEvent` `PreventDamage`
-//!   (CR 615.1, 510.2). It lowers to
-//!   [`Repl::PreventCombatDamageToSelf`](gx_ir::ability::Repl::PreventCombatDamageToSelf).
 //! - Gaining N more life (or N times as much) in place of the event's amount (`GainLifeTimes`, sb-run16, for the product): the event is
 //!   `Player` `GainLife` of you, and the body is `ModifyEvent` `Cancel` then
 //!   `GainLife` of `EventAmount + N` (`N * EventAmount`) to the same player
@@ -16,10 +10,10 @@
 //!   [`Repl::GainLifePlus`](gx_ir::ability::Repl::GainLifePlus)
 //!   ([`Repl::GainLifeTimes`](gx_ir::ability::Repl::GainLifeTimes)).
 //!
-//! - Getting N times as much energy (CR 107.14, 614.1a): the event is `Player` `GetEnergy`
-//!   of you, and the body is `ModifyEvent` `Cancel` then the keyword action `GainEnergy` of
-//!   `N * EventAmount` for you. It lowers to
-//!   [`Repl::GetEnergyTimes`](gx_ir::ability::Repl::GetEnergyTimes).
+//! - Another number of what a player would do (getting energy, CR 107.14; milling, CR 701.17a), or none
+//!   of it (beginning an extra turn, CR 614.10): the event is that `Player` event, and the body is
+//!   `ModifyEvent` `Cancel` then, unless there is none, the same deed of the same player
+//!   ([`Repl::Deed`](gx_ir::ability::Repl::Deed)).
 //! - An opponent's nontoken creature that would die is exiled and a token is
 //!   created instead: the event is `ZoneChange` battlefield to
 //!   graveyard of exactly `Creature`, `ControlledBy(OpponentsOf You)`,
@@ -38,40 +32,14 @@ use super::dmgtrig::by_hit;
 use super::replace_then::{Much, much};
 use super::{Refusal, args, filter, kind};
 use crate::json::Value;
-use gx_ir::ability::{Ability, CounterRider, DamageClass, Repl};
+use gx_ir::ability::{Ability, Another, CounterRider, DamageClass, Deed, Repl};
+use gx_ir::change::Change;
+use gx_ir::enter::{Came, Changed, Entering};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Zone};
+use gx_ir::rule::Rule;
 use gx_ir::shield::{DamageEdit, DamageHow, RedirectTo};
-
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "ReplacementEvent::Either",
-    "ReplacementEvent::Damage",
-    "ReplacementEvent::Player",
-    "DamageGrouping::SourceRecipient",
-    "DamageKind::Combat",
-    "DamageSubject::Recipient",
-    "DamageRecipients::Objects",
-    "ReplacedPlayerEvent::Draw",
-    "ReplacedPlayerEvent::DrawExceptFirstInDrawStep",
-    "ReplacedPlayerEvent::GainLife",
-    "ReplacedPlayerEvent::GetEnergy",
-    "ReplacedPlayerEvent::LoseLife",
-    "Operation::ModifyEvent",
-    "EventChange::PreventDamage",
-    "DamagePrevention::All",
-    "EventChange::Cancel",
-    "Operation::GainLife",
-    "Expr::EventAmount",
-    "Expr::Add",
-    "ReplacementEvent::ZoneChange",
-    "EventChange::SetDestination",
-    "ReplacementEvent::Tokens",
-    "EventChange::ReplaceTokens",
-    "ReplacementEvent::Counters",
-];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "replace/18";
+use gx_ir::statics::{Scope as IrScope, StaticAbility};
+use gx_ir::value::Value as Num;
 
 /// Whether the `EventChange` `change` prevents all of the damage (CR 615.1):
 /// `PreventDamage` of `All`. Schema 239 gave the change its amount; a
@@ -103,23 +71,35 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
 /// The ability a `Replacement` ability's arguments `x` lower to, or `None`
 /// for today's `Ability::Replacement` refusal (`super::ability::ability`).
 pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
+    if let Some(r) = super::replace_dies::instead(x) {
+        return Some(Ok(Ability::Replacement(r)));
+    }
     if field(x, "active").str() != Some("Battlefield") {
         return None;
     }
     let event = x.get("event")?;
+    if let Some(player) = event.get("Player")
+        && let Some(r) = search_top(player, x)
+    {
+        return Some(r);
+    }
     let r = if let Some(damage) = event.get("Damage") {
         let then = super::replace_then::prevent_then(damage, x);
         if let Some(Err(e)) = then {
             return Some(Err(e));
         }
-        prevent_combat_damage(damage, x)
-            .or_else(|| prevent_counters(damage, x))
+        prevent_counters(damage, x)
             .or_else(|| then?.ok())
             .or_else(|| super::replace_from::prevent_from(damage, x))
             .or_else(|| redirect_damage(damage, x))
-            .or_else(|| super::replace_body::repl(damage, x))?
-    } else if let Some(zone) = event.get("ZoneChange") {
-        super::replace_dies::dies_exile_instead(zone, x)?
+            .or_else(|| super::replace_body::repl(event, x))?
+    } else if let Some(enter) = event.get("Enter") {
+        entering(enter, x)?
+    } else if event.get("Measured").is_some() || event.get("EachPoint").is_some() {
+        super::replace_body::repl(event, x).or_else(|| super::replace_draw::whole(event, x))?
+    } else if let Some(object) = event.get("Object") {
+        super::replace_dies::leaves_exiled(object, x)
+            .or_else(|| super::replace_draw::of_object(object, x))?
     } else if let Some(tokens) = event.get("Tokens") {
         // Every token the engine makes is made by a spell's or an ability's
         // effect (CR 111.1), so tokens "an effect would create" are every
@@ -134,17 +114,132 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
                 .map(|p| Ability::Replacement(Repl::PutCounters(Box::new(p)))),
         );
     } else {
-        let player = event.get("Player")?;
-        if field(player, "event").str() == Some("GetEnergy") {
-            get_energy_times(player, x)?
-        } else {
-            gain_life_plus(player, x)
-                .or_else(|| super::replace_less::gain_instead(player, x))
-                .or_else(|| super::replace_less::lose_times(player, x))
-                .or_else(|| super::replace_draw::repl(player, x))?
-        }
+        of_player(event, x)?
     };
     Some(Ok(Ability::Replacement(r)))
+}
+
+/// What a player would do or lose is changed: a `Player` event, or the first tokens they create in a turn.
+fn of_player(event: &Value, x: &Value) -> Option<Repl> {
+    if let Some(first) = event.get("FirstEachTurn") {
+        return super::token_may::first(first.get("Tokens")?, x);
+    }
+    let player = event.get("Player")?;
+    gain_life_plus(player, x)
+        .or_else(|| super::replace_less::gain_instead(player, x))
+        .or_else(|| super::replace_less::lose_times(player, x))
+        .or_else(|| super::replace_draw::repl(player, x))
+        .or_else(|| super::replace_draw::loss(player, x))
+        .or_else(|| super::replace_draw::scry(player, x))
+        .or_else(|| super::replace_draw::whole(event, x))
+        .or_else(|| roll_extra_die(player, x))
+        .or_else(|| deed(player, x))
+}
+
+/// The replacement of its controller's roll by one with an added die whose lowest result is ignored
+/// (CR 706.2b, 706.6).
+fn roll_extra_die(player: &Value, x: &Value) -> Option<Repl> {
+    if field(player, "event").str() != Some("RollDice") {
+        return None;
+    }
+    if filter::player_set(field(player, "players")).ok()? != PlayerSet::One(PlayerRef::You) {
+        return None;
+    }
+    let [one] = field(field(x, "body"), "instructions").arr()? else {
+        return None;
+    };
+    let chg = change(one)?;
+    (chg.get("RollExtraDie").and_then(Value::str) == Some("Lowest"))
+        .then_some(Repl::RollExtraDieLowest)
+}
+
+/// What enters is changed, for as long as the effect is there (CR 614.1c, 614.1d, 614.12): an `Enter` of
+/// objects, where they come from apart, whose body is one change.
+fn entering(e: &Value, x: &Value) -> Option<Repl> {
+    if e.obj()?.len() != 1 {
+        return None;
+    }
+    let (of, came) = came(e.get("objects")?);
+    let objects = filter::filter(&of).ok()?;
+    // The source is not on the battlefield as it enters itself.
+    if matches!(objects, Filter::SameObject(_)) {
+        return None;
+    }
+    let body = field(field(x, "body"), "instructions").arr()?;
+    let [one] = body else {
+        return attacking(body).then(|| {
+            let to = Entering::Attacking;
+            Repl::Entering(Box::new(Changed { objects, came, to }))
+        });
+    };
+    let [(k, v)] = change(one)?.obj()? else {
+        return None;
+    };
+    let to = match (k.as_str(), v) {
+        ("SetTapped", Value::Bool(true)) => Entering::Tapped,
+        ("SetTapped", Value::Bool(false)) => Entering::Untapped,
+        ("SetController", v) if kind(v) == Some("AbilityController") => Entering::UnderYou,
+        ("SetDestination", v) if v.str() == Some("Exile") => Entering::Exiled,
+        ("SetDestination", v) if v.str() == Some("OwnersLibraryShuffled") => Entering::Shuffled,
+        ("AddCounters", v) => match filter::number(field(v, "amount")).ok()? {
+            Num::Fixed(n) => Entering::With(
+                super::counter::object_kind(field(v, "kind")).ok()?,
+                u8::try_from(n).ok()?,
+            ),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    Some(Repl::Entering(Box::new(Changed { objects, came, to })))
+}
+
+/// Whether the changes of `body` are "tapped and attacking", whom or what being its controller's choice (CR
+/// 508.4).
+fn attacking(body: &[Value]) -> bool {
+    let [tapped, joins] = body else { return false };
+    let at = |c: &Value| {
+        let x = field(field(c, "Entry"), "Attacking");
+        x.obj().is_some_and(|m| m.len() == 2)
+            && field(x, "or_planeswalker") == &Value::Bool(false)
+            && field(x, "player").is_null()
+    };
+    change(tapped).and_then(|c| c.get("SetTapped")) == Some(&Value::Bool(true))
+        && change(joins).is_some_and(at)
+}
+
+/// The filter `of` without its part that says where the object comes from, and what that part says: "that
+/// wasn't cast" (CR 601.2), or "from exile or after being cast from exile" (CR 601.2a).
+fn came(of: &Value) -> (Value, Came) {
+    let uncast = |p: &Value| {
+        kind(p) == Some("Not")
+            && kind(args(p)) == Some("Cast")
+            && (args(args(p)).obj()).is_some_and(|m| m.iter().all(|(_, v)| v.is_null()))
+    };
+    let exile = Filter::EnteredFrom(Zone::Exile);
+    let cast = Filter::CastFrom(Zone::Exile);
+    let either = |p: &Value| {
+        kind(p) == Some("AnyOf")
+            && matches!(filter::filter(p), Ok(Filter::AnyOf(v)) if v == [exile.clone(), cast.clone()])
+    };
+    let Some(parts) = args(of).arr().filter(|_| kind(of) == Some("AllOf")) else {
+        return (of.clone(), Came::Anywhere);
+    };
+    let said = |p: &Value| match p {
+        p if uncast(p) => Came::Uncast,
+        p if either(p) => Came::FromExile,
+        _ => Came::Anywhere,
+    };
+    let mut says = parts.iter().map(said).filter(|&c| c != Came::Anywhere);
+    let (Some(one), None) = (says.next(), says.next()) else {
+        return (of.clone(), Came::Anywhere);
+    };
+    let plain = |p: &&Value| said(p) == Came::Anywhere;
+    let rest: Vec<Value> = parts.iter().filter(plain).cloned().collect();
+    let all = vec![
+        ("kind".into(), Value::Str("AllOf".into())),
+        ("args".into(), Value::Arr(rest)),
+    ];
+    (Value::Obj(all), one)
 }
 
 /// Splits a `Replacement` ability whose event is `ReplacementEvent::Either`
@@ -203,28 +298,6 @@ fn collect_either(members: &[(String, Value)], alts: &[Value], out: &mut Vec<Abi
         }
     }
     true
-}
-
-/// "Prevent all combat damage that would be dealt to this permanent"
-/// (CR 615.1, 510.2): combat damage only, recipient the source, the whole
-/// amount, and no test on the source.
-fn prevent_combat_damage(damage: &Value, x: &Value) -> Option<Repl> {
-    if !by_hit(damage, true)
-        || field(damage, "kind").str() != Some("Combat")
-        || field(damage, "subject").str() != Some("Recipient")
-        || field(damage, "source_kind").str() != Some("Any")
-    {
-        return None;
-    }
-    if filter::filter(field(damage, "sources")).ok()? != Filter::Any {
-        return None;
-    }
-    let recipients = filter::filter(field(damage, "recipients").get("Objects")?).ok()?;
-    if recipients != Filter::SameObject(ObjRef::Source) {
-        return None;
-    }
-    let change = only_change(x)?;
-    prevents_all(change).then_some(Repl::PreventCombatDamageToSelf)
 }
 
 /// Prevention of damage to this (the object it is attached to, other
@@ -379,7 +452,7 @@ fn tokens_times(event: &Value, x: &Value) -> Option<Repl> {
         return Some(each);
     }
     if !you_create(event) {
-        return None;
+        return tokens_under_you(event, x).or_else(|| any_tokens_times(event, x));
     }
     let limit = field(event, "tokens");
     let kind_filter = if kind(limit) == Some("Any") {
@@ -419,6 +492,34 @@ fn tokens_times(event: &Value, x: &Value) -> Option<Repl> {
         that_many,
         change: Box::new(change),
     })
+}
+
+/// Tokens an opponent would create are created under the replacement's controller instead
+/// (CR 614.1a, 111.2, 616.1b).
+fn tokens_under_you(event: &Value, x: &Value) -> Option<Repl> {
+    let who = field(event, "controllers");
+    if !field(event, "creators").is_null()
+        || !matches!(field(event, "each"), Value::Bool(false))
+        || kind(field(event, "tokens")) != Some("Any")
+        || filter::player_set(who).ok() != Some(PlayerSet::Opponents(PlayerRef::You))
+    {
+        return None;
+    }
+    let set_ctl = only_change(x)?.get("SetController")?;
+    (kind(set_ctl) == Some("AbilityController")).then_some(Repl::TokensUnderYou)
+}
+
+/// Every creation of tokens makes several times as many: whoever creates
+/// them, and no other token in their place (CR 111.1, 614.1a).
+fn any_tokens_times(event: &Value, x: &Value) -> Option<Repl> {
+    let replace = only_change(x)?.get("ReplaceTokens")?;
+    let n = u8::try_from(field(replace, "copies").int()?).ok()?;
+    let whole = field(event, "controllers").is_null()
+        && field(event, "creators").is_null()
+        && matches!(field(event, "each"), Value::Bool(false))
+        && kind(field(event, "tokens")) == Some("Any")
+        && field(replace, "tokens").arr()?.is_empty();
+    (whole && n > 1).then_some(Repl::AnyTokensTimes(n))
 }
 
 /// A replacement that makes one of each of several tokens for each token of a
@@ -464,7 +565,7 @@ pub(super) fn change_token(
         return Err("engine:token recipe".into());
     };
     let mut made_face = super::tokens::face(d)?;
-    super::predefined::complete(&mut made_face, field(t, "words"));
+    super::predefined::complete(&mut made_face, t)?;
     Ok(Box::new(gx_ir::tokens::CreateTokens {
         count: gx_ir::value::Value::Fixed(1),
         who,
@@ -472,30 +573,57 @@ pub(super) fn change_token(
     }))
 }
 
-/// A replacement of the energy a player gets that multiplies it by `n`
-/// (CR 107.14, 614.1a): the event is the controller's `GetEnergy`; the body
-/// cancels it and gets the event's amount times a constant, for the controller.
-fn get_energy_times(player: &Value, x: &Value) -> Option<Repl> {
-    if filter::player_set(field(player, "players")).ok()? != PlayerSet::One(PlayerRef::You) {
-        return None;
-    }
-    let ins = x.get("body")?.get("instructions")?.arr()?;
-    let [cancel, gain] = ins else {
-        return None;
-    };
+/// A replacement of what a player would do with another number of it, or with nothing (CR 614.1a, 614.10):
+/// the event is cancelled, and at most the same deed of the same player, in another number, takes its place.
+fn deed(player: &Value, x: &Value) -> Option<Repl> {
+    let players = filter::player_set(field(player, "players")).ok()?;
+    let (cancel, rest) = x.get("body")?.get("instructions")?.arr()?.split_first()?;
     if change(cancel)?.str() != Some("Cancel") {
         return None;
     }
-    let op = args(gain).get("operation").unwrap_or(&Value::Null);
-    let act = args(op).get("action")?.get("GainEnergy")?;
-    let actor = field(args(op), "actor");
-    if kind(gain) != Some("Effect") || kind(op) != Some("Keyword") {
-        return None;
+    let deed = match field(player, "event").str()? {
+        "GetEnergy" => Deed::GetEnergy,
+        "Mill" => Deed::Mill,
+        "BeginExtraTurn" => Deed::ExtraTurn,
+        _ => return None,
+    };
+    let to = match rest {
+        [] if deed == Deed::ExtraTurn => Another::None,
+        [one] if kind(one) == Some("Effect") => {
+            let op = field(args(one), "operation");
+            let (who, amount) = match (deed, kind(op)?) {
+                (Deed::GetEnergy, "Keyword") => (
+                    field(args(op), "actor"),
+                    field(args(op).get("action")?.get("GainEnergy")?, "amount"),
+                ),
+                (Deed::Mill, "Mill") => (field(args(op), "players"), field(args(op), "amount")),
+                _ => return None,
+            };
+            if !same_player(who, &players) {
+                return None;
+            }
+            times_constant(amount)
+                .map(Another::Times)
+                .or_else(|| add_constant(amount).map(Another::Plus))?
+        }
+        _ => return None,
+    };
+    Some(Repl::Deed { players, deed, to })
+}
+
+/// Whether `who` is the player that the replaced event of one of `players` happens to: "that player", or
+/// "you" when it is yours.
+fn same_player(who: &Value, players: &PlayerSet) -> bool {
+    if kind(who) == Some("One") {
+        let one = args(who);
+        if kind(one) == Some("EventSubject")
+            || kind(one) == Some("Prior") && args(one).str() == Some("That")
+        {
+            return true;
+        }
     }
-    if filter::player_set(actor).ok()? != PlayerSet::One(PlayerRef::You) {
-        return None;
-    }
-    times_constant(field(act, "amount")).map(Repl::GetEnergyTimes)
+    let you = PlayerSet::One(PlayerRef::You);
+    *players == you && filter::player_set(who).is_ok_and(|w| w == you)
 }
 
 /// `Multiply(Constant n, EventAmount)` (either order) as `n`, from 2 on:
@@ -530,6 +658,33 @@ fn only_change(x: &Value) -> Option<&Value> {
 }
 
 /// The `EventChange` of one `Effect` `ModifyEvent` instruction `i`.
+/// An opponent's search looks only at the top `n` cards of that library instead (CR 701.23, 614.1a):
+/// a rule of the searching players, for the search to read. Any other event, body or player set is no
+/// such replacement and keeps the refusal.
+fn search_top(player: &Value, x: &Value) -> Option<Result<Ability, Refusal>> {
+    if field(player, "event").str() != Some("SearchLibrary") {
+        return None;
+    }
+    let players = filter::player_set(field(player, "players")).ok()?;
+    let [cancel, top] = x.get("body")?.get("instructions")?.arr()? else {
+        return None;
+    };
+    if change(cancel)?.str() != Some("Cancel") {
+        return None;
+    }
+    let node = change(top)?.get("SearchTop")?;
+    if kind(node) != Some("Constant") {
+        return None;
+    }
+    let n = u8::try_from(args(node).int()?).ok().filter(|&n| n > 0)?;
+    let rule = StaticAbility {
+        scope: IrScope::Players(players),
+        changes: vec![Change::Rule(Box::new(Rule::SearchTop(n)))],
+        cond: None,
+    };
+    Some(Ok(Ability::Static(rule)))
+}
+
 pub(crate) fn change(i: &Value) -> Option<&Value> {
     if kind(i) != Some("Effect") {
         return None;
@@ -583,6 +738,8 @@ pub(crate) enum DamageChange {
     PreventAllBut(u8),
     /// Prevent half of it, rounded up (CR 615.1).
     HalfUp,
+    /// Prevent half of it, rounded down (CR 615.1).
+    PreventHalfDown,
     /// Take `n` off it, which prevents nothing (CR 614.1a).
     Minus(u8),
     /// Halve it, rounded down, which prevents nothing (CR 614.1a).
@@ -599,6 +756,7 @@ impl DamageChange {
             Self::HalfDown => DamageHow::HalfDown,
             Self::PreventAllBut(n) => DamageHow::PreventAllBut(n),
             Self::HalfUp => DamageHow::PreventHalfUp,
+            Self::PreventHalfDown => DamageHow::PreventHalfDown,
             Self::PreventAll | Self::PreventUpTo(_) => return None,
         })
     }
@@ -614,8 +772,8 @@ pub(crate) fn damage_change(change: &Value) -> Option<DamageChange> {
         return Some(DamageChange::PreventAllBut(n));
     }
     if let Some(n) = prevents_up_to(change) {
-        if is_half_up(n) {
-            return Some(DamageChange::HalfUp);
+        if let Some(change) = half(n) {
+            return Some(change);
         }
         let n = (kind(n) == Some("Constant")).then(|| args(n).int())??;
         return u8::try_from(n)
@@ -630,15 +788,18 @@ pub(crate) fn damage_change(change: &Value) -> Option<DamageChange> {
         .or_else(|| times_constant(set).map(DamageChange::Times))
 }
 
-/// Whether `n`, what a prevention takes "up to", is half the event's amount
-/// rounded up.
-pub(crate) fn is_half_up(n: &Value) -> bool {
+/// The prevention of `n`, where that is half the event's amount (CR 107.1a).
+fn half(n: &Value) -> Option<DamageChange> {
     let a = args(n);
-    kind(n) == Some("Divide")
+    let of_two = kind(n) == Some("Divide")
         && is_event_amount(field(a, "numerator"))
-        && field(a, "rounding").str() == Some("Up")
         && kind(field(a, "denominator")) == Some("Constant")
-        && args(field(a, "denominator")).int() == Some(2)
+        && args(field(a, "denominator")).int() == Some(2);
+    match field(a, "rounding").str().filter(|_| of_two)? {
+        "Up" => Some(DamageChange::HalfUp),
+        "Down" => Some(DamageChange::PreventHalfDown),
+        _ => None,
+    }
 }
 
 /// The object filter and the player set a damage event's recipients name.
@@ -663,24 +824,13 @@ pub(super) fn damage_recipients(recipients: &Value) -> Option<(Option<Filter>, O
     ))
 }
 
-/// The general arm of the static damage replacements, asked after every fixed
-/// shape said no (`lanes::m1p_dmgrepl`): any source filter and any recipients
-/// (CR 614.1a, 615.1); the compile decides which filters it can name. A source of
-/// kind `Permanent` is also on the battlefield, one of kind `Spell` on the stack
-/// (CR 109.2, 110.1); any other kind answers `None`. `d` is a plain damage event.
+/// A static damage replacement (`lanes::m1p_dmgrepl`): any source filter
+/// ([`damage_sources`]) and any recipients (CR 614.1a, 615.1); the compile decides which
+/// filters it can name. `d` is a plain damage event.
 pub(crate) fn damage_any(d: &Value, change: DamageChange) -> Option<Repl> {
     let dk = damage_class(d)?;
     let (objects, players) = damage_recipients(field(d, "recipients"))?;
     let sources = damage_sources(d)?;
-    // "Prevent all combat damage that would be dealt to this" is the M1 shape.
-    if change == DamageChange::PreventAll
-        && dk == DamageClass::Combat
-        && sources == Filter::Any
-        && objects == Some(Filter::SameObject(ObjRef::Source))
-        && players.is_none()
-    {
-        return None;
-    }
     let none = || Filter::Not(Box::new(Filter::Any));
     match change {
         DamageChange::PreventAll => Some(Repl::PreventDamage {
@@ -765,6 +915,11 @@ pub(super) fn redirect_to(to: &Value) -> Option<RedirectTo> {
         {
             RedirectTo::SourceController
         }
+        (Some("Players"), Some("ControllerOf"))
+            if kind(args(one)) == Some("AttachedTo") && kind(args(args(one))) == Some("Source") =>
+        {
+            RedirectTo::HostController
+        }
         _ => return None,
     })
 }
@@ -779,9 +934,42 @@ pub(super) fn damage_class(d: &Value) -> Option<DamageClass> {
     }
 }
 
-/// The source filter of a plain damage event `d`: a source of kind `Permanent`
-/// is also on the battlefield, one of kind `Spell` on the stack (CR 109.2,
-/// 110.1); any other kind answers `None`.
+/// "[The] [combat] damage [that would be dealt by ...] can't be prevented", as a printed ability says it
+/// (CR 615.12): by any source where `sources` names none.
+pub(super) fn not_prevented(x: &Value) -> Result<Ability, Refusal> {
+    super::statics::check_keys(x, &["combat_only", "sources"])?;
+    let sources = match (field(x, "sources"), kind(field(x, "sources"))) {
+        (Value::Null, _) => Filter::Any,
+        // Wrong lowering (`UnpreventedFromEverySource`): the named sources are not read.
+        _ if crate::toggle::on("unprevented-from-every-source") => Filter::Any,
+        (s, Some("One")) => Filter::SameObject(filter::obj_ref(args(s))?),
+        (s, Some("Zone"))
+            if kind(args(s)) == Some("Permanent")
+                && field(field(args(s), "scope"), "Shared").str() == Some("Battlefield") =>
+        {
+            on_zone(filter::filter(field(args(s), "filter"))?, Zone::Battlefield)
+        }
+        _ => return Err(super::shape("damage sources")),
+    };
+    // Wrong lowering (`UnpreventedCombatWordDropped`): all of their damage.
+    let combat = field(x, "combat_only") == &Value::Bool(true)
+        && !crate::toggle::on("unprevented-combat-word-dropped");
+    let kind = [DamageClass::Any, DamageClass::Combat][usize::from(combat)];
+    Ok(Ability::Replacement(Repl::DamageEdit(Box::new(
+        DamageEdit {
+            sources,
+            objects: Some(Filter::Any),
+            players: Some(PlayerSet::All),
+            kind,
+            how: DamageHow::CantBePrevented,
+        },
+    ))))
+}
+
+/// The source filter of a plain damage event `d`. Its `source_kind` keeps two texts apart:
+/// one that names a type alone means a permanent on the battlefield (`Permanent`,
+/// CR 109.2) or a spell on the stack (`Spell`, CR 109.2b); one that names a source means it in
+/// any zone (`Any`, CR 109.2c, 609.7c). Any other kind answers `None`.
 pub(super) fn damage_sources(d: &Value) -> Option<Filter> {
     let sources = filter::filter(field(d, "sources")).ok()?;
     Some(match field(d, "source_kind").str()? {

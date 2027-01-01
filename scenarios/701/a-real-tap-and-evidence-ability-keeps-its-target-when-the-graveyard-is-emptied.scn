@@ -1,0 +1,86 @@
+# A cost is paid as the ability is activated. A real creature (Oracle id
+# 75e7f7c7-fa98-497b-bf5e-8f74571e190c) taps and collects exactly evidence 3 to tap an opponent's
+# creature; an opponent then exiles the last card of the graveyard, and the ability still resolves.
+# Only a creature that an opponent controls can be the target.
+scenario a-real-tap-and-evidence-ability-keeps-its-target-when-the-graveyard-is-emptied
+cites 701.59a
+source cr-rule 701.59a
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Evidence Stand-in" oracle 75e7f7c7-fa98-497b-bf5e-8f74571e190c
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Grave Censer" oracle 4ef583ab-e0a0-4e4b-bd65-af766038b1fd
+
+[setup]
+card p1 battlefield "Evidence Stand-in" as @hero
+card p1 battlefield "Ash Bear" as @mine
+card p2 battlefield "Ash Bear" as @their
+card p2 battlefield "Grave Censer" as @censer
+card p1 graveyard "Ash Bear" as @two
+card p1 graveyard "Small Elf" as @one
+card p1 graveyard "Plain Forest" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @hero ability 1
+
+[expect]
+offered target @their
+not-offered target @mine
+
+[actions]
+p1 choose target @their
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @two
+
+[expect]
+not-offered choose done
+
+[actions]
+p1 choose @one
+
+[expect]
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+tapped @hero
+zone @two exile
+zone @one exile
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 activate @censer
+p2 choose target @land
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @land exile
+untapped @their
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @their

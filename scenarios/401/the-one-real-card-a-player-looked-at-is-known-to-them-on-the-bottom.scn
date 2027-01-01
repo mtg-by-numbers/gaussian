@@ -1,0 +1,40 @@
+# CR 401.2, 701.20e: p1's library is one card. Their trigger (45703364) looks at the top three cards, which is that one,
+# no land, and it goes on the bottom in a random order. One card has no order: p1 knows it there, and nobody else.
+scenario the-one-real-card-a-player-looked-at-is-known-to-them-on-the-bottom
+cites 401.2
+source cr-rule 401.2
+seats 4
+format commander
+tag library visibility oracle multiplayer
+def "Path Seer" oracle 45703364-660a-4e73-a467-5ee47d936c1a
+def "Banner" oracle e3886fe8-9b76-4613-8891-4ec74657c087
+def "Small Bolt" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 battlefield "Path Seer" as @w
+card p1 hand "Banner" as @e
+card p1 library "Small Bolt" as @a
+mana p1 {1}{W}{W}
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a library
+known @a p1
+not-known @a p2
+not-known @a p3
+not-known @a p4

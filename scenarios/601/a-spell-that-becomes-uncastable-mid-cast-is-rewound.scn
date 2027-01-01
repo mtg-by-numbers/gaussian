@@ -4,8 +4,8 @@
 # it was) and nothing is on the stack. The seat keeps priority (CR 601.6) and
 # casts the card again, this time asking the source for the colour the cost
 # is missing. The spell costs {W}{R} and the pool holds only the {W}: one
-# artifact can add the {R}, and a land gives that artifact up for a second {W},
-# so only the payment shows that the {R} is not there: its leaving also ends an effect, which is not looked into ahead.
+# artifact can add the {R} or one mana of a colour chosen as it is made, and white
+# is chosen, so only the payment shows that the {R} is not there.
 scenario a-spell-that-becomes-uncastable-mid-cast-is-rewound
 cites 601.6
 source cr-rule 601.6
@@ -13,15 +13,11 @@ seats 2
 format duel
 tag cast mana rollback
 def "Ember Jab" instant cost {W}{R} target player does "LOSE_LIFE r0, #2; RET"
-def "Split Spring" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} cost pay life half activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R} static pump +1/+1 your-creatures
-def "Old Altar" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} cost pay life half cost sacrifice 1 "artifact"
-def "Spare Relic" artifact
+def "Split Spring" artifact activated {T} "CHOOSE_VALUE r0, #261, ctx.controller; ADD r1, r0, #288; MUL r2, r1, #256; ADD_MANA ctx.controller, r2; RET" cost pay life half activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
 
 [setup]
 card p1 hand "Ember Jab" as @jab
 card p1 battlefield "Split Spring" as @spring
-card p1 battlefield "Old Altar" as @altar
-card p1 battlefield "Spare Relic"
 mana p1 {W}
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
@@ -33,14 +29,13 @@ castable @jab
 
 [actions]
 p1 cast @jab target p2
-p1 activate @altar ability 0
-p1 choose @spring
+p1 activate @spring ability 0
+p1 choose 0
 
 [expect]
 zone @jab hand
 pool p1 1
-zone @spring battlefield
-untapped @altar
+untapped @spring
 count p1 stack 0
 life p1 20
 decision p1 priority main1
@@ -48,7 +43,6 @@ decision p1 priority main1
 [actions]
 p1 cast @jab target p2
 p1 activate @spring ability 1
-p1 choose done
 
 [expect]
 zone @jab stack

@@ -1,0 +1,44 @@
+# A creature that taps for mana helps or makes mana, not both: X is 2 at most.
+scenario waterbend-x-of-234fb291-counts-a-creature-that-makes-mana-once
+cites 701.67a
+source cr-rule 701.67a
+seats 4
+format commander
+tag cost activate oracle multiplayer
+def "Card K" oracle 234fb291-0b62-4092-9071-81311c71bd53
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+
+[setup]
+card p1 battlefield "Card K" as @c
+card p1 battlefield "Green Elf" as @m
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c
+
+[expect]
+decision p1 choose
+offered choose 1
+offered choose 2
+not-offered choose 3
+
+[actions]
+p1 choose 2
+p1 activate @m
+p1 convoke
+p1 choose @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @m 2 2
+tapped @m
+tapped @c

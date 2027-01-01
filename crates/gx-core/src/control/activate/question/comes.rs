@@ -14,7 +14,6 @@ use gx_state::event::{Event, EventKind as K, emit::shield_flag, facet};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
-use gx_state::zone;
 use gx_view::chars;
 use gx_view::derive::Buffer;
 use gx_view::repl_index::{self, Bits, flags, program};
@@ -141,24 +140,17 @@ pub(super) fn steady<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 fn conditional<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> bool {
-    let (v, prog, r) = (cx.d.view(), cx.env.derive.prog, cx.g.regions());
-    let field = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
-    field.iter().any(|&slot| {
-        let at = usize::from(slot);
-        let face = r.slots.get(at);
-        let face = face
-            .and_then(|s| chars::ability_face(prog, chars::copies(v.ce_orders), s, v.chars, at));
-        face.is_some_and(|(card, face)| {
-            let moves = |f| {
-                let f = program::row(f).and_then(|k| prog.repl_filter(card, face, k));
-                let reads = facet::TAPPED | facet::COMBAT | facet::COUNTERS;
-                f.is_some_and(|f| f.self_reads & reads != 0)
-            };
-            let on = K::DamageDealt.mask() | K::LoseLife.mask() | K::GainLife.mask();
-            let defs = prog.repl_defs(card, face).iter();
-            defs.filter(|d| d.kind.mask() & on != 0).any(|d| {
-                program::cond_row(d.affected).is_some() || moves(d.affected) || moves(d.source)
-            })
+    let prog = cx.env.derive.prog;
+    chars::field_faces(&cx.g.facts(), &cx.d.view(), prog).any(|(_, _, (card, face))| {
+        let moves = |f| {
+            let f = program::row(f).and_then(|k| prog.repl_filter(card, face, k));
+            let reads = facet::TAPPED | facet::COMBAT | facet::COUNTERS;
+            f.is_some_and(|f| f.self_reads & reads != 0)
+        };
+        let on = K::DamageDealt.mask() | K::LoseLife.mask() | K::GainLife.mask();
+        let defs = prog.repl_defs(card, face).iter();
+        defs.filter(|d| d.kind.mask() & on != 0).any(|d| {
+            program::cond_row(d.affected).is_some() || moves(d.affected) || moves(d.source)
         })
     })
 }

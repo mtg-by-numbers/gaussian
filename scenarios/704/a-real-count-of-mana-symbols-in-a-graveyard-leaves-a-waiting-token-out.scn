@@ -1,0 +1,38 @@
+# A token that left the battlefield as the spell resolves waits there until state-based actions; it is no card
+# (CR 108.2b, 111.6, 704.5d).
+scenario a-real-count-of-mana-symbols-in-a-graveyard-leaves-a-waiting-token-out
+cites 704.5d 108.2b
+source cr-rule 704.5d
+seats 4
+format commander
+tag cast zone token oracle
+def "Stand-in 009a8e38" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+def "Stand-in 0772c5d2" oracle 0772c5d2-9189-47e2-b0ee-13babd94ea93
+def "Stand-in 3bd8ea71" oracle 3bd8ea71-cbcc-4659-b9a8-88cf27ee12d8
+def "Stand-in 51afd09d" oracle 51afd09d-7eee-41c9-bc42-f3f61a176479
+
+[setup]
+card p1 battlefield "Stand-in 51afd09d" as @c
+card p1 battlefield "Stand-in 0772c5d2" token as @t
+card p2 battlefield "Stand-in 009a8e38" as @w
+card p1 hand "Stand-in 3bd8ea71" as @s
+card p1 graveyard "Stand-in 0772c5d2"
+mana p1 {G}{W}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 cast @s mode 1 mode 3 target p1 target @c target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @t
+
+[expect]
+damage @w 2
+zone @w battlefield

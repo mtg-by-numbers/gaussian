@@ -101,22 +101,6 @@ fn lowered(a: &Value) -> gx_front::ir::effect::Body {
 }
 
 #[test]
-fn modal_registers_its_kinds() {
-    for k in [
-        "ModeChooser::Controller",
-        "ModeMechanism::Announced",
-        "ModeAvailability::Any",
-        "ModePicking::PlayerChoice",
-        "ModeRepetition::OnceEach",
-        "ModeAcceptance::Required",
-        "ModeTargetPolicy::MayShare",
-    ] {
-        assert!(modal::KINDS.contains(&k), "{k}");
-    }
-    assert!(modal::KINDS.contains(&"ModeRepetition::MayRepeat"));
-}
-
-#[test]
 fn a_spell_without_modes_is_not_ours() {
     let a = json(r#"{"announcement":{"modes":null,"targets":[]}}"#);
     assert!(modal::spell(&a).is_none());
@@ -228,12 +212,12 @@ fn another_shape_refuses_by_name() {
     );
 }
 
-/// More than eight modes, or more than eight targets in all, refuse as the
+/// More than sixteen modes, or more than eight targets in all, refuse as the
 /// engine's limits (`Spell::modes`, eight targets a spell).
 #[test]
 fn the_engine_limits_refuse() {
-    let nine: Vec<String> = (0..9).map(|_| mode(&[], GAIN)).collect();
-    assert_eq!(refusal(ability::ability(&charm(&nine))), "engine:modes");
+    let seventeen: Vec<String> = (0..17).map(|_| mode(&[], GAIN)).collect();
+    assert_eq!(refusal(ability::ability(&charm(&seventeen))), "engine:modes");
     let many = vec![
         mode(&[ARTIFACT, ARTIFACT, ARTIFACT], DESTROY),
         mode(&[ARTIFACT, ARTIFACT, ARTIFACT], DESTROY),

@@ -74,10 +74,10 @@ fn barrable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 halves[1] = true;
                 continue;
             }
-            let Some(ab) = past.get(&*cx.d, prog, at, (slot, i, want != 0)) else {
+            let Some(ab) = past.get(cx, at, (slot, i, want != 0)) else {
                 break;
             };
-            let [sacs, taps] = bar::lost_halves(&ab);
+            let [sacs, taps] = bar::lost_halves(cx, slot, &ab);
             halves = [halves[0] | sacs, halves[1] | taps];
         }
         for (half, &on) in halves.iter().enumerate() {
@@ -329,7 +329,7 @@ fn each_asked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         } else {
             (None, s)
         };
-        if !payable_without(cx, seat, slot, ab, without, 0) {
+        if !payable_without(cx, seat, slot, ab, without) {
             lost |= left.isolate_lowest_one();
         }
         left &= left - 1;
@@ -367,7 +367,7 @@ fn mark_tap_helpers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     let mut any = false;
     for c in bits(&cands) {
-        if !payable_without(cx, seat, slot, ab, (None, Some(c)), 0)
+        if !payable_without(cx, seat, slot, ab, (None, Some(c)))
             && let Some(w) = out.get_mut(SLOT_WORDS + usize::from(c) / 32)
         {
             *w |= 1 << (c % 32);

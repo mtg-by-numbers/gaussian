@@ -1,0 +1,53 @@
+# CR 702.9b: a real {4}{W} 4/4 Angel Mercenary (Oracle id
+# 60c77b18-c111-4e16-ad19-2ef32582cd9e) has flying. When it attacks p2 in a
+# four-seat game, a ground creature cannot block it while a creature with
+# flying can.
+scenario real-precon-angel-flying-60c77b18-a0
+cites 702.9b
+source cr-rule 702.9b
+seats 4
+format commander
+tag oracle keyword flying combat multiplayer
+def "Stand-in Angel" oracle 60c77b18-c111-4e16-ad19-2ef32582cd9e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Thopter" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+
+[setup]
+card p1 battlefield "Stand-in Angel" as @angel
+card p2 battlefield "Stand-in Bear" as @ground
+card p2 battlefield "Stand-in Thopter" as @flyer
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[expect]
+has-keyword @angel flying
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @angel p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+not-offered block @ground @angel
+offered block @flyer @angel
+
+[actions]
+p2 block done
+p1 pass-to p1 main2
+
+[expect]
+life p2 36
+life p1 40
+life p3 40
+life p4 40

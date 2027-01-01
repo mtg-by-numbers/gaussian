@@ -19,9 +19,7 @@
 //! dealt 0 damage was not dealt damage, so there is no event). Any other
 //! instruction under the `If` keeps the shared refusal.
 //!
-//! The census kinds of the shape (`PaymentRef::Resolution`,
-//! `CostObjectView::Performed`) are exempted only inside an ability this lane
-//! lowers ([`exempt`]); a `CostObjects` read anywhere else keeps its refusal.
+//! A `CostObjects` read anywhere else keeps its refusal.
 
 use super::super::filter::cost_objects;
 use super::super::{args, kind, shape};
@@ -31,14 +29,10 @@ use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[];
-
 /// This lane's hooks: a triggered ability that taps any number as it
-/// resolves, and the census exemption for that one shape.
+/// resolves.
 pub const HOOKS: Hooks = Hooks {
     triggered: Some(triggered),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -227,23 +221,6 @@ fn plan(b: &Value) -> Option<Plan<'_>> {
         bind,
         rest,
     })
-}
-
-/// The arguments of triggered ability `a` (a presentation wrapper aside).
-fn trigger_args(a: &Value) -> Option<&Value> {
-    match kind(a) {
-        Some("WithPresentation") => trigger_args(field(args(a), "ability")),
-        Some("Triggered") => Some(args(a)),
-        _ => None,
-    }
-}
-
-/// Exempt the shape's own kinds inside the one ability that carries it.
-fn exempt(a: &Value, k: &str) -> bool {
-    matches!(
-        k,
-        "PaymentRef::Resolution" | "CostObjectView::Performed"
-    ) && trigger_args(a).is_some_and(|x| plan(field(x, "body")).is_some())
 }
 
 /// The ability `x` with the shape's instructions read as a plain tap of the

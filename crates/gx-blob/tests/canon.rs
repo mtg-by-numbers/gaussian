@@ -229,6 +229,42 @@ macro_rules! suite {
                 assert!(run(FIRST) == run(FIRST + 1), "which twin wears it is noise");
             }
 
+            /// Two creatures alike but for the turn their "until the end of your next turn" was made in
+            /// (CR 611.2a) are not alike: one ends a turn cycle before the other. Nor are two whose effects
+            /// last until different steps.
+            #[test]
+            fn the_turn_an_effect_was_made_in_separates_identical_creatures() {
+                let run = |kind: u8, turns: [u32; 2]| {
+                    let (mut g, mut d) = base();
+                    for (k, until) in turns.into_iter().enumerate() {
+                        let s = FIRST + k as u32;
+                        create(&mut g, &mut d, s, BF, 7, 1);
+                        g.slots[s as usize].timestamp = 50;
+                        let mut r = gx_state::store::d06_layers::CeRecord::ZERO;
+                        (r.src, r.scope, r.until) = (obj(&g, s), obj(&g, s), until);
+                        (r.ts, r.routine, r.layer) = (60, 3, 6);
+                        r.dur_kind = kind;
+                        g.ce[k] = r;
+                        g.ce_free[0] &= !(1 << k);
+                    }
+                    let mut w = Box::new(Work::ZERO);
+                    let mut out = Box::new(St::EMPTY);
+                    canon(&g, &mut w, &mut out).unwrap();
+                    w.key(FIRST as usize) != w.key(FIRST as usize + 1)
+                };
+                use gx_state::event::emit::dur;
+                for kind in [
+                    dur::END_OF_YOUR_NEXT_TURN,
+                    dur::UNTIL_STEP,
+                    dur::END_OF_COMBAT_OF,
+                    dur::DURING_NEXT_TURN_OF,
+                    dur::DURING_ADDED_COMBAT,
+                ] {
+                    assert!(run(kind, [5, 9]) && run(kind, [9, 5]), "{kind}: the number tells them apart");
+                    assert!(!run(kind, [5, 5]), "{kind}: and nothing else does");
+                }
+            }
+
             /// A random event of a folded kind (as tests/codec.rs).
             fn random_event(g: &St, p: &mut Pick) -> Event {
                 let live = p.below(10 * N as u64 + 8) as u16;
@@ -394,15 +430,71 @@ macro_rules! suite {
                 );
             }
 
+            /// The image of an ability that left the stack names its source, and its choices and targets may
+            /// name objects (CR 113.7a, 608.2h): the canonical form renumbers all three. Its rows keep their
+            /// numbers, as those an ability on the stack holds do.
+            #[test]
+            fn a_held_abilitys_source_choices_and_targets_follow_canonical_renumbering() {
+                use gx_state::facts::lki_spill_kind::{ABILITY, SPELL};
+                let named = [FIRST + 1, FIRST, FIRST + 2];
+                let (mut g, mut d) = base();
+                for (slot, card) in [(FIRST, 7), (FIRST + 1, 8), (FIRST + 2, 9)] {
+                    create(&mut g, &mut d, slot, BF, card, 0);
+                }
+                let [source, choice, target] =
+                    named.map(|s| ObjRef::from_u32(obj(&g, s)).to_u32());
+                let at = core::mem::offset_of!(gx_state::store::d06_layers::ChEntry, spill);
+                let mut row = Lki { from: zone::stack(N), refs: 1, ..Lki::ZERO };
+                row.chars_copy[at..at + 2].copy_from_slice(&1u16.to_le_bytes());
+                g.lki[0] = row;
+                g.lki[1] = Lki { from: BF, refs: 1, ..Lki::ZERO };
+                let half = |w: u32| [w as u16, (w >> 16) as u16];
+                let entry = |next, kind, count, w: [u32; 3]| {
+                    let [[a, b], [c, d], [e, f]] = w.map(half);
+                    gx_state::store::d06_layers::LkiSpill {
+                        next,
+                        kind,
+                        count,
+                        items: [a, b, c, d, e, f],
+                    }
+                };
+                // The paid object is row 1, named as 2. One target, one choice.
+                g.lki_spill[0] = entry(1, ABILITY, 5, [source, 5, 2]);
+                g.lki_spill[1] = entry(2, SPELL, 3, [3, 7 | 1 << 22 | 1 << 27, choice]);
+                g.lki_spill[2] = entry(zone::END, SPELL, 1, [target, 0, 0]);
+                g.lki_spill_pool.used = 3;
+                for r in 0..2 {
+                    zone::set_bit(&mut g.lki_free, r, false);
+                }
+                let (blob, cix) = export(&g);
+                for seed in 1..=8u64 {
+                    let mut p = Pick(0x1234_5678_9ABC_DEF1 ^ seed << 32);
+                    let q = permuted(&g, &mut p);
+                    assert!(export(&q).0 == blob, "the order of the slots is noise");
+                }
+                let mut f = Box::new(St::EMPTY);
+                f.decode(&blob).unwrap();
+                let a = gx_state::event::emit::lki_row_ability(&f.lki[0], &f.lki_spill)
+                    .expect("the ability survives the blob");
+                assert_eq!((a.amount, a.paid), (5, 2));
+                let img = gx_state::event::emit::lki_row_spell(&f.lki[0], &f.lki_spill)
+                    .expect("the image survives the blob");
+                let slot = |v: u32| gx_state::store::resolve(&f.slots, ObjRef::from_u32(v));
+                assert_eq!(
+                    [a.source, img.choices()[0], img.targets()[0]].map(slot),
+                    named.map(|s| Some(cix[s as usize] as u16))
+                );
+            }
+
             /// What was attached to an object that left, or what it was blocking, is held in
             /// its `Lki` row's spill entries by reference (CR 608.2h). Two equal stores with
             /// other slot orders export the same bytes, which of two twins is named is
             /// noise, and the decoded row names the same objects.
             #[test]
             fn objects_named_by_a_departed_object_follow_canonical_renumbering() {
-                use gx_state::event::emit::{lki_row_attached, lki_row_blocking};
-                use gx_state::facts::lki_spill_kind::{ATTACHED, BLOCKING};
-                for kind in [ATTACHED, BLOCKING] {
+                use gx_state::event::emit::{lki_row_attached, lki_row_blocked_by, lki_row_blocking};
+                use gx_state::facts::lki_spill_kind::{ATTACHED, BLOCKED_BY, BLOCKING};
+                for kind in [ATTACHED, BLOCKING, BLOCKED_BY] {
                     let build = |twin: u32| {
                         let (mut g, mut d) = base();
                         for (slot, card) in [(FIRST, 7), (FIRST + 1, 7), (FIRST + 2, 9)] {
@@ -442,8 +534,17 @@ macro_rules! suite {
                     assert!(export(&build(FIRST + 1)).0 == blob, "kind {kind}: the twin");
                     let mut f = Box::new(St::EMPTY);
                     f.decode(&blob).unwrap();
-                    let read = if kind == ATTACHED { lki_row_attached } else { lki_row_blocking };
-                    let (words, n, _) = read(&f.lki[0], &f.lki_spill);
+                    let read = match kind {
+                        ATTACHED => lki_row_attached,
+                        _ => lki_row_blocking,
+                    };
+                    let (mut words, mut n, _) = read(&f.lki[0], &f.lki_spill);
+                    if kind == BLOCKED_BY {
+                        n = 0;
+                        for w in lki_row_blocked_by(&f.lki[0], &f.lki_spill) {
+                            (words[n], n) = (w, n + 1);
+                        }
+                    }
                     let at = |w: u32| gx_state::store::resolve(&f.slots, ObjRef::from_u32(w));
                     let want = [FIRST, FIRST + 2].map(|s| Some(cix[s as usize] as u16));
                     assert_eq!((n, [at(words[0]), at(words[1])]), (2, want), "kind {kind}");
@@ -862,6 +963,42 @@ macro_rules! suite {
                 assert_eq!(f.links[6].value, 0x0007);
             }
 
+            /// CR 400.7, 611.2a: a row about a player's next untap step outlives the object that wrote
+            /// it, whose slot another object takes. Which slot that was is no part of the game: the
+            /// canonical bytes are the same, once and after a save and a load, with two such rows too.
+            #[test]
+            fn a_row_about_the_game_forgets_the_slot_of_its_gone_writer() {
+                let build = |writers: [u32; 2]| {
+                    let (mut g, mut d) = base();
+                    for (i, s) in [FIRST, FIRST + 1, FIRST + 2].into_iter().enumerate() {
+                        create(&mut g, &mut d, s, BF, 500 + i as u32, 0);
+                    }
+                    for (w, value) in writers.into_iter().zip([0x0008u32, 0x8011]) {
+                        let owner = obj(&g, w);
+                        em(
+                            &mut g,
+                            &mut d,
+                            Event::new(EventKind::LinkSet, 1)
+                                .with_a(owner)
+                                .with_b(0x7C02 | value << 16)
+                                .with_cause(gx_state::event::emit::LINK_BY_VALUE),
+                        );
+                    }
+                    // Another object is in each writer's old slot.
+                    for s in [FIRST, FIRST + 1, FIRST + 2] {
+                        g.slots[s as usize].incarnation = 7;
+                    }
+                    export(&g).0
+                };
+                let a = build([FIRST, FIRST + 1]);
+                assert!(a == build([FIRST + 2, FIRST]), "the writers' slots");
+                assert!(a == build([FIRST + 1, FIRST + 1]), "one slot for both");
+                let mut f = Box::new(St::EMPTY);
+                f.decode(&a).unwrap();
+                assert_eq!((f.links[0].value, f.links[1].value), (0x0008, 0x8011));
+                assert!(export(&f).0 == a, "after a load");
+            }
+
             /// CR 607.2a: two slot layouts of one linked state (both `LINK` and
             /// `HIDEAWAY` orientations, plus a twin permanent distinguished only by
             /// its link) export byte-for-byte identical canonical blobs.
@@ -971,7 +1108,7 @@ fn canon_of_four_hundred_objects() {
 }
 
 /// Per-turn granted activated ability marks (`ACT_ONCE_TURN_GRANT`,
-/// `ACT_COUNT_GRANT`, `ACT_TALLY_GRANT_KEY`) rewrite their low 13 timestamp
+/// `ACT_COUNT_GRANT`, `ACT_TALLY_GRANT`) rewrite their low 13 timestamp
 /// bits to canonical ranks, clear ended grants' timestamp bits, and export
 /// identical canonical bytes across raw timestamp shifts (CR 602.5c, 613.7).
 #[test]
@@ -993,14 +1130,16 @@ fn per_turn_grant_links_rewrite_timestamps_to_ranks() {
         g.slots[usize::from(giver.slot)].timestamp = 25u32.wrapping_add(shift);
         let live_ts = (g.slots[usize::from(giver.slot)].timestamp as u16) & 0x1FFF;
         let dead_ts = (99u32.wrapping_add(shift) as u16) & 0x1FFF;
+        let older_ts = (98u32.wrapping_add(shift) as u16) & 0x1FFF;
         // Write one live and one ended row for each per-turn ts-valued grant id class.
-        let rows: [(u16, u16); 6] = [
-            (0x7E0F, (1u16 << 13) | live_ts), // ACT_ONCE_TURN_GRANT live
-            (0x7E0F, (1u16 << 13) | dead_ts), // ACT_ONCE_TURN_GRANT ended
-            (0x7E28, (2u16 << 13) | live_ts), // ACT_COUNT_GRANT_0 live
-            (0x7E2F, (2u16 << 13) | dead_ts), // ACT_COUNT_GRANT_7 ended
-            (0x7E18, (3u16 << 13) | live_ts), // ACT_TALLY_GRANT_KEY_0 live
-            (0x7E1B, (3u16 << 13) | dead_ts), // ACT_TALLY_GRANT_KEY_3 ended
+        let rows: [(u16, u16); 7] = [
+            (0x7E0F, (1u16 << 13) | live_ts),  // ACT_ONCE_TURN_GRANT live
+            (0x7E0F, (1u16 << 13) | dead_ts),  // ACT_ONCE_TURN_GRANT ended
+            (0x7E28, (2u16 << 13) | live_ts),  // ACT_COUNT_GRANT_0 live
+            (0x7E2F, (2u16 << 13) | dead_ts),  // ACT_COUNT_GRANT_7 ended
+            (0x7EB0, (3u16 << 13) | live_ts),  // ACT_TALLY_GRANT_0 live
+            (0x7EB3, (3u16 << 13) | dead_ts),  // ACT_TALLY_GRANT_3 ended
+            (0x7EC0, (3u16 << 13) | older_ts), // ACT_TALLY_OF, ended before it
         ];
         for (link, value) in rows {
             let ev = Event::new(gx_state::event::EventKind::LinkSet, 0)
@@ -1033,11 +1172,120 @@ fn per_turn_grant_links_rewrite_timestamps_to_ranks() {
     assert!(vals.contains(&(0x7E0F, 1 << 13)), "{vals:?}");
     assert!(vals.contains(&(0x7E28, (2 << 13) | 2)), "{vals:?}");
     assert!(vals.contains(&(0x7E2F, 2 << 13)), "{vals:?}");
-    assert!(vals.contains(&(0x7E18, (3 << 13) | 2)), "{vals:?}");
-    assert!(vals.contains(&(0x7E1B, 3 << 13)), "{vals:?}");
+    assert!(vals.contains(&(0x7EB0, (3 << 13) | 2)), "{vals:?}");
+    // Two ended grants whose uses are counted stay apart (CR 602.2, 113.7a): the youngest is the highest.
+    assert!(vals.contains(&(0x7EB3, (3 << 13) | 0x1FFF)), "{vals:?}");
+    assert!(vals.contains(&(0x7EC0, (3 << 13) | 0x1FFE)), "{vals:?}");
 
     for shift in [1u32, 0x2345, 0x12345] {
         let (other, _) = build(shift);
         assert!(base == other, "shift {shift:#x} must export identical canonical bytes");
     }
+}
+
+/// CR 707.10, 608.2h: save and load (`encode` + `decode`) while a copy trigger waits on a
+/// countered spell's held image preserves the paid-cost LKI row and its reference count, and
+/// copying from the loaded state transfers the paid row and frees everything cleanly.
+#[test]
+fn held_spell_paid_row_survives_save_and_load() {
+    use gx_state::event::emit::{
+        TRIG_LKI_WORDS, copies::copy_cause, group_lki_cause, lki_row_ability, lki_to_bytes,
+    };
+    use gx_state::event::EventKind as K;
+    use gx_state::store::n4::{Derived, Store};
+
+    let mut g = Box::new(Store::EMPTY);
+    let mut d = Box::new(Derived::ZERO);
+    let ev = Event::zone_move(
+        0,
+        ObjRef {
+            slot: 2,
+            incarnation: 0,
+        }
+        .to_u32(),
+        pack_dest(zone::stack(4), Pos::Top),
+        Cause::Create,
+    )
+    .with_b(7);
+    let spell = emit::<NoJournal, (), Store>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
+    g.slots[2].pile = 6; // paid LKI row 5 (1-based)
+    g.slots[2].cast_flags = 0x0005;
+    g.lki_free[0] &= !(1u32 << 5);
+    g.lki[5] = Lki {
+        old: 0x0001_0007,
+        from: zone::battlefield(4),
+        to: zone::graveyard(0),
+        refs: 1,
+        ..Lki::ZERO
+    };
+    // Pending copy trigger watching `spell` via a 1-entry targets run.
+    g.targets_free[0] &= !1;
+    g.targets[0] = spell;
+    g.pending_free[0] &= !1;
+    g.pending[0] = Pending {
+        source: 0x0001_0001,
+        ability: 1,
+        subject: spell.to_u32(),
+        group_at: stack_word::at(0, 1),
+        controller: 0,
+        ..Pending::ZERO
+    };
+    // Original spell leaves the stack (countered) while copy trigger is waiting.
+    let rec = Lki {
+        old: spell.to_u32(),
+        from: zone::stack(4),
+        ..Lki::ZERO
+    };
+    let mut w = [0u16; TRIG_LKI_WORDS];
+    assert!(bytes_to_words(&lki_to_bytes(&rec), &mut w));
+    let leave = Event::new(K::GroupLki, 1)
+        .with_cause(group_lki_cause::PENDING | group_lki_cause::SPELL)
+        .with_c(0);
+    emit::<NoJournal, (), Store>(&mut g, &mut d, &mut (), &leave, &w).unwrap();
+    let pop = Event::zone_move(
+        2,
+        spell.to_u32(),
+        pack_dest(zone::graveyard(0), Pos::Top),
+        Cause::Counter,
+    );
+    emit::<NoJournal, (), Store>(&mut g, &mut d, &mut (), &pop, &[]).unwrap();
+    assert_eq!(g.lki[5].refs, 1, "held spell image holds paid row before save");
+
+    // Save and load in the middle, with the copy trigger still waiting.
+    let mut buf = vec![0u8; 1 << 20];
+    let n = Store::encode(&g, &mut buf).unwrap();
+    let mut loaded = Box::new(Store::EMPTY);
+    Store::decode(&mut loaded, &buf[..n]).unwrap();
+    assert_eq!(loaded.lki[5].refs, 1, "paid row held after load");
+    let extra = lki_row_ability(&loaded.lki[0], &loaded.lki_spill).expect("held spell extra");
+    assert_eq!((extra.source, extra.paid), (0, 6));
+
+    // Copy from the loaded state's held image, then drop trigger and resolve copy.
+    let dst = ObjRef {
+        slot: 3,
+        incarnation: loaded.slots[3].incarnation,
+    };
+    let copy_ev = Event::new(K::CopyStack, 3)
+        .with_a(dst.to_u32())
+        .with_b(spell.to_u32())
+        .with_seat(0)
+        .with_cause(copy_cause::HELD);
+    let copy_obj =
+        emit::<NoJournal, (), Store>(&mut loaded, &mut d, &mut (), &copy_ev, &[]).unwrap();
+    assert_eq!(loaded.slots[3].pile, 6);
+    assert_eq!(loaded.lki[5].refs, 2);
+    let drop = Event::new(K::TriggerPut, 4)
+        .with_cause(trig_put::DROP)
+        .with_c(0);
+    emit::<NoJournal, (), Store>(&mut loaded, &mut d, &mut (), &drop, &[]).unwrap();
+    assert_eq!(loaded.lki[5].refs, 1);
+    let pop_copy = Event::zone_move(
+        5,
+        copy_obj.to_u32(),
+        pack_dest(zone::graveyard(0), Pos::Top),
+        Cause::Resolve,
+    );
+    emit::<NoJournal, (), Store>(&mut loaded, &mut d, &mut (), &pop_copy, &[]).unwrap();
+    assert_ne!(loaded.lki_free[0] & (1u32 << 5), 0, "paid row freed");
+    assert_eq!(loaded.lki_spill_pool.used, 0, "no spill entry leaked");
 }

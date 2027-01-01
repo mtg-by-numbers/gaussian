@@ -1,0 +1,38 @@
+# Four seats. Oracle id b4031540-584b-4c8a-9e4e-d68ae5cdec5b finds its controller's commander, which p3's enchantment exiles
+# instead of the graveyard. The creature becomes a copy of the card in exile (CR 400.7j); its owner puts the commander into the
+# command zone only when the ability has resolved (CR 903.9a), and the copy stays.
+scenario a-real-dragon-becomes-its-commander-that-was-exiled-instead
+cites 400.7j
+source cr-rule 400.7j
+seats 4
+format commander
+tag search copy commander replacement oracle multiplayer
+def "Quiet Rest" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+def "First Wyrm" oracle b4031540-584b-4c8a-9e4e-d68ae5cdec5b
+def "Ember Wyrm" oracle 994db177-03f5-43dd-bf7b-2994e8d430d3
+
+[setup]
+card p1 battlefield "First Wyrm" as @s
+card p3 battlefield "Quiet Rest" as @l
+mana p1 {2}
+commander p1 "Ember Wyrm" library as @d
+tape shuffle p1 12 11 10 9 8 7 6 5 4 3 2 1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @d
+p1 choose yes
+
+[expect]
+zone @d command
+has-keyword @s haste

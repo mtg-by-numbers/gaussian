@@ -1,0 +1,75 @@
+# CR 608.2h, 113.7a, 707.10. The artifact with Oracle id bbf9494c copies an ability that was countered, and whose
+# source died after that. The copy deals damage equal to the power, 1, that the creature last had.
+scenario a-real-countered-ability-is-copied-after-its-source-died-too
+cites 707.10 608.2h 113.7a
+source cr-rule 707.10
+seats 4
+format commander
+tag trigger activate copy stack oracle multiplayer
+def "Card A" oracle bbf9494c-c4bb-4d36-98fe-8387846b342e
+def "Card H" oracle 9ae33bde-ccc9-40e2-9957-05cd9725f8cf
+def "Card C" oracle b8fe20ee-d52d-4494-acf4-202808a2a22d
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card H" as @h
+card p2 hand "Stand-in Bolt" as @z1
+card p2 hand "Stand-in Bolt" as @z2
+card p2 hand "Card C" as @c
+mana p2 {1}{U}{R}{R}
+await-ability @one @h
+mana p1 {2}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @h target p3
+p1 pass
+p2 cast @c target @one
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 cast @z1 target @h
+p2 cast @z2 target @h
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @h graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose target p4
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+life p4 39
+life p3 40
+stack 0

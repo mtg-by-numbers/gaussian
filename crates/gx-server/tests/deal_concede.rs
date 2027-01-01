@@ -70,6 +70,7 @@ fn new_session(toss: u8) -> (Session<RealBook>, Deal) {
         life: 40,
         format: 0,
         seed: 1,
+        mask: 0,
         autopay: false,
         start_choice: true,
         deal: Some(deal.clone()),

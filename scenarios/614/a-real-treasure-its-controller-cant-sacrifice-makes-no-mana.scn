@@ -1,0 +1,67 @@
+# Oracle id 61703e94-cb57-44d8-b37b-7b14b3cfd86d: its controller can't sacrifice the Treasure it makes, so the Treasure's own ability
+# can't be activated (CR 614.17b) and no spell can be paid with it. Once the creature is gone, it can.
+scenario a-real-treasure-its-controller-cant-sacrifice-makes-no-mana
+cites 614.17b
+source cr-rule 614.17b
+seats 2
+format duel
+tag static oracle token cost mana
+def "Stand-in Quark" oracle 61703e94-cb57-44d8-b37b-7b14b3cfd86d
+def "Stand-in Goblin" oracle 30997b43-fc13-41d3-8064-1ccc2cb6fd2b
+def "Stand-in Murder" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Quark" as @q
+card p1 hand "Stand-in Goblin" as @g
+card p1 hand "Stand-in Murder" as @m
+card p1 battlefield "Stand-in Swamp" as @s1
+card p1 battlefield "Stand-in Swamp" as @s2
+card p1 battlefield "Stand-in Swamp" as @s3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 end
+priority p2
+
+[actions]
+p1 pass-to p1 upkeep
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+token @t "Treasure"
+not-offered activate @t 0
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+not-offered cast @g
+not-offered activate @t 0
+not-offered activate @t 3
+
+[actions]
+p1 activate @s1 ability 0
+p1 activate @s2 ability 0
+p1 activate @s3 ability 0
+p1 cast @m target @q
+p1 pass
+p2 pass
+
+[expect]
+zone @q graveyard
+offered activate @t 3
+offered cast @g
+
+[actions]
+p1 activate @t ability 3
+p1 cast @g
+
+[expect]
+zone @g stack
+count p1 battlefield 3

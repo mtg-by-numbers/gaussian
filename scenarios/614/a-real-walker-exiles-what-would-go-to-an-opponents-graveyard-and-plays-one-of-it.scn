@@ -1,0 +1,108 @@
+# A milled card, a spell that has resolved and a creature that dies: each is exiled with a void counter instead of going to
+# an opponent's graveyard. A token dies, and the Walker's own player keeps a graveyard. Its ability then lets that player
+# play one of the cards without paying for it (CR 614.6, 122.6, 601.2f; rulings 2021-06-18).
+scenario a-real-walker-exiles-what-would-go-to-an-opponents-graveyard-and-plays-one-of-it
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag replace exile oracle multiplayer
+def "Empty Walker" oracle f1c2dbe2-fbe0-4058-bdf1-91d1b1832786
+def "Green Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Strike Down" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Lose Thoughts" oracle 446a9d7e-9c1a-4e83-8342-2ed5acae2eed
+def "Red Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Moss Beast" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+
+[setup]
+card p1 battlefield "Empty Walker" as @s
+card p2 battlefield "Green Bear" as @a
+card p2 battlefield "Green Bear" as @t token
+card p2 hand "Red Bolt" as @bolt
+card p2 library "Moss Beast" as @top
+card p1 hand "Strike Down" as @one
+card p1 hand "Strike Down" as @two
+card p1 hand "Lose Thoughts" as @mill
+mana p2 {R}
+mana p1 {U}{B}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @mill target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @top exile
+now-counter @top void 1
+zone @mill graveyard
+count p2 graveyard 0
+
+[actions]
+p1 cast @one target @a
+p1 pass
+p2 cast @bolt target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 37
+zone @bolt exile
+now-counter @bolt void 1
+zone @a exile
+now-counter @a void 1
+zone @one graveyard
+
+[actions]
+p1 cast @two target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stale @t
+count p2 graveyard 0
+
+[actions]
+p1 activate @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s graveyard
+decision p1 choose
+
+[actions]
+p1 choose @top
+
+[expect]
+castable-as @top plotted
+not-castable-as @a plotted
+not-castable-as @bolt plotted
+
+[actions]
+p1 cast @top as plotted
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @top battlefield
+controller @top p1

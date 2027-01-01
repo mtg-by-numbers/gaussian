@@ -1,0 +1,48 @@
+# When it enters, its player loses the game if they did not cast it from their hand (CR 400.7d, 603.4). They cast it from the command zone: that is not
+# the hand.
+scenario a-real-creature-not-cast-from-the-hand-has-its-player-lose
+cites 400.7d
+source cr-rule 400.7d
+seats 4
+format commander
+tag faces oracle
+def "Dread One" oracle 09d01406-b529-4c3b-900e-d8c889a4c400
+
+[setup]
+commander p1 "Dread One" command as @d
+mana p1 {B}{B}{B}{B}{3}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @d
+
+[expect]
+zone @d stack
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @d battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+lost p1
+alive p2
+alive p3
+alive p4

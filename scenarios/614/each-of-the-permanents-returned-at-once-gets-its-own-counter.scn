@@ -1,0 +1,48 @@
+# An effect exiles any number of permanents and returns them at the next end step together: a creature enters with a
+# +1/+1 counter and a planeswalker with one more loyalty counter (CR 614.12). Each is judged by itself, and
+# neither gets the counter of the other.
+scenario each-of-the-permanents-returned-at-once-gets-its-own-counter
+cites 614.12 614.1c
+source cr-rule 614.12
+seats 2
+format duel
+tag replace entry counter oracle
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Mass" oracle 3aeba3c2-5517-4870-8802-29b0fa70ffae
+def "Walker" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 battlefield "Bear" as @bear
+card p1 battlefield "Walker" as @walker counter loyalty 3
+card p1 battlefield "Bear" as @kept sick
+card p1 hand "Mass" as @a
+mana p1 {W}{3}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 choose target @bear
+p1 choose target @walker
+p1 choose done
+p1 pass
+p2 pass
+
+[expect]
+zone @bear exile
+zone @walker exile
+zone @kept battlefield
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+
+[expect]
+counter @bear +1/+1 1
+counter @bear loyalty 0
+counter @walker loyalty 4
+counter @walker +1/+1 0
+counter @kept +1/+1 0

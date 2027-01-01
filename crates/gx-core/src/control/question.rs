@@ -18,8 +18,11 @@
 
 use gx_prog::filter::{Atom, Clause, Filter, atom, cmp, patch, sig, status as is};
 use gx_prog::op::spec::chars_field as cf;
-use gx_prog::spell::{Ability, Leg, Pips, leg};
+use gx_prog::part;
+use gx_prog::spell::{Ability, GENERIC, Leg, Pips, leg};
 use gx_prog::spell_legs;
+use gx_prog::static_cond::zone_bit;
+use gx_prog::touch::Touch;
 use gx_state::event::{EventKind, mana};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -28,6 +31,7 @@ use gx_state::zone::{self, ZoneClass, ZoneKind, status};
 use gx_view::ce;
 use gx_view::derive::{Buffer, ViewId};
 use gx_view::repl_index;
+use gx_view::sba_cand::counter;
 
 mod act;
 pub(super) mod after;
@@ -55,8 +59,8 @@ pub use act::{Act, Way};
 use hand::Hand;
 pub(super) use used::Used;
 
-use super::activate::SLOT_WORDS;
-use super::{Ctx, FrameKind, FrameRef, GameStore, StepError, activate, cast};
+use super::activate::{SLOT_WORDS, stage};
+use super::{Ctx, FrameKind, FrameRef, GameStore, StepError, activate, cast, combat};
 use crate::judge::{Answer, FEES, Fee, How, OBJS, OWN, Plan, Question};
 use crate::judge::{MANY, Step, Take, USES, Use, WORK, Why, Yield, judge_in};
 
@@ -147,6 +151,22 @@ pub enum Without {
     Others,
 }
 
+/// A part of a cost that takes any number of objects with enough power or mana value together (CR 701.59a,
+/// 702.194a), or so many that go together (`part::Takes::Group`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Total {
+    /// What adds to it.
+    pub from: u32,
+    /// Its number: the total it asks for, or how many.
+    pub need: u16,
+    /// Its kind.
+    pub kind: u8,
+    /// The slot of what it is paid for.
+    pub host: u16,
+    /// What it takes of the cards that a mana ability puts into the graveyard.
+    pub want: Want,
+}
+
 /// A question that holds every cost and limit of the payment, with the arrays it borrows and the
 /// slots of its objects.
 ///
@@ -160,6 +180,20 @@ pub struct Asked {
     n: usize,
     own: [Take; OWN],
     m: usize,
+    /// The packed search asks, which holds the two parts below; the judge holds neither.
+    pub(super) packed: bool,
+    /// The X that a cast which is not begun has (CR 107.3a).
+    pub(super) x: u8,
+    /// A part of the play's own cost that asks for a total.
+    pub(super) sum: Option<Total>,
+    /// One that does something to objects which stay where they are: what fits, and how many (CR 701.4a,
+    /// 701.68a).
+    pub(super) near: Option<(u32, u8)>,
+    /// The objects that it could pick as well once they are tapped (CR 701.26b).
+    pub(super) untapped: u32,
+    /// The objects that help to pay by a waterbend cost alone, and how many generic pips they may pay
+    /// together (CR 701.67b).
+    pub(super) capped: (u32, u8),
     /// The parts of the play's own cost that take its own source and no other card, a bit each.
     itself: u8,
     /// The part of it that can be paid from two zones, if one is ([`mixed`]).
@@ -177,6 +211,10 @@ pub struct Asked {
     /// The questions each is in, and those that the next one is in ([`turn`]).
     turns: [u8; USES],
     pub(super) turn: u8,
+    /// Whether delve can wait for the other parts of the cost ([`crate::payment::table::Play::late`]).
+    pub(super) late: bool,
+    /// The source of the ability that is paid for is gone: the card in its slot is another object (CR 400.7).
+    pub(super) gone: bool,
     /// Whether the play itself costs life ([`Self::sure`]), and more than there is.
     owes: bool,
     short: bool,
@@ -186,8 +224,8 @@ pub struct Asked {
     pub(super) spent: u32,
     /// A mana ability in it has a condition, or one is left out for its condition.
     pub(super) conditions: (bool, bool),
-    /// What could change a condition for which one is left out ([`steady::by`]).
-    pub(super) waits: u8,
+    /// What could change a condition for which one is left out.
+    pub(super) waits: Touch,
     /// An activation in it could put a counter on something or remove one.
     pub(super) counters: bool,
     /// One that adds nothing now is left out, which could be tapped all the same.
@@ -200,6 +238,8 @@ pub struct Asked {
     /// from, and whether a cost takes what has some size ([`measures`]).
     pub(super) marked: u32,
     pub(super) measured: bool,
+    /// What the sizes of permanents say of what they can take ([`steady::off::by_size`]).
+    pub(super) size: u8,
     /// A cost takes what has some ability ([`keyed`]).
     pub(super) keyed: bool,
     /// The objects on which the effect of a mana ability of theirs with `{T}` puts a counter.
@@ -210,11 +250,15 @@ pub struct Asked {
     pub(super) stays: u32,
     /// A graveyard cost takes only some cards ([`Self::picks`]).
     pub(super) picky: bool,
-    /// The card types it wants, where it is the one such cost and asks for nothing else ([`types_of`]).
-    kind: Option<(u16, u16)>,
+    /// The cards that each part of the play's own cost wants of a graveyard, and what was read for the next one.
+    wants: [Want; OWN],
+    pub(super) want: Want,
     /// The life of the seat, under 0 too, and what the play itself costs of it ([`gain`]).
     held: i64,
     owed: u32,
+    /// The energy that the play's own cost takes (CR 107.14), which the payment search alone keeps from mana
+    /// abilities.
+    pub(in crate::control) energy: u16,
     /// Life in `owed` that the board was read with, ahead of the cost that takes it.
     ahead: u32,
     /// The life that an ability activated already is still to give ([`Self::used`]).
@@ -226,8 +270,10 @@ pub struct Asked {
     pub(super) moves: bool,
     /// Damage or a loss of life by a mana ability could give life, but it is not known to now.
     pub(super) vague: bool,
-    /// Asked before any mana ability is under way: nothing else is still to happen.
-    fresh: bool,
+    /// What is begun already still changes, which nothing else here says: the mana abilities under way, from
+    /// their first cost part paid to the end of their effect, a cost in hand, and the way of the card to
+    /// the stack where that is not from the hand ([`Self::in_hand`]).
+    pub(super) begun: Touch,
     /// Whether the play's own cost could tap its source, which it gives up after that, and the question
     /// taps another for it ([`beside`]); set before the cost is read, it is that other question.
     pub(super) beside: bool,
@@ -236,6 +282,8 @@ pub struct Asked {
     /// What is played may still be a card in the hand, which it leaves before anything is paid (CR
     /// 601.2a).
     pub(super) in_hand: bool,
+    /// The zone the card of the play was in, where it is on the stack already (CR 601.2a).
+    pub(super) from: Option<u8>,
     /// Which parts of the play's own cost are left out.
     pub(super) without: Without,
     /// Whether an ability in it is of [`turn::YARD`].
@@ -323,32 +371,42 @@ pub struct Facts<'a> {
     pub delve: u32,
 }
 
+/// The question of a play that takes nothing and has no mana.
+const NOTHING: Question<'static> = Question {
+    pool: [0; gx_state::event::mana::CELLS],
+    life: 0,
+    total: [0; 8],
+    admit: 0,
+    uses: &[],
+    fees: &[],
+    own: &[],
+    tapped: 0,
+    gone: 0,
+    yard: 0,
+    delve: 0,
+    delves: false,
+    given: false,
+    fed: false,
+    more: false,
+};
+
 impl Asked {
     /// Nothing asked yet.
     pub(super) fn new() -> Self {
-        let q = Question {
-            pool: [0; gx_state::event::mana::CELLS],
-            life: 0,
-            total: [0; 8],
-            admit: 0,
-            uses: &[],
-            fees: &[],
-            own: &[],
-            tapped: 0,
-            gone: 0,
-            yard: 0,
-            delve: 0,
-            delves: false,
-            given: false,
-            fed: false,
-            more: false,
-        };
         Self {
-            q,
+            q: NOTHING,
+            late: false,
+            gone: false,
             uses: [Use::default(); USES],
             n: 0,
             own: [Take::default(); OWN],
             m: 0,
+            packed: false,
+            x: 0,
+            sum: None,
+            near: None,
+            untapped: 0,
+            capped: (0, u8::MAX),
             itself: 0,
             mixed: None,
             fees: [Fee::default(); FEES],
@@ -365,7 +423,7 @@ impl Asked {
             left: 0,
             spent: 0,
             conditions: (false, false),
-            waits: 0,
+            waits: Touch::NONE,
             counters: false,
             idle: false,
             unfed: false,
@@ -373,22 +431,26 @@ impl Asked {
             marked: 0,
             puts: 0,
             measured: false,
+            size: 0,
             keyed: false,
             unmarked: (0, 0, 0),
             stays: 0,
             picky: false,
-            kind: None,
+            wants: [Want::Any; OWN],
+            want: Want::Any,
             held: 0,
             owed: 0,
+            energy: 0,
             ahead: 0,
             due: 0,
             dry: false,
             moves: false,
             vague: false,
-            fresh: false,
+            begun: Touch::NONE,
             beside: false,
             spares: false,
             in_hand: true,
+            from: None,
             without: Without::Nothing,
             more: false,
             yards: [0; YARDS],
@@ -405,6 +467,11 @@ impl Asked {
             lists: false,
             symbols: None,
         }
+    }
+
+    /// The generic mana of the total.
+    pub(super) fn generic(&self) -> u16 {
+        self.q.total[GENERIC].into()
     }
 
     /// This question where the caller knows of a cost or a limit that it does not hold.
@@ -446,7 +513,7 @@ impl Asked {
     }
 
     /// The objects in slots `at` picks, a bit each: those the question names.
-    pub(super) fn bits(&self, at: impl Fn(u16) -> bool) -> u32 {
+    pub(super) fn bits(&self, mut at: impl FnMut(u16) -> bool) -> u32 {
         let objs = (0u32..).zip(self.slots()).filter(|&(_, &s)| at(s));
         objs.fold(0, |m, (i, _)| m | 1 << (i & 31))
     }
@@ -564,7 +631,7 @@ impl Asked {
             let help = u.late && (u.add.words, u.add.n) == ([0; 2], 0);
             // Engine point (wrong): it is weighed all the same, and the judge runs out of steps.
             let help = help && !gx_state::mutant::on("judge-idle-help-weighed");
-            let spare = help && paid.is_some_and(|p| p[gx_prog::spell::GENERIC] == 0);
+            let spare = help && paid.is_some_and(|p| p[GENERIC] == 0);
             if at & t == 0 || idle || spare {
                 continue;
             }
@@ -697,8 +764,31 @@ impl Asked {
     pub(super) fn add_own(&mut self, t: Take) -> Result<(), Skip> {
         if t.n != 0 {
             *self.own.get_mut(self.m).ok_or(Skip::Room)? = t;
+            if let Some(w) = self.wants.get_mut(self.m).filter(|_| t.how == How::Yard) {
+                *w = core::mem::take(&mut self.want);
+            }
             self.m += 1;
         }
+        Ok(())
+    }
+
+    /// Notes what the part `l` of the play's own cost asks of what it takes.
+    pub(super) fn reads(&mut self, l: &Leg) {
+        self.measured |= measures(l);
+        self.size = self.size.max(steady::off::by_part(l));
+        self.keyed |= keyed(l);
+    }
+
+    /// The part `l` of the play's own cost, which leaves what it picks where it is ([`stays_put`]): it can pick from
+    /// `now`, and from `then` too once they are tapped.
+    pub(super) fn add_near(&mut self, l: &Leg, (now, then): (u32, u32)) -> Result<(), Skip> {
+        // One such part has room, and none of counters that the search spends by itself.
+        if self.near.is_some() || l.part().does == part::Does::Take && !read_again(l) {
+            return Err(Skip::Leg(l.kind));
+        }
+        self.reads(l);
+        self.near = Some((now, u8::try_from(l.picks()).map_err(|_| Skip::Room)?));
+        self.untapped = then;
         Ok(())
     }
 
@@ -707,6 +797,48 @@ impl Asked {
     pub(super) fn add_itself(&mut self, t: Take) -> Result<(), Skip> {
         self.itself |= 1 << (self.m & 7);
         self.add_own(t)
+    }
+
+    /// Adds the part `l` of the cost of `seat` for what is in `host` that asks for a total: `fits` can pay it.
+    pub(super) fn add_sum<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        (seat, host, l): (u8, u16, &Leg),
+        fits: &[u32; SLOT_WORDS],
+    ) -> Result<(), Skip> {
+        // The judge has no word for a total, the search for one.
+        let p = l.part();
+        if !self.packed || self.sum.is_some() {
+            return Err(Skip::Leg(l.kind));
+        }
+        let mut fits = *fits;
+        if p.has(part::flag::ANYONE) {
+            match activate::costs::own_yard(cx, l, seat, &fits) {
+                Some(own) => fits = own,
+                // CR 118.3: no mana ability of its player changes what is there.
+                None => return Ok(()),
+            }
+        }
+        let mut want = Want::Any;
+        if p.draws(part::from::YARD) {
+            self.picks(&l.filter, false);
+            want = core::mem::take(&mut self.want);
+        }
+        let mut from = 0;
+        for si in activate::costs::power::adding(cx, &fits, (host, (l.kind, l.n))) {
+            from |= 1 << self.obj(si as u16)?;
+        }
+        // Counters change a power and no mana value (CR 122.1a, 202.3).
+        self.reads(l);
+        self.measured |= !l.part().gives();
+        self.sum = Some(Total {
+            from,
+            need: l.n,
+            kind: l.kind,
+            host,
+            want,
+        });
+        Ok(())
     }
 
     /// Takes `n` life off what is there for mana; more than there is leaves none, and is noted:
@@ -775,14 +907,28 @@ pub(super) fn any_card(f: &Filter, cast: bool) -> bool {
 }
 
 impl Asked {
-    /// Notes that a cost takes cards `f` from the graveyard ([`any_card`]).
+    /// Notes that a cost takes cards `f` from the graveyard ([`any_card`]), and what the part of it that is added next
+    /// wants there.
     pub(super) fn picks(&mut self, f: &Filter, cast: bool) {
-        if any_card(f, cast) {
-            return;
-        }
-        self.kind = if self.picky { None } else { types_of(f) };
-        self.picky = true;
+        let any = any_card(f, cast);
+        self.picky |= !any;
+        self.want = match types_of(f) {
+            _ if any => Want::Any,
+            Some((mask, want)) => Want::Types(mask, want),
+            None => Want::Told,
+        };
     }
+}
+
+/// Which cards a part of a cost takes from a graveyard.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Want {
+    #[default]
+    Any,
+    /// Those whose types under the first mask are the second ([`types_of`]).
+    Types(u16, u16),
+    /// Those that its filter says, which is asked of a card once it is there.
+    Told,
 }
 
 /// The card types that `f` looks at and those of them it wants, where it asks nothing else of a card.
@@ -817,34 +963,50 @@ pub(super) const fn keyed(l: &Leg) -> bool {
     l.filter.chars_reads & cf::CHARS_ABILITIES != 0
 }
 
-/// What leg kind `k` does to the objects it takes; `None` for a kind that takes none, or takes
-/// them in a way the judge does not hold.
-pub(in crate::control) const fn how(k: u8) -> Option<How> {
-    Some(match k {
-        leg::TAP_UNTAPPED => How::Tap,
-        leg::SACRIFICE
-        | leg::SACRIFICE_OTHER
-        | leg::SACRIFICE_OTHER_POWER
-        | leg::DISCARD
-        | spell_legs::SACRIFICE_POWER
-        | spell_legs::SACRIFICE_TOUGHNESS
-        | spell_legs::SACRIFICE_OTHER_TOUGHNESS
-        | spell_legs::SACRIFICE_MANA_VALUE
-        | spell_legs::SACRIFICE_OTHER_MANA_VALUE => How::Leave,
-        leg::MOVE | leg::MOVE_EXILE | spell_legs::EXILE_FROM_HAND => How::Exile,
-        spell_legs::EXILE_FROM_GRAVEYARD | spell_legs::RETURN_FROM_GRAVEYARD => How::Yard,
-        _ => return None,
-    })
+/// What a part of kind `k` does to the objects its payer picks, by what `gx_prog::part` says of it; `None`
+/// for a kind that takes none, or takes them in a way the judge does not hold: from the battlefield or the
+/// graveyard as the payer likes ([`mixed`]), from another player's, or to a library.
+pub(in crate::control) fn how(k: u8) -> Option<How> {
+    use part::{Does, To, from};
+    let p = part::of(k);
+    if p.takes != part::Takes::Pick || p.has(part::flag::ANYONE) {
+        return None;
+    }
+    match (p.does, p.to) {
+        (Does::Tap, _) => Some(How::Tap),
+        (Does::Give, To::Sacrificed | To::Discarded) => Some(How::Leave),
+        (Does::Give, To::Hand | To::Exile) if p.from == from::YARD => Some(How::Yard),
+        (Does::Give, To::Hand | To::Exile) if !p.draws(from::YARD) => Some(How::Exile),
+        _ => None,
+    }
 }
 
-/// Whether a leg of kind `k` is no payment: a limit or a reduction the caller has read.
+/// Whether what the payer picks for a part of kind `k` stays where it is, tapped or not while the mana is paid: it is shown, gets
+/// or loses counters, untaps or comes off its creature (CR 701.3d, 701.4a, 701.68a, 701.26b, 122.8).
+pub(in crate::control) fn stays_put(k: u8) -> bool {
+    use part::Does;
+    let p = part::of(k);
+    // Engine point (wrong): nobody asks whether an Equipment that is unattached is still there then.
+    let off = p.does == Does::Unattach && !gx_state::mutant::on("unattach-cost-not-kept");
+    p.picked() && (off || matches!(p.does, Does::Show | Does::Put | Does::Take | Does::Untap))
+}
+
+/// Whether the counters that the part `l` removes from one permanent are +1/+1 or -1/-1 counters: each step that takes
+/// one is read again from the board (`rows::parts`), so no counter pays for both (CR 118.3).
+fn read_again(l: &Leg) -> bool {
+    // Engine point (CR 601.2g, 601.2h, wrong): the part is asked about apart from the mana.
+    [counter::PLUS_ONE, counter::MINUS_ONE].contains(&activate::costs::amount_kind(l.n).1)
+        && !gx_state::mutant::on("counter-cost-asked-apart")
+}
+
+/// Whether a leg of kind `k` is no payment: a limit or a change of the total the caller has read.
 pub(in crate::control) const fn passive(l: &Leg) -> bool {
     matches!(
         l.kind,
         leg::ONCE_PER_TURN
             | leg::INSTANT_ONLY
-            | leg::REDUCE_EACH
-            | leg::REDUCE_IF
+            | leg::MANA_CHANGE
+            | leg::LESS_BY_OWN_COST
             | leg::LOYALTY_ADD
             | leg::LOYALTY_REMOVE
             | leg::ADD_COUNTERS_SELF
@@ -856,6 +1018,8 @@ pub(in crate::control) const fn passive(l: &Leg) -> bool {
             | spell_legs::EXERT_SELF
             // CR 107.3b: X of the mana part, 0 in a listing and in the locked total later.
             | leg::X_MANA
+            // CR 701.67a: what helps to pay mana, which the caller has read.
+            | spell_legs::HELPED
     ) || condition(l.kind)
 }
 
@@ -915,8 +1079,8 @@ fn window_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Asked, Skip> {
     let mut a = Asked::new();
     a.beside = mine;
-    a.moves = hand.is_some_and(|h| h.moves);
-    a.fresh = hand.is_none() && !under_way(cx, f);
+    a.moves = hand.is_some_and(Hand::moves);
+    a.begun = hand.map_or(Touch::NONE, |h| h.does).and(under_way(cx, f));
     a.in_hand = false;
     let seat = super::pay::payer(cx, f);
     #[cfg(debug_assertions)]
@@ -957,31 +1121,43 @@ fn beside(a: &Asked) -> bool {
     kept.says(&Change::default()) == Answer::No
 }
 
-/// Whether something but a question to the player stands above frame `f`: a mana ability, whose
-/// effect is still to come.
+/// What the mana abilities under way above frame `f` change (CR 602.2b, 605.3b): their whole cost until it
+/// is paid, a source given up or a permanent tapped already too, and their effect. A question to the player
+/// changes nothing, and what else stands there could change anything.
 fn under_way<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-) -> bool {
-    let mut at = cx.top();
+) -> Touch {
+    let (mut at, mut does) = (cx.top(), Touch::NONE);
     while let Some(top) = at.filter(|t| t.at != f.at) {
-        if top.kind != FrameKind::Choose {
-            return true;
-        }
+        let ab = match top.kind {
+            FrameKind::Choose => Some(Touch::NONE),
+            FrameKind::Activate => {
+                let paid = matches!(top.pc, stage::COMMIT | stage::FOR_MANA);
+                let ab = activate::frame_ability(cx, top);
+                ab.map(|ab| if paid { ab.does() } else { ab.changes() })
+            }
+            _ => None,
+        };
+        does = does.and(ab.unwrap_or(Touch::ALL));
         at = cx.frame(top.below);
     }
-    at.is_none()
+    at.map_or(Touch::ALL, |_| does)
 }
 
-/// Whether the card in `slot` is in a graveyard: cast from there, it is no longer counted there (CR
-/// 601.2a).
+/// What the way of the card in `slot` to the stack changes beside a hand: cast from a graveyard, it is
+/// no longer counted there (CR 601.2a).
 fn from_yard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
-) -> bool {
+) -> Touch {
     let n = cx.layout_seats();
     let s = cx.g.regions().slots.get(usize::from(slot));
-    s.is_none_or(|s| zone::kind(s.zone, n) == ZoneKind::Graveyard)
+    if s.is_none_or(|s| zone::kind(s.zone, n) == ZoneKind::Graveyard) {
+        steady::casts(zone_bit::GRAVEYARD)
+    } else {
+        Touch::NONE
+    }
 }
 
 /// The payment of a spell in `slot` that `seat` has not begun to cast, as a question with no
@@ -1000,8 +1176,9 @@ pub(super) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let mut a = Asked::new();
     begin(cx, seat, &mut a)?;
     (a.q.admit, a.in_hand) = (admit, in_hand);
-    a.fresh = !from_yard(cx, slot);
-    let recs = cx.env.derive.prog.casting(tap.0, tap.1);
+    a.begun = from_yard(cx, slot);
+    let (card, face) = tap.face();
+    let recs = cx.env.derive.prog.casting(card, face);
     let costs = recs
         .iter()
         .any(|c| c.choice() || how(c.alt.kind) == Some(How::Leave));
@@ -1025,9 +1202,11 @@ pub(super) fn mana_alone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     seat: u8,
     (total, admit): (Pips, u128),
     to_come: Yield,
+    under: Option<FrameRef>,
 ) -> Result<Asked, Skip> {
     let mut a = Asked::new();
     begin(cx, seat, &mut a)?;
+    a.begun = under.map_or(Touch::NONE, |f| under_way(cx, f));
     (a.q.total, a.q.admit) = (total, admit);
     a.comes(&[to_come])?;
     finish(cx, seat, None, &mut a)?;
@@ -1170,6 +1349,7 @@ fn life_beside(hand: Option<&Hand>, a: &mut Asked) {
 #[inline]
 fn unmarked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
     a: &mut Asked,
 ) {
     if a.puts | a.marked == 0 {
@@ -1178,7 +1358,7 @@ fn unmarked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let reads = a.measured || a.conditions.0;
     // What the effect of one puts on its own source was told apart when it was read.
     let puts = if reads { a.puts } else { 0 };
-    let marked = a.marked != 0 && (reads || steady::conditional(cx) || scoped(cx));
+    let marked = a.marked != 0 && (reads || steady::reads_counters(cx, seat, a));
     let marked = if marked { a.marked } else { 0 };
     if puts | marked == 0 {
         return;
@@ -1199,7 +1379,7 @@ fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     hand: Option<&Hand>,
     a: &mut Asked,
 ) -> Result<(), Skip> {
-    unmarked(cx, a);
+    unmarked(cx, seat, a);
     // CR 602.5b: a condition holds on for as long as nothing leaves its zone. Once something it
     // counts can ([`steady::on`]), a yes must not need an ability that has one, and without them
     // there is no certain no.
@@ -1223,7 +1403,7 @@ fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         a.left |= left::OFF;
         return Ok(());
     }
-    let moves = goes || hand.is_some_and(|h| h.moves);
+    let moves = goes || hand.is_some_and(Hand::moves);
     let mut still = false;
     let off = frees(cx, seat, hand, a, &mut still)?;
     a.still = still;
@@ -1381,7 +1561,7 @@ fn frees<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     cx.pull(ViewId::ReplIndex)?;
-    if a.conditions.1 || steady::conditional(cx) {
+    if a.conditions.1 || steady::conditional(cx, seat) {
         *still = steady::stays(cx, seat, a);
         if !*still {
             return Ok(true);
@@ -1400,56 +1580,64 @@ fn frees<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if goes == [0; SLOT_WORDS] {
         return Ok(false);
     }
-    let holding = holding(cx, a.tells())?;
+    let holding = holding(cx, seat, a.tells())?;
     Ok(goes.iter().zip(&holding).any(|(g, h)| g & h != 0))
 }
 
-/// The objects with which an effect or a prohibition ends or changes when they leave (CR 611.3b,
-/// 614.17): its source, or any object for one that is worked out anew from others
-/// ([`steady::alone`]). With `told` not
-/// for an effect that does no more than give what [`Use::needs`] tells the judge ([`given::told`]):
+/// The objects with which an effect or a prohibition that `seat` could feel ends or changes when they leave (CR 611.3b,
+/// 614.17): its source, what its condition looks at ([`steady::anew`]), or any object for one that is
+/// worked out from others. Not the source of one about that source alone: nothing that is left feels it
+/// end. With `told` not for an effect that does no more than give what [`Use::needs`] tells the judge ([`given::told`]):
 /// said where one gives an ability at all ([`Asked::is_given`]).
 #[inline(never)]
 pub(super) fn holding<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
     told: given::Told,
 ) -> Result<[u32; SLOT_WORDS], Skip> {
     if told.gifts {
-        return holding_untold(cx, told);
+        return holding_untold(cx, seat, told);
     }
-    holding_of(cx, |_, _| false)
+    holding_of(cx, seat, |_, _| false)
 }
 
 #[cold]
 #[inline(never)]
 fn holding_untold<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
     told: given::Told,
 ) -> Result<[u32; SLOT_WORDS], Skip> {
-    holding_of(cx, |cx, e| given::told(cx, e, told))
+    holding_of(cx, seat, |cx, e| given::told(cx, e, told))
 }
 
 /// [`holding`] but for the effects `told`.
 #[inline(always)]
 fn holding_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
     told: impl Fn(&Ctx<'_, '_, J, L, G, C>, &CeEntry) -> bool,
 ) -> Result<[u32; SLOT_WORDS], Skip> {
     cx.pull(ViewId::ReplIndex)?;
     let (mut set, prog) = ([0; SLOT_WORDS], cx.env.derive.prog);
+    let mut read = Touch::NONE;
     for e in ce::entries(&cx.d.view()) {
-        let row = e.flags & ce::flag::GRANTED == 0 && e.record == ce::NO_RECORD;
-        let own = row && e.flags & ce::flag::FULL_WALK != 0 && {
-            let of = (&mut *cx.g, &*cx.d, prog);
-            steady::alone(of, e.src as u16, e.reserve, (e.routine, e.part))
-        };
-        if e.flags & ce::flag::FULL_WALK != 0 && !own {
-            return Ok([u32::MAX; SLOT_WORDS]);
+        if e.flags & ce::flag::FULL_WALK != 0 {
+            let Some(t) = steady::anew((&*cx.g, prog, seat), &e) else {
+                return Ok([u32::MAX; SLOT_WORDS]);
+            };
+            read = read.and(t);
         }
-        if told(cx, &e) {
+        // Engine point (wrong): what an effect does to its own source alone is felt once that has left.
+        let own = !gx_state::mutant::on("judge-own-effect-felt-by-others")
+            && ce::part_of(prog, e.routine, e.part).is_some_and(|p| combat::own(&e, &p));
+        if own || told(cx, &e) {
             continue;
         }
         hand::mark(&mut set, e.src as u16);
+    }
+    if read != Touch::NONE {
+        steady::holders(cx.g, read, &mut set);
     }
     let idx = repl_index::read(&*cx.d).map_err(|_| Skip::Stall)?;
     let live = idx.live();
@@ -1467,11 +1655,12 @@ fn effects_outlast() -> bool {
     gx_state::mutant::on("pay-window-effect-outlives-its-source")
 }
 
-/// Whether an effect could end or change when the permanent in `slot` leaves ([`holding`],
-/// `told` as there; [`steady::conditional`]).
+/// Whether an effect could end or change when the permanent in `slot` leaves while `seat` pays `a`
+/// ([`holding`], `told` as there; [`steady::turns`]).
 pub(super) fn holds_effects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    slot: u16,
+    (seat, slot): (u8, u16),
+    a: &Asked,
     told: given::Told,
 ) -> bool {
     if effects_outlast() {
@@ -1479,21 +1668,16 @@ pub(super) fn holds_effects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     }
     let mut me = [0; SLOT_WORDS];
     hand::mark(&mut me, slot);
-    steady::conditional(cx)
-        || holding(cx, told).map_or(true, |h| h.iter().zip(&me).any(|(h, m)| h & m != 0))
-}
-
-/// Whether an effect is worked out anew from the objects there are, which could read a size.
-pub(super) fn scoped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &Ctx<'_, '_, J, L, G, C>,
-) -> bool {
-    ce::entries(&cx.d.view()).any(|e| e.flags & ce::flag::FULL_WALK != 0)
+    steady::turns(cx, seat, a)
+        || holding(cx, seat, told).map_or(true, |h| h.iter().zip(&me).any(|(h, m)| h & m != 0))
 }
 
 impl Asked {
-    /// Notes that cards in the graveyard help to pay (CR 702.66a), also when none is there yet.
-    pub(super) fn has_delve(&mut self) {
+    /// Notes that cards in the graveyard help to pay (CR 702.66a), also when none is there yet: by its `own` delve,
+    /// or by one that a permanent gives it, which another part of its cost can take.
+    pub(super) fn has_delve(&mut self, own: bool) {
         self.q.delves = true;
+        self.late = own;
     }
 
     /// Whether an effect gives an object an ability.

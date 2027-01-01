@@ -1,0 +1,44 @@
+# CR 603.2c, 603.6. The creature with Oracle id a0be9bb2 exiles its controller's top card as it attacks, and grows as
+# cards go into exile from that player's library or graveyard. The attack triggers, then the exiled card does.
+scenario a-real-creature-grows-as-its-attack-exiles-the-top-card-of-its-controllers-library
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag trigger zone exile combat oracle multiplayer
+def "Card A" oracle a0be9bb2-3234-4c6c-b8ce-0879b1f43003
+
+[setup]
+card p1 battlefield "Card A" as @a
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 exile 1
+events TriggerPend 2
+counter @a +1/+1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @a +1/+1 1

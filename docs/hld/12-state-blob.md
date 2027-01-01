@@ -189,14 +189,15 @@ is sorted; a store with no edge runs no round, any other runs four. Keys are
 cost a sort per round. Ranks cover objects, effects, keyword counters and
 stickers, start at 1, and `next_ts` follows the last. A link row that holds a
 timestamp (`ACT_ONCE_GRANT`, the mark of a granted "activate only once" ability;
-`ACT_ONCE_TURN_GRANT`, `ACT_COUNT_GRANT`, and `ACT_TALLY_GRANT_KEY`, the
+`ACT_ONCE_TURN_GRANT`, `ACT_COUNT_GRANT`, `ACT_TALLY_GRANT` and `ACT_TALLY_OF`, the
 per-turn marks of granted "activate only once each turn" and "activate no more
 than N times each turn" abilities; and `TRIG_ONCE_GRANT`, the per-turn mark of
 a granted once-each-turn triggered ability, CR 113.2c, 602.5c: a place among
 one effect's grants above, 13 bits of timestamp below)
 has those bits rewritten to the rank of the effect or object that has them and
 left out of the object's key; a row no item has names an ended grant and keeps no
-bits. Slots below the
+bits, but for the last two, which an ability on the stack still reads (602.2): the youngest
+ended grant takes the highest number, the next one the number below. Slots below the
 high-water mark sort first (free ones after live ones, keyed by incarnation
 and the stale references that name them); never-used slots keep their
 places. Unordered zone segments are rewritten in CIx order. Measured once
@@ -210,7 +211,7 @@ open undo mark) is refused, since frame payloads and undo records carry
 slot references; `pending` rows are compacted into `0..n` in canonical
 sorted order with one fixed free mask (`0..n` used, `n..` free), while the
 other pools (`ce`, LKI, counter spill and the rest) still keep engine
-order; incarnations are not renumbered. What an LKI row names in its spill
+order; incarnations are not renumbered in the full canonical blob (a seat's redacted copy renumbers them per slot, see Redact below). What an LKI row names in its spill
 entries (attached objects, blocked attackers, a spell's targets) is renumbered and marks its objects; `choices`
 values are opaque (a stack ability's departed source is an `Lki` row, whose
 `attached` host is already a reference edge).
@@ -284,8 +285,8 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   zero (`Invalid::PendingPad`), and the length equals the mask plus the
   live rows (`mask_bytes + used * Pending::SIZE`) with nothing left over;
   every free row decodes to `Pending::ZERO` and the mask matches
-  `free_mask` bit for bit. The format schema version is `0x9ed8` (40664,
-  replacing `0x7ac7`); older saves are refused with `CodecError::Schema`. The order hook
+  `free_mask` bit for bit. The format schema version is `0x86c3` (34499,
+  replacing `0xdfcb`); older saves are refused with `CodecError::Schema`. The order hook
   accepts the identity, or `canon`'s order for the one store `canon`
   rewrote (`ObjectOrder::rewritten` compares the slot array's address): an
   order that permutes slots without rewriting every stored reference
@@ -322,19 +323,38 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   `PLAY_PERMIT`, `HELD`; restated in `gx-blob::redact::PUBLIC_LINKS`
   and pinned equal by `gx-scenario`), whose values carry only public facts (CR
   406.3, 702.143a, 702.170a); a library becomes its count plus the known
-  positions; then re-canonicalise.
+  positions; zero the header's number of legal actions for a seat that neither decides
+  nor answers, since it depends on that player's hidden cards (CR 402.3, 708.5), and with
+  it the bounds of that player's choice of objects; zero for every seat the registers and the
+  saved word of a `Resolve` frame, which can hold a test of a card one player looks at or the
+  order of a scry (CR 701.20e, 701.22a), the turn's count of
+  real choices and the loop detection's fingerprints, which are taken over hidden cards;
+  take the question about a card just drawn, and the one about the cards of an opening hand,
+  off the control stack of every seat that is not asked (CR 702.94a, 103.6), the latter as if
+  the first turn were next; zero the answer in the link row of a secret choice that is not revealed yet, but for
+  the seat that chose it, which is another than the one asked when that one left (CR 800.4g), and the one that controls
+  the chooser now (CR 101.4, 724.4; `emit::secret`): both seats stay, since all see who has chosen for whom; then
+  re-canonicalise.
 
-  Built: `gx-blob::redact::redact(layout, blob, seat, out)` over the blob's
-  bytes, and `gx-view::seat_view` over the store (`sees`, `hidden`,
-  `sees_at` per slot, `redact_slot`, `redact_slots`, `redact_links`). Both
+  Built: `gx-blob::redact::redact(blob, seat, room, out)`: `redact::cover` over the blob's
+  bytes, then the new numbers of face-down cards (below). `gx-view::seat_view` is `cover`'s
+  other half, over the store (`sees`, `hidden`, `sees_at` per slot, `redact_slot`, `redact_slots`, `redact_links`). Both
   read only `ZONE` and `KNOWN`: no separate face-down test, since the
-  `TurnFaceDown` fold narrows `known` to the controller (CR 708.5). The
+  `TurnFaceDown` fold narrows `known` to the controller (CR 708.5), a face-down cast
+  adds the controller to who knew the card and still does (below), and a new controller of a face-down
+  permanent is shown it by a `LookAt`. The
   controller of a controlled seat (CR 724.4, seat fact `ctl_by`) needs no reader
   of its own: wherever a fold grants a seat a `known` bit (`ZoneMove` into a
   hand, `LookAt`, `Reveal`, `TurnFaceDown`) `zone::widen_known` grants the
   controller's bit too, so its seat view and redaction read what the controlled
   seat's do, and the controller keeps it until the object moves. `Conceal`
-  takes out only the mask it names. A card
+  takes out only the mask it names. A move into a library keeps the bits of
+  who saw the card go there (`zone::known_in_library`, CR 400.2), and of who
+  knew it when every player sees which card moves (CR 401.2). A move into a hand
+  keeps them too (`zone::known_in_hand`, CR 400.2). When a card leaves a hand
+  for a library, or face down, and nobody is shown which, the other seats lose that
+  card and every card left there (one `Conceal` each, `gx-core::act::hand_known`,
+  CR 402.3); the only card of a hand they still know wherever it went. A card
   exiled face down for another player to look at and play (CR 406.3) is known to
   that one seat and not to its owner: the same batch's `Conceal` and `LookAt`
   rows move the one bit of the mask. A hidden
@@ -349,16 +369,98 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   shows them (`seat_view::public_chars`), never the hidden face's.
   The control stack is redacted by one rule (CR 400.2): object picks and
   candidates of a `Choose` frame and a `Resolve` frame's set registers lose
-  hidden slots' bits; every other frame byte is public (`gx-view::seat_view::redact_frames`
-  is the store-side half). A left row of the combat table ([10](10-combat.md)) loses
-  its creature when that slot is hidden now (`redact_left`).
+  the bits of hidden slots and of slots whose object left the game, as with its
+  player (800.4a), and what counts hidden cards is zeroed (`redact_counts`, above); a `Replace` frame whose staged rows tell of a hidden library or
+  hand card (the cards about to be milled, a card just drawn, an order of a library) loses its
+  rows, runs and payload (`gx_state::event::emit::withhold_rows`). When any
+  `Resolve` frame is on the stack, or a `Replace` frame lost its rows,
+  `REDACTED_RESOLVE` is set
+  on `Control::flags` so `StoreCodec::decode` refuses a mid-resolution seat
+  copy with `Invalid::RedactedResolve` (`decode_view` loads it for read-only
+  inspection, and `gx-core::control` refuses to play on with
+  `StepError::RedactedResolve`); every other frame byte is public
+  (`gx-view::seat_view::redact_frames` is the store-side half). A left row of
+  the combat table ([10](10-combat.md)) loses its creature when that slot is
+  hidden now (`redact_left`).
   A mark section's saved bytes are zeroed in a seat blob (record headers
   stay): a record can hold a hidden card's prior identity, and a seat view
-  is never rolled back. The library count with known positions and the re-canonicalisation are
-  not built: `canon` works on a store, and a seat blob needs it over blob
-  bytes (or a store decoded from the redacted blob), so the seat blob still
-  carries the source's CIx. The seat view is computed on demand, not kept as a
+  is never rolled back. Hidden library and hand cards are renumbered per owner
+  onto their sorted slot indices (libraries top-to-bottom, hands sorted by
+  observable fields with `order` sorted ascending), normalized
+  (`incarnation = zone::HIDDEN_INCARNATION`, which no object of a game
+  reaches, so that no reference to an object that is gone finds the card
+  (CR 400.7), `known = 0`, `timestamp = 0`, `facts = 0`), with
+  `Lki::new_ref` cleared where it names one (`gx-blob::redact` and
+  `gx-view::seat_view::redact_hidden`, CR 401.2, 402.3; #7825), so a seat's
+  exported copy reveals nothing about original slot numbers across hidden
+  reorders or draws. The seat view is computed on demand, not kept as a
   derived view (`seat_view::pull` stays not built).
+
+  **Face-down cards** (CR 708.5, 406.3; #7825). A slot keeps its card for the whole game, so the slot of a
+  card that lies face down told every seat that had seen the card which one it is. `gx-blob::canon::hidden`
+  gives such cards new numbers in a copy.
+
+  - **Numbers.** The cards hidden from the seat share, by owner, the slot numbers they have among them: the
+    library from the top, the hand, then what lies face down elsewhere.
+  - **Order.** The last are ordered by zone, by place in an ordered zone, by when they came as far as all saw,
+    and by what the copy shows of them
+    (the canonical key, taken once every name of a card is gone; what is not hidden counts under its own number, a
+    row of a pool with its place). Their own timestamps are no part of it,
+    as cards that come together are stamped by their slots.
+  - **When they came** (CR 708.6). Their timestamps fall into runs: a card put face down is stamped as it moves
+    and as it is turned, so stamps at most two apart may be of one batch, and anything further apart had
+    something else stamped between, which all saw. Runs keep their order.
+  - **One run.** Two cards manifested one after the other (CR 701.40e) and two put face down at once are
+    stamped alike, and the store says nothing else of when they came. The order of the first two is public; that
+    of the others follows their slots and is not. So within a run the order is by what the copy shows: it tells no
+    slot (a test holds this for two manifests, whatever then happens to one of them), but it may give two cards
+    that came one after the other the other way round, when something else tells them apart. Keeping their order
+    needs the engine to stamp the two kinds apart, which this rewrite cannot do.
+  - **Not covered.** Two cards put face down in one batch with a third stamp between them (a keyword counter or an
+    attachment as they enter; a +1/+1 counter is not stamped) are two runs, in the order of their slots.
+  - **Timestamps.** Those of one zone and run are dealt out in the same order. This changes no play: a face-down card
+    has no ability that a timestamp orders, and turned up it gets a new one (CR 613.7f).
+  - **Names.** What names the card, or the spell it was, follows it. A name of another object that is gone
+    stays as it is. The row that says what the card was in a hand or a library loses its names.
+  - **One list.** The rewrite is the canonical form's (`canon::rewrite`). A record or a store region that gets
+    a new field is not built until that list says whether it names a slot.
+  - **Rows.** The engine writes the rows of several cards in slot order. So the link rows, the combatants with their
+    block pairs and the spilled counters of the hidden ones follow the new numbers, and the counters' timestamps are
+    dealt out so. The rows of the other pools keep their places: one that came for several cards at once can still
+    tell the order of two that the copy shows apart by something else.
+  - **Frames.** While a card lies face down hidden from the seat, only the frames of the game, the turn, the
+    step and priority are kept. The body of any other is zeroed and `REDACTED_RESOLVE` is set. The same holds
+    for the frame of a cast or an activation whose card is in a hidden hand, as while a card is foretold. An
+    open mark is closed.
+
+  - **Public incarnations** (CR 402.3, 400.7; #7953). A card's incarnation rises on every zone
+    move, including moves between hidden zones (library and hand). Leaving true incarnations on
+    public objects would tell another seat how often a public card had moved while hidden. Before
+    face-down numbering runs, `gx-blob::canon::incarnation` collects every non-hidden incarnation
+    appearing per slot across slots, every pool (including a sneak spell's `target + 1` choice
+    word, CR 702.190b) and every live control frame (`Cast`, `Activate`, `Resolve` and its target
+    LKI tail, unpacked `Replace` rows and payloads, and miracle `Choose`) through one shared
+    visitor (`canon::rewrite::visit_all_refs`), maps each slot's distinct incarnations in
+    ascending order starting at `1`, separating them by a gap of `2` except where a publicly
+    observable transition in the seat's copy links `a` directly to `next_incarnation(a)` (`b` is
+    the slot's current visible incarnation or a cast battlefield permanent whose face-down spell
+    is still referenced, a live `Lki` `old -> new_ref` row records `a -> b`, or a staged
+    `ZoneMove` in an unpacked `Replace` frame moves `a` to `b`), and rewrites every slot, pool
+    reference, 16-bit link tag
+    (including `0x0000` for slot 0 at incarnation `16k` when the link row's owner is not hidden)
+    and control-frame reference with that mapping. Hidden sentinels (`HIDDEN_INCARNATION`,
+    `HIDDEN_SPELL`, `HIDDEN_NAMED`) are kept untouched. An `Lki` row whose object went to a library
+    or hand and has moved on names no successor in the copy (`redact::hidden`), so what a hidden
+    zone alone names ties nothing. The freed entries of the last-known spill pool are cleared; and the game's own store and full-state
+    saved format are unchanged.
+
+  - **A player who left** (CR 800.4a; #7825). Their cards are gone, a free slot says nothing of whose it was,
+    and a row may still name a card that lay face down or in a library. Once a player has left, every stored name
+    of what is in a free slot gets a stand-in number, as a name of a card of a hidden library or hand does
+    (`canon::hidden_refs`).
+
+  A copy with none of these is byte for byte what `cover` wrote. No copy holds the state of the
+  game's random generator: it would tell every later shuffle (CR 701.24a).
 
 - **Random results** use 03's `ChanceSource` (in `gx-state::rng`): `Rng` in a
   game's own play, `Tape` in replication and import, `Search` when determinising.
@@ -406,9 +508,16 @@ differential runs, so it never touches the play budget.
   scenario or a differential run produces.
 - **Fork-blind**: `export(fork(s)) == export(s)`; slot reuse and incarnations
   never reach the blob.
-- **Seat view agreement**: `redact(export(s), seat) == export_seat_view(s, seat)`,
-  where the right side is built from `gx-view::seat_view`. Under `verify` this
+- **Seat view agreement**: `cover(export(s), seat) == export_seat_view(s, seat)`,
+  where the right side is built from `gx-view::seat_view`. The generator
+  is no part of a view: `cover` alone blanks it. Under `verify` this
   runs after every transition in scenario runs.
+- **Hidden numbers**: after every action of every scenario, a seat gets the same copy of the game
+  and of the same game with the library and hand cards it does not know numbered in the reverse order,
+  every record that names one following (`canon::exchange_hidden`, the corpus twins; CR 401.2). So
+  nothing in a later copy ties such a card to a number an earlier copy showed. Face-down cards are not
+  exchanged: a record may name what such a card was before by a number all saw, and rows written in slot
+  order keep their places; the twins that swap the cards themselves hold those.
 - **Replay determinism**: a replay (blob plus actions plus random results)
   run twice gives equal blobs at every sync point.
 - **The record's staged stream is framed** (#439): its first word is the

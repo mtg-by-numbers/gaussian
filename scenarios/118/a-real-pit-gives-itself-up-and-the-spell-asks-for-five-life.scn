@@ -1,0 +1,30 @@
+# The one permanent there is to sacrifice pays for the permission, so the spell's own choice of 5 life or a sacrifice is 5
+# life: with 4 it can't be cast.
+scenario a-real-pit-gives-itself-up-and-the-spell-asks-for-five-life
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost oracle
+engine-only "the op takes a life away between two listings: what is offered is what is asked, and the same casts are played in the boards beside this one"
+def "Stand-in Pit" oracle e330412f-46a1-4e7c-8766-f644606049e0
+def "Stand-in Edict" oracle e47d57dc-2e69-4939-8aec-077595f2ae05
+def "Stand-in Bear" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Stand-in Pit"
+card p1 library "Stand-in Edict" as @a
+card p2 battlefield "Stand-in Bear"
+mana p1 {W}{B}
+life p1 5
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @a top-limited
+
+[actions]
+p1 op LOSE_LIFE p1 1
+
+[expect]
+not-castable-as @a top-limited

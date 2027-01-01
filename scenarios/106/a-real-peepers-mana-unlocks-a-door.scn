@@ -1,0 +1,39 @@
+# The {U} of acf22340-7ff9-443f-a846-c44bb5a3f4e7 pays part of the mana cost of a locked door as
+# its player unlocks it (CR 106.6, 709.5e).
+scenario a-real-peepers-mana-unlocks-a-door
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Peeper" oracle acf22340-7ff9-443f-a846-c44bb5a3f4e7
+def "Stand-in Room" oracle 68bb76af-f933-430a-a66a-fe4a7d6be4e0
+def "Stand-in Biochemist" oracle 45ddfa35-7b3c-4916-b231-dc721b7b56d9
+
+[setup]
+card p1 battlefield "Stand-in Peeper" as @p
+card p1 battlefield "Stand-in Room" as @room
+card p1 hand "Stand-in Biochemist" as @creature
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-playable @room unlock-left
+
+[actions]
+p1 op ADD_MANA p1 73728
+
+[expect]
+playable @room unlock-left
+not-castable @creature
+
+[actions]
+p1 activate @p
+p1 play @room unlock-left
+
+[expect]
+pool p1 0

@@ -1,0 +1,43 @@
+# A real creature (Oracle id 5e674793), board 1 of 1, played on its own text and rulings.
+scenario a-real-creature-5e674793-1
+cites 603.3 608.1
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle 5e674793-6586-44a4-b936-a71203c5850a
+def "Stand-in B" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 battlefield "Card Under Test" as @s
+card p1 battlefield "Stand-in B" as @j counter loyalty 5
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @j
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @j 3
+toughness @j 3
+has-type @j creature
+not-type @j planeswalker
+has-keyword @j flying
+counter @j loyalty 5
+decision p1 priority

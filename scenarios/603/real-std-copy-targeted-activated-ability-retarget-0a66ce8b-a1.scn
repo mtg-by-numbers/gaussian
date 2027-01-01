@@ -1,0 +1,76 @@
+# CR 603.3, 707.10c (ruling 2024-04-12): a real {2}{R}{W} 2/4 Advisor (Oracle id
+# 0a66ce8b-af99-411f-8ecb-52a5d2f6af3d) triggers whenever its controller
+# activates an ability targeting a creature or player to copy it with optional
+# new targets. Activating a non-targeting draw ability does not trigger it;
+# activating a ping ability targeting p2 triggers it once (the copy is not
+# activated so no loop), retargeting the copy to p3 deals 1 damage to both p2
+# and p3. Four seats.
+scenario real-std-copy-targeted-activated-ability-retarget-0a66ce8b-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger copy activated retarget
+def "Stand-in Advisor" oracle 0a66ce8b-af99-411f-8ecb-52a5d2f6af3d
+def "Stand-in Pinger" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Stand-in Mage" oracle bbf9fd47-10e1-4749-b06f-4fe72200afc7
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Advisor" as @adv
+card p1 battlefield "Stand-in Pinger" as @ping
+card p1 battlefield "Stand-in Mage" as @mage
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {3}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @mage ability 0
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @d1 hand
+
+[actions]
+p1 activate @ping ability 0 target p2
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+life p3 39
+life p4 40

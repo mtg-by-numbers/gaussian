@@ -1,0 +1,50 @@
+# CR 118.7a, 305.6, ruling 2022-09-09: all 5 basic land types reduce 0d6d5509's {5}{R} to {R}, never below {R}.
+scenario act-cost-0d6d5509-full-domain-coloured-floor
+cites 118.7a 305.6 602.2b 601.2f
+source cr-rule 118.7a
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle 0d6d5509-41e5-4099-98a0-18ae7531df7d
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Black Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Red Gem" oracle ed85fa82-e4fa-434b-92a8-36b6075708d1
+
+[setup]
+card p1 battlefield "Cost Subject" as @src
+card p1 battlefield "White Field" tapped
+card p1 battlefield "Blue Isle" tapped
+card p1 battlefield "Black Bog" tapped
+card p1 battlefield "Red Peak" tapped
+card p1 battlefield "Green Wood" tapped
+card p1 hand "Red Gem" as @gem
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+not-offered activate @src 0
+
+[actions]
+p1 cast @gem
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @gem
+p1 activate @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+power @src 5
+toughness @src 3

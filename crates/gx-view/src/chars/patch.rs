@@ -32,7 +32,8 @@ pub(super) fn patch_status(r: &mut Refresh<'_, '_, '_>, si: usize) {
     } else {
         1
     };
-    let status = crate::emblem::status_bits(slot, r.facts.status(slot), zb, types) as u16;
+    let shown = super::copy::shown_status(r.facts, r.prog, slot);
+    let status = crate::emblem::status_bits(slot, shown, zb, types) as u16;
     let entry = r
         .parts
         .chars
@@ -78,9 +79,8 @@ fn stack_mv_update(
 ) -> bool {
     let [old_mv] = read(x, MANA_VALUE);
     let copy = u32::from_le_bytes(read(x, COPY));
-    let face = super::face_of_patched(prog, patches, copy).mana_value;
     // CR 712.8c, 202.3b: a spell cast transformed has its front face's.
-    let face = super::copy::front_value(prog, copy, face);
+    let face = super::own_mana_value(prog, patches, copy);
     let mv = stack_mana_value(face, slot, zone_bit::STACK, prog, copy);
     if mv != old_mv {
         write(x, MANA_VALUE, [mv]);

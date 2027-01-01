@@ -1,0 +1,126 @@
+# Four seats. CR 603.3, 603.4 (ruling 2024-07-26): a real {3}{W} 3/1 flying Bat
+# Cleric (Oracle id 578ddb51-e128-43e5-a115-471f0cae1222) triggers at its
+# controller's end step if they gained or lost life that turn, looking at the
+# top four cards to optionally take a creature with power 3 or less. With no
+# life change before end step it does not trigger even after taking damage
+# during the end step; on p1's next turn gaining 5 and losing 5 (net zero)
+# still triggers it and offers only the 2/2 creature among the top four cards.
+scenario real-std-end-step-life-change-net-zero-look-four-578ddb51-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger end-step intervening-if life-change look multiplayer
+def "Stand-in Cleric" oracle 578ddb51-e128-43e5-a115-471f0cae1222
+def "Stand-in Balm" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wurm" oracle 03ad624e-71f6-4f72-8ce0-7700e83458d9
+def "Stand-in Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Forge" oracle 45181cb8-2090-4471-ba90-e5a8f04d525f
+
+[setup]
+tape pick 3 0
+tape pick 2 0
+card p1 battlefield "Stand-in Cleric" as @cleric
+card p1 battlefield "Stand-in Meadow" as @w1
+card p1 battlefield "Stand-in Meadow" as @w2
+card p1 battlefield "Stand-in Peak" as @r1
+card p1 hand "Stand-in Balm" as @balm
+card p1 hand "Stand-in Bolt" as @bolt1
+card p1 hand "Stand-in Forge" as @shock
+card p2 hand "Stand-in Bolt" as @bolt2
+card p2 battlefield "Stand-in Peak" as @p2r1
+card p1 library "Stand-in Meadow" as @draw1
+card p1 library "Stand-in Bear" as @ok
+card p1 library "Stand-in Wurm" as @big
+card p1 library "Stand-in Bolt" as @nonc
+card p1 library "Stand-in Meadow" as @lnd
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority end
+stack 0
+
+[actions]
+p1 pass
+p2 cast @bolt2 target p1 pay @p2r1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 37
+stack 0
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 activate @w1 ability 0
+p1 activate @w2 ability 0
+p1 cast @balm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @r1 ability 0
+p1 cast @bolt1 target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 play @shock
+p1 choose 0
+
+[expect]
+life p1 37
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @ok
+not-offered choose @big
+not-offered choose @nonc
+not-offered choose @lnd
+offered choose done
+
+[actions]
+p1 choose @ok
+
+[expect]
+zone @ok hand
+known-to @ok p2

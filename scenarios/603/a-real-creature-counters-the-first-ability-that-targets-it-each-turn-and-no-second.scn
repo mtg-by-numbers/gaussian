@@ -1,0 +1,50 @@
+# Whenever this creature becomes the target of a spell or ability for the first time each turn, counter that
+# spell or ability (CR 603.2). The ability of an opponent's creature is countered: its source is tapped by its
+# cost and stays. The second ability of the turn is not the first, so it taps the creature.
+scenario a-real-creature-counters-the-first-ability-that-targets-it-each-turn-and-no-second
+cites 603.2
+source cr-rule 603.2
+seats 2
+format duel
+tag trigger target stack oracle
+def "Stand-in Watcher" oracle 65b61373-835a-4b22-90d1-d019446e98f7
+def "Stand-in Trapper" oracle 96232342-3ec7-4740-a114-969537b8f2fc
+
+[setup]
+card p1 battlefield "Stand-in Watcher" as @w
+card p2 battlefield "Stand-in Trapper" as @t1
+card p2 battlefield "Stand-in Trapper" as @t2
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+
+[actions]
+p2 activate @t1 target @w
+
+[expect]
+count p1 stack 1
+count p2 stack 1
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+count p2 stack 0
+zone @t1 battlefield
+tapped @t1
+untapped @w
+
+[actions]
+p2 activate @t2 target @w
+
+[expect]
+count p1 stack 0
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+tapped @w

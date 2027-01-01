@@ -263,8 +263,9 @@ pub(super) fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
     }
     // Header bits are the last build's, read once (not per dirty slot).
     let sp = special(r.parts.ce_orders);
-    if r.prog.has_static_conds()
-        && (cond_changed(r.facts, sp) || (sp & head::special::DYNAMIC != 0 && dynamic_dirty(r)))
+    // A part records what it reads as a condition does (CR 726.5), so the header says it, not the program.
+    if sp & head::special::DYNAMIC != 0 && dynamic_dirty(r)
+        || r.prog.has_static_conds() && cond_changed(r.facts, sp)
     {
         return false;
     }
@@ -310,6 +311,7 @@ pub(super) fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
     // header tells whether an entry copy can be live (CR 707.2).
     let copying = sp & head::special::COPY != 0;
     // CR 702.136a: a slot that entered with riot's haste since the last build.
+    let stickers_on = r.prog.has_stickers();
     let riot_on = crate::ce::riot::possible(r.facts, r.prog);
     // One pass over the dirty summary: a slot dirty in `COUNTERS` is loud
     // when it carries a hone effect now (one that carried it at the last
@@ -334,6 +336,7 @@ pub(super) fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
             && ((reached && d & facet::ATTACH != 0)
                 || locked
                 || (statics_on && functions(r.facts, r.prog, si, copying))
+                || (stickers_on && super::sticker::comes(r.facts, si, d))
                 || (riot_on && crate::ce::riot::here(r.facts, si))
                 || ctl_base_moves(r.facts, si, d, ctl, entry))
     })
@@ -390,7 +393,35 @@ fn functions(f: &Facts<'_>, prog: &dyn Program, si: usize, copying: bool) -> boo
     if here == 0 {
         return false;
     }
-    let (card, face) = super::statics::face_for(f, prog, (si, slot), copying);
+    let top = super::statics::face_for(f, prog, (si, slot), copying);
+    face_functions(f, prog, (si, slot, here), top)
+        || (copying || super::part::copy_val::patch(slot.base) != 0)
+            && lower_functions(f, prog, (si, slot, here), copying)
+}
+
+/// [`functions`] for the components under the top of a merged permanent, or of what copies one (CR 702.140e, 707.2).
+#[cold]
+#[inline(never)]
+fn lower_functions(
+    f: &Facts<'_>,
+    prog: &dyn Program,
+    (si, slot, here): (usize, &Slot, u8),
+    copying: bool,
+) -> bool {
+    super::statics::faces_for(f, prog, (si, slot), copying)
+        .skip(1)
+        .any(|at| face_functions(f, prog, (si, slot, here), at))
+}
+
+/// [`functions`] for the statics of one face of the slot, whose zone bit is `here`. Every slot's own face is asked: out
+/// of line it costs 0.2% of `trigger_wipe`.
+#[inline(always)]
+fn face_functions(
+    f: &Facts<'_>,
+    prog: &dyn Program,
+    (si, slot, here): (usize, &Slot, u8),
+    (card, face): (u16, u8),
+) -> bool {
     let statics = super::statics::statics_of(prog, card, face);
     if statics.is_empty() {
         return false;

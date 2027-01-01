@@ -1,0 +1,41 @@
+# Four seats. p1's artifact (Oracle id 470ec98e-120c-446d-ade6-7d80aa836b55) looks at the top six cards,
+# of which p1 may cast one spell. All six are lands, which are no spells (CR 305.9), so p1 is not
+# asked (CR 608.2d) and the six are put on the bottom.
+scenario a-real-look-at-six-lands-asks-about-no-cast
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag cast library oracle multiplayer
+def "Star Engine" oracle 470ec98e-120c-446d-ade6-7d80aa836b55
+def "Bare Rock" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Star Engine" as @engine
+energy p1 6
+tape pick 6 0
+tape pick 5 0
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+card p1 library "Bare Rock" as @rock
+card p1 library "Bare Rock" x 5
+card p1 library "Filler Card" as @seventh
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @engine
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @rock library
+tape-empty

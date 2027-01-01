@@ -248,7 +248,7 @@ impl<P: Program> Session<P> {
         let ((g, d, x, log), mut src) = (&mut *self.buf, StoreRng);
         let mut env = Env::new(&mut src, &self.prog, x);
         let out = f(&mut FullCx::new(g, d, log, &mut env));
-        for ev in log.rows.drain(..) {
+        for ev in log.rows.drain(..).map(|r| r.ev) {
             if ev.event_kind() == Some(EventKind::Shuffle) {
                 self.handles[0].on_shuffle(ev.seat());
                 self.handles[1].on_shuffle(ev.seat());

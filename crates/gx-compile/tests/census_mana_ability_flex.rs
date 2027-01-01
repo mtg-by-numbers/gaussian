@@ -33,6 +33,7 @@ fn no_mana_ability_has_a_symbol_to_announce() {
     let st = Subtypes::default();
     let (mut mana, mut split, mut kept) = (0, 0, Vec::new());
     for l in run.cards.iter() {
+        st.next_judged();
         let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
         let levels: Vec<gx_compile::class::ClassBar> = l
             .levels

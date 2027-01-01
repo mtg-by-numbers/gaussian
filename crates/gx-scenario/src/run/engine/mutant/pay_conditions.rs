@@ -26,6 +26,9 @@ group! {
     /// on the hand is in doubt, and a spell or a target that nothing pays for is offered (wrong, CR
     /// 601.2a, 611.3a).
     HandInDoubt,
+    /// A card that leaves a graveyard or a hand for mana is taken to change what counts permanents, so a
+    /// spell that nothing pays for is offered (wrong, CR 400.7, 601.2g, 611.3a).
+    MoveFeltInAnyZone,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -37,6 +40,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AttachmentInDoubt, "judge-attachment-in-doubt"),
     (M::GivenUpTakenToStay, "judge-given-up-taken-to-stay"),
     (M::HandInDoubt, "judge-hand-in-doubt"),
+    (M::MoveFeltInAnyZone, "judge-move-felt-in-any-zone"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -57,8 +61,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::AnyConditionInDoubt,
         &["601.2f", "611.3a"],
         &[
-            "a-real-spell-is-not-castable-when-only-a-taxed-creature-with-a-condition-on-permanents-is-there",
-            "a-real-spell-is-not-castable-when-only-a-taxed-creature-with-a-condition-on-a-graveyard-is-there",
+            "a-real-spell-is-not-castable-when-only-taxed-creatures-are-there-and-one-gives-the-others-size-by-a-condition-on-permanents",
+            "a-real-spell-is-not-castable-when-only-taxed-creatures-are-there-and-one-gives-the-others-size-by-a-condition-on-a-graveyard",
         ],
     ),
     (M::OffAbilityInDoubt, &["601.2f", "106.7"], &["a-real-spell-is-not-castable-beside-mana-abilities-that-stay-off"]),
@@ -73,6 +77,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-target-that-adds-too-much-is-not-offered-beside-a-creature-that-reads-the-hand",
         ],
     ),
+    (
+        M::MoveFeltInAnyZone,
+        &["601.2f", "611.3a"],
+        &["a-real-spell-is-not-castable-when-a-card-exiled-for-mana-is-not-what-gives-the-creatures-of-an-opponent-size"],
+    ),
 ];
 
 /// The module of each engine point.
@@ -84,4 +93,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttachmentInDoubt, "gx-core::control::question"),
     (M::GivenUpTakenToStay, "gx-core::control::question"),
     (M::HandInDoubt, "gx-core::control::question"),
+    (M::MoveFeltInAnyZone, "gx-core::control::question"),
 ];

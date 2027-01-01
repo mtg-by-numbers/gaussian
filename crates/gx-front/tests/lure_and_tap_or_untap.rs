@@ -8,7 +8,7 @@ use gx_front::ir::effect::Effect;
 use gx_front::ir::filter::{ObjRef, ObjSet};
 use gx_front::ir::rule::Rule;
 use gx_front::json;
-use gx_front::lower::{LOWERED, ability, families, flow, rule};
+use gx_front::lower::{ability, flow, rule};
 
 fn rule_change(text: &str) -> Result<Change, String> {
     let v = json::parse(text.as_bytes()).expect("valid json");
@@ -44,7 +44,7 @@ fn non_lure_each_requirements_keep_refusal() {
     for body in [
         r#"{"action":{"Block":{"kind":"Any"}},"amount":"Each"}"#,
         r#"{"action":{"Attack":"Any"},"amount":"Each"}"#,
-        r#"{"action":{"BeBlocked":{"kind":"CardType","args":"Creature"}},"amount":{"AtLeast":{"kind":"Constant","args":2}}}"#,
+        r#"{"action":{"BeBlocked":{"kind":"CardType","args":"Creature"}},"amount":{"AtLeast":{"kind":"Constant","args":3}}}"#,
         r#"{"action":{"BeBlocked":{"kind":"CardType","args":"Creature"}},"amount":"Each","extra":true}"#,
     ] {
         assert_eq!(
@@ -56,14 +56,7 @@ fn non_lure_each_requirements_keep_refusal() {
 }
 
 #[test]
-fn rule_family_registers_requirement_amount_each() {
-    assert!(rule::KINDS.contains(&"RequirementAmount::Each"));
-    assert!(families::lowered("RequirementAmount::Each"));
-}
-
-#[test]
 fn tap_or_untap_keyword_lowers_to_choose_one_tap_or_untap() {
-    assert!(LOWERED.contains(&"KeywordAction::TapOrUntap"));
 
     let op = json::parse(
         br#"{

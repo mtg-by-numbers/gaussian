@@ -6,43 +6,47 @@
 //! all of it, because its guard comes first:
 //!
 //! ```text
-//! BASE_PT rA, ctx.self, #0      ; the source's chars: dead once it left
+//! BASE_PT rA, ctx.self, #2      ; whether the source is the object it was: dead once it left
 //! ADD rA, rA, #1
 //! JUMP_IF rA, #+2
 //! JUMP #end                     ; CR 610.3a, 610.3b: it left, nothing moves
 //! LOAD rT, o                    ; the moving copy (CR 608.2h)
+//! COLLECT_NEXT sK               ; every card it becomes (CR 713.8c)
 //! EXILE rT
 //! TEST rA, #in-exile, rT        ; moved to exile (no target, or a
 //! JUMP_IF_NOT rA, #end          ; replacement sent it elsewhere: no return)
-//! LINK rT, #UNTIL_RETURN
-//! DELAY #UNTIL_RETURN, #SELF, #once|ZoneMove
+//! DELAY #UNTIL_RETURN, #SELF, #once|ZoneMove|held(sK)
 //! end:
 //! ```
 //!
-//! `DELAY` takes the link row as the record's named object (`gx-core::exec::
-//! delay`), so the record returns that object when the source moves (CR
-//! 610.3); the engine's routine [`ROUTINE`] puts it onto the battlefield
+//! `DELAY` holds what the exile moved (`gx-core::exec::delay`: one card is the record's named
+//! object, the two of a melded permanent are a held set), so the record returns it when the source
+//! moves (CR 610.3, 713.8c); the engine's routine [`ROUTINE`] puts it onto the battlefield
 //! under its owner's control, together with the event's other returns
 //! (`gx-core::control::trigger::until`, CR 610.3d). The `ReturnAfter` itself
-//! then emits nothing ([`returned`]). `Move(EventGroup, Exile)` ("exile that creature
+//! then emits nothing ([`returned`]). A later instruction that reads what one exile moved ("you may
+//! cast that card") reads the same set. `Move(EventGroup, Exile)` ("exile that creature
 //! until this leaves" off a trigger's event) does the same for each object of the
 //! event's group ([`exile_group`]), and `Move(Zone, Exile)` ("exile all ...") for each
 //! object it moved ([`exile_all`]). Any other moved set, a batch, or a return that no exile
 //! before it serves refuses `compile:return after`.
 //!
 //! The source test reads `BASE_PT`, which has no last-known fallback, so a
-//! departed source leaves its register dead (`ADD` keeps it dead and `JUMP_IF`
+//! departed source (one that is phased out has not left, CR 702.26d) leaves its register dead (`ADD` keeps it dead and `JUMP_IF`
 //! reads it as 0), as the scenario `until` words do.
 
 use super::{Compiled, Text, m1p};
 use crate::filter::Refusal;
-use gx_ir::effect::{Body, Destination, Effect};
+use gx_ir::effect::{Body, Destination, Effect, Target, TargetBase, TargetKind};
 use gx_ir::filter::{ChosenUpTo, Filter, ObjRef, ObjSet, Zone};
+use gx_prog::op::BASE_PT_HAS_NOT_LEFT;
 
 /// The engine's "until" return routine (`gx-core::marks::routine::UNTIL_RETURN`).
 pub const ROUTINE: u16 = 0x7F3C;
 /// The engine's "until" return-to-hand routine (`gx-core::marks::routine::UNTIL_RETURN_HAND`).
 pub const ROUTINE_HAND: u16 = 0x7F3F;
+/// The engine's "until" phase-in, tapped (`gx-core::marks::routine::UNTIL_PHASE_IN_TAPPED`).
+pub const ROUTINE_TAPPED: u16 = 0x7F51;
 /// The delayed record's subject filter: the ability's own source
 /// (`gx-view::trig_index::filter::SELF`).
 pub const SELF: u16 = 8;
@@ -72,6 +76,36 @@ pub(super) fn mask(b: &Body) -> u8 {
     })
 }
 
+/// The effects of `b` that a return names ([`mask`]) and another instruction reads too, by index.
+pub(super) fn others(b: &Body) -> u8 {
+    let returned = mask(b);
+    if returned == 0 {
+        return 0;
+    }
+    let mut rest = b.clone();
+    let blank = |e: &mut Effect| {
+        if matches!(e, Effect::ReturnAfter { .. }) {
+            *e = Effect::May(Vec::new());
+        }
+    };
+    for e in &mut rest.effects {
+        match e {
+            Effect::May(steps) => steps.iter_mut().for_each(blank),
+            e => blank(e),
+        }
+    }
+    super::asof::Plan::of(&rest).this_way().0 & returned
+}
+
+/// Refuses, on a face that reads "each card exiled with it" (CR 607.2a), an exile that writes no link:
+/// until the source leaves, all are linked but the event's group.
+fn linkable(s: &ObjSet, d: Destination, end: bool, t: &Text<'_>) -> Result<(), Refusal> {
+    if !end && !is_group(s, d, end, t) {
+        return Ok(());
+    }
+    super::linked::refuse_unlinked("an until")
+}
+
 /// Compiles the exile at effect `t.this_way.at` that a later return reads.
 pub(super) fn exile(
     s: &ObjSet,
@@ -79,9 +113,9 @@ pub(super) fn exile(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    super::linked::refuse_unlinked("an until")?;
     // M1P-17: the same exile and link, returned at the next end step.
     let end = t.this_way.ends();
+    linkable(s, d, end, t)?;
     let refused = || {
         if end {
             m1p::delayed::refused()
@@ -93,7 +127,7 @@ pub(super) fn exile(
         return r;
     }
     let objs = exile_objs(s, d, &refused)?;
-    if t.batched || (!end && objs.iter().any(|o| matches!(o, ObjRef::Source))) {
+    if t.batched || (!end && objs.iter().any(|o| not_returned(o, t.targets))) {
         return Err(refused());
     }
     let resolved: Vec<String> = objs
@@ -113,6 +147,9 @@ pub(super) fn exile(
     } else {
         None
     };
+    // Each record takes the set as it is made, so one register serves every object.
+    let set = super::sacrifice::free_set_past_library(t, "exile")?;
+    let kept = kept(!end && m.is_some(), set, t);
     let left = if end { None } else { guard(a, t) };
     for o in resolved {
         let reg = match m {
@@ -122,14 +159,18 @@ pub(super) fn exile(
             }
             None => o,
         };
+        t.lines.push(format!("COLLECT_NEXT s{set}"));
         t.lines.push(format!("EXILE {reg}"));
-        if end && end_return(m, t)? {
+        if end && end_return(m, set, t)? {
             continue;
         }
         t.lines.push(format!("TEST r{a}, {in_exile}, {reg}"));
         let missing = t.pc();
         t.lines.push(String::new());
-        record_after_test(end, m, &reg, t)?;
+        record_after_test(end, m, set, t)?;
+        if !end {
+            super::linked::moved(set, super::linked::EXILE, t)?;
+        }
         let next = t.pc();
         t.lines[missing] = format!("JUMP_IF_NOT r{a}, #{next}");
     }
@@ -137,8 +178,47 @@ pub(super) fn exile(
     if let Some(at) = left {
         t.lines[at] = format!("JUMP #{after}");
     }
+    if kept {
+        super::sacrifice::record_this_way_reg(t, set);
+    }
     t.this_way.returned |= 1u8.checked_shl(t.this_way.at as u32).unwrap_or(0);
     Ok(())
+}
+
+/// Whether the return as the source leaves is not for `o`: the source, and a target of another zone than
+/// the battlefield, which a card exiled from there goes back to (CR 610.3).
+fn not_returned(o: &ObjRef, targets: &[Target]) -> bool {
+    match o {
+        ObjRef::Source => true,
+        ObjRef::Target(i) => !(targets.get(usize::from(*i))).is_some_and(from_battlefield),
+        _ => false,
+    }
+}
+
+/// Whether the target `x` is a permanent (CR 109.2, 610.3).
+fn from_battlefield(x: &Target) -> bool {
+    use TargetKind as K;
+    match x.kind {
+        K::Object(z) => z == Zone::Battlefield,
+        K::GiftOnly(b)
+        | K::KickedOnly(b)
+        | K::UnkickedOnly(b)
+        | K::UnpaidAltOnly(b)
+        | K::PaidAltOnly(b)
+        | K::UpTo(b, _) => b == TargetBase::Object(Zone::Battlefield),
+        _ => false,
+    }
+}
+
+/// Whether an instruction beside the return reads what the exile of the `one` object leaves in
+/// `s{set}` (CR 608.2c), every card that a melded permanent became (CR 713.8c). The set is empty when
+/// the source has left and nothing is exiled.
+fn kept(one: bool, set: u8, t: &mut Text<'_>) -> bool {
+    let read = one && t.this_way.read_beside_return();
+    if read {
+        t.lines.push(format!("SET_OP s{set}, s{set}, #0"));
+    }
+    read
 }
 
 /// The exile of a chosen, an event's or a filter's set, whichever `s` is.
@@ -151,6 +231,15 @@ fn exile_many(
 ) -> Option<Result<(), Refusal>> {
     Some(match s {
         ObjSet::ChosenUpTo(x) if d == Destination::Exile && !end => exile_chosen(x, c, t),
+        // CR 610.3, 610.3b: the card a pick chose is exiled until the source leaves; a card
+        // from a hand returns to its owner's hand, a permanent to the battlefield.
+        ObjSet::Moved(k) | ObjSet::MovedWhere(k, _) if d == Destination::Exile && !end => {
+            let f = match s {
+                ObjSet::MovedWhere(_, f) => f.as_ref(),
+                _ => &Filter::Any,
+            };
+            exile_picked(*k, f, c, t)
+        }
         _ if is_group(s, d, end, t) => exile_group(c, t),
         _ if is_zone(s, d, t) && end => exile_zone(s, c, t),
         _ if is_zone(s, d, t) => exile_all(s, c, t),
@@ -165,12 +254,22 @@ fn guard(a: u8, t: &mut Text<'_>) -> Option<usize> {
     if crate::toggle::on("until-exile-unguarded") {
         return None;
     }
-    t.lines.push(format!("BASE_PT r{a}, ctx.self, #0"));
+    t.lines
+        .push(format!("BASE_PT r{a}, ctx.self, #{BASE_PT_HAS_NOT_LEFT}"));
     t.lines.push(format!("ADD r{a}, r{a}, #1"));
     let at = t.pc();
     t.lines.push(format!("JUMP_IF r{a}, #{}", at + 2));
     t.lines.push(String::new());
     Some(at + 1)
+}
+
+/// Has the next batch, the exile of one object, leave every card the object becomes in the set
+/// register returned: a melded permanent becomes two (CR 713.8c), of which the object's own register
+/// follows one. Never `s0` or `s1`, which a search, a choice or a look in between writes.
+pub(super) fn collect(t: &mut Text<'_>) -> Result<u8, Refusal> {
+    let set = super::sacrifice::free_set_past_library(t, "exile")?;
+    t.lines.push(format!("COLLECT_NEXT s{set}"));
+    Ok(set)
 }
 
 /// The return record of `routine` that holds every object in `s{reg}` (CR 610.3, 610.3d): one for
@@ -184,23 +283,22 @@ fn hold(reg: u8, routine: u16, t: &mut Text<'_>) {
 /// object reached exile (CR 603.7a: it may be gone already; the return's routine
 /// checks the zone when it triggers, CR 603.7c, 400.7). `false` when a test-only
 /// wrong compile asks for the return only after the exile took.
-fn end_return(m: Option<u8>, t: &mut Text<'_>) -> Result<bool, Refusal> {
+fn end_return(m: Option<u8>, set: u8, t: &mut Text<'_>) -> Result<bool, Refusal> {
     if crate::toggle::on("delayed-return-needs-exile") {
         return Ok(false);
     }
-    m1p::delayed::record(m.ok_or_else(m1p::delayed::refused)?, t);
+    m1p::delayed::record(m.ok_or_else(m1p::delayed::refused)?, set, t);
     Ok(true)
 }
 
 /// The return record after the test that the object reached exile: the next-end-step
-/// delayed return (M1P-17) or the "until this leaves" link and delay.
-fn record_after_test(end: bool, m: Option<u8>, reg: &str, t: &mut Text<'_>) -> Result<(), Refusal> {
+/// delayed return (M1P-17) or the "until this leaves" one.
+fn record_after_test(end: bool, m: Option<u8>, set: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
     if end {
-        m1p::delayed::record(m.ok_or_else(m1p::delayed::refused)?, t);
+        m1p::delayed::record(m.ok_or_else(m1p::delayed::refused)?, set, t);
     } else if !crate::toggle::on("until-return-dropped") {
         // Test-only wrong compile: the exile is never undone.
-        t.lines.push(format!("LINK {reg}, #{ROUTINE}"));
-        t.lines.push(format!("DELAY #{ROUTINE}, #{SELF}, #{KEY}"));
+        hold(set, ROUTINE, t);
     }
     Ok(())
 }
@@ -214,7 +312,7 @@ fn is_group(s: &ObjSet, d: Destination, end: bool, t: &Text<'_>) -> bool {
 /// Compiles `Move(EventGroup, Exile)` that a later `ReturnAfter` reads ("exile
 /// that creature until this leaves", CR 610.3a): the guard of [`exile`], then
 /// for each object of the trigger event's group the `EXILE`, the test that it
-/// reached exile and the link and return record (one object at a time, so a
+/// reached exile and the return record (one object at a time, so a
 /// replacement that sends one elsewhere drops only that one, CR 614.1a).
 fn exile_group(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let a = t.reg()?;
@@ -224,14 +322,14 @@ fn exile_group(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let group = super::event_group_filter_ref(c);
     let head = t.pc();
     t.lines.push(String::new());
+    let set = collect(t)?;
     t.lines.push(format!("EXILE r{o}"));
     t.lines.push(format!("TEST r{a}, {in_exile}, r{o}"));
     let missing = t.pc();
     t.lines.push(String::new());
     // Test-only wrong compile: the exile is never undone.
     if !crate::toggle::on("until-return-dropped") {
-        t.lines.push(format!("LINK r{o}, #{ROUTINE}"));
-        t.lines.push(format!("DELAY #{ROUTINE}, #{SELF}, #{KEY}"));
+        hold(set, ROUTINE, t);
     }
     let next = t.pc();
     t.lines[missing] = format!("JUMP_IF_NOT r{a}, #{next}");
@@ -262,6 +360,59 @@ fn exile_chosen(x: &ChosenUpTo, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     if !crate::toggle::on("until-return-dropped") {
         hold(0, ROUTINE, t);
     }
+    super::linked::moved(0, 5, t)?;
+    let after = t.pc();
+    if let Some(at) = left {
+        t.lines[at] = format!("JUMP #{after}");
+    }
+    t.this_way.returned |= 1u8.checked_shl(t.this_way.at as u32).unwrap_or(0);
+    Ok(())
+}
+
+/// Compiles `Move(Moved(k), Exile)` after a pick (`Selected(r)`), a later `ReturnAfter`
+/// reading it (CR 610.3, 610.3b): when the source has left nothing is exiled; else the picked
+/// cards that are still in a hand go to exile with a return to hand, and the others with a
+/// return to the battlefield.
+fn exile_picked(k: u8, f: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if !c.adds.is_empty() || t.batched {
+        return Err(REFUSED.into());
+    }
+    let a = t.reg()?;
+    let left = guard(a, t);
+    let hand = super::sacrifice::free_set(t, "until")?;
+    t.lines.push(format!("SET_OP s{hand}, s{hand}, #0"));
+    let only = |extra: Filter| match f {
+        Filter::Any => extra,
+        f => Filter::AllOf(vec![f.clone(), extra]),
+    };
+    super::mill_this_way::each_moved(k, &only(Filter::Zone(Zone::Hand)), false, c, t, |o| {
+        format!("SET_ADD s{hand}, {o}, #0")
+    })?;
+    let rest = super::sacrifice::free_set(t, "until")?;
+    t.lines.push(format!("SET_OP s{rest}, s{rest}, #0"));
+    super::mill_this_way::each_moved(
+        k,
+        &only(Filter::Not(Box::new(Filter::Zone(Zone::Hand)))),
+        false,
+        c,
+        t,
+        |o| format!("SET_ADD s{rest}, {o}, #0"),
+    )?;
+    t.lines.push(format!("MOVE_SET s{hand}, #5, #3"));
+    super::linked::moved(hand, super::linked::EXILE, t)?;
+    if !crate::toggle::on("until-return-dropped") {
+        let to = if crate::toggle::on("until-picked-returns-battlefield") {
+            ROUTINE
+        } else {
+            ROUTINE_HAND
+        };
+        hold(hand, to, t);
+    }
+    t.lines.push(format!("MOVE_SET s{rest}, #5, #3"));
+    super::linked::moved(rest, super::linked::EXILE, t)?;
+    if !crate::toggle::on("until-return-dropped") {
+        hold(rest, ROUTINE, t);
+    }
     let after = t.pc();
     if let Some(at) = left {
         t.lines[at] = format!("JUMP #{after}");
@@ -273,8 +424,18 @@ fn exile_chosen(x: &ChosenUpTo, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
 /// Compiles `Move(Zone, Exile)` that a later `ReturnAfter` reads ("exile all artifacts your
 /// opponents control until this leaves", CR 610.3, 610.3a): nothing when the source has left,
 /// else one `MOVE_SET` of all the filter matches (CR 608.2f), then the return record that holds
-/// the ones that reached exile.
+/// the ones that reached exile. A set from another zone refuses.
 fn exile_all(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    // CR 610.3: each goes back to the zone it left, and the return of a set is to the battlefield.
+    if !matches!(
+        s,
+        ObjSet::Zone {
+            zone: Zone::Battlefield,
+            ..
+        }
+    ) {
+        return Err(REFUSED.into());
+    }
     let a = t.reg()?;
     let left = guard(a, t);
     let reg = super::sacrifice::free_set(t, "until")?;
@@ -286,11 +447,48 @@ fn exile_all(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
     if !crate::toggle::on("until-return-dropped") {
         hold(reg, ROUTINE, t);
     }
+    super::linked::moved(reg, 5, t)?;
     let after = t.pc();
     if let Some(at) = left {
         t.lines[at] = format!("JUMP #{after}");
     }
     t.this_way.returned |= 1u8.checked_shl(t.this_way.at as u32).unwrap_or(0);
+    Ok(())
+}
+
+/// Compiles `PhaseOutUntilLeaves` (CR 610.4): nothing when the source has left already (CR 610.4b,
+/// 610.4c), else one batch of `PHASE_OUT` over the set, then the one record that holds it. The record's
+/// return phases in what is phased out (`gx-core::control::trigger::until`), all at once (CR 610.4d).
+pub(super) fn phase_out(
+    s: &ObjSet,
+    tapped: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if t.batched || !t.bound.is_empty() {
+        return Err("compile:phase out until in a batch or loop".into());
+    }
+    let a = t.reg()?;
+    let left = guard(a, t);
+    let reg = if let ObjSet::Affected(k) = s {
+        super::affected::reg(*k, c, t)?
+    } else {
+        let reg = super::sacrifice::free_set_past_library(t, "until")?;
+        t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+        super::mill_this_way::collect_into(s, reg, c, t)?;
+        reg
+    };
+    super::mill_this_way::each_in(reg, None, true, c, t, |o, lines| {
+        lines.push(format!("PHASE_OUT {o}"));
+    })?;
+    // Test-only wrong compile: they phase in at their controller's untap step instead.
+    if !crate::toggle::on("until-return-dropped") {
+        hold(reg, if tapped { ROUTINE_TAPPED } else { ROUTINE }, t);
+    }
+    let after = t.pc();
+    if let Some(at) = left {
+        t.lines[at] = format!("JUMP #{after}");
+    }
     Ok(())
 }
 

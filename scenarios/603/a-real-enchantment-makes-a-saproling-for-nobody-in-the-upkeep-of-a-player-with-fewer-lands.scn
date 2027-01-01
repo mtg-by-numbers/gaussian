@@ -1,0 +1,30 @@
+# In p2's upkeep p1 controls two lands and p2 one: f9e1346a does not trigger, though its controller has the
+# most.
+scenario a-real-enchantment-makes-a-saproling-for-nobody-in-the-upkeep-of-a-player-with-fewer-lands
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag control players oracle multiplayer
+def "Card A" oracle f9e1346a-af72-4644-b384-8f7b0a35ec31
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @e
+card p1 battlefield "Card B" as @f
+card p1 battlefield "Card B" as @g
+card p2 battlefield "Card B" as @h
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 end
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+stack 0
+events TriggerPend 0
+life p2 40

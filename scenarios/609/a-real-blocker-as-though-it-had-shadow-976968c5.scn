@@ -1,0 +1,59 @@
+# The first creature of p1 (Oracle id 976968c5) blocks creatures with shadow as though it had shadow (CR
+# 609.4), and the plain one, but not the one that also flies (CR 702.9b). The second was given shadow: it
+# blocks the one with shadow and not the plain one (CR 702.28b). The bear blocks the plain one alone.
+scenario a-real-blocker-as-though-it-had-shadow-976968c5
+cites 609.4
+source cr-rule 609.4
+seats 4
+format commander
+tag combat evasion oracle multiplayer
+def "Stand-in Owner" oracle 976968c5-7ef4-4451-86ff-03a011bbcca7
+def "Stand-in Shade" oracle cb754749-a769-4c9c-b62b-4972dfc5069f
+def "Stand-in Demon" oracle bb77b63f-e679-463c-b983-4f2a4ef7bafe
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Veil" oracle cb5ab978-d9b1-4f2f-bf3a-5e28e96b9e2e
+
+[setup]
+card p1 battlefield "Stand-in Owner" as @first
+card p1 battlefield "Stand-in Owner" as @second
+card p1 battlefield "Stand-in Veil" attached @second as @veil
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Shade" as @shade
+card p2 battlefield "Stand-in Demon" as @demon
+card p2 battlefield "Stand-in Bear" as @plain
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @shade p1
+p2 attack @demon p1
+p2 attack @plain p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 blockers
+offered block @first @shade
+offered block @first @plain
+not-offered block @first @demon
+offered block @second @shade
+not-offered block @second @plain
+not-offered block @bear @shade
+offered block @bear @plain
+
+[actions]
+p1 block @first @shade
+p1 block done
+
+[expect]
+blocking @first

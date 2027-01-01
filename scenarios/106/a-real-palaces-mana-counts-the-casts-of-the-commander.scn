@@ -1,0 +1,62 @@
+# One mana of aa6723a2-75da-49f5-a1ba-cbfa82c55301 in the commander's color is spent on the
+# commander. It enters with an additional +1/+1 counter for each time it was cast from the command
+# zone this game, this cast included: one, and two when it is cast again (CR 106.6, 903.8,
+# 614.1c).
+scenario a-real-palaces-mana-counts-the-casts-of-the-commander
+cites 106.6 903.8
+source cr-rule 106.6
+seats 4
+format commander
+tag cast mana commander oracle multiplayer
+def "Stand-in Palace" oracle aa6723a2-75da-49f5-a1ba-cbfa82c55301
+def "Stand-in Hound" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Stand-in Dart" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+commander p1 "Stand-in Hound" as @c
+card p1 battlefield "Stand-in Palace" as @a
+card p1 battlefield "Stand-in Palace" as @b
+card p2 hand "Stand-in Dart" as @k
+card p2 hand "Stand-in Dart" as @k2
+mana p1 {C}{C}{C}{C}
+mana p2 {R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a ability 1
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c +1/+1 1
+
+[actions]
+p1 pass
+p2 cast @k target @c
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose 1
+
+[expect]
+zone @c command
+
+[actions]
+p1 activate @b ability 1
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c +1/+1 2

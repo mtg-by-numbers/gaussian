@@ -33,6 +33,19 @@ fn mapped_families_lower_and_read_every_field() {
         ("Morph", Filter::HasFamily(KeywordFamily::Morph)),
         ("Suspend", Filter::HasFamily(KeywordFamily::Suspend)),
         ("Kicker", Filter::HasFamily(KeywordFamily::Kicker)),
+        ("Warp", Filter::HasFamily(KeywordFamily::Warp)),
+        ("Disturb", Filter::HasFamily(KeywordFamily::Disturb)),
+        ("Cascade", Filter::Keyword(Keyword::Cascade)),
+        ("Protection", Filter::Keyword(Keyword::Protection(0))),
+        ("Hexproof", Filter::HasFamily(KeywordFamily::AnyHexproof)),
+        ("DoctorsCompanion", Filter::HasFamily(KeywordFamily::DoctorsCompanion)),
+        ("Partner", Filter::HasFamily(KeywordFamily::Partner)),
+        ("Freerunning", Filter::HasFamily(KeywordFamily::Freerunning)),
+        ("Awaken", Filter::HasFamily(KeywordFamily::Awaken)),
+        ("Fading", Filter::HasFamily(KeywordFamily::Fading)),
+        ("LevelUp", Filter::HasFamily(KeywordFamily::LevelUp)),
+        ("Modular", Filter::HasFamily(KeywordFamily::Modular)),
+        ("Rampage", Filter::HasFamily(KeywordFamily::Rampage)),
     ];
     for (name, want) in cases {
         let v = json(&family(name));
@@ -41,6 +54,18 @@ fn mapped_families_lower_and_read_every_field() {
         let unread = ledger.unread(&v);
         assert!(unread.is_empty(), "unread fields for {name}: {unread:?}");
     }
+}
+
+/// "With islandwalk" is a word, and every other landwalk keeps its refusal, named.
+#[test]
+fn of_the_landwalks_islandwalk_alone_is_asked_for() {
+    let walk = |land: &str| {
+        let land = format!(r#"{{"kind":"Subtype","args":"{land}"}}"#);
+        json(&format!(r#"{{"kind":"HasKeyword","args":{{"kind":"Landwalk","args":{land}}}}}"#))
+    };
+    let island = filter(&walk("Island")).expect("islandwalk lowers");
+    assert_eq!(island, Filter::HasFamily(KeywordFamily::Islandwalk));
+    assert_eq!(filter(&walk("Swamp")).expect_err("refused"), "Keyword::Landwalk");
 }
 
 /// The negation lowers around the leaf.
@@ -53,14 +78,40 @@ fn a_negated_family_lowers() {
     );
 }
 
-/// A family with no bit and no fact keeps its refusal, named; hexproof stays
-/// refused because its family includes "hexproof from" (CR 702.11d).
+/// A family with no bit and no fact keeps its refusal, named.
 #[test]
 fn other_families_refuse_by_name() {
-    for name in ["Hexproof", "Disguise", "Disturb", "Foretell", "Madness"] {
+    for name in ["Disguise", "Foretell", "Madness"] {
         let err = filter(&json(&family(name))).expect_err("refused");
         assert_eq!(err, format!("KeywordFamily::{name}"));
     }
+}
+
+/// "With an activated ability" of a kind is a family, "with a mana ability" one that a triggered
+/// ability has too (CR 605.1); a kind the reader does not know refuses.
+#[test]
+fn the_kinds_of_activated_ability_are_families() {
+    let of = |k: &str| filter(&json(&format!(r#"{{"kind":"HasActivatedAbility","args":{k}}}"#)));
+    for (k, family) in [
+        (r#""Cycling""#, KeywordFamily::Cycling),
+        (r#""Any""#, KeywordFamily::Activated),
+        (r#""Mana""#, KeywordFamily::ManaAbility),
+        (r#"{"Not":"Mana"}"#, KeywordFamily::ActivatedNotMana),
+    ] {
+        assert_eq!(of(k), Ok(Filter::HasFamily(family)), "{k}");
+    }
+    for k in [r#"{"Not":"Cycling"}"#, r#"{"Is":"TapSymbolInCost"}"#, r#""Loyalty""#] {
+        assert_eq!(of(k), Err("ObjectFilter::HasActivatedAbility".to_owned()), "{k}");
+    }
+}
+
+/// "With no abilities" is the negation of having any (CR 113.1a), and "double-faced" a family.
+#[test]
+fn no_abilities_and_double_faced_are_families() {
+    let of = |k: &str| filter(&json(&format!(r#"{{"kind":"State","args":"{k}"}}"#)));
+    let any = Filter::HasFamily(KeywordFamily::AnyAbility);
+    assert_eq!(of("NoAbilities"), Ok(Filter::Not(Box::new(any))));
+    assert_eq!(of("DoubleFaced"), Ok(Filter::HasFamily(KeywordFamily::DoubleFaced)));
 }
 
 /// Real pool cards whose only reason was the family now lower, and the ones
@@ -81,6 +132,8 @@ fn release_family_cards() {
         // "exiles all cards with flashback" and "cards with flashback you own in exile".
         ("37feb05b-1f69-4d0d-837c-592461a431e0", "HasFamily(Flashback)"),
         ("d3455e93-3a05-42db-945d-c4c85f4ac827", "HasFamily(Flashback)"),
+        // "If it's a double-faced card, you may transform it" of a card put onto battlefield.
+        ("62916107-14c0-4516-9fed-a032b1a80e5d", "HasFamily(DoubleFaced)"),
     ];
     for (id, needle) in lowers {
         let lowered = ix

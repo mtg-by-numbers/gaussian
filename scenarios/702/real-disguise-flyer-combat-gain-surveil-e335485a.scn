@@ -1,0 +1,79 @@
+# CR 702.168a, 702.168d, 603.3: a real {5}{B} 3/4 flying creature with
+# Disguise {4}{B} (Oracle id e335485a-80fc-40d4-8be6-7eabf2bab571) gains 1 life
+# and surveils 1 whenever it deals combat damage to a player. Cast face down
+# for {3} (2/2 with ward {2}, no flying), turned face up for {4}{B} (3/4 with
+# flying), then deals combat damage to p2, gaining 1 life and surveiling the
+# top card into the graveyard.
+scenario real-disguise-flyer-combat-gain-surveil-e335485a
+cites 702.168a 702.168d 603.3
+source cr-rule 702.168a
+seats 2
+format duel
+tag oracle disguise flying combat lifegain surveil
+def "Stand-in Vampire" oracle e335485a-80fc-40d4-8be6-7eabf2bab571
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 hand "Stand-in Vampire" as @vamp
+card p1 battlefield "Stand-in Bog" as @b1
+card p1 battlefield "Stand-in Bog" as @b2
+card p1 battlefield "Stand-in Bog" as @b3
+card p1 battlefield "Stand-in Bog" as @b4
+card p1 battlefield "Stand-in Bog" as @b5
+card p1 library "Stand-in Bear" as @draw1
+card p1 library "Stand-in Bear" as @surv
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {3}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @vamp as face-down
+p1 pass
+p2 pass
+
+[expect]
+zone @vamp battlefield
+face-down @vamp
+stats @vamp 2 2
+has-keyword @vamp ward
+not-keyword @vamp flying
+
+[actions]
+# Next p1 turn: @draw1 is drawn in draw step; tap 5 Bogs and turn @vamp face up for {4}{B}.
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 activate @b1
+p1 activate @b2
+p1 activate @b3
+p1 activate @b4
+p1 activate @b5
+p1 play @vamp up
+
+[expect]
+face-up @vamp
+stats @vamp 3 4
+has-keyword @vamp flying
+not-keyword @vamp ward
+zone @draw1 hand
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @vamp p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+# Surveil 1: put @surv into graveyard.
+p1 choose @surv
+
+[expect]
+life p2 17
+life p1 21
+zone @surv graveyard

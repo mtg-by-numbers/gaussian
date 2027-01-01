@@ -1,0 +1,63 @@
+# CR 603.3, 729.1 (rulings 2024-11-08, 2024-03-08): a real {2}{G} Zombie Mutant
+# Peasant's landfall ability triggers whenever a land its controller controls
+# enters and optionally gives its controller two rad counters (Oracle id
+# 71b5a3b4-31bb-44d8-a80c-36efff2a621e). Playing a land on p1's turn triggers
+# the ability and choosing yes gives p1 two rad counters; an opponent playing a
+# land on p2's turn does not trigger it. Four seats.
+scenario real-precon-landfall-may-two-rad-counters-71b5a3b4-a0
+cites 603.3 729.1
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger landfall rad
+def "Stand-in Peasant" oracle 71b5a3b4-31bb-44d8-a80c-36efff2a621e
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Peasant" as @farmer
+card p1 hand "Stand-in Wood" as @l1
+card p2 hand "Stand-in Wood" as @p2_l
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @l1
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+rad p1 2
+rad p2 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 play @p2_l
+
+[expect]
+count p1 stack 0
+rad p1 2
+rad p2 0
+decision p2 priority

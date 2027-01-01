@@ -238,11 +238,9 @@ fn name_range_option_carries_first_and_count_and_round_trips() {
 
     // Case 2: release-scale universe S = 3, U = 30_000 (far above legal::LIST = 1024).
     // Only S + 1 = 4 option rows are emitted (no 30,000-row blowup).
-    let shortlist_codes = [
-        code(class::CHOOSE, 0),
-        code(class::CHOOSE, 1),
-        code(class::CHOOSE, 2),
-    ];
+    let shortlist_codes: Vec<u32> = (0..gx_core::legal::LIST as u32)
+        .map(|i| code(class::CHOOSE, i))
+        .collect();
     let d_large = decision(at, 0, (s + 30_000) as usize);
     let p_large = Pending::of(&d_large, &shortlist_codes)
         .with_names(&shortlist)

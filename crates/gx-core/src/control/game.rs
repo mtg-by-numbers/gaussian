@@ -12,6 +12,7 @@
 //! | [`pc::BOTTOM`] | bottoms | once every live seat has kept, each seat that mulliganed bottoms its cards through a `Choose`, in APNAP order from the starting seat (101.4, 103.5) |
 //! | [`pc::ORDER`] | bottom order | a seat that bottomed two or more cards orders them, one pick per position, the last implied (103.5; [`order`]) |
 //! | [`pc::FIRST`] | start choice | entered from the deal by [`start_choosing`]: the random result's winner chooses the starting seat through a `Choose` (103.1); the rest of the deal follows the answer |
+//! | [`pc::OPENING`] | opening hands | with an opening hand that holds a card to act with, each seat in turn order from the starting seat does so or not (103.6; [`opening`]) |
 //! | [`pc::PLAYING`] | turns | whenever `Game` is the top frame, pushes the next `Turn` frame (103.8, 500.7) |
 //!
 //! [`start`] runs before the first `step`: it checks the whole setup, then
@@ -58,6 +59,9 @@ pub mod pc {
     /// The winner of the random result chooses the starting seat (CR 103.1);
     /// the shuffles, `GameSetup` and hands wait for the answer.
     pub const FIRST: u16 = 4;
+    /// The mulligans are over; players act with cards in their opening hands (CR 103.6;
+    /// [`super::opening`]). Only a game with such a card in a hand comes here.
+    pub const OPENING: u16 = 5;
     /// `REDRAW | seat`: the seat's mulligan put its hand on the bottom;
     /// shuffle its library and draw a new hand (CR 103.5), then back to
     /// [`MULLIGAN`]. A stage of its own, so a hand move that waits in a
@@ -105,10 +109,13 @@ pub struct Setup<'a> {
 
 pub use super::cast::autopay::Options;
 
+mod opening;
 mod order;
 mod setup;
 pub(crate) use order::ordered;
-use setup::{game_setup, live_from, nth_of, seating, shuffle, stage_hand};
+use setup::{
+    game_setup, live_from, nth_of, part_attractions, part_stickers, seating, shuffle, stage_hand,
+};
 pub use setup::{start, start_choosing, start_with};
 
 /// Whether the game has begun turns (the bottom `Game` frame is at
@@ -130,6 +137,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         pc::MULLIGAN => mulligans(cx, f),
         pc::BOTTOM => bottoms(cx, f),
         pc::FIRST => first(cx, f),
+        pc::OPENING => opening::run(cx, f),
         pc::PLAYING => {
             // CR 800.4m: a departed seat's turn would begin where this choice
             // passes it over; its "until your next turn" effects end now.
@@ -200,6 +208,8 @@ fn deal_rest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             && !(gx_state::mutant::on("starting-seat-unshuffled") && s == usize::from(start))
         {
             shuffle(cx, b, s)?;
+            part_attractions(cx, b, s)?;
+            part_stickers(cx, b, s)?;
         }
     }
     // The opening hands are one batch of draws through `act` (D4, W4-2),
@@ -306,7 +316,12 @@ fn finish_mulligans<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let at = f.at as usize;
     cx.set(at + KEPT, 2, 0)?;
     cx.set(at + MULL, 1, 0)?;
-    cx.set_pc(f.at, pc::PLAYING)?;
+    let next = if opening::any(cx) {
+        pc::OPENING
+    } else {
+        pc::PLAYING
+    };
+    cx.set_pc(f.at, next)?;
     Ok(Flow::Continue)
 }
 
@@ -375,19 +390,28 @@ fn push_next_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             let r = cx.g.regions();
             let p = &*r.turn_plan;
             let extra = (p.n_extra() > 0)
-                .then(|| p.extra_turns.first().copied())
+                .then(|| {
+                    p.extra_turns
+                        .first()
+                        .copied()
+                        .zip(p.extra_turns.get(1).copied())
+                })
                 .flatten();
             (p.turn_no, extra)
         };
         // CR 800.4j: a queued extra turn of a seat that has left is dropped
         // (AUDIT-w4 W4-8).
         match extra {
-            Some(s) if !super::choose::has(live, s) => super::turn::drop_extra(cx, s)?,
+            Some((s, _)) if !super::choose::has(live, s) => super::turn::drop_extra(cx, s)?,
             _ => break (turn_no, extra),
         }
     };
     let (seat, flags) = match extra {
-        Some(s) => (s, 1u8),
+        // The tag a delayed trigger waits for goes with the turn (`trigger::its_turn`).
+        Some((s, tag)) => (
+            s,
+            super::turn::flag::EXTRA | tag << super::turn::flag::TAG_SHIFT,
+        ),
         None => {
             // The first normal turn starts at the starting seat; every later
             // one after the latest normal turn's seat, even when the first

@@ -1,0 +1,37 @@
+# A commander returned to its player's hand lies beside another copy of the card. The mana of
+# 23216e59-f147-4bb7-a698-12777c2f8584 pays for the commander and not for the copy, which is no
+# commander (CR 106.6, 903.3).
+scenario a-real-lotus-mana-pays-the-commander-in-a-hand-and-not-its-copy
+cites 106.6
+source cr-rule 106.6
+seats 4
+format commander
+tag cast mana oracle
+def "Card 0" oracle 23216e59-f147-4bb7-a698-12777c2f8584
+def "Card 1" oracle 2cef4171-8151-4ee9-83a7-bcb5116451bf
+def "Card 2" oracle 59384481-3ca0-49dd-b94f-d3680b336f1e
+def "Card 3" oracle c43e7fa5-ff93-42d9-af79-ee417a8e41a7
+def "Card 4" oracle 7492ea06-24d5-4a1f-a6ac-c33743e91aa7
+
+[setup]
+card p1 battlefield "Card 0" as @lot
+commander p1 "Card 1" as @c1
+commander p2 "Card 2" as @c2
+commander p3 "Card 3" as @c3
+commander p4 "Card 4" as @c4
+card p1 hand "Card 1" as @h
+mana p1 {U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @c1 hand
+p1 activate @lot ability 0
+
+[expect]
+castable @c1
+not-castable @h

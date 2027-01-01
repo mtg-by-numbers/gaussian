@@ -1,0 +1,75 @@
+# CR 615.1, 603.2. The second face of the card with Oracle id 35ae7b25 prevents 1 damage of each source of an opponent
+# to its controller and to their permanents. A spell that targets another permanent of theirs is countered unless {1} is
+# paid; a spell that targets the artifact itself is not heard.
+scenario a-real-shield-prevents-one-damage-and-taxes-what-targets-its-side
+cites 615.1 603.2
+source cr-rule 615.1
+seats 4
+format commander
+tag trigger target prevent oracle multiplayer
+def "Card A" oracle 35ae7b25-6d0f-49f8-a40d-dd2cf88e6f44
+
+def "Card C" oracle 1b78aa71-b554-45dc-a737-52cd74c3e7f1
+
+def "Card D" oracle 2167ac25-d042-4b48-b770-8b94acc1a965
+
+def "Card T" oracle 51a886f2-9b0a-4964-9d59-99dc1a68a97c
+
+
+[setup]
+card p1 hand "Card A" as @a
+card p1 battlefield "Card T" as @x
+card p2 hand "Card C" as @c
+card p2 hand "Card D" as @d
+mana p1 {3}{W}
+mana p2 {R}{1}{U}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @a face 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @c target @x
+[expect]
+events TriggerPend 1
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+zone @c graveyard
+zone @x battlefield
+damage @x 3
+
+[actions]
+p1 pass
+p2 cast @d target @a
+[expect]
+events TriggerPend 1
+count p1 stack 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+events TriggerPend 1
+zone @a hand

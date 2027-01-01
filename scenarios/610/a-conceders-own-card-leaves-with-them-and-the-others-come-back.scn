@@ -1,0 +1,61 @@
+# CR 610.3, 800.4a: p2 controls a creature p1 owns, and p1's two permanents exiled it and a creature of p3 until they
+# leave. p1 concedes: p1's card leaves the game from exile and does not return; p3's creature is back.
+scenario a-conceders-own-card-leaves-with-them-and-the-others-come-back
+cites 610.3
+source cr-rule 610.3
+seats 4
+format commander
+tag exile return until concede oracle multiplayer
+def "Stand-in Lamp" oracle f28b21a6-f7ce-437a-8c5b-0423cb55cefb
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Grip" oracle cd0d7141-46d2-4aa3-bc77-6b3b4513803e
+
+[setup]
+card p1 hand "Stand-in Lamp" as @first
+card p1 hand "Stand-in Lamp" as @second
+card p1 battlefield "Stand-in Bear" as @mine
+card p2 battlefield "Stand-in Grip" attached @mine as @grip
+card p3 battlefield "Stand-in Bear" as @theirs
+mana p1 {4}{W}{W}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @mine
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @theirs
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @mine exile
+zone @theirs exile
+
+[actions]
+p1 concede
+
+[expect]
+zone @theirs battlefield
+controller @theirs p3
+count p1 exile 0
+count p1 battlefield 0
+count p3 battlefield 1

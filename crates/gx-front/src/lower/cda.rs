@@ -31,6 +31,7 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md), [06-layers.md](../../../../docs/hld/06-layers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 mod edits;
+pub(super) use edits::adds_for_becomes;
 
 use super::filter::{card_type, colour, number, subtype};
 use super::{Refusal, args, kind, shape, statics};
@@ -41,39 +42,9 @@ use gx_ir::arith::Expr;
 use gx_ir::cda::{Cda, CdaChange, Mode, Types};
 use gx_ir::change::Change;
 use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
+use gx_ir::flow::Measure;
 use gx_ir::statics::{Scope, StaticAbility};
 use gx_ir::value::Value as Num;
-
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "Change::SetBasePowerToughness",
-    "Change::AddCardType",
-    "Change::AddSupertype",
-    "Change::SetCardTypes",
-    "Change::ReplaceCardTypes",
-    "Change::Subtypes",
-    "Change::AllCreatureTypes",
-    "SubtypeEdit::Add",
-    "SubtypeEdit::Replace",
-    "SubtypeReplacement::Creature",
-    "SubtypeReplacement::Land",
-    "Change::Colors",
-    "Change::RemoveAllAbilities",
-    "Change::RemoveCardType",
-    "Change::RemoveSupertype",
-    "Change::SwitchPowerToughness",
-    "SubtypeEdit::Add[NonCreature]",
-    "SubtypeEdit::Remove",
-    "SubtypeReplacement::Artifact",
-    "Change::ChosenType",
-    "Change::ChosenColor",
-    "ChangeMode::Set",
-    "ChangeMode::Add",
-    "StaticKind::CharacteristicDefining",
-];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cda/19";
 
 fn variable() -> Refusal {
     shape("variable cda")
@@ -109,6 +80,12 @@ fn subtypes(e: &Value) -> Result<CdaChange, Refusal> {
     if let Some(x) = edits::subtypes(e) {
         return x;
     }
+    if e.get("Clear").and_then(Value::str) == Some("Land") {
+        return Ok(CdaChange::LandTypes {
+            mode: Mode::Set,
+            types: Vec::new(),
+        });
+    }
     if let Some(land) = e.get("Replace").and_then(|r| r.get("Land")) {
         let names = strings(land)
             .filter(|v| !v.is_empty())
@@ -135,6 +112,32 @@ fn subtypes(e: &Value) -> Result<CdaChange, Refusal> {
     }
 }
 
+/// "Every basic land type in addition to its other types" (CR 205.3i, 305.6, 305.7): one change
+/// for as many types as a part holds, all of one static or effect.
+pub(super) fn every_basic(a: &Value) -> Result<Vec<Change>, Refusal> {
+    statics::check_keys(a, &["mode", "scope"])?;
+    let word = |k| a.get(k).and_then(Value::str);
+    if (word("mode"), word("scope")) != (Some("Add"), Some("Basic")) {
+        return Err("Change::LandTypes".to_owned());
+    }
+    let mut lists = vec![&["Plains", "Island", "Swamp", "Mountain"][..], &["Forest"]];
+    // Wrong lowering (scenario mutant): the types of the first part only.
+    if crate::toggle::on("every-basic-land-type-but-one") {
+        lists.pop();
+    }
+    Ok(lists
+        .into_iter()
+        .map(|names| {
+            let types = names.iter().map(|n| (*n).to_owned()).collect();
+            let change = CdaChange::LandTypes {
+                mode: Mode::Add,
+                types,
+            };
+            Change::Cda(Box::new(Cda { change, cda: false }))
+        })
+        .collect())
+}
+
 /// The colours of one `Colors` change.
 fn colours(v: &Value) -> Result<Vec<gx_ir::filter::Colour>, Refusal> {
     let names = strings(v).ok_or_else(|| shape("colours"))?;
@@ -155,6 +158,8 @@ fn chosen_type(a: &Value) -> Result<CdaChange, Refusal> {
     ) {
         (Some("CreatureType"), Some("Add")) => Ok(CdaChange::AddChosenType),
         (Some("CreatureType"), Some("Set")) => Ok(CdaChange::SetChosenType),
+        (Some("LandType"), Some("Add")) => Ok(CdaChange::ChosenLandType(Mode::Add)),
+        (Some("LandType"), Some("Set")) => Ok(CdaChange::ChosenLandType(Mode::Set)),
         _ => Err(shape("chosen type")),
     }
 }
@@ -211,21 +216,28 @@ pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
     Some(lower(c)?.map(|change| Change::Cda(Box::new(Cda { change, cda: false }))))
 }
 
-/// "Base power and toughness X/X" with a number the effect works out as it is
-/// made (CR 611.2c, 613.4b): a base size with both sides given and one of them
-/// not a constant lowers to `Change::SetBasePtExpr`, so the number is fixed when
-/// the effect begins. `None` for every other change.
-fn counted_base(c: &Value) -> Option<Result<Change, Refusal>> {
+/// "Base power and toughness X/X", or a base power or toughness of X alone, with a number the
+/// effect works out as it is made (CR 611.2c, 613.4b): a base size with a side that is not a
+/// constant lowers to `Change::SetBasePtExpr`, so the number is fixed when the effect begins.
+/// `None` for every other change.
+pub(super) fn counted_base(c: &Value) -> Option<Result<Change, Refusal>> {
     if kind(c) != Some("SetBasePowerToughness") {
         return None;
     }
     let a = args(c);
-    let (p, t) = (a.get("power")?, a.get("toughness")?);
-    if super::null(Some(p)) || super::null(Some(t)) || (constant(p).is_ok() && constant(t).is_ok())
+    let sides = ["power", "toughness"].map(|k| a.get(k).unwrap_or(&Value::Null));
+    if sides
+        .iter()
+        .all(|v| super::null(Some(v)) || constant(v).is_ok())
     {
         return None;
     }
-    let n = |v| number(v).map_err(|_| variable());
+    let n = |v: &Value| {
+        (!super::null(Some(v)))
+            .then(|| number(v).map_err(|_| variable()))
+            .transpose()
+    };
+    let [p, t] = sides;
     Some(n(p).and_then(|power| {
         Ok(Change::SetBasePtExpr {
             power,
@@ -284,6 +296,9 @@ fn counted_cda(x: &Value) -> Option<Result<Ability, Refusal>> {
     if let Some(a) = own_colours(x) {
         return Some(a);
     }
+    if let Some(a) = own_creature_types(x) {
+        return Some(a);
+    }
     if let Some(sides) = split_sides(x) {
         return Some(
             statics::check_keys(x, &["kind", "affected", "changes"]).and_then(|()| split(sides)),
@@ -335,6 +350,49 @@ fn own_colours(x: &Value) -> Option<Result<Ability, Refusal>> {
                         },
                         cda: true,
                     }))],
+                    cond: None,
+                })
+            }),
+    )
+}
+
+/// The ability of a characteristic-defining static, named by no keyword, whose
+/// subject is its own source and whose only change adds creature types or sets
+/// every creature type (CR 604.3, 205.3m, 613.1d). `None` for any other shape.
+fn own_creature_types(x: &Value) -> Option<Result<Ability, Refusal>> {
+    let cda = x.get("kind")?.get("CharacteristicDefining")?;
+    let affected = x.get("affected").unwrap_or(&Value::Null);
+    if !super::null(cda.get("keyword")) || statics::scope(affected).ok()? != Scope::This {
+        return None;
+    }
+    let [c] = x.get("changes").and_then(Value::arr)? else {
+        return None;
+    };
+    let change = match kind(c)? {
+        "AllCreatureTypes" => Ok(CdaChange::CreatureTypes {
+            mode: Mode::Set,
+            set: Types::All,
+        }),
+        "Subtypes" if args(c).get("Add").is_some() => match subtypes(args(c)) {
+            Ok(CdaChange::CreatureTypes {
+                mode: Mode::Add,
+                set: Types::Listed(v),
+            }) if !v.is_empty() => Ok(CdaChange::CreatureTypes {
+                mode: Mode::Add,
+                set: Types::Listed(v),
+            }),
+            Ok(_) => return None,
+            Err(e) => Err(e),
+        },
+        _ => return None,
+    };
+    Some(
+        statics::check_keys(x, &["kind", "affected", "changes"])
+            .and(change)
+            .map(|change| {
+                Ability::Static(StaticAbility {
+                    scope: Scope::This,
+                    changes: vec![Change::Cda(Box::new(Cda { change, cda: true }))],
                     cond: None,
                 })
             }),
@@ -515,8 +573,11 @@ fn base_counts(v: &Value) -> bool {
         Some("CountManaSymbols") => super::lanes::m1_thisway::devotion(v).is_ok(),
         Some("Aggregate") => {
             let a = args(v);
-            a.get("aggregation").and_then(Value::str) == Some("Maximum")
-                && a.get("property").and_then(Value::str) == Some("ManaValue")
+            // The greatest mana value of a set, or the mana values together.
+            matches!(
+                a.get("aggregation").and_then(Value::str),
+                Some("Maximum" | "Sum")
+            ) && a.get("property").and_then(Value::str) == Some("ManaValue")
         }
         Some("Maximum") => matches!(
             args(v).arr(),
@@ -529,10 +590,8 @@ fn base_counts(v: &Value) -> bool {
             args(v).arr(),
             Some([a, b]) if kind(a) == Some("CountObjects") && kind(b) == Some("CountObjects")
         ),
-        Some("EventHistory") => own_tally(v),
-        // CR 122.1: the counters of one kind on the source itself.
-        Some("CountCounters") => own_counters(v),
-        _ => false,
+        Some(_) => own_amount(v),
+        None => false,
     }
 }
 
@@ -554,24 +613,30 @@ fn counts(v: &Value) -> bool {
     (small(a) && base_counts(b)) || (small(b) && base_counts(a))
 }
 
-/// Whether `v` is the controller's own this-turn tally (CR 500.4, 604.3a:
-/// "equal to the number of cards you've drawn this turn"): the history lane
-/// lowers it to `Expr::TurnHistory` of the controller. Any other seat, every
-/// seat or an amount that is not a tally is not one.
-fn own_tally(v: &Value) -> bool {
-    matches!(
-        number(v),
-        Ok(Num::Expr(e)) if matches!(*e, Expr::TurnHistory(PlayerSet::One(PlayerRef::You), _))
-    )
-}
-
-/// Whether `v` is the counters of one kind on the source ("equal to the number of time counters on
-/// it"; CR 122.1, 604.3a). Another object's, or counters of every kind, are not.
-fn own_counters(v: &Value) -> bool {
-    matches!(
-        number(v),
-        Ok(Num::Expr(e)) if matches!(*e, Expr::CountersOn(Some(_), ObjRef::Source))
-    )
+/// Whether `v` is an amount of one player or of the source that a defining size reads (CR 604.3a):
+/// the controller's own this-turn tally (CR 500.4) or life total (CR 119.1), the counters of one
+/// kind on the source itself, on the controller or on a set of permanents (CR 122.1), the controller's party (CR 700.8),
+/// the most cards an opponent has in hand (CR 402.1), or a number less the greatest life total. Another player's, or counters of every kind, are not.
+fn own_amount(v: &Value) -> bool {
+    let most = |e: &Expr, life: bool| match e {
+        Expr::AmongPlayers(true, Measure::Life, PlayerSet::All) => life,
+        Expr::AmongPlayers(true, Measure::Count(_), PlayerSet::Opponents(PlayerRef::You)) => !life,
+        _ => false,
+    };
+    let Ok(Num::Expr(e)) = number(v) else {
+        return false;
+    };
+    match &*e {
+        Expr::TurnHistory(PlayerSet::One(PlayerRef::You), _)
+        | Expr::Life(PlayerRef::You)
+        | Expr::PlayerCounters(_, PlayerSet::One(PlayerRef::You))
+        | Expr::CountersOn(Some(_), ObjRef::Source)
+        // CR 700.8, 122.1: the creatures of a party, the counters of one kind on permanents together.
+        | Expr::PartySize(PlayerRef::You)
+        | Expr::CountersIn(Some(_), _) => true,
+        Expr::Sub(Num::Fixed(_), Num::Expr(x)) => most(x, true),
+        e => most(e, false),
+    }
 }
 
 /// One counted size as the CDA's ability: `Value::Count` for a set, or
@@ -770,6 +835,45 @@ mod tests {
         let add = WHITE.replace("Set", "Add");
         for other in [add, format!("{WHITE},{TYPES}")] {
             assert!(size_count(&cda(true, &other)).is_none(), "{other}");
+        }
+    }
+
+    /// CR 604.3, 205.3m, 613.1d: a card that adds creature types to itself or
+    /// sets every creature type lowers as a creature-type CDA; non-creature
+    /// subtypes, empty lists, and multi-change CDAs do not.
+    #[test]
+    fn a_static_that_sets_its_own_creature_types_lowers() {
+        let got = |changes: &str| match size_count(&cda(true, changes)) {
+            Some(Ok(Ability::Static(s))) => match s.changes.as_slice() {
+                [Change::Cda(c)] if c.cda => Some(c.change.clone()),
+                _ => None,
+            },
+            _ => None,
+        };
+        assert_eq!(
+            got(TYPES),
+            Some(CdaChange::CreatureTypes {
+                mode: Mode::Set,
+                set: gx_ir::cda::Types::All,
+            })
+        );
+        let party = r#"{"kind":"Subtypes","args":{"Add":["Cleric","Rogue","Warrior","Wizard"]}}"#;
+        assert_eq!(
+            got(party),
+            Some(CdaChange::CreatureTypes {
+                mode: Mode::Add,
+                set: gx_ir::cda::Types::Listed(vec![
+                    "Cleric".into(),
+                    "Rogue".into(),
+                    "Warrior".into(),
+                    "Wizard".into(),
+                ]),
+            })
+        );
+        let land = r#"{"kind":"Subtypes","args":{"Add":["Forest"]}}"#;
+        let empty = r#"{"kind":"Subtypes","args":{"Add":[]}}"#;
+        for other in [land, empty] {
+            assert!(size_count(&cda(true, other)).is_none(), "{other}");
         }
     }
 }

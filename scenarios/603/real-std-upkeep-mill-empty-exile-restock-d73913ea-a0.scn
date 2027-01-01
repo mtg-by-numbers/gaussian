@@ -1,0 +1,71 @@
+# Four seats. CR 603.3, 701.13a: a real blue enchantment (Oracle id
+# d73913ea-44d0-408f-9f8b-8e91843f2826) triggers at its controller's upkeep to
+# mill three cards, then if their library is empty exiles itself and puts five
+# cards from their graveyard on top of their library in any order. Starting
+# with only two cards in library and four in graveyard, milling two empties the
+# library, exiles the enchantment, and restocks five chosen cards so the draw
+# step draws the chosen top card without losing.
+scenario real-std-upkeep-mill-empty-exile-restock-d73913ea-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger upkeep mill empty-library exile multiplayer
+def "Stand-in Ench" oracle d73913ea-44d0-408f-9f8b-8e91843f2826
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Ench" as @ench
+card p1 library "Stand-in Bear" as @l1
+card p1 library "Stand-in Bear" as @l2
+card p1 graveyard "Stand-in Bolt" as @g1
+card p1 graveyard "Stand-in Bear" as @g2
+card p1 graveyard "Stand-in Bear" as @g3
+card p1 graveyard "Stand-in Bear" as @g4
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 untap
+priority p1
+
+[actions]
+p1 pass-to p1 upkeep
+
+[expect]
+count p1 stack 1
+zone @ench battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+p1 choose @g4
+p1 choose @l1
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+p1 choose @g4
+
+[expect]
+zone @ench exile
+count p1 library 5
+count p1 graveyard 1
+zone @l2 graveyard
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+alive p1
+count p1 library 4
+count p1 hand 1

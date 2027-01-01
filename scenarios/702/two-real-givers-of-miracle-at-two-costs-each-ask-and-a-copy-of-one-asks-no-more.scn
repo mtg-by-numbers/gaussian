@@ -1,0 +1,77 @@
+# One creature gives nonland cards miracle for {0}, another gives sorcery cards miracle for {2} and is there twice, once as a copy
+# (CR 707.2), one for each of two players. A sorcery card of p1 is asked about once for each of p1's two; {2} is accepted and {0} declined, and it is cast for {2}.
+scenario two-real-givers-of-miracle-at-two-costs-each-ask-and-a-copy-of-one-asks-no-more
+cites 702.94a 707.2
+source cr-rule 702.94a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Old Teller" oracle 61a41cf1-60cc-45ba-aa98-493c14e87d9d
+def "Plain Fellow" oracle ba944437-0b55-47cb-92dc-2477ce6726c3
+def "Stand-in Two" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+def "Stand-in Bell" oracle fc8032e9-c83a-4cf9-92e1-b1d2d9642695
+def "Pale Twin" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+
+[setup]
+autopay
+card p1 battlefield "Plain Fellow" as @f
+card p2 battlefield "Old Teller" as @g
+card p1 hand "Pale Twin" as @t
+card p1 battlefield "Stand-in Bell" as @b
+card p1 library "Stand-in Two" as @m
+card p2 library "Stand-in Two" as @o
+mana p1 {U}{U}{U}{U}{W}{W}{W}{W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @g
+p1 activate @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @t battlefield
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 0
+
+[expect]
+decision p1 priority main1
+count p1 stack 1
+pool p1 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+zone @m stack
+pool p1 2

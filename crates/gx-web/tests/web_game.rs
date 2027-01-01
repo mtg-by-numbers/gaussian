@@ -716,7 +716,6 @@ fn a_kick_ask_has_ask_kick_and_first_no_options() {
             moves: &[],
         },
         seats: &seats,
-        attackers: &[],
         pool: &[],
     };
     let single = parse(

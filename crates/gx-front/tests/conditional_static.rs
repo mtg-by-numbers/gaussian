@@ -681,8 +681,9 @@ fn a_count_of_this_turns_nonland_entries_is_a_turn_history_condition() {
 fn another_measure_window_or_player_is_no_turn_history_condition() {
     let c = entered_compare("TotalAmount", "ThisTurn", "AbilityController", 2);
     assert_eq!(refused(&c), "shape:history measure");
+    // The game's window is asked only as "at all" (CR 608.2h).
     let c = entered_compare("Occurrences", "ThisGame", "AbilityController", 2);
-    assert_eq!(refused(&c), "shape:history window");
+    assert_eq!(refused(&c), "shape:history count");
     let c = entered_compare("Occurrences", "ThisTurn", "TargetPlayer", 2);
     assert_eq!(refused(&c), "shape:history zone change");
 }

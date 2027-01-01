@@ -115,9 +115,9 @@ impl<P: Program> Table<P> {
                 let Some(p) = self.session.posed() else {
                     return Err("no decision is posed".into());
                 };
-                let (tag, seat) = (p.decision.tag, p.decision.answerer);
+                let (tag, seat) = (self.session.tag().unwrap_or(0), p.decision.answerer);
                 self.session
-                    .answer(seat, &Answer { tag, ids: vec![id] })
+                    .answer_codes(seat, &Answer { tag, ids: vec![id] })
                     .map_err(|r| r.reason())
             }
             Entry::Leave(seat) => self.session.concede(seat).map_err(|r| r.reason()),

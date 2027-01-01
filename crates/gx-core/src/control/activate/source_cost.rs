@@ -10,29 +10,72 @@
 //! a source with no mana cost ([`payable`], CR 118.6, the same rule a
 //! flashback cost equal to the card's mana cost follows).
 //!
-//! The source's face is its own printed one ([`face`]): the leg is compiled
-//! only on a granted graveyard row, and a card in a graveyard has no copy
-//! value and shows its front face (CR 712.6a).
+//! The source's face ([`face`]) is its own printed one in a graveyard, where a card has no copy value and
+//! shows its front (CR 712.6a), and the copiable one on the battlefield, where "sacrifice this unless you
+//! pay its mana cost" asks for it as something resolves ([`of`], CR 118.12).
 //!
 //! Cost: one scan of the ability's legs; an ability without the leg reads
 //! nothing more.
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md#total-cost-6012f).
 
-use gx_prog::spell::{Ability, FlexPip};
+use gx_prog::spell::{Ability, FlexPip, Leg};
+use gx_prog::spell_legs::{MANA_COST_OF_SOURCE, OF_ITS_CARD};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::zone;
 use gx_view::act_sets::{has_source_cost, with_source_cost};
-use gx_view::derive::Program;
+use gx_view::derive::{Buffer, ViewId};
 
 use super::super::{Ctx, FrameRef, GameStore};
 
-/// The face whose mana cost the object in `slot` has: its own printed face,
-/// `None` face down (CR 708.2: no mana cost).
-fn face<G: GameStore>(g: &mut G, prog: &dyn Program, slot: u16) -> Option<(u16, u8)> {
-    let s = g.regions().slots.get(usize::from(slot)).copied()?;
-    gx_view::chars::ability_face(prog, false, &s, &[], usize::from(slot))
+/// The face whose mana cost the object in `slot` has: of a permanent as `chars::devotion::cost_face` reads
+/// its copiable values (CR 707.2), elsewhere the card's own printed face. `None` for an object with no mana
+/// cost, a face-down one's too (CR 118.6, 202.1b, 708.2), unless `ab` turns it up for the cost printed on its card (CR
+/// 701.40b, 701.58b).
+fn face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    ab: &Ability<'_>,
+) -> Option<(u16, u8)> {
+    let prog = cx.env.derive.prog;
+    let r = cx.g.regions();
+    let si = usize::from(slot);
+    let s = r.slots.get(si).copied()?;
+    let printed = |l: &Leg| l.kind == MANA_COST_OF_SOURCE && l.n == OF_ITS_CARD;
+    if ab.costs.iter().any(printed) {
+        return Some((s.card, 0));
+    }
+    // Engine point (CR 707.2): wrong, a copy's mana cost is its own card's.
+    if s.zone == zone::battlefield(r.n) && !gx_state::mutant::on("source-cost-of-a-copy-is-printed")
+    {
+        cx.pull(ViewId::Chars).ok()?;
+        let e = gx_view::chars::get(&cx.d.view(), si)?;
+        // Engine point (CR 719.3b, 707.9b): wrong, the cost is the one of the face whose abilities it has.
+        if gx_state::mutant::on("source-cost-of-the-ability-face") {
+            return super::plain::face_of(cx.g, &*cx.d, prog, slot);
+        }
+        return gx_view::chars::devotion::cost_face(prog, cx.g.regions().patches, e.copy);
+    }
+    gx_view::chars::ability_face(prog, false, &s, &[], si)
+        .filter(|&(card, f)| !prog.face(card, f).no_cost)
+}
+
+/// `ab`, a cost paid as something of `src` resolves, with `src`'s mana cost added when it is part of it;
+/// `None` when `src` has none or is no longer that object (CR 118.6, 400.7).
+pub(super) fn of<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, 'p, J, L, G, C>,
+    src: ObjRef,
+    ab: Ability<'p>,
+) -> Option<Ability<'p>> {
+    if !has_source_cost(&ab) {
+        return Some(ab);
+    }
+    gx_state::store::resolve(cx.g.regions().slots, src)?;
+    let prog = cx.env.derive.prog;
+    let face = face(cx, src.slot, &ab)?;
+    Some(with_source_cost(prog, Some(face), ab))
 }
 
 /// The slot of the source of the `Activate` frame `f`.
@@ -56,7 +99,8 @@ pub(super) fn in_frame<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     }
     let prog = cx.env.derive.prog;
     let slot = frame_slot(cx, f);
-    with_source_cost(prog, face(cx.g, prog, slot), ab)
+    let face = face(cx, slot, &ab);
+    with_source_cost(prog, face, ab)
 }
 
 /// The hybrid and Phyrexian symbols of the mana cost of the source in `slot`
@@ -74,7 +118,7 @@ pub(super) fn flex<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     {
         return &[];
     }
-    face(cx.g, prog, slot).map_or(&[], |(card, f)| prog.flex_pips(card, f))
+    face(cx, slot, ab).map_or(&[], |(card, f)| prog.flex_pips(card, f))
 }
 
 /// [`flex`] for the source of the `Activate` frame `f`.
@@ -94,11 +138,10 @@ pub(super) fn flex_in_frame<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C
 /// goes: an object with no mana cost cannot pay a cost that is its mana cost,
 /// and no increase makes it payable (CR 118.6, 118.6a). True for an ability
 /// without the leg.
-pub(super) fn payable<G: GameStore>(
-    g: &mut G,
-    prog: &dyn Program,
+pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
     ab: &Ability<'_>,
 ) -> bool {
-    !has_source_cost(ab) || face(g, prog, slot).is_some_and(|(card, f)| !prog.face(card, f).no_cost)
+    !has_source_cost(ab) || face(cx, slot, ab).is_some()
 }

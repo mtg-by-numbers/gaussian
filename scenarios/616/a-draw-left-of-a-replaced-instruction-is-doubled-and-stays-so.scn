@@ -1,0 +1,40 @@
+# p1's creature (Oracle id 278e51fe) has p1 and an opponent draw a card each in place of that opponent's
+# draw of two or more cards. p2 casts a spell (Oracle id 8f32ceb2) that has p2 draw two cards. In their
+# place each of them draws one, and the one of p2 is doubled (Oracle id 692a6833). That is two cards again,
+# but the creature's effect has been applied.
+scenario a-draw-left-of-a-replaced-instruction-is-doubled-and-stays-so
+cites 616.1g 614.5
+source cr-rule 616.1g
+seats 4
+format commander
+tag oracle replace draw multiplayer
+def "Toll Cat" oracle 278e51fe-3cd9-4c82-bd81-2164771f8611
+def "Two Pages" oracle 8f32ceb2-92c2-4dde-bf73-40bb79c3fcef
+def "Twin Thought" oracle 692a6833-3014-42f6-b1ad-333bb3292c65
+
+[setup]
+card p1 battlefield "Toll Cat" as @c
+card p2 hand "Two Pages" as @w
+card p2 battlefield "Twin Thought" as @t
+mana p2 {3}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @w target p2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @w graveyard
+count p1 hand 1
+count p2 hand 2
+count p3 hand 0
+count p4 hand 0

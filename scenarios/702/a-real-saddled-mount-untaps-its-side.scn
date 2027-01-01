@@ -1,0 +1,59 @@
+# Four seats. A real Mount (Oracle id 5e512ce9-5e2e-4ec3-9486-a10c63cff299) is saddled by other creatures tapped
+# for its cost, and attacks that turn: it is indestructible and all creatures its controller
+# controls untap (CR 702.171a, 702.171b).
+scenario a-real-saddled-mount-untaps-its-side
+cites 702.171b
+source cr-rule 702.171b
+seats 4
+format commander
+tag multiplayer oracle activate cost trigger attack
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Mount" oracle 5e512ce9-5e2e-4ec3-9486-a10c63cff299
+
+[setup]
+card p1 battlefield "Stand-in Mount" as @x
+card p1 battlefield "Moss Bear" as @w0
+card p1 battlefield "Moss Bear" as @w1
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x
+p1 choose @w0
+p1 choose @w1
+
+[expect]
+tapped @w0
+tapped @w1
+untapped @x
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @x indestructible
+untapped @x
+untapped @w0
+untapped @w1
+not-keyword @w0 indestructible

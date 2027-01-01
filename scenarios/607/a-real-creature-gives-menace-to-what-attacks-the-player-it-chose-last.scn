@@ -1,0 +1,85 @@
+# p1 chooses p2: the ox that attacks p2 has menace, the one that attacks p3 has not. The attacker need not be p1's: p4's ox has menace as it
+# attacks p2. The next turn p1 chooses p3, and the ox that attacks p2 has it no longer.
+scenario a-real-creature-gives-menace-to-what-attacks-the-player-it-chose-last
+cites 607.2d
+source cr-rule 607.2d
+seats 4
+format commander
+tag oracle multiplayer multiplayer combat attack trigger
+def "Relay Lord" oracle 1b3ae9c3-1940-4fb8-a47c-2d9e1790f4a3
+def "Plain Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Relay Lord" as @l
+card p1 battlefield "Plain Ox" as @x
+card p1 battlefield "Plain Ox" as @y
+card p4 battlefield "Plain Ox" as @z
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose p2
+not-offered choose p1
+
+[actions]
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p2
+p1 attack @y p3
+
+[expect]
+has-keyword @x menace
+not-keyword @y menace
+
+[actions]
+p1 pass-to p4 main1
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 attack @z p2
+
+[expect]
+has-keyword @z menace
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p2
+p1 attack @y p3
+
+[expect]
+not-keyword @x menace
+has-keyword @y menace

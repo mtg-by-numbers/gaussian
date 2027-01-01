@@ -1,0 +1,36 @@
+# Mana alone pays for a waterbend cost of {3}: nothing is tapped to help (CR 701.67a). 
+scenario waterbend-8cf88fa8-is-paid-with-mana
+cites 701.67 701.67a
+source cr-rule 701.67a
+seats 4
+format commander
+tag cost waterbend oracle multiplayer
+def "Card Under Test" oracle 8cf88fa8-2f47-4125-a59d-9c2b2d4765a7
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card Under Test" as @c
+card p1 battlefield "Stand-in Bear" as @h1
+mana p1 {3}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @c 0
+
+[actions]
+p1 activate @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @c 5 2
+untapped @h1
+pool p1 0

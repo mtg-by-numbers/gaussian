@@ -1,0 +1,38 @@
+# The exiled card may be cast by discarding a card rather than paying its mana cost, and there is no card in hand.
+# The cost can't be paid, so nothing is asked and the card stays in exile, though two lands could pay its mana
+# cost.
+scenario a-card-that-is-cast-by-discarding-one-is-not-offered-to-an-empty-hand
+cites 118.3 608.2g
+source cr-rule 118.3
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Thief Stand-in" oracle e229d55c-9513-437d-bd67-015ac46aaa18
+def "Lesson Stand-in" oracle e101b744-9175-4aa5-bf80-d6944359e538
+def "Flat Stand-in" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Thief Stand-in" as @a
+card p1 battlefield "Flat Stand-in" x 3
+card p1 library "Lesson Stand-in" as @lesson
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass-to p1 damage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @lesson exile
+decision p1 priority damage

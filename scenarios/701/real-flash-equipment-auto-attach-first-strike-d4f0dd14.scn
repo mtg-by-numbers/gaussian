@@ -1,0 +1,85 @@
+# CR 301.5, 702.8a, 603.3, 611.3a: a real {R} Flash Equipment with Equip {1}
+# (Oracle id d4f0dd14-bc2a-4c6d-bfd5-bc5838ab18a5) attaches to a target
+# creature its controller controls on entry, giving it first strike until end
+# of turn, and grants equipped creature +1/+0. Flashed in during the opponent's
+# declare blockers step it attaches to a 2/2 blocker so it kills a 2/2 attacker
+# in first-strike damage taking 0 damage; on its controller's turn first strike
+# expires and Equip {1} moves it to another ally.
+scenario real-flash-equipment-auto-attach-first-strike-d4f0dd14
+cites 701.3 702.8a 603.3 611.3a
+source cr-rule 701.3
+seats 2
+format duel
+tag oracle equipment flash attach first-strike equip combat
+def "Stand-in Knife" oracle d4f0dd14-bc2a-4c6d-bfd5-bc5838ab18a5
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Stand-in Knife" as @eq
+card p1 battlefield "Stand-in Bear" as @b1
+card p1 battlefield "Stand-in Bear" as @b2
+card p1 battlefield "Stand-in Peak" as @r1
+card p1 battlefield "Stand-in Peak" as @r2
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+p2 attack @foe p1
+p2 pass
+p1 pass
+p1 block @b1 @foe
+p1 block done
+p2 pass
+# Flash in @eq during declare blockers: ETB attaches to @b1 (3/2 first strike).
+p1 activate @r1
+p1 cast @eq
+p1 pass
+p2 pass
+p1 choose target @b1
+p2 pass
+p1 pass
+
+[expect]
+zone @eq battlefield
+attached @eq @b1
+power @b1 3
+toughness @b1 2
+has-keyword @b1 first-strike
+
+[actions]
+# Combat damage: 3/2 first strike @b1 kills 2/2 @foe taking 0 damage.
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+
+[expect]
+zone @foe graveyard
+zone @b1 battlefield
+damage @b1 0
+
+[actions]
+# On p1's main1: first strike wore off, +1/+0 stays; Equip {1} moves @eq to @b2.
+p2 pass-to p1 main1
+
+[expect]
+not-keyword @b1 first-strike
+power @b1 3
+power @b2 2
+
+[actions]
+p1 activate @r2
+p1 activate @eq target @b2
+p1 pass
+p2 pass
+
+[expect]
+attached @eq @b2
+power @b1 2
+power @b2 3

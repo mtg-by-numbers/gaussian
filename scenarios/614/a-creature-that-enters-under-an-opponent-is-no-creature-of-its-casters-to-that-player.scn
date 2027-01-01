@@ -1,0 +1,28 @@
+# A creature of an opponent has the creatures of that player's opponents enter tapped. The creature that is cast enters under
+# that same player's control, so it is none of those and enters untapped (CR 614.12, 616.1b).
+scenario a-creature-that-enters-under-an-opponent-is-no-creature-of-its-casters-to-that-player
+cites 614.12 616.1b
+source cr-rule 614.12
+seats 2
+format duel
+tag replace entry counter oracle
+def "Sleeper" oracle 0f0f3712-8d13-41a5-b332-2ab34e48d79d
+def "Noble" oracle 4bba3663-7f3c-4589-88aa-cf0bfe36b171
+
+[setup]
+card p2 battlefield "Noble" as @n
+card p1 hand "Sleeper" as @s
+mana p1 {B}{R}{1}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+
+[expect]
+controller @s p2
+untapped @s

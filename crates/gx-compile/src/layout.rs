@@ -46,23 +46,27 @@ mod blocked;
 pub(crate) mod copy;
 mod keyword;
 mod kicked;
-pub(crate) use kicked::has_modes;
 mod library;
 mod manatrig;
 mod nth;
 mod pending;
 mod reads;
+mod tested;
 pub mod upto;
 pub use keyword::{
-    LANDWALK_ARG, PROTECTION_ARG, TOXIC_ARG, ability_bit, granted_bits, keyword_bit,
+    HEXPROOF_ARG, HEXPROOF_TYPE_ARG, LANDWALK_ARG, PROTECTION_ARG, TOXIC_ARG, ability_bit,
+    granted_bits, keyword_bit,
 };
 pub(crate) mod paid;
-mod quality;
-mod split;
+pub(crate) mod quality;
+pub(crate) mod split;
 mod statetrig;
 mod targeting;
+pub(crate) use targeting::ability_sort;
 mod trigger;
-pub use split::{is_none as is_could_none, mana_split};
+pub(crate) use again::row as again_row;
+pub use split::{is_none as is_could_none, mana_split, several};
+pub(crate) use trigger::heard;
 pub use trigger::{trigger_row, trigger_row_at};
 pub(crate) mod parts;
 use parts::spell_routine;
@@ -70,8 +74,8 @@ pub mod counters;
 /// Card type bits, 02-signature order.
 pub mod types;
 
-/// Activated abilities a face may have (`control::activate::MAX_ABILITIES`).
-pub const MAX_ABILITIES: usize = 8;
+/// Activated abilities a face may have.
+pub const MAX_ABILITIES: usize = gx_prog::spell::MAX_ABILITIES as usize;
 /// Targets a spell may have (CR 601.2c; `Spell::targets`, at most 8).
 pub const MAX_TARGETS: usize = 8;
 /// Hybrid and Phyrexian symbols one activated cost may carry: the
@@ -114,6 +118,9 @@ pub struct AbilityRow {
     pub modes: u8,
     /// A modal ability's first target index of each mode, then the total (CR 700.2c); empty if not modal.
     pub mode_targets: Vec<u8>,
+    /// How long it remembers the modes chosen for its source
+    /// (`gx_prog::spell::mode_history`; CR 700.2a, 602.2b).
+    pub mode_history: u8,
     /// Its target-count mask: words an announced X bounds (CR 601.2c, 107.3a; [`upto::counts`]).
     pub counts: u16,
     /// Who chooses its targets, where that is not its controller ([`upto::picks`]).
@@ -130,6 +137,8 @@ pub struct AbilityRow {
     pub any_player: bool,
     /// Its cost prints a mana part that is `{0}` (CR 118.5, 602.1a; `Program::prints_zero_mana`).
     pub zero_mana: bool,
+    /// The sort of ability it is (`gx_prog::spell::ability_sort`; `Program::ability_sort`), 0 for none.
+    pub sort: u8,
     /// It is one printed ability with the ability before it: a choice of mana
     /// types split into one ability per type (CR 106.1, 605.3c; `Program::mana_with_prev`).
     pub mana_with_prev: bool,
@@ -141,6 +150,8 @@ pub struct AbilityRow {
     pub created: Vec<crate::replace::ReplDef>,
     /// The filter rows `created` names (side table `SHIELD_ROW`).
     pub created_filters: Vec<gx_prog::filter::Filter>,
+    /// The body rows `created` names; no token step is among them.
+    pub created_bodies: Vec<gx_prog::repl::body::Body>,
     /// The permissions to play cards its routine gives (side table `PERMIT`).
     pub permits: Vec<gx_prog::side::Permit>,
     /// Copy-exception templates this ability's `CREATE_TOKEN_COPY_EXCEPT` ops
@@ -211,6 +222,8 @@ pub struct TriggerRow {
     pub created: Vec<crate::replace::ReplDef>,
     /// The filter rows `created` names (side table `SHIELD_ROW`).
     pub created_filters: Vec<gx_prog::filter::Filter>,
+    /// The body rows `created` names; no token step is among them.
+    pub created_bodies: Vec<gx_prog::repl::body::Body>,
     /// The filter over the other object of its event (side table `TRIGGER_OTHER`; CR 603.2).
     pub other: Option<gx_prog::filter::Filter>,
     /// The permissions to play cards its routine gives (side table `PERMIT`).
@@ -229,6 +242,8 @@ pub struct TriggerRow {
     /// the previous row's: the two are events of one printed ability
     /// (`Program::once_with_prev`).
     pub once_with_prev: bool,
+    /// It "triggers only once" for as long as its source is that object (CR 603.2h, `Program::once_ever`).
+    pub once_ever: bool,
     /// Its target count read from the game (`Program::trigger_count`).
     pub count_read: Option<gx_prog::spell::CountRead>,
     /// The amount divided among its targets at 601.2d (CR 603.3d, 601.2d); 0 for none.
@@ -270,12 +285,14 @@ impl Default for TriggerRow {
             tally: Box::default(),
             created: Vec::new(),
             created_filters: Vec::new(),
+            created_bodies: Vec::new(),
             other: None,
             permits: Vec::new(),
             copy_excepts: Vec::new(),
             copy_names: Vec::new(),
             watches: Vec::new(),
             once_with_prev: false,
+            once_ever: false,
             count_read: None,
             divide: 0,
             totals: Vec::new(),
@@ -345,6 +362,9 @@ pub struct Row {
     pub abilities: Vec<AbilityRow>,
     /// Triggered abilities, in order.
     pub triggers: Vec<TriggerRow>,
+    /// Whether the face has any ability (CR 113.1a), one no other field shows too; an instant or a
+    /// sorcery always has (113.3a), though a lane may lower its body apart.
+    pub has_ability: bool,
     /// How many of `triggers` the face prints: those from this index on were
     /// granted by its statics (CR 113.10) and are served by routine only.
     pub own_triggers: u8,
@@ -397,6 +417,8 @@ pub struct Row {
     pub created: Vec<crate::replace::ReplDef>,
     /// The filter rows `created` names (side table `SHIELD_ROW`).
     pub created_filters: Vec<gx_prog::filter::Filter>,
+    /// The body rows `created` names; no token step is among them.
+    pub created_bodies: Vec<gx_prog::repl::body::Body>,
     /// The permissions to play cards its routine gives (side table `PERMIT`).
     pub permits: Vec<gx_prog::side::Permit>,
     /// Colour identity as a commander, WUBRG bits (CR 903.4; `crate::cmdr`).
@@ -445,8 +467,9 @@ pub struct Row {
     /// Its rules whose subject is a player (CR 402.2, 305.2, 601.3e, 702.11c;
     /// [`crate::player_rule`], `Program::player_rules`).
     pub player_rules: Vec<gx_prog::player_rule::PlayerRule>,
-    /// The spell can't be countered (CR 101.2; `Program::cant_be_countered`).
-    pub cant_be_countered: bool,
+    /// The condition while which the spell can't be countered (CR 101.2, 611.3a), `Cond::NONE` for always
+    /// (`Program::cant_be_countered`).
+    pub cant_be_countered: Option<spell::Cond>,
     /// Chapter number of each trigger, 0 for a trigger that is not a chapter
     /// ability (CR 715.2b); empty for a face with none.
     pub chapters: Vec<u8>,
@@ -455,6 +478,13 @@ pub struct Row {
     /// Whether this face has read ahead (CR 702.155a, 715.3b): it enters with
     /// the lore count its controller chose, not one.
     pub read_ahead: bool,
+    /// The keywords the face names that no signature bit holds (`gx_prog::side::WORDS`).
+    pub keyword_words: u16,
+    /// The lit numbers of an Attraction's column, number `n` at bit `n - 1` (CR 718.1;
+    /// `Program::lights`); 0 for any other card.
+    pub lights: u8,
+    /// The stickers of a sticker sheet (CR 123.2; `Program::sticker_sheet`); `None` for a card.
+    pub stickers: Option<gx_ir::card::Stickers>,
     /// A split card's face 0 only: `fused::FUSE` (1) when it has fuse and
     /// `fused::AFTERMATH` (2) when its right half has aftermath (CR 702.102a,
     /// 702.127a); `gx_view::ce::part::split::{FUSE, AFTERMATH}`.
@@ -467,6 +497,8 @@ pub struct Row {
     pub miracle: bool,
     /// Its bestow cost (CR 702.103a; [`crate::bestow`]).
     pub bestow: Option<crate::bestow::Bestow>,
+    /// Its mutate cost (CR 702.140a).
+    pub mutate: Option<crate::bestow::Bestow>,
     /// The tallies its spell routine compares with a constant (`Compiled::tally`).
     pub tally: gx_prog::spell::tally::Clamp,
     /// Copy-exception templates its spell routine's `CREATE_TOKEN_COPY_EXCEPT`
@@ -487,13 +519,38 @@ impl Row {
     /// (`Program::has_cant_move`, CR 614.17): a printed one, or one its spell, an activated or a triggered ability
     /// creates as it resolves.
     pub fn cant_move(&self) -> bool {
+        self.some_replacement(crate::replace::ReplDef::cant_move)
+    }
+
+    /// Whether some replacement of this face says that an object can't enter the battlefield
+    /// (`Program::has_cant_enter`, CR 614.17d), counted like [`Self::cant_move`].
+    pub fn cant_enter(&self) -> bool {
+        self.some_replacement(crate::replace::ReplDef::cant_enter)
+    }
+
+    /// Whether a spell may have rebound by this face (`Program::has_rebound`, CR 702.88a): its own, or one an
+    /// effect of the face gives. Wrong compile (scenario mutant): only its own.
+    pub fn has_rebound(&self) -> bool {
+        self.mech.rebound
+            || !crate::toggle::on("given-rebound-has-no-upkeep")
+                && self.some_replacement(crate::replace::ReplDef::gives_rebound)
+    }
+
+    /// Whether some replacement of this face is of all the cards of one instruction to draw
+    /// (`Program::has_whole_draws`, CR 121.2a), counted like [`Self::cant_move`].
+    pub fn whole_draws(&self) -> bool {
+        self.some_replacement(|d| d.qualifier == gx_prog::repl::qual::DRAWS)
+    }
+
+    fn some_replacement(&self, is: fn(&crate::replace::ReplDef) -> bool) -> bool {
         let abilities = self.abilities.iter().map(|a| &a.created);
         [&self.repl, &self.created]
             .into_iter()
             .chain(abilities)
             .chain(self.triggers.iter().map(|t| &t.created))
+            .chain(self.statics.iter().map(|s| &s.repl))
             .flatten()
-            .any(crate::replace::ReplDef::cant_move)
+            .any(is)
     }
 
     /// What the loop fingerprint keeps of each this-turn tally for this card:
@@ -503,14 +560,15 @@ impl Row {
         let mut all = self.tally;
         self.abilities.iter().for_each(|a| all.merge(&a.tally));
         self.triggers.iter().for_each(|t| all.merge(&t.tally));
-        for c in &self.casting.records {
-            if c.tally() {
-                if c.at_least() {
-                    all.compares(c.subtype, i32::from(c.at_least));
-                } else {
-                    all.unbounded(c.subtype);
-                }
-            }
+        for c in self.casting.records.iter().filter(|c| c.tally()) {
+            all.unbounded(c.subtype);
+        }
+        // CR 601.2c, 603.3d: so does a number that a target is compared with.
+        let targets = (self.abilities.iter().flat_map(|a| &a.targets))
+            .chain(self.triggers.iter().flat_map(|t| &t.targets))
+            .chain(&self.targets);
+        for id in targets.flat_map(|t| t.filter.tallies()) {
+            all.unbounded(id);
         }
         // CR 700.10: a target that must have been activated this turn needs the
         // permanent marked as an ability goes on the stack.
@@ -539,11 +597,13 @@ impl Row {
             }
         }
         self.repl_conds.iter().for_each(|(c, _)| all.row(c));
+        if (self.repl.iter()).any(|d| d.qualifier == gx_prog::repl::qual::CREATED_FIRST) {
+            all.compares(gx_prog::spell::tally::TOKENS_CREATED, 0);
+        }
         // CR 601.2f: a cost modifier of the nth spell of a turn compares a tally.
         for m in self.cost_mods.mods.iter().filter(|m| m.nth != 0) {
             all.compares(m.tally, i32::from(m.nth));
         }
-        self.casting.conds.iter().for_each(|(_, c)| all.row(c));
         self.mode_conds().for_each(|c| all.row(c));
         all
     }
@@ -559,6 +619,7 @@ impl Row {
         };
         let cond_cf = |c: &spell::Cond| c.kind == spell::cond::CAST_FROM;
         has_get(&self.ops)
+            || self.triggers.iter().any(|t| t.filter.reads_cast_from())
             || self.abilities.iter().any(|a| has_get(&a.ops))
             || self
                 .triggers
@@ -575,13 +636,15 @@ impl Row {
     /// Whether any routine of this face copies a stack object
     /// (`Program::has_spell_copy`, CR 707.10).
     pub fn copies_spell(&self) -> bool {
-        let has = |ops: &[Op]| {
-            ops.iter().any(|op| {
-                op.opcode == gx_prog::op::Opcode::CopyStackObject as u8
-                    || op.opcode == gx_prog::op::Opcode::CopyStackObjectSame as u8
-                    || op.opcode == gx_prog::op::Opcode::CopyStackObjectTo as u8
-            })
-        };
+        let has = gx_prog::op::copies_spell;
+        has(&self.ops)
+            || self.abilities.iter().any(|a| has(&a.ops))
+            || self.triggers.iter().any(|t| has(&t.ops))
+    }
+
+    /// Whether any routine of this face counts stickers (`Program::counts_stickers`, CR 123.4).
+    pub fn counts_stickers(&self) -> bool {
+        let has = gx_prog::op::counts_stickers;
         has(&self.ops)
             || self.abilities.iter().any(|a| has(&a.ops))
             || self.triggers.iter().any(|t| has(&t.ops))
@@ -601,22 +664,39 @@ impl Row {
             || self.triggers.iter().any(|t| has(&t.ops))
     }
 
+    /// Whether a static ability of this face gives miracle to other cards (`Program::gives_miracle`, CR
+    /// 702.94a, 113.10).
+    pub fn gives_miracle(&self) -> bool {
+        let miracle = gx_prog::casting::Casting::miracle;
+        self.statics
+            .iter()
+            .any(|s| s.casting.as_ref().is_some_and(miracle))
+    }
+
     /// Whether any filter of this face reads per-turn (source, recipient)
     /// damage pairs (`Program::has_damage_pairs`, CR 120.3).
     pub fn reads_damage_pairs(&self) -> bool {
         self.any_filter(|f| f.reads_damage_pair() || f.reads_damage_seats_any())
     }
 
+    /// Whether any routine of this face reads the excess damage dealt, or a trigger of it is on
+    /// being dealt some (`gx_prog::rare::EXCESS`, CR 120.10).
+    pub fn reads_excess(&self) -> bool {
+        let has = |ops: &[Op]| gets(ops, gx_prog::filter::prop::EXCESS);
+        has(&self.ops)
+            || self.abilities.iter().any(|a| has(&a.ops))
+            || self.triggers.iter().any(|t| {
+                let on = t.on == spell::On::Damage && t.this & spell::this::EXCESS != 0;
+                on || has(&t.ops)
+            })
+    }
+
     /// Whether any routine, trigger condition or entry modifier of this face
     /// reads mana spent to cast a spell (`Program::has_mana_spent`, CR 601.2h).
     pub fn reads_mana_spent(&self) -> bool {
-        let has_get = |ops: &[Op]| {
-            ops.iter().any(|op| {
-                op.opcode == gx_prog::op::Opcode::Get as u8
-                    && (op.c as u8) == gx_prog::filter::prop::MANA_SPENT
-            })
-        };
-        let cond_ms = |c: &spell::Cond| c.kind == spell::cond::MANA_SPENT;
+        let has_get = |ops: &[Op]| gets(ops, gx_prog::filter::prop::MANA_SPENT);
+        let cond_ms =
+            |c: &spell::Cond| c.kind == spell::cond::MANA_SPENT || c.filter.asks_mana_spent();
         // CR 601.2h: a target filter whose operand is the mana spent.
         let ts = |v: &[spell::Target]| v.iter().any(|t| t.filter.reads_mana_spent());
         has_get(&self.ops)
@@ -631,10 +711,12 @@ impl Row {
                     || t.members.iter().any(cond_ms)
                     || ts(&t.targets)
             })
-            || self
-                .enter
-                .counted
-                .is_some_and(|c| counted::parts(c.cmp).0 == counted::MANA_SPENT)
+            // CR 614.12: a grant counts the mana spent on what enters.
+            || (self.enter.counted.iter())
+                .chain(self.enter.grants.iter().filter_map(|g| g.counted()))
+                .any(|c| counted::parts(c.cmp).0 == counted::MANA_SPENT)
+            // CR 601.2h, 707.5: a permanent may enter as a copy of what costs no more.
+            || (self.enter.copy.as_ref()).is_some_and(|c| c.filter.reads_mana_spent())
             || self.enter.pair1_if.as_ref().is_some_and(cond_ms)
             || self
                 .enter
@@ -642,6 +724,34 @@ impl Row {
                 .as_ref()
                 .is_some_and(|pair| pair.iter().any(cond_ms))
     }
+}
+
+/// "Mana spent to activate this ability" (CR 602.2b): what is kept is the mana spent to cast an object, so an
+/// activated ability that asks it of its source refuses, and so does a trigger that hears an ability activated.
+fn mana_to_activate(row: &Row) -> Result<(), Refusal> {
+    use gx_prog::op::{Arg, Ctx, Instr, Opcode};
+    let own = |op: &Op| {
+        op.opcode == Opcode::Get as u8
+            && op.c as u8 == gx_prog::filter::prop::MANA_SPENT
+            && Instr::decode(*op).is_ok_and(|i| i.args.get(1) == Some(&Arg::Ctx(Ctx::Source)))
+    };
+    let heard = |t: &TriggerRow| {
+        let asks = |c: &spell::Cond| c.kind == spell::cond::MANA_SPENT;
+        matches!(t.on, spell::On::Activated(_))
+            && (gets(&t.ops, gx_prog::filter::prop::MANA_SPENT)
+                || asks(&t.cond)
+                || t.members.iter().any(asks))
+    };
+    if row.abilities.iter().any(|a| a.ops.iter().any(own)) || row.triggers.iter().any(heard) {
+        return Err("engine:mana spent to activate".into());
+    }
+    Ok(())
+}
+
+/// Whether `ops` read property `p` (`GET`).
+fn gets(ops: &[Op], p: u8) -> bool {
+    let get = gx_prog::op::Opcode::Get as u8;
+    ops.iter().any(|op| op.opcode == get && op.c as u8 == p)
 }
 
 pub(crate) fn pips(m: &gx_ir::cost::ManaCost) -> Pips {
@@ -666,30 +776,6 @@ pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
         return Err("engine:class level trigger".into());
     }
     compile_with(c, st, &mut |_, _, _, _, _| {})
-}
-
-/// The spell's routine with the ops of a counted cost amount at its head
-/// (`Rows::read`), the way a target count read from the game is kept
-/// (`Body::read`); a spell with such a count of its own refuses.
-fn cast_amount(row: &mut Row, b: Option<&Body>, st: &Subtypes) -> Result<(), Refusal> {
-    let mut b = b.cloned().unwrap_or_default();
-    let Some((_, max)) = &row.casting.amount else {
-        return Ok(());
-    };
-    if b.read.is_some() {
-        return Err("engine:cast amount beside a target count".into());
-    }
-    b.read = Some(gx_ir::effect::TargetRead {
-        start: 0,
-        places: 0,
-        max: max.clone(),
-    });
-    spell_routine(row, &b, st)?;
-    row.casting.read = row.count_read.take();
-    if row.casting.read.is_none() || !row.watches.is_empty() {
-        return Err("engine:cast amount not counted".into());
-    }
-    Ok(())
 }
 
 /// The activated-ability rows each of `c.abilities` compiles to: entry
@@ -719,7 +805,7 @@ pub(crate) fn compile_with(
     // CR 113.6b: a graveyard or command-zone trigger compiles as its plain trigger,
     // and its rows are then marked with the zone they work from.
     if let Some((plain, yard)) = crate::cycling::yard_triggers(c) {
-        crate::cycling::exile_ok(c)?;
+        crate::cycling::plotted_ok(c)?;
         let mut at = Vec::new();
         let mut row = compile_rows(&plain, st, &mut |idx, s0, t0, a0, r: &Row| {
             let z = yard.get(idx).copied().unwrap_or(0);
@@ -738,18 +824,57 @@ pub(crate) fn compile_with(
     compile_rows(c, st, on_ability)
 }
 
+/// The ids of the subtypes of a face (CR 205.3), including creature types added
+/// by the card's own characteristic-defining ability (CR 604.3, 205.3m).
+fn face_subtypes(c: &Card, st: &Subtypes) -> Result<gx_prog::filter::Subtypes, Refusal> {
+    let mut subtypes = [0; gx_prog::filter::SUBTYPE_CELLS];
+    if c.subtypes.len() > subtypes.len() {
+        return Err("engine:subtype count".into());
+    }
+    // Scoped wrong compile (CR 205.3): a face has its first four only.
+    let read = if crate::toggle::on("subtypes-past-four-lost") {
+        4
+    } else {
+        subtypes.len()
+    };
+    let mut n = 0;
+    for s in c.subtypes.iter().take(read) {
+        subtypes[n] = st.id(s)?;
+        n += 1;
+    }
+    if !crate::toggle::on("card-own-creature-types-dropped") {
+        for a in &c.abilities {
+            let Ability::Static(s) = a else { continue };
+            let Some(crate::cda::OwnCreatureTypes::Added(names)) =
+                crate::cda::own_creature_types(s)
+            else {
+                continue;
+            };
+            for name in names {
+                let id = st.id(name)?;
+                if subtypes[..n].contains(&id) {
+                    continue;
+                }
+                if n >= read {
+                    return Err("engine:subtype count".into());
+                }
+                subtypes[n] = id;
+                n += 1;
+            }
+        }
+    }
+    Ok(subtypes)
+}
+
 /// [`compile_with`] of a card with no graveyard-scoped trigger.
 fn compile_rows(
     c: &Card,
     st: &Subtypes,
     on_ability: &mut impl FnMut(usize, usize, usize, usize, &Row),
 ) -> Result<Row, Refusal> {
-    let mut subtypes = [0u16; gx_prog::filter::SUBTYPE_CELLS];
-    if c.subtypes.len() > subtypes.len() {
-        return Err("engine:subtypes past four".into());
-    }
-    for (d, s) in subtypes.iter_mut().zip(&c.subtypes) {
-        *d = st.id(s)?;
+    let subtypes = face_subtypes(c, st)?;
+    if identity::prints_type_mana(c) {
+        return Err("engine:own mana ability like its land type's (#7867)".into());
     }
     let t = c
         .types
@@ -759,7 +884,6 @@ fn compile_rows(
         .supertypes
         .iter()
         .fold(0u8, |m, &s| m | 1 << (s as u32).min(7));
-    let cost = c.cost.as_ref().map_or([0; 8], pips);
     let flex = c
         .cost
         .as_ref()
@@ -769,12 +893,13 @@ fn compile_rows(
     let mut row = Row {
         types: t,
         supertypes,
+        has_ability: !c.abilities.is_empty() || t & (types::INSTANT | types::SORCERY) != 0,
         colours: colours::of_face(c),
         power: c.pt.map_or(0, |p| p.0),
         toughness: c.pt.map_or(0, |p| p.1),
         mana_value: c.cost.map_or(0, colours::mana_value),
         subtypes,
-        cost,
+        cost: c.cost.as_ref().map_or([0; 8], pips),
         no_cost: c.cost.is_none(),
         flex,
         x: c.cost.map_or(0, |m| m.x),
@@ -786,16 +911,23 @@ fn compile_rows(
         regs: 1,
         tokens: crate::tokens::rows(c, st)?,
         effects: crate::effects::rows_with(c, st, &mut granted)?,
+        keyword_words: filter::family::words(&c.abilities),
         identity: crate::cmdr::identity(c),
         proto: crate::proto::from_card(c)?,
         mech: crate::mech::Mech {
             attach: crate::mech::attach_kind(c),
+            // CR 303.4: an Aura only once an effect has made it one.
+            enchant: if crate::effects::self_aura(c) {
+                types::CREATURE
+            } else {
+                0
+            },
             ..Default::default()
         },
         ..Row::default()
     };
     // CR 607.2a: the exiles of a face that reads a link write it.
-    let _link = routine::linked::face(c)?;
+    let _link = routine::linked::face(c, st)?;
     let spell_body = abilities(c, st, &mut row, &mut granted, on_ability)?;
     (row.dungeon, row.dungeon_named) = crate::dungeon::face(c)?;
     // Routine ids leave room for four checks; a face holds no more
@@ -805,20 +937,23 @@ fn compile_rows(
     }
     crate::pay::row(c, st, &mut row.cost_rows)?;
     chapter::finish(c, &mut row)?;
-    if row.casting.amount.is_some() {
-        cast_amount(&mut row, spell_body, st)?;
-    } else if let Some(b) = spell_body {
+    row.lights = c.lights;
+    row.stickers.clone_from(&c.stickers);
+    if let Some(b) = spell_body {
         spell_routine(&mut row, b, st)?;
     } else if t & types::LAND == 0 {
         // A permanent spell has no effect of its own: the `Resolve` frame
         // puts it onto the battlefield (CR 608.3).
-        row.ops = routine::assemble_text("RET")?;
+        parts::own_routine(&mut row, &Body::default(), st)?;
     }
-    routine::m1p::costred::one_target(&row)?;
+    routine::m1p::costred::has_targets(&row)?;
     crate::casting::finish(&row)?;
     granted::finish(&mut row, granted)?;
     riders::finish(st, &mut row)?;
     riders::chosen_type(&row)?;
+    mana_to_activate(&row)?;
+    let worn = row.mech.attach != crate::mech::attach::NONE;
+    crate::player_rule::one_named(c, worn, &row.player_rules)?;
     row.mech.cast_from = row.reads_cast_from();
-    routine::validate::finish_row(row)
+    routine::validate::finish_row(row.links_what_it_reads(routine::linked::is_crafted())?)
 }

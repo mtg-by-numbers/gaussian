@@ -21,7 +21,7 @@ use crate::json::Value;
 use crate::lower::{args, kind};
 use gx_ir::ability::{Repl, Step};
 use gx_ir::arith::Expr;
-use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, SeatDesignation};
 use gx_ir::flow::Cond as FlowCond;
 use gx_ir::value::Value as Num;
 
@@ -76,7 +76,7 @@ fn state_cond(c: &FlowCond) -> bool {
         ),
         FlowCond::Is(ObjRef::Source | ObjRef::AttachedToSource, _)
         | FlowCond::MaxSpeed(PlayerRef::You)
-        | FlowCond::Monarch(PlayerRef::You)
+        | FlowCond::Holds(SeatDesignation::Monarch, PlayerRef::You)
         | FlowCond::Renowned => true,
         FlowCond::Not(inner) => state_cond(inner),
         _ => false,

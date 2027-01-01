@@ -131,3 +131,45 @@ fn fixed_object_payment_marks_unless_only_when_decline_has_consequence() {
         "expected PAY_MAY in {may_words:#x?}"
     );
 }
+
+/// "When this dies, you may exile it. If you do": an act on the card it became, in whichever
+/// graveyard that is (CR 400.7e, 404.1), and no cost paid from the player's own. Mandatory, or for
+/// a card that is not in a graveyard, it stays refused.
+#[test]
+fn exiling_the_card_the_source_became_is_an_act_and_no_cost() {
+    use gx_ir::{effect::Destination, filter::Zone};
+    let pay = || Pay {
+        cost: Cost {
+            parts: vec![CostPart::Move {
+                set: ObjSet::One(ObjRef::SourceBecame),
+                count: 1,
+                to: Destination::Exile,
+            }],
+        },
+    };
+    let compile = |e: Effect, zone| {
+        let body = Body {
+            effects: vec![
+                e,
+                Effect::If {
+                    cond: Cond::Paid(0),
+                    then: vec![Effect::Draw(PlayerSet::One(PlayerRef::You), Value::Fixed(1))],
+                    otherwise: Vec::new(),
+                },
+            ],
+            ..Default::default()
+        };
+        routine::compile_trigger(&body, &Subtypes::default(), zone)
+    };
+    let c = compile(Effect::Pay(Box::new(pay())), Zone::Graveyard).expect("compiles");
+    let has = |op| c.ops.iter().any(|o| o.opcode == op as u8);
+    use gx_prog::op::Opcode;
+    assert!(has(Opcode::ChooseMay) && has(Opcode::MoveSet) && !has(Opcode::PayCost));
+    let refused = Err("engine:cost move set".to_owned());
+    for (e, zone) in [
+        (Effect::PayMust(Box::new(pay())), Zone::Graveyard),
+        (Effect::Pay(Box::new(pay())), Zone::Exile),
+    ] {
+        assert_eq!(compile(e, zone).map(|_| ()), refused);
+    }
+}

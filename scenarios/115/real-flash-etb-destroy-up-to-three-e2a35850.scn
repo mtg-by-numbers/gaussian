@@ -1,0 +1,67 @@
+# CR 115.1d, 702.8a: a real {6}{B}{B} 9/6 Flash legendary creature (Oracle id
+# e2a35850-92c5-40ab-8697-2e995819d7ac) destroys up to three target creatures
+# on entry. Cast on the opponent's turn to prove Flash, it destroys three
+# targeted creatures while leaving a fourth untouched; a second cast chooses
+# only one target (ending early with done) to prove the up-to-three bound.
+scenario real-flash-etb-destroy-up-to-three-e2a35850
+cites 115.1d 702.8a
+source cr-rule 115.1d
+seats 2
+format duel
+tag oracle flash trigger target destroy
+def "Stand-in Shark" oracle e2a35850-92c5-40ab-8697-2e995819d7ac
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Shark" as @s1
+card p1 hand "Stand-in Shark" as @s2
+card p2 battlefield "Stand-in Bear" as @c1
+card p2 battlefield "Stand-in Bear" as @c2
+card p2 battlefield "Stand-in Bear" as @c3
+card p2 battlefield "Stand-in Bear" as @c4
+card p2 battlefield "Stand-in Bear" as @c5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {6}{B}{B}{6}{B}{B}
+turn p2 main1
+priority p2
+
+[actions]
+# Cast on opponent's turn (Flash): destroy 3 of 5 creatures (active player p2 passes first after resolution).
+p2 pass
+p1 cast @s1
+p1 pass
+p2 pass
+p1 choose target @c1
+p1 choose target @c2
+p1 choose target @c3
+p2 pass
+p1 pass
+
+[expect]
+zone @s1 battlefield
+power @s1 9
+toughness @s1 6
+zone @c1 graveyard
+zone @c2 graveyard
+zone @c3 graveyard
+zone @c4 battlefield
+zone @c5 battlefield
+
+[actions]
+# Second cast chooses only 1 target (@c4) then done (up-to-three), leaving @c5 alive.
+p2 pass
+p1 cast @s2
+p1 pass
+p2 pass
+p1 choose @s2
+p1 choose target @c4
+p1 choose done
+p2 pass
+p1 pass
+
+[expect]
+zone @s1 graveyard
+zone @s2 battlefield
+zone @c4 graveyard
+zone @c5 battlefield

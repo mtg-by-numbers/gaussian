@@ -1,0 +1,57 @@
+# CR 614.1c: a real Swamp Mountain land (Oracle id
+# 04e5e84f-8fd4-43ab-8f9d-5b24646f7ae5) enters the battlefield tapped and also
+# surveils 1 on entry. Playing it puts it onto the battlefield tapped so neither
+# of its mana abilities is offered that turn while its surveil trigger still
+# fires; on p1's next untap step it untaps and can tap for {B} or {R}. Four
+# seats.
+scenario real-std-dual-surveil-land-enters-tapped-04e5e84f-a0
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag oracle multiplayer replacement land tapped
+def "Stand-in Dual" oracle 04e5e84f-8fd4-43ab-8f9d-5b24646f7ae5
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Dual" as @dual
+card p1 library "Stand-in Bear" as @top
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @dual
+
+[expect]
+zone @dual battlefield
+tapped @dual
+count p1 stack 1
+not-offered activate @dual 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+zone @top library
+tapped @dual
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+tapped @dual
+
+[actions]
+p2 pass-to p1 main1
+
+[expect]
+untapped @dual
+offered activate @dual 0

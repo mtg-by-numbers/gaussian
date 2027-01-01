@@ -1,0 +1,47 @@
+# The only creature chose even as it entered, and the spell of one mana and X has a mana value of X and one: only an X
+# that makes it a value the creature has no protection from can be announced (CR 202.3e, 601.2b, 702.16b).
+scenario a-real-soldier-that-chose-even-is-a-target-only-of-the-x-that-gives-the-other-value
+cites 702.16b 607.2d
+source cr-rule 702.16b
+seats 2
+format duel
+tag choice enter oracle
+def "Even Hand" oracle ea66ffa3-d084-434f-91a6-fdff49806285
+def "Hot Ray" oracle 76ec76b9-da0f-4b9d-ad0a-d734052a5f2b
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Even Hand" as @key
+card p1 hand "Hot Ray" as @ray
+card p1 battlefield "White Field" as @k0
+card p1 battlefield "White Field" as @k1
+card p1 battlefield "White Field" as @k2
+card p1 battlefield "Red Peak" as @r0
+card p1 battlefield "Red Peak" as @r1
+card p1 battlefield "Red Peak" as @r2
+card p1 battlefield "Red Peak" as @r3
+card p1 battlefield "Red Peak" as @r4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @key pay @k0 pay @k1 pay @k2
+p1 pass
+p2 pass
+p1 choose 0
+
+[expect]
+offered cast @ray
+
+[actions]
+p1 cast @ray
+
+[expect]
+offered mode 0
+not-offered mode 1
+offered mode 2
+not-offered mode 3
+decision p1 choose

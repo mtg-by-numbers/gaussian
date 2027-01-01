@@ -141,7 +141,9 @@ pub(super) fn prevent_next(
             }
             SHIELD_REDIRECT_DEST | (u16::from(reg) << SHIELD_PROPS_SHIFT)
         }
-        Some(RedirectTo::AttachedHost) => return Err("engine:redirect to the host".into()),
+        Some(RedirectTo::AttachedHost | RedirectTo::HostController) => {
+            return Err("engine:redirect to the host".into());
+        }
         Some(RedirectTo::SourceController | RedirectTo::Object(_)) => {
             return Err("engine:redirect shield form".into());
         }
@@ -168,7 +170,7 @@ pub(super) fn to_each(
         }
         Recipient::Objects(s) => each_obj(s, alone, false, t, c, op)?,
         Recipient::Players(p) => each_seat(p, alone, t, op)?,
-        Recipient::Live(_) | Recipient::AttackedBy(_) => {
+        Recipient::Live(_) | Recipient::AttackedBy(_) | Recipient::PlayerOrPlaneswalker(_) => {
             return Err("engine:prevent next recipient".into());
         }
     }
@@ -245,15 +247,29 @@ pub(super) fn next_time(x: &NextTime, c: &mut Compiled, t: &mut Text<'_>) -> Res
     }
 }
 
-/// Poses a single-pick damage source choice (`CHOOSE_OBJS` with `SOURCE_WORD` across
-/// battlefield, stack, and command zone) into `s0`, then stages the row of
-/// [`from_source`] for the chosen one with the properties it is asked for again.
+/// Stages the row of [`from_source`] for a chosen source ([`of_chosen`]: a single-pick `CHOOSE_OBJS` with
+/// `SOURCE_WORD` across battlefield, stack, and command zone, into `s0`) with the properties it is asked for
+/// again.
 fn from_chosen(
     sources: &Filter,
     to: Option<&Recipient>,
     (fixed, any): (u16, u16),
     c: &mut Compiled,
     t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let props = u16::from(source_props(sources)?) << SHIELD_PROPS_SHIFT;
+    of_chosen(sources, c, t, |o, _, t| {
+        from_source(&format!("r{o}"), to, (fixed | props, any | props), t)
+    })
+}
+
+/// Poses the choice of one damage source among `sources` (CR 609.7a), then has `then` compile what is done
+/// with the one in the register it is given.
+pub(super) fn of_chosen(
+    sources: &Filter,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+    then: impl FnOnce(u8, &mut Compiled, &mut Text<'_>) -> Result<(), Refusal>,
 ) -> Result<(), Refusal> {
     if !c.adds.is_empty() {
         return Err("engine:prevent next from chosen source in a mana ability".into());
@@ -264,7 +280,6 @@ fn from_chosen(
     if sacrifice::free_set(t, "prevent next from chosen source")? != 0 {
         return Err("engine:prevent next from chosen source beside a set register".into());
     }
-    let props = u16::from(source_props(sources)?) << SHIELD_PROPS_SHIFT;
     let f = filter_ref(c, sources, t)?;
     let k = t.reg()?;
     let mask = t.reg()?;
@@ -273,7 +288,7 @@ fn from_chosen(
     t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{k}"));
     let head = t.pc();
     t.lines.push(String::new());
-    from_source(&format!("r{o}"), to, (fixed | props, any | props), t)?;
+    then(o, c, t)?;
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
     if let Some(l) = t.lines.get_mut(head) {

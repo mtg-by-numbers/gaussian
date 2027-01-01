@@ -1,0 +1,39 @@
+# f587676e: in the upkeep of p1 it is sacrificed and p1, at 5, exchanges life totals with p2, at 33. In the
+# main phase it can't be activated.
+scenario a-real-creature-is-sacrificed-to-exchange-life-with-an-opponent
+cites 701.12c
+source cr-rule 701.12c
+seats 4
+format commander
+tag life exchange oracle multiplayer
+def "Card A" oracle f587676e-d45f-4b1d-be2c-b404d8f55fb3
+
+[setup]
+life p1 5
+life p2 33
+card p1 battlefield "Card A" as @m
+card p1 battlefield "Card A" as @m2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 activate @m ability 0 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 33
+life p2 5
+zone @m graveyard
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+not-offered activate @m2

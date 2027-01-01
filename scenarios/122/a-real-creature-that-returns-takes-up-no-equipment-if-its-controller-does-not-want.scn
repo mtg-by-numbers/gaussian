@@ -1,0 +1,49 @@
+# Four seats. The same creature returns and its controller does not want the Equipment: it
+# stays on the creature it is on.
+scenario a-real-creature-that-returns-takes-up-no-equipment-if-its-controller-does-not-want
+cites 122.1h
+source cr-rule 122.1h
+seats 4
+format commander
+tag attach graveyard oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Blade" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Stand-in Guard" oracle 6f4c94b6-f829-4646-a574-083997b78dfb
+
+[setup]
+card p1 graveyard "Stand-in Guard" as @c
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Blade" as @e1 attached @b
+mana p1 {3}
+mana p1 {W}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+decision p1 priority main1
+attached @e1 @b
+zone @c battlefield
+counter @c finality 1
+
+[actions]
+p1 op DESTROY @c
+
+[expect]
+zone @c exile

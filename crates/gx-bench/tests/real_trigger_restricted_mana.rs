@@ -17,8 +17,8 @@ use gx_front::ir::ability::{Ability, Step, TriggerEvent};
 use gx_front::ir::card::Card;
 use gx_front::ir::cost::ManaCost;
 use gx_front::ir::effect::{Body, Effect, Mana};
-use gx_front::ir::filter::{CardType, PlayerRef, PlayerSet};
-use gx_front::ir::mana::{ManaMore, Use};
+use gx_front::ir::filter::{CardType, Filter, PlayerRef, PlayerSet};
+use gx_front::ir::mana::{ManaMore, Only};
 use gx_front::lower::Lowered;
 use gx_state::event::{EmitStore, Event, mana};
 use gx_state::journal::NoJournal;
@@ -65,14 +65,10 @@ fn book() -> RealBook {
                     targets: Vec::new(),
                     effects: vec![Effect::AddManaMore(Box::new(ManaMore {
                         mana: vec![(Mana::W, 1)],
-                        spell: Use::Any,
-                        ability: Use::None,
-                        spell_subtype: Some("Construct".into()),
-                        ability_subtype: None,
-                        ability_any_zone: false,
-                        prohibition: false,
-                        of_chosen: None,
-                        spell_prop: None,
+                        only: Some(Only {
+                            spells: Some(Filter::Subtype("Construct".into())),
+                            ..Only::default()
+                        }),
                     }))],
                     ..Default::default()
                 },

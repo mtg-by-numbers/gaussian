@@ -1,0 +1,57 @@
+# A creature of p1 (Oracle id b39f228f) can't be blocked by creatures that the monarch controls (CR
+# 509.1b, 725.1). p2 is the monarch: its creature blocks the bear and not the other. p3 is not, and its
+# creature blocks the second one. That p1 is not the monarch does not count.
+scenario a-real-creature-is-not-blocked-by-creatures-of-the-monarch
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Stand-in Admiral" oracle b39f228f-d146-49c6-bab4-5304e0f742d8
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Admiral" as @a
+card p1 battlefield "Stand-in Admiral" as @b
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Bear" as @two
+card p3 battlefield "Stand-in Bear" as @three
+monarch p2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p3
+p1 attack @bear p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers
+offered block @two @bear
+not-offered block @two @a
+
+[actions]
+p2 block done
+
+[expect]
+decision p3 blockers
+offered block @three @b
+
+[actions]
+p3 block @three @b
+
+[expect]
+blocking @three
+out-of-combat @two

@@ -6,8 +6,10 @@ use std::collections::BTreeSet;
 
 use gx_core::mana::admits as mana_admits;
 use gx_core::payment::search::Ask;
-use gx_core::payment::table::{Fee, Goes, Row, Seat, Set, State, Zone, flag, how};
+use gx_core::payment::table::{Fee, Goes, Near, Own, Row, Seat, Set, State, Zone, flag, how};
 use gx_state::event::mana;
+
+use super::deal::meets;
 
 /// What trying everything shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -306,67 +308,109 @@ impl Try<'_> {
     /// Whether the play is paid from the pool of `s`, with every choice of what its parts take.
     fn end(&self, s: &State) -> bool {
         let play = self.ask.play;
-        let gone = play.keep & !s.field != 0;
+        // CR 701.26b: a part that untaps takes what is tapped, by a mana ability too (601.2g).
+        let near = |n: Near| {
+            let there = n.now & (s.field | s.hand) | n.tapped & s.field & s.tapped;
+            there.count_ones() >= n.n.into()
+        };
+        let gone = play.keep & !s.field != 0 || !play.near.is_none_or(near);
         if gone || play.life != 0 && s.life < play.life.into() || s.energy < play.energy {
             return false;
         }
-        self.parts(s, 0, 0, 0)
+        self.parts(s, 0, 0, (0, 0))
     }
 
-    fn parts(&self, s: &State, i: usize, taps: Set, gone: Set) -> bool {
+    /// Whether the parts from the `i`th on are paid beside what `taps` and what is `gone`. Those that take from the
+    /// graveyard are paid last: what the others put there, `came`, is there for them (CR 601.2h).
+    fn parts(&self, s: &State, i: usize, taps: Set, (gone, came): (Set, Set)) -> bool {
         let play = self.ask.play;
-        let Some(p) = play.own.get(i) else {
-            let mut helpers: Vec<(Set, u8)> = Vec::new();
+        if i == play.own.len()
+            && let Some(p) = play.sum
+        {
+            if p.spares() {
+                // They go before the object does, and it is tapped or not.
+                return meets(p, p.there(s)) && self.parts(s, i + 1, taps, (gone, came));
+            }
+            let left = p.there(s) & !if p.taps { taps } else { gone };
+            let yard = matches!(p.from, Zone::Yard);
+            let left = left | if yard { p.set & came } else { 0 };
+            // Every set of them, the empty one too.
+            let mut x = left;
+            loop {
+                let (t, g) = if p.taps { (x, 0) } else { (0, x) };
+                if meets(p, x) && self.parts(s, i + 1, taps | t, (gone | g, came & !g)) {
+                    return true;
+                }
+                if x == 0 {
+                    return false;
+                }
+                x = (x - 1) & left;
+            }
+        }
+        let yard = |p: &&Own| matches!(p.from, Zone::Yard);
+        let first = play.own.iter().filter(|p| !yard(p));
+        let Some(p) = first.chain(play.own.iter().filter(yard)).nth(i) else {
+            let mut helpers = Vec::new();
             let rows = self.ask.seat.rows().iter().enumerate();
             for (_, r) in rows.filter(|r| play.help >> r.0 & 1 != 0) {
                 let y = self.ask.seat.adds(r).copied().unwrap_or_default();
                 let own = 1 << r.obj;
                 let helps = y.mask & how::BITS == how::HELP && !self.ask.seat.open(r, 0);
                 if helps && self.ask.seat.can(r, s) && taps & own == 0 {
-                    helpers.push((own, y.mask & 63));
+                    helpers.push((own, y.mask & 63, y.key == how::CAPPED));
                 }
             }
-            let cards = (play.delve & s.yard & !gone).count_ones();
-            return self.total(s, 0, 0, &helpers, (0, cards));
+            // Delve comes last (CR 601.2h, 702.66a).
+            let cards = (play.delve & (s.yard & !gone | came)).count_ones();
+            return self.total(s, 0, 0, &helpers, (0, cards, play.most));
         };
         let there = p.set & s.there(p.from);
         if matches!(p.goes, Goes::Stays) {
             let sets = choices(there & !s.tapped & !taps, p.n.into());
-            sets.iter().any(|x| self.parts(s, i + 1, taps | x, gone))
+            sets.iter()
+                .any(|x| self.parts(s, i + 1, taps | x, (gone, came)))
         } else {
-            let sets = choices(there & !gone, p.n.into());
-            sets.iter().any(|x| self.parts(s, i + 1, taps, gone | x))
+            let there = there & !gone;
+            let last = matches!(p.from, Zone::Yard);
+            let sets = choices(there | if last { p.set & came } else { 0 }, p.n.into());
+            let puts = matches!(p.goes, Goes::Yard) && !last;
+            let to = |x: Set| if puts { x & self.ask.seat.card } else { 0 };
+            sets.iter()
+                .any(|&x| self.parts(s, i + 1, taps, (gone | x, (came & !x) | to(x))))
         }
     }
 
-    /// Whether the pips of the total from the `k`th of place `g` on are paid.
+    /// Whether the pips of the total from the `k`th of place `g` on are paid, with the helpers in `used` gone,
+    /// `cards` left to pay a generic pip each, and room for `room` more of the helpers that are capped.
     fn total(
         &self,
         s: &State,
         g: usize,
         k: u8,
-        help: &[(Set, u8)],
-        (used, cards): (Set, u32),
+        help: &[(Set, u8, bool)],
+        (used, cards, room): (Set, u32, u8),
     ) -> bool {
         let play = self.ask.play;
         if g == 8 {
             return true;
         }
         if k == play.total[g] {
-            return self.total(s, g + 1, 0, help, (used, cards));
+            return self.total(s, g + 1, 0, help, (used, cards, room));
         }
         let cell = |i: usize| {
             let c = s.pool[i];
             c != 0
                 && unit_pays(mana::key_of(c), g, play.admit)
-                && self.total(&less(*s, i), g, k + 1, help, (used, cards))
+                && self.total(&less(*s, i), g, k + 1, help, (used, cards, room))
         };
-        g == 7 && cards != 0 && self.total(s, g, k + 1, help, (used, cards - 1))
+        g == 7 && cards != 0 && self.total(s, g, k + 1, help, (used, cards - 1, room))
             || (0..mana::CELLS).any(cell)
-            || help.iter().any(|&(x, mask)| {
+            || help.iter().any(|&(x, mask, capped)| {
+                let n = u8::from(capped);
                 used & x == 0
-                    && (g == 7 || g < 6 && mask >> g & 1 != 0)
-                    && self.total(s, g, k + 1, help, (used | x, cards))
+                    && n <= room
+                    && (g == 7 || g < 6 && !capped && mask >> g & 1 != 0)
+                    && self.total(s, g, k + 1, help, (used | x, cards, room - n))
             })
     }
 }

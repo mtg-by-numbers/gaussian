@@ -1,0 +1,61 @@
+# acdd5082: a Vehicle that p1 controls deals combat damage to p2, and p1 wins the flip: two tapped Treasure
+# tokens.
+scenario a-real-vehicles-damage-flips-a-coin-for-its-controller
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag coin trigger oracle multiplayer
+def "Card A" oracle acdd5082-7b3c-4fd3-941b-d19dd72698ec
+def "Card B" oracle 2b15d571-2f90-44f7-9153-20ed51253045
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p1 battlefield "Card B" as @v
+card p1 battlefield "Card C" as @b
+tape coin heads
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 activate @v
+p1 choose @b
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @v p2
+p1 pass-to p1 damage
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events Chance 1
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2 artifact
+stack 0

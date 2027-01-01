@@ -48,6 +48,9 @@ pub struct Env<'a, C> {
     /// mana is truly available, so no listed cast is unpayable, but a payable
     /// one may go unlisted.
     pub mana_approx: u32,
+    /// The card the ability is of whose targets are looked for before it is on the stack
+    /// (`gx_prog::filter::FilterCx::origin`; CR 607.5), 0 for none.
+    pub asker: u32,
     /// A potential walk met a mana ability whose cost includes mana (CR
     /// 605.1a): the walk then reads the coupled sources
     /// (`activate::potential::coupled`). Scratch, set and read within a walk:
@@ -94,6 +97,10 @@ pub struct Env<'a, C> {
     /// Scratch, sticky: a forage leg of a walk took graveyard cards; the delve
     /// and convoke test clears it and reads it (`cast::convoke::forage`).
     pub forage_took: bool,
+    /// How mana may be spent on the one card that an effect lets be cast as it resolves, while that cast is asked about
+    /// (CR 608.2g, 609.4b); `cast::origin::top_permit::any_type` reads it for every price. Once it is a spell its frame
+    /// says it.
+    pub(in crate::control) spend_for: super::cast::Spend,
     /// Scratch, sticky: a ready test or a walk left out a mana ability that the payment itself
     /// could make usable, or that a walk does not count: a cost that takes more graveyard cards
     /// than there are (CR 404.2, 601.2g), or mana beside something no walk pairs with it. A walk
@@ -107,15 +114,31 @@ pub struct Env<'a, C> {
     /// (`activate::potential::legs::held`, CR 601.2a, 601.2h); else the frame
     /// stack says.
     pub(in crate::control) hand_for: super::activate::HandFor,
+    /// A card that is cast for the cost of a permission or of an effect rather than its mana cost, and the place of
+    /// that cost, while the cast is asked about or begun (`cast::origin::ruled`; CR 118.9, 608.2g).
+    pub(in crate::control) cost_for: Option<(u16, super::cast::RecAt)>,
+    /// The part that is no mana of the alternative cost that a card is asked about for, while the question names no other
+    /// way than its own (`cast::twice::placed`; CR 118.9, 601.2h).
+    pub(in crate::control) leg_for: Option<(u16, gx_prog::spell::Leg)>,
+    /// A card that is not a spell yet, and the word of optional costs (`cast_flags`) that it is asked about with
+    /// (`cast::required_cost::as_paid`; CR 601.2b, 601.2f).
+    pub(in crate::control) option_for: Option<(u16, u16)>,
     /// The hand cards kept while [`hand_for`](Self::hand_for) is `Kept`.
     pub(in crate::control) hand_kept: Option<super::activate::held::Held>,
     /// The packed search has the rules code make a step whose picks its plan names
     /// (`question::packed::steps`): the lists of its costs and of the colours of its mana leave
     /// nothing out, so no payment is looked for inside the one that is.
     pub(in crate::control) planned: bool,
+    /// Scratch: whether the parts of a cost that an instruction makes can be paid is asked, before that payment
+    /// has a frame (`activate::cost_only`), so what they take is caused by what resolves (CR 608.2c).
+    pub(in crate::control) made_cost: bool,
     /// `Program::has_restricted_mana`, read once when the environment is
     /// built so a listing test reads a bool, not a dyn call per card.
     pub restricted_mana: bool,
+    /// Whether restricted mana may pay for one copy of a card and not for another
+    /// (`Program::mana_tells_copies_apart`, or an effect that reaches cards in some zones, CR 611.3a): a
+    /// listing then asks about each copy (`cast::castable`).
+    pub mana_by_copy: bool,
     /// `Program::has_hand_stack_reads`, read once with it: a cast's listing puts a
     /// card on the stack to judge its targets (CR 601.2c) only when this is true.
     pub reads_hand_stack: bool,
@@ -196,7 +219,10 @@ pub trait CoreScratch {
 macro_rules! core_scratch {
     ($m:ident) => {
         impl CoreScratch for gx_state::scratch::$m::Scratch {
+            // Always inlined: as a call it costs 51 instructions each time, 150 a decision of a whole game.
+            #[inline(always)]
             fn env<'a, C>(&'a mut self, chance: &'a mut C, prog: &'a dyn Program) -> Env<'a, C> {
+                let restricted = prog.has_restricted_mana();
                 Env {
                     chance,
                     legal: &mut self.legal,
@@ -222,6 +248,7 @@ macro_rules! core_scratch {
                     },
                     stalls: 0,
                     mana_approx: 0,
+                    asker: 0,
                     coupled_seen: [0; 2],
                     cond_read: false,
                     cond_always: false,
@@ -231,12 +258,23 @@ macro_rules! core_scratch {
                     judge: $crate::control::question::listing::Listing::new(),
                     forage_off: false,
                     forage_took: false,
+                    spend_for: $crate::control::cast::Spend::No,
                     left_out: $crate::control::activate::Left::NONE,
                     helpers: u32::MAX,
                     hand_for: $crate::control::activate::HandFor::Frame,
+                    cost_for: None,
+                    leg_for: None,
+                    option_for: None,
                     hand_kept: None,
                     planned: false,
-                    restricted_mana: prog.has_restricted_mana(),
+                    made_cost: false,
+                    restricted_mana: restricted,
+                    mana_by_copy: restricted
+                        && (prog.mana_tells_copies_apart()
+                            || prog.side_flags() & gx_prog::side::flag(gx_prog::side::ZONE_SCOPE)
+                                != 0)
+                        // Engine point: one copy answers for the others.
+                        && !gx_state::mutant::on("mana-answer-of-another-copy"),
                     reads_hand_stack: prog.has_hand_stack_reads(),
                     target_totals: prog.has_target_totals(),
                     // Engine point: the side-list is read as absent (CR 107.4e broken).

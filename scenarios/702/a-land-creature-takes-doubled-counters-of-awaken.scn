@@ -1,0 +1,41 @@
+# CR 702.113a, 614.1a: the target land is a creature already (Oracle id e996cd67-739c-40f4-b276-0042acf26c71), so a doubler of counters put on
+# creatures (Oracle id 28fe909b-06e0-424c-9f75-c824a25f5865) applies: eight counters. Four seats.
+scenario a-land-creature-takes-doubled-counters-of-awaken
+cites 702.113a 614.1a
+source cr-rule 702.113a
+seats 4
+format commander
+tag keyword cost target oracle multiplayer
+def "Far Shore" oracle f7c84690-8c7c-41a6-b430-a9771030f903
+def "Branching" oracle 28fe909b-06e0-424c-9f75-c824a25f5865
+def "Grown Wood" oracle e996cd67-739c-40f4-b276-0042acf26c71
+
+[setup]
+card p1 battlefield "Branching" as @d
+card p1 battlefield "Grown Wood" as @l
+card p1 hand "Far Shore" as @k
+mana p1 {U}{5}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k
+p1 choose yes
+p1 choose @l
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @l +1/+1 8
+stats @l 8 8
+count p1 hand 2
+has-type @l creature
+has-type @l land
+has-keyword @l haste

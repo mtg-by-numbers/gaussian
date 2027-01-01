@@ -1,0 +1,36 @@
+# @any lets its controller spend mana of any type to cast creature spells (CR 609.4b), and a disturb cost is
+# the cost of a creature spell like any other: its coloured symbols are paid with blue mana.
+scenario mana-of-any-type-pays-a-disturb-cost
+cites 609.4b
+source cr-rule 609.4b
+seats 4
+format commander
+tag cast mana cost oracle multiplayer
+def "Stand-in Any" oracle 4f890d42-e4f1-4eed-aa6c-718865de8927
+def "Stand-in Disturb" oracle 0761a0e7-d443-4bab-bb15-307c83d4a6a1
+
+[setup]
+autopay
+mana p1 {U}{U}
+card p1 battlefield "Stand-in Any" as @any
+card p1 graveyard "Stand-in Disturb" as @card
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @card disturb
+
+[actions]
+p1 cast @card as disturb
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @card battlefield
+pool p1 0

@@ -1,0 +1,53 @@
+# Four seats. A real creature (Oracle id 9fda1239-97ca-41f0-8bfa-040484769396) is the third spell p1 casts this
+# turn: the Zombie Rogue token it makes gets two +1/+1 counters for each spell other than the first (CR 601.2i,
+# 122.6), four of them.
+scenario a-real-rogue-token-grows-with-each-spell-but-the-first
+cites 122.6
+source cr-rule 122.6
+seats 4
+format commander
+tag cast token counters trigger history oracle multiplayer
+def "Stand-in Stitcher" oracle 9fda1239-97ca-41f0-8bfa-040484769396
+def "Black Mox" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+
+[setup]
+card p1 hand "Stand-in Stitcher" as @c
+card p1 hand "Black Mox" as @u
+card p1 hand "Black Mox" as @v
+mana p1 {3}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @u
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @v
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @t "6/6"
+counter @t +1/+1 4

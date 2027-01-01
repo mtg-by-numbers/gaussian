@@ -1,0 +1,55 @@
+# "It deals 1 damage to each creature target player controls. Each creature dealt damage this way attacks this turn if
+# able" (CR 508.1d, 611.2c). p2's big creature took the damage and has to attack; the one with protection from red took
+# none (CR 702.16e) and is free, and so is the creature of p1's that nobody aimed at.
+scenario a-real-spell-makes-only-the-creatures-it-damaged-attack
+cites 508.1d
+source cr-rule 508.1d
+seats 4
+format commander
+tag combat attack damage oracle multiplayer
+def "Stand-in Taunt" oracle 192aa7b2-a819-4ffd-bfbf-a270271898e6
+def "Stand-in Wurm" oracle 67419470-3418-466f-b3c1-4ded1d0ee34b
+def "Stand-in Angel" oracle 28fa9211-96bb-4fef-81bf-8f58114a8df7
+
+[setup]
+card p1 hand "Stand-in Taunt" as @s
+card p1 battlefield "Stand-in Wurm" as @mine
+card p2 battlefield "Stand-in Wurm" as @hit
+card p2 battlefield "Stand-in Angel" as @safe
+mana p1 {R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 main1
+priority p1
+
+[actions]
+p1 cast @s target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 attackers attackers
+done-not-offered
+offered attack @hit p1
+
+[actions]
+p2 attack @hit p3
+
+[expect]
+done-offered
+offered attack @safe p1
+
+[actions]
+p2 attack done
+
+[expect]
+attacking @hit

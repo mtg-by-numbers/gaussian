@@ -46,6 +46,44 @@ const fn field(shift: u8, width: u8, carry: bool) -> Field {
     }
 }
 
+/// Whether the word `w` says that the alternative cost `cost` was paid ([`ALT`]'s values are
+/// `gx_prog::casting::alt`, CR 118.9, 601.2b): not only that some alternative cost was. It is the
+/// one test of that question; a copy of the spell, the permanent it becomes and what is held of
+/// one that left keep the word (CR 707.10, 400.7, 608.2h), and what a permanent copies does not
+/// change it (CR 707.2).
+#[inline]
+pub fn cast_for(w: u64, cost: u64) -> bool {
+    let paid = get(w, ALT);
+    // Engine point (CR 118.9): wrong, any alternative cost is the one asked for.
+    paid == cost || paid != 0 && crate::mutant::on("alt-paid-any-cost")
+}
+
+/// Where the word `w` says its spell was cast from ([`ZONE`]), as "you cast it from your hand" asks:
+/// 0 for never cast, the zone code + 1, or [`OTHER_HAND`] for the hand of a player other than "you".
+/// A card in a hand is its owner's (CR 108.3, 402.1), so `owner`, asked only of a hand, says whose it
+/// was. It is the one test of that question (CR 109.5, 601.2a).
+#[inline]
+pub fn cast_from(w: u64, you: u8, owner: impl FnOnce() -> Option<u8>) -> u64 {
+    let from = get(w, ZONE);
+    if from == HAND && anothers_hand(owner(), you) {
+        return OTHER_HAND;
+    }
+    from
+}
+
+/// Whether the hand that a card of `owner` is in, or was cast from, is another player's than `you` (CR 108.3, 402.1);
+/// not where nothing says whose the card is.
+#[inline]
+pub fn anothers_hand(owner: Option<u8>, you: u8) -> bool {
+    // Engine point (CR 109.5): wrong, any player's hand is yours.
+    owner.is_some_and(|o| o != you) && !crate::mutant::on("cast-from-any-hand-is-yours")
+}
+
+/// [`ZONE`]'s value of a spell cast from a hand (`gx_core::exec::zone_code::HAND` + 1).
+pub const HAND: u64 = 2;
+/// [`cast_from`] of a spell cast from another player's hand: past every value of [`ZONE`], never held.
+pub const OTHER_HAND: u64 = 8;
+
 /// The value of field `f` in word `w`.
 pub const fn get(w: u64, f: Field) -> u64 {
     (w >> f.shift) & f.max()
@@ -90,6 +128,19 @@ pub mod lki_spill_kind {
     /// table held them before the batch. Chained after the other entries, at
     /// most 2 of them.
     pub const BLOCKING: u8 = 7;
+    /// The creatures that were blocking a departed attacker as it left (CR 509.1g, 603.10a,
+    /// 608.2h): the form of [`BLOCKING`], as many entries as there is room for. Kinds 8 to 10 belong to the derived
+    /// pool's [`chars_spill_kind`](super::chars_spill_kind).
+    pub const BLOCKED_BY: u8 = 11;
+    /// What the image of an activated ability that left the stack has beyond a spell's (CR 608.2h, 707.10):
+    /// `count` 5 words in `items`, its source's `ObjRef` word and its event amount, low u16 first, then its
+    /// `pile` word, which names the row of what its cost paid. Its image's row holds that row and its source's.
+    /// Chained before its `SPELL` entries.
+    pub const ABILITY: u8 = 12;
+    /// The stickers on an object as it left (CR 123.4, 608.2h): `count` words (at most 3) in `items`, each the card
+    /// id of a sheet in the low 16 bits and the sticker's number on it above, low u16 first, as many entries as it
+    /// takes. Written only in a game with an ability that counts stickers. Kinds 13 to 15 belong to the derived pool.
+    pub const STICKERS: u8 = 16;
 }
 
 /// Kinds of the derived `chars` spill pool (`layouts/06-ch-spill.toml`, 06
@@ -122,6 +173,15 @@ pub mod chars_spill_kind {
     /// that gave them (CR 113.10, 201.5a): pairs of u16 words in `items`, oldest grant first
     /// (`routine` then that object's slot).
     pub const GRANTED_NAMED_TRIGGER: u8 = 10;
+    /// A chain entry holding the colour bytes of "hexproof from [quality]" the object has been
+    /// granted in layer 6 (CR 702.11d, 613.1f), as `Program::hexproof_from` has them, oldest grant
+    /// first; bit 8 where the object did not have its printed ones as the grant came, bits 9 to 13 one
+    /// card type, its bit number plus one.
+    pub const GRANTED_HEXPROOF: u8 = 14;
+    /// Not a grant: the object's base power and toughness (CR 208.4b), two words, where they are
+    /// not what its copied face prints. Only for a program with a filter that asks. Kinds 11 and
+    /// 12 belong to [`lki_spill_kind`].
+    pub const BASE_SIZE: u8 = 13;
 }
 
 /// u16 words a staged payload carries a facts word in: the word
@@ -159,7 +219,7 @@ pub const ZONE: Field = field(5, 3, true);
 pub const OPT: Field = field(8, 8, true);
 /// Bits 16-21: colours of mana spent (W U B R G) and one adamant bit.
 pub const SPENT: Field = field(16, 6, true);
-/// Bits 22-23: reserve, carried with the spell's bits.
+/// Bits 22-23: [`OWN_FLASH`] and [`CAST_BY_OTHER`], carried with the spell's bits.
 pub const SPENT_RESERVE: Field = field(22, 2, true);
 /// Bits 24-27: seat + 1.
 pub const REF_SEAT: Field = field(24, 4, true);
@@ -221,16 +281,17 @@ pub const ACTIVATED_THIS_TURN: Field = field(57, 1, false);
 /// permanent have none (CR 707.2, 400.7).
 pub const SPLICED: Field = field(58, 3, false);
 
-/// Bits 61-62: a card put into this graveyard from another zone this turn
+/// Bits 61-63: a card put into this graveyard from another zone this turn
 /// (CR 400.7, 404.1, 500.4, 514.2; owner decision 12-16): `0` not this turn,
 /// [`arrived::BATTLEFIELD`] (`1`) from the battlefield, [`arrived::LIBRARY`]
-/// (`2`) from a library, [`arrived::OTHER`] (`3`) from any other zone. Written
-/// by `Designate` (`id::ARRIVED`, `At::Graveyard`) from `gx-core` and cleared
-/// at turn start, both only when the program reads arrivals; not carried and
-/// cleared by any zone move. Bit 63 stays reserve.
-pub const ARRIVED: Field = field(61, 2, false);
+/// (`2`) from a library, [`arrived::OTHER`] (`3`) from any other zone; bit 63
+/// ([`arrived::BY_KEYWORD`]) with `2` for a milled card and with `3` for a discarded
+/// one. Written by `Designate` (`id::ARRIVED`, `At::Graveyard`) from `gx-core` and
+/// cleared at turn start, both only when the program reads arrivals; not carried and
+/// cleared by any zone move.
+pub const ARRIVED: Field = field(61, 3, false);
 
-/// Values of [`ARRIVED`] (facts word bits 61-62, designation id 53).
+/// Values of [`ARRIVED`] (facts word bits 61-63, designation id 53).
 pub mod arrived {
     /// Not put into this graveyard this turn.
     pub const NONE: u8 = 0;
@@ -240,6 +301,15 @@ pub mod arrived {
     pub const LIBRARY: u8 = 2;
     /// Put into this graveyard from any other zone this turn.
     pub const OTHER: u8 = 3;
+    /// The two bits that say which zone it came from.
+    pub const FROM: u8 = 3;
+    /// The bit of a card that was milled or discarded.
+    pub const BY_KEYWORD: u8 = 4;
+    /// Milled this turn (CR 701.17a), so [`LIBRARY`] too.
+    pub const MILLED: u8 = LIBRARY | BY_KEYWORD;
+    /// Discarded this turn (CR 701.9a), so [`OTHER`] too. With madness (702.35a) it comes from
+    /// exile, and it was discarded all the same.
+    pub const DISCARDED: u8 = OTHER | BY_KEYWORD;
 }
 
 /// Bits 53-57: the five per-object this-turn history flags together, in the
@@ -265,6 +335,36 @@ pub const CARRY_MASK: u64 = 0x0FFF_FFFF;
 pub const COPY_MASK: u64 =
     ALT.mask() | OPT.mask() | REF_SEAT.mask() | ATTACKED_SEAT.mask() | SPLICED.mask();
 
+/// The values of [`ALT`] that say how a spell was cast, not which cost was paid (`gx_prog::casting::alt` names
+/// them all). A copy of the spell isn't cast (CR 707.10), so it doesn't have them ([`copied`]).
+pub mod cast_by {
+    /// It was cast for an alternative cost that no keyword names.
+    pub const PLAIN: u64 = 1;
+    /// It was cast with an escape ability (CR 702.138b).
+    pub const ESCAPE: u64 = 14;
+    /// It was a foretold card before it was cast (CR 702.143c).
+    pub const FORETELL: u64 = 16;
+    /// It was cast by its own permission, for its mana cost (CR 601.3).
+    pub const OWN_YARD: u64 = 17;
+}
+
+/// What a copy of a spell or an ability with the word `w` has of it (CR 707.10): the decisions and the costs
+/// paid ([`COPY_MASK`]), without how it was cast. The escape or foretell cost was an alternative cost all the same.
+#[inline]
+pub fn copied(w: u64) -> u64 {
+    // Engine point (CR 707.10): wrong, a copy was cast by the spell's own permission too.
+    let own = OWN_FLASH.mask() * u64::from(crate::mutant::on("copy-was-cast-by-own-flash"));
+    let kept = w & (COPY_MASK | own);
+    let to = match get(w, ALT) {
+        // Engine point (CR 707.10, 702.138b): wrong, a copy was cast as the spell was.
+        _ if crate::mutant::on("copy-was-cast-too") => return kept,
+        cast_by::ESCAPE | cast_by::FORETELL => cast_by::PLAIN,
+        cast_by::OWN_YARD => 0,
+        _ => return kept,
+    };
+    kept & !ALT.mask() | to << ALT.shift
+}
+
 // Single bits of `opt` (carried) and `desig` (not carried).
 
 /// Gift promised (bit 8).
@@ -282,6 +382,30 @@ pub const BUYBACK: Field = field(13, 1, true);
 /// The effect that let this spell be cast exiles it instead of putting it into a graveyard
 /// (bit 14; CR 614.1a). Of the spell alone: the permanent it becomes does not have it (CR 400.7).
 pub const INTO_EXILE: Field = field(14, 1, true);
+/// Cast by its own permission to be cast as though it had flash, when nothing else allowed it (bit 22; CR 601.3, 702.8a):
+/// in [`SPENT_RESERVE`], so carried with the spell's bits and in no copy, which isn't cast (CR 707.10).
+pub const OWN_FLASH: Field = field(22, 1, true);
+/// Bit 23: this permanent was cast by a player other than the controller it entered the
+/// battlefield under (CR 601.2a, 603.4, 112.2); carried in [`SPENT_RESERVE`], not in `COPY_MASK`.
+pub const CAST_BY_OTHER: Field = field(23, 1, true);
+
+/// Encoded `Candidate::was_cast` byte from facts word `w`:
+/// `0` = not cast, `1` = cast by another player, `2` = cast by the controller it entered under.
+#[inline]
+pub fn was_cast_code(w: u64) -> u8 {
+    if get(w, ZONE) == 0 {
+        0
+    } else if get(w, CAST_BY_OTHER) != 0 {
+        // Engine point (CR 601.2a, 603.4): wrong, cast by another reads as not cast.
+        if crate::mutant::on("cast-by-other-reads-uncast") {
+            0
+        } else {
+            1
+        }
+    } else {
+        2
+    }
+}
 /// Monstrous (bit 32).
 pub const MONSTROUS: Field = field(32, 1, false);
 /// Renowned (bit 33).
@@ -303,6 +427,17 @@ pub const TRIBUTE_PAID: Field = field(39, 1, false);
 pub const DOOR_0: Field = field(40, 1, false);
 /// Door 1 unlocked (bit 41).
 pub const DOOR_1: Field = field(41, 1, false);
+
+/// How many doors the word `w` says are unlocked: two of a Room with both (CR 709.5, 709.5c).
+pub fn open_doors(w: u64) -> u32 {
+    let open = u32::from(get(w, DOOR_0) != 0) + u32::from(get(w, DOOR_1) != 0);
+    // Engine point (CR 709.5, wrong): a Room with both doors unlocked has one.
+    if crate::mutant::on("doors-count-rooms") {
+        return open.min(1);
+    }
+    open
+}
+
 /// Phased out indirectly, with its host (bit 42; CR 702.26g).
 pub const PHASED_INDIRECT: Field = field(42, 1, false);
 /// Prepared (bit 43; CR 723.3a).
@@ -321,15 +456,13 @@ pub const SADDLED: Field = field(45, 1, false);
 /// Not carried.
 pub const HELD_WHILE_OUT: Field = field(46, 1, false);
 
+/// Made by the card's own embalm ability (CR 702.128a): a token the ability's
+/// own copy made, read as it enters and not copiable.
+pub const EMBALMED: Field = field(47, 1, false);
 /// The bits no fact has yet, by container. A new fact takes its bits from here, in the same change:
 /// [`OBJECT`], [`MARK_SRC`] and this list hold each bit of the word once. Given, with no writer yet
 /// and 0 for "not used" (`01-slot-facts.toml`): 15 to a spell cost option, 47 to the next stored designation.
-pub const FREE: &[Field] = &[
-    field(15, 1, true),
-    field(22, 2, true),
-    field(47, 1, false),
-    field(63, 1, false),
-];
+pub const FREE: &[Field] = &[field(15, 1, true), field(23, 1, true)];
 
 /// Designation ids this registry owns, appended after `PROTECTOR = 11`
 /// (`event::designation` re-exports them). A new fact takes the id after the largest
@@ -392,6 +525,11 @@ pub mod id {
     pub const DUNGEON: u8 = 37;
     /// Seat fact: dungeons completed.
     pub const DUNGEONS_DONE: u8 = 38;
+    /// Whether seat fact `id` is a kind of counter (CR 122.1), written by `AddCounters` and
+    /// `RemoveCounters` alone, never as a mark.
+    pub const fn is_counter(id: u8) -> bool {
+        matches!(id, EXPERIENCE | TICKETS)
+    }
     /// Seat fact: experience counters.
     pub const EXPERIENCE: u8 = 39;
     /// Seat fact: ticket counters.
@@ -436,6 +574,11 @@ pub mod id {
     pub const HELD_WHILE_OUT: u8 = 55;
     /// This spell is exiled instead of being put into a graveyard (stack, flag; CR 614.1a).
     pub const INTO_EXILE: u8 = 56;
+    /// This spell was cast by its own permission as though it had flash, when nothing else allowed it (stack, flag; CR
+    /// 601.3, 702.8a).
+    pub const OWN_FLASH: u8 = 57;
+    /// This token was made by the card's own embalm ability (battlefield, flag; CR 702.128a).
+    pub const EMBALMED: u8 = 58;
 }
 
 /// The zone an object must be in for an entry's designation.
@@ -536,6 +679,8 @@ pub const OBJECT: &[Entry] = &[
     flag(id::SADDLED, SADDLED, At::Battlefield),
     flag(id::HELD_WHILE_OUT, HELD_WHILE_OUT, At::Battlefield),
     flag(id::INTO_EXILE, INTO_EXILE, At::Stack),
+    flag(id::OWN_FLASH, OWN_FLASH, At::Stack),
+    flag(id::EMBALMED, EMBALMED, At::Battlefield),
 ];
 
 /// The object entry of designation `id`.
@@ -661,6 +806,7 @@ mod tests {
             chars_spill_kind::GRANTED_PROTECTION_CHOSEN,
             chars_spill_kind::GRANTED_ONCE_TRIGGER,
             chars_spill_kind::GRANTED_NAMED_TRIGGER,
+            chars_spill_kind::BASE_SIZE,
         ];
         let lki = [
             lki_spill_kind::FACTS,
@@ -668,6 +814,9 @@ mod tests {
             lki_spill_kind::SPELL,
             lki_spill_kind::ATTACHED,
             lki_spill_kind::BLOCKING,
+            lki_spill_kind::ABILITY,
+            lki_spill_kind::BLOCKED_BY,
+            lki_spill_kind::STICKERS,
         ];
         assert!(
             chars.iter().all(|c| !lki.contains(c)),

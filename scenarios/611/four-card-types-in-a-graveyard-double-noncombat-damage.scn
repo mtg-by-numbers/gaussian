@@ -1,0 +1,95 @@
+# Card A (Oracle id aed1f0cd) doubles the noncombat damage of its controller's sources while four card types are among the
+# cards in their graveyard. With three, what it deals as it enters is as much as was paid for X. The spell that deals
+# damage is not in the graveyard yet; the next one finds four types there. Combat damage and what an opponent's
+# spell deals is not doubled (CR 611.3a, 614.1a).
+scenario four-card-types-in-a-graveyard-double-noncombat-damage
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format duel
+tag replace damage graveyard oracle
+def "Card A" oracle aed1f0cd-8df8-415f-afd6-ccfd12234334
+def "Jab" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Thick Wall" oracle cd4cadb4-3156-49bd-b36e-12ba5c85938b
+def "Same Again" oracle 6c85271c-c711-49b0-a72e-9e576c33714d
+def "Plain Ground" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+
+[setup]
+card p1 hand "Card A" as @a
+card p1 hand "Jab" as @j1
+card p1 hand "Jab" as @j2
+card p2 hand "Jab" as @j3
+card p1 graveyard "Bear"
+card p1 graveyard "Same Again"
+card p1 graveyard "Plain Ground" as @ground
+card p1 battlefield "Bear" as @bear
+card p2 battlefield "Thick Wall" as @w1
+card p2 battlefield "Thick Wall" as @w2
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+mana p1 {R}{R}{R}{4}
+mana p2 {R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a x 2
+p1 pass
+p2 pass
+p1 choose @w1
+p1 choose @w2
+p1 pass
+p2 pass
+
+[expect]
+damage @w1 2
+damage @w2 2
+
+[actions]
+p1 cast @j1 target p2
+p1 pass
+p2 pass
+
+[expect]
+life p2 18
+
+[actions]
+p1 cast @j2 target p2
+p1 pass
+p2 pass
+
+[expect]
+life p2 14
+
+[actions]
+p1 op DEAL_DAMAGE @bear @w1 2
+p1 pass
+p2 cast @j3 target p1
+p2 pass
+p1 pass
+
+[expect]
+damage @w1 6
+life p1 18
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @bear p2
+p1 pass
+p2 pass
+p2 block done
+p1 pass
+p2 pass
+
+[expect]
+life p2 12
+
+[actions]
+p1 op EXILE @ground
+p1 op DEAL_DAMAGE @bear p2 2
+
+[expect]
+life p2 10

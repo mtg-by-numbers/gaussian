@@ -1,0 +1,42 @@
+# Oracle id edc91e1a-a305-4c14-9d85-077a410528fa: enchanted creature gets +1/+1, and while it has vigilance it assigns combat damage
+# equal to its toughness. Two 2/5 creatures are 3/6 under one each; only the one that an Aura gives vigilance (layer 6,
+# CR 613.1f) deals 6 (CR 510.1a).
+scenario a-real-aura-turns-damage-to-toughness-only-with-vigilance
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag static oracle multiplayer combat aura
+def "Stand-in Footing" oracle edc91e1a-a305-4c14-9d85-077a410528fa
+def "Stand-in Guard" oracle 17aa790d-d16a-4a90-b8ba-cd50e62f02f0
+def "Stand-in Watch" oracle 70570170-be76-4c56-9151-c4b6e253f462
+
+[setup]
+card p1 battlefield "Stand-in Guard" as @plain
+card p1 battlefield "Stand-in Guard" as @alert
+card p1 battlefield "Stand-in Footing" attached @plain
+card p1 battlefield "Stand-in Footing" attached @alert
+card p1 battlefield "Stand-in Watch" attached @alert
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 attack @plain p2
+p1 attack @alert p3
+p1 pass-to p1 main2
+
+[expect]
+power @alert 3
+toughness @alert 6
+life p2 37
+life p3 34

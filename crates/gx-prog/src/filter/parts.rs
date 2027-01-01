@@ -14,7 +14,7 @@ pub const SOURCE: u32 = 1 << 1;
 pub const ATTACHED: u32 = 1 << 2;
 /// The object the source became (`source_card`).
 pub const SOURCE_CARD: u32 = 1 << 3;
-/// The type or colour the source chose (`chosen_type`, `chosen_colour`).
+/// The type, colour or player the source chose (`chosen_type`, `chosen_colour`, `chosen_player`).
 pub const CHOSEN: u32 = 1 << 4;
 /// The source's protector (`protector`).
 pub const PROTECTOR: u32 = 1 << 5;
@@ -77,7 +77,11 @@ impl Filter {
             }
         }
         for a in self.atoms.iter().take(usize::from(self.atoms_n)) {
-            out |= of_atom(a.kind);
+            out |= if a.is_chosen_name() {
+                CHOSEN
+            } else {
+                of_atom(a.kind)
+            };
         }
         if self.needs & needs::X != 0 {
             out |= X;

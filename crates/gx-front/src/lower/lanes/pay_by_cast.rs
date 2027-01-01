@@ -16,7 +16,8 @@
 //! The cards cast are the hideaway card, the card an earlier exile moved, or
 //! any set `filter::set` lowers: one card, free or paid for. Another actor, a
 //! count over one, a cast into exile, another term and a second payment keep
-//! the refusal.
+//! the refusal. So do the steps of a card not cast that stand only under the
+//! condition of the cast ([`told_apart`]).
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -26,10 +27,8 @@ use crate::json::Value;
 use crate::lower::ability::instructions;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::effect::Effect;
+use gx_ir::filter::PlayerRef;
 use gx_ir::play::PlayCards;
-
-/// None: this lane lowers a pair, no kind of its own.
-pub const KINDS: &[&str] = &[];
 
 /// This lane's hooks: none; [`pair`] is called from `ability::instructions`.
 pub const HOOKS: Hooks = Hooks::NONE;
@@ -55,7 +54,8 @@ fn cast_of(a: &Value) -> Option<&Value> {
         return None;
     };
     let op = field(args(one), "operation");
-    let none = matches!(field(args(one), "result"), Value::Int(n) if *n == i64::from(u32::MAX));
+    let none =
+        matches!(field(args(one), "result"), Value::Int(n) if *n >= super::m1p_implied::UNREAD);
     let actor = field(args(op), "actor");
     (you(field(pa, "player"))
         && kind(one) == Some("Effect")
@@ -125,25 +125,47 @@ fn cast(a: &Value, ins: &[Value], at: usize) -> Result<Effect, Refusal> {
         crate::lower::play::read_terms(a);
         return Ok(Effect::PlayHidden { link: 0 });
     }
-    let (free, into_exile) = crate::lower::play::terms(a)?;
+    let (free, into_exile, any_mana_type) = crate::lower::play::terms(a)?;
     let count = field(a, "count");
     if crate::lower::ability::count_one(count).ok() != Some(1) {
         return Err(shape("play cards count"));
     }
-    let cards = field(a, "cards");
+    let (cards, asked) = crate::lower::play::peel_matching(field(a, "cards"), None);
     let set = if kind(cards) == Some("One") && kind(args(cards)) == Some("Result") {
         let k = moved_before(ins, at, cards)?;
         gx_ir::filter::ObjSet::Moved(u8::try_from(k).map_err(|_| shape("cast result"))?)
     } else {
         crate::lower::filter::set(cards)?
     };
+    let (set, spell_filter) = match asked {
+        Some(f) => crate::lower::play::whose_spell(set, crate::lower::filter::filter(f)?)?,
+        None => (set, None),
+    };
     crate::lower::play::read_terms(a);
     Ok(Effect::PlayCards(Box::new(PlayCards {
         set,
+        copies: crate::lower::play::times(a)?,
+        by: PlayerRef::You,
         free,
+        instead: None,
         count: 1,
         into_exile,
+        plays: false,
+        any_mana_type,
+        spell_filter,
     })))
+}
+
+/// Refuses the arms of an `If` whose condition let a card be cast when the steps for "if you don't
+/// cast it" stand in that arm alone: they hold for a card that never could be cast as well (CR
+/// 608.2c), and a step of the condition only ("... unless you cast it") is nested the same way.
+/// With the steps in the other arm too, both are told and nothing refuses.
+pub(in crate::lower) fn told_apart(then: &[Effect], otherwise: &[Effect]) -> Result<(), Refusal> {
+    let left = |e: &Effect| matches!(e, Effect::MayCast(arms) if !arms[1].is_empty());
+    if otherwise.is_empty() && then.iter().any(left) {
+        return Err(shape("step for a card not cast"));
+    }
+    Ok(())
 }
 
 /// The effects of the pair at `at` in `ins` and the instructions it took, or
@@ -153,7 +175,10 @@ pub fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refu
     let res = cast(p.cast, ins, at).and_then(|first| {
         let mut done = vec![first];
         done.extend(instructions(p.then)?);
-        Ok(vec![Effect::MayCast(Box::new([done, instructions(p.declined)?]))])
+        Ok(vec![Effect::MayCast(Box::new([
+            done,
+            instructions(p.declined)?,
+        ]))])
     });
     Some((2, res))
 }

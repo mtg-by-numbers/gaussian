@@ -40,7 +40,7 @@ def render(names, rel):
     lines.append("\n/// Every lane in the order its hooks are asked: `lanes/ORDER`, then the rest by name.")
     lines.append("pub const ALL: &[Lane] = &[")
     for n in names:
-        lines.append(f'    Lane {{ name: "{n}", kinds: {n}::KINDS, hooks: &{n}::HOOKS }},')
+        lines.append(f'    Lane {{ name: "{n}", hooks: &{n}::HOOKS }},')
     lines.append("];")
     return "\n".join(lines) + "\n"
 

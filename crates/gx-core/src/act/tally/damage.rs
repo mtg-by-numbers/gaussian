@@ -8,7 +8,6 @@ use super::{ActError, COMBAT_FLAG, Pre, edge, watch_hits};
 use crate::replace::ReplError;
 use gx_prog::filter::Filter;
 use gx_state::event::{EmitStore, Event};
-use gx_state::store::ObjRef;
 use gx_view::chars;
 use gx_view::derive::{Buffer, PullCx, Source, ViewId};
 
@@ -53,7 +52,7 @@ where
         pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
         *pulled = true;
     }
-    let si = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(ev.a)).map(usize::from);
+    let si = super::super::lki::here(g, None, ev.a);
     let live = si.and_then(|si| chars::get(&d.view(), si));
     let Some(e) = live.or_else(|| super::super::held_lki(g, None, ev.a)) else {
         return Ok(());

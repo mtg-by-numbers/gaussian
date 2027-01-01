@@ -1,0 +1,67 @@
+# Four seats. CR 614.1d: a real Swamp Forest land (Oracle id
+# 840119bf-e60f-4ff7-9c9b-d420d09df545) has a replacement effect causing it to
+# enter tapped alongside its surveil trigger. Playing it under p1 puts it onto
+# the battlefield tapped so a {G} creature is not castable yet; a second copy
+# played by p2 on p2's turn also enters tapped; on p1's next turn p1's copy
+# untaps and makes the {G} creature castable.
+scenario real-std-surveil-dual-enters-tapped-840119bf-a0
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag oracle standard multiplayer replacement enters-tapped land
+def "Stand-in Mire" oracle 840119bf-e60f-4ff7-9c9b-d420d09df545
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+
+[setup]
+card p1 hand "Stand-in Mire" as @m1
+card p1 hand "Stand-in Elf" as @elf
+card p2 hand "Stand-in Mire" as @m2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @m1
+
+[expect]
+zone @m1 battlefield
+tapped @m1
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+tapped @m1
+not-castable @elf
+
+[actions]
+p1 pass-to p2 main1
+p2 play @m2
+
+[expect]
+zone @m2 battlefield
+tapped @m2
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose done
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+untapped @m1
+castable @elf

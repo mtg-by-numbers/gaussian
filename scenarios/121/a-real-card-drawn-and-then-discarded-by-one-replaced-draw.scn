@@ -1,0 +1,70 @@
+scenario a-real-card-drawn-and-then-discarded-by-one-replaced-draw
+cites 121.6b
+source cr-rule 121.6b
+seats 4
+format commander
+tag draw replace oracle multiplayer
+def "Draw Doubler" oracle 692a6833-3014-42f6-b1ad-333bb3292c65
+def "Discard Doubler" oracle eae87919-6322-4bd2-ae9c-b1ce25d686da
+def "Dredge Imp" oracle e005bc76-4985-4ec6-b9f6-cf6d0d9f5df4
+def "Card Bell" oracle fc8032e9-c83a-4cf9-92e1-b1d2d9642695
+
+[setup]
+autopay
+card p1 battlefield "Draw Doubler" as @a
+card p1 battlefield "Draw Doubler" as @a2
+card p2 battlefield "Discard Doubler" as @b
+card p1 battlefield "Card Bell" as @bell
+card p1 graveyard "Dredge Imp" as @imp
+card p1 hand "Filler Card" as @h
+card p1 hand "Filler Card" as @h2
+mana p1 {R}
+card p1 library "Filler Card" as @l0
+card p1 library "Filler Card" as @l1
+card p1 library "Filler Card" as @l2
+card p1 library "Filler Card" as @l3
+card p1 library "Filler Card" as @l4
+card p1 library "Filler Card" as @l5
+card p1 library "Filler Card" as @l6
+card p1 library "Filler Card" as @l7
+card p1 library "Filler Card" as @l8
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+# p1 draws @l0 and then discards it for a later draw of the batch, whose question stands.
+[actions]
+p1 activate @bell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+p1 choose @a2
+p1 choose @b
+p1 choose @h
+p1 choose 32771
+p1 choose @b
+p1 choose @l0
+
+[expect]
+zone @l0 graveyard
+zone @h graveyard
+zone @h2 hand
+zone @imp graveyard
+decision p1 choose
+
+# The next draws are replaced or not with the rows of the first still held.
+[actions]
+p1 choose 32771
+p1 choose 32771
+p1 choose @b
+p1 choose @h2
+
+[expect]
+zone @l0 graveyard
+zone @h2 graveyard
+count p1 stack 0

@@ -1,0 +1,63 @@
+# A real creature (Oracle id e1788b54-4cd9-459f-b2c9-06773e68e9e3) is sacrificed as the cost of
+# its activated ability, which bars one target player from playing lands this turn (CR 101.2,
+# 611.2a, 305.2). The source gone, the bar still stops the targeted seat, even with an additional
+# land play, while another seat plays a land and the target is free on their next turn.
+scenario a-real-sacrificed-source-bars-a-targeted-seat-from-land-plays-for-the-turn
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag activated sacrifice land turn multiplayer oracle
+def "Stand-in Miner" oracle e1788b54-4cd9-459f-b2c9-06773e68e9e3
+def "Stand-in Vault" oracle c6bb3a58-131a-4d7b-8c07-173a7de23b06
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Miner" as @miner
+card p4 battlefield "Stand-in Vault"
+card p1 hand "Stand-in Wood" as @a
+card p2 hand "Stand-in Wood" as @b
+card p3 hand "Stand-in Wood" as @c
+card p4 hand "Stand-in Wood" as @d
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 draw
+priority p1
+
+[actions]
+p1 activate @miner target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass-to p2 main1
+
+[expect]
+zone @miner graveyard
+not-playable @b
+
+[actions]
+p2 pass-to p3 main1
+
+[expect]
+playable @c
+
+[actions]
+p3 pass-to p4 main1
+
+[expect]
+playable @d
+
+[actions]
+p4 pass-to p1 main1
+
+[expect]
+playable @a
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+playable @b

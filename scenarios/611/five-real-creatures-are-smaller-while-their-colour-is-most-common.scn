@@ -1,0 +1,80 @@
+# CR 105.1, 611.3a: each of five creatures of one colour is smaller while no other colour is held by more permanents. All are tied
+# first. Then the white one of p3 becomes green: green alone is most common. On the next turn the tie is
+# back, and when the blue one leaves the others stay tied.
+scenario five-real-creatures-are-smaller-while-their-colour-is-most-common
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag static colour layers oracle multiplayer
+def "Green Djinn" oracle 01e311d2-8fe6-4e64-9575-3ef266985f0b
+def "Blue Djinn" oracle 049fc248-4e46-43de-986d-fa023a3e8792
+def "White Djinn" oracle 16ad3b64-a87f-47e8-8e7b-b97bf084a3d2
+def "Black Djinn" oracle e9db02fb-78e2-44b3-9e1b-ef0148234337
+def "Red Djinn" oracle fb85d8d1-6938-48bf-9a6d-d4616b05b4f6
+def "Lens" oracle 9c9579c5-7edf-41ca-8595-713ca9245576
+
+[setup]
+card p1 battlefield "Green Djinn" as @g
+card p2 battlefield "Blue Djinn" as @u
+card p3 battlefield "White Djinn" as @w
+card p4 battlefield "Black Djinn" as @b
+card p1 battlefield "Red Djinn" as @r
+card p1 battlefield "Lens" as @lens
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+power @g 4
+toughness @g 4
+power @u 3
+toughness @u 4
+power @w 3
+power @b 3
+power @r 4
+toughness @r 3
+
+[actions]
+p1 activate @lens target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 4
+
+[expect]
+power @g 4
+power @u 5
+toughness @u 6
+power @w 5
+power @b 5
+power @r 6
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+power @g 4
+power @u 3
+power @w 3
+power @b 3
+power @r 4
+
+[actions]
+p2 op EXILE @u
+
+[expect]
+power @g 4
+power @w 3
+power @b 3
+power @r 4

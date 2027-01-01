@@ -1,0 +1,42 @@
+# A turn with two main phases: the ability triggers in the second one and nowhere else (Oracle id 58c615f3).
+scenario a-real-second-main-phase-trigger-comes-once-in-a-turn
+cites 505.1b
+source cr-rule 505.1b
+seats 2
+format duel
+tag turn trigger oracle
+def "Stand-in Baker" oracle 58c615f3-8c3b-47bf-8032-809fc4232ccb
+
+[setup]
+card p1 battlefield "Stand-in Baker" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[expect]
+stack 0
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+decision p1 priority main2
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+stack 0
+tokens p1 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority end
+stack 0
+tokens p1 1

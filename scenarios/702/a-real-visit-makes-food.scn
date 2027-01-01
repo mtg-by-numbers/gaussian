@@ -1,0 +1,29 @@
+# The Attraction is visited: its controller creates a Food.
+scenario a-real-visit-makes-food
+cites 702.159a
+source cr-rule 702.159a
+seats 4
+format commander
+tag attraction oracle multiplayer
+def "Stand-in Stall" oracle 2559fe2d-92b9-43c8-b538-d424df25eae8
+
+[setup]
+card p1 battlefield "Stand-in Stall" as @a
+tape die 6 2
+turn p1 upkeep
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 artifact
+stack 0

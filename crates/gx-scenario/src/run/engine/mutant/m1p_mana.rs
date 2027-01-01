@@ -10,12 +10,8 @@ use super::hooks::Hooks;
 
 group! {
     M1pMana;
-    /// Mana for a creature spell of one subtype pays any spell of the
-    /// subtype: a Kindred spell of it too (wrong, CR 106.6). Engine point
-    /// `mana-subtype-creature-ignored` in `gx-core::control::admit`.
-    DragonManaPaysAnyDragonSpell,
     /// Mana for a subtype's spells or its sources' abilities pays no ability
-    /// (wrong, CR 106.6, 602.2b). Engine point `mana-ability-subtype-ignored`
+    /// (wrong, CR 106.6, 602.2b). Engine point `mana-row-pays-no-ability`
     /// in `gx-core::control::admit`.
     SubtypeManaPaysNoAbility,
     /// One mana of any colour, restricted, compiles to its first colour's
@@ -44,6 +40,10 @@ group! {
     /// (wrong, CR 107.3a, 118.12). Engine point `pay-x-ignored` in
     /// `gx-core::exec::pay`.
     PayXIgnored,
+    /// "Pay {cost}. If you don't, ..." is declined though the mana for it is in the pool (wrong,
+    /// CR 118.12: only the mana abilities are the player's choice, 118.3c). Engine point
+    /// `must-payment-keeps-the-pool` in `gx-core::exec::pay`.
+    MustPaymentKeepsThePool,
     /// A payment of any amount of 0 counts as paid, so its reflexive trigger
     /// is put (wrong, CR 107.1c). Toggle `pay-any-zero-triggers` in
     /// `gx-compile::routine::pay_any`.
@@ -217,16 +217,16 @@ group! {
     /// CR 601.2a, 601.2h). Engine point `yard-cast-card-pays-mana` in
     /// `gx-core::control::cast::list_help`.
     YardCastCardPaysMana,
+    /// Mana whose amount is counted is none that its source could produce (wrong, CR 106.7). Engine
+    /// point `could-produce-skips-counted` in `gx-core::control::activate::costs::could`.
+    CouldProduceSkipsCounted,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
 pub const POINTS: &[(M, &str)] = &[
-    (
-        M::DragonManaPaysAnyDragonSpell,
-        "mana-subtype-creature-ignored",
-    ),
-    (M::SubtypeManaPaysNoAbility, "mana-ability-subtype-ignored"),
+    (M::SubtypeManaPaysNoAbility, "mana-row-pays-no-ability"),
     (M::PotentialCountsOne, "potential-counted-adds-one"),
+    (M::CouldProduceSkipsCounted, "could-produce-skips-counted"),
     (
         M::PotentialEachUnitCountsOne,
         "potential-each-unit-counts-one",
@@ -234,6 +234,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::RetainManaIgnored, "retain-mana-ignored"),
     (M::PayAnyOffersNone, "pay-any-offers-none"),
     (M::PayXIgnored, "pay-x-ignored"),
+    (M::MustPaymentKeepsThePool, "must-payment-keeps-the-pool"),
     (M::RiderIgnored, "mana-rider-ignored"),
     (M::RiderAnySpell, "mana-rider-any-spell"),
     (
@@ -336,14 +337,16 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
-        M::DragonManaPaysAnyDragonSpell,
-        &["106.6"],
-        &["a-real-dragon-creature-mana-pays-no-kindred-spell"],
-    ),
-    (
         M::SubtypeManaPaysNoAbility,
         &["106.6"],
-        &["mana-spent-on-a-subtype-spell-or-its-sources-ability"],
+        &[
+            "a-real-camps-mana-pays-party-spells-and-abilities-of-party-permanents",
+            "a-real-chambers-mana-pays-alien-spells-and-abilities-only",
+            "a-real-retreats-mana-pays-outlaw-spells-and-outlaw-cards-of-any-zone",
+            "a-real-sages-mana-pays-a-colourless-spell-and-any-ability",
+            "a-real-temples-mana-pays-colourless-eldrazi-spells-and-permanents-only",
+            "mana-spent-on-a-subtype-spell-or-its-sources-ability",
+        ],
     ),
     (
         M::AnyColourManaWhiteOnly,
@@ -354,6 +357,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::PotentialCountsOne,
         &["605.3b"],
         &["a-real-counted-mana-source-pays-what-it-counts"],
+    ),
+    (
+        M::CouldProduceSkipsCounted,
+        &["106.7"],
+        &["a-real-stone-adds-the-colour-of-a-land-that-counts-creatures-while-there-is-one"],
     ),
     (
         M::PotentialEachUnitCountsOne,
@@ -383,6 +391,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-counterspell-asks-for-the-announced-x"],
     ),
     (
+        M::MustPaymentKeepsThePool,
+        &["118.12"],
+        &[
+            "what-must-be-paid-is-not-declined-while-the-pool-pays-it",
+            "a-rule-that-lets-any-mana-pay-for-creature-spells-pays-no-other-debt",
+        ],
+    ),
+    (
         M::PayAnyZeroTriggers,
         &["107.1c"],
         &["a-real-payment-of-any-amount-feeds-its-reflexive-trigger"],
@@ -393,6 +409,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-red-mana-pays-only-a-creature-spell",
             "a-real-land-adds-two-different-colours-only-for-a-planeswalker-spell",
+            "a-real-augurs-mana-does-not-turn-a-creature-face-up",
+            "a-real-champions-mana-pays-abilities-and-no-spell-or-special-action",
+            "a-real-companions-mana-pays-noncreature-spells-only",
+            "a-real-conquerors-mana-counts-the-cards-drawn-this-turn",
+            "a-real-emperors-mana-pays-noncreature-spells-only",
+            "a-real-furnace-pays-artifact-spells-and-abilities-of-artifacts",
+            "a-real-leaders-frogs-make-mana-for-creature-spells-only",
+            "a-real-ritual-of-a-sacrificed-creature-pays-creature-spells-only",
+            "a-real-vehicles-four-mana-pay-abilities-only",
         ],
     ),
     (
@@ -401,6 +426,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "mana-spent-on-a-creature-spell-gives-it-haste",
             "mana-spent-on-a-dragon-creature-spell-gives-it-haste",
+            "a-real-land-hears-its-mana-spent-on-a-face-down-spell-of-every-creature-type",
         ],
     ),
     (
@@ -419,12 +445,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AbilityRestrictionIgnoresZone,
         &["106.6"],
-        &["artifact-ability-mana-rejects-cycling-an-artifact-card-in-hand"],
+        &[
+            "a-real-camps-mana-pays-party-spells-and-abilities-of-party-permanents",
+            "a-real-temples-mana-pays-colourless-eldrazi-spells-and-permanents-only",
+            "artifact-ability-mana-rejects-cycling-an-artifact-card-in-hand",
+        ],
     ),
     (
         M::AnyZoneFlagIgnored,
         &["106.6"],
-        &["artifact-ability-mana-of-any-source-pays-cycling-an-artifact-card-in-hand"],
+        &[
+            "a-real-retreats-mana-pays-outlaw-spells-and-outlaw-cards-of-any-zone",
+            "a-real-sages-mana-pays-a-colourless-spell-and-any-ability",
+            "artifact-ability-mana-of-any-source-pays-cycling-an-artifact-card-in-hand",
+        ],
     ),
     (
         M::CoupledFilterTapOnly,
@@ -633,7 +667,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module (or mechanism) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
-    (M::DragonManaPaysAnyDragonSpell, "gx-core::control::admit"),
     (M::SubtypeManaPaysNoAbility, "gx-core::control::admit"),
     (
         M::AnyColourManaWhiteOnly,
@@ -644,12 +677,17 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::activate::potential::branch",
     ),
     (
+        M::CouldProduceSkipsCounted,
+        "gx-core::control::activate::costs::could",
+    ),
+    (
         M::PotentialEachUnitCountsOne,
         "gx-core::control::activate::potential::each",
     ),
     (M::RetainManaIgnored, "gx-core::control::step::pool"),
     (M::PayAnyOffersNone, "gx-core::exec::pay"),
     (M::PayXIgnored, "gx-core::exec::pay"),
+    (M::MustPaymentKeepsThePool, "gx-core::exec::pay"),
     (M::PayAnyZeroTriggers, "gx-compile::routine::pay_any"),
     (M::ColouredManaPaysAnySpell, "gx-compile::routine::mana"),
     (M::RiderIgnored, "gx-core::mana::rider"),
@@ -795,15 +833,17 @@ pub const HOMES: &[(M, &str)] = &[
 /// `gx_compile::toggle`; `None` for an engine point.
 pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
-        M::DragonManaPaysAnyDragonSpell | M::SubtypeManaPaysNoAbility => None,
+        M::SubtypeManaPaysNoAbility => None,
         M::AnyColourManaWhiteOnly => Some("mana-any-colour-first-only"),
         M::PayAnyZeroTriggers => Some("pay-any-zero-triggers"),
         M::ColouredManaPaysAnySpell => Some("mana-restriction-ignored"),
         M::PotentialCountsOne
+        | M::CouldProduceSkipsCounted
         | M::PotentialEachUnitCountsOne
         | M::RetainManaIgnored
         | M::PayAnyOffersNone
         | M::PayXIgnored
+        | M::MustPaymentKeepsThePool
         | M::RiderIgnored
         | M::RiderAnySpell
         | M::SplitManaOncePerTurnNotShared

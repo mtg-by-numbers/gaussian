@@ -1,0 +1,68 @@
+# A real creature (Oracle id e1626880) dealt combat damage to a player and exiled the top card of its controller's
+# library, to be played while they control it. A spell (Oracle id 14221c18) makes the creature a copy of another until
+# end of turn: it is the same permanent and they control it, so the card can be played (CR 611.2b, 113.7).
+scenario a-real-permission-while-you-control-its-exiler-holds-while-that-is-a-copy
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag copy trigger combat exile cast duration control oracle multiplayer
+def "Stand-in Sergeant" oracle e1626880-0fa3-441a-9978-b293fc87c418
+def "Quick Aid" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "White Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Shaping" oracle 14221c18-7801-49c9-a2c8-53b8c5181d63
+def "Blue Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Green Copse" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Dread Beast" oracle 028fa430-722d-45aa-b415-3f84076091a9
+
+[setup]
+card p1 battlefield "Stand-in Sergeant" as @one
+card p4 battlefield "Dread Beast" as @beast
+card p1 battlefield "White Plain" as @a
+card p1 battlefield "White Plain" as @b
+card p1 battlefield "Blue Shore" as @q0
+card p1 battlefield "Blue Shore" as @q1
+card p1 battlefield "Green Copse" as @q2
+card p1 hand "Stand-in Shaping" as @c
+autopay
+card p1 library "Quick Aid" as @aid
+card p1 library "Quick Aid" as @next
+card p1 library "Quick Aid" as @last
+card p1 library "Quick Aid" as @late
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @one p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main2
+p1 cast @c target @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @beast
+
+[expect]
+zone @aid exile
+stats @one 5 1
+castable-impulse @aid

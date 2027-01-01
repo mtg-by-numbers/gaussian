@@ -1,0 +1,216 @@
+# Twenty-five real creatures (90fdfba8-f29e-44f9-91d2-7bf3c458a9c1) with toughness 1 of p1 trigger as a
+# creature (e32c0de7-132d-4a39-85fb-da0ed1132878) that gives them -1/-1 enters, and die before their abilities
+# go on the stack. Each ability uses its source as it last existed on the battlefield
+# (CR 608.2h): it had lifelink from a real artifact (53987a39-c18c-4c13-b1ea-fd1b2a369f9e), so each opponent
+# loses 25 and p1 gains 75.
+scenario twenty-five-sources-that-die-as-their-triggers-wait-each-deal-with-lifelink
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle
+def "Pinger" oracle 90fdfba8-f29e-44f9-91d2-7bf3c458a9c1
+def "Lifelink Giver" oracle 53987a39-c18c-4c13-b1ea-fd1b2a369f9e
+def "Shrinker" oracle e32c0de7-132d-4a39-85fb-da0ed1132878
+def "Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Pinger" as @w0 counter -1/-1 2
+card p1 battlefield "Pinger" as @w1 counter -1/-1 2
+card p1 battlefield "Pinger" as @w2 counter -1/-1 2
+card p1 battlefield "Pinger" as @w3 counter -1/-1 2
+card p1 battlefield "Pinger" as @w4 counter -1/-1 2
+card p1 battlefield "Pinger" as @w5 counter -1/-1 2
+card p1 battlefield "Pinger" as @w6 counter -1/-1 2
+card p1 battlefield "Pinger" as @w7 counter -1/-1 2
+card p1 battlefield "Pinger" as @w8 counter -1/-1 2
+card p1 battlefield "Pinger" as @w9 counter -1/-1 2
+card p1 battlefield "Pinger" as @w10 counter -1/-1 2
+card p1 battlefield "Pinger" as @w11 counter -1/-1 2
+card p1 battlefield "Pinger" as @w12 counter -1/-1 2
+card p1 battlefield "Pinger" as @w13 counter -1/-1 2
+card p1 battlefield "Pinger" as @w14 counter -1/-1 2
+card p1 battlefield "Pinger" as @w15 counter -1/-1 2
+card p1 battlefield "Pinger" as @w16 counter -1/-1 2
+card p1 battlefield "Pinger" as @w17 counter -1/-1 2
+card p1 battlefield "Pinger" as @w18 counter -1/-1 2
+card p1 battlefield "Pinger" as @w19 counter -1/-1 2
+card p1 battlefield "Pinger" as @w20 counter -1/-1 2
+card p1 battlefield "Pinger" as @w21 counter -1/-1 2
+card p1 battlefield "Pinger" as @w22 counter -1/-1 2
+card p1 battlefield "Pinger" as @w23 counter -1/-1 2
+card p1 battlefield "Pinger" as @w24 counter -1/-1 2
+card p1 battlefield "Lifelink Giver" as @l
+card p1 hand "Shrinker" as @n
+mana p1 {B}{B}{4}
+card p1 library "Land" as @z10
+card p1 library "Land" as @z11
+card p1 library "Land" as @z12
+card p1 library "Land" as @z13
+card p2 library "Land" as @z20
+card p2 library "Land" as @z21
+card p2 library "Land" as @z22
+card p2 library "Land" as @z23
+card p3 library "Land" as @z30
+card p3 library "Land" as @z31
+card p3 library "Land" as @z32
+card p3 library "Land" as @z33
+card p4 library "Land" as @z40
+card p4 library "Land" as @z41
+card p4 library "Land" as @z42
+card p4 library "Land" as @z43
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w0 graveyard
+zone @w24 graveyard
+
+[actions]
+p1 order 0
+p1 order 1
+p1 order 2
+p1 order 3
+p1 order 4
+p1 order 5
+p1 order 6
+p1 order 7
+p1 order 8
+p1 order 9
+p1 order 10
+p1 order 11
+p1 order 12
+p1 order 13
+p1 order 14
+p1 order 15
+p1 order 16
+p1 order 17
+p1 order 18
+p1 order 19
+p1 order 20
+p1 order 21
+p1 order 22
+p1 order 23
+
+[expect]
+stack 25
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+life p1 115
+life p2 15
+life p3 15
+life p4 15

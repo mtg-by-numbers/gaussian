@@ -8,7 +8,7 @@ gx_alloc::install!();
 use gx_front::ir::change::Change;
 use gx_front::ir::rule::Rule;
 use gx_front::json;
-use gx_front::lower::{families, rule};
+use gx_front::lower::{rule};
 
 fn change(text: &str) -> Option<Result<Change, String>> {
     let v = json::parse(text.as_bytes()).expect("valid json");
@@ -59,15 +59,6 @@ fn other_untap_step_shapes_keep_their_refusals() {
         ),
     ] {
         assert_eq!(refused(args), why, "{args}");
-    }
-}
-
-/// The family registers the two new kinds at `rule/6`.
-#[test]
-fn the_family_registers_the_untap_step_kinds() {
-    for k in ["RuleChange::UntapStep", "UntapBehavior::Skip"] {
-        assert!(rule::KINDS.contains(&k), "{k}");
-        assert!(families::lowered(k), "{k}");
     }
 }
 
@@ -137,4 +128,63 @@ fn a_live_set_during_the_next_untap_step_is_told_apart() {
     }
     let got = make(attackers, "LiveObjects").expect("lowers");
     assert!(matches!(&got[..], [Effect::SkipNextUntapLive(_)]), "{got:?}");
+}
+
+/// CR 502.3, 611.2a, 611.2c: "lands you control don't untap during your next untap step" and "creatures
+/// don't untap during target player's next untap step" are read in that step, of the player named; "their"
+/// step is that player's only if the player controls every one of them.
+#[test]
+fn permanents_during_one_players_next_untap_step_lower_live() {
+    use gx_front::ir::effect::Effect;
+    use gx_front::ir::filter::PlayerRef;
+    use gx_front::lower::ability;
+
+    let you = r#"{"kind":"AbilityController"}"#;
+    let target = r#"{"kind":"Target","args":{"slot":0,"index":0}}"#;
+    let theirs = r#"{"kind":"ControllerOf","args":{"kind":"Affected"}}"#;
+    let make = |controls: Option<&str>, step: &str, rule: &str, evaluation: &str| {
+        let kind = r#"{"kind":"CardType","args":"Land"}"#;
+        let filter = controls.map_or(kind.to_owned(), |p| {
+            format!(
+                r#"{{"kind":"AllOf","args":[{kind},{{"kind":"ControlledBy","args":{{"kind":"One","args":{p}}}}}]}}"#
+            )
+        });
+        let s = format!(
+            r#"{{"kind":"CreateContinuousEffect","args":{{"affected":{{"Objects":{{"kind":"Zone",
+            "args":{{"filter":{filter},"kind":"Permanent","scope":{{"Shared":"Battlefield"}}}}}}}},
+            "changes":[{{"kind":"Rule","args":{{"UntapStep":{{"behavior":"Skip","players":{{
+            "kind":"One","args":{rule}}}}}}}}}],
+            "duration":{{"DuringNextUntapStep":{step}}},"evaluation":"{evaluation}",
+            "source":{{"kind":"Source"}}}}}}"#
+        );
+        ability::effects(&json::parse(s.as_bytes()).expect("valid json"))
+    };
+    let live = "LiveObjects";
+    for (got, who) in [
+        (make(Some(you), you, you, live), PlayerRef::You),
+        (make(None, target, target, live), PlayerRef::Target(0)),
+        (make(Some(target), target, theirs, live), PlayerRef::Target(0)),
+    ] {
+        let got = got.expect("lowers");
+        assert!(
+            matches!(&got[..], [Effect::SkipSeatsNextUntap(p, _)] if *p == who),
+            "{got:?}"
+        );
+    }
+    let snap = make(Some(you), you, you, "Snapshot").expect("snapshot lowers");
+    assert!(
+        matches!(
+            &snap[..],
+            [Effect::SkipSeatsNextUntapSnapshot(PlayerRef::You, _)]
+        ),
+        "{snap:?}"
+    );
+    for refused in [
+        make(None, target, theirs, live),
+        make(Some(you), target, theirs, live),
+        make(Some(you), you, target, live),
+    ] {
+        let why = refused.expect_err("refused");
+        assert!(why.starts_with("shape:untap "), "{why}");
+    }
 }

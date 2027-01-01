@@ -19,7 +19,7 @@
 //! A spell that divides nothing, or divides over places, pays one `divide` test and one
 //! `Program::run_word` read here.
 
-use gx_prog::spell::{DIVIDE_READ, DIVIDE_WORD, Spell};
+use gx_prog::spell::{DIVIDE_AT_MOST, DIVIDE_CAP, DIVIDE_READ, DIVIDE_WORD, Spell};
 use gx_state::event::{EmitStore, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -34,21 +34,22 @@ pub(super) const MAX_SHARES: usize = 2 * (stack_word::MAX_RUN - 1);
 const _: () = assert!(stack_word::run_words(MAX_SHARES) == stack_word::MAX_RUN);
 const _: () = assert!(MAX_SHARES < u64::BITS as usize);
 
-/// The amount `spell`, stack object `o` cast by `seat` in the frame at `at`, divides (CR 601.2d):
-/// its constant, or the most targets its run word allows.
-pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// The amount `spell`, stack object `o` of `seat`, divides (CR 601.2d, 602.2b, 603.3d): its constant,
+/// or the most targets its run word allows (`run::allowed`, which says what `ability` and `at` are).
+pub(in crate::control) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    spell: &Spell<'_>,
+    (spell, ability): (&Spell<'_>, bool),
     (o, seat): (ObjRef, u8),
-    at: usize,
+    at: Option<usize>,
 ) -> Result<u16, StepError> {
     if spell.divide & DIVIDE_READ == 0 {
         return Ok(spell.divide);
     }
-    if spell.divide != DIVIDE_WORD {
+    let word = spell.divide & !DIVIDE_AT_MOST == DIVIDE_WORD || spell.divide & DIVIDE_CAP != 0;
+    if !word {
         return Ok(0);
     }
-    super::run::allowed(cx, (o, seat), spell, at)
+    super::run::allowed(cx, (o, seat), (spell, ability), at)
 }
 
 /// The entry where the picks of `spell`'s run word start, when it divides over one.
@@ -150,6 +151,15 @@ pub(in crate::control) fn words<G: EmitStore + ?Sized>(
 pub(in crate::control) fn run_cap(spell: &Spell<'_>) -> usize {
     let most = match spell.divide {
         0 => return usize::MAX,
+        n if n & (DIVIDE_READ | DIVIDE_CAP) == DIVIDE_READ | DIVIDE_CAP => {
+            // Engine point (CR 601.2d): wrong, the fixed target cap on a variable-total division
+            // is ignored.
+            if gx_state::mutant::on("divided-cap-ignored") {
+                usize::MAX
+            } else {
+                usize::from(n & 0xFF)
+            }
+        }
         n if n & DIVIDE_READ != 0 => usize::MAX,
         n => usize::from(n),
     };

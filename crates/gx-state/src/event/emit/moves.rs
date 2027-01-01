@@ -1,7 +1,9 @@
 //! Zone folds: `ZoneMove`, `Draw`, `PushSpell`, `PushAbility`, `PopStack`.
 
 use super::*;
+use crate::event::Gone;
 use crate::event::verify::is_damaged;
+use crate::zone::ZoneKind;
 
 /// The zone a move from `from` to `to` ends in: `to` (CR 701.13a: an
 /// exiled permanent goes to exile).
@@ -12,6 +14,14 @@ fn exiled_to(n: usize, (from, to): (u8, u8), owner: u8) -> u8 {
         zone::graveyard(usize::from(owner))
     } else {
         to
+    }
+}
+
+/// The permanent that the mutating spell `ev` ceases as a part of (CR 702.140f).
+fn joins(ev: &Event, stack: bool) -> Option<ObjRef> {
+    match ev.gone() {
+        Some(Gone::Part(host)) if stack => Some(host),
+        _ => None,
     }
 }
 
@@ -79,7 +89,8 @@ impl<B: MarkOps> Regions<'_, B> {
             return Ok(());
         }
         let si = p.slot as usize;
-        self.save_slot(si, 0, SLOT_BYTES, ev)?;
+        let was = bytes::slot_to_bytes(self.slots.get(si).ok_or(MoveError::BadSlot)?);
+        self.save_image::<{ region::SLOT }, _>(p.slot, 0, &was, ev)?;
         if p.hf.is_some() || p.ht.is_some() {
             let flags = if p.hf.is_some() { ORDER_REMOVED } else { 0 }
                 | if p.ht.is_some() { ORDER_INSERTED } else { 0 };
@@ -117,6 +128,7 @@ impl<B: MarkOps> Regions<'_, B> {
             cell = next;
             steps += 1;
         }
+        self.stickers_save(si, ev)?;
         let [free0, ..] = *self.locked_free;
         let mut live = !free0 & ((1u32 << ce_scope::SETS) - 1);
         if live != 0 {
@@ -140,7 +152,8 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// CR 712.9, 712.11a: a move onto the battlefield may name the face the
     /// permanent enters with (`b`, [`enter_face`]; 0 from a `Create`, whose
-    /// `b` is its card); elsewhere `b` is ignored. With [`enter_face::TAPPED`]
+    /// `b` is its card); in a library `b` says who knows the card there ([`seen`]), elsewhere it is
+    /// ignored. With [`enter_face::TAPPED`]
     /// (or [`enter_face::CREATE_TAPPED`] in `flags` on `Create`) it enters
     /// tapped (CR 614.1d, 707.2): the status bit, no `Tap` event, so it never
     /// "becomes tapped" (701.26a). A `b` of that bit alone names no face.
@@ -155,19 +168,39 @@ impl<B: MarkOps> Regions<'_, B> {
             }
             return;
         }
-        if b == 0 || to != zone::battlefield(self.n) {
+        if b == 0 {
             return;
+        }
+        if to != zone::battlefield(self.n) {
+            return self.seen_put(si, b, to);
         }
         if let Some(sl) = self.slots.get_mut(si) {
             if b & !enter_face::TAPPED != 0 {
                 sl.face = (b & enter_face::FACE) as u8;
             }
-            if b & enter_face::TRANSFORMED != 0 {
-                sl.status |= status::TRANSFORMED;
-            }
             if b & enter_face::TAPPED != 0 {
                 sl.status |= status::TAPPED;
             }
+            if b & enter_face::FLIPPED != 0 {
+                sl.status |= status::FLIPPED;
+            }
+        }
+    }
+
+    /// The card in slot `si`, just put into a library `to`, is known there to the seats `b` names ([`seen`]);
+    /// one put into a hand that every player saw go (`seen::SHOWN`) is known there to all (CR 400.2, 701.20a).
+    #[cold]
+    #[inline(never)]
+    fn seen_put(&mut self, si: usize, b: u32, to: u8) {
+        let known = match zone::kind(to, self.n) {
+            ZoneKind::Library => (b >> seen::SEATS) as u8,
+            ZoneKind::Hand if b & seen::SHOWN != 0 && !zone::lost_in_hand() => {
+                ((1u32 << self.n) - 1) as u8
+            }
+            _ => return,
+        };
+        if let Some(sl) = self.slots.get_mut(si) {
+            sl.known = known;
         }
     }
 
@@ -190,7 +223,15 @@ impl<B: MarkOps> Regions<'_, B> {
         };
         if back {
             sl.face = 1;
-            sl.status |= status::TRANSFORMED;
+        }
+    }
+
+    /// The card, face and owner of what a creation puts into slot `si`.
+    #[inline]
+    fn card_made(&mut self, si: usize, (card, face, owner): (u16, u8, u8)) {
+        if let Some(sl) = self.slots.get_mut(si) {
+            (sl.card, sl.face) = (card, face);
+            sl.set_owner(owner);
         }
     }
 
@@ -201,7 +242,7 @@ impl<B: MarkOps> Regions<'_, B> {
     ) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::ZoneMove;
         let cause = Cause::from_u8(ev.cause).ok_or(EmitError::BadOperand(k))?;
-        let (to, pos) = zone::unpack_dest(ev.c());
+        let (to, pos) = zone::unpack_dest(pile::dest::<PILE>(ev, self.n));
         let create = cause == Cause::Create;
         let si = if create {
             ObjRef::from_u32(ev.a).slot as usize
@@ -217,19 +258,13 @@ impl<B: MarkOps> Regions<'_, B> {
             return Err(MoveError::BadCause.into());
         }
         let (card, face, owner, patch) = self.create_operands(ev, create)?;
-        let cease = Self::cease_patch(to, cur);
+        let cease = Self::cease_patch::<PILE>(to, cur);
         // The link before the move: the host it leaves goes dirty (attach.rs).
         let was = self.slots.get(si).map_or(0, |s| s.attached);
         let plan = self.plan_move(si as u16, from, to, pos)?;
         self.journal_move(&plan, ev.batch)?;
         let damaged = self.leave_damaged(si, create, K::ZoneMove, ev.batch)?;
-        // A spell leaving the stack frees its targets run: saved here with
-        // the move, written after the move itself (all or nothing).
-        let release = if from == zone::stack(self.n) {
-            self.release_save(si, ev.batch)?
-        } else {
-            None
-        };
+        let (release, spell_lki) = self.stack_leave_save(si, from, ev.batch)?;
         let made = (
             ev.flags() & CREATE_TOKEN != 0,
             ev.flags() & CREATE_EXTRA == CREATE_COPY,
@@ -238,15 +273,16 @@ impl<B: MarkOps> Regions<'_, B> {
         if !create && (made.0 || made.1 || bad_tapped) {
             return Err(EmitError::BadOperand(k));
         }
-        let carry = self.face_carry(si, (from, to, cause), ev.batch)?;
-        let facts = self.facts_move_save(si, (from, to), ev.batch)?;
+        let carry = self.face_carry(si, (from, to, cause), (ev.b, ev.batch))?;
+        let facts = self.facts_move_save(si, (from, to), ev.c(), ev.batch)?;
         // CR 506.4: a combatant that moves leaves combat in this fold (10).
         let combat = (!create).then(|| self.combat_leave_save(si, ev.batch));
         let combat = combat.transpose()?.flatten();
         // CR 903.9a: a commander's pending-return bit follows its move (13).
-        let cmdr = (!create).then(|| self.commander_move_save(si, to, ev.batch));
-        let cmdr = cmdr.transpose()?.flatten();
-        let carried = self.spell_carry_save(ev.a, (from, to), create, ev.batch)?;
+        let cmdr_to = self.commander_zone::<PILE>(pile_ctx.as_ref(), (si, to, ev));
+        let cmdr = self.commander_move_save(si, cmdr_to, ev.batch, create)?;
+        let joined = joins(ev, from == zone::stack(self.n));
+        let carried = self.spell_carry_save(ev, (from, to), joined.is_some())?;
         let played = self.played_seat(ev, si, cause, to);
         if let Some(s) = played {
             self.save_seat(s, seat_at::LANDS_PLAYED, 1, ev.batch)?;
@@ -264,15 +300,15 @@ impl<B: MarkOps> Regions<'_, B> {
         let pile = self.pile_opt::<PILE>((si, &plan, ev), pile_ctx.as_deref_mut())?;
         // Write physical fields only after every fallible journal save has
         // succeeded so an error leaves `slots[si]` untouched (all or nothing).
-        if create && let Some(sl) = self.slots.get_mut(si) {
-            (sl.card, sl.face) = (card, face);
-            sl.set_owner(owner);
+        if create {
+            self.card_made(si, (card, face, owner));
         }
+        self.stickers_join(ev, si, cause)?;
         let r = self.apply_plan(&plan)?;
         self.pile_done::<PILE>((si, to), pile, pile_ctx);
         self.enter_under(ev, (si, from, to), cause);
         self.header.damaged = damaged;
-        let (rekeyed, shields) = self.spell_carry_put(carried, ev.a, r);
+        let (rekeyed, shields) = self.spell_carry_put(carried, ev.a, joined.unwrap_or(r));
         self.marks_sweep_put(swept);
         self.links_put(links);
         if let Some(s) = played
@@ -281,6 +317,7 @@ impl<B: MarkOps> Regions<'_, B> {
             sd.lands_played = sd.lands_played.saturating_add(1);
         }
         self.release_put(si, release);
+        self.ability_lki_put(spell_lki);
         self.combat_leave_put(combat);
         let owner_seat = self.commander_move_put(cmdr);
         // CR 302.6: a permanent that enters is not yet under its controller's
@@ -297,37 +334,53 @@ impl<B: MarkOps> Regions<'_, B> {
         self.facts_move_put(si, facts);
         self.enter_face_put(si, ev.b, ev.flags(), to, create);
         self.entry_face_mutants(si, (from, to), ev.b, create);
-        self.made_put(si, made, (ev.a >> 16) | (face as u32) << 16, patch);
+        self.made_put(si, made, (ev.a >> 16) | (face as u32) << 16, patch, to);
         self.patch_move_put(patch, cease);
         let seats = owner_seat | played.map_or(0, |s| 1 << s);
         let hosts = super::attach::hosts_moved(was, self.slots.get(si).map_or(0, |s| s.attached));
-        let marks = owner_seat != 0;
         let touched = Touched {
             slot: Some(si as u16),
             seats,
             hosts,
             rekeyed,
             shields,
-            marks,
+            marks: owner_seat != 0,
             ..Touched::default()
         };
         Ok((r, touched))
     }
 
-    /// CR 400.7a, 400.7b: journals live effect records and shield rows carried
+    /// Saves the targets run and any paid-object LKI row freed when a spell leaves the stack.
+    fn stack_leave_save(
+        &mut self,
+        si: usize,
+        from: u8,
+        batch: u16,
+    ) -> Result<(Option<super::cast::Release>, [u16; 2]), EmitError> {
+        if from != zone::stack(self.n) {
+            return Ok((None, [super::triggers::NO_LKI; 2]));
+        }
+        let lki = self.ability_lki(si);
+        self.ability_lki_save(lki, 0, batch)?;
+        Ok((self.release_save(si, batch)?, lki))
+    }
+
+    /// CR 400.7a, 400.7b, 702.140f: journals live effect records and shield rows carried
     /// across stack-to-battlefield permanent-spell resolution.
+    /// A spell that `joins` a permanent ([`joins`]) hands them to that one.
     fn spell_carry_save(
         &mut self,
-        old: u32,
-        zones: (u8, u8),
-        create: bool,
-        batch: u16,
+        ev: &Event,
+        (from, to): (u8, u8),
+        joins: bool,
     ) -> Result<(bool, bool), EmitError> {
-        if create || zones.0 != zone::stack(self.n) || zones.1 != zone::battlefield(self.n) {
+        let (old, bf, batch) = (ev.a, zone::battlefield(self.n), ev.batch);
+        let create = ev.cause == Cause::Create as u8;
+        if create || from != zone::stack(self.n) || to != bf && !joins {
             return Ok((false, false));
         }
-        let ce = self.ce_carry_save(old, zones, false, batch)?;
-        let sh = self.shield_carry_save(old, zones, false, batch)?;
+        let ce = self.ce_carry_save(old, (from, bf), false, batch)?;
+        let sh = self.shield_carry_save(old, (from, bf), false, batch)?;
         Ok((ce, sh))
     }
 
@@ -352,9 +405,10 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok((card, face, owner, patch))
     }
 
-    /// The patch a token's or copy's `base` holds, dropped when it ceases (CR 111.7).
-    fn cease_patch(to: u8, cur: &Slot) -> u8 {
-        if to == zone::NONE && cur.status & status::CARRIED != 0 {
+    /// The patch a token's or copy's `base` holds, dropped when it ceases (CR 111.7); a merged permanent's
+    /// (`PILE`) as it leaves (CR 731.3).
+    fn cease_patch<const PILE: bool>(to: u8, cur: &Slot) -> u8 {
+        if PILE || to == zone::NONE && cur.status & status::CARRIED != 0 {
             patch::copy_val::patch(cur.base)
         } else {
             0
@@ -365,9 +419,17 @@ impl<B: MarkOps> Regions<'_, B> {
     /// under another player's control names that seat, and a player who plays a
     /// land from exile or another zone puts it under their own control, whoever
     /// owns it (CR 108.3); the move's journal row covers the slot. Not a
-    /// control-changing effect (no layer-2 record).
+    /// control-changing effect (no layer-2 record). What replaces who it enters under (CR 616.1b,
+    /// [`zone::under`]) goes before all of these, for a resolving spell and a created token too.
     fn enter_under(&mut self, ev: &Event, (si, from, to): (usize, u8, u8), cause: Cause) {
-        if matches!(cause, Cause::Effect | Cause::Play)
+        if to == zone::battlefield(self.n)
+            && let Some(seat) = zone::under(ev.c())
+            && usize::from(seat) < self.n
+        {
+            if let Some(s) = self.slots.get_mut(si) {
+                s.set_controller(seat);
+            }
+        } else if matches!(cause, Cause::Effect | Cause::Play)
             && to == zone::battlefield(self.n)
             && from != zone::stack(self.n)
             && (ev.seat() as usize) < self.n
@@ -380,12 +442,24 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// D20, CR 111.4, 707.10: what a made object is (`made`: token, copy),
     /// with its `base`; a zone move carries both.
-    fn made_put(&mut self, si: usize, made: (bool, bool), base: u32, patch: u8) {
-        if let Some(sl) = self.slots.get_mut(si)
-            && (made.0 || made.1)
-        {
-            sl.status |=
-                if made.0 { status::TOKEN } else { 0 } | if made.1 { status::COPY } else { 0 };
+    #[inline]
+    fn made_put(&mut self, si: usize, made: (bool, bool), base: u32, patch: u8, to: u8) {
+        if made.0 || made.1 {
+            self.made_put_cold(si, made, base, patch, to);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn made_put_cold(&mut self, si: usize, made: (bool, bool), base: u32, patch: u8, to: u8) {
+        let back = patch != 0
+            && made.0
+            && to == zone::battlefield(self.n)
+            && patch::enters_same_faces_back(self.patches, patch);
+        if let Some(sl) = self.slots.get_mut(si) {
+            sl.status |= if made.0 { status::TOKEN } else { 0 }
+                | if made.1 { status::COPY } else { 0 }
+                | if back { status::TRANSFORMED } else { 0 };
             sl.base = base | u32::from(patch) << 24;
         }
     }
@@ -403,9 +477,12 @@ impl<B: MarkOps> Regions<'_, B> {
     /// CR 305.2: the seat a land played counts toward (`lands_played`,
     /// cleared by that seat's `TurnBegin`): the row's seat, the player who
     /// played it, who need not be its owner; a row with no seat charges the
-    /// card's controller (its hand's seat). `None` for any other move.
+    /// card's controller (its hand's seat). A land that is put elsewhere instead was played all
+    /// the same (CR 305.1, 614.6). `None` for any other move.
     fn played_seat(&self, ev: &Event, si: usize, cause: Cause, to: u8) -> Option<usize> {
-        if cause != Cause::Play || to != zone::battlefield(self.n) {
+        // Engine point (CR 305.2, 614.6): wrong, a land put elsewhere instead uses up no play.
+        let entered = to == zone::battlefield(self.n);
+        if cause != Cause::Play || !entered && crate::mutant::on("land-put-elsewhere-is-no-play") {
             return None;
         }
         match ev.seat() {
@@ -441,7 +518,14 @@ impl<B: MarkOps> Regions<'_, B> {
         let k = K::Draw;
         let s = self.seat(ev, k)?;
         let lib = zone::library(s);
-        let top = zone::drawn(zone::segment(self.order, self.zones, self.index, lib), 0);
+        let held = zone::cards(
+            self.order,
+            self.zones,
+            self.index,
+            self.slots,
+            (lib, self.n),
+        );
+        let top = zone::drawn(held, 0);
         let t = Touched {
             seats: 1 << s,
             ..Touched::default()
@@ -470,7 +554,14 @@ impl<B: MarkOps> Regions<'_, B> {
                 let plan = self.plan_move(slot, lib, zone::hand(s), Pos::Bottom)?;
                 self.journal_move(&plan, ev.batch)?;
                 self.save_tally(s, tally::DRAWS, ev.batch)?;
+                // Every seat sees that it is the top card: who knew it there knows it in the hand (CR 400.2).
+                let lost = zone::lost_in_hand();
+                let knew = self.slots.get(usize::from(slot));
+                let knew = knew.map_or(0, |s| if lost { 0 } else { s.known });
                 let r = self.apply_plan(&plan)?;
+                if let Some(s) = self.slots.get_mut(usize::from(slot)).filter(|_| knew != 0) {
+                    s.known |= knew;
+                }
                 if let Some(t) = self
                     .history
                     .get_mut(s)
@@ -487,6 +578,16 @@ impl<B: MarkOps> Regions<'_, B> {
                 ))
             }
         }
+    }
+
+    /// Whether cards are left in the hand `from` that a card has just been cast out of face down: nobody sees
+    /// which one it was (CR 402.3).
+    #[cold]
+    #[inline(never)]
+    fn cards_left_in_hand(&self, from: u8) -> bool {
+        zone::kind(from, self.n) == ZoneKind::Hand
+            && !zone::segment(self.order, self.zones, self.index, from).is_empty()
+            && !zone::hand_stays_known()
     }
 
     /// `PushSpell` (CR 601.2a): card `a` moves to the top of the stack. Its
@@ -513,15 +614,15 @@ impl<B: MarkOps> Regions<'_, B> {
         if sl.pile != 0 {
             return Err(EmitError::BadOperand(k));
         }
-        let from = sl.zone;
+        let (from, knew) = (sl.zone, sl.known);
         let stack = zone::stack(self.n);
         let plan = self.plan_move(si as u16, from, stack, Pos::Top)?;
         self.journal_move(&plan, ev.batch)?;
         let damaged = self.leave_damaged(si, false, K::PushSpell, ev.batch)?;
         // Not a resolution: `face_carry_of` reads only `Resolve` (there is
         // no cast cause), so `Effect` stands for the cast.
-        let carry = self.face_carry(si, (from, stack, Cause::Effect), ev.batch)?;
-        let facts = self.facts_move_save(si, (from, stack), ev.batch)?;
+        let carry = self.face_carry(si, (from, stack, Cause::Effect), (0, ev.batch))?;
+        let facts = self.facts_move_save(si, (from, stack), 0, ev.batch)?;
         let stale = Some(super::triggers::Sweep::Stale(ev.a));
         let swept = self.marks_sweep_save(stale, ev.batch)?;
         let r = self.apply_plan(&plan)?;
@@ -529,17 +630,20 @@ impl<B: MarkOps> Regions<'_, B> {
         self.marks_sweep_put(swept);
         self.face_carry_put(si, carry);
         self.facts_move_put(si, facts);
-        let sl = self.slots.get_mut(si).ok_or(EmitError::Stale(ev.a))?;
-        sl.stack_ability = routine;
-        // CR 601.2a, 709.3, 712.8a, 716.3: the face cast and its cast-as mode.
-        sl.face = ev.c() as u8;
         // Engine point (CR 400.7g): wrong, the permission it was cast by stays
         // with the card; the stack object does not get it.
-        sl.cast_as = if crate::mutant::on("cast-permission-dropped-on-stack") {
+        let cast_as = if crate::mutant::on("cast-permission-dropped-on-stack") {
             0
         } else {
             (ev.c() >> 8) as u8
         };
+        let down = cast_as == super::cast_as::FACE_DOWN;
+        let one_of_a_hand = down && self.cards_left_in_hand(from);
+        let sl = self.slots.get_mut(si).ok_or(EmitError::Stale(ev.a))?;
+        sl.stack_ability = routine;
+        // CR 601.2a, 709.3, 712.8a, 716.3: the face cast and its cast-as mode.
+        sl.face = ev.c() as u8;
+        sl.cast_as = cast_as;
         // Engine point (CR 712.8): a spell cast with no face named goes on the
         // stack back face up.
         if sl.face == 0 && sl.cast_as == 0 && crate::mutant::on("dfc-cast-back-by-default") {
@@ -548,12 +652,22 @@ impl<B: MarkOps> Regions<'_, B> {
         // CR 708.4, 702.168b: a spell cast face down is face down with the
         // profile in `c` bits 16..23 (0 the plain 2/2, 2 disguised with ward
         // {2}) as it is put on the stack; the carry resolves it so.
-        if sl.cast_as == super::cast_as::FACE_DOWN {
+        if down {
             sl.status |= status::FACE_DOWN;
             sl.down = (ev.c() >> 16) as u8;
+            // CR 708.2, 708.5: it has none of the card's text, and the routine's number, which
+            // every seat sees, would name the card.
+            sl.stack_ability = 0;
         }
         if let Some(c) = caster {
             sl.set_controller(c);
+        }
+        // CR 708.5: its controller may look at a face-down spell, and who knew the card before
+        // it was cast still does, but for a card out of a hand with others in it: nobody sees which it
+        // is (402.3). Engine point: wrong, every seat knows it as any other spell.
+        if down && !crate::mutant::on("face-down-cast-known-to-all") {
+            let knew = if one_of_a_hand { 0 } else { knew };
+            sl.known = knew | zone::widen_seat(sl.controller(), self.seat_facts);
         }
         Ok((
             r,
@@ -631,7 +745,7 @@ impl<B: MarkOps> Regions<'_, B> {
         // original is still on the stack.
         let skip_mark = sl.cast_flags & crate::event::push_ability::ACTIVATED != 0
             || sl.status & status::COPY != 0;
-        let pop_patch = Self::cease_patch(zone::NONE, sl);
+        let pop_patch = Self::cease_patch::<false>(zone::NONE, sl);
         let src = if src == SOURCELESS { 0 } else { src };
         let plan = self.plan_move(si as u16, stack, zone::NONE, Pos::Top)?;
         self.journal_move(&plan, ev.batch)?;
@@ -658,7 +772,7 @@ impl<B: MarkOps> Regions<'_, B> {
         // CR 400.7: the ability ceases to exist, so its facts word goes with
         // it. Journalled before the move and written after it (all or
         // nothing), like the releases above; the zero word is one load.
-        let facts = self.facts_move_save(si, (stack, zone::NONE), ev.batch)?;
+        let facts = self.facts_move_save(si, (stack, zone::NONE), 0, ev.batch)?;
         self.apply_plan(&plan)?;
         match group_plan {
             Some(gp) => self.pop_stack_group_put(gp),
@@ -708,6 +822,29 @@ pub const CREATE_PATCH: u8 = 4;
 /// cost of its own cycling (CR 702.29a, 702.29c, 702.29d), so "when you
 /// cycle" and "whenever you cycle or discard" tell it from any discard.
 pub const CYCLED: u8 = 4;
+/// `ZoneMove` cause `Sacrifice`, `Discard` or `Exile`, `flags` bit 3: whether the move can happen is asked for
+/// the cost of a spell or ability that its player would cast or activate, which causes it (CR 601.2h, 602.2b)
+/// though it has not begun. No event that is emitted has it ([`super::emit`] checks that in a debug build).
+pub const OWN_COST: u8 = 8;
+
+/// Whether `ev` is a move that is only asked about for a cost of the player's own ([`OWN_COST`]).
+#[inline]
+pub fn asked_for_own_cost(ev: &Event) -> bool {
+    let given = [Cause::Sacrifice, Cause::Discard, Cause::Exile];
+    ev.kind == K::ZoneMove as u8
+        && ev.flags() & OWN_COST != 0
+        && given.iter().any(|&c| ev.cause == c as u8)
+}
+
+/// Checks in a debug build that `ev`, which is emitted, is no move that was only asked about.
+#[inline(always)]
+pub(super) fn not_only_asked(ev: &Event) {
+    debug_assert!(
+        !asked_for_own_cost(ev),
+        "a move that was only asked about is emitted"
+    );
+}
+
 /// `ZoneMove` cause `Destroy`, `flags` bit 2: the permanent can't be
 /// regenerated, so no regeneration shield applies to this destruction (CR
 /// 701.19c).
@@ -729,6 +866,41 @@ pub(super) fn incarnation_wrap() -> EmitError {
     .into()
 }
 
+/// A `ZoneMove`'s `b` on a move into a library that is not a `Create`: who knows the card there. Beside
+/// `pile`'s bits 0 and 1.
+pub mod seen {
+    use super::super::*;
+
+    /// It goes there in a random order with other cards: nobody knows which is which. An instruction says
+    /// so; [`of`] reads it.
+    pub const RANDOM: u32 = 1 << 5;
+    /// Every player sees which card it is that moves, so who knew it still does. An instruction says so;
+    /// [`of`] reads it.
+    pub const SHOWN: u32 = 1 << 6;
+    /// The low bit of the mask of the seats that know it.
+    pub const SEATS: u32 = 8;
+
+    /// `ev.b` with the seats that know the card once `ev` has put it into a library
+    /// ([`zone::known_in_library`]). `beside`: it goes to one place together with other cards, so only its
+    /// owner, who arranges them, knows the order (CR 401.4). Asked before the row is emitted: the move
+    /// itself does not look at what the card was, which every other move would pay for.
+    pub fn of<B: ?Sized>(r: &Regions<'_, B>, ev: &Event, beside: bool) -> u32 {
+        let Some(sl) = r.slots.get(usize::from(ObjRef::from_u32(ev.a).slot)) else {
+            return ev.b;
+        };
+        let from = (sl.zone, ev.b & SHOWN != 0);
+        let mut known = zone::known_in_library((sl.known, sl.owner()), from, r.n, r.seat_facts);
+        if beside {
+            known &= zone::widen_seat(sl.owner(), r.seat_facts);
+        }
+        if ev.b & RANDOM != 0 {
+            known = 0;
+        }
+        // A move that a replacement sent here from the battlefield still names a face there.
+        ev.b & !(0xff << SEATS) | u32::from(known) << SEATS
+    }
+}
+
 /// A `ZoneMove`'s `b` on a move onto the battlefield that is not a
 /// `Create` (events.toml): the face the permanent enters with (CR 712.9 a
 /// modal card's land face, 712.11a a transforming card put onto the
@@ -737,10 +909,15 @@ pub(super) fn incarnation_wrap() -> EmitError {
 pub mod enter_face {
     /// The face index (low 4 bits).
     pub const FACE: u32 = 0xf;
-    /// It enters transformed (the `TRANSFORMED` status, 712.11a).
+    /// It enters transformed, with its back face up (712.11a); [`FACE`] says the face.
     pub const TRANSFORMED: u32 = 1 << 8;
     /// It enters tapped (the `TAPPED` status, 614.1d).
     pub const TAPPED: u32 = 1 << 9;
+    /// It enters flipped (the `FLIPPED` status, CR 110.5b, 710.2); [`FACE`] says the face.
+    pub const FLIPPED: u32 = 1 << 10;
+    /// On a resolving spell's move into exile: what sends it there is that it was cast as an Adventure, so it
+    /// goes on an adventure (CR 716.3d). Another effect that exiles it does not say so.
+    pub const ON_ADVENTURE: u32 = 1 << 11;
     /// `ZoneMove` cause `Create`, `flags` bit 3: the created battlefield
     /// permanent enters tapped (CR 614.1d, 707.2); sets `status::TAPPED`
     /// without emitting `Tap`.

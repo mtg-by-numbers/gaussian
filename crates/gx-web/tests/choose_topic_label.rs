@@ -35,7 +35,6 @@ fn asked(line: &str) -> Value {
             moves: &[],
         },
         seats: &seats,
-        attackers: &[],
         pool: &[],
     };
     parse(&ask::pending(&parse(line), &cx, 1, 3).json)

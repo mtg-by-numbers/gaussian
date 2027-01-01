@@ -1,0 +1,96 @@
+# Four seats. A real creature exiled two cards of the graveyard with its first ability; a
+# second creature of the same card exiled a third. The first is sacrificed as a cost: its
+# controller casts any number of the cards it exiled free, one after the other, and the third
+# is not offered.
+scenario a-real-sacrifice-casts-any-number-of-the-cards-its-creature-exiled
+cites 607.2a 608.2g
+source cr-rule 607.2a
+seats 4
+format commander
+tag linked exile cast sacrifice oracle
+def "Stand-in Balm" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Imp" oracle e4a3d6f3-36ba-4e6d-a254-351bc8886f20
+def "Stand-in Study" oracle 7bff8d4a-1c7d-48b8-b3e3-737dd6f01823
+
+[setup]
+card p1 battlefield "Stand-in Imp" as @c
+card p1 battlefield "Stand-in Imp" as @d
+card p1 graveyard "Stand-in Bolt" as @s
+card p1 graveyard "Stand-in Balm" as @t
+card p1 graveyard "Stand-in Study" as @u
+mana p1 {R}{R}{R}{R}{1}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c target @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op UNTAP @c
+p1 activate @c target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op UNTAP @c
+p1 activate @d target @u
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s exile
+zone @t exile
+zone @u exile
+
+[actions]
+p1 activate @c ability 1
+
+[expect]
+zone @c graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @s
+offered choose @t
+not-offered choose @u
+
+[actions]
+p1 choose @t
+
+[expect]
+offered choose @s
+not-offered choose @u
+
+[actions]
+p1 choose @s
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 45
+life p2 37
+zone @s graveyard
+zone @t graveyard
+zone @u exile

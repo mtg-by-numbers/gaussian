@@ -53,6 +53,10 @@ p2 choose @a
 [expect]
 decision p2 choose
 library p1 @b @a @c @d
+known @b p2
+known @a p2
+known @c p2
+not-known @b p1
 
 [actions]
 p2 choose no

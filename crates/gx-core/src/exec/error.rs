@@ -42,6 +42,12 @@ pub enum ExecError {
     /// A created object has no free slot: the store's object table is full,
     /// a capacity stall of its own (01).
     Slots(u16),
+    /// Every tag of an extra turn that a delayed trigger waits for is taken (`trigger::its_turn`): a
+    /// capacity stall of its own.
+    TurnTags(u16),
+    /// A `CHOICE_NUMBER` question for more than the routine can keep (a word of more than 16 bits): a
+    /// capacity stall of its own, never a smaller number.
+    Number(u16),
     /// `BATCH_OPEN` inside an open batch: batches do not nest (03).
     BatchNested(u16),
     /// `BATCH_CLOSE` with no open batch.
@@ -110,6 +116,8 @@ pub enum ExecError {
         spell: u32,
         /// The object the copy would target.
         cand: u32,
+        /// The seat that would control the copy.
+        by: u8,
         /// The op's destination register.
         dst: u8,
     },
@@ -148,6 +156,15 @@ pub enum ExecError {
         /// The most picks.
         max: u8,
         /// The register the answer goes into.
+        reg: u8,
+    },
+    /// `SET_OP` with `set_op::GIVES`, in a program with a card that forbids a move: the `Resolve` frame
+    /// takes what can't be sacrificed out of set register `reg` and goes on at `pc`
+    /// (`choice::forbidden::sift`; CR 614.17b).
+    Sift {
+        /// The op to go on at.
+        pc: u16,
+        /// The set register.
         reg: u8,
     },
     /// The op at `pc` asked the `Resolve` frame for the cast of `card`

@@ -1,0 +1,127 @@
+# A permanent that restricts each player who has cast a nonartifact spell this turn from casting
+# additional nonartifact spells counts spells cast before it entered and allows artifact spells
+# (CR 101.2, 601.2i).
+scenario a-real-nonartifact-spell-limit-allows-artifacts-and-one-nonartifact
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag oracle
+def "Stand-in Canonist" oracle ec3471ad-b65c-4e35-a7d1-68da9555a9ec
+def "Stand-in Shock" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Stand-in Thopter" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Shock" as @s1
+card p1 hand "Stand-in Canonist" as @c
+card p1 hand "Stand-in Bear" as @b1
+card p1 hand "Stand-in Thopter" as @t1
+mana p1 {R}{1}{W}{1}{G}
+card p2 hand "Stand-in Thopter" as @t2
+card p2 hand "Stand-in Shock" as @s2
+card p2 hand "Stand-in Bear" as @b2
+card p2 hand "Stand-in Ring" as @r2
+card p2 battlefield "Stand-in Mountain" as @m2
+card p2 battlefield "Stand-in Forest" as @f2a
+card p2 battlefield "Stand-in Forest" as @f2b
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s1 target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c battlefield
+life p3 38
+not-offered cast @b1
+offered cast @t1
+
+[actions]
+p1 cast @t1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @t1 battlefield
+not-offered cast @b1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 priority
+
+[actions]
+p2 cast @t2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @t2 battlefield
+offered cast @s2
+offered cast @r2
+
+[actions]
+p2 activate @m2
+p2 cast @s2 target p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p3 36
+not-offered cast @b2
+offered cast @r2

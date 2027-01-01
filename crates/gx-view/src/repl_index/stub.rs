@@ -363,6 +363,11 @@ stubs! {
         qualifier: super::chance::QUAL_DIE,
         ..def(K::Chance, super::chance::die_mod(2, false, 0), filter::YOU)
     }];
+    /// Subtract 1 from your die roll (CR 706.2; test card set only).
+    DIE_MINUS_ONE = 0xF707, "Stub Die Minus One" => [ReplDef {
+        qualifier: super::chance::QUAL_DIE,
+        ..def(K::Chance, super::chance::die_mod(1, true, 0), filter::YOU)
+    }];
     /// Ignore your die roll so nothing triggers or applies to it (CR 706.6; test card set only).
     DIE_IGNORE = 0xF705, "Stub Die Ignore" => [ReplDef {
         qualifier: super::chance::QUAL_DIE,

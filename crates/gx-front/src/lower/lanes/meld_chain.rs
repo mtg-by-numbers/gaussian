@@ -22,9 +22,6 @@ use crate::lower::{Refusal, args, kind};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, ObjSet};
 
-/// None here: `Operation::ChooseObjects` is listed by the pick lane.
-pub const KINDS: &[&str] = &[];
-
 /// No hook: `triple` is called from `ability::lane_pair`.
 pub const HOOKS: Hooks = Hooks::NONE;
 

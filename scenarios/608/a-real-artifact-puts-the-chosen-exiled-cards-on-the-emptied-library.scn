@@ -1,0 +1,48 @@
+# Four seats. A real artifact (Oracle id 38ffe614-e8f7-4625-b921-9409e7e7ee5b): its controller chooses face-up
+# cards they own in exile, then every card of their library is exiled, then the chosen cards are the library.
+# The library's old cards were not chosen and stay in exile (CR 608.2d).
+scenario a-real-artifact-puts-the-chosen-exiled-cards-on-the-emptied-library
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag oracle multiplayer exile library
+def "Stand-in Mirror" oracle 38ffe614-e8f7-4625-b921-9409e7e7ee5b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Mirror" as @s
+card p1 exile "Stand-in Bear" as @a
+card p1 exile "Stand-in Bear" as @b
+card p1 exile "Stand-in Bear" as @c
+card p1 library "Stand-in Bear" as @x
+card p1 library "Stand-in Bear" as @y
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @a @b
+p1 choose @a
+
+[expect]
+library p1 @b @a
+zone @a library
+zone @b library
+zone @c exile
+zone @x exile
+zone @y exile
+zone @s graveyard
+stack 0

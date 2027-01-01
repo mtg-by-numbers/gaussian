@@ -31,6 +31,10 @@ group! {
     CopyKeepsChoice,
 }
 
+/// The `gx_state::mutant::on` point that a variant turns on beside its fixture: a permanent that
+/// enters as a copy has a built-in part, which no program's table reaches.
+pub const POINTS: &[(M, &str)] = &[(M::CopyValuesLost, "entry-copy-values-lost")];
+
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
@@ -129,7 +133,7 @@ impl<G: Layout> Game<G> {
     /// permanent's copiable face changes, copies that change onto live
     /// token copies of the same card outside `emit`.
     fn copy_tracks_original(&mut self, b: &Before) {
-        const FACE_BITS: u16 = status::TRANSFORMED | status::FLIPPED;
+        const FACE_BITS: u16 = status::FLIPPED;
         let updates: Vec<(usize, u8, u16)> = {
             let r = self.g.regions();
             let bf = zone::battlefield(r.n);

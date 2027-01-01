@@ -1,0 +1,149 @@
+# Four seats. A Villain (Oracle id 8ae1bda5) and a second Villain (Oracle id 9f2e03fb)
+# controlled by p1 hit p2 and p3 at once: the source triggers once for each player that
+# Villains of its controller damage in combat, and each trigger takes a permanent of that
+# player, neither creature nor land, and bars it from being sacrificed until the end of
+# p1's next turn (CR 614.17a). A second copy of the source, controlled by p2, then does
+# the same to p1 on its own turn.
+scenario a-real-two-villains-that-hit-two-players-at-once-give-each-its-own-bar
+cites 614.17
+source cr-rule 614.17
+seats 4
+format commander
+tag combat damage control sacrifice multiplayer oracle
+def "Stand-in Villain" oracle 8ae1bda5-8f70-48ec-9df0-89e58a4ab21c
+def "Stand-in Brute" oracle 9f2e03fb-45c0-442d-a716-a472373c72d0
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in Atog" oracle 3095f2cf-05c3-4381-929f-c526b6fc30a7
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Villain" as @s1
+card p1 battlefield "Stand-in Brute" as @g
+card p2 battlefield "Stand-in Villain" as @s2 tapped
+card p1 battlefield "Stand-in Ring" as @r0
+card p1 battlefield "Stand-in Ring" as @r1
+card p2 battlefield "Stand-in Ring" as @r2
+card p3 battlefield "Stand-in Ring" as @r3
+card p1 battlefield "Stand-in Atog" as @a1
+card p1 battlefield "Stand-in Peak" as @m1
+card p1 battlefield "Stand-in Peak" as @m2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 5
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s1 p2
+p1 attack @g p3
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+decision p1 choose
+offered choose @r2
+not-offered choose @r3
+
+[actions]
+p1 choose @r2
+
+[expect]
+decision p1 choose
+offered choose @r3
+not-offered choose @r2
+
+[actions]
+p1 choose @r3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @r2 p1
+controller @r3 p1
+stack 0
+
+[actions]
+p1 activate @m1 ability 0
+p1 activate @m2 ability 0
+p1 activate @a1 ability 0
+
+[expect]
+decision p1 choose
+offered choose @r0
+not-offered choose @r2
+not-offered choose @r3
+
+[actions]
+p1 choose @r0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 upkeep
+
+[expect]
+controller @r1 p1
+controller @r2 p1
+controller @r3 p1
+zone @r0 graveyard
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @s2 p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 block done
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @r1
+
+[actions]
+p2 choose @r1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @r1 p2
+controller @r2 p1
+controller @r3 p1
+stack 0

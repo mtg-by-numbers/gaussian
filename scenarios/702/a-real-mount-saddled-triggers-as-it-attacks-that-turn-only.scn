@@ -1,0 +1,90 @@
+# Four seats. A real Mount (Oracle id 1b05e355-38a5-4307-9d8b-e99ec30f8ed3)
+# is saddled by one creature with enough power, tapped to pay (CR 702.171a). It attacks that
+# turn, which triggers what it does while saddled: it untaps and grows. On its controller's
+# next turn it is saddled no more (CR 702.171b), so the same attack triggers nothing.
+scenario a-real-mount-saddled-triggers-as-it-attacks-that-turn-only
+cites 702.171b 702.171a
+source cr-rule 702.171b
+seats 4
+format commander
+tag multiplayer oracle activate cost trigger attack
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Pony" oracle 1b05e355-38a5-4307-9d8b-e99ec30f8ed3
+
+[setup]
+card p1 battlefield "Stand-in Pony" as @x
+card p1 battlefield "Moss Bear" as @w
+card p1 battlefield "Hill Brute" as @z
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x
+
+[expect]
+decision p1 choose
+not-offered choose @x
+offered choose @w
+offered choose @z
+
+[actions]
+p1 choose @w
+p1 choose done
+
+[expect]
+tapped @w
+untapped @z
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+untapped @x
+counter @x +1/+1 1
+
+[actions]
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p2
+p1 attack done
+
+[expect]
+tapped @x
+counter @x +1/+1 1

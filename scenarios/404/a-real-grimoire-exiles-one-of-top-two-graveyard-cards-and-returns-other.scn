@@ -1,0 +1,40 @@
+# 090052a8 (CR 404.2): {4}, {T}: target opponent chooses one of the top two
+# cards of your graveyard. Exile that card and put the other one into your hand.
+scenario a-real-grimoire-exiles-one-of-top-two-graveyard-cards-and-returns-other
+cites 404.2
+source cr-rule 404.2
+seats 4
+format commander
+tag oracle graveyard choice multiplayer
+def "Stand-in Grimoire" oracle 090052a8-9e5b-4024-881f-5f8b65db7aa7
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Shock" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 battlefield "Stand-in Grimoire" as @grim
+card p1 graveyard "Stand-in Shock" as @g1
+card p1 graveyard "Stand-in Bear" as @g2
+card p1 graveyard "Stand-in Bear" as @g3
+mana p1 {4}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @grim target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# p2 chooses between @g1 and @g2 (NOT @g3!).
+p2 choose @g1
+
+[expect]
+known-to @g3 p2
+zone @g1 exile
+zone @g2 hand
+zone @g3 graveyard
+decision p1 priority

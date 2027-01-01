@@ -81,8 +81,11 @@ fn trample_assign_divides_between_blocker_and_defending_player() {
         &go("[$blk: 4, B: 2]"),
         "$blk.zone = B.graveyard; B.life = 18",
     );
-    for bad in ["[$blk: 1, B: 5]", "[$blk: 2, B: 3]", "[$blk: 2, B: 5]"] {
-        fail(&st, &go(bad), Code::Illegal, "");
+    // CR 702.19b: the engine asks for the blocker's share and refuses one less than lethal.
+    fail(&st, &go("[$blk: 1, B: 5]"), Code::Illegal, "Choose is not legal");
+    // CR 510.1e: only the total breaks the rule, and the engine is never shown it, so the case is not served.
+    for bad in ["[$blk: 2, B: 3]", "[$blk: 2, B: 5]"] {
+        fail(&st, &go(bad), Code::Unsupported, "action:choice-never-asked");
     }
 }
 
@@ -105,12 +108,13 @@ fn multi_blocker_assign_without_and_with_trample() {
     );
     for bad in [
         "[$b1: 3, $b2: 0, B: 1]",
-        "[$b1: 1, $b2: 2]",
         "[$b1: 2, $b1: 2]",
         "[$b1: 2, $other: 2]",
     ] {
         fail(&no_tr, &go(bad), Code::Illegal, "");
     }
+    // CR 510.1e: only the whole assignment breaks the rule, and the engine is never shown it.
+    fail(&no_tr, &go("[$b1: 1, $b2: 2]"), Code::Unsupported, "action:choice-never-asked");
 
     let with_tr = board(&[
         (TRAMPLER6, "atk", "A"),
@@ -127,7 +131,7 @@ fn multi_blocker_assign_without_and_with_trample() {
         &go("[$b1: 1, $b2: 5]"),
         "$b1.zone = battlefield; $b1.damage = 1; $b2.zone = B.graveyard; B.life = 20",
     );
-    fail(&with_tr, &go("[$b1: 1, $b2: 2, B: 3]"), Code::Illegal, "");
+    fail(&with_tr, &go("[$b1: 1, $b2: 2, B: 3]"), Code::Unsupported, "action:choice-never-asked");
 }
 
 #[test]

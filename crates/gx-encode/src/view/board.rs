@@ -6,7 +6,7 @@
 use gx_core::control::combat;
 use gx_state::event::EmitStore;
 use gx_state::event::emit::{combat_at, combat_role};
-use gx_state::store::d01_store_identity_zones::{CounterCell, Lki, Seat, Slot};
+use gx_state::store::d01_store_identity_zones::{CounterCell, Lki, Seat, SeatFacts, Slot};
 use gx_state::store::d04_control_stack::TurnPlan;
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::store::d06_layers::{CeRecord, ChEntry};
@@ -24,6 +24,8 @@ pub struct Board<'a> {
     pub(super) n: usize,
     pub(super) slots: &'a [Slot],
     pub(super) facts: &'a [u64],
+    /// Who controls whom (CR 724.1): whose secret answers a seat knows.
+    pub(super) seat_facts: &'a [SeatFacts],
     pub(super) counter_spill: &'a [CounterCell],
     pub(super) history: &'a [[u16; 64]],
     pub(super) order: &'a [u16],
@@ -50,6 +52,8 @@ pub struct Board<'a> {
     /// [`super::SeatView::stack_targets`] read.
     block_pairs: &'a [BlockPair],
     pairs: usize,
+    /// The number of the turn's combat phase, from 1 (10 "Combat header").
+    pub(super) phase: u8,
     pub(super) targets: &'a [ObjRef],
     /// Continuous effect records (06), their free mask, and locked target sets.
     ce: &'a [CeRecord],
@@ -74,6 +78,7 @@ impl<'a> Board<'a> {
             n: r.n,
             slots: r.slots,
             facts: r.facts,
+            seat_facts: r.seat_facts,
             counter_spill: r.counter_spill,
             history: r.history,
             order: r.order,
@@ -95,6 +100,7 @@ impl<'a> Board<'a> {
                 r.combat.get(combat_at::N_PAIRS).copied().unwrap_or(0),
                 r.combat.get(combat_at::N_PAIRS + 1).copied().unwrap_or(0),
             ])),
+            phase: r.combat.get(combat_at::PHASE_IX).copied().unwrap_or(0),
             block_pairs: r.block_pairs,
             targets: r.targets,
             ce: r.ce,

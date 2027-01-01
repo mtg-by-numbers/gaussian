@@ -1,0 +1,48 @@
+# Four seats. A real Mount (Oracle id 376cbc85-2941-4d97-b031-bffff86550e7) is saddled by another Mount of power
+# 3, and attacks: it has +1/+1 for each of the two Mounts its controller has, and none for one an
+# opponent has (CR 702.171b).
+scenario a-real-saddled-mount-grows-for-each-mount
+cites 702.171b
+source cr-rule 702.171b
+seats 4
+format commander
+tag multiplayer oracle activate cost trigger attack
+def "Stand-in Mount" oracle 376cbc85-2941-4d97-b031-bffff86550e7
+def "Stand-in Pony" oracle 1b05e355-38a5-4307-9d8b-e99ec30f8ed3
+
+[setup]
+card p1 battlefield "Stand-in Mount" as @x
+card p1 battlefield "Stand-in Pony" as @y
+card p2 battlefield "Stand-in Pony" as @o
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x
+p1 choose @y
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @x 3
+toughness @x 6
+tapped @y

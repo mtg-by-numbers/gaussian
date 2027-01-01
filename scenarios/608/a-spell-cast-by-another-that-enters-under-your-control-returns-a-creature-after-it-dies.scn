@@ -1,0 +1,59 @@
+# Four seats. The same cast-by-another creature enters under p1's control, triggers, and dies
+# before the trigger resolves: last known information still says it was cast, so the creature
+# card in p1's graveyard is returned.
+scenario a-spell-cast-by-another-that-enters-under-your-control-returns-a-creature-after-it-dies
+source cr-rule 608.2h
+cites 608.2h 601.2a
+seats 4
+format commander
+def "Stand-in Healer" oracle 3c7bafe9-80cd-48d0-bcae-e7910c9fb83b
+def "Stand-in Gift" oracle e3b8d70b-17aa-4a31-a4f9-319907d088c2
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Stroke" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p2 hand "Stand-in Healer" as @h
+mana p2 {W}{W}{W}{W}{W}
+card p1 hand "Stand-in Gift" as @g
+card p1 graveyard "Stand-in Bear" as @bear
+card p1 hand "Stand-in Stroke" as @k
+mana p1 {U}{U}{U}{3}{B}{B}{B}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @h
+p2 pass
+p3 pass
+p4 pass
+p1 cast @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 cast @k target @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @h graveyard
+zone @bear battlefield
+controller @bear p1

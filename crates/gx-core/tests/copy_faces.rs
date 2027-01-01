@@ -36,7 +36,7 @@ const HASTE: u64 = gx_view::chars::kw::HASTE;
 /// Card 7: a 1/1 whose back face (1) is a 3/3. Card 8: a 4/5 with no back.
 /// Card 9: a 2/2 whose back face is a sorcery (02-signature bit 13).
 /// Card 10: a 2/2 whose back face is a phenomenon (bit 9): not an instant
-/// or sorcery, so not refused by 701.27e.
+/// or sorcery, so not refused by 701.27e. Card 16: a flip card, a 1/2 whose lower half is a 3/4.
 struct Faces;
 
 impl Program for Faces {
@@ -62,18 +62,21 @@ impl Program for Faces {
             (14, 0) => Face { supertypes: LEGENDARY, ..c(0, 0, 1) },
             (15, 0) => c(2, 2, 1 << 3),
             (15, 1) => c(4, 2, 1 << 3),
+            (16, 0) => c(1, 2, 1 << 3),
+            (16, 1) => c(3, 4, 1 << 3),
             _ => Face::default(),
         }
     }
     fn layout(&self, card: u16) -> u8 {
-        if card == 15 {
-            gx_view::ce::part::layout::TRANSFORMING
-        } else {
-            gx_view::ce::part::layout::NORMAL
+        use gx_view::ce::part::layout;
+        match card {
+            7 | 9 | 10 | 15 => layout::TRANSFORMING,
+            16 => layout::FLIP,
+            _ => layout::NORMAL,
         }
     }
     fn subtypes(&self, card: u16, _: u8) -> gx_prog::filter::Subtypes {
-        [if card == 13 { GOBLIN } else { 0 }, 0, 0, 0]
+        [if card == 13 { GOBLIN } else { 0 }, 0, 0, 0, 0, 0]
     }
     fn subtype_types(&self, id: u16) -> u16 {
         u16::from(matches!(id, GOBLIN | ZOMBIE | SPIRIT)) << 3
@@ -89,7 +92,7 @@ impl Program for Faces {
     }
     fn copy_except(&self, id: u16) -> CopyExcept {
         let mk = |flags, colours, (power, toughness), sub| CopyExcept {
-            flags, colours, power, toughness, add_subtypes: [sub, 0, 0, 0], ..CopyExcept::NONE
+            flags, colours, power, toughness, add_subtypes: [sub, 0, 0, 0, 0, 0], ..CopyExcept::NONE
         };
         let (sc, sp, nc) = (copy_flag::SET_COLOURS, copy_flag::SET_PT, copy_flag::NO_COST);
         match id {
@@ -272,10 +275,13 @@ impl Game {
 }
 
 impl Game {
-    fn chars(&mut self, r: ObjRef) -> (i16, i16, u32) {
+    fn ch(&mut self, r: ObjRef) -> gx_state::store::d06_layers::ChEntry {
         gx_view::chars::pull(&*self.g, &mut *self.d, &Faces, &mut *self.x).unwrap();
-        let e =
-            gx_view::chars::get(&gx_view::derive::Buffer::view(&*self.d), r.slot as usize).unwrap();
+        gx_view::chars::get(&gx_view::derive::Buffer::view(&*self.d), r.slot as usize).unwrap()
+    }
+
+    fn chars(&mut self, r: ObjRef) -> (i16, i16, u32) {
+        let e = self.ch(r);
         (e.power, e.toughness, e.copy)
     }
 }
@@ -325,7 +331,7 @@ fn transform_keeps_the_object_with_a_new_stamp() {
     t.run("SET_FACE r0, #0, #0", &[a.to_u32()]).unwrap();
     assert!(t.live(a), "same object");
     let s = t.g.slots[a.slot as usize];
-    assert_eq!((s.face, s.status & status::TRANSFORMED != 0), (1, true));
+    assert_eq!(s.face, 1);
     assert!(s.timestamp > ts);
     assert_eq!(t.chars(a).0, 3);
     t.run("SET_FACE r0, #0, #0", &[a.to_u32()]).unwrap();
@@ -372,6 +378,29 @@ fn face_down_is_a_plain_two_two_until_turned_up() {
     assert!(t.live(a));
     assert_eq!(t.chars(a).0, 4);
     assert_eq!(t.g.slots[a.slot as usize].status & status::FACE_DOWN, 0);
+}
+
+/// CR 707.2, 708.2, 708.5: a token copy of a face-down permanent is a face-up 2/2 whose slot
+/// doesn't hold the number of the hidden card, also once the original is turned face up.
+#[test]
+fn a_token_copy_of_a_face_down_permanent_names_no_card() {
+    let mut t = Game::new();
+    t.card_id = 8;
+    let a = t.bf(0);
+    let down = Event::new(K::TurnFaceDown, 0).with_a(a.to_u32());
+    emit::<Full, dyn FullLog, St>(&mut t.g, &mut t.d, &mut Count::new(), &down, &[]).unwrap();
+    t.next = 5;
+    let (_, regs) =
+        t.run("CREATE_TOKEN_COPY r1, r0, ctx.controller", &[a.to_u32()]).unwrap();
+    let tok = ObjRef::from_u32(regs[1]);
+    for _ in 0..2 {
+        let s = t.g.slots[tok.slot as usize];
+        assert_eq!((s.card, s.face, s.status & status::FACE_DOWN), (0, 0x80, 0));
+        let (p, tg, copy) = t.chars(tok);
+        assert_eq!((p, tg, copy as u16), (2, 2, 0));
+        t.run("TURN_FACE_UP r0", &[a.to_u32()]).unwrap();
+    }
+    assert_eq!(t.chars(a).0, 4);
 }
 
 /// CR 701.58a, 701.58g: profile `CLOAK` grants ward while face down and clears
@@ -466,23 +495,28 @@ fn a_transformed_card_that_leaves_shows_its_front() {
     t.run("SET_FACE r0, #0, #0", &[a.to_u32()]).unwrap();
     t.run("DESTROY r0", &[a.to_u32()]).unwrap();
     let s = t.g.slots[a.slot as usize];
-    assert_eq!(
-        (s.zone, s.face, s.status & status::TRANSFORMED),
-        (zone::graveyard(0), 0, 0)
-    );
+    assert_eq!((s.zone, s.face), (zone::graveyard(0), 0));
 }
 
-/// 02 `SET_FACE`: `b` is the face-change code, `c` the face. Code 2 is a
-/// flip (CR 710.4): the flipped permanent has `FLIPPED`, never `TRANSFORMED`.
+/// 02 `SET_FACE`: `b` is the face-change code. Code 2 is a flip (CR 710.4): a flip card shows its lower
+/// half and has `FLIPPED`, once and for good. A double-faced card does not flip, and what transforms a
+/// permanent does nothing to a flip card (CR 701.27a).
 #[test]
-fn set_face_reads_the_code_from_b_and_the_face_from_c() {
+fn a_flip_card_flips_once_and_does_not_transform() {
     let mut t = Game::new();
+    let two_faced = t.bf(0);
+    t.card_id = 16;
     let a = t.bf(0);
-    t.run("SET_FACE r0, #2, #1", &[a.to_u32()]).unwrap();
-    let s = t.g.slots[a.slot as usize];
-    assert_eq!(s.face, 1);
-    assert_ne!(s.status & status::FLIPPED, 0, "flipped");
-    assert_eq!(s.status & status::TRANSFORMED, 0, "not transformed");
+    let mut run = |src, o: ObjRef| {
+        t.run(src, &[o.to_u32()]).unwrap();
+        let s = t.g.slots[o.slot as usize];
+        (s.face, s.status & status::FLIPPED != 0)
+    };
+    assert_eq!(run("SET_FACE r0, #0, #0", a), (0, false));
+    assert_eq!(run("SET_FACE r0, #2, #0", two_faced), (0, false));
+    assert_eq!(run("SET_FACE r0, #2, #0", a), (1, true));
+    assert_eq!(run("SET_FACE r0, #2, #0", a), (1, true));
+    assert_eq!(run("SET_FACE r0, #0, #0", a), (1, true));
 }
 
 /// CR 701.27e: only an instant or sorcery face is refused; a face that is a
@@ -780,5 +814,119 @@ fn a_single_faced_mark_is_not_added_twice() {
     for o in [tok, again] {
         assert!(chars::single_faced_token(&t.g.patches, &t.g.slots[o.slot as usize]));
     }
+    assert_eq!(t.g.check_patches(), Ok(()));
+}
+
+/// CR 707.8a, 701.27h: a token copy of a back-face-up double-faced permanent copying a
+/// single-faced card enters back face up with both faces equal to the copied card, transforms in
+/// place keeping its copied characteristics, passes its current face up to a token copy of itself,
+/// and yields a single-faced token when copied through a single-faced card.
+#[test]
+fn a_token_copy_of_a_turned_dfc_copying_a_single_faced_card_enters_transformed_and_transforms() {
+    let mut t = Game::new();
+    t.card_id = 15;
+    let dfc = t.bf(0);
+    t.card_id = 8;
+    let (plain, clone) = (t.bf(0), t.bf(0));
+    // Transform DFC to back face up, then make it a copy of plain (card 8, 4/5).
+    t.run("SET_FACE r0, #0, #0\nRET", &[dfc.to_u32()]).unwrap();
+    t.source = dfc.to_u32();
+    let ab = Event::new(K::PushAbility, 0).with_a(3).with_b(dfc.to_u32()).with_c(99).with_seat(0);
+    emit::<Full, dyn FullLog, St>(&mut t.g, &mut t.d, &mut Count::new(), &ab, &[]).unwrap();
+    let copy = "COPY_VALUE r6, r0, #0\nADD_EFFECT #0, r1, #0\nCREATE_TOKEN_COPY r2, r1, ctx.controller\nRET";
+    let (_, r) = t.run(copy, &[plain.to_u32(), dfc.to_u32()]).unwrap();
+    let tok = ObjRef::from_u32(r[2]);
+    let transformed_bit = 1u16 << gx_prog::filter::status::TRANSFORMED;
+    let ch_tok = t.ch(tok);
+    assert_eq!((ch_tok.power, ch_tok.toughness), (4, 5));
+    assert_ne!(chars::status(&ch_tok) & transformed_bit, 0);
+    assert!(chars::same_faces_token(&t.g.patches, &t.g.slots[tok.slot as usize]));
+    assert!(chars::is_back_face_up(&Faces, &t.g.patches, &t.g.slots[tok.slot as usize]));
+
+    // Token copy of the back-face-up token enters back face up and reuses the same patch.
+    let (_, r) = t.run("CREATE_TOKEN_COPY r2, r0, ctx.controller\nRET", &[tok.to_u32()]).unwrap();
+    let tok_back = ObjRef::from_u32(r[2]);
+    assert_ne!(chars::status(&t.ch(tok_back)) & transformed_bit, 0);
+    assert_eq!(
+        copy_val::patch(t.g.slots[tok.slot as usize].base),
+        copy_val::patch(t.g.slots[tok_back.slot as usize].base),
+    );
+
+    // Transform tok to front face up: stays 4/5, no longer transformed.
+    t.run("SET_FACE r0, #0, #0\nRET", &[tok.to_u32()]).unwrap();
+    let ch_front = t.ch(tok);
+    assert_eq!((ch_front.power, ch_front.toughness), (4, 5));
+    assert_eq!(chars::status(&ch_front) & transformed_bit, 0);
+    assert!(!chars::is_back_face_up(&Faces, &t.g.patches, &t.g.slots[tok.slot as usize]));
+
+    // Token copy of tok while front face up enters front face up, and can transform to back face up.
+    let (_, r) = t.run("CREATE_TOKEN_COPY r2, r0, ctx.controller\nRET", &[tok.to_u32()]).unwrap();
+    let tok_front = ObjRef::from_u32(r[2]);
+    assert_eq!(chars::status(&t.ch(tok_front)) & transformed_bit, 0);
+    t.run("SET_FACE r0, #0, #0\nRET", &[tok_front.to_u32()]).unwrap();
+    assert_ne!(chars::status(&t.ch(tok_front)) & transformed_bit, 0);
+
+    // A single-faced card copying the back-face-up token yields a single-faced token that can't transform.
+    let (_, r) = t.run(copy, &[tok_back.to_u32(), clone.to_u32()]).unwrap();
+    let single = ObjRef::from_u32(r[2]);
+    assert_eq!(chars::status(&t.ch(single)) & transformed_bit, 0);
+    assert!(chars::single_faced_token(&t.g.patches, &t.g.slots[single.slot as usize]));
+    assert!(!chars::same_faces_token(&t.g.patches, &t.g.slots[single.slot as usize]));
+    let before = t.log.of(K::SetFace);
+    t.run("SET_FACE r0, #0, #0\nRET", &[single.to_u32()]).unwrap();
+    assert_eq!(t.log.of(K::SetFace), before);
+    assert_eq!(t.g.check_patches(), Ok(()));
+}
+
+/// CR 707.8a: a front-face-up double-faced permanent that becomes a copy of another front-face-up
+/// copy of the same card still applies that copy effect to both faces of a token copy, so turning
+/// the token over keeps the front face's characteristics (2/2, not 4/2).
+#[test]
+fn a_token_copy_of_a_dfc_copying_itself_keeps_copied_face_when_transformed() {
+    let mut t = Game::new();
+    t.card_id = 15;
+    let (a, b) = (t.bf(0), t.bf(0));
+    t.source = a.to_u32();
+    let ab = Event::new(K::PushAbility, 0).with_a(3).with_b(a.to_u32()).with_c(99).with_seat(0);
+    emit::<Full, dyn FullLog, St>(&mut t.g, &mut t.d, &mut Count::new(), &ab, &[]).unwrap();
+    let copy = "COPY_VALUE r6, r0, #0\nADD_EFFECT #0, r1, #0\nCREATE_TOKEN_COPY r2, r1, ctx.controller\nRET";
+    let (_, r) = t.run(copy, &[a.to_u32(), b.to_u32()]).unwrap();
+    let tok = ObjRef::from_u32(r[2]);
+    let transformed_bit = 1u16 << gx_prog::filter::status::TRANSFORMED;
+    let ch = t.ch(tok);
+    assert_eq!((ch.power, ch.toughness), (2, 2));
+    assert_eq!(chars::status(&ch) & transformed_bit, 0);
+    assert!(chars::same_faces_token(&t.g.patches, &t.g.slots[tok.slot as usize]));
+
+    t.run("SET_FACE r0, #0, #0\nRET", &[tok.to_u32()]).unwrap();
+    let ch = t.ch(tok);
+    assert_eq!((ch.power, ch.toughness), (2, 2), "must not flip to card 15's 4/2 back face");
+    assert_ne!(chars::status(&ch) & transformed_bit, 0);
+    assert_eq!(t.g.check_patches(), Ok(()));
+}
+
+/// CR 707.8a, 707.9b: `CREATE_TOKEN_COPY_EXCEPT` on a back-face-up same-faces token preserves both
+/// the new copy exception (4/4 black Zombie) and back-face-up entry.
+#[test]
+fn a_token_copy_except_of_a_same_faces_back_token_keeps_exception_and_back_face() {
+    let mut t = Game::new();
+    t.card_id = 15;
+    let dfc = t.bf(0);
+    t.card_id = 13;
+    let gob = t.bf(0);
+    t.run("SET_FACE r0, #0, #0\nRET", &[dfc.to_u32()]).unwrap();
+    t.source = dfc.to_u32();
+    let ab = Event::new(K::PushAbility, 0).with_a(3).with_b(dfc.to_u32()).with_c(99).with_seat(0);
+    emit::<Full, dyn FullLog, St>(&mut t.g, &mut t.d, &mut Count::new(), &ab, &[]).unwrap();
+    let copy = "COPY_VALUE r6, r0, #0\nADD_EFFECT #0, r1, #0\nCREATE_TOKEN_COPY r2, r1, ctx.controller\nRET";
+    let (_, r) = t.run(copy, &[gob.to_u32(), dfc.to_u32()]).unwrap();
+    let tok = ObjRef::from_u32(r[2]);
+    let op = format!("CREATE_TOKEN_COPY_EXCEPT #{}, r0, ctx.controller\nRET", copy_ex::pack_op(2, false, 1));
+    let (_, r) = t.run(&op, &[tok.to_u32()]).unwrap();
+    let ex_tok = ObjRef::from_u32(r[2]);
+    let transformed_bit = 1u16 << gx_prog::filter::status::TRANSFORMED;
+    t.check_patched(ex_tok, (4, 4, 0, BLACK), &[GOBLIN, ZOMBIE]);
+    assert_ne!(chars::status(&t.ch(ex_tok)) & transformed_bit, 0);
+    assert!(chars::same_faces_token(&t.g.patches, &t.g.slots[ex_tok.slot as usize]));
     assert_eq!(t.g.check_patches(), Ok(()));
 }

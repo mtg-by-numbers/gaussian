@@ -1,0 +1,45 @@
+# The target of the other mode (Oracle id 400b2e17-ee48-4e22-a8a6-a607c215d1a2) is an artifact: its activated abilities, a mana ability among
+# them, can't be activated until the controller's next turn. The other artifact's can.
+scenario a-real-lesson-keeps-an-artifacts-abilities-from-use-until-its-controllers-next-turn
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag keyword multiplayer oracle cast activate
+def "Exam" oracle 400b2e17-ee48-4e22-a8a6-a607c215d1a2
+def "Green Stone" oracle 376ee366-e082-402f-b4db-6592fcfcacd2
+
+[setup]
+card p1 hand "Exam" as @exam
+card p2 battlefield "Green Stone" as @s1
+card p2 battlefield "Green Stone" as @s2
+mana p1 {W}{1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @exam mode 1 target @s1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 priority
+not-offered activate @s1
+offered activate @s2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass-to p1 upkeep
+p1 pass
+
+[expect]
+decision p2 priority
+offered activate @s1

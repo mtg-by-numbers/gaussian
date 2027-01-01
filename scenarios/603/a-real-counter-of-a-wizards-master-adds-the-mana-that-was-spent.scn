@@ -1,0 +1,41 @@
+# With a Wizard p1 gets as much mana as was spent on the countered spell, in the next main phase.
+scenario a-real-counter-of-a-wizards-master-adds-the-mana-that-was-spent
+cites 603.7c 608.2h
+source cr-rule 603.7c
+seats 2
+format duel
+tag trigger delayed counter mana oracle
+def "Quick Tide" oracle 35e2f82e-7ca3-4a92-9134-b7999eef5337
+def "Quiet Scribe" oracle f32c5530-6692-4d47-8789-c73da23fd5b7
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Quiet Scribe" as @wizard
+card p1 hand "Quick Tide" as @tide
+card p1 hand "Plain Bear" as @spell
+mana p1 {W}{W}{U}{U}{U}{B}{R}{R}{G}{G}{G}{3}
+card p1 library "Plain Bear" x 12
+card p2 library "Plain Bear" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 cast @tide target @spell
+p1 pass
+p2 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p1 main2
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+pool p1 2

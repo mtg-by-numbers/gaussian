@@ -1,0 +1,58 @@
+# CR 601.2a, 601.2g: a spell of {3}{B} is paid with three lands and the last card in the hand, discarded
+# for {B}. The spell is on the stack by then and is no card to discard: the other card, a creature of
+# {4}{B}, has only the spell to discard and stays one short. The card discarded is the seventh in the
+# graveyard, so a creature gets +3/+0 while the cost is paid (CR 611.3a), which keeps nothing from being paid.
+scenario the-last-hand-card-is-discarded-for-mana-though-it-turns-on-a-condition-on-the-graveyard
+cites 601.2g
+source cr-rule 601.2g
+seats 4
+format commander
+tag cast mana oracle
+def "Card A" oracle ba95f24d-42da-48ce-bcf1-1b7c4b3c45b5
+def "Card B" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card C" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card D" oracle 324824cb-f938-401c-b9b5-d8908b431ef0
+def "Card E" oracle c19f79bb-a608-4455-98ef-aac129cea8c5
+
+[setup]
+life p1 3
+card p1 battlefield "Card A" as @maker
+card p1 battlefield "Card B" as @l1
+card p1 battlefield "Card B" as @l2
+card p1 battlefield "Card B" as @l3
+card p1 battlefield "Card E" as @grows
+card p1 hand "Card A" as @last
+card p1 hand "Card D" as @spell
+card p1 graveyard "Filler Card" x 6
+card p2 battlefield "Card C" as @aim
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+not-castable @last
+power @grows 2
+
+[actions]
+p1 cast @spell
+p1 choose target @aim
+p1 activate @maker ability 0
+p1 choose @last
+
+[expect]
+power @grows 5
+
+[actions]
+p1 activate @l1 ability 0
+p1 activate @l2 ability 0
+p1 activate @l3 ability 0
+
+[expect]
+zone @spell stack
+zone @last graveyard
+life p1 3
+decision p1 priority

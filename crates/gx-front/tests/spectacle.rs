@@ -14,7 +14,7 @@ use gx_front::lower::{self, ability, flow, mech};
 use gx_front::ogram::{self, FaceRec, Release};
 use gx_ir::ability::Ability;
 use gx_ir::arith::History;
-use gx_ir::casting::Casting;
+use gx_ir::casting::{AltCost, Casting};
 use gx_ir::effect::Effect;
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
@@ -71,22 +71,20 @@ fn spectacle_mechanic_with_extra_fields_or_missing_cost_refuses() {
 
 #[test]
 fn spectacle_cost_paid_condition_lowers_to_alt_cost_paid() {
-    assert!(flow::KINDS.contains(&"ObjectState::CostPaid"));
-    assert!(flow::KINDS.contains(&"CastCost::Spectacle"));
     let paid = json(
         r#"{"kind":"ObjectMatches","args":{"object":{"kind":"Source"},"filter":{"kind":"State","args":{"CostPaid":"Spectacle"}}}}"#,
     );
-    assert_eq!(flow::condition(&paid), Ok(Cond::AltCostPaid));
+    assert_eq!(flow::condition(&paid), Ok(Cond::AltCostPaid(AltCost::Spectacle)));
     let not_paid = json(
         r#"{"kind":"ObjectMatches","args":{"object":{"kind":"Source"},"filter":{"kind":"Not","args":{"kind":"State","args":{"CostPaid":"Spectacle"}}}}}"#,
     );
     assert_eq!(
         flow::condition(&not_paid),
-        Ok(Cond::Not(Box::new(Cond::AltCostPaid)))
+        Ok(Cond::Not(Box::new(Cond::AltCostPaid(AltCost::Spectacle))))
     );
     // Another cast cost keeps refusing.
     let other = json(
-        r#"{"kind":"ObjectMatches","args":{"object":{"kind":"Source"},"filter":{"kind":"State","args":{"CostPaid":"Prowl"}}}}"#,
+        r#"{"kind":"ObjectMatches","args":{"object":{"kind":"Source"},"filter":{"kind":"State","args":{"CostPaid":"Emergence"}}}}"#,
     );
     assert!(flow::condition(&other).is_err());
     let _ = ability::ability;
@@ -156,7 +154,7 @@ fn real_spectacle_faces_lower() {
     assert!(intervening.card.abilities.iter().any(|a| matches!(
         a,
         Ability::Triggered { body, .. }
-            if matches!(body.effects.first(), Some(Effect::Intervening(Cond::AltCostPaid)))
+            if matches!(body.effects.first(), Some(Effect::Intervening(Cond::AltCostPaid(AltCost::Spectacle))))
     )));
 
     let if_body = ix
@@ -166,6 +164,6 @@ fn real_spectacle_faces_lower() {
     assert!(if_body.card.abilities.iter().any(|a| matches!(
         a,
         Ability::Triggered { body, .. }
-            if matches!(body.effects.first(), Some(Effect::If { cond: Cond::AltCostPaid, .. }))
+            if matches!(body.effects.first(), Some(Effect::If { cond: Cond::AltCostPaid(AltCost::Spectacle), .. }))
     )));
 }

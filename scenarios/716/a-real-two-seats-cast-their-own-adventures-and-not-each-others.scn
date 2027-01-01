@@ -1,0 +1,71 @@
+# Two seats each own and control a real adventurer card (Oracle id
+# 5783facf-d26e-4aae-a753-b9dc553361c1). Each dies under its owner: each card lies in its
+# owner's graveyard and only that owner's trigger gives permission to cast it (CR 109.5,
+# 400.3, 716.3). p1 may cast only p1's card, p2 only p2's.
+scenario a-real-two-seats-cast-their-own-adventures-and-not-each-others
+cites 716.1
+source cr-rule 716.1
+seats 4
+format commander
+tag oracle faces cast graveyard trigger multiplayer owner
+def "Stand-in Rider" oracle 5783facf-d26e-4aae-a753-b9dc553361c1
+def "Black Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Rider" as @k1
+card p2 battlefield "Stand-in Rider" as @k2
+card p1 battlefield "Black Swamp" x 3
+card p2 battlefield "Black Swamp" x 3
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @k1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @k1 graveyard
+castable-face @k1 1 inset
+not-castable-face @k1 0
+
+[actions]
+p1 op DESTROY @k2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @k1 graveyard
+zone @k2 graveyard
+castable-face @k1 1 inset
+not-castable-face @k2 1 inset
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+decision p2 priority main1
+castable-face @k2 1 inset
+not-castable-face @k1 1 inset
+
+[actions]
+p2 cast @k2 face 1 as inset
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @k2 exile
+life p2 39
+not-castable-face @k2 0
+not-castable-face @k1 1 inset

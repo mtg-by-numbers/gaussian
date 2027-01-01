@@ -1,0 +1,38 @@
+# Target opponent reveals their hand; its controller may copy an instant or sorcery card there and, if they do, may cast
+# the copy free (Oracle id 938ba053; CR 118.12, 707.12). The card stays in that hand.
+scenario a-real-reversal-copies-a-spell-in-the-hand-it-looks-at
+cites 118.12 707.12
+source cr-rule 118.12
+seats 2
+format duel
+tag choice trigger oracle
+def "Stand-in Reversal" oracle 938ba053-35f6-4424-a978-bf915709572c
+def "Back Home" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Reversal" as @x
+card p2 hand "Back Home" as @spell
+await-copy @c @spell
+card p2 battlefield "Field Hound" as @theirs
+mana p1 {R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 choose target p2
+p1 pass
+p2 pass
+p1 choose yes
+p1 choose @spell
+p1 choose @c
+p1 choose target @theirs
+p1 pass
+p2 pass
+
+[expect]
+zone @spell hand
+zone @theirs hand

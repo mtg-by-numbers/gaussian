@@ -20,9 +20,6 @@ use crate::lower::ability::ability as lower_ability;
 use crate::lower::{args, empty, kind};
 use gx_ir::ability::Ability;
 
-/// The parser kinds this lane lowers everywhere: none (the chain only).
-pub const KINDS: &[&str] = &[];
-
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),

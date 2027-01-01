@@ -1,0 +1,49 @@
+# CR 120.10, 406.1: a real spell (Oracle id 55d1a788) deals damage equal to the colours of mana spent on it,
+# here five, to an indestructible 0/1 and exiles as many cards from the top of p1's library as the
+# excess damage dealt this way: four, which p1 may play.
+scenario a-real-exile-of-the-excess-damage-lets-the-cards-be-played
+cites 120.10 406.1
+source cr-rule 120.10
+seats 4
+format commander
+tag damage excess exile oracle multiplayer
+def "Last Agony" oracle 55d1a788-fe9a-4e19-a524-6709f728ea28
+def "Iron Post" oracle f90fe86c-5cca-483b-93c2-6e856fa01c88
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p2 battlefield "Iron Post" as @post
+card p1 hand "Last Agony" as @one
+card p1 library "Plain Forest" as @f1
+card p1 library "Plain Forest" as @f2
+card p1 library "Plain Forest" as @f3
+card p1 library "Plain Forest" as @f4
+card p1 library "Plain Forest" as @f5
+mana p1 {W}{U}{B}{R}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one target @post
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+damage @post 5
+count p1 library 9
+zone @f1 exile
+zone @f4 exile
+zone @f5 library
+
+[actions]
+p1 play @f1
+
+[expect]
+zone @f1 battlefield

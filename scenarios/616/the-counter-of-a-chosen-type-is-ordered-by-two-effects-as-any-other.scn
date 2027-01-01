@@ -1,0 +1,54 @@
+# Four seats. A creature enters and its controller names the type for which a creature of theirs gives a counter
+# more. One effect of theirs puts one counter more and one puts twice as many: they are asked which comes first.
+# (CR 616.1, 614.12)
+scenario the-counter-of-a-chosen-type-is-ordered-by-two-effects-as-any-other
+cites 616.1 614.12 101.4
+source cr-rule 616.1
+seats 4
+format commander
+tag replace choose subtype counters oracle multiplayer
+def "Card A" oracle 1f91297a-ec2b-4ea8-9198-aa1daac20ff8
+def "Card B" oracle ca0cc02b-b106-4eca-9388-d4b48dd3be49
+def "Card C" oracle a1f3da21-af6d-450e-bf0b-985d158418e6
+
+[setup]
+card p1 hand "Card A" as @g
+card p1 hand "Card A" as @a
+mana p1 {W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{C}{C}{C}{C}{C}{C}{C}{C}
+card p1 battlefield "Card B" as @m
+card p1 battlefield "Card C" as @h
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Bear
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose Bear
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @h
+
+[expect]
+decision p1 priority
+counter @a +1/+1 4

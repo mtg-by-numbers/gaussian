@@ -29,7 +29,7 @@ type WideSubtypes = [u16; WIDE];
 const fn subtype_output_reads_types(op: Op) -> bool {
     matches!(
         op,
-        Op::AddSubtypes | Op::SetSubtypes | Op::SetCreatureSubtypes
+        Op::AddSubtypes | Op::SetSubtypes | Op::SetCreatureSubtypes | Op::ClearLandSubtypes
     )
 }
 
@@ -40,9 +40,11 @@ pub(crate) const fn writes(op: Op) -> FieldMask {
     match op {
         Op::AddTypes => cf::CHARS_TYPES,
         Op::SetTypes | Op::RemoveTypes => cf::CHARS_TYPES | cf::CHARS_SUBTYPES,
-        Op::AddSubtypes | Op::RemoveSubtypes | Op::SetSubtypes | Op::SetCreatureSubtypes => {
-            cf::CHARS_SUBTYPES
-        }
+        Op::AddSubtypes
+        | Op::RemoveSubtypes
+        | Op::SetSubtypes
+        | Op::SetCreatureSubtypes
+        | Op::ClearLandSubtypes => cf::CHARS_SUBTYPES,
         _ => 0,
     }
 }
@@ -67,6 +69,14 @@ pub(crate) fn reads(prog: &dyn Program, e: &CeEntry, p: &Part) -> FieldMask {
         }
     }
     mask
+}
+
+/// Whether the `CONTROLS_AT_LEAST` count of entry `e` can move in layer 4. One with a filter beside a
+/// part of this layer asks for names and controllers alone (`gx-compile::statics::gate`), which are
+/// final before it (CR 613.1), so no effect here changes whether `e` exists (CR 613.8a).
+fn counts_types(w: &Walk<'_, '_>, e: &CeEntry) -> bool {
+    let slot = w.f.slots.get(usize::from(e.src as u16));
+    slot.is_none_or(|s| ce::cond::entry_filter(w.f, w.prog, s, e).is_none())
 }
 
 /// Canonical sorted set of non-zero subtype ids present in `to` but not `from`.
@@ -119,27 +129,25 @@ fn clear_wide_for_set(
     }
 }
 
-/// Mirrors `subtype::apply` on a `WideSubtypes` buffer without overflowing the
-/// 4-cell inline limit during speculative dependency probing.
-fn apply_wide_subtype(
+/// Clears land subtypes from `cur` without disturbing other subtype kinds (CR 205.3i, 305.7).
+fn clear_wide_land(prog: &dyn Program, cur: &mut WideSubtypes) {
+    for id in cur.iter_mut() {
+        if *id != 0 && prog.subtype_types(*id) & ty::LAND != 0 {
+            *id = 0;
+        }
+    }
+}
+
+fn apply_wide_op(
     prog: &dyn Program,
     cur: &mut WideSubtypes,
     all_out: &mut bool,
     p: &Part,
+    ids: [u16; 4],
     t: u16,
 ) {
     let can_all = t & (ty::CREATURE | ty::KINDRED) != 0;
     let all = p.arg == ALL_CREATURE_TYPES;
-    let ids = if all {
-        [0; 4]
-    } else {
-        [
-            p.arg as u16,
-            (p.arg >> 16) as u16,
-            (p.arg >> 32) as u16,
-            (p.arg >> 48) as u16,
-        ]
-    };
     match p.op {
         Op::SetSubtypes => {
             clear_wide_for_set(prog, cur, all_out, ids, all, t);
@@ -156,10 +164,33 @@ fn apply_wide_subtype(
             }
             *all_out = all;
         }
+        Op::ClearLandSubtypes if t & ty::LAND != 0 => clear_wide_land(prog, cur),
         Op::AddSubtypes if all && can_all => *all_out = true,
         Op::RemoveSubtypes if all => *all_out = false,
         _ => {}
     }
+}
+
+/// Mirrors `subtype::apply` on a `WideSubtypes` buffer without overflowing the
+/// 4-cell inline limit during speculative dependency probing.
+fn apply_wide_subtype(
+    prog: &dyn Program,
+    cur: &mut WideSubtypes,
+    all_out: &mut bool,
+    p: &Part,
+    t: u16,
+) {
+    let ids = if p.arg == ALL_CREATURE_TYPES {
+        [0; 4]
+    } else {
+        [
+            p.arg as u16,
+            (p.arg >> 16) as u16,
+            (p.arg >> 32) as u16,
+            (p.arg >> 48) as u16,
+        ]
+    };
+    apply_wide_op(prog, cur, all_out, p, ids, t);
     if p.op == Op::RemoveSubtypes {
         for c in cur.iter_mut() {
             if *c != 0 && ids.contains(c) {
@@ -453,8 +484,7 @@ pub(super) fn provides(
     // Once started with a fixed member set from an earlier layer (CR 613.6),
     // `x`'s membership cannot change in layer 4, though a card-type change can
     // still alter what a subtype op does to a shared member (CR 613.8a).
-    let fixed =
-        derive::has(w.started, x0.ce.effect as usize) && w.fixed_set(x0.ce.effect).is_some();
+    let fixed = w.fixed(&x0.ce).is_some();
     let (yw, xr, sub_out) = group_rw(w, buf, y_mask, x_mask);
     let output_check = sub_out && yw & cf::CHARS_TYPES != 0;
     // CR 613.8a: a conditional entry's existence depends on a layer-4 type
@@ -469,6 +499,7 @@ pub(super) fn provides(
             && w.present(&ex.ce)
             && !derive::has(w.started, ex.ce.effect as usize)
             && ex.ce.reserve as u8 == static_cond::CONTROLS_AT_LEAST
+            && counts_types(w, &ex.ce)
         {
             cond_x |= 1 << xi;
         }

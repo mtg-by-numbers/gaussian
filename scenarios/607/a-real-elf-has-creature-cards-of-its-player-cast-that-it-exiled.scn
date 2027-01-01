@@ -1,0 +1,70 @@
+# The creature exiles cards of graveyards, and in p1's turn p1 may cast creature spells from among those that p1 owns, for
+# three counters besides. An instant, a creature card of p2 and the instant half of a creature card are not offered, nor is
+# anything in the turn of p2, though the card has flash.
+scenario a-real-elf-has-creature-cards-of-its-player-cast-that-it-exiled
+cites 607.2a
+source cr-rule 607.2a
+seats 2
+format duel
+tag cast cost counters exile oracle
+def "Stand-in Elf" oracle 2cabf7a4-17af-45c7-b314-a84f5dc0d070
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Viper" oracle 8957f7c2-040c-4048-9f21-efa7c97682b7
+def "Stand-in Giant" oracle d6d72f5f-8f5d-4180-b514-f22ff5482902
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Stand-in Elf" as @elf
+card p1 battlefield "Moss Bear" as @fat counter +1/+1 9
+card p1 battlefield "Moss Bear" as @fat2 counter charge 9
+card p1 graveyard "Stand-in Viper" as @viper
+card p1 graveyard "Stand-in Giant" as @giant
+card p1 graveyard "Stand-in Growth" as @growth
+card p2 graveyard "Moss Bear" as @bear
+mana p1 {G}{G}{R}{R}{4}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @elf ability 1 target @viper
+p1 choose @fat
+p1 pass
+p2 pass
+p1 op UNTAP @elf
+p1 activate @elf ability 1 target @giant
+p1 choose @fat
+p1 pass
+p2 pass
+p1 op UNTAP @elf
+p1 activate @elf ability 1 target @growth
+p1 choose @fat
+p1 pass
+p2 pass
+p1 op UNTAP @elf
+p1 activate @elf ability 1 target @bear
+p1 choose @fat
+p1 pass
+p2 pass
+
+[expect]
+zone @viper exile
+zone @bear exile
+castable-as @viper held-cost
+castable-as @giant held-cost
+not-castable-as @giant held-cost-other
+not-castable-as @growth held-cost
+not-castable-as @bear held-cost
+not-castable-impulse @viper
+
+[actions]
+p1 cast @viper as held-cost
+p1 choose @fat2
+p1 choose @fat2
+p1 choose @fat2
+
+[expect]
+zone @viper stack
+counter @fat2 charge 6
+pool p1 6

@@ -17,8 +17,14 @@ pub enum Seats {
     All,
     /// Every opponent of the ability's controller (CR 102.2, 102.3).
     Opponents,
+    /// Every opponent of the ability's controller, starting with the next player in turn order after
+    /// that controller (CR 101.4).
+    OpponentsFromYou,
     /// Every player still in the game, "starting with you" (CR 701.38a).
     AllFromYou,
+    /// As [`Self::AllFromYou`], and each player votes: the body is one vote, done again for each further vote
+    /// the player must or may cast (CR 701.38d).
+    Voters,
 }
 
 /// The players of some seats of whom a condition is true (CR 102.1, 603.4, 608.2h): "an
@@ -33,26 +39,71 @@ pub struct Who {
     pub cond: crate::flow::Cond,
 }
 
-/// What a player must be to be a target (CR 115.1, 601.2c, 608.2b): "target player who ...".
+/// What a player must be to be a target (CR 115.1, 601.2c, 608.2b): "target player who ...", or for a
+/// creature to attack them or block their creatures (CR 508.1c, 509.1b).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Quality {
     /// Another player than this one.
     Not(crate::filter::PlayerRef),
-    /// Has more (`Gt`) or fewer (`Lt`) of something than the other player.
-    Than(
-        crate::flow::Measure,
-        crate::value::Cmp,
-        crate::filter::PlayerRef,
-    ),
+    /// Has more (`Gt`) or fewer (`Lt`) of something than the other player, or by a lead at least
+    /// or at most as many.
+    Than(Than),
+    /// Has at least so many of something.
+    AtLeast(crate::flow::Measure, u8),
+    /// At least so many of the objects that pass the filter for it share a creature type (CR 205.3m).
+    Alike(crate::filter::Filter, u8),
+    /// No opponent of the controller has more life (CR 119.1): one with the most life among them.
+    MostLife,
+    /// They have a poison counter (CR 122.1f).
+    Poisoned,
+    /// They are the monarch (CR 726.1).
+    Monarch,
     /// It is their turn (CR 102.1).
     Active,
     /// They attacked this turn (CR 508.1).
     Attacked,
+    /// The ability's source was declared as an attacker attacking them this turn (CR 508.1b, 508.6).
+    AttackedBySource,
+    /// They attacked this player during their own last turn (CR 508.6, 500.1).
+    AttackedInTheirTurn(crate::filter::PlayerRef),
     /// They lost life this turn (CR 119.3).
     LostLife,
     /// The ability's source dealt them damage this turn (CR 120.3a), combat damage only when true
     /// (CR 510.2).
     DamagedBySource(bool),
+    /// A possible defending player (CR 506.2, 508.1b): any opponent of the active player still in
+    /// the game during the combat phase.
+    PossibleDefender,
+}
+
+impl Quality {
+    /// The filter by which it counts, if it does.
+    pub fn counts(&self) -> Option<&crate::filter::Filter> {
+        use crate::flow::Measure::Count;
+        match self {
+            Self::Than(Than { by: Count(f), .. })
+            | Self::AtLeast(Count(f), _)
+            | Self::Alike(f, _) => Some(f),
+            _ => None,
+        }
+    }
+}
+
+/// How many of something a target player has against another player ([`Quality::Than`]).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Than {
+    /// What is counted for each of the two.
+    pub by: crate::flow::Measure,
+    /// How the target player's number compares.
+    pub cmp: crate::value::Cmp,
+    /// The other player.
+    pub other: crate::filter::PlayerRef,
+    /// Added to the other player's number: 2 for "at least two more than", -2 for "at least two
+    /// fewer than".
+    pub lead: i8,
+    /// Asked as the target is chosen and not again on resolution ("... than you do as you activate
+    /// this ability"; CR 601.2c, 608.2b).
+    pub announced: bool,
 }
 
 /// An instruction done for each player.

@@ -1,0 +1,57 @@
+# p1's creature (Oracle id 278e51fe) has p1 and an opponent draw a card each in place of that opponent's
+# draw of two or more cards. Another creature (Oracle id 1463795b) lets nobody draw more than one card each
+# turn. p2 draws one with a spell (Oracle id c81ca8ff). Then a spell (Oracle id 8f32ceb2) has p2 draw two
+# cards, none of which p2 can draw: p1 draws nothing either.
+scenario nothing-is-drawn-in-place-of-draws-beyond-the-one-of-the-turn
+cites 614.17c 121.2b
+source cr-rule 614.17c
+seats 4
+format commander
+tag oracle replace draw multiplayer
+def "Toll Cat" oracle 278e51fe-3cd9-4c82-bd81-2164771f8611
+def "Two Pages" oracle 8f32ceb2-92c2-4dde-bf73-40bb79c3fcef
+def "One Page" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Strict Spirit" oracle 1463795b-ec0c-44d6-ae1a-55f78d9843ec
+
+[setup]
+card p1 battlefield "Toll Cat" as @c
+card p2 hand "Two Pages" as @w
+card p2 hand "One Page" as @o
+card p3 battlefield "Strict Spirit" as @m
+mana p2 {3}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @o
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @o graveyard
+count p1 hand 0
+count p2 hand 2
+count p3 hand 0
+count p4 hand 0
+
+[actions]
+p1 pass
+p2 cast @w target p2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @w graveyard
+count p1 hand 0
+count p2 hand 1
+count p3 hand 0
+count p4 hand 0

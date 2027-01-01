@@ -1,0 +1,97 @@
+# CR 701.26a, 113.10, 603.2, 508.1f. Oracle id 7c376ea9 gives each creature of p1's a trigger: its first tap in each of
+# p1's turns puts a +1/+1 counter on it. One creature was tapped and untapped before the enchantment came (Oracle id
+# 67aa946d untapped it): attacking is its second time. The creature beside it attacks and is tapped for the first
+# time. In p2's turn nothing triggers.
+scenario a-real-creature-given-the-trigger-grows-the-first-time-it-becomes-tapped-in-your-turn
+cites 701.26a
+source cr-rule 701.26a
+seats 4
+format commander
+tag trigger tap counters granted combat oracle multiplayer
+def "Card A" oracle 67aa946d-e694-494e-ba0c-44880d5bc03e
+def "Card B" oracle 546f037b-aea8-4c7a-9b66-373f1be0bac6
+def "Card C" oracle 7c376ea9-d50a-4cc3-ae40-7bac3a926f20
+def "Land" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Card A" as @hero
+card p1 battlefield "Card B" as @t1
+card p1 battlefield "Bear" as @a
+card p1 battlefield "Bear" as @b
+card p1 battlefield "Land" as @l
+card p1 hand "Card C" as @tale
+mana p1 {W}{2}{G}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @t1 target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+untapped @a
+untapped @t1
+events TriggerPend 2
+
+[actions]
+p1 cast @tale
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p2
+
+[expect]
+tapped @a
+events TriggerPend 4
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @b +1/+1 1
+counter @a +1/+1 0
+untapped @b
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass
+p3 pass
+p4 pass
+p1 activate @l
+p1 activate @t1 target @b
+p1 pass
+
+[expect]
+tapped @t1
+events TriggerPend 4

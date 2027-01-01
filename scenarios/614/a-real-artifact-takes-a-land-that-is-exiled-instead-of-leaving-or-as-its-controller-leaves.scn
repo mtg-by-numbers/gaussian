@@ -1,0 +1,61 @@
+# An artifact mills an opponent and puts a land card of that graveyard onto the battlefield tapped under its controller's
+# control, with the ability that it is exiled instead of leaving (CR 113.10, 614.1a). One goes to its owner's hand and is exiled;
+# the other is exiled as the player who controls it leaves the game (CR 800.4a).
+scenario a-real-artifact-takes-a-land-that-is-exiled-instead-of-leaving-or-as-its-controller-leaves
+cites 614.6 800.4a
+source cr-rule 614.6
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Root Engine" oracle 77398866-eebb-4091-b566-7726f8194a59
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Low Marsh" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+card p1 battlefield "Root Engine" as @t
+card p2 graveyard "Red Ridge" as @r
+card p2 graveyard "Low Marsh" as @s
+card p2 graveyard "Plain Cub" as @c
+mana p1 {4}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @t target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @r
+
+[expect]
+zone @r battlefield
+tapped @r
+controller @r p1
+zone @s graveyard
+
+[actions]
+p1 op UNTAP @t
+p1 activate @t target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @s
+p2 op MOVE @r hand
+
+[expect]
+zone @r exile
+zone @s battlefield
+
+[actions]
+p1 concede
+
+[expect]
+zone @s exile

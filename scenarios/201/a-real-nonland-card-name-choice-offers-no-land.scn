@@ -1,0 +1,42 @@
+# p1's real sorcery (Oracle id deeb942b-cf50-43f7-90a9-bdce4e42123a) has p1 choose a nonland card name. The names of
+# the lands in the game are not offered; whether a card is a land is read from the card itself, not
+# from the battlefield, where none of them is (CR 201.4a).
+scenario a-real-nonland-card-name-choice-offers-no-land
+cites 201.4a
+source cr-rule 201.4a
+seats 2
+format duel
+tag names decision oracle
+def "Card A" oracle deeb942b-cf50-43f7-90a9-bdce4e42123a
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Card A" as @v
+card p2 library "Card B" as @l
+card p2 graveyard "Card C" as @f
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 4
+mana p1 {B}{B}{B}{B}
+tape shuffle p2 1 2 3 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @v target p2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose "Card B"
+offered choose "Card A"
+not-offered choose "Card C"
+
+[actions]
+p1 choose "Card B"
+p1 choose @l
+
+[expect]
+zone @l exile
+zone @f graveyard

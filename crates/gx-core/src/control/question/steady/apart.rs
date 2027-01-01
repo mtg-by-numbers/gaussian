@@ -10,17 +10,17 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "The judge".
 
-use gx_prog::filter::{Filter, atom};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::spec::facet;
 use gx_prog::op::{Arg, Ctx as Slot, Instr, Opcode};
 use gx_prog::spell::{Ability, Leg, leg};
 use gx_prog::subtype_kinds::ty;
-use gx_state::event::EmitStore;
+use gx_prog::touch::Touch;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::d06_layers::CeEntry;
 use gx_state::zone;
-use gx_view::ce::part::{Op as Layer, Part, static_cond as cond};
+use gx_view::ce;
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program};
 
@@ -29,40 +29,43 @@ use super::super::super::activate::{self, SLOT_WORDS, ability_of, mana_mask};
 use super::super::super::{Ctx, GameStore, StepError};
 use super::super::Asked;
 use super::super::hand::{has, mark};
-use super::{by, leaves, of_leg};
+use super::{apart_from, leaves};
 
-/// Whether `f`, the condition of a static ability on its own source, looks at that object alone.
-pub(super) fn itself(f: &Filter) -> bool {
-    let own = [
-        atom::SOURCE,
-        atom::SUBTYPE,
-        atom::SUBTYPE_IN,
-        atom::TYPE_ANY,
-        atom::COUNTERS,
-    ];
-    let mut atoms = f.atoms.iter().take(usize::from(f.atoms_n));
-    (f.self_reads | f.ctx_reads) & facet::ATTACH == 0 && atoms.all(|a| own.contains(&a.kind))
+/// What decides about the effect of entry `e` where it is worked out anew for the condition of its static
+/// ability alone (CR 611.3a): what that condition looks at, nothing where that is its source and no other
+/// object, or where no payment of `seat` reads what the static says ([`apart_from`]). `None` where the effect is worked out from more than that.
+pub(in crate::control) fn anew<G: GameStore>(
+    (g, prog, seat): (&G, &dyn Program, u8),
+    e: &CeEntry,
+) -> Option<Touch> {
+    let row = e.flags & ce::flag::GRANTED == 0 && e.record == ce::NO_RECORD;
+    // The entry has the condition, and the number of the ability on the face.
+    if !row || e.reserve == 0 || prog.part(e.routine, e.part)?.op.is_anew() {
+        return None;
+    }
+    let f = g.facts();
+    let s = f.slots.get(usize::from(e.src as u16))?;
+    let (at, theirs) = (ce::entry_static(&f, prog, s, e), s.controller() != seat);
+    let own = prog.static_cond(at.0, at.1, at.2) == e.reserve as u8;
+    let of = prog.statics(at.0, at.1).get(usize::from(at.2));
+    own.then(|| {
+        if ce::cond_of_itself(prog, at) || of.is_some_and(|s| apart_from(prog, s, theirs)) {
+            Touch::NONE
+        } else {
+            ce::cond_touch(prog, at, theirs)
+        }
+    })
 }
 
-/// Whether part `part` of `routine`, the effect of a static ability of the object in `slot`, is worked
-/// out anew for the condition of that ability alone, which looks at no other object (CR 611.3a).
-/// `reserve` is that of its entry: the condition, and the number of the ability on the face.
-pub(in crate::control) fn alone<G: EmitStore, D: Buffer + ?Sized>(
-    (g, d, prog): (&mut G, &D, &dyn Program),
-    slot: u16,
-    reserve: u16,
-    (routine, part): (u16, u8),
-) -> bool {
-    let v = d.view();
-    let counts = |p: Part| p.op.is_pt_count() || p.op == Layer::GrantStatic;
-    if reserve as u8 != cond::SOURCE_MATCHES || prog.part(routine, part).is_none_or(counts) {
-        return false;
+/// Marks in `set` the objects that change what `t` looks at when they leave the zone they are in.
+pub(in crate::control) fn holders<G: GameStore>(g: &mut G, t: Touch, set: &mut [u32; SLOT_WORDS]) {
+    let r = g.regions();
+    for (i, s) in (0..).zip(r.slots) {
+        let from = ce::zone_bit_of(s.zone, r.n);
+        if from != 0 && Touch::leaves(from).meets(t) {
+            mark(set, i);
+        }
     }
-    let s = g.regions().slots.get(usize::from(slot));
-    let copies = chars::copies(v.ce_orders);
-    let id = s.and_then(|s| chars::ability_face(prog, copies, s, v.chars, slot.into()));
-    let of = id.and_then(|id| prog.static_cond_filter(id.0, id.1, (reserve >> 8) as u8));
-    of.is_some_and(itself)
 }
 
 /// Whether `ab` puts counters on something, or with `off` removes some; then whether on another object
@@ -95,7 +98,7 @@ pub(in crate::control) fn marks<J: Journal, L: FullLog + ?Sized, G: GameStore, C
 }
 
 /// What could change condition `l` of a mana ability of the object in `slot`, which is off
-/// ([`of_leg`]). One that looks at that object alone cannot start once it is gone, and starts with a
+/// ([`Leg::touch`]). One that looks at that object alone cannot start once it is gone, and starts with a
 /// counter only where one can be put or removed.
 pub(in crate::control) fn of_own_leg<
     J: Journal,
@@ -106,16 +109,15 @@ pub(in crate::control) fn of_own_leg<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot): (u8, u16),
     l: &Leg,
-) -> Result<u8, StepError> {
-    let mut of = of_leg(l);
-    if l.kind != leg::REQUIRES_CONTROL || l.n != leg::SOURCE_MATCHES || !itself(&l.filter) {
-        return Ok(of);
+) -> Result<Touch, StepError> {
+    if !l.of_source() {
+        return Ok(l.touch());
     }
-    of &= !by::MOVE;
+    let of = l.touch().but(facet::ZONE);
     let mut me = [0; SLOT_WORDS];
     mark(&mut me, slot);
-    if of & by::COUNTER != 0 && !marks(cx, seat, &me, true)? {
-        of &= !by::COUNTER;
+    if of.facets & facet::COUNTERS != 0 && !marks(cx, seat, &me, true)? {
+        return Ok(of.but(facet::COUNTERS));
     }
     Ok(of)
 }
@@ -124,17 +126,18 @@ pub(in crate::control) fn of_own_leg<
 /// or `marked`, whose own condition reads their counters.
 pub(super) fn feels<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (seat, does): (u8, u8),
+    (seat, does): (u8, Touch),
     (there, marked): (&[u32; SLOT_WORDS], &[u32; SLOT_WORDS]),
     a: &Asked,
 ) -> bool {
     let some = |s: &[u32; SLOT_WORDS]| s.iter().any(|&w| w != 0);
-    let goes = does & by::MOVE != 0 && some(there) && {
+    let goes = does.facets & facet::ZONE != 0 && some(there) && {
         // Engine point (CR 611.3a, wrong): what leaves could end the condition of any object.
         let all = gx_state::mutant::on("judge-what-leaves-felt-elsewhere");
         all || leaving(a).iter().zip(there).any(|(g, t)| g & t != 0)
     };
-    goes || does & by::COUNTER != 0 && some(marked) && marks(cx, seat, marked, true).unwrap_or(true)
+    let counts = does.facets & facet::COUNTERS != 0 && some(marked);
+    goes || counts && marks(cx, seat, marked, true).unwrap_or(true)
 }
 
 /// Whether paying `a` could change what a land could produce (CR 106.7): one leaves, or a counter is

@@ -1,0 +1,55 @@
+# Four seats. A real creature (Oracle id 9f8f29ba-7e64-455d-be05-ec7973f2bd0a) amasses Orcs 1 whenever an
+# opponent casts a spell (CR 603.2, 701.47a). p2 casts a real spell (938b4e2c-88d9-4637-bc00-e228920c9a78)
+# at it and has no legendary artifact or creature to sacrifice: ward counters the spell (CR 702.21a).
+scenario a-real-creature-amasses-as-an-opponent-casts-and-counters-without-ward
+cites 701.47a 702.21a
+source cr-rule 701.47a
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card A" oracle 9f8f29ba-7e64-455d-be05-ec7973f2bd0a
+def "Card K" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p2 hand "Card K" as @k
+card p2 battlefield "Card B" as @b
+mana p2 {1}{B}{B}
+card p1 library "Filler Card" as @l11
+card p1 library "Filler Card" as @l12
+card p1 library "Filler Card" as @l13
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @k target @a
+
+[expect]
+decision p1 trigger-order
+count p1 stack 0
+
+[actions]
+p1 order 0
+
+[expect]
+count p1 stack 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @k graveyard
+zone @a battlefield
+tokens p1 1 creature
+decision p2 priority main1

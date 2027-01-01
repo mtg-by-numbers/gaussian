@@ -1,0 +1,39 @@
+scenario goblin-spells-cost-less-and-goblins-have-haste-39882df0
+cites 613.1f
+source cr-rule 613.1f
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 39882df0-c20f-469d-94ba-1617224e71a1
+def "Card B" oracle 50608184-90d3-43d2-a221-deb186c78323
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 hand "Card B" as @b
+mana p1 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @b battlefield
+pool p1 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 attackers
+offered attack @b p2

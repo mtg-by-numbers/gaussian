@@ -1,0 +1,63 @@
+# Four seats. Oracle id afc2269c-d3b5-487d-9445-800c7a8e526b: gone on the next turn of the same player.
+scenario a-real-the-rule-for-creature-spells-this-turn-ends-with-the-turn
+cites 701.6a
+source cr-rule 701.6a
+seats 4
+format commander
+tag oracle multiplayer
+def "Card D" oracle afc2269c-d3b5-487d-9445-800c7a8e526b
+def "Card F" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Card I" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Card M" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Card G" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card E" oracle 7d00fb28-ea6c-49a9-b4af-ffb38860a9a7
+
+[setup]
+autopay
+card p1 battlefield "Card I" as @i10
+card p1 battlefield "Card I" as @i11
+card p1 battlefield "Card I" as @i12
+card p1 battlefield "Card M" as @m10
+card p1 battlefield "Card M" as @m11
+card p1 battlefield "Card M" as @m12
+card p1 battlefield "Card G" as @g10
+card p1 battlefield "Card G" as @g11
+card p1 battlefield "Card G" as @g12
+card p2 battlefield "Card I" as @i20
+card p2 battlefield "Card I" as @i21
+card p2 battlefield "Card I" as @i22
+card p2 battlefield "Card I" as @i23
+card p2 battlefield "Card I" as @i24
+card p2 battlefield "Card I" as @i25
+card p2 battlefield "Card I" as @i26
+card p2 battlefield "Card I" as @i27
+card p2 battlefield "Card I" as @i28
+card p1 battlefield "Card D" as @w counter loyalty 3
+card p1 hand "Card F" as @f
+card p2 hand "Card E" as @e
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 cast @f
+p1 pass
+p2 cast @e target @f
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @f graveyard

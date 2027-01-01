@@ -1,0 +1,61 @@
+# As this land enters, its controller chooses Island and may pay 2 life. They pay, and it enters untapped.
+# It is the chosen type and taps for that colour (CR 305.7, 607.2d, 614.12a).
+scenario a-real-land-that-chose-island-enters-untapped-for-two-life
+cites 305.7 607.2d 614.12a
+source cr-rule 305.7
+seats 2
+format duel
+tag choice enter oracle
+def "Many Paths" oracle 17770eeb-ecbf-4510-af2d-acececfbe146
+def "Green Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Send Home" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+def "Red Spark" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Leaf Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+
+[setup]
+card p1 hand "Many Paths" as @key
+card p2 battlefield "Green Bear" as @bear
+card p1 hand "Send Home" as @cisland
+card p1 hand "Red Spark" as @cmountain
+card p1 hand "Leaf Elf" as @cforest
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @key
+
+[expect]
+decision p1 choose
+offered choose 0
+offered choose 1
+
+[actions]
+p1 choose 0
+
+[expect]
+decision p1 choose
+offered choose Plains
+offered choose Island
+offered choose Swamp
+offered choose Mountain
+offered choose Forest
+not-offered choose Gate
+not-offered choose Cave
+
+[actions]
+p1 choose Island
+
+[expect]
+zone @key battlefield
+untapped @key
+life p1 18
+subtype @key Island
+not-subtype @key Plains
+not-subtype @key Swamp
+not-subtype @key Mountain
+not-subtype @key Forest
+offered cast @cisland
+not-offered cast @cmountain
+not-offered cast @cforest

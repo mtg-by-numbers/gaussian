@@ -51,3 +51,53 @@ count p1 hand 9
 fn a_later_draw_is_undone_and_forked() {
     undone_and_forked(GAME, 1);
 }
+
+/// p1 makes the same effect twice, "the next time you would draw a card this turn", and orders the
+/// two as a card would be drawn (CR 614.6, 616.1); the one used up is there again after the undo.
+const NEXT: &str = r#"scenario next-draw-undone
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag replacement draw oracle multiplayer
+def "Card A" oracle f1fad5ab-d087-4912-b1b9-42733fa34707
+def "Card C" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 hand "Card C" as @one
+mana p1 {U}{6}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @a ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+life p1 45
+count p1 hand 0
+"#;
+
+#[test]
+fn the_next_draw_is_undone_and_forked() {
+    undone_and_forked(NEXT, 1);
+}

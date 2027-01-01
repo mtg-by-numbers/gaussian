@@ -1,0 +1,97 @@
+# A real creature (Oracle id 4a220e0c-e463-4264-9a96-658cf842b82e) has the additional cost to
+# behold a creature of its type and exile it: one its player controls or a card of their hand,
+# never the spell itself, another type or an opponent's. A permanent is taken: it is exiled, every
+# other one gets +1/+1, and when the knight dies the exiled card goes back to the hand of its
+# owner, here an opponent.
+scenario a-real-knight-exiles-the-permanent-it-beheld-until-it-leaves
+cites 701.4a 607.2q
+source cr-rule 701.4a
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Evidence Stand-in" oracle 4a220e0c-e463-4264-9a96-658cf842b82e
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dark Removal" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 hand "Evidence Stand-in" as @spell
+card p1 hand "Evidence Stand-in" as @card
+card p1 hand "Ash Bear" as @bearcard
+card p2 battlefield "Evidence Stand-in" controller p1 as @first
+card p1 battlefield "Evidence Stand-in" as @second
+card p1 battlefield "Ash Bear" as @bear
+card p2 battlefield "Evidence Stand-in" as @foe
+card p2 hand "Dark Removal" as @kill
+mana p1 {W}{W}{W}{W}
+mana p2 {B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+stats @first 5 6
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered choose @card
+offered choose @first
+offered choose @second
+not-offered choose @spell
+not-offered choose @bear
+not-offered choose @bearcard
+not-offered choose @foe
+
+[actions]
+p1 choose @first
+
+[expect]
+zone @first exile
+zone @card hand
+zone @spell stack
+# The leaves trigger of the beheld permanent, which exiled nothing, resolves first.
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spell battlefield
+stats @spell 5 6
+stats @second 5 6
+stats @foe 4 5
+
+[actions]
+p1 pass
+p2 cast @kill target @spell
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @spell graveyard
+zone @first exile
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @first hand
+count p2 hand 1
+zone @card hand

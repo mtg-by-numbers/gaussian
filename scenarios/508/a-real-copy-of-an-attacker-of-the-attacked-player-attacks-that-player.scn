@@ -1,0 +1,82 @@
+# Four seats. A trigger of p1's attack targets an attacker of the player attacked that is no token
+# (CR 508.3e): the 1/1 copy enters tapped, attacks the same player and is sacrificed at the
+# beginning of the next end step.
+scenario a-real-copy-of-an-attacker-of-the-attacked-player-attacks-that-player
+cites 508.3e
+source cr-rule 508.3e
+seats 4
+format commander
+tag combat attack trigger token copy oracle multiplayer
+def "Mirror Riot" oracle d15dba3a-3b85-43fb-b5f3-c4d8d1e23b1d
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Mirror Riot"
+card p1 battlefield "Field Hound" as @a
+card p1 battlefield "Field Hound" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p3
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 order 0
+
+[expect]
+offered choose @a
+not-offered choose @b
+
+[actions]
+p1 choose @a
+p1 choose @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2 creature
+
+[actions]
+p1 pass-to p1 damage
+
+[expect]
+life p2 37
+life p3 37
+life p4 40
+
+[actions]
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0 creature

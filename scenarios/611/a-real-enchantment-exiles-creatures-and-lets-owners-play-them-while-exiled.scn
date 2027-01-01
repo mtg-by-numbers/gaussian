@@ -1,0 +1,195 @@
+# Four seats. A real enchantment (Oracle id 69288566-3015-45de-b391-6fe079865f0c)
+# exiles up to X target creatures on entering, and each such card's owner may play it
+# for as long as it remains exiled (CR 611.2a, 108.3). Its second ability draws for one
+# or more nontoken creatures that enter from exile or are cast from exile, once each
+# turn (CR 603.2c). X is zero when the enchantment was not cast (CR 107.3g), another
+# copy already spends its own trigger, an exiled token gives no card (CR 111.7), and
+# destroying the enchantment leaves the permission it gave.
+scenario a-real-enchantment-exiles-creatures-and-lets-owners-play-them-while-exiled
+cites 611.1 608.2h
+source cr-rule 611.1
+seats 4
+format commander
+tag spell exile play duration owner token trigger oracle multiplayer
+def "Stand-in Journey" oracle 69288566-3015-45de-b391-6fe079865f0c
+def "Stand-in Thrall" oracle d7562f89-4808-44ab-8dc9-fc4078e8a47b
+def "Stand-in Blink" oracle 64824ae5-efab-4b55-9d3c-b9c690bad857
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Grove" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Stand-in Journey" as @j1
+card p1 hand "Stand-in Journey" as @j2
+card p1 hand "Stand-in Journey" as @j3
+card p1 hand "Stand-in Journey" as @j4
+card p1 hand "Stand-in Journey" as @j5
+card p1 hand "Stand-in Thrall" as @thrall
+card p1 hand "Stand-in Blink" as @blink1
+card p1 hand "Stand-in Blink" as @blink2
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Bear" as @c
+card p1 battlefield "Stand-in Grove" as @g1
+card p1 library "Filler Card" x 10
+card p2 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Bear" token as @tok
+card p2 battlefield "Stand-in Grove" as @f1
+card p2 battlefield "Stand-in Grove" as @f2
+card p2 library "Filler Card" x 10
+card p3 battlefield "Stand-in Bear" as @x
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+mana p1 {30}{R}{U}{U}{U}{U}{U}{U}{U}{U}{W}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @thrall target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @a p1
+
+[actions]
+p1 cast @j1 x 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @a
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a exile
+zone @b exile
+zone @j1 battlefield
+not-castable-impulse @a
+castable-impulse @b
+
+[actions]
+p1 cast @b as impulse pay @g1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b battlefield
+count p1 library 9
+
+[actions]
+p1 cast @j2 x 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c exile
+castable-impulse @c
+count p1 library 9
+
+[actions]
+p1 cast @blink2 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b battlefield
+count p1 library 8
+
+[actions]
+p1 cast @blink1 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 cast @j3 x 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @tok
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p2 exile 1
+count p1 exile 1
+count p3 exile 0
+
+[actions]
+p1 op MOVE @j4 battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @j4 battlefield
+zone @x battlefield
+count p3 exile 0
+count p1 exile 1
+
+[actions]
+p1 op DESTROY @j1
+p1 op DESTROY @j2
+p1 op DESTROY @j3
+p1 op DESTROY @j4
+
+[expect]
+zone @j1 graveyard
+zone @j2 graveyard
+zone @j3 graveyard
+zone @j4 graveyard
+castable-impulse @c
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main2
+p1 pass-to p2 main1
+
+[expect]
+count p1 library 8
+castable-impulse @a
+
+[actions]
+p2 cast @a as impulse pay @f1 pay @f2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @a battlefield
+controller @a p2
+count p2 exile 0

@@ -43,7 +43,7 @@ fn start(cap: usize) -> Option<(Arc<Shared<Book>>, SocketAddr, &'static Pool)> {
         return None;
     };
     let pool = Pool::get().unwrap_or_else(|e| panic!("{e}"))?;
-    let s = table::commander_session(r, 5, true, None).unwrap_or_else(|e| panic!("{e}"));
+    let s = table::commander_session(r, table::Seeds::named(5), true, None).unwrap_or_else(|e| panic!("{e}"));
     let t = Table::new(s, cfg("premade")).unwrap_or_else(|e| panic!("{e}"));
     let mut n = 200u64;
     let mut h = 0u64;

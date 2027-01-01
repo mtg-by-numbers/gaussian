@@ -11,6 +11,7 @@ use std::vec::Vec;
 
 use gx_core::legal::operand::{self, Action, Ref};
 use gx_state::event::EmitStore;
+use gx_state::store::{ObjRef, resolve};
 use gx_state::zone;
 
 use super::{Ctx, Failure, Report, seats_in, seats_of};
@@ -59,6 +60,7 @@ pub(super) fn decodes<G: EmitStore + ?Sized>(
         .iter()
         .map(|&c| kit_library::named(g, c, cx.seat))
         .collect();
+    let sources: Vec<Option<Ref>> = p.codes.iter().map(|&c| ordered(g, c)).collect();
     let v = SeatView::new(Board::new(g, None), cx.seat);
     let o = v
         .options(p)
@@ -105,8 +107,9 @@ pub(super) fn decodes<G: EmitStore + ?Sized>(
         }
         return Ok(());
     }
-    for ((&c, a), lib) in p.codes.iter().zip(o.iter()).zip(libs) {
+    for (((&c, a), lib), source) in p.codes.iter().zip(o.iter()).zip(libs).zip(sources) {
         let (subject, target) = refs_of(c, op, k);
+        let subject = subject.or(source);
         let want = (
             lib.filter(|_| op == Operand::Library)
                 .unwrap_or_else(|| expect(subject, &list, cx.seat, k)),
@@ -151,6 +154,18 @@ fn expect(r: Option<Ref>, list: &[u16], viewer: u8, k: usize) -> Named {
     }
 }
 
+/// The object whose trigger the `ORDER` code `c` puts on the stack next (CR 603.3b); `None` for any other code.
+fn ordered<G: EmitStore + ?Sized>(g: &mut G, c: u32) -> Option<Ref> {
+    let Action::Order { row } = operand::decode(c) else {
+        return None;
+    };
+    let r = g.regions();
+    let source = ObjRef::from_u32(r.pending.get(row as usize)?.source);
+    // One that left and came back is another object (CR 400.7), listed nowhere: no slot is its.
+    let slot = resolve(r.slots, source).unwrap_or(u16::MAX);
+    Some(Ref::Object(slot))
+}
+
 /// The subject and target code `c` names, read by the engine's decoder;
 /// `CHOOSE` by operand `op`.
 fn refs_of(c: u32, op: Operand, k: usize) -> (Option<Ref>, Option<Ref>) {
@@ -160,6 +175,7 @@ fn refs_of(c: u32, op: Operand, k: usize) -> (Option<Ref>, Option<Ref>) {
         | Action::Suspend { slot }
         | Action::Foretell { slot }
         | Action::Plot { slot }
+        | Action::EndEffect { slot }
         | Action::Cast { slot, .. }
         | Action::Mana { slot, .. }
         | Action::Activate { slot, .. }

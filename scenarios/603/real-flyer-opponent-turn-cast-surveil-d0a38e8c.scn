@@ -1,0 +1,92 @@
+# CR 603.3: a real {1}{U} 2/1 Flying creature (Oracle id
+# d0a38e8c-c42c-4c99-8a44-d390ff2511ff) surveils 2 whenever its controller
+# casts a spell during an opponent's turn. Casting an instant on its
+# controller's own turn does not trigger surveil; casting an instant on the
+# opponent's turn triggers surveil 2 (putting one card in graveyard and leaving
+# the other on top to be drawn next turn); ground blocker cannot block it
+# beside a ground ally.
+scenario real-flyer-opponent-turn-cast-surveil-d0a38e8c
+cites 603.3
+source cr-rule 603.3
+seats 2
+format duel
+tag oracle flying trigger surveil combat
+def "Stand-in Faerie" oracle d0a38e8c-c42c-4c99-8a44-d390ff2511ff
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Elk" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Faerie" as @fae
+card p1 battlefield "Stand-in Bear" as @ally
+card p1 battlefield "Stand-in Peak" as @r1
+card p1 battlefield "Stand-in Peak" as @r2
+card p2 battlefield "Stand-in Bear" as @ground
+card p1 hand "Stand-in Bolt" as @own_turn
+card p1 hand "Stand-in Bolt" as @opp_turn
+card p1 library "Stand-in Bear" as @top1
+card p1 library "Stand-in Elk" as @top2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+# Own turn cast: does not trigger surveil 2.
+p1 activate @r1
+p1 cast @own_turn target p2
+p1 pass
+p2 pass
+
+[expect]
+life p2 17
+zone @top1 library
+zone @top2 library
+decision p1 priority
+
+[actions]
+# Combat: @ground cannot block flying @fae (can block @ally).
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @fae p2
+p1 attack @ally p2
+p1 pass
+p2 pass
+
+[expect]
+not-offered block @ground @fae
+offered block @ground @ally
+
+[actions]
+p2 block done
+p1 pass
+p2 pass
+p1 pass-to p2 main1
+p2 pass
+# Opponent's turn cast: triggers surveil 2 above the spell.
+p1 activate @r2
+p1 cast @opp_turn target p2
+p1 pass
+p2 pass
+p1 choose @top1
+p1 choose done
+p2 pass
+p1 pass
+
+[expect]
+zone @top1 graveyard
+zone @top2 library
+life p2 10
+
+[actions]
+# Next p1 turn: @top2 kept on top is drawn in draw step.
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 main1
+
+[expect]
+zone @top2 hand

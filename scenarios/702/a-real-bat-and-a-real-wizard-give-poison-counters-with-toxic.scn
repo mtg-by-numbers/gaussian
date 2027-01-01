@@ -1,0 +1,37 @@
+# Four seats. Two real creatures with toxic 1 (Oracle ids 0dab592c-a230-408d-a383-044e561dbe5d,
+# 17c934a7-3480-4309-a217-ca2550538ae7) deal combat damage to p2, who gets two poison counters (CR
+# 702.164c). The second has lifelink (CR 702.15b), the first flies (CR 702.9b).
+scenario a-real-bat-and-a-real-wizard-give-poison-counters-with-toxic
+cites 702.164c 702.15b
+source cr-rule 702.164c
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card A" oracle 0dab592c-a230-408d-a383-044e561dbe5d
+def "Card B" oracle 17c934a7-3480-4309-a217-ca2550538ae7
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @b
+card p1 library "Filler Card" as @l11
+card p1 library "Filler Card" as @l12
+card p1 library "Filler Card" as @l13
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 pass-to p1 main2
+
+[expect]
+poison p2 2
+life p2 37
+life p1 41

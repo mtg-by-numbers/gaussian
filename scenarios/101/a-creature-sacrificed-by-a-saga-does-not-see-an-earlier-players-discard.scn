@@ -1,0 +1,42 @@
+scenario a-creature-sacrificed-by-a-saga-does-not-see-an-earlier-players-discard
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag oracle
+def "Stand-in A" oracle 8b1e453a-35a6-4dff-bd37-498f34d0470e
+def "Stand-in B" oracle 0c952586-e522-4982-bebd-96f1db73053d
+def "Stand-in C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+mana p1 {3}{B}
+card p1 hand "Stand-in A" as @x
+card p3 battlefield "Stand-in B" as @w
+card p2 hand "Stand-in C" as @f
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @f
+p3 choose @w
+
+[expect]
+zone @f graveyard
+zone @w graveyard
+stack 0
+life p4 40
+decision p1 priority

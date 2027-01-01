@@ -111,7 +111,8 @@ pub const PLAYER: u8 = 15;
 /// register, the objects stay where they are (CR 700.3c).
 pub const PILE: u8 = 16;
 
-/// The question whether a card with miracle is revealed as it is drawn (CR 702.94a): past the
+/// The question whether the first card drawn in a turn is revealed as it is drawn, for its miracle (CR 702.94a)
+/// or for the rule of a permanent (CR 121.2): past the
 /// nibble as [`PILE`] is, and routed as a [`FLOW`] question. Pushed by `act` right after the draw,
 /// never by an op; the answer goes to no other frame. Handled in `choose/miracle.rs`.
 pub const MIRACLE: u8 = 17;

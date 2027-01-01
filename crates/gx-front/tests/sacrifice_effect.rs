@@ -5,7 +5,7 @@
 
 gx_alloc::install!();
 
-use gx_front::ir::ability::Ability;
+use gx_front::ir::ability::{Ability, DrawnInstead, Repl};
 use gx_front::ir::card::Card;
 use gx_front::ir::change::Change;
 use gx_front::ir::cost::CostPart;
@@ -13,7 +13,7 @@ use gx_front::ir::effect::{Destination, Effect};
 use gx_front::ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_front::ir::library::{Library, Take};
 use gx_front::json::{Value, parse};
-use gx_front::lower::{self, ability, families, sacrifice};
+use gx_front::lower::{self, ability};
 use gx_front::ogram;
 
 fn json(s: &str) -> Value {
@@ -26,18 +26,6 @@ fn sac_op(players: &str, objects: &str, choose: &str) -> Value {
     json(&format!(
         r#"{{"kind":"Sacrifice","args":{{"players":{players},"objects":{objects},"choose":{choose}}}}}"#
     ))
-}
-
-#[test]
-fn sacrifice_registers_its_kinds() {
-    assert!(sacrifice::KINDS.contains(&"Operation::Sacrifice"));
-    assert!(sacrifice::KINDS.contains(&"Count::AsManyAsCan"));
-    let f = families::ALL
-        .iter()
-        .find(|f| f.name == "sacrifice")
-        .expect("the sacrifice family is registered");
-    assert_eq!(f.kinds, sacrifice::KINDS);
-    assert_eq!(f.version, sacrifice::VERSION);
 }
 
 /// CR 701.21a, 101.4: `choose: null` and `AsManyAsCan(1)` lower to `Effect::Sacrifice`.
@@ -323,6 +311,7 @@ fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
         Effect::CreateEmblem(a) => ability_has_sacrifice_one(a),
         Effect::DelayedTrigger(d) => effects_have_sacrifice_one(&d.body.effects),
         Effect::Reflexive { body, .. } => effects_have_sacrifice_one(&body.effects),
+        Effect::MakePrinted(x) => repl_has_sacrifice_one(&x.repl),
         _ => false,
     })
 }
@@ -346,6 +335,24 @@ fn ability_has_sacrifice_one(ab: &Ability) -> bool {
         Ability::Scoped(s) => ability_has_sacrifice_one(&s.ability),
         // A word-anchored ability (CR 607.2m) is the ability it anchors.
         Ability::Anchored { ability, .. } => ability_has_sacrifice_one(ability),
+        Ability::Replacement(r) => repl_has_sacrifice_one(r),
+        _ => false,
+    }
+}
+
+/// The instructions followed in place of a draw (CR 614.11): a look's mandatory take, or an exact search,
+/// stands inside them. A replacement that holds only while a condition does is the one it wraps.
+fn repl_has_sacrifice_one(r: &Repl) -> bool {
+    match r {
+        Repl::DrawInstead {
+            instead: DrawnInstead::Run(b),
+            ..
+        } => effects_have_sacrifice_one(&b.effects),
+        Repl::OnYourTurn(repl) | Repl::When { repl, .. } => repl_has_sacrifice_one(repl),
+        // The instructions followed right after damage (CR 615.5).
+        Repl::DamageBody(d) => d.steps.iter().any(|s| {
+            matches!(&s.act, gx_ir::shield::BodyAct::Run(b) if effects_have_sacrifice_one(&b.effects))
+        }),
         _ => false,
     }
 }

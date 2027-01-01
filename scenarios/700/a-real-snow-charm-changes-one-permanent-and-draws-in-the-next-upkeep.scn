@@ -1,0 +1,81 @@
+# Four seats. A real instant (Oracle id 90fe98df-4f87-49ff-b562-0ed51d1d3a1c) has two modes, each with its target,
+# and a paragraph after them that is followed whichever was chosen (CR 608.2c, 700.2): p1 draws a card as the next
+# turn's upkeep begins, p2's here (CR 603.7a), and only then.
+scenario a-real-snow-charm-changes-one-permanent-and-draws-in-the-next-upkeep
+cites 700.2
+source cr-rule 700.2
+seats 4
+format commander
+tag modal supertype draw delayed oracle multiplayer
+def "Frost Charm" oracle 90fe98df-4f87-49ff-b562-0ed51d1d3a1c
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Frost Charm" as @a
+card p1 hand "Frost Charm" as @b
+card p1 hand "Frost Charm" as @c
+card p2 battlefield "Ash Bear" as @m
+mana p1 {U}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a mode 0 target @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 2
+
+[actions]
+p1 cast @b mode 1 target @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+
+[actions]
+p1 cast @c mode 0 target @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 0
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 order 1
+
+[expect]
+count p1 stack 3
+count p1 hand 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 hand 1

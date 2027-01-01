@@ -1,0 +1,47 @@
+# CR 608.2h: the controller of a real creature (Oracle id a08393b5) may leave the cards where they are.
+scenario a-real-creature-mills-nothing-when-its-controller-says-no
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag combat mill trigger oracle multiplayer
+def "Stand-in Great Frog" oracle a08393b5-603b-41c4-aa03-2ae9c74884a7
+def "Stand-in Town" oracle d04e0975-f401-41b8-a9db-9bcf9cbbce66
+
+[setup]
+card p1 battlefield "Stand-in Great Frog" as @frog
+card p1 library "Stand-in Town" as @l1
+card p1 library "Stand-in Town" as @l2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @frog p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+
+[expect]
+life p2 37
+count p1 library 14
+count p1 graveyard 0
+count p1 battlefield 1

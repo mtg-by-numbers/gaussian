@@ -1,0 +1,41 @@
+# Four seats. Oracle id 7d1dbe80-9ad0-41ad-8ba6-e1094f596eaf puts the card it finds into the graveyard, and p3's enchantment
+# exiles the card instead. The last instruction finds it in exile (CR 400.7j): it is a sorcery, so the creature gets a counter.
+scenario a-real-search-reads-the-sorcery-that-was-exiled-instead
+cites 400.7j
+source cr-rule 400.7j
+seats 4
+format commander
+tag search replacement oracle multiplayer
+def "Stand-in Loremage" oracle 7d1dbe80-9ad0-41ad-8ba6-e1094f596eaf
+def "Pack Spell" oracle 3ee41993-9d14-43a8-bf92-433c4f3aab01
+def "Quiet Rest" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+
+[setup]
+card p3 battlefield "Quiet Rest" as @l
+tape shuffle p1 4 3 2 1
+card p1 battlefield "Stand-in Loremage" as @mage
+card p1 library "Pack Spell" as @found
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @mage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @found
+
+[actions]
+p1 choose @found
+
+[expect]
+zone @found exile
+power @mage 4

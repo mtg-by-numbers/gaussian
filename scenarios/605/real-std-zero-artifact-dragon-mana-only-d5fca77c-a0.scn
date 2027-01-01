@@ -1,0 +1,67 @@
+# Four seats. CR 605.3a: a real zero-mana legendary artifact (Oracle id
+# d5fca77c-377f-41b4-a9e9-e91a89d351cc) has a tap mana ability adding any
+# color, activatable only if its controller controls a Dragon. With only a
+# Bear under p1 and a Dragon under p2, the ability is not offered; once p1
+# controls a Dragon, it activates without using the stack for red mana to cast
+# an instant.
+scenario real-std-zero-artifact-dragon-mana-only-d5fca77c-a0
+cites 605.3a
+source cr-rule 605.3a
+seats 4
+format commander
+tag oracle activated mana-ability condition dragon multiplayer
+def "Stand-in Mox" oracle d5fca77c-377f-41b4-a9e9-e91a89d351cc
+def "Stand-in Dragon" oracle d6b56d6d-e2f6-47f5-a9d1-cd0e17f94a0d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Mox" as @mox
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Dragon" as @foe_drag
+card p1 hand "Stand-in Dragon" as @drag
+card p1 hand "Stand-in Bolt" as @bolt
+mana p1 {B}{B}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @mox 0
+not-offered activate @mox 3
+
+[actions]
+p1 cast @drag
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+zone @drag battlefield
+offered activate @mox 3
+
+[actions]
+p1 activate @mox ability 3
+
+[expect]
+tapped @mox
+count p1 stack 0
+pool p1 1
+castable @bolt
+
+[actions]
+p1 cast @bolt
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+pool p1 0

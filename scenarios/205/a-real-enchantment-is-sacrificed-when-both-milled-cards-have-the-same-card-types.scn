@@ -1,0 +1,109 @@
+# CR 205.2a, 701.17c: p1 mills an artifact card and an artifact creature card, which share one type but not all of them. p2 mills
+# two creature cards, and p2's is sacrificed. p3 mills an enchantment and an artifact. In p1's next turn two lands are exiled instead
+# of milled into the graveyard: they were milled this way all the same.
+scenario a-real-enchantment-is-sacrificed-when-both-milled-cards-have-the-same-card-types
+cites 205.2a 701.17c
+source cr-rule 205.2a
+seats 4
+format commander
+tag mill card-types sacrifice oracle multiplayer
+def "White Land" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Covenant" oracle 393b9d9e-9d71-43e7-aede-eac7f85d2365
+def "Relic" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
+def "Myr" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Rest" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+def "Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Blade" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 battlefield "Covenant" as @c1
+card p2 battlefield "Covenant" as @c2
+card p3 battlefield "Covenant" as @c3
+card p4 hand "Rest" as @rest
+card p4 battlefield "White Land" x 4
+card p1 library "Relic"
+card p1 library "Myr"
+card p1 library "Filler Card"
+card p1 library "Isle"
+card p1 library "Wood"
+card p2 library "Filler Card"
+card p2 library "Bear"
+card p2 library "Giant"
+card p3 library "Filler Card"
+card p3 library "Rest"
+card p3 library "Blade"
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c1 battlefield
+count p1 graveyard 2
+tokens p1 1 creature
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p2 end
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @c2 graveyard
+count p2 graveyard 3
+
+[actions]
+p2 pass-to p3 main1
+p3 pass-to p3 end
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @c3 battlefield
+count p3 graveyard 2
+
+[actions]
+p3 pass-to p4 main1
+p4 cast @rest
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass-to p1 main1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 exile 5
+zone @c1 exile
+zone @c3 battlefield

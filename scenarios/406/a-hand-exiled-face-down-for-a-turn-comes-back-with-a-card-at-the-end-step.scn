@@ -1,0 +1,44 @@
+# A player's whole hand is exiled face down by a spell, where nobody may look at it (CR 406.3). At the beginning of the next
+# end step those cards return to their hand and they draw a card (CR 603.7c); what they drew in between stays.
+scenario a-hand-exiled-face-down-for-a-turn-comes-back-with-a-card-at-the-end-step
+cites 406.3 603.7c
+source cr-rule 406.3
+seats 2
+format duel
+tag replace entry counter oracle
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Gambit" oracle 9cf12838-64fe-49c9-9181-e0f6118c0bf6
+
+[setup]
+card p1 hand "Gambit" as @g
+card p1 hand "Bear" as @b
+card p1 hand "Bear" as @c
+mana p1 {R}{1}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g
+p1 pass
+p2 pass
+
+[expect]
+zone @b exile
+zone @c exile
+face-down @b
+hidden-from @b p1
+count p1 hand 0
+zone @g graveyard
+
+[actions]
+p1 op DRAW p1 1
+p1 pass-to p1 end
+p1 pass
+p2 pass
+
+[expect]
+zone @b hand
+zone @c hand
+count p1 hand 4

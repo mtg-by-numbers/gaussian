@@ -1,0 +1,31 @@
+# CR 502.3: a real creature (Oracle id 10ae7744-5f98-4d6f-993a-ffb2a34b23e7) untaps each creature its controller
+# controls with a +1/+1 counter on it during each other player's untap step. In p2's untap step p1's
+# creature with a counter untaps, and p1's creature without one stays tapped.
+scenario a-real-elephant-untaps-creatures-with-counters-in-each-other-players-untap-step
+cites 502.3
+source cr-rule 502.3
+seats 4
+format commander
+tag turn untap oracle multiplayer
+def "Stand-in Waker" oracle 10ae7744-5f98-4d6f-993a-ffb2a34b23e7
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Myr" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Waker" as @self
+card p1 battlefield "Stand-in Bear" as @grown tapped counter +1/+1 1
+card p1 battlefield "Stand-in Bear" as @plain tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 end
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+untapped @grown
+tapped @plain

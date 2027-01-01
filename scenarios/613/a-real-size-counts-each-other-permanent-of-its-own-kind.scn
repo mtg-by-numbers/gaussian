@@ -1,0 +1,53 @@
+# Four seats. "Each [quality] gets +1/+1 for each other [quality]" (CR 613.4c): no object counts itself, and each object
+# that has the quality gets the same number. Oracle id 47657df2 counts Slivers of every player, 85292bfb legendary
+# creatures its controller controls, c1198033 Nephilim they control. A changeling (CR 702.73a) is a Sliver and a
+# Nephilim: three Slivers, two Nephilim, two legendary creatures. The sizes follow at once as one leaves.
+scenario a-real-size-counts-each-other-permanent-of-its-own-kind
+cites 613.4c
+source cr-rule 613.4c
+seats 4
+format commander
+tag layers count oracle multiplayer
+engine-only "a static size is read from the state alone: a cast would only put the same objects where they are"
+def "Stand-in Hive" oracle 47657df2-0e58-46c8-87e2-cc752708a612
+def "Stand-in Relic" oracle 85292bfb-32d7-449e-9ebb-5be828e8ecf6
+def "Stand-in Epoch" oracle c1198033-47bc-4bee-a3a5-3917dae5cba3
+def "Stand-in Steel" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Shifting Kin" oracle 338f0ab6-f744-4e5a-a358-05e71b93758d
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Hive" as @l
+card p1 battlefield "Stand-in Relic" as @m
+card p1 battlefield "Stand-in Epoch" as @n
+card p2 battlefield "Stand-in Steel" as @s
+card p1 battlefield "Shifting Kin" as @k counter +1/+1 1
+card p1 battlefield "Moss Bear" as @b
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[expect]
+stats @l 10 10
+stats @s 3 3
+stats @k 6 6
+stats @n 6 6
+stats @b 2 2
+
+[actions]
+p1 op DESTROY @k
+
+[expect]
+stats @l 9 9
+stats @s 2 2
+stats @n 5 5
+
+[actions]
+p1 op DESTROY @n
+p1 pass
+
+[expect]
+stats @l 8 8

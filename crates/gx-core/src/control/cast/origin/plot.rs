@@ -91,16 +91,27 @@ pub(super) fn push<
     sink: &mut Sink,
     memo: &mut Listing<MODS, FLEX>,
 ) -> bool {
-    // CR 702.170d: during the owner's main phase while the stack is empty,
-    // whatever the card's own timing (no plotted card of the release has
-    // flash or is an instant, so the printed timing test below agrees).
-    let own_main = header_byte(cx.g, core::mem::offset_of!(SeatHeader, active)) == seat
+    !own_main(cx, seat) || free(cx, seat, (slot, card), sink, memo)
+}
+
+/// Whether it is `seat`'s main phase and the stack is empty, when a plotted card is cast whatever
+/// its own timing (CR 702.170d).
+fn own_main<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> bool {
+    header_byte(cx.g, core::mem::offset_of!(SeatHeader, active)) == seat
         && stack_empty(cx.g)
-        && main_phase(cx.g);
-    if !own_main {
-        return true;
-    }
-    free(cx, seat, (slot, card), sink, memo)
+        && main_phase(cx.g)
+}
+
+/// Whether `seat` may cast the card in `slot` as a plotted one now.
+pub(super) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+) -> bool {
+    crate::marks::any_mark(cx.g, PLOTTED) && own_main(cx, seat) && plotted(cx, seat, slot)
 }
 
 /// Pushes the cast of face 0 of `(slot, card)` without paying its mana cost, by a plotted card's

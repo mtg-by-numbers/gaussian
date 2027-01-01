@@ -1,0 +1,50 @@
+# CR 601.2f, 613.4c: the creature spell of p1 would have power 6, so it costs {2} less. The card has that size in the hand
+# and in the library, the card of p2 has not, and the creature that entered gets +3/+3 by the other ability.
+scenario a-real-creature-spell-that-would-be-larger-costs-less
+cites 118.7
+source cr-rule 118.7
+seats 4
+format commander
+tag size cost oracle multiplayer
+def "Mud Crew" oracle 56cacdcf-2f11-4969-9629-446068a15369
+def "Bear Queen" oracle befb211f-37ca-4083-98d4-9ff1f28be3f2
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+card p1 battlefield "Mud Crew" as @crew
+card p1 battlefield "Bear Queen" as @queen
+card p1 battlefield "Red Peak" x 2
+card p1 hand "Hill Brute" as @brute
+card p1 library "Plain Bear" as @deep
+card p1 library "Filler Card" x 5
+card p2 hand "Hill Brute" as @theirs
+
+turn p1 main1
+priority p1
+
+[expect]
+power @brute 6
+power @deep 5
+power @theirs 3
+power @crew 3
+power @queen 7
+offered cast @brute
+
+[actions]
+p1 cast @brute
+
+[expect]
+power @brute 6
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @brute battlefield
+power @brute 6

@@ -1,0 +1,35 @@
+# A spell's second mode returns a legendary, artifact or Saga card: a creature gets two +1/+1 counters, an artifact that
+# is no creature none (CR 614.12, 700.2).
+scenario a-legendary-creature-returned-by-a-mode-gets-two-counters-and-an-artifact-none
+cites 614.12 614.1c
+source cr-rule 614.12
+seats 2
+format duel
+tag replace entry counter oracle
+def "Relic" oracle 02e81bb8-ba80-4483-9b9f-973dcae0fc9d
+def "Stand-in Recall" oracle bd0df0a8-c2ec-4d1f-9ada-cc91f7a20e1a
+def "Captain" oracle df81ecf2-b49e-4be2-8757-ee2050784c9e
+
+[setup]
+card p1 graveyard "Captain" as @hero
+card p1 graveyard "Relic" as @relic
+card p1 hand "Stand-in Recall" as @a
+card p1 hand "Stand-in Recall" as @b
+mana p1 {W}{W}{W}{W}{6}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a mode 1 target @hero
+p1 pass
+p2 pass
+p1 cast @b mode 1 target @relic
+p1 pass
+p2 pass
+
+[expect]
+counter @hero +1/+1 2
+zone @relic battlefield
+counter @relic +1/+1 0

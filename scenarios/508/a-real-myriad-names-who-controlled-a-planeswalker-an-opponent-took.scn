@@ -47,7 +47,7 @@ p3 pass
 p4 pass
 p1 choose yes
 p1 choose 0
-p1 choose yes
+p1 choose @walker
 p1 pass-to p1 damage
 
 [expect]

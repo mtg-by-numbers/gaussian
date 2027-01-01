@@ -86,7 +86,7 @@ fn rest_on_top_of_one_card_moves_nothing() {
         LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; LOAD r1, #32769; \
         SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; BATCH_OPEN; \
         FOR_EACH_IN r0, s0, #13; REVEAL r0, #255; NEXT #10; BATCH_CLOSE; \
-        MOVE_SET s0, #1, #0; RET";
+        MOVE_SET s0, #1, #1024; RET";
     assert_eq!(ops_of(&b), want(text));
     let c = compile(&b, &Subtypes::default()).expect("compiles");
     assert!(c.library);
@@ -111,10 +111,10 @@ fn reveal_top_x_reveals_every_card_any_number_rest_to_graveyard() {
     let c = compile(&b, &Subtypes::default()).expect("compiles");
     assert!(c.x, "the routine reads X");
     let text = "TAKE_TOP s1, ctx.controller, ctx.x; BATCH_OPEN; FOR_EACH_IN r0, s1, #5; \
-        REVEAL r0, #255; NEXT #2; BATCH_CLOSE; LOAD r1, #33023; \
+        REVEAL r0, #255; NEXT #2; BATCH_CLOSE; LOAD r1, k12; \
         SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; BATCH_OPEN; \
         FOR_EACH_IN r0, s0, #13; PUT_ONTO_BATTLEFIELD r0, ctx.controller, #0; NEXT #10; \
-        BATCH_CLOSE; FOR_EACH_IN r0, s0, #19; TEST r2, #12, r0; JUMP_IF_NOT r2, #18; \
+        BATCH_CLOSE; FOR_EACH_IN r0, s0, #19; TEST r2, #13, r0; JUMP_IF_NOT r2, #18; \
         SET_ADD s1, r0, #0; NEXT #14; MOVE_SET s1, #3, #0; RET";
     assert_eq!(format!("{:?}", c.ops), want(text));
 }
@@ -143,7 +143,7 @@ fn a_mandatory_take_from_the_owners_library() {
     };
     // `GET r1, r0, #5`: the target's owner (prop 5).
     let text = "GET r1, r0, #5; TAKE_TOP s1, r1, #1; BATCH_OPEN; FOR_EACH_IN r2, s1, #6; \
-        REVEAL r2, #255; NEXT #3; BATCH_CLOSE; LOAD r3, #33025; SEARCH r3, #0, r1; \
+        REVEAL r2, #255; NEXT #3; BATCH_CLOSE; LOAD r3, k10; SEARCH r3, #0, r1; \
         SET_OP s1, s0, #3; BATCH_OPEN; FOR_EACH_IN r2, s0, #14; \
         PUT_ONTO_BATTLEFIELD r2, r1, #0; NEXT #11; BATCH_CLOSE; RET";
     assert_eq!(ops_of(&b), want(text));
@@ -170,7 +170,7 @@ fn a_take_of_every_card_that_passes_asks_nothing() {
         SET_OP s1, s0, #3; BATCH_OPEN; FOR_EACH_IN r0, s0, #17; \
         PUT_ONTO_BATTLEFIELD r0, ctx.controller, #1; NEXT #14; BATCH_CLOSE; \
         FOR_EACH_IN r0, s0, #23; TEST r2, #10, r0; JUMP_IF_NOT r2, #22; SET_ADD s1, r0, #0; \
-        NEXT #18; MOVE_SET s1, #1024, #0; RET";
+        NEXT #18; MOVE_SET s1, #1024, #1024; RET";
     assert_eq!(ops_of(&b), want(text));
 }
 
@@ -186,7 +186,7 @@ fn rest_on_the_bottom_is_a_random_bottom() {
         LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; LOAD r1, #32769; \
         SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; BATCH_OPEN; \
         FOR_EACH_IN r0, s0, #13; REVEAL r0, #255; NEXT #10; BATCH_CLOSE; \
-        MOVE_SET s0, #1, #0; MOVE_SET s1, #1024, #0; RET";
+        MOVE_SET s0, #1, #1024; MOVE_SET s1, #1024, #1024; RET";
     assert_eq!(ops_of(&b), want(text));
 }
 
@@ -202,7 +202,7 @@ fn rest_to_the_graveyard_is_one_move() {
         LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; LOAD r1, #33023; \
         SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; BATCH_OPEN; \
         FOR_EACH_IN r0, s0, #13; REVEAL r0, #255; NEXT #10; BATCH_CLOSE; \
-        MOVE_SET s0, #1, #0; MOVE_SET s1, #3, #0; RET";
+        MOVE_SET s0, #1, #1024; MOVE_SET s1, #3, #0; RET";
     assert_eq!(ops_of(&b), want(text));
 }
 
@@ -216,7 +216,7 @@ fn the_rest_to_the_graveyard_is_counted_afterwards() {
         Value::Count(Box::new(ObjSet::Moved(0))),
     ));
     // The rest's move, then the count of the set it left.
-    let pair = want("MOVE_SET s1, #3, #0; COUNT_SET r0, s1, #0");
+    let pair = want("MOVE_SET s1, #3, #0; COUNT_SET r0, s1, #1");
     let pair = pair.trim_start_matches('[').trim_end_matches(']');
     // The assembler pads the text with one empty op.
     let pair = pair.trim_end_matches(", Op { opcode: 0, modes: 0, a: 0, b: 0, c: 0 }");
@@ -246,8 +246,8 @@ fn a_found_card_is_put_on_top() {
         Library::Shuffle(gx_ir::filter::PlayerSet::One(PlayerRef::You)),
         Library::PutFoundOnTop(0),
     ]);
-    let text = "LOAD r0, #1; SEARCH r0, #0, ctx.controller; SHUFFLE ctx.controller; \
-        MOVE_SET s0, #0, #0; RET";
+    let text = "LOAD r0, #1; SEARCH r0, #0, ctx.controller; SHUFFLE ctx.controller; MOVE_SET s0, #0, #0; \
+        BATCH_OPEN; FOR_EACH_IN r0, s0, #8; LOOK_AT r0, ctx.controller; NEXT #5; BATCH_CLOSE; RET";
     assert_eq!(ops_of(&b), want(text));
 }
 
@@ -259,11 +259,13 @@ fn several_found_cards_put_on_top_are_ordered() {
         Library::Shuffle(gx_ir::filter::PlayerSet::One(PlayerRef::You)),
         Library::PutFoundOnTop(0),
     ]);
-    let text = "LOAD r0, #2; SEARCH r0, #0, ctx.controller; SHUFFLE ctx.controller; \
-        SET_OP s1, s0, #1; COUNT_SET r0, s1, #0; LE r0, r0, #1; JUMP_IF r0, #15; \
-        LOAD r1, #33025; SEARCH r1, #10, ctx.controller; SET_OP s1, s0, #3; \
-        MOVE_SET s0, #0, #0; COUNT_SET r0, s1, #0; LE r0, r0, #1; JUMP_IF r0, #15; \
-        JUMP #8; MOVE_SET s1, #0, #0; RET";
+    let text = "LOAD r0, #2; SEARCH r0, #0, ctx.controller; SHUFFLE ctx.controller; SET_OP s1, s0, #1; \
+        COUNT_SET r0, s1, #0; LE r0, r0, #1; JUMP_IF r0, #22; LOAD r1, #33025; \
+        SEARCH r1, #10, ctx.controller; COUNT_SET r0, s0, #0; JUMP_IF_NOT r0, #22; \
+        SET_OP s1, s0, #3; MOVE_SET s0, #0, #0; BATCH_OPEN; FOR_EACH_IN r0, s0, #17; \
+        LOOK_AT r0, ctx.controller; NEXT #14; BATCH_CLOSE; COUNT_SET r0, s1, #0; LE r0, r0, #1; \
+        JUMP_IF r0, #22; JUMP #8; MOVE_SET s1, #0, #0; BATCH_OPEN; FOR_EACH_IN r0, s1, #27; \
+        LOOK_AT r0, ctx.controller; NEXT #24; BATCH_CLOSE; RET";
     assert_eq!(ops_of(&b), want(text));
 }
 
@@ -296,10 +298,12 @@ fn another_searcher_orders_several_found_cards_on_top() {
         ..Default::default()
     };
     let text = "GET r1, r0, #4; LOAD r2, #2; SEARCH r2, #0, r1; GET r1, r0, #4; SHUFFLE r1; \
-        GET r1, r0, #4; SET_OP s1, s0, #1; COUNT_SET r2, s1, #0; LE r2, r2, #1; \
-        JUMP_IF r2, #18; LOAD r3, #33025; SEARCH r3, #10, r1; SET_OP s1, s0, #3; \
-        MOVE_SET s0, #0, #0; COUNT_SET r2, s1, #0; LE r2, r2, #1; JUMP_IF r2, #18; \
-        JUMP #11; MOVE_SET s1, #0, #0; RET";
+        GET r1, r0, #4; SET_OP s1, s0, #1; COUNT_SET r2, s1, #0; LE r2, r2, #1; JUMP_IF r2, #25; \
+        LOAD r3, #33025; SEARCH r3, #10, r1; COUNT_SET r2, s0, #0; JUMP_IF_NOT r2, #25; \
+        SET_OP s1, s0, #3; MOVE_SET s0, #0, #0; BATCH_OPEN; FOR_EACH_IN r2, s0, #20; \
+        LOOK_AT r2, r1; NEXT #17; BATCH_CLOSE; COUNT_SET r2, s1, #0; LE r2, r2, #1; \
+        JUMP_IF r2, #25; JUMP #11; MOVE_SET s1, #0, #0; BATCH_OPEN; FOR_EACH_IN r2, s1, #30; \
+        LOOK_AT r2, r1; NEXT #27; BATCH_CLOSE; RET";
     assert_eq!(ops_of(&b), want(text));
 }
 
@@ -315,12 +319,15 @@ fn a_second_search_for_several_cards_after_a_one_card_search_orders_on_top() {
         Library::Shuffle(gx_ir::filter::PlayerSet::One(PlayerRef::You)),
         Library::PutFoundOnTop(0),
     ]);
-    let text = "LOAD r0, #1; SEARCH r0, #0, ctx.controller; MOVE_SET s0, #0, #0; \
-        LOAD r0, #2; SEARCH r0, #10, ctx.controller; SHUFFLE ctx.controller; \
-        SET_OP s1, s0, #1; COUNT_SET r0, s1, #0; LE r0, r0, #1; JUMP_IF r0, #18; \
-        LOAD r1, #33025; SEARCH r1, #20, ctx.controller; SET_OP s1, s0, #3; \
-        MOVE_SET s0, #0, #0; COUNT_SET r0, s1, #0; LE r0, r0, #1; JUMP_IF r0, #18; \
-        JUMP #11; MOVE_SET s1, #0, #0; RET";
+    let text = "LOAD r0, #1; SEARCH r0, #0, ctx.controller; MOVE_SET s0, #0, #0; BATCH_OPEN; \
+        FOR_EACH_IN r0, s0, #7; LOOK_AT r0, ctx.controller; NEXT #4; BATCH_CLOSE; LOAD r0, #2; \
+        SEARCH r0, #10, ctx.controller; SHUFFLE ctx.controller; SET_OP s1, s0, #1; \
+        COUNT_SET r0, s1, #0; LE r0, r0, #1; JUMP_IF r0, #30; LOAD r1, #33025; \
+        SEARCH r1, #20, ctx.controller; COUNT_SET r0, s0, #0; JUMP_IF_NOT r0, #30; \
+        SET_OP s1, s0, #3; MOVE_SET s0, #0, #0; BATCH_OPEN; FOR_EACH_IN r0, s0, #25; \
+        LOOK_AT r0, ctx.controller; NEXT #22; BATCH_CLOSE; COUNT_SET r0, s1, #0; LE r0, r0, #1; \
+        JUMP_IF r0, #30; JUMP #16; MOVE_SET s1, #0, #0; BATCH_OPEN; FOR_EACH_IN r0, s1, #35; \
+        LOOK_AT r0, ctx.controller; NEXT #32; BATCH_CLOSE; RET";
     assert_eq!(ops_of(&b), want(text));
 }
 
@@ -329,10 +336,13 @@ fn a_second_search_for_several_cards_after_a_one_card_search_orders_on_top() {
 #[test]
 fn rest_in_the_lookers_order() {
     let look = "TAKE_TOP s1, ctx.controller, #3; BATCH_OPEN; FOR_EACH_IN r0, s1, #5; \
-        LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; COUNT_SET r1, s1, #0; \
-        LE r1, r1, #1; JUMP_IF r1, #17; LOAD r2, #33025; SEARCH r2, #0, ctx.controller; \
-        SET_OP s1, s0, #3; MOVE_SET s0, #Z, #0; COUNT_SET r1, s1, #0; LE r1, r1, #1; \
-        JUMP_IF r1, #17; JUMP #10; MOVE_SET s1, #Z, #0; RET";
+        LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; COUNT_SET r1, s1, #0; LE r1, r1, #1; \
+        JUMP_IF r1, #24; LOAD r2, #33025; SEARCH r2, #0, ctx.controller; COUNT_SET r1, s0, #0; \
+        JUMP_IF_NOT r1, #24; SET_OP s1, s0, #3; MOVE_SET s0, #Z, #0; BATCH_OPEN; \
+        FOR_EACH_IN r1, s0, #19; LOOK_AT r1, ctx.controller; NEXT #16; BATCH_CLOSE; \
+        COUNT_SET r1, s1, #0; LE r1, r1, #1; JUMP_IF r1, #24; JUMP #10; MOVE_SET s1, #Z, #0; \
+        BATCH_OPEN; FOR_EACH_IN r1, s1, #29; LOOK_AT r1, ctx.controller; NEXT #26; BATCH_CLOSE; \
+        RET";
     for (rest, zone) in [(Rest::Top, "0"), (Rest::BottomChosen, "256")] {
         let b = body(vec![arrange(Value::Fixed(3), Take::UpTo(0), HAND, rest)]);
         assert_eq!(ops_of(&b), want(&look.replace('Z', zone)));
@@ -417,7 +427,7 @@ fn a_reveal_enters_a_card_with_counters_and_a_grant_reads_the_arrival() {
     };
     let b = body(vec![reveal.clone()]);
     let text = "TAKE_TOP s1, ctx.controller, #10; BATCH_OPEN; FOR_EACH_IN r0, s1, #5; \
-        REVEAL r0, #255; NEXT #2; BATCH_CLOSE; LOAD r1, #33025; \
+        REVEAL r0, #255; NEXT #2; BATCH_CLOSE; LOAD r1, k10; \
         SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; SET_OP s2, s0, #1; \
         COLLECT_NEXT s0; BATCH_OPEN; FOR_EACH_IN r0, s2, #16; \
         PUT_ONTO_BATTLEFIELD r0, ctx.controller, #0; ADD_COUNTERS r0, #257, #3; \
@@ -438,13 +448,14 @@ fn a_reveal_enters_a_card_with_counters_and_a_grant_reads_the_arrival() {
 }
 
 /// The places a take and the rest go to in one move each: the graveyard, exile,
-/// the top, the hand (CR 400.3, 400.7j).
+/// the top, the hand (CR 400.3, 400.7j). The move of a revealed card to the top says that all know it
+/// there (bit 10, CR 401.2, 701.20a).
 #[test]
 fn a_take_and_the_rest_go_to_the_named_zones() {
     let rows = [
-        (Destination::Graveyard, 3, Rest::Exile, 5),
-        (Destination::Exile, 5, Rest::Hand, 1),
-        (Destination::LibraryTop, 0, Rest::Graveyard, 3),
+        (Destination::Graveyard, "3, #0", Rest::Exile, 5),
+        (Destination::Exile, "5, #0", Rest::Hand, 1),
+        (Destination::LibraryTop, "0, #1024", Rest::Graveyard, 3),
     ];
     for (to, taken, rest, left) in rows {
         let look = arrange(Value::Fixed(3), Take::UpTo(1), Dest::Zone(to), rest);
@@ -455,7 +466,7 @@ fn a_take_and_the_rest_go_to_the_named_zones() {
                  LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; LOAD r1, #32769; \
                  SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; BATCH_OPEN; \
                  FOR_EACH_IN r0, s0, #13; REVEAL r0, #255; NEXT #10; BATCH_CLOSE; \
-                 MOVE_SET s0, #{taken}, #0; MOVE_SET s1, #{left}, #0; RET"
+                 MOVE_SET s0, #{taken}; MOVE_SET s1, #{left}, #0; RET"
             ))
         );
     }

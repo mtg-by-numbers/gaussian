@@ -1,0 +1,98 @@
+# The creature becomes the colour of its controller's choice and gains hexproof from that colour (Oracle id
+# fa3ae120-756d-4c52-91f9-235767539d67). After black and then red it is only red, and has hexproof from both (ruling of
+# 2026-01-27). Its combat damage to a player draws a card for each colour among the permanents of its controller: red and green.
+scenario a-real-lizard-becomes-a-colour-and-keeps-hexproof-from-each-it-was
+cites 702.11d
+source cr-rule 702.11d
+seats 3
+format commander
+tag keyword hexproof colour oracle choice combat
+def "Shift Lizard" oracle fa3ae120-756d-4c52-91f9-235767539d67
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Kiln Golem" oracle a382165d-d715-4836-b1ce-9e5d8dc56fb4
+def "Doom" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Loft" oracle f7518456-45ed-41d4-bd3c-5aacea28eb35
+
+[setup]
+autopay
+card p1 battlefield "Shift Lizard" as @z
+card p1 battlefield "Moss Bear" as @g
+card p1 hand "Moss Bear" as @d1
+card p1 hand "Moss Bear" as @d2
+card p2 battlefield "Kiln Golem" as @foe
+card p2 hand "Doom" as @s2
+card p2 hand "Spark" as @s3
+card p2 hand "Loft" as @s1
+mana p1 {C}{C}
+mana p2 {B}{B}{B}{R}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @z discard @d1
+p1 pass
+p2 pass
+p3 pass
+p1 choose 2
+p1 activate @z discard @d2
+p1 pass
+p2 pass
+p3 pass
+p1 choose 3
+
+[expect]
+colour @z R
+count p1 hand 0
+
+[actions]
+p1 pass
+
+[actions]
+p2 cast @s3
+
+[expect]
+offered target @foe
+not-offered target @z
+
+[actions]
+p2 choose target @foe
+
+[actions]
+p2 cast @s1
+
+[expect]
+offered target @foe
+offered target @z
+
+[actions]
+p2 choose target @foe
+
+[actions]
+p2 cast @s2
+
+[expect]
+offered target @foe
+not-offered target @z
+
+[actions]
+p2 choose target @foe
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p1 attack @z p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p1 pass-to p1 main2
+
+[expect]
+count p1 hand 2
+life p2 38

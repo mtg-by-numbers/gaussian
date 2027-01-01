@@ -95,6 +95,7 @@ fn must_be_blocked_by_all_compiles_to_lure_require_across_supported_scopes() {
                 pips: [0; 8],
                 who: ProgFilter::ANY,
                 by: ProgFilter::ANY,
+                ..Check::NONE
             }],
             "{ir_scope:?}"
         );
@@ -164,15 +165,12 @@ fn lure_require_handles_conditions_combined_changes_and_refusals() {
             Filter::Subtype("Goblin".to_owned()),
         ]),
     });
+    // The set is named by the check's `who`, over everyone's creatures (CR 509.1c).
     let mut combat = Vec::new();
-    assert_eq!(
-        statics::row(
-            &static_with(narrowed, None, vec![lure_change()]),
-            &st,
-            &mut combat,
-        ),
-        Err("engine:lure scope".to_owned())
-    );
+    statics::row(&static_with(narrowed, None, vec![lure_change()]), &st, &mut combat)
+        .expect("a lure on a set compiles");
+    assert_eq!(combat[0].scope, CheckScope::AllCreatures);
+    assert!(!combat[0].who.is_any());
 
     let target_creature = Target {
         kind: TargetKind::Object(Zone::Battlefield),

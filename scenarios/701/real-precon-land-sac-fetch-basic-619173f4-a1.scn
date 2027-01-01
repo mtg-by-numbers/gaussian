@@ -1,0 +1,59 @@
+# CR 701.23: a real land (Oracle id 619173f4-0403-49cd-9659-2fedd5028a90)
+# has an activated ability costing {1}, tap, and sacrificing itself to search
+# its controller's library for a basic land card onto the battlefield tapped,
+# then shuffle. A basic land is offered while a nonbasic land and a creature
+# are not; the chosen basic land enters tapped.
+scenario real-precon-land-sac-fetch-basic-619173f4-a1
+cites 701.23
+source cr-rule 701.23
+seats 4
+format commander
+tag oracle activated search land multiplayer
+def "Stand-in Expanse" oracle 619173f4-0403-49cd-9659-2fedd5028a90
+def "Stand-in Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Nonbasic" oracle 0895c9b7-ae7d-4bb3-af17-3b75deb50a25
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Expanse" as @fetch
+card p1 library "Stand-in Woods" as @basic
+card p1 library "Stand-in Nonbasic" as @nonbasic
+card p1 library "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @fetch ability 1
+
+[expect]
+zone @fetch graveyard
+pool p1 0
+zone @basic library
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @basic
+not-offered choose @nonbasic
+not-offered choose @bear
+offered choose done
+
+[actions]
+tape shuffle p1 1 2 3 4 5 6 7
+p1 choose @basic
+
+[expect]
+zone @basic battlefield
+tapped @basic
+zone @nonbasic library
+zone @bear library

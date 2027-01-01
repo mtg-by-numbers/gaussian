@@ -1,0 +1,65 @@
+# A planeswalker ability lasts until end of turn and copies each spell its controller casts: the first of two instants
+# cast in one turn resolves twice, and the second is copied too (CR 707.10). Four seats.
+scenario a-real-planeswalker-copies-each-spell-cast-until-the-turn-ends
+cites 707.10
+source cr-rule 707.10
+seats 4
+format commander
+tag oracle multiplayer
+def "Card A" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card B" oracle cbd483b5-5554-43ed-a729-535d01b0d5d3
+def "Card C" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Card B" as @j counter loyalty 6
+card p1 battlefield "Card A" as @a
+card p1 hand "Card C" as @s
+card p1 hand "Card C" as @t
+card p1 hand "Card C" as @u
+mana p1 {G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @j ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @s target @a
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @a 8
+count p1 stack 0
+
+[actions]
+p1 cast @t target @a
+
+[expect]
+count p1 stack 2

@@ -1,0 +1,41 @@
+# CR 602.2b, 601.2f: the source gone ends its reduction; the {3} ability is no
+# longer offered with {2}.
+scenario a-real-ability-cost-power-object-gone-f398d222
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag oracle activate cost reduce power creature multiplayer
+def "Stand-in f398d222" oracle f398d222-f8e7-4983-9a77-267adef7f551
+def "Stand-in Duskworker" oracle 14d85a83-323b-4e42-88bf-71167a8174e3
+def "Stand-in b1544f21" oracle b1544f21-7e98-461b-aed5-e748b0168c52
+
+[setup]
+card p1 battlefield "Stand-in f398d222" as @agatha
+card p1 battlefield "Stand-in Duskworker" as @dusk
+mana p1 {2}
+card p2 hand "Stand-in b1544f21" as @removal
+mana p2 {W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 priority main1
+offered activate @dusk 0
+
+[actions]
+p1 pass
+p2 cast @removal target @agatha
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 priority main1
+zone @agatha exile
+not-offered activate @dusk 0

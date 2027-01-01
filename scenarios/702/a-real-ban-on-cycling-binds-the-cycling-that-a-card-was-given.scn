@@ -1,0 +1,39 @@
+# While a permanent of p2 says that players can't cycle cards, no card is cycled for the cost it was given either (CR 101.2,
+# 702.29a). Once that permanent has left, it is offered.
+scenario a-real-ban-on-cycling-binds-the-cycling-that-a-card-was-given
+cites 702.29a 101.2
+source cr-rule 702.29a
+seats 4
+format commander
+tag cycling grant oracle multiplayer
+def "Shifting Ground" oracle 10da681b-50bd-4a1b-9934-f0c90e0af55c
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Peak" oracle 856c79ae-feab-4df9-8269-fffee7a44193
+
+[setup]
+card p1 battlefield "Shifting Ground" as @g
+card p2 battlefield "Stand-in Peak" as @ban
+card p1 hand "Red Ridge" as @land
+mana p1 {R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @land 1
+
+[actions]
+p2 op MOVE @ban graveyard
+
+[expect]
+offered activate @land 1
+
+[actions]
+p1 activate @land ability 1 discard @land
+
+[expect]
+zone @land graveyard
+stack 1

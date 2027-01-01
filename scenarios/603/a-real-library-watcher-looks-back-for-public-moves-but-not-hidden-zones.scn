@@ -1,0 +1,85 @@
+# CR 603.10a, 731.3. Four seats:
+# 1. A token copy of 6927bd2e (cards put into a library) is tucked in the same sweep (dcaaddee)
+#    as a token with a real card mutated under it. Battlefield -> library is a public-zone move,
+#    so 6927bd2e looks back (CR 603.10a) and observes the card component under the token
+#    (CR 731.3), creating 2 Spirit tokens (kills CardDestDropsLookBack, MergedCardReadsTopOnly,
+#    and MergedCardMultipliesTop on expectation).
+# 2. b58a70e2 (cards put into a library) stays on the battlefield while c823e687 moves a card
+#    from a hidden zone (p2's hand -> library, empty graveyards) -> observed in phase 4, putting
+#    a +1/+1 counter on b58a70e2.
+scenario a-real-library-watcher-looks-back-for-public-moves-but-not-hidden-zones
+cites 603.1
+source cr-rule 603.10a
+seats 4
+format commander
+tag trigger zone library mutate token look-back hidden oracle multiplayer
+def "Library Bird" oracle 6927bd2e-cb05-487a-af86-89ede6e8dabd
+def "Library Fox" oracle b58a70e2-3609-441a-993a-dccb9a2cf242
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Mutate Card" oracle 0b718d21-6873-4613-ad15-660d30527fcd
+def "Tuck Sweep" oracle dcaaddee-00b1-495c-9161-40c91c900aac
+def "Wheel Spell" oracle c823e687-6311-4c99-974b-fd77d204141a
+
+[setup]
+card p1 battlefield "Library Bird" token as @bird1
+card p1 battlefield "Stand-in Bear" token as @tok
+card p1 hand "Mutate Card" as @oc
+card p1 hand "Tuck Sweep" as @hb
+card p1 hand "Library Fox" as @fox
+card p1 hand "Wheel Spell" as @wheel
+card p2 hand "Stand-in Bear" as @h2
+mana p1 {10}{U}{U}{U}{W}{W}{W}
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10 11
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10
+tape shuffle p4 1 2 3 4 5 6 7 8 9 10
+turn p1 main1
+priority p1
+
+# 1. @oc mutated under @tok, then @hb tucks @bird1 (token) and @tok+@oc -> 2 Spirit tokens.
+[actions]
+p1 cast @oc face 1 target @tok
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 cast @hb
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @oc library
+tokens p1 2 creature
+stack 0
+
+# 2. Cast @fox (stays on BF), then cast @wheel (hand -> library, empty GYs) -> phase 4 -> +1/+1 counter.
+[actions]
+p1 cast @fox
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @wheel
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @fox +1/+1 1
+stack 0

@@ -4,14 +4,14 @@
 //! CR 701.27a: to transform a permanent is to turn it over to its other face.
 //! CR 712.6: the two faces are separate sets of characteristics.
 //! "Transformed" lowers to [`Filter::Transformed`] (the permanent's back face is up, CR 701.27a); "enters
-//! transformed" (`BattlefieldState`) and `TransformsInto` stay refused.
+//! transformed" (`BattlefieldState`) stays refused.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
 
-use super::{args, kind};
+use super::args;
 use crate::json::Value;
 use gx_ir::effect::Counter;
-use gx_ir::filter::{Designation, Filter, KeywordFamily, Zone};
+use gx_ir::filter::{CombatHistory, Designation, Filter, KeywordFamily, Prop, TurnFact, Zone};
 use gx_ir::value::{Cmp, Value as Num};
 
 /// The filter an `ObjectFilter::State` atom `v` lowers to, or `None` for any
@@ -25,6 +25,8 @@ pub fn state(v: &Value) -> Option<Filter> {
         Some("Renowned") => marked(Designation::Renowned),
         Some("Suspected") => marked(Designation::Suspected),
         Some("Prepared") => marked(Designation::Prepared),
+        // CR 702.128a: the token was made by its card's own embalm ability.
+        Some("Embalmed") => marked(Designation::Embalmed),
         // CR 702.33d: an optional cost was paid, and what the face offers is a kicker; no face
         // that has another such option beside a kicker lowers.
         Some("Kicked") => Some(Filter::AllOf(vec![
@@ -32,17 +34,39 @@ pub fn state(v: &Value) -> Option<Filter> {
             Filter::HasFamily(KeywordFamily::Kicker),
         ])),
         Some("Blocked") => Some(Filter::Blocked),
+        Some("BlockedThisTurn") => Some(Filter::CombatHistory(CombatHistory::BLOCKED_THIS_TURN)),
+        // CR 302.6: `status::SICK` is cleared at its controller's untap step and stays clear across
+        // opponents' turns, so "controlled continuously since the beginning of your most recent
+        // turn" holds unconditionally; "since the beginning of the turn" holds of the active player.
+        Some("ControlledSinceMostRecentTurn") => {
+            Some(Filter::ThisTurn(TurnFact::ControlledSinceItBegan))
+        }
+        Some("ControlledSinceTurnBegan") if super::evsubj::of_active_player() => {
+            Some(Filter::ThisTurn(TurnFact::ControlledSinceItBegan))
+        }
+        Some("Nameless") => Some(Filter::Nameless),
         Some("Goaded") => Some(Filter::Goaded),
+        // CR 506.5: the only one of its kind.
+        Some("AttackingAlone") => Some(Filter::AllOf(vec![Filter::Attacking, Filter::Alone])),
+        Some("BlockingAlone") => Some(Filter::AllOf(vec![Filter::Blocking, Filter::Alone])),
         Some("PowerBelowToughness") => Some(Filter::PowerVsToughness(Cmp::Lt)),
         Some("PowerEqualsToughness") => Some(Filter::PowerVsToughness(Cmp::Eq)),
+        // CR 208.4b.
+        Some("PowerAboveBase") => Some(Filter::BaseSize(Prop::Power, Cmp::Gt, None)),
+        Some("PowerDiffersFromBase") => Some(Filter::BaseSize(Prop::Power, Cmp::Ne, None)),
         Some("HasX") => Some(Filter::HasFamily(KeywordFamily::HasX)),
+        // CR 113.1a: any text at all is an ability, one a basic land type gives too.
+        Some("NoAbilities") => Some(Filter::Not(Box::new(Filter::HasFamily(
+            KeywordFamily::AnyAbility,
+        )))),
+        Some("DoubleFaced") => Some(Filter::HasFamily(KeywordFamily::DoubleFaced)),
         Some("HasAdventure") => Some(Filter::HasFamily(KeywordFamily::Adventure)),
         // CR 702.62b: in exile, with suspend and with a time counter.
         Some("Suspended") => Some(Filter::AllOf(vec![
             Filter::Zone(Zone::Exile),
             Filter::HasFamily(KeywordFamily::Suspend),
             Filter::Counters {
-                kind: super::counter::counter_id(Counter::Time),
+                kind: Counter::Time,
                 cmp: Cmp::Ge,
                 value: Num::Fixed(1),
             },
@@ -52,48 +76,10 @@ pub fn state(v: &Value) -> Option<Filter> {
         Some("Equipped") => Some(Filter::Equipped),
         Some("Enchanted") => Some(Filter::Enchanted),
         Some("Unblocked") => Some(Filter::Unblocked),
+        Some("Saddled") => Some(Filter::Designated(Designation::Saddled)),
         Some("HadToAttack") => Some(Filter::HadToAttack),
-        _ => None,
-    }
-}
-
-/// An `ObjectFilter::History` atom `v`: "was activated this turn" (CR 700.10)
-/// or "that convoked it / this spell" (CR 702.51c); or an
-/// `ObjectFilter::ArrivedThisTurn` atom ([`arrived`]).
-pub fn history(v: &Value) -> Option<Filter> {
-    let a = args(v);
-    if kind(v) == Some("ArrivedThisTurn") {
-        return arrived(a);
-    }
-    let ev = a.get("event")?;
-    let win = a.get("window").and_then(Value::str)?;
-    if ev.str() == Some("AbilityActivated") && win == "ThisTurn" {
-        return Some(Filter::ActivatedThisTurn);
-    }
-    if win == "ThisGame"
-        && let Some(who) = ev.get("Convoked")
-    {
-        let is_src = match kind(who) {
-            Some("Source") => true,
-            Some("EventSubject") => super::evsubj::self_enter(),
-            _ => false,
-        };
-        if is_src {
-            return Some(Filter::ConvokedSource);
-        }
-    }
-    None
-}
-
-/// "Put into a graveyard from the battlefield / from a library / from anywhere
-/// this turn" (CR 400.7, 404.1, 500.4): any other `from` is `None`, the
-/// arrival code (`gx_state::facts::arrived`) folding the other zones together.
-fn arrived(a: &Value) -> Option<Filter> {
-    let from = a.get("from")?;
-    match from.str() {
-        _ if from.is_null() => Some(Filter::ArrivedThisTurn(None)),
-        Some("Battlefield") => Some(Filter::ArrivedThisTurn(Some(Zone::Battlefield))),
-        Some("Library") => Some(Filter::ArrivedThisTurn(Some(Zone::Library))),
+        // CR 702.95b: paired with another creature.
+        Some("Paired") => Some(Filter::Paired { with_source: false }),
         _ => None,
     }
 }

@@ -1,0 +1,75 @@
+# Four seats. CR 603.3, 603.5: a real {1}{R} enchantment with Start your
+# engines (Oracle id 94868faf-9e88-4221-8db6-3ad10aa02da5) triggers on entering
+# to optionally discard a card and draw two cards if a card was discarded. On
+# p1's first copy, discarding a card draws two cards; on p1's second copy,
+# declining leaves the remaining cards in hand and library untouched.
+scenario real-std-engines-enchant-etb-rummage-two-94868faf-a1
+cites 603.3 603.5
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger etb optional discard draw
+def "Stand-in Ignition" oracle 94868faf-9e88-4221-8db6-3ad10aa02da5
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Ignition" as @e1
+card p1 hand "Stand-in Ignition" as @e2
+card p1 hand "Stand-in Bear" as @disc
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Stand-in Bear" as @d2
+card p1 library "Stand-in Bear" as @d3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @e1 battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @disc
+offered choose done
+
+[actions]
+p1 choose @disc
+
+[expect]
+zone @disc graveyard
+zone @d1 hand
+zone @d2 hand
+zone @d3 library
+
+[actions]
+p1 cast @e2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+zone @d3 library
+count p1 graveyard 1

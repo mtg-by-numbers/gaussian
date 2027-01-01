@@ -31,6 +31,9 @@ group! {
     /// A permanent that becomes a creature has a 0/0 printed size, not the
     /// one it prints (CR 301.7b).
     VehicleSizeZero,
+    /// An artifact that is a creature keeps its printed size against an effect that sets another, so
+    /// a Vehicle made a 3/3 creature is not one (CR 301.7b: other effects may modify the size).
+    VehicleSizeStaysPrinted,
     /// Any card with a second face, double-faced or not, enters the
     /// battlefield transformed when put there transformed (CR 712.11a).
     PutTransformedIgnoresLayout,
@@ -60,6 +63,12 @@ group! {
     ApnapOneSeat,
     /// A later seat is shown none of the round's earlier picks (CR 101.4b).
     EarlierPicksHidden,
+    /// A player isn't told what was picked before in a loop over the players (CR 101.4b).
+    LoopPicksUntold,
+    /// A pick that stays face down is named to the players after it (CR 101.4b).
+    FaceDownPickNamed,
+    /// More than one vote for the same object or word is told as one (CR 101.4b, 701.38).
+    VotesToldAsOne,
     /// A seat's first two object choices land in each other's register
     /// (CR 101.4c).
     ChoicesSwapped,
@@ -96,6 +105,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::NoncreatureSizeRead, "noncreature-size-read"),
     (M::ManaPotentialKeepsPower, "mana-potential-keeps-power"),
     (M::VehicleSizeZero, "vehicle-size-zero"),
+    (M::VehicleSizeStaysPrinted, "vehicle-size-stays-printed"),
     (M::PutTransformedIgnoresLayout, "put-transformed-any-layout"),
     (M::SpellBackFaceLeavesItsZone, "spell-back-face-leaves-its-zone"),
     (M::MdfcBackLandEntersFront, "modal-land-enters-front"),
@@ -108,6 +118,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DepartedSeatActs, "departed-seat-acts"),
     (M::ApnapOneSeat, "apnap-one-seat"),
     (M::EarlierPicksHidden, "earlier-picks-hidden"),
+    (M::LoopPicksUntold, "loop-picks-untold"),
+    (M::FaceDownPickNamed, "face-down-pick-named"),
+    (M::VotesToldAsOne, "votes-told-as-one"),
     (M::ChoicesSwapped, "choices-swapped"),
     (M::RaisedChoiceAfterPicker, "raised-choice-after-picker"),
     (M::StartChoiceAskedLate, "start-choice-asked-late"),
@@ -178,6 +191,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-crewed-vehicle-with-a-counted-power-keeps-its-printed-toughness",
         ],
     ),
+    (
+        M::VehicleSizeStaysPrinted,
+        &["301.7b"],
+        &["a-real-vehicle-made-a-creature-keeps-its-new-size-when-crewed"],
+    ),
     // Scoped: the other citers start on the stack, where the graveyard is
     // right.
     (
@@ -206,6 +224,37 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "each-seat-sees-the-earlier-seats-picks",
             "the-picks-of-a-hidden-choice-stay-face-down",
+            "everything-each-player-chose-is-destroyed-at-one-time",
+        ],
+    ),
+    (
+        M::LoopPicksUntold,
+        &["101.4b"],
+        &[
+            "each-player-keeps-one-of-each-kind-they-control-and-sacrifices-the-rest",
+            "a-real-counted-sacrifice-shows-the-creatures-chosen-before",
+            "a-real-chapter-has-each-opponent-choose-their-own-greatest-value-and-return-them-together",
+            "everything-each-player-chose-is-destroyed-at-one-time",
+            "a-real-optional-discard-shows-the-cards-chosen-before-face-down",
+            "a-real-loss-avoided-in-two-ways-shows-the-picks-of-either-kind-to-the-players-after",
+            "a-real-return-from-each-graveyard-shows-the-cards-chosen-before",
+            "a-real-offer-of-two-creatures-shows-what-the-players-before-chose",
+        ],
+    ),
+    (
+        M::FaceDownPickNamed,
+        &["101.4b"],
+        &[
+            "a-real-optional-discard-shows-the-cards-chosen-before-face-down",
+            "a-real-loss-avoided-in-two-ways-shows-the-picks-of-either-kind-to-the-players-after",
+        ],
+    ),
+    (
+        M::VotesToldAsOne,
+        &["101.4b"],
+        &[
+            "a-real-vote-for-a-permanent-tells-each-voter-how-many-votes-there-are",
+            "a-real-vote-for-a-word-tells-each-voter-how-many-votes-there-are",
         ],
     ),
     (
@@ -254,6 +303,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::NoncreatureSizeRead, "gx-view::chars"),
     (M::ManaPotentialKeepsPower, "gx-core::control::activate::potential"),
     (M::VehicleSizeZero, "gx-view::chars"),
+    (M::VehicleSizeStaysPrinted, "gx-view::chars"),
     (M::PutTransformedIgnoresLayout, "gx-core::exec"),
     (M::SpellBackFaceLeavesItsZone, "gx-core::exec"),
     (M::MdfcBackLandEntersFront, "gx-core::control::land"),
@@ -266,6 +316,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DepartedSeatActs, "gx-core::exec"),
     (M::ApnapOneSeat, "gx-core::exec"),
     (M::EarlierPicksHidden, "gx-view::seat_view"),
+    (M::LoopPicksUntold, "gx-core::exec"),
+    (M::FaceDownPickNamed, "gx-view::seat_view"),
+    (M::VotesToldAsOne, "gx-view::seat_view"),
     (M::ChoicesSwapped, "gx-core::exec"),
     (M::RaisedChoiceAfterPicker, "gx-core::exec"),
     (M::StartChoiceAskedLate, "gx-core::control::game"),

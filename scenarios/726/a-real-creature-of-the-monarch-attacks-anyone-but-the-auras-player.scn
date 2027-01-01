@@ -1,0 +1,53 @@
+# c0128941: p3 has controlled the creature since before their turn began. It attacks if able, and can not attack p1, who
+# controls the Aura.
+scenario a-real-creature-of-the-monarch-attacks-anyone-but-the-auras-player
+cites 726.5
+source cr-rule 726.5
+seats 4
+format commander
+tag control oracle multiplayer
+def "Card A" oracle c0128941-240a-4ca1-9816-b32f47523fdb
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+monarch p3
+card p2 battlefield "Card B" as @x
+card p1 battlefield "Card A" attached @x as @a
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p2 end
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+[expect]
+decision p3 attackers
+offered attack @x p2
+offered attack @x p4
+not-offered attack @x p1
+[actions]
+p3 attack @x p4
+p3 pass-to p3 main2
+[expect]
+life p4 38

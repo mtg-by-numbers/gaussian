@@ -1,0 +1,88 @@
+# Four seats. CR 603.12, 603.3 (rulings 2025-11-17): a real {2}{W} 3/2 Merfolk
+# Scout (Oracle id 8229954b-e1ef-4503-8443-2356e2a87663) triggers on attack to
+# optionally tap another untapped Merfolk its controller controls; when tapped
+# this way, a reflexive trigger goes on the stack targeting a creature card
+# with mana value 3 or less in that player's graveyard to return it. Only the
+# other untapped Merfolk is offered to tap (not itself, a tapped Merfolk, or a
+# non-Merfolk). In the graveyard, an {X}{G}{G} creature has mana value 2 (X=0)
+# and is offered beside a mana-value-3 creature, while a mana-value-4 creature
+# is not. The reflexive trigger waits on the stack until all four seats pass.
+scenario real-std-attack-tap-merfolk-reflexive-reanimate-8229954b-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger attack reflexive graveyard
+def "Stand-in Scout" oracle 8229954b-e1ef-4503-8443-2356e2a87663
+def "Stand-in Merfolk" oracle 0bb1c704-47f1-4d0c-8158-cfcd0b5e4d06
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Hydra" oracle 01dbf1bc-ca62-4fb6-959c-ef7c0dc03bb0
+def "Stand-in Centaur" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Stand-in Croc" oracle 028fa430-722d-45aa-b415-3f84076091a9
+
+[setup]
+card p1 battlefield "Stand-in Scout" as @scout
+card p1 battlefield "Stand-in Merfolk" as @m_untapped
+card p1 battlefield "Stand-in Merfolk" as @m_tapped tapped
+card p1 battlefield "Stand-in Bear" as @other
+card p1 graveyard "Stand-in Hydra" as @gy_x
+card p1 graveyard "Stand-in Centaur" as @gy_3
+card p1 graveyard "Stand-in Croc" as @gy_4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @scout p2
+p1 attack done
+
+[expect]
+stack 1
+untapped @m_untapped
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @m_untapped
+not-offered choose @scout
+not-offered choose @m_tapped
+not-offered choose @other
+offered choose done
+
+[actions]
+p1 choose @m_untapped
+
+[expect]
+tapped @m_untapped
+offered target @gy_x
+offered target @gy_3
+not-offered target @gy_4
+
+[actions]
+p1 choose target @gy_3
+
+[expect]
+stack 1
+zone @gy_3 graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @gy_3 battlefield
+count p1 stack 0

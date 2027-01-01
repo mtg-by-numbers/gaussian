@@ -1,6 +1,8 @@
 //! `gx-core::control::follow::hideaway`: who may look at the cards a permanent
 //! with hideaway exiled, once it changes hands (CR 702.75a, 406.3).
 //!
+//! A face-down permanent itself is shown to its new controller too (CR 708.5).
+//!
 //! The player who controls the permanent may look, so a new controller is shown
 //! each card still face down in exile and linked to it. A card shown stays
 //! known to that player while it is the same object (CR 406.3).
@@ -14,7 +16,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::{self, ObjRef};
-use gx_state::zone::{self, status};
+use gx_state::zone::status;
 use gx_view::ce::part::{Program, copy_val};
 use gx_view::derive::{Buffer, View};
 
@@ -50,7 +52,8 @@ pub(crate) fn hides(prog: &dyn Program, slot: &Slot, view: &View<'_>, si: usize)
         .any(|(c, f)| has_hideaway(prog, c, f))
 }
 
-/// Lets `seat`, the new controller of `obj`, look at the cards `obj` hid.
+/// Lets `seat`, the new controller of `obj`, look at `obj` if it is face down (CR 708.5) and at
+/// the cards `obj` hid.
 pub(super) fn new_controller_looks<
     J: Journal,
     L: FullLog + ?Sized,
@@ -62,18 +65,27 @@ pub(super) fn new_controller_looks<
     seat: u8,
 ) -> Result<(), StepError> {
     let prog = cx.env.derive.prog;
+    let r = cx.g.regions();
+    let Some(si) = store::resolve(r.slots, ObjRef::from_u32(obj)).map(usize::from) else {
+        return Ok(());
+    };
+    let down = |s: &Slot| s.status & status::FACE_DOWN != 0;
+    // Engine point (CR 708.5): wrong, a new controller may not look at a face-down permanent.
+    if r.slots.get(si).is_some_and(down) && !gx_state::mutant::on("face-down-taken-unseen") {
+        let ev = Event::new(K::LookAt, 0).with_a(obj).with_b(1 << seat);
+        cx.emit_with(&ev, &[])?;
+    }
     if !prog.features().triggers {
         return Ok(());
     }
     let view = cx.d.view();
     let r = cx.g.regions();
-    let Some(si) = store::resolve(r.slots, ObjRef::from_u32(obj)).map(usize::from) else {
-        return Ok(());
-    };
     if !r.slots.get(si).is_some_and(|s| hides(prog, s, &view, si)) {
         return Ok(());
     }
     let rows = r.links.len();
+    // CR 607.5: what other abilities of `obj` exiled is not hidden by the hideaway it has now.
+    let origin = crate::exec::origin(crate::chosen::choices(&r), (0, obj));
     for i in 0..rows {
         let r = cx.g.regions();
         let used = r
@@ -83,20 +95,19 @@ pub(super) fn new_controller_looks<
         let Some(rec) = r.links.get(i).filter(|_| used) else {
             continue;
         };
-        if rec.owner != obj || rec.link > 0x00FF {
+        if rec.owner != obj || rec.link > crate::marks::link::CARD.1 {
             continue;
         }
-        let slot = rec.value & 0x0FFF;
-        let Some(s) = r.slots.get(usize::from(slot)).filter(|s| {
-            s.zone == zone::exile(r.n)
-                && s.incarnation & 0x000F == rec.value >> 12
-                && s.status & status::FACE_DOWN != 0
-        }) else {
-            continue;
+        let by = gx_view::ce::linked::Asker {
+            source: obj,
+            link: rec.link,
+            origin,
         };
-        let card = ObjRef {
-            slot,
-            incarnation: s.incarnation,
+        let cells = crate::facts::pair_cells(&r);
+        let Some(card) = gx_view::ce::linked::card_of(cells, by, rec)
+            .filter(|o| r.slots.get(usize::from(o.slot)).is_some_and(down))
+        else {
+            continue;
         };
         let ev = Event::new(K::LookAt, 0)
             .with_a(card.to_u32())

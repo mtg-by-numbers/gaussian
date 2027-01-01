@@ -32,6 +32,11 @@ group! {
     /// creature of the same type makes the ability trigger (wrong, CR 701.42b,
     /// 603.4).
     MeldCondIgnoresPartner,
+    /// The cards of a melded permanent that left are not linked to the first card, so what
+    /// finds the new object finds the first alone (wrong, CR 713.8c).
+    PileCardsLoseEachOther,
+    /// "Return that card" acts on the first card of a melded permanent alone (wrong, CR 713.8c).
+    EventObjectIsOneCard,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -43,12 +48,14 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PileLeavesOneCard, "pile-leaves-one-card"),
     (M::MeldPartnerUnread, "meld-partner-unread"),
     (M::MeldTakesOthersCards, "meld-takes-others-cards"),
+    (M::PileCardsLoseEachOther, "pile-cards-lose-each-other"),
 ];
 
 /// The compile toggle a wrong compile of this group turns on.
 pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::MeldCondIgnoresPartner => Some("meld-cond-ignores-partner"),
+        M::EventObjectIsOneCard => Some("event-object-is-one-card"),
         _ => None,
     }
 }
@@ -103,6 +110,49 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.42b"],
         &["a-real-triggered-meld-does-not-trigger-without-its-named-partner"],
     ),
+    (
+        M::PileCardsLoseEachOther,
+        &["713.8c"],
+        &[
+            "a-real-return-to-the-library-takes-both-cards-of-a-melded-permanent-that-died",
+            "a-real-return-to-the-hand-takes-both-cards-of-a-melded-permanent-that-died",
+            "a-real-return-of-a-melded-permanent-that-died-puts-both-cards-onto-the-battlefield-with-a-counter-each",
+            "a-real-return-at-the-next-end-step-takes-both-cards-of-a-melded-permanent-that-died",
+            "the-second-card-of-a-melded-permanent-returns-though-the-first-has-gone",
+            "the-second-card-returns-under-its-owner-though-the-first-of-the-melded-permanent-has-gone",
+            "a-melded-permanent-with-undying-returns-both-cards-with-a-counter-each",
+            "a-melded-permanent-with-undying-returns-the-second-card-when-the-first-has-gone",
+            "a-real-equipment-returns-both-cards-of-a-melded-permanent-and-asks-which-to-attach-to",
+            "a-real-equipment-returns-the-second-card-of-a-melded-permanent-and-attaches-to-it-when-the-first-has-gone",
+            "a-real-linked-exile-exiles-and-returns-both-cards-of-a-melded-permanent",
+            "a-real-linked-exile-of-a-dying-melded-permanent-exiles-both-cards",
+            "a-real-paid-return-to-hand-takes-both-cards-of-a-melded-permanent",
+            "a-real-paid-return-from-opponent-death-takes-both-cards-of-a-melded-permanent-as-zombies",
+            "a-real-return-unless-opponent-pays-life-takes-both-cards-of-a-melded-permanent",
+            "a-real-opponent-may-pay-life-or-return-takes-both-cards-of-a-melded-permanent",
+            "a-real-return-with-role-token-creates-one-attached-to-each-card-of-a-melded-permanent",
+            "a-real-return-with-role-token-returns-the-second-card-when-the-first-has-gone",
+        ],
+    ),
+    (
+        M::EventObjectIsOneCard,
+        &["713.8c"],
+        &[
+            "a-real-return-to-the-library-takes-both-cards-of-a-melded-permanent-that-died",
+            "a-real-return-to-the-hand-takes-both-cards-of-a-melded-permanent-that-died",
+            "a-real-return-of-a-melded-permanent-that-died-puts-both-cards-onto-the-battlefield-with-a-counter-each",
+            "a-real-return-at-the-next-end-step-takes-both-cards-of-a-melded-permanent-that-died",
+            "a-melded-permanent-with-undying-returns-both-cards-with-a-counter-each",
+            "a-real-equipment-returns-both-cards-of-a-melded-permanent-and-asks-which-to-attach-to",
+            "a-real-linked-exile-exiles-and-returns-both-cards-of-a-melded-permanent",
+            "a-real-linked-exile-of-a-dying-melded-permanent-exiles-both-cards",
+            "a-real-paid-return-to-hand-takes-both-cards-of-a-melded-permanent",
+            "a-real-paid-return-from-opponent-death-takes-both-cards-of-a-melded-permanent-as-zombies",
+            "a-real-return-unless-opponent-pays-life-takes-both-cards-of-a-melded-permanent",
+            "a-real-opponent-may-pay-life-or-return-takes-both-cards-of-a-melded-permanent",
+            "a-real-return-with-role-token-creates-one-attached-to-each-card-of-a-melded-permanent",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -115,4 +165,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MeldPartnerUnread, "gx-core::filter_cx"),
     (M::MeldTakesOthersCards, "gx-core::exec"),
     (M::MeldCondIgnoresPartner, "gx-compile::routine::flow::row"),
+    (M::PileCardsLoseEachOther, "gx-core::act::quiet"),
+    (M::EventObjectIsOneCard, "gx-compile::routine::follow"),
 ];

@@ -1,0 +1,87 @@
+# CR 306.5a: a real {3}{G}{G} Legendary Planeswalker (Oracle id
+# 63a509ea-cedc-40e9-b4e8-0ff4fc356485) has a -3 loyalty ability that creates
+# a green Treefolk creature token with reach whose power and toughness equal
+# the number of lands its controller controls. Activating it pays 3 loyalty
+# upfront, bars further loyalty activations that turn, uses the stack, creates
+# a 3/3 token that grows to 4/4 when a fourth land is played, and blocks a
+# flyer with reach while a ground bear cannot.
+scenario real-precon-pw-minus3-treefolk-token-63a509ea-a2
+cites 306.5a
+source cr-rule 306.5a
+seats 4
+format commander
+tag oracle planeswalker loyalty token reach multiplayer
+def "Stand-in Walker" oracle 63a509ea-cedc-40e9-b4e8-0ff4fc356485
+def "Stand-in Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Thopter" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @pw counter loyalty 5
+card p1 battlefield "Stand-in Woods" as @f1
+card p1 battlefield "Stand-in Woods" as @f2
+card p1 battlefield "Stand-in Woods" as @f3
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 hand "Stand-in Woods" as @f4
+card p2 battlefield "Stand-in Thopter" as @flyer
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @pw ability 2
+
+[expect]
+loyalty @pw 2
+tokens p1 0
+not-offered activate @pw 0
+not-offered activate @pw 1
+offered activate @f1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+token @tree "Treefolk"
+subtype @tree Treefolk
+colour @tree G
+has-keyword @tree reach
+power @tree 3
+toughness @tree 3
+
+[actions]
+p1 play @f4
+
+[expect]
+power @tree 4
+toughness @tree 4
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @flyer p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 blockers blockers
+offered block @tree @flyer
+not-offered block @bear @flyer

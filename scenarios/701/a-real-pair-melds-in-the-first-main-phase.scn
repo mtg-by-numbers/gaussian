@@ -1,0 +1,59 @@
+# A real creature (Oracle id 577725ae) and the one it names, both owned and controlled by one player, are
+# exiled and melded for the price as the first main phase begins. The pair is one permanent.
+scenario a-real-pair-melds-in-the-first-main-phase
+cites 701.42a
+source cr-rule 701.42a
+seats 4
+format commander
+tag trigger meld zone-change oracle
+def "Stand-in Fay" oracle 577725ae-290f-4081-8352-3317521a096f
+def "Stand-in Fia" oracle 04ac8b2c-95e9-40e9-8cc0-af9b075a94c0
+def "Stand-in Pair" oracle 14b839ef-80b1-4e7d-b2fd-38e973899cde
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Black Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Fay" as @v
+card p1 battlefield "Stand-in Fia" as @f
+await @x "Stand-in Pair"
+card p1 battlefield "Green Wood" as @w1
+card p1 battlefield "Green Wood" as @w2
+card p1 battlefield "Green Wood" as @w3
+card p1 battlefield "Black Fen" as @s1
+card p1 battlefield "Black Fen" as @s2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+stack 1
+
+[actions]
+p1 activate @w1
+p1 activate @w2
+p1 activate @w3
+p1 activate @s1
+p1 activate @s2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+offered choose @f
+
+[actions]
+p1 choose @f
+
+[expect]
+decision p1 priority
+zone @x battlefield
+stats @x 7 6
+count p1 battlefield 6

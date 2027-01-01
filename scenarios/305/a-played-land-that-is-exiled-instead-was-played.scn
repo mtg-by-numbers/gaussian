@@ -1,0 +1,49 @@
+# p2 gains 3 life whenever an opponent plays a land. While a permanent would enter it is exiled
+# instead. p1 plays a land: it is exiled, but p1 played it (CR 305.1, 614.6), so the ability triggers
+# once and p1 has no land play left this turn (CR 305.2). Four seats.
+scenario a-played-land-that-is-exiled-instead-was-played
+cites 305.1 305.2 614.6
+source cr-rule 305.1
+seats 4
+format commander
+tag land trigger replacement multiplayer
+def "Border Post" enchantment triggered opponent-plays-a-land "GAIN_LIFE ctx.controller, #3; RET"
+def "Closed Gate" artifact replacement entering-is-exiled-instead
+def "Plain Field" land
+
+[setup]
+card p2 battlefield "Border Post" as @post
+card p3 battlefield "Closed Gate" as @gate
+card p1 hand "Plain Field" as @land
+card p1 hand "Plain Field" as @next
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+playable @land
+playable @next
+
+[actions]
+p1 play @land
+
+[expect]
+zone @land exile
+lands-played p1 1
+count p2 stack 1
+count p1 stack 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+life p2 43
+life p1 40
+not-playable @next

@@ -79,12 +79,18 @@ const CONVOKE: [Casting; 1] = [Casting {
     per_types: ty::CREATURE,
     ..Casting::NONE
 }];
-const CHOICE: [Casting; 1] = [Casting {
-    flags: flag::CHOICE,
-    alt: ANY_CARD[0],
-    pips: [0, 0, 0, 0, 0, 0, 0, 1],
-    ..Casting::NONE
-}];
+const CHOICE: [Casting; 2] = [
+    Casting {
+        flags: flag::CHOICE,
+        alt: ANY_CARD[0],
+        ..Casting::NONE
+    },
+    Casting {
+        flags: flag::CHOICE,
+        pips: [0, 0, 0, 0, 0, 0, 0, 1],
+        ..Casting::NONE
+    },
+];
 const fn one(colour: u8) -> [u32; 1] {
     [mana::word(mana::key(0, colour, mana::GENERIC), 1)]
 }

@@ -1,0 +1,45 @@
+# p1's real creature (Oracle id 472756f7-7fb8-4630-be14-d78bb9c99157) has trample and lifelink as long as p1
+# put a +1/+1 counter on a creature this turn, whoever controls it. A stun counter of p1 and a
+# +1/+1 counter of p2 are not that; it goes on after the counter is taken off, until the turn ends.
+scenario a-real-creature-has-trample-while-you-put-a-plus-one-counter-on-a-creature
+cites 122.6 611.3a
+source cr-rule 122.6
+seats 2
+format duel
+tag history oracle
+def "Card A" oracle 472756f7-7fb8-4630-be14-d78bb9c99157
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @it sick
+card p2 battlefield "Card B" as @x sick
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @x stun 1
+p2 op ADD_COUNTERS @x +1/+1 1
+
+[expect]
+not-keyword @it trample
+
+[actions]
+p1 op ADD_COUNTERS @x +1/+1 1
+
+[expect]
+has-keyword @it trample
+has-keyword @it lifelink
+
+[actions]
+p1 op REMOVE_COUNTERS @x +1/+1 2
+
+[expect]
+has-keyword @it trample
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+not-keyword @it trample

@@ -1,0 +1,39 @@
+# The counter asks who controls the creature that is copied, not who controls the copy: a copy of its controller's creature
+# has it, one of an opponent's has none (CR 614.12, 614.1c).
+scenario a-real-copy-of-a-creature-you-control-has-a-shield-counter
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag copy entry counters oracle multiplayer
+def "Agent" oracle 0bd57503-b544-45f8-bcd2-f5b2170010f6
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Guide" oracle 03af9d24-2df6-4318-82f2-8abdd22206f1
+
+[setup]
+card p1 battlefield "Bear" as @mine
+card p2 battlefield "Guide" as @theirs
+card p1 hand "Agent" as @e
+card p1 hand "Agent" as @f
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @e battlefield
+p1 choose @mine
+
+[expect]
+counter @e shield 1
+
+[actions]
+p1 op MOVE @f battlefield
+p1 choose @theirs
+
+[expect]
+counter @f shield 0
+counter @e shield 1
+stats @f 2 2

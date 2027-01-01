@@ -1,0 +1,25 @@
+# A permanent (Oracle id f2fcef65) makes every spell cost {1} less. The flashback cost {X}{R}{R}{R} of a
+# sorcery (Oracle id ee9f0b29) has no generic mana with X = 0, so two red mana do not pay it (CR 118.7a,
+# 601.2f).
+scenario a-real-reduction-takes-nothing-off-a-flashback-cost-with-x-of-zero
+cites 118.7a 601.2f
+source cr-rule 118.7a
+seats 4
+format commander
+tag oracle cost multiplayer
+def "Fire Call" oracle ee9f0b29-8a54-4cb8-8e2c-7bd67c2184ba
+def "Ease Orb" oracle f2fcef65-4873-4b1f-a257-b8648097c990
+
+[setup]
+card p1 graveyard "Fire Call" as @s
+card p3 battlefield "Ease Orb"
+mana p1 {R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered cast @s as flashback

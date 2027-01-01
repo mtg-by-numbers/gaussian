@@ -11,7 +11,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::zone::status;
 
 use super::super::afford::{Blocks, can_afford_block};
-use super::super::checks::{self, Active, Blocking};
+use super::super::checks::{self, Active, Due, company};
 use super::super::solver::BlockProblem;
 use super::super::{SlotSet, Unit, kw, ty};
 use super::evasion_points::{
@@ -72,6 +72,9 @@ pub(crate) fn build_solver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
             *dst = Some(a);
         }
     }
+    let mut blocks = active
+        .has_block_costs()
+        .then(|| Blocks::new(checks::declared_block_cost(cx, active, seat)));
     for (i, bu) in b_units.iter().enumerate() {
         let Some(b) = bu else {
             break;
@@ -80,13 +83,107 @@ pub(crate) fn build_solver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
             let Some(a) = au else {
                 break;
             };
-            super::add_solver_edge(cx, &mut prob, (i, b), (j, a), mine, active);
+            super::add_solver_edge(cx, &mut prob, (i, b), (j, a), mine, active, &mut blocks);
         }
     }
+    for (j, a) in a_units.iter().map_while(Option::as_ref).enumerate() {
+        active.kinds(cx, &mut prob, (j, a), &b_units);
+    }
+    if active.has_block_company() {
+        set_company(cx, seat, &mut prob, mine, active);
+    }
     let m = prob
-        .max_reward(cx.env.nodes, cx.env.arcs, 0, None)
+        .max_reward_free(cx.env.nodes, cx.env.arcs, 0, None)
+        .or_else(|| prob.max_reward(cx.env.nodes, cx.env.arcs, 0, None))
         .unwrap_or(0);
     (prob, m)
+}
+
+/// Tells `prob` who may block together (CR 509.1b): what the checks say of those who may still block
+/// and of those `seat` has declared. A creature put onto the battlefield blocking is not declared
+/// (CR 509.4), and another player's blockers are ignored (CR 802.4b).
+#[cold]
+#[inline(never)]
+fn set_company<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    prob: &mut BlockProblem,
+    mine: &Blockers,
+    active: &Active,
+) {
+    let mut declared = company::NOBODY;
+    for i in 0..super::super::n_rows(cx.g) {
+        let Some(c) = super::super::row(cx.g, i).filter(|c| {
+            c.flags & combat_flag::ENTERED == 0
+                && c.flags & combat_role::MASK != combat_role::ATTACKER
+        }) else {
+            continue;
+        };
+        let slot = gx_state::store::ObjRef::from_u32(c.obj).slot;
+        // Engine point (CR 802.4b): wrong, the blockers of every player are counted.
+        let any = gx_state::mutant::on("company-of-every-player");
+        if super::super::is(cx.g, &c, combat_role::BLOCKER)
+            && super::super::unit(cx, usize::from(slot))
+                .is_some_and(|u| u.controller == seat || any)
+        {
+            super::super::set_slot(&mut declared, slot);
+        }
+    }
+    let who = company::with(&declared, &mine.offered());
+    let co = active.company(cx, true, &who);
+    prob.set_company(co, declared);
+}
+
+/// Whether the block of attacker `ai` by `bi`, which costs `cost`, may be completed with blockers
+/// that have a cost themselves and can be paid beside it (CR 509.1b, 509.1d). `left` more may join.
+#[cold]
+#[inline(never)]
+fn paid_company<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (prob, base_m): (&BlockProblem, i32),
+    (bi, ai): (usize, usize),
+    (mine, active): (&Blockers, &Active),
+    (blocks, cost, left): (&mut Blocks, &Pips, u8),
+) -> Result<bool, StepError> {
+    for slot in super::super::members(&mine.offered(), 0) {
+        let (Some(b), Some(i)) = (
+            super::super::unit(cx, slot),
+            prob.blocker_index(slot as u16),
+        ) else {
+            continue;
+        };
+        for row in (0..super::super::n_rows(cx.g)).filter(|_| i != bi) {
+            let Some(j) = prob.attacker_index(row).filter(|&j| prob.is_taxed(i, j)) else {
+                continue;
+            };
+            let Some(a) = attacker_unit(cx, row, mine.seat) else {
+                continue;
+            };
+            let more = added_cost(cx, active, &b, &a).pips;
+            if !can_afford_block(cx, mine.seat, blocks, (cost, &more))? {
+                continue;
+            }
+            let mut with = prob.clone();
+            with.set_edge(i, j, true, 0);
+            if with.extendable(cx.env.nodes, cx.env.arcs, base_m, bi, ai) {
+                return Ok(true);
+            }
+            let mut cost = *cost;
+            checks::add_pips(&mut cost, &more);
+            if left > 1
+                && paid_company(
+                    cx,
+                    (&with, base_m),
+                    (bi, ai),
+                    (mine, active),
+                    (blocks, &cost, left - 1),
+                )?
+            {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
 }
 
 /// Whether declaring `(u, row)` is affordable (including a second payable
@@ -105,7 +202,10 @@ pub(crate) fn pair_allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         let Some(a) = attacker_unit(cx, row, mine.seat) else {
             return Ok(false);
         };
-        let cost = added_cost(cx, active, u, &a);
+        let cost = added_cost(cx, active, u, &a).pips;
+        if !checks::is_zero(&cost) && super::refused_out(cx, mine.seat) {
+            return Ok(false);
+        }
         let min = usize::from(active.min_blockers_of(cx, &a));
         let need_others = min.saturating_sub(blockers_of(cx, row) + 1);
         if !can_afford_block(cx, mine.seat, blocks, (&[0; 8], &cost))?
@@ -123,7 +223,7 @@ pub(crate) fn pair_allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         }
     }
     if let Some((prob, base_m)) = req
-        && base_m > 0
+        && (base_m > 0 || prob.has_company() || prob.asks_for_one())
     {
         let Some(bi) = prob.blocker_index(u.obj.slot) else {
             return Ok(false);
@@ -131,8 +231,25 @@ pub(crate) fn pair_allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         let Some(ai) = prob.attacker_index(row) else {
             return Ok(false);
         };
-        if !prob.is_legal(bi, ai) || !prob.extendable(cx.env.nodes, cx.env.arcs, base_m, bi, ai) {
+        if !prob.is_legal(bi, ai) {
             return Ok(false);
+        }
+        if !prob.extendable(cx.env.nodes, cx.env.arcs, base_m, bi, ai) {
+            let asks = prob.has_company() && active.has_block_costs();
+            if !asks || !super::super::attack::counts_paid(cx) {
+                return Ok(false);
+            }
+            let Some(a) = attacker_unit(cx, row, mine.seat) else {
+                return Ok(false);
+            };
+            let cost = added_cost(cx, active, u, &a).pips;
+            return paid_company(
+                cx,
+                (prob, base_m),
+                (bi, ai),
+                (mine, active),
+                (blocks, &cost, 2),
+            );
         }
     }
     Ok(true)
@@ -144,10 +261,9 @@ pub(super) fn added_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     active: &Active,
     b: &Unit,
     a: &Unit,
-) -> Pips {
+) -> Due {
     let n = super::super::n_pairs(cx.g);
-    let held = Blocking::of(cx, b, n);
-    active.block_cost(b, a, held)
+    active.block_cost(cx, (b, a), n)
 }
 
 /// `need` other blockers in `mine` can block `a` on top of what `blocks` cost and `first` (CR
@@ -172,7 +288,11 @@ pub(in crate::control::combat) fn partners_affordable<
         let Some(b2) = other_partner(cx, a, (row, skip_slot), slot, mine, active) else {
             continue;
         };
-        let cost = added_cost(cx, active, &b2, a);
+        let cost = added_cost(cx, active, &b2, a).pips;
+        // A partner that is offered no more can't join it either (`pair_allowed`).
+        if !checks::is_zero(&cost) && super::refused_out(cx, mine.seat) {
+            continue;
+        }
         if need == 1 {
             if can_afford_block(cx, mine.seat, blocks, (first, &cost))? {
                 return Ok(true);
@@ -238,7 +358,25 @@ pub(crate) fn pair_may_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     mine: &Blockers,
     active: &Active,
 ) -> bool {
-    if !super::super::rule::blockable(cx, a, b, &mine.bearers, active) || !evasion_allows(a, b) {
+    if !super::super::rule::blockable(cx, a, b, &mine.bearers, active) {
+        return false;
+    }
+    // CR 609.4, 702.28b: a rule about shadow can also bar a blocker that has it, so it is asked first.
+    let shadow = match active.has_despite() && a.any(kw::SHADOW) {
+        true => active.shadow_block(cx, (a, b)),
+        false => None,
+    };
+    let evasion = match shadow {
+        None => evasion_allows(a, b),
+        Some(may) => {
+            let bare = |u: &Unit| Unit {
+                kw: u.kw & !kw::SHADOW,
+                ..*u
+            };
+            may && evasion_allows(&bare(a), &bare(b))
+        }
+    };
+    if !evasion {
         return false;
     }
     if a.protection & gx_view::chars::PROTECTION_FILTERED != 0 && filter_protected(cx, a, b) {
@@ -246,9 +384,28 @@ pub(crate) fn pair_may_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     }
     // 702.14c: `mine.lands` is 0 when no landwalk applies (no landwalk face, no attacker
     // of `seat` has it, or the defending seat controls no basic land type; 10 "Landwalk").
-    !(a.any(kw::LANDWALK)
+    let walks = a.any(kw::LANDWALK)
         && ((mine.lands != 0 && landwalk::landwalked(cx, a, mine.lands) && !walkers_cancel(b))
-            || walk_always_point()))
+            || walk_always_point());
+    // CR 609.4: asked only once landwalk bars the block.
+    !walks || (active.has_despite() && walks_past(cx, (a, b), mine.lands, active))
+}
+
+/// Whether `b` may block `a` as though `a` had none of the landwalk the checks let `b` pass over
+/// (CR 509.1b, 609.4, 702.14c): what is left of it finds no land.
+#[cold]
+#[inline(never)]
+fn walks_past<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (a, b): (&Unit, &Unit),
+    lands: u16,
+    active: &Active,
+) -> bool {
+    let mut left = lands;
+    active.passed_walks(cx, (a, b), |w| {
+        left &= w.map_or(0, |w| !landwalk::lands_of(w));
+    });
+    !landwalk::landwalked(cx, a, left)
 }
 
 /// Engine point (CR 702.14c): wrong, a landwalker can't be blocked even when
@@ -298,7 +455,14 @@ pub(super) fn filter_protected<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     if a.protection & gx_view::chars::PROTECTION_CHOSEN != 0 {
         crate::chosen::fill_cx(cx.g, &mut fx);
     }
-    gx_view::chars::protected_from(prog, v.chars_spill, &ae, &be, b.obj.to_u32(), &fx)
+    gx_view::chars::protected_from(
+        prog,
+        (v.chars_spill, cx.g.regions().patches),
+        &ae,
+        &be,
+        b.obj.to_u32(),
+        &fx,
+    )
 }
 
 /// Whether `u` may block attacker row `row` now: the row attacks `seat`,
@@ -589,7 +753,8 @@ pub(in crate::control::combat) fn blocker_counts<
 
 impl Blockers {
     /// Adds the creatures of this seat that already block and may block another
-    /// attacker: fewer pairs than `1 +` their [`Active::extra_blocks`] (CR 509.1a).
+    /// attacker: fewer pairs than `1 +` their [`Active::extra_blocks`] (CR 509.1a); and the
+    /// tapped ones that may block all the same ([`Active::blocks_tapped`]).
     #[inline(never)]
     pub(in super::super) fn with_extra<
         J: Journal,
@@ -601,7 +766,7 @@ impl Blockers {
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         active: &Active,
     ) -> Self {
-        if !active.has_block_extra() {
+        if !active.has_block_extra() && !active.has_despite() {
             return self;
         }
         let field = super::super::field(cx);
@@ -610,13 +775,17 @@ impl Blockers {
             let Some(u) = super::super::unit(cx, p) else {
                 continue;
             };
-            if !(u.status & status::BLOCKING != 0 && blocker_any(&u, self.seat))
+            let first = u.status & status::BLOCKING == 0;
+            let tapped = u.status & status::TAPPED != 0;
+            if first && !tapped
+                || !blocker_ready(&u, self.seat)
+                || tapped && !active.blocks_tapped(cx, &u)
                 || !super::super::rule::may_block(cx, &u, self.seat, &mut unless)
             {
                 continue;
             }
             let room = usize::from(active.extra_blocks(cx, &u));
-            if room != 0
+            if (first || room != 0)
                 && blocks_made(cx, u.obj.to_u32()) <= room
                 && let Some(w) = self.more.get_mut(p / 32)
             {
@@ -708,11 +877,16 @@ pub(super) fn blocker(u: &Unit, seat: u8) -> bool {
 
 /// [`blocker`] whether or not it already blocks.
 fn blocker_any(u: &Unit, seat: u8) -> bool {
+    blocker_ready(u, seat) && u.status & status::TAPPED == 0
+}
+
+/// [`blocker_any`] whether or not it is tapped.
+fn blocker_ready(u: &Unit, seat: u8) -> bool {
     u.controller == seat
         && u.types & ty::CREATURE != 0
         && (!u.any(kw::DECAYED) || gx_state::mutant::on("decayed-can-block"))
         && !(u.any(kw::MENACE) && gx_state::mutant::on("menace-cannot-block"))
-        && u.status & (status::TAPPED | status::ATTACKING) == 0
+        && u.status & status::ATTACKING == 0
 }
 
 /// Whether row `row` is a live attacker whose defending player is `seat`.

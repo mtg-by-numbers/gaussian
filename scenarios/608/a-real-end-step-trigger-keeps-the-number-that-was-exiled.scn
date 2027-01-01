@@ -1,0 +1,69 @@
+# Four seats. p1's real instant (Oracle id 640a7d2c-42c4-4ea7-bd5b-72f12a65785e) exiles their three
+# creatures, one of them a token, and none of p2's. The delayed trigger knows how many there were
+# (CR 603.7c, 608.2h) though the token is gone, and finds three creature cards, no fourth.
+scenario a-real-end-step-trigger-keeps-the-number-that-was-exiled
+cites 608.2h 603.7c
+source cr-rule 608.2h
+seats 4
+format commander
+tag exile library reveal trigger delayed multiplayer oracle
+def "Fated Change" oracle 640a7d2c-42c4-4ea7-bd5b-72f12a65785e
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Fated Change" as @s
+tape shuffle p1 7 6 5 4 3 2 1
+card p1 battlefield "Moss Bear" as @a
+card p1 battlefield "Moss Bear" as @b
+card p1 battlefield "Moss Bear" as @t token
+card p2 battlefield "Moss Bear" as @o
+card p1 library "Moss Bear" as @x1
+card p1 library "Green Grove" as @l1
+card p1 library "Moss Bear" as @x2
+card p1 library "Moss Bear" as @x3
+card p1 library "Moss Bear" as @x4
+card p1 library "Green Grove" x 5
+card p2 library "Green Grove" x 5
+card p3 library "Green Grove" x 5
+card p4 library "Green Grove" x 5
+mana p1 {4}{U}{U}
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a exile
+zone @b exile
+zone @o battlefield
+zone @x1 library
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x1 battlefield
+zone @x2 battlefield
+zone @x3 battlefield
+zone @x4 library
+zone @l1 library
+zone @a exile
+count p1 library 7

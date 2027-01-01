@@ -1,0 +1,50 @@
+# It comes back as a plain 2/2 with no flying under the player who controlled it, and turns up for its morph cost
+# (CR 708.3, 702.37e).
+scenario a-real-bird-that-died-comes-back-face-down-and-turns-up-for-its-morph-cost
+cites 708.3 702.37e
+source cr-rule 708.3
+seats 4
+format commander
+tag face-down oracle multiplayer
+def "Ash Bird" oracle fb2d7c3d-b68f-410e-9a73-cfcbfe702ade
+
+[setup]
+card p2 battlefield "Ash Bird" as @a controller p1
+mana p1 {4}{R}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+face-down @a
+controller @a p1
+stats @a 2 2
+not-type @a artifact
+
+[actions]
+p1 play @a up
+
+[expect]
+face-up @a
+stats @a 4 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+life p1 38

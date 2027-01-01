@@ -1,0 +1,68 @@
+# An enchantment (Oracle id 47630b28-c0bc-4911-8d76-33c6fcabf2d7) gives each creature a trigger as it dies: a
+# target opponent puts the card onto the battlefield under their own control at the next end step. The delayed
+# trigger keeps the card and the player. Two wait at once; one card left the graveyard before the end step and
+# stays where it is (CR 603.7c, 400.7).
+scenario a-real-dead-creature-comes-back-under-a-chosen-opponent-at-the-end-step
+cites 603.7c 400.7 110.2a
+source cr-rule 603.7c
+seats 3
+format commander
+tag delayed return opponent oracle multiplayer
+def "Card A" oracle 47630b28-c0bc-4911-8d76-33c6fcabf2d7
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hot Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p1 battlefield "Bear" as @a
+card p2 battlefield "Bear" as @b
+card p1 hand "Hot Bolt" as @h
+card p1 hand "Hot Bolt" as @i
+mana p1 {R}{R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h target @a
+p1 pass
+p2 pass
+p3 pass
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p1 cast @i target @b
+p1 pass
+p2 pass
+p3 pass
+p2 choose target p1
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @a graveyard
+zone @b graveyard
+
+[actions]
+p1 op MOVE @b exile
+p1 pass-to p1 end
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @a battlefield
+controller @a p3
+zone @b exile

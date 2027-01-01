@@ -1,0 +1,64 @@
+# CR 603.3 (ruling 2025-10-02): a real {3}{B} 2/2 flying Bird Insect (Oracle id
+# 29fd050c-dd1d-4e1b-b3cc-f7d8d18e4dcb) triggers on entry to optionally
+# sacrifice an artifact or creature to draw a card, and puts a dying ally's
+# counters onto itself. Sacrificing an ally carrying two +1/+1 counters to the
+# entry trigger draws a card and triggers its third ability to add two +1/+1
+# counters onto itself (becoming 4/4). Four seats.
+scenario real-std-etb-sac-countered-ally-draws-and-inherits-29fd050c-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger enters sacrifice draw counters
+def "Stand-in Colony" oracle 29fd050c-dd1d-4e1b-b3cc-f7d8d18e4dcb
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Colony" as @col
+card p1 battlefield "Stand-in Bear" as @ally counter +1/+1 2
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Stand-in Bear" as @d2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {3}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @col
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @ally
+offered choose @col
+offered choose done
+
+[actions]
+p1 choose @ally
+
+[expect]
+zone @ally graveyard
+zone @d1 hand
+zone @d2 library
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @col +1/+1 2
+power @col 4
+toughness @col 4

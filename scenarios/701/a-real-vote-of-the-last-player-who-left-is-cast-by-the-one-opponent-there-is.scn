@@ -1,0 +1,40 @@
+# 80745dea with three players: p3 leaves while p2 is asked. p2 votes for the second word, and as the only opponent left
+# votes for p3 too with nobody asked who does (CR 800.4g): a second token. p1's own vote is the one counter.
+scenario a-real-vote-of-the-last-player-who-left-is-cast-by-the-one-opponent-there-is
+cites 701.38b 800.4g
+source cr-rule 800.4g
+seats 3
+format commander
+tag vote oracle multiplayer trigger
+def "Camp Speaker" oracle 80745dea-2335-43fc-9915-f62e0436e73b
+
+[setup]
+card p1 hand "Camp Speaker" as @c
+mana p1 {W}{W}{W}{W}{W}
+autopay
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose 0
+p3 concede
+p2 choose 1
+[expect]
+decision p2 choose
+[actions]
+p2 choose 1
+
+[expect]
+decision p1 priority main1
+power @c 3
+count p1 battlefield 3

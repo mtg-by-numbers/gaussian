@@ -1,0 +1,82 @@
+# Four seats. CR 602.2b: a real {2}{B}{R} 3/3 legendary Warrior (Oracle id
+# 40616029-e1a8-4e7c-bc7b-e381779c57cc) has an activated ability that sacrifices
+# another creature to gain trample until end of turn, and if the sacrificed
+# creature shared its first creature subtype, its controller draws a card and
+# loses 1 life. Sacrificing a non-matching creature grants no draw or life loss,
+# sacrificing a matching creature triggers both dies abilities and on resolution
+# draws one card and loses 1 life, and with no other creature left the ability
+# is no longer offered.
+scenario real-std-sac-other-creature-subtype-bonus-40616029-a1
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle activated sacrifice subtype draw multiplayer
+def "Stand-in Chief" oracle 40616029-e1a8-4e7c-bc7b-e381779c57cc
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Kin" oracle 0013f005-2b49-48a4-8a74-9bbdadc88c9f
+
+[setup]
+card p1 battlefield "Stand-in Chief" as @chief
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Kin" as @kin
+card p1 library "Filler Card" as @top
+card p1 library "Filler Card" x 7
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @chief 0
+
+[actions]
+p1 activate @chief ability 0 sacrifice @bear
+
+[expect]
+zone @bear graveyard
+counter @chief +1/+1 0
+count p1 hand 0
+life p1 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @chief +1/+1 1
+count p1 hand 0
+life p1 40
+
+[actions]
+p1 activate @chief ability 0 sacrifice @kin
+p1 order 0
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @kin graveyard
+counter @chief +1/+1 2
+zone @top hand
+count p1 hand 1
+life p1 39
+life p2 39
+not-offered activate @chief 0

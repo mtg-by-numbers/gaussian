@@ -9,7 +9,7 @@ client resync v
 file record game,pins,seats,setup,v
 server created game,tokens,v
 server decision answerer,kind,max,min,multi,options,pay,seat,seq,source,stack,tag,topic,v,view
-server over decisions,life,seq,turns,v,winners
+server over life,seq,turns,v,winners
 server refused reason,tag,v
 server replay answers,setup,v
 server table format,game,seats,v

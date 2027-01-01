@@ -30,7 +30,7 @@ fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if unread() {
         return Ok(());
     }
-    let Some(gone) = gone(cx, a)? else {
+    let Some(gone) = gone(cx, seat, a)? else {
         return Ok(());
     };
     let mut b = *a;
@@ -75,21 +75,26 @@ pub(in crate::control) fn behind<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     put(cx, seat, mana, a)
 }
 
-/// What a payment could take away in `a`, by slot; `None` where a condition or an effect could change
+/// What `seat` could take away as it pays `a`, by slot; `None` where a condition or an effect could change
 /// with it, or the cost in hand moves something.
 pub(super) fn gone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
     a: &Asked,
 ) -> Result<Option<[u32; SLOT_WORDS]>, Skip> {
-    if a.moves || a.gives() || conditional(cx) {
+    if a.moves || a.gives() || steady::turns(cx, seat, a) {
         return Ok(None);
     }
     let gone = leaving(a);
     let held = gone != [0; SLOT_WORDS]
-        && holding(cx, super::super::super::question::given::Told::default())?
-            .iter()
-            .zip(&gone)
-            .any(|(h, g)| h & g != 0);
+        && holding(
+            cx,
+            seat,
+            super::super::super::question::given::Told::default(),
+        )?
+        .iter()
+        .zip(&gone)
+        .any(|(h, g)| h & g != 0);
     Ok((!held).then_some(gone))
 }
 

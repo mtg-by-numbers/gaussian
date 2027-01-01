@@ -1,0 +1,42 @@
+# CR 303.4f, 702.5d: an Aura that enchants a player always has one. CR 702.103b: a card with bestow is an
+# Aura only as a spell cast bestowed; put from a graveyard it is a creature.
+scenario a-real-mill-put-offers-a-curse-and-a-bestow-creature-on-an-empty-battlefield
+cites 303.4f 702.103b
+source cr-rule 303.4f
+seats 4
+format duel
+def "Quest" oracle 68f36dfa-bbd2-4860-b09b-37e35136be72
+def "Curse" oracle 7194cf15-69fc-46f0-987a-2cea8b498f50
+def "Dryad" oracle 01914751-af8e-4aea-a254-6fa4f9fd3457
+
+[setup]
+autopay
+card p1 hand "Quest" as @q
+mana p1 {5}{G}{G}
+card p1 library "Curse" as @curse
+card p1 library "Dryad" as @dryad
+card p1 library "Filler Card" x 5
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @q face 1 as inset
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @curse
+offered choose @dryad
+
+[actions]
+p1 choose @dryad
+
+[expect]
+zone @dryad battlefield

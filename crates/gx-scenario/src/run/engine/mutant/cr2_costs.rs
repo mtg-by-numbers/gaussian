@@ -110,7 +110,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::StackXForgotten, &["202.3e"]),
     (M::ModeBudgetIgnored, &["700.2i"]),
     (M::SpreeFirstModeFree, &["700.2h", "702.172a"]),
-    (M::GiftOnlyAlwaysChosen, &["702.174m"]),
     (M::CrewCountsOne, &["702.122a"]),
     (
         M::GiftNeverPromised,
@@ -126,6 +125,17 @@ pub const ALL: &[(M, &[&str])] = &[
 /// Claim-scoped wrong engines of this group, each with its CR ids and the
 /// scenario stems it must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    // It changes a stand-in's row, so the boards of real cards have their own
+    // (`cr_702_own_d`, `cr_compile_kw2b`).
+    (
+        M::GiftOnlyAlwaysChosen,
+        &["702.174m"],
+        &[
+            "a-gift-only-target-is-chosen-only-when-promised",
+            "a-gift-with-no-legal-gift-only-target-is-not-offered",
+            "a-copy-of-a-spell-whose-gift-was-declined-has-no-gift-only-target",
+        ],
+    ),
     (
         M::DelveIgnored,
         &["702.66", "702.66a"],
@@ -227,8 +237,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[];
 
 /// The engine point a variant also turns on: X counted off the stack in a
-/// real card's mana cost paid as an activation cost (`act_sets::source_cost`).
-pub const POINTS: &[(M, &str)] = &[(M::XCountsOffStack, "source-cost-x-counts-two")];
+/// real card's mana cost paid as an activation cost (`act_sets::source_cost`),
+/// and an alternative cost paid on top of the mana cost
+/// (`control::cast::origin::in_place`).
+pub const POINTS: &[(M, &str)] = &[
+    (M::XCountsOffStack, "source-cost-x-counts-two"),
+    (M::AltCostAdded, "alternative-cost-added"),
+];
 
 impl super::hooks::Hooks for M {
     fn text(self, t: &str) -> Option<String> {

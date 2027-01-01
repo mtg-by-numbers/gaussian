@@ -1,0 +1,75 @@
+# Four seats. p1's attack triggers once for each player attacked and gives first strike to a target
+# among the attackers of that player (CR 508.3e): one trigger for p2 and one for p3, each with only
+# its own attackers as targets; the creature that attacks a planeswalker of p3 attacks no player
+# (CR 508.1b).
+scenario a-real-first-strike-goes-only-to-an-attacker-of-the-attacked-player
+cites 508.3e
+source cr-rule 508.3e
+seats 4
+format commander
+tag combat attack trigger oracle multiplayer
+def "Horn Guard" oracle 56c8b610-0753-45ce-b1cc-6a5e58538286
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Timber Guide" oracle 04f2c320-dfcc-440a-9e24-3c2083d74e7c
+
+[setup]
+card p1 battlefield "Horn Guard"
+card p1 battlefield "Field Hound" as @a
+card p1 battlefield "Field Hound" as @b
+card p1 battlefield "Field Hound" as @c
+card p1 battlefield "Field Hound" as @d
+card p3 battlefield "Timber Guide" as @walker counter loyalty 5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 attack @c p3
+p1 attack @d @walker
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 order 0
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+not-offered choose @c
+not-offered choose @d
+
+[actions]
+p1 choose @a
+
+[expect]
+decision p1 choose
+offered choose @c
+not-offered choose @a
+not-offered choose @b
+not-offered choose @d
+
+[actions]
+p1 choose @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @a first-strike
+has-keyword @c first-strike

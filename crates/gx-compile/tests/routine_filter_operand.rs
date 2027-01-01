@@ -2,7 +2,7 @@
 //! register before the op (CR 608.2h): a search "with mana value less than or
 //! equal to the number of cards in your hand", a set "with power less than
 //! this creature's". A value the routine cannot place in a register keeps its
-//! refusal by name (a paid object, a third distinct value).
+//! refusal by name (a third distinct value).
 
 gx_alloc::install!();
 
@@ -155,19 +155,20 @@ fn two_values_fit_and_a_third_refuses() {
     );
 }
 
-/// 5 cards wait for the paid-object carrier: a compare against a paid
-/// object's number keeps `compile:paid object`.
+/// The number of an object a cost took is copied from `ctx.x` into the register the filter names
+/// (CR 400.7j, 608.2h).
 #[test]
-fn a_paid_object_operand_keeps_its_refusal() {
+fn a_paid_objects_number_is_copied_for_the_filter() {
     let f = Filter::Compare(
         Prop::ManaValue,
         Cmp::Le,
         Value::Expr(Box::new(Expr::Of(Prop::ManaValue, ObjRef::Paid(0)))),
     );
-    assert_eq!(
-        refusal(&search(f)).as_deref(),
-        Some("compile:paid object filter operand")
-    );
+    let c = compile(&search(f), &Subtypes::default()).expect("compiles");
+    let r = reader(&c.words);
+    assert_eq!(r.ops[0].kind, kind::REG);
+    let copy = assemble_text("ADD r0, ctx.x, #0").expect("assembles");
+    assert_eq!(format!("{:?}", c.ops[0]), format!("{:?}", copy[0]));
 }
 
 /// A value outside routine registers (a bare count at a site that carries no

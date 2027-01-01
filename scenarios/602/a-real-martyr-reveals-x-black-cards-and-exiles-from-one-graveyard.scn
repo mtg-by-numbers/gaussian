@@ -1,0 +1,52 @@
+# CR 602.2b, 601.2c. a099d8fa reveals X black cards from hand and sacrifices itself to exile up to X target cards
+# from a single graveyard: after choosing one card from p2's graveyard, a card from p3's graveyard is not offered.
+scenario a-real-martyr-reveals-x-black-cards-and-exiles-from-one-graveyard
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle graveyard
+def "Bone Seer" oracle a099d8fa-d51e-4dbc-a03f-6f912097d41e
+def "Dark Word" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Bone Seer" as @m
+card p1 hand "Dark Word" as @b1
+card p1 hand "Dark Word" as @b2
+mana p1 {1}
+card p2 graveyard "Plain Cub" as @g1
+card p2 graveyard "Plain Cub" as @g2
+card p3 graveyard "Plain Cub" as @g3
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1 number 5
+priority p1
+
+[actions]
+p1 activate @m ability 0
+p1 choose 2
+p1 choose target @g1
+
+[expect]
+offered target @g2
+not-offered target @g3
+
+[actions]
+p1 choose target @g2
+p1 choose @b1
+p1 choose @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m graveyard
+zone @g1 exile
+zone @g2 exile
+zone @g3 graveyard
+zone @b1 hand
+zone @b2 hand

@@ -11,7 +11,7 @@
 gx_alloc::install!();
 
 use gx_front::json::{Value, parse};
-use gx_front::lower::{ability, arith, families, filter};
+use gx_front::lower::{ability, filter};
 use gx_ir::arith::Expr;
 use gx_ir::cost::CostPart;
 use gx_ir::filter::{ObjRef, Prop};
@@ -57,20 +57,6 @@ fn cost() -> String {
         r#"{{"parts":[{{"Mana":[{{"Color":"Black"}}]}},"TapSymbol",
         {{"Sacrifice":{{"choose":{{"Exactly":{{"args":1,"kind":"Constant"}}}},"objects":{ANOTHER_CREATURE}}}}}]}}"#
     )
-}
-
-/// CR 400.7j: the query over the activation's cost parts is a paid object.
-#[test]
-fn the_arith_family_registers_the_cost_object_query() {
-    for k in [
-        "ObjectSet::CostObjects",
-        "CostObjectView::Inputs",
-        "PaymentRef::Activation",
-        "ObjectPhase::Before",
-    ] {
-        assert!(arith::KINDS.contains(&k), "{k}");
-        assert!(families::lowered(k), "{k}");
-    }
 }
 
 /// CR 400.7j, 608.2h: the sacrificed creature's power is the ability's X, read
@@ -123,12 +109,9 @@ fn another_cost_object_view_keeps_its_refusal() {
 /// CR 400.7j: `PaymentRef::Casting` and `paid_cast` performed filter test lower.
 #[test]
 fn casting_paid_object_property_and_performed_filter_lower() {
-    use gx_front::lower::{flow, lanes};
+    use gx_front::lower::flow;
     use gx_ir::filter::{CardType, Filter};
     use gx_ir::flow::Cond;
-    assert!(
-        arith::KINDS.contains(&"PaymentRef::Casting") && families::lowered("PaymentRef::Casting")
-    );
     let mv = r#"{"kind":"ObjectProperty","args":{"information":"CurrentOrLastKnown","property":"ManaValue","object":{"kind":"Query","args":{"index":0,"objects":{"kind":"CostObjects","args":{"component":[0],"payment":{"Casting":{"ability":0}},"phase":"Before","view":"Inputs"}}}}}}"#;
     assert_eq!(
         filter::number(&json(mv)),
@@ -151,19 +134,17 @@ fn casting_paid_object_property_and_performed_filter_lower() {
         let sp = format!(
             r#"{{"kind":"Spell","args":{{"body":{{"instructions":[{{"kind":"If","args":{{"condition":{cj},"then":{{"instructions":[]}},"otherwise":{{"instructions":[]}}}}}}]}}}}}}"#
         );
-        assert!(lanes::exempt(&json(&sp), "CostObjectView::Performed"));
+        assert!(ability::ability(&json(&sp)).is_ok(), "{sp}");
     }
     let bad = r#"{"kind":"Spell","args":{"body":{"instructions":[{"kind":"Effect","args":{"operation":{"kind":"GainLife","args":{"amount":{"kind":"CountObjects","args":{"kind":"CostObjects","args":{"component":[0],"payment":{"Casting":{"ability":0}},"phase":"Before","view":"Performed"}}}}}}}]}}}"#;
-    assert!(!lanes::exempt(&json(bad), "CostObjectView::Performed"));
+    assert!(ability::ability(&json(bad)).is_err());
 }
 
 /// CR 400.7j, 707.2, 707.9b: a token copy of the single card an activation
 /// cost exiled (`CostObjects { Activation, After, Performed, [k] }`) lowers to
-/// `ObjRef::Paid(k)` and exempts `CostObjectView::Performed`, while a multi-card
-/// move or non-copy `Performed` stays refused.
+/// `ObjRef::Paid(k)`. What part `k` moves is the compiler's to check (`layout::paid`).
 #[test]
-fn token_copy_of_performed_paid_object_lowers_and_exempts() {
-    use gx_front::lower::lanes;
+fn a_token_copy_of_the_card_the_cost_exiled_lowers() {
     use gx_ir::ability::Ability;
     use gx_ir::effect::Effect;
     use gx_ir::filter::{CardType, PlayerRef};
@@ -171,20 +152,15 @@ fn token_copy_of_performed_paid_object_lowers_and_exempts() {
     let performed = r#"{"kind":"Query","args":{"index":0,"objects":{"kind":"CostObjects","args":{"component":[1],"payment":"Activation","phase":"After","view":"Performed"}}}}"#;
     assert_eq!(filter::obj_ref(&json(performed)), Ok(ObjRef::Paid(1)));
 
-    let ability_json = |count: u8, part: u8| {
-        format!(
-            r#"{{"kind":"Activated","args":{{
-                "announcement":{{"modes":null,"targets":[]}},
-                "cost":{{"parts":["TapSymbol",{{"Move":{{"destination":{{"Exile":{{"arrival":{{"counters":[],"states":[]}},"visibility":"FaceUp"}}}},"selections":[{{"choose":{{"Exactly":{{"args":{count},"kind":"Constant"}}}},"objects":{{"args":{{"filter":{{"args":"Creature","kind":"CardType"}},"kind":"Card","scope":{{"Players":{{"players":{{"args":{{"kind":"AbilityController"}},"kind":"One"}},"zone":"Graveyard"}}}}}},"kind":"Zone"}}}}]}}}}]}},
-                "body":{{"instructions":[{{"kind":"Effect","args":{{"operation":{{"kind":"CreateTokens","args":{{"entry":{{"controller":null,"counters":[],"states":[],"tapped":false}},"players":{{"args":{{"kind":"AbilityController"}},"kind":"One"}},"tokens":[{{"amount":{{"args":1,"kind":"Constant"}},"recipe":{{"Copy":{{"exceptions":[{{"args":["Artifact"],"kind":"AddCardTypes"}}],"object":{{"kind":"Query","args":{{"index":0,"objects":{{"kind":"CostObjects","args":{{"component":[{part}],"payment":"Activation","phase":"After","view":"Performed"}}}}}}}}}}}},"words":"CreatingEffect"}}]}}}},"result":4294967295}}}}]}},
-                "limits":{{"activators":null,"condition":null,"keyword":null,"modifiers":[],"once":false,"once_each_turn":false,"sorcery":true}},
+    let ability_json = r#"{"kind":"Activated","args":{
+                "announcement":{"modes":null,"targets":[]},
+                "cost":{"parts":["TapSymbol",{"Move":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"selections":[{"choose":{"Exactly":{"args":1,"kind":"Constant"}},"objects":{"args":{"filter":{"args":"Creature","kind":"CardType"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Graveyard"}}},"kind":"Zone"}}]}}]},
+                "body":{"instructions":[{"kind":"Effect","args":{"operation":{"kind":"CreateTokens","args":{"entry":{"controller":null,"counters":[],"states":[],"tapped":false},"players":{"args":{"kind":"AbilityController"},"kind":"One"},"tokens":[{"amount":{"args":1,"kind":"Constant"},"recipe":{"Copy":{"exceptions":[{"args":["Artifact"],"kind":"AddCardTypes"}],"object":{"kind":"Query","args":{"index":0,"objects":{"kind":"CostObjects","args":{"component":[1],"payment":"Activation","phase":"After","view":"Performed"}}}}}},"words":"CreatingEffect"}]}},"result":4294967295}}]},
+                "limits":{"activators":null,"condition":null,"keyword":null,"modifiers":[],"once":false,"once_each_turn":false,"sorcery":true},
                 "origin":"Ordinary"
-            }}}}"#
-        )
-    };
+            }}"#;
 
-    let ok_ab = json(&ability_json(1, 1));
-    assert!(lanes::exempt(&ok_ab, "CostObjectView::Performed"));
+    let ok_ab = json(ability_json);
     let Ability::Activated { body, .. } =
         ability::ability(&ok_ab).expect("activated copy ability lowers")
     else {
@@ -198,13 +174,4 @@ fn token_copy_of_performed_paid_object_lowers_and_exempts() {
     assert_eq!(copy.count, Num::Fixed(1));
     assert_eq!(copy.except.add_types, vec![CardType::Artifact]);
 
-    // Exiling two cards or pointing at the non-move tap part stays refused.
-    assert!(!lanes::exempt(
-        &json(&ability_json(2, 1)),
-        "CostObjectView::Performed"
-    ));
-    assert!(!lanes::exempt(
-        &json(&ability_json(1, 0)),
-        "CostObjectView::Performed"
-    ));
 }

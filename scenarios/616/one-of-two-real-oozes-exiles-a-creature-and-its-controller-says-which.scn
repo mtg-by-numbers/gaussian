@@ -1,0 +1,42 @@
+# Two players each have an Ooze and a creature of a third player dies. That player chooses which Ooze exiles it, and the
+# other one gets no counter (CR 616.1, 614.6; ruling 2018-07-13).
+scenario one-of-two-real-oozes-exiles-a-creature-and-its-controller-says-which
+cites 616.1
+source cr-rule 616.1
+seats 4
+format commander
+tag replace exile oracle multiplayer
+def "Eating Ooze" oracle 4696decb-7bff-4c6b-8a7b-9ec324faefde
+def "Green Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Strike Down" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Eating Ooze" as @s
+card p3 battlefield "Eating Ooze" as @t
+card p2 battlefield "Green Bear" as @b
+card p1 hand "Strike Down" as @kill
+mana p1 {W}{W}{W}{U}{U}{U}{B}{B}{B}{B}{B}{B}{R}{R}{R}{G}{G}{G}{4}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @kill target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @t
+
+[expect]
+zone @b exile
+counter @t +1/+1 2
+counter @s +1/+1 0

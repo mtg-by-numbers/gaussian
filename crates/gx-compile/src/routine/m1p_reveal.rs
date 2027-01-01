@@ -30,8 +30,8 @@
 //!
 //! The player is `You` (`ctx.controller`) or a seat register (a for-each
 //! player's bound seat): that seat's library is revealed from, and its
-//! graveyard takes the cards (each goes to its owner's). The cast is
-//! asked of the ability's controller. Refusals: `into` other than 0
+//! graveyard takes the cards (each goes to its owner's). That player casts
+//! the found card and is asked. Refusals: `into` other than 0
 //! (`engine:reveal until into`), `rest` top (`engine:reveal until rest top`),
 //! a cast limit that is neither a constant of 0 to 65535 nor a computed
 //! number (`engine:reveal until cast limit`), a cast with `to` other than the
@@ -47,12 +47,13 @@ use super::super::library::look::{ONE_ROOT, guard, random_bottom, reveal_mask};
 use super::super::operand::filter_ref_regs_with;
 use super::super::results::{self, Place};
 use super::super::{Compiled, Text, amount, player, sacrifice};
-use crate::effects::{CAST_FREE, CAST_MAY};
+use crate::effects::{CAST_BY, CAST_FREE, CAST_MAY};
 use crate::filter::Refusal;
 use gx_ir::effect::Destination;
 use gx_ir::filter::PlayerRef;
 use gx_ir::library::{Dest, ExileStop, Library, Rest};
 use gx_ir::value::Value;
+use gx_prog::enter::acts;
 use gx_prog::filter::prop;
 
 /// `MOVE`'s and `MOVE_SET`'s zone operand: the hand.
@@ -64,6 +65,24 @@ const EXILE: u16 = 5;
 /// The `Text::bound_values` id a discover keeps its found card's mana value
 /// under (`ObjSet::Found(0)`); no `Effect::BindValue` numbers this high.
 pub(crate) const FOUND: u8 = 0xFF;
+
+/// The op that puts the found card `{o}` where `to` says, for the library of `seat`; empty for one that goes with the rest.
+fn put_line(to: &Dest, seat: &str) -> Result<String, Refusal> {
+    Ok(match to {
+        // CR 400.3, 110.2a: the revealed card is owned by the player whose library it is in.
+        Dest::BattlefieldUnderOwner => format!("PUT_ONTO_BATTLEFIELD {{o}}, {seat}, #0"),
+        Dest::Battlefield => "PUT_ONTO_BATTLEFIELD {o}, ctx.controller, #0".to_owned(),
+        Dest::Zone(Destination::Hand) => {
+            format!("MOVE {{o}}, #{HAND}, #{}", gx_prog::op::SHOWN_MOVE)
+        }
+        Dest::Zone(Destination::Graveyard) => format!("MOVE {{o}}, #{GRAVEYARD}, #0"),
+        // A cascade's card not cast goes with the rest.
+        Dest::Zone(Destination::LibraryBottom) => String::new(),
+        Dest::BattlefieldTurned(_) | Dest::BattlefieldAttacking | Dest::Zone(_) => {
+            return Err("engine:put zone".into());
+        }
+    })
+}
 
 /// Compiles a `Library::RevealUntilRest` (CR 701.20a, 701.57a).
 pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
@@ -100,18 +119,7 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
         return Err("engine:reveal until cast destination".into());
     }
     let seat = player(who, t)?;
-    let put = match to {
-        // CR 400.3, 110.2a: the revealed card is owned by the player whose library it is in.
-        Dest::BattlefieldUnderOwner => format!("PUT_ONTO_BATTLEFIELD {{o}}, {seat}, #0"),
-        Dest::Battlefield => "PUT_ONTO_BATTLEFIELD {o}, ctx.controller, #0".to_owned(),
-        Dest::Zone(Destination::Hand) => format!("MOVE {{o}}, #{HAND}, #0"),
-        Dest::Zone(Destination::Graveyard) => format!("MOVE {{o}}, #{GRAVEYARD}, #0"),
-        // A cascade's card not cast goes with the rest.
-        Dest::Zone(Destination::LibraryBottom) => String::new(),
-        Dest::BattlefieldTransformed | Dest::BattlefieldAttacking | Dest::Zone(_) => {
-            return Err("engine:put zone".into());
-        }
-    };
+    let put = put_line(to, &seat)?;
     // The checks every look makes; the library's owner is read below.
     guard(&PlayerRef::You, c, t)?;
     let (cap, shared) = cast_cap(cast_free.as_ref(), c, t)?;
@@ -166,22 +174,33 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
         t.lines
             .push(format!("GET r{yes}, r{o}, #{}", prop::MANA_VALUE));
     }
-    match cap {
+    match &cap {
         None if whole || bottom => {}
         None => t.lines.push(put.replace("{o}", &format!("r{o}"))),
         // The loop's counter is spent; only the wrong-compile branch reuses it.
-        Some(v) => cast_leg(o, i, &v, *to == Dest::Zone(Destination::Hand), t),
+        Some(v) => {
+            // CR 701.57a: whoever discovers casts it; a cascade is always its controller's.
+            let by = (*who != PlayerRef::You).then_some(&*seat);
+            cast_leg(o, i, (v, by), *to == Dest::Zone(Destination::Hand), t)
+        }
     }
     let end = t.pc();
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_IN r{o}, s0, #{end}");
     }
-    move_rest(*rest, exile, &seat, c, t)
+    // CR 701.57a: to the hand, and the rest on the bottom at random; any other such loop is no discover.
+    let number = cap.filter(|_| !bottom && *rest == Rest::Bottom);
+    move_rest(*rest, exile, &seat, c, t)?;
+    match number {
+        // CR 701.57b: they have discovered once all of it is done.
+        Some(n) => crate::routine::acts::did_with(&seat, acts::DISCOVERED, &n, t),
+        None => Ok(()),
+    }
 }
 
 /// Writes whether the card in register `o` ends the loop into `yes`: it passes the filter, or the
 /// running total of mana values has reached the number (CR 202.3).
-fn stops(
+pub(in crate::routine) fn stops(
     f: Option<&str>,
     sum: Option<(u8, u16)>,
     (yes, o): (u8, u8),
@@ -199,6 +218,83 @@ fn stops(
         (None, None) => return Err("compile:exile until".into()),
     }
     Ok(())
+}
+
+/// The count of an exile that goes on until a number of cards is found ([`ExileStop::FoundMany`]).
+struct Many {
+    /// How many cards are still to be found, and the line that leaves before the first card for none.
+    left: u8,
+    none: usize,
+}
+
+impl Many {
+    /// Reads `n` once, as the exile begins (CR 608.2h).
+    fn begin(n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<Self, Refusal> {
+        let n = amount(n, c, t)?;
+        let (left, some) = (t.reg()?, t.reg()?);
+        t.lines.push(format!("LOAD r{left}, #0"));
+        t.lines.push(format!("ADD r{left}, r{left}, {n}"));
+        t.lines.push(format!("LOAD r{some}, #1"));
+        t.lines.push(format!("LE r{some}, r{some}, r{left}"));
+        let none = t.pc();
+        t.lines.push(format!("JUMP_IF_NOT r{some}, #0"));
+        Ok(Self { left, none })
+    }
+
+    /// One more is found: the exile goes on at `again` unless it was the last. `yes` is free to write.
+    fn next(it: Option<&Self>, yes: u8, again: impl core::fmt::Display, t: &mut Text<'_>) {
+        // Wrong compile (scenario mutant, CR 107.3c): the first card found ends it.
+        let Some(&Self { left, .. }) =
+            it.filter(|_| !crate::toggle::on("exile-until-many-finds-one"))
+        else {
+            return;
+        };
+        t.lines.push(format!("SUB r{left}, r{left}, #1"));
+        t.lines.push(format!("LE r{yes}, r{left}, #0"));
+        t.lines.push(format!("JUMP_IF_NOT r{yes}, #{again}"));
+    }
+
+    /// The instruction after the exile is at `end`.
+    fn end(it: Option<&Self>, end: impl core::fmt::Display, t: &mut Text<'_>) {
+        if let Some(l) = it.and_then(|m| t.lines.get_mut(m.none)) {
+            *l = l.replace("#0", &format!("#{end}"));
+        }
+    }
+}
+
+/// The mana value so far with the number to reach, and the cards still to be found ([`counts`]).
+type Counts = (Option<(u8, u16)>, Option<Many>);
+
+/// What an exile until `stop` counts besides the cards that pass a filter: the register of the mana value so far with
+/// the number to reach, or the cards still to be found.
+fn counts(stop: &ExileStop, c: &mut Compiled, t: &mut Text<'_>) -> Result<Counts, Refusal> {
+    Ok(match stop {
+        ExileStop::Found(_) | ExileStop::Asked => (None, None),
+        ExileStop::FoundMany(_, n) => (None, Some(Many::begin(n, c, t)?)),
+        ExileStop::ManaValue(n) => {
+            let r = t.reg()?;
+            t.lines.push(format!("LOAD r{r}, #0"));
+            (Some((r, *n)), None)
+        }
+    })
+}
+
+/// Asks `seat` whether the card taken is exiled, while there is one and before anyone sees it (CR 608.2d),
+/// and clears `yes` so that the next is asked about too. The line returned, blank so far, leaves the loop.
+fn asks(yes: u8, seat: impl core::fmt::Display, t: &mut Text<'_>) -> usize {
+    // Wrong compile (scenario mutant, CR 608.2d): nobody is asked, and the exile goes on.
+    let ask = if crate::toggle::on("exile-while-you-may-unasked") {
+        format!("LOAD r{yes}, #1")
+    } else {
+        format!("CHOOSE_MAY r{yes}, {seat}")
+    };
+    t.lines.push(ask);
+    let stay = t.pc();
+    t.lines.push(String::new());
+    // Wrong compile (scenario mutant, CR 608.2c): one card, and no question after it.
+    let last = u8::from(crate::toggle::on("exile-while-you-may-once"));
+    t.lines.push(format!("LOAD r{yes}, #{last}"));
+    stay
 }
 
 /// Compiles a `Library::ExileUntil` (CR 406.1, 608.2c): the top card of the library is taken,
@@ -236,29 +332,29 @@ pub(crate) fn exile_until(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Re
         .map(|(id, all)| set(t).map(|s| (id, s, all)))
         .transpose()?;
     let f = match stop {
-        ExileStop::Found(f) => Some(filter_ref_regs_with(c, f, t, None)?),
-        ExileStop::ManaValue(_) => None,
+        ExileStop::Found(f) | ExileStop::FoundMany(f, _) => {
+            Some(filter_ref_regs_with(c, f, t, None)?)
+        }
+        ExileStop::ManaValue(_) | ExileStop::Asked => None,
     };
     let (i, o, yes) = (t.reg()?, t.reg()?, t.reg()?);
     // `TAKE_TOP`'s one-card flag: each card has left the library before the next is taken.
     t.lines.push(format!("LOAD r{i}, #{ONE_ROOT}"));
     t.lines.push(format!("MUL r{i}, r{i}, #{ONE_ROOT}"));
     t.lines.push(format!("ADD r{i}, r{i}, #1"));
-    let sum = match stop {
-        ExileStop::Found(_) => None,
-        ExileStop::ManaValue(n) => {
-            let r = t.reg()?;
-            t.lines.push(format!("LOAD r{r}, #0"));
-            Some((r, *n))
-        }
-    };
+    let (sum, many) = counts(stop, c, t)?;
     let again = t.pc();
     t.lines.push(format!("TAKE_TOP s{top}, {seat}, r{i}"));
     let head = t.pc();
     t.lines.push(String::new());
     // The card is tested as it leaves the library; the move leaves the old object (CR 400.7)
     // and `o` follows it to the new one.
-    stops(f.as_deref(), sum, (yes, o), t)?;
+    let stay = if *stop == ExileStop::Asked {
+        Some(asks(yes, seat, t))
+    } else {
+        stops(f.as_deref(), sum, (yes, o), t)?;
+        None
+    };
     t.lines.push(format!("MOVE r{o}, #{EXILE}, #0"));
     super::super::linked::one(o, t);
     if let Some((_, s, _)) = others {
@@ -271,16 +367,19 @@ pub(crate) fn exile_until(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Re
     if let Some((_, s)) = hit {
         t.lines.push(format!("SET_ADD s{s}, r{o}, #0"));
     }
+    Many::next(many.as_ref(), yes, again, t);
     let end = t.pc();
+    Many::end(many.as_ref(), end, t);
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_IN r{o}, s{top}, #{end}");
     }
+    if let Some(l) = stay.and_then(|at| t.lines.get_mut(at)) {
+        *l = format!("JUMP_IF_NOT r{yes}, #{end}");
+    }
     c.regs = c.regs.max(t.next);
     t.next = mark;
-    if let Some((id, s)) = hit {
-        keep(id, s, t)?;
-    }
-    if let Some((id, s, _)) = others {
+    let others = others.map(|(id, s, _)| (id, s));
+    for (id, s) in hit.into_iter().chain(others) {
         keep(id, s, t)?;
     }
     Ok(())
@@ -306,7 +405,7 @@ fn move_rest(
 ) -> Result<(), Refusal> {
     match rest {
         // CR 701.57a: the rest go from exile to the bottom.
-        Rest::Bottom => random_bottom(t),
+        Rest::Bottom => random_bottom(true, t),
         Rest::Graveyard => t.lines.push(format!("MOVE_SET s1, #{GRAVEYARD}, #0")),
         // CR 701.20a: revealed, then exiled, once the found card is put.
         Rest::Exile if !exile => {
@@ -314,11 +413,15 @@ fn move_rest(
             crate::routine::linked::moved(1, EXILE, t)?;
         }
         // CR 401.4: the player whose library it is orders them.
-        Rest::BottomChosen => super::look::order_rest(super::look::LIBRARY_BOTTOM, seat, c, t)?,
+        Rest::BottomChosen => {
+            super::look::order_rest(super::look::LIBRARY_BOTTOM, seat, true, c, t)?
+        }
         // No lowering of a reveal-until makes a rest to hand.
         Rest::Hand => return Err("compile:reveal rest hand".into()),
         // Nor one of a rest its player may leave where it is.
-        Rest::MayGraveyard | Rest::MayBottom => return Err("compile:reveal rest may".into()),
+        Rest::MayGraveyard | Rest::MayBottom | Rest::BottomThenExile => {
+            return Err("compile:reveal rest may".into());
+        }
         // CR 701.20a: the rest stay where they are (on top, or in exile).
         Rest::Top | Rest::Exile | Rest::Stay => {}
     }
@@ -373,8 +476,10 @@ pub(in crate::routine) fn cast_cap<'a>(
 /// free when its mana value is at most `v` and its controller chooses to
 /// (`CAST_FREE | CAST_MAY`, which skips the yes/no prompt when no face is
 /// legally castable); not cast, `r{o}` stays live in exile (CR 400.7) and goes
-/// to the hand (`hand`, discover) or stays in `s1` for the bottom (cascade).
-fn cast_leg(o: u8, d: u8, v: &str, hand: bool, t: &mut Text<'_>) {
+/// to the hand (`hand`, discover) or stays in `s1` for the bottom (cascade). A
+/// seat `by` other than the controller casts it ([`CAST_BY`]): the cap rides above
+/// the seat in the scratch register `d` (`gx_core::exec::cast_flag::BY`).
+fn cast_leg(o: u8, d: u8, (v, by): (&str, Option<&str>), hand: bool, t: &mut Text<'_>) {
     t.lines.push(format!("SET_ADD s0, r{o}, #0"));
     // Wrong compile (`CascadeCastChooseMay`, `cr_compile_kw2b`): asks
     // `CHOOSE_MAY` unconditionally before `CAST` instead of gating on
@@ -393,7 +498,23 @@ fn cast_leg(o: u8, d: u8, v: &str, hand: bool, t: &mut Text<'_>) {
         }
         return;
     }
-    let flags = CAST_FREE | CAST_MAY;
+    // Wrong compile (scenario mutant, CR 701.57a): the ability's controller casts what another player discovered.
+    let by = by.filter(|_| !crate::toggle::on("discover-cast-by-the-controller"));
+    let (flags, v) = match by {
+        None => (CAST_FREE | CAST_MAY, v.to_owned()),
+        Some(seat) => {
+            t.lines.push(format!("ADD r{d}, {v}, #1"));
+            // Wrong compile (scenario mutant, CR 701.57a): a half of any mana value may be cast.
+            let high = if crate::toggle::on("discover-by-another-has-no-cap") {
+                0
+            } else {
+                256
+            };
+            t.lines.push(format!("MUL r{d}, r{d}, #{high}"));
+            t.lines.push(format!("ADD r{d}, r{d}, {seat}"));
+            (CAST_FREE | CAST_MAY | CAST_BY, format!("r{d}"))
+        }
+    };
     t.lines.push(format!("CAST s0, #{flags}, {v}"));
     if hand {
         t.lines.push(format!("MOVE r{o}, #{HAND}, #0"));

@@ -1,0 +1,159 @@
+# For the turn its controller may cast spells from their graveyard (Oracle id
+# 322f0459-f394-44f0-977b-55fd0cbe0712). A spell has the characteristics of the face it is cast as
+# (CR 601.3e): either half of a split card (709.3; Oracle id ae92942b-919c-4ea9-b693-85fcef765d5a) but not
+# both fused (702.102a; Oracle id 9842734c-1eac-4509-a731-4c22017ae586), either half of a card with
+# aftermath (Oracle id 7bc3f92f-68a2-4934-afc4-89f6d0e8cf98), the Adventure or its creature (716.3; Oracle
+# id 7e84aff5-2cb6-4214-befd-3d2de31229e5), either face of a modal card (712.8b; Oracle id
+# 8fa7bd8f-f712-4dd1-9ffb-e30dfe744389), a prototyped (719.3; Oracle id
+# 7644148f-3b26-447d-9f52-28c94c111b69) or a bestowed (702.103a; Oracle id
+# aedcd2fb-813a-4915-b7b9-ac7479863462) card, and a Room by either door (Oracle id
+# 52e77cc3-f8e9-4a20-811b-fe1e46a96ad7). A half costs its own mana, is exiled instead of going to the
+# graveyard, and the next spell may still be cast. The Adventure would exile itself too, so its player says which of the
+# two does (616.1). An opponent's graveyard is not covered, and the next turn
+# nothing is offered.
+scenario a-real-sorcery-lets-every-face-be-cast-from-the-graveyard-this-turn
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag cast graveyard exile split adventure modal prototype room oracle multiplayer
+def "Green Closet" oracle 52e77cc3-f8e9-4a20-811b-fe1e46a96ad7
+def "Black Testament" oracle 322f0459-f394-44f0-977b-55fd0cbe0712
+def "Burn Freeze" oracle ae92942b-919c-4ea9-b693-85fcef765d5a
+def "Break Both" oracle 9842734c-1eac-4509-a731-4c22017ae586
+def "Night Morning" oracle 7bc3f92f-68a2-4934-afc4-89f6d0e8cf98
+def "Rose Beast" oracle 7e84aff5-2cb6-4214-befd-3d2de31229e5
+def "Death God" oracle 8fa7bd8f-f712-4dd1-9ffb-e30dfe744389
+def "Small Golem" oracle 7644148f-3b26-447d-9f52-28c94c111b69
+def "Boon Beast" oracle aedcd2fb-813a-4915-b7b9-ac7479863462
+def "Chest" oracle 2c654772-c786-4966-a46e-9556bbf31d7c
+def "War Song" oracle 0b16a650-68b0-44dc-a9e1-15b7966e0b18
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Black Testament" as @will
+card p1 graveyard "Burn Freeze" as @fi
+card p1 graveyard "Break Both" as @fu
+card p1 graveyard "Night Morning" as @af
+card p1 graveyard "Rose Beast" as @ad
+card p1 graveyard "Death God" as @god
+card p1 graveyard "Small Golem" as @pro
+card p1 graveyard "Boon Beast" as @bes
+card p1 graveyard "Green Closet" as @door
+card p1 battlefield "Plain Bear" as @bear
+card p2 battlefield "Chest" as @chest
+card p2 battlefield "War Song"
+card p2 graveyard "Burn Freeze" as @theirs
+mana p1 {2}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @fi grave-limited-right
+not-castable-as @ad grave-limited-other
+
+[actions]
+p1 cast @will
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @will exile
+not-castable-as @fi grave-limited-right
+
+[actions]
+p1 op ADD_MANA p1 139264
+p1 op ADD_MANA p1 139520
+p1 op ADD_MANA p1 139776
+p1 op ADD_MANA p1 140032
+p1 op ADD_MANA p1 140288
+
+[expect]
+castable-as @fi grave-limited-left
+castable-as @fi grave-limited-right
+castable-as @fu grave-limited-left
+castable-as @fu grave-limited-right
+castable-as @af grave-limited-left
+castable-as @af grave-limited-right
+castable-as @ad grave-limited
+castable-as @ad grave-limited-other
+castable-as @god grave-limited
+castable-as @god grave-limited-other
+castable-as @pro grave-limited
+castable-as @pro grave-limited-other
+castable-as @bes grave-limited
+castable-as @bes grave-limited-other
+castable-as @door grave-limited-left
+castable-as @door grave-limited-right
+not-castable-as @fi grave-limited
+not-castable-as @fu grave-limited-fused
+not-castable-as @theirs grave-limited-left
+not-castable-as @theirs grave-limited-right
+
+[actions]
+p1 cast @fi as grave-limited-right target @chest
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @chest
+zone @fi exile
+count p1 hand 1
+
+[actions]
+p1 cast @ad as grave-limited-other
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @ad
+
+[expect]
+zone @ad exile
+count p1 battlefield 2
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 op ADD_MANA p1 139264
+p1 op ADD_MANA p1 139520
+p1 op ADD_MANA p1 139776
+p1 op ADD_MANA p1 140032
+p1 op ADD_MANA p1 140288
+
+[expect]
+not-castable-as @fi grave-limited-left
+not-castable-as @fi grave-limited-right
+not-castable-as @fu grave-limited-left
+not-castable-as @fu grave-limited-right
+not-castable-as @af grave-limited-left
+not-castable-as @af grave-limited-right
+not-castable-as @ad grave-limited
+not-castable-as @ad grave-limited-other
+not-castable-as @god grave-limited
+not-castable-as @god grave-limited-other
+not-castable-as @pro grave-limited
+not-castable-as @pro grave-limited-other
+not-castable-as @bes grave-limited
+not-castable-as @bes grave-limited-other
+not-castable-as @door grave-limited-left
+not-castable-as @door grave-limited-right

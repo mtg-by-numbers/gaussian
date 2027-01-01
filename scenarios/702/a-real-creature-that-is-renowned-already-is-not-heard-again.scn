@@ -1,0 +1,68 @@
+# Four seats. A creature with renown 2 (d1202573-2105-4d4d-ae7d-7164974b6d89) becomes renowned, and deals combat damage again on
+# the next turn of its player: it does not become renowned again.
+scenario a-real-creature-that-is-renowned-already-is-not-heard-again
+cites 702.112b
+source cr-rule 702.112b
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Proud" oracle d1202573-2105-4d4d-ae7d-7164974b6d89
+
+[setup]
+card p1 battlefield "Card Proud" as @c
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+renowned @c
+counter @c +1/+1 2
+stack 0
+count p1 hand 1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c +1/+1 2
+stack 0
+count p1 hand 2

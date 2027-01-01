@@ -1,0 +1,46 @@
+# A creature (Oracle id 8a9fe2dd-50a7-4010-96ba-df4dec265e16) exiles an instant or sorcery card from its controller's graveyard as it
+# enters and gets +1/+1 counters equal to half that card's mana value, rounded up (CR 608.2h, 400.7j): three for five.
+scenario a-real-creature-gets-counters-for-half-the-mana-value-of-the-exiled-sorcery
+cites 608.2h 400.7j
+source cr-rule 608.2h
+seats 3
+format commander
+tag enters exile counters oracle multiplayer
+def "Stand-in Sorcerer" oracle 8a9fe2dd-50a7-4010-96ba-df4dec265e16
+def "Stand-in Encore" oracle 921e7f6b-bf49-46f1-9fdd-b0e5fde5a5a1
+def "Stand-in Great Wurm" oracle 03ad624e-71f6-4f72-8ce0-7700e83458d9
+
+[setup]
+card p1 hand "Stand-in Sorcerer" as @s
+card p1 graveyard "Stand-in Encore" as @d
+card p1 graveyard "Stand-in Great Wurm" as @no
+card p2 graveyard "Stand-in Encore" as @theirs
+mana p1 {U}{U}{2}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+offered choose @d
+not-offered choose @no
+not-offered choose @theirs
+
+[actions]
+p1 choose @d
+
+[expect]
+zone @d exile
+zone @theirs graveyard
+counter @s +1/+1 3
+stack 0

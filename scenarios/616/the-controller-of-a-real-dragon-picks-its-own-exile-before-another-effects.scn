@@ -1,0 +1,36 @@
+# An enchantment would exile the dying Dragon too. Its controller may apply the Dragon's own effect, and it has its three
+# egg counters (CR 616.1, 614.6; ruling 2018-04-27).
+scenario the-controller-of-a-real-dragon-picks-its-own-exile-before-another-effects
+cites 616.1
+source cr-rule 616.1
+seats 2
+format duel
+tag replace exile oracle
+def "Egg Dragon" oracle c2f42c67-ff88-4248-bfa5-79a18c6473d5
+def "Strike Down" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Quiet Grave" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+
+[setup]
+card p1 battlefield "Egg Dragon" as @s
+card p2 battlefield "Quiet Grave" as @n
+card p1 hand "Strike Down" as @one
+mana p1 {W}{W}{W}{U}{U}{U}{B}{B}{B}{B}{B}{B}{R}{R}{R}{G}{G}{G}{4}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one target @s
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @s
+
+[expect]
+zone @s exile
+now-counter @s egg 3

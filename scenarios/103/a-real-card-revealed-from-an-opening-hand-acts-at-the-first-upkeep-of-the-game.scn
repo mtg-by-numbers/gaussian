@@ -1,0 +1,54 @@
+# Four seats, p1 starts. p3 reveals a card from its opening hand: at the first upkeep, whoever's it is, each opponent
+# of p3 mills seven cards (CR 103.6b, 603.7), and it happens once.
+scenario a-real-card-revealed-from-an-opening-hand-acts-at-the-first-upkeep-of-the-game
+cites 103.6b
+source cr-rule 103.6b
+seats 4
+format duel
+start game
+tag game start oracle multiplayer
+def "Stand-in Drain" oracle e766a7ec-2761-453b-bfba-956de7b5e125
+
+[setup]
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Stand-in Drain" as @s
+card p3 library "Filler Card" x 11
+card p4 library "Filler Card" x 12
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p4 1 2 3 4 5 6 7 8 9 10 11 12
+
+[actions]
+p1 keep
+p2 keep
+p3 keep
+p4 keep
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose @s
+
+[expect]
+known @s p1
+known @s p2
+known @s p3
+known @s p4
+count p3 stack 1
+decision p1 priority upkeep
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 graveyard 5
+count p2 graveyard 5
+count p3 graveyard 0
+count p4 graveyard 5

@@ -1,0 +1,51 @@
+# When p1's real enchantment enters (Oracle id bcbe879a-4609-4493-bd7d-47c26d27e83c), each opponent
+# discards two cards unless they discard a nonland card. p2 discards the nonland card alone; p3
+# declines and picks two. No card leaves a hand before p3 has picked (CR 101.4, 608.2e, 118.12a).
+scenario two-cards-lost-unless-a-nonland-card-is-discarded-go-with-the-others
+cites 101.4
+source cr-rule 101.4
+seats 3
+format duel
+tag choice oracle multiplayer
+def "Asker" oracle bcbe879a-4609-4493-bd7d-47c26d27e83c
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Asker" as @x
+card p2 hand "Plain Bear" as @a2
+card p2 hand "Plain Bear" as @b2
+card p3 hand "Plain Bear" as @a3
+card p3 hand "Plain Bear" as @b3
+card p3 hand "Plain Bear" as @c3
+mana p1 {1}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p2 choose @a2
+p3 choose done
+
+[expect]
+zone @a2 hand
+
+[actions]
+p3 choose @a3
+p3 choose @c3
+
+[expect]
+decision p1 priority main1
+zone @a2 graveyard
+zone @b2 hand
+zone @a3 graveyard
+zone @b3 hand
+zone @c3 graveyard

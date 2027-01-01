@@ -29,7 +29,6 @@ pub(super) const ALL: &[(u8, &str)] = &[
     (super::MADNESS, "MADNESS"),
     (foretell::CAST_AS, "foretell::CAST_AS"),
     (plot::CAST_AS, "plot::CAST_AS"),
-    (super::TOP_GRANT, "TOP_GRANT"),
     (super::RETRACE, "RETRACE"),
     (super::JUMP_START, "JUMP_START"),
     (super::escape::CAST_AS, "escape::CAST_AS"),

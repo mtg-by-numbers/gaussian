@@ -1,0 +1,58 @@
+# Four seats. A real legendary creature (Oracle id 60644afe-9645-45a1-9eac-70f327daa6a7): on attack, reveal
+# the top card; cast it free up to p1's count of different land names (here 3); put a land there; else draw.
+# The top card is a real land with an Adventure: p1 casts the Adventure (mana value 3). The card is a spell
+# now, not the card on top, so p1 is not asked about a land and draws nothing.
+scenario a-revealed-land-cast-as-its-adventure-is-not-offered-as-a-land
+cites 608.2g
+source cr-rule 608.2g
+seats 4
+format commander
+tag trigger zone combat oracle multiplayer decision
+def "Wide Walker" oracle 60644afe-9645-45a1-9eac-70f327daa6a7
+def "Wet Plot" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Moss Plot" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Hill Plot" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Works Town" oracle 4cc014f3-05e0-442e-9dee-03eab1aa65a3
+
+[setup]
+card p1 battlefield "Wide Walker" as @walker
+card p1 battlefield "Moss Plot" x 2
+card p1 battlefield "Hill Plot"
+card p1 battlefield "Wet Plot"
+card p1 library "Works Town" as @top
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @walker p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @top
+
+[expect]
+decision p1 priority
+zone @top stack
+stack 1
+count p1 hand 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @top exile
+tokens p1 1
+count p1 hand 0

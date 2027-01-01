@@ -75,12 +75,14 @@ fn per_counter_cost_mod_compiles_with_counter_id() {
     let mut rows = CostRows::default();
     costred::row(
         &CostMod {
+            of: gx_ir::costred::Priced::Spells,
             who: Who::You,
             spells: Filter::Subtype("Angel".to_owned()),
             pips: vec![(None, 1)],
             increase: false,
             scale: Scale::PerSourceCounter(Counter::PlusOne),
             coloured_only: false,
+            cond: None,
         },
         &st,
         &mut rows,
@@ -104,12 +106,14 @@ fn coloured_only_cost_mod_compiles_with_its_flag_and_refuses_an_increase() {
 
     let st = Subtypes::default();
     let mk = |pips, increase| CostMod {
+        of: gx_ir::costred::Priced::Spells,
         who: Who::You,
         spells: Filter::Subtype("Angel".to_owned()),
         pips,
         increase,
         scale: Scale::Fixed,
         coloured_only: true,
+        cond: None,
     };
     let mut rows = CostRows::default();
     costred::row(&mk(vec![(Some(Mana::W), 1), (Some(Mana::U), 1)], false), &st, &mut rows)
@@ -146,12 +150,14 @@ fn per_counted_cost_mod_compiles_with_its_filter() {
         })
     };
     let mk = |zone, increase| CostMod {
+        of: gx_ir::costred::Priced::Spells,
         who: Who::You,
         spells: Filter::Any,
         pips: vec![(None, 1)],
         increase,
         scale: Scale::PerCounted(set(zone)),
         coloured_only: false,
+        cond: None,
     };
     let mut rows = CostRows::default();
     costred::row(&mk(Zone::Battlefield, false), &st, &mut rows).expect("compiles");
@@ -165,4 +171,49 @@ fn per_counted_cost_mod_compiles_with_its_filter() {
     assert_eq!(e.unwrap_err(), "engine:cost modifier count increase");
     let e = costred::row(&mk(Zone::Graveyard, false), &st, &mut rows);
     assert_eq!(e.unwrap_err(), "engine:count reduction");
+}
+
+/// A change of what abilities cost is a row marked so, with the sort of the ability, and whether mana abilities have it
+/// too; a coloured one and one that asks the target of any ability are refused (CR 601.2f, 602.2b, 605.3a).
+#[test]
+fn a_change_of_what_abilities_cost_compiles_to_a_marked_row() {
+    use gx_compile::costred::{self, Rows as CostRows};
+    use gx_ir::ability::AbilitySort;
+    use gx_ir::costred::{CostMod, Priced, Scale, Who};
+    use gx_ir::effect::Mana;
+    use gx_ir::filter::{CardType, Filter};
+    use gx_prog::costmod::flag;
+    use gx_prog::spell::ability_sort;
+
+    let st = Subtypes::default();
+    let mk = |sort, mana, spells, pips| CostMod {
+        of: Priced::Abilities { sort, mana },
+        who: Who::You,
+        spells,
+        pips,
+        increase: false,
+        scale: Scale::Fixed,
+        coloured_only: false,
+        cond: None,
+    };
+    let creature = || Filter::Type(CardType::Creature);
+    let equip = Some(AbilitySort::Equip);
+    let mut rows = CostRows::default();
+    costred::row(&mk(equip, false, creature(), vec![(None, 2)]), &st, &mut rows).expect("compiles");
+    let m = rows.mods[0];
+    assert_eq!((m.flags, m.which), (flag::YOU | flag::ABILITIES, ability_sort::EQUIP));
+    assert_eq!(m.pips[GENERIC], 2);
+    let of_target = || Filter::HasTargetMatching(Box::new(creature()));
+    costred::row(&mk(equip, false, of_target(), vec![(None, 1)]), &st, &mut rows).expect("compiles");
+    assert_ne!(rows.mods[1].flags & flag::TARGETING, 0);
+
+    let mut rows = CostRows::default();
+    let every = mk(None, true, creature(), vec![(None, 1)]);
+    costred::row(&every, &st, &mut rows).expect("compiles");
+    assert_eq!(rows.mods[0].which, ability_sort::MANA);
+
+    let no = |m: CostMod| costred::row(&m, &st, &mut CostRows::default()).unwrap_err();
+    assert_eq!(no(mk(None, false, of_target(), vec![(None, 1)])), "engine:ability cost by target");
+    let blue = vec![(Some(Mana::U), 1)];
+    assert_eq!(no(mk(equip, false, creature(), blue)), "engine:ability cost change");
 }

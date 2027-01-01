@@ -1,0 +1,77 @@
+# Card A (Oracle id 7f5124a4), two of them on p1's battlefield: at a draw p1 chooses one of the two, which gets the
+# counter, or none and draws (CR 614.11, 616.1). With three counters one is sacrificed for seven cards, and at each of
+# those draws the other may take a counter again.
+scenario a-real-enchantment-takes-a-counter-in-place-of-a-draw-by-choice
+cites 614.6 614.11 616.1
+source cr-rule 614.6
+seats 4
+format commander
+tag replace draw counters choice oracle multiplayer
+def "Stand-in Study" oracle 7f5124a4-9ffd-475a-8b77-3ff59a9871a1
+def "Stand-in Peek" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+
+[setup]
+card p1 battlefield "Stand-in Study" as @one counter study 2
+card p1 battlefield "Stand-in Study" as @two
+card p1 hand "Stand-in Peek" as @a
+card p1 hand "Stand-in Peek" as @b
+mana p1 {U}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @one
+
+[expect]
+counter @one study 3
+counter @two study 0
+count p1 library 9
+
+[actions]
+p1 cast @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered amount 32768
+
+[actions]
+p1 choose 32768
+p1 choose 32769
+
+[expect]
+counter @one study 3
+counter @two study 0
+count p1 hand 1
+count p1 library 8
+
+[actions]
+p1 activate @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @two
+p1 choose 32768
+p1 choose 32768
+p1 choose @two
+p1 choose 32768
+p1 choose 32768
+p1 choose 32768
+
+[expect]
+zone @one graveyard
+counter @two study 2
+count p1 hand 6
+count p1 library 3

@@ -1,0 +1,47 @@
+# A flip card has one front, so what transforms or converts a permanent does nothing to it, flipped or not, and turns a
+# double-faced card (CR 701.27a, 701.27d, 710.4).
+scenario a-real-flip-card-does-not-transform
+cites 701.27a
+source cr-rule 701.27a
+engine-only "the transform is an op on real cards: it stands for any instruction to transform, and its cast would show nothing more"
+seats 4
+format commander
+tag faces oracle multiplayer
+def "Sparkler" oracle 47795817-73e5-4af6-bd1e-d69b193e8e9e
+def "Two Faces" oracle 600db821-4210-4996-a3f7-e05a143e50c2
+
+[setup]
+card p1 battlefield "Sparkler" as @g
+card p1 battlefield "Two Faces" as @d
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op SET_FACE @g 0 0
+p1 op SET_FACE @d 0 0
+
+[expect]
+stats @g 1 1
+back-face-up @d
+
+[actions]
+p1 op DEAL_DAMAGE @g p3 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @g 2 2
+
+[actions]
+p1 op SET_FACE @g 0 0
+p1 op SET_FACE @d 0 0
+
+[expect]
+stats @g 2 2
+front-face-up @d

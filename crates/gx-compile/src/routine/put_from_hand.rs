@@ -41,7 +41,10 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::results::{self, fact};
-use super::{Compiled, Text, emit_choose_hand_word, filter_ref, player, resolve_obj, sacrifice};
+use super::{
+    Compiled, Text, emit_choose_hand_word, filter_ref, mill_this_way, player, resolve_obj,
+    sacrifice,
+};
 use crate::filter::Refusal;
 use gx_ir::effect::{ChooseCards, Destination};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
@@ -51,7 +54,7 @@ use gx_prog::op::{choose_hand, choose_objs};
 const CHOOSE_N_MAX: u8 = 31;
 /// `SEARCH`'s counts word for picking exactly one card from `s1`: `max = 1`
 /// (bits 0-7), `min = 1` (bits 8-14), `SEARCH_LOOK` (bit 15).
-pub(super) const PICK_ONE_FROM_LOOK: u32 = 1 | (1 << 8) | 0x8000;
+const PICK_ONE_FROM_LOOK: u32 = 1 | (1 << 8) | 0x8000;
 
 /// The `MOVE_SET` zone and cause operands of `d` (gx-core `exec::codes`), and
 /// whether `n` (0: any number) requires the owner's library-order loop (CR 401.4).
@@ -64,6 +67,8 @@ pub(super) fn set_move(
         Destination::Hand => (1, 0, false),
         Destination::Graveyard => (3, 0, false),
         Destination::Exile => (5, 3, false),
+        // CR 406.3.
+        Destination::ExileFaceDown => (5 | super::library::EXILE_FACE_DOWN, 3, false),
         Destination::LibraryTop => {
             c.library = true;
             (0, 0, n != 1)
@@ -126,11 +131,6 @@ pub(super) fn order_kept(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let add = |t: &mut Text<'_>, from: u8| {
-        if let Some(g) = keep {
-            t.lines.push(format!("SET_OP s{g}, s{from}, #2"));
-        }
-    };
     let any = filter_ref(c, &Filter::Any, t)?;
     let count = t.reg()?;
     t.lines.push(format!("COUNT_SET r{count}, s0, #0"));
@@ -138,28 +138,64 @@ pub(super) fn order_kept(
     let to_end = t.pc();
     t.lines.push(String::new());
     t.lines.push("SET_OP s1, s0, #1".into());
-    t.lines.push(format!("LOAD r{k}, #{PICK_ONE_FROM_LOOK}"));
-    let loop_head = t.pc();
-    t.lines.push(format!("SEARCH r{k}, {any}, {seat}"));
-    t.lines.push("SET_OP s1, s0, #3".into());
-    t.lines.push(format!("MOVE_SET s0, #{zone}, #{cause}"));
-    add(t, 0);
-    t.lines.push(format!("COUNT_SET r{count}, s1, #0"));
-    t.lines.push(format!("LE r{count}, r{count}, #1"));
-    let to_last = t.pc();
-    t.lines.push(String::new());
-    t.lines.push(format!("JUMP #{loop_head}"));
-    let last = t.pc();
-    t.lines.push(format!("MOVE_SET s1, #{zone}, #{cause}"));
-    add(t, 1);
+    one_by_one((zone, cause, keep), (&any, seat), (k, count), t);
     let end = t.pc();
     if let Some(l) = t.lines.get_mut(to_end) {
         *l = format!("JUMP_IF r{count}, #{end}");
     }
-    if let Some(l) = t.lines.get_mut(to_last) {
-        *l = format!("JUMP_IF r{count}, #{last}");
-    }
     Ok(())
+}
+
+/// Puts the cards of `s1`, two or more, at `zone` one at a time in the order `seat` picks them (CR
+/// 401.4), the last one without a question, and returns where the line for the last one is. `keep` is
+/// as in [`order_kept`]; `k` and `count` are free registers. A player who left the game picks none
+/// (CR 800.4a): no order is asked of anyone, and the cards still there go together, in no order that
+/// a player knows.
+///
+/// ```text
+///        LOAD k, #1 of a look
+/// next:  SEARCH k, any, seat       ; the pick, in s0
+///        COUNT_SET count, s0
+///        JUMP_IF_NOT count, #last  ; nobody picks any more
+///        SET_OP s1, s0, #3         ; s1 is the rest
+///        MOVE_SET s0, #zone
+///        COUNT_SET count, s1
+///        LE count, count, #1
+///        JUMP_IF count, #last
+///        JUMP #next
+/// last:  MOVE_SET s1, #zone
+/// ```
+pub(super) fn one_by_one(
+    (zone, cause, keep): (u16, u8, Option<u8>),
+    (any, seat): (&str, &str),
+    (k, count): (u8, u8),
+    t: &mut Text<'_>,
+) -> usize {
+    // The one place where cards go back, one picked card or the last ones: they are in set `from`
+    // before and after these lines, and `count` is free.
+    let put = |t: &mut Text<'_>, from: u8| {
+        t.lines.push(format!("MOVE_SET s{from}, #{zone}, #{cause}"));
+        super::m1p::look::still_known(from, count, false, seat, t);
+        if let Some(g) = keep {
+            t.lines.push(format!("SET_OP s{g}, s{from}, #2"));
+        }
+    };
+    t.lines.push(format!("LOAD r{k}, #{PICK_ONE_FROM_LOOK}"));
+    let next = t.pc();
+    t.lines.push(format!("SEARCH r{k}, {any}, {seat}"));
+    t.lines.push(format!("COUNT_SET r{count}, s0, #0"));
+    let nobody = super::flow::hole(t);
+    t.lines.push("SET_OP s1, s0, #3".into());
+    put(t, 0);
+    t.lines.push(format!("COUNT_SET r{count}, s1, #0"));
+    t.lines.push(format!("LE r{count}, r{count}, #1"));
+    let one = super::flow::hole(t);
+    t.lines.push(format!("JUMP #{next}"));
+    let last = t.pc();
+    put(t, 1);
+    super::flow::fill(t, nobody, format!("JUMP_IF_NOT r{count}, #{last}"));
+    super::flow::fill(t, one, format!("JUMP_IF r{count}, #{last}"));
+    last
 }
 
 /// After `sacrifice::move_this_way` moved `s` to `d` in `s0`: when `s` is one
@@ -242,36 +278,57 @@ fn order_moved_set(
     Ok(())
 }
 
+/// Whether `x` puts chosen cards directly onto the battlefield as one instruction
+/// (CR 608.2d, 101.2, 614.17), rather than choosing in one instruction and putting under another
+/// player's control in the next (`BattlefieldYours`, CR 608.2c).
+pub(super) fn enters_battlefield(x: &ChooseCards) -> bool {
+    matches!(x.to, None | Some(Destination::BattlefieldAttached(_)))
+}
+
 /// Compiles `x`: its player picks cards of their own hand or graveyard and
 /// they move (CR 608.2d, 400.3); fewer candidates than `n` are all picked
 /// (CR 609.3) unless "up to" lets the chooser stop.
 pub(super) fn cards(x: &ChooseCards, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    cards_into(x, None, c, t)
+    cards_into(x, None, enters_battlefield(x), c, t)
 }
 
 /// [`cards`], and with `gather` (a set register) the picks are added to that
 /// set and nothing moves: "each player chooses" asks every seat first and the
-/// caller moves the union at once (CR 101.4).
+/// caller moves the union at once (CR 101.4). `enter` marks the pick op with
+/// `ENTER` when choosing and putting onto the battlefield are one instruction.
 pub(super) fn cards_into(
     x: &ChooseCards,
     gather: Option<u8>,
+    enter: bool,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     // CR 607.2a, 608.2d: a card among those exiled with the source.
     if let Some(picked) = super::linked::picked_mapped(&x.set) {
-        return linked(x, picked, gather, c, t);
+        return linked(x, picked, (gather, enter), c, t);
     }
     // CR 608.2d, 400.3: a card of a graveyard that is not the chooser's own.
-    match other_yards(x) {
-        Some(from) => yards(x, from, (gather, None), c, t),
-        None => own_cards(x, gather, c, t),
+    match (other_yards(x), &x.set) {
+        (Some(from), _) => yards(x, from, (gather, None, enter), c, t),
+        // CR 608.2c: "another card", none of those an earlier instruction moved.
+        (None, ObjSet::Without(all, those)) => {
+            let part = super::each_obj::earlier_set(those, c, t)?;
+            match &**all {
+                ObjSet::Zone {
+                    zone: Zone::Graveyard,
+                    players: Some(whose),
+                    filter,
+                } => yards(x, (whose, filter), (gather, Some(part), enter), c, t),
+                _ => Err("engine:choose cards set".into()),
+            }
+        }
+        (None, _) => own_cards(x, (gather, enter), c, t),
     }
 }
 
 fn own_cards(
     x: &ChooseCards,
-    gather: Option<u8>,
+    (gather, enter): (Option<u8>, bool),
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
@@ -289,10 +346,10 @@ fn own_cards(
         && *from != x.player
         && !matches!(from, PlayerRef::Bound(_))
     {
-        return other_hand(x, (*from, choose_objs::HAND), filter, gather, c, t);
+        return other_hand(x, (*from, choose_objs::HAND), filter, (gather, enter), c, t);
     }
     // CR 608.2d, 400.3: "a card from your hand or graveyard" is one pick list.
-    if let Some(filter) = hand_or_grave(x) {
+    if let Some((from, filter)) = hand_or_grave(x) {
         // Test-only wrong compile (docs/hld/16-scenarios.md, "Oracle faces"):
         // the pick list offers the hand and never the graveyard.
         let mode = if crate::toggle::on("choose-hand-or-grave-hand-only") {
@@ -300,19 +357,9 @@ fn own_cards(
         } else {
             choose_objs::HAND_GRAVE
         };
-        return other_hand(x, (x.player, mode), filter, gather, c, t);
+        return other_hand(x, (from, mode), filter, (gather, enter), c, t);
     }
-    // CR 608.2c: "a creature card from among the cards milled this way".
-    let yours = |r: results::Read<'_>| {
-        !r.before && x.player == PlayerRef::You && results::facts(r.k, t) & fact::YOURS != 0
-    };
-    let (zone, filter, milled) = match (&x.set, results::any(&x.set)) {
-        (ObjSet::Zone { zone, filter, .. }, _) => (*zone, filter, None),
-        (_, Some(r)) if yours(r) => (Zone::Graveyard, r.filter_or_any(), Some(r.set(t)?)),
-        (_, Some(r)) if r.before || r.filter.is_some() => return Err(results::THIS_WAY.into()),
-        (ObjSet::Held, _) => return Err("engine:held set".into()),
-        _ => return Err("engine:choose cards set".into()),
-    };
+    let (zone, filter, milled) = pool(x, t)?;
     let grave = match zone {
         Zone::Hand => false,
         Zone::Graveyard => true,
@@ -332,7 +379,7 @@ fn own_cards(
         return Err("engine:each player orders chosen cards".into());
     }
     let set_reg = pick_reg(milled, matches!(to, Some((_, _, true))), t)?;
-    let f = filter_ref(c, filter, t)?;
+    let f = filter_ref(c, &filter, t)?;
     let seat = player(&x.player, t)?;
     let k = t.reg()?;
     // Test-only wrong compiles (docs/hld/16-scenarios.md, "Oracle faces"):
@@ -342,8 +389,15 @@ fn own_cards(
         choose_hand::SET
     } else {
         [choose_hand::HAND, choose_hand::GRAVE][usize::from(grave)]
-    };
+    } | if enter { choose_hand::ENTER } else { 0 };
     let (min, max) = bounds(choose_n(x.n), x.upto);
+    // CR 101.4b: a player knows which cards of a graveyard those before picked, and not which of a hand (101.4a).
+    let mode = match gather {
+        Some(all) if mode & !choose_hand::ENTER == choose_hand::GRAVE => {
+            choose_hand::after(mode, all)
+        }
+        _ => mode,
+    };
     emit_choose_hand_word(k, &seat, min, max, mode, c, t);
     t.lines.push(format!("CHOOSE_HAND r{set_reg}, {f}, r{k}"));
     if let Some(all) = gather {
@@ -361,9 +415,9 @@ fn choose_n(n: u8) -> u8 {
     }
 }
 
-/// The one filter both arms of `x.set` share when it is the chooser's own hand
+/// The player and the one filter that both arms of `x.set` share when it is one player's hand
 /// and graveyard, in either order (`Union` of two `Zone` sets).
-fn hand_or_grave(x: &ChooseCards) -> Option<&Filter> {
+fn hand_or_grave(x: &ChooseCards) -> Option<(PlayerRef, &Filter)> {
     let ObjSet::Union(arms) = &x.set else {
         return None;
     };
@@ -388,10 +442,11 @@ fn hand_or_grave(x: &ChooseCards) -> Option<&Filter> {
     );
     (zones
         && fa == fb
-        && *pa == x.player
-        && *pb == x.player
-        && !matches!(x.player, PlayerRef::Bound(_)))
-    .then_some(fa)
+        && pa == pb
+        && ![*pa, x.player]
+            .iter()
+            .any(|p| matches!(p, PlayerRef::Bound(_))))
+    .then_some((*pa, fa))
 }
 
 /// The graveyards and filter of `x` when it picks cards that are not only the
@@ -414,7 +469,7 @@ fn other_yards(x: &ChooseCards) -> Option<(&PlayerSet, &Filter)> {
 fn yards(
     x: &ChooseCards,
     (whose, filter): (&PlayerSet, &Filter),
-    (gather, without): (Option<u8>, Option<u8>),
+    (gather, without, enter): (Option<u8>, Option<u8>, bool),
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
@@ -454,11 +509,14 @@ fn yards(
         t.lines.push(format!("SET_OP s{pool}, s{taken}, #3"));
     }
     t.release(mark, c);
-    let f = filter_ref(c, filter, t)?;
+    // The pool holds the targets the filter names already (`members::tested`).
+    let test = super::members::of_targets(filter).map(|x| x.1);
+    let f = filter_ref(c, test.as_ref().unwrap_or(filter), t)?;
     let seat = player(&x.player, t)?;
     let k = t.reg()?;
     let (min, max) = bounds(choose_n(x.n), x.upto);
-    emit_choose_hand_word(k, &seat, min, max, choose_hand::SET, c, t);
+    let mode = choose_hand::SET | if enter { choose_hand::ENTER } else { 0 };
+    emit_choose_hand_word(k, &seat, min, max, mode, c, t);
     t.lines.push(format!("CHOOSE_HAND r{pool}, {f}, r{k}"));
     if let Some(all) = gather {
         t.lines.push(format!("SET_OP s{all}, s{pool}, #2"));
@@ -485,7 +543,13 @@ pub(super) fn pick_into(
     };
     // Scoped wrong compile (CR 608.2c): a card already picked is offered again.
     let without = (!crate::toggle::on("cards-picked-together-again")).then_some(all);
-    yards(x, (whose, filter), (Some(all), without), c, t)
+    yards(
+        x,
+        (whose, filter),
+        (Some(all), without, enters_battlefield(x)),
+        c,
+        t,
+    )
 }
 
 /// The one move of the cards picked into `all`, all going where `x` says.
@@ -508,7 +572,7 @@ pub(super) fn move_picked(
 fn linked(
     x: &ChooseCards,
     (link, filter): (u8, Filter),
-    gather: Option<u8>,
+    (gather, enter): (Option<u8>, bool),
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
@@ -527,12 +591,22 @@ fn linked(
     let to = zone_move(x, false, c)?;
     let pool = sacrifice::free_set(t, "choose cards")?;
     t.lines.push(format!("LINKED_SET s{pool}, #{link}"));
+    // CR 406.4: nobody may look at the cards, so one is picked at random, and none for what it is.
+    let blind = super::linked::picks_blind();
+    if blind && (x.upto || filter != Filter::Any) {
+        return Err("engine:pick among cards exiled face down".into());
+    }
     let f = filter_ref(c, &filter, t)?;
     let seat = player(&x.player, t)?;
     let k = t.reg()?;
     let (min, max) = bounds(choose_n(x.n), x.upto);
-    emit_choose_hand_word(k, &seat, min, max, choose_hand::SET, c, t);
-    t.lines.push(format!("CHOOSE_HAND r{pool}, {f}, r{k}"));
+    let enter = if enter { choose_hand::ENTER } else { 0 };
+    let (op, mode) = match blind {
+        true => ("CHOOSE_RANDOM", choose_hand::AMONG),
+        false => ("CHOOSE_HAND", choose_hand::SET | enter),
+    };
+    emit_choose_hand_word(k, &seat, min, max, mode, c, t);
+    t.lines.push(format!("{op} r{pool}, {f}, r{k}"));
     finish_cards((pool, k), to, x, (&seat, &seat), c, t)
 }
 
@@ -542,7 +616,7 @@ fn other_hand(
     x: &ChooseCards,
     (from, mode): (PlayerRef, u8),
     filter: &Filter,
-    gather: Option<u8>,
+    (gather, enter): (Option<u8>, bool),
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
@@ -562,6 +636,7 @@ fn other_hand(
     let (min, max) = bounds(choose_n(x.n), x.upto);
     let (shift, base) = (c.words.len(), c.words.len() + 1);
     c.words.push(1u32 << 28);
+    let mode = mode | if enter { choose_objs::ENTER } else { 0 };
     c.words.push(choose_objs::pack(min, max, mode));
     let (w, mask) = (t.reg()?, t.reg()?);
     t.lines.push(format!("MUL r{w}, {from_seat}, k@F{shift}"));
@@ -641,7 +716,7 @@ pub(super) fn line(
     let seat = player(&PlayerRef::You, t)?;
     let mark = t.next;
     let k = t.reg()?;
-    emit_choose_hand_word(k, &seat, 0, 1, choose_hand::HAND, c, t);
+    emit_choose_hand_word(k, &seat, 0, 1, choose_hand::HAND | choose_hand::ENTER, c, t);
     t.lines.push(format!("CHOOSE_HAND r{set_reg}, {f}, r{k}"));
     t.next = mark;
     put_loop((set_reg, true), &seat, (tapped, None), c, t)
@@ -674,7 +749,7 @@ pub(super) fn line_collected(
     let seat = player(&PlayerRef::You, t)?;
     let mark = t.next;
     let k = t.reg()?;
-    emit_choose_hand_word(k, &seat, 0, 1, choose_hand::HAND, c, t);
+    emit_choose_hand_word(k, &seat, 0, 1, choose_hand::HAND | choose_hand::ENTER, c, t);
     t.lines.push(format!("CHOOSE_HAND r{pick}, {f}, r{k}"));
     t.next = mark;
     let chosen = t.reg()?;
@@ -725,6 +800,31 @@ fn put_loop(
         super::library::read_card(r, Zone::Battlefield, c, t)?;
     }
     Ok(())
+}
+
+/// The zone, the filter and, of a set an earlier instruction moved, the register of the cards that
+/// `x` picks among.
+fn pool(x: &ChooseCards, t: &mut Text<'_>) -> Result<(Zone, Filter, Option<u8>), Refusal> {
+    // CR 608.2c: "a creature card from among the cards milled this way".
+    let yours = |r: results::Read<'_>| {
+        !r.before && x.player == PlayerRef::You && results::facts(r.k, t) & fact::YOURS != 0
+    };
+    // "One of the cards discarded this way", by whomever.
+    let theirs = |r: results::Read<'_>| {
+        let f = r.filter_or_any();
+        !r.before && x.player == PlayerRef::You && mill_this_way::to_pick_from(r.k, f, t)
+    };
+    Ok(match (&x.set, results::any(&x.set)) {
+        (ObjSet::Zone { zone, filter, .. }, _) => (*zone, filter.clone(), None),
+        (_, Some(r)) if yours(r) => (Zone::Graveyard, r.filter_or_any().clone(), Some(r.set(t)?)),
+        (_, Some(r)) if theirs(r) => {
+            let f = mill_this_way::to_act_on(r.k, r.filter_or_any(), t);
+            (Zone::Graveyard, f.unwrap_or(Filter::Any), Some(r.set(t)?))
+        }
+        (_, Some(r)) if r.before || r.filter.is_some() => return Err(results::THIS_WAY.into()),
+        (ObjSet::Held, _) => return Err("engine:held set".into()),
+        _ => return Err("engine:choose cards set".into()),
+    })
 }
 
 /// The set register `CHOOSE_HAND` delivers into: a fresh copy of a milled set

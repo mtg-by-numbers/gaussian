@@ -1,0 +1,66 @@
+# Four seats. A real creature makes an Equipment token (Oracle id db02644b) that gives +1/+1 for each quest counter among
+# permanents its controller controls. Two on one permanent count twice, counters of other kinds and an opponent's
+# quest counters count not at all, and the size follows a counter put on or taken off (CR 611.3a, 613.4c, 122.1).
+scenario a-real-equipment-token-counts-the-quest-counters-among-its-controllers-permanents
+cites 613.4c
+source cr-rule 613.4c
+seats 4
+format commander
+tag static count attach counters token oracle multiplayer
+def "Stand-in Scribe" oracle db02644b-820f-4102-b1f6-ed8fac40baf8
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+card p1 hand "Stand-in Scribe" as @scribe
+card p1 battlefield "Field Hound" as @two counter quest 2
+card p1 battlefield "Field Hound" as @other counter charge 3
+card p1 battlefield "Field Hound" as @bare counter +1/+1 1
+card p2 battlefield "Field Hound" as @theirs counter quest 3
+mana p1 {R}{W}{C}{C}
+await @book "Book"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @scribe
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @book ability 0 target @bare
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @book @bare
+stats @bare 5 5
+
+[actions]
+p1 op ADD_COUNTERS @other quest 1
+
+[expect]
+stats @bare 6 6
+stats @other 2 2
+
+[actions]
+p1 op REMOVE_COUNTERS @two quest 1
+
+[expect]
+stats @bare 5 5
+
+[actions]
+p1 op DESTROY @two
+
+[expect]
+stats @bare 4 4

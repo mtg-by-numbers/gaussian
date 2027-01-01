@@ -1,0 +1,45 @@
+# Four seats. Its only target is destroyed, so the spell doesn't resolve (CR 608.2b). It is exiled as well.
+scenario a-real-harmonize-spell-is-exiled-when-its-target-is-gone
+cites 702.180a
+source cr-rule 702.180a
+seats 4
+format commander
+tag keyword graveyard cost oracle multiplayer
+def "Bounce Stand" oracle c0b7e989-8194-484c-93aa-a44df0764a77
+def "Five Stand" oracle 0d3d0da2-73fe-4f8a-b13c-23981eb7e2ee
+def "Bear Stand" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Kill Stand" oracle fae37e28-e137-4177-b973-fa8b4dd8f409
+
+[setup]
+card p1 graveyard "Bounce Stand" as @s
+card p1 battlefield "Five Stand" as @c
+card p2 battlefield "Bear Stand" as @t
+card p2 hand "Kill Stand" as @k
+mana p1 {U}
+mana p2 {2}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @s harmonize
+
+[actions]
+p1 cast @s as harmonize target @t
+p1 choose @c
+p1 pass
+p2 cast @k target @t
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s exile

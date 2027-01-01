@@ -1,0 +1,48 @@
+# Each land tapped for mana goes back to its owner's hand, whoever tapped it; one that was sacrificed for its mana stays in the graveyard (ruling of 2004-10-04).
+scenario a-real-land-tapped-for-mana-goes-back-to-its-owners-hand
+cites 113.3c
+source cr-rule 113.3c
+seats 4
+format commander
+tag trigger mana oracle
+def "Shifting Lands" oracle 5a51b168-02d1-4eb4-8ccc-614ab6f6cffa
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Spent Land" oracle 616d6013-24f4-4999-9bf3-5b0764e52fa6
+
+[setup]
+card p1 battlefield "Shifting Lands"
+card p2 battlefield "Stand-in Forest" as @f
+card p2 battlefield "Spent Land" as @s
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 activate @f
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p2 hand 1
+count p2 battlefield 1
+
+[actions]
+p2 activate @s ability 1
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p2 hand 1
+count p2 graveyard 1

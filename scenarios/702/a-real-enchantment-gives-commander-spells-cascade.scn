@@ -1,0 +1,80 @@
+# A real enchantment (Oracle id 1b3d7411) gives the commander spells its controller casts cascade: a legendary
+# one for {W} exiles until a cheaper nonland card, one for {0}, and casts it free. Another spell has no
+# cascade.
+scenario a-real-enchantment-gives-commander-spells-cascade
+cites 702.85a
+source cr-rule 702.85a
+seats 4
+format commander
+tag grant cast commander exile library trigger oracle
+def "Stand-in Hound" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Stand-in Source" oracle 1b3d7411-7a25-4353-83c0-d09525a4fa08
+def "Stand-in Goblin" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Walker" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+
+[setup]
+commander p1 "Stand-in Hound" as @cmd
+card p1 battlefield "Stand-in Source" as @x
+card p1 hand "Stand-in Goblin" as @g
+card p1 library "Stand-in Bear" as @t
+card p1 library "Stand-in Walker" as @u
+mana p1 {W}{R}
+tape pick 1 0
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @cmd
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @t exile
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @u stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @u battlefield
+zone @t library
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cmd battlefield

@@ -1,0 +1,27 @@
+# A real enchantment (Oracle id 3165fe8f) exiles two creature cards of a single graveyard beside {1}. An artifact (Oracle
+# id 68e1f7e0) sacrifices an artifact for mana, itself here: that is no creature card (CR 118.3).
+scenario a-noncreature-given-up-for-mana-is-none-of-two-creature-cards-of-a-graveyard
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag activate cost mana oracle
+def "Stand-in Garden" oracle 3165fe8f-52d7-40f7-bb14-8f4300a564e6
+def "Stand-in Forge" oracle 68e1f7e0-a9b3-437f-8086-0c0cb85f2880
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Garden" as @s
+card p1 battlefield "Stand-in Forge" as @forge
+card p1 graveyard "Stand-in Bear" as @b2
+card p2 graveyard "Stand-in Bear" as @theirs
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @forge
+not-offered activate @s 0

@@ -1,0 +1,23 @@
+# Four seats. Power 7 against {5}{U} with no blue mana: the cast is not listed, for no power meets {U} (CR 118.7a).
+scenario a-real-harmonize-creature-of-more-power-than-the-generic-mana-does-not-pay-the-coloured
+cites 702.180a 118.7a
+source cr-rule 702.180a
+seats 4
+format commander
+tag keyword graveyard cost oracle multiplayer
+def "Draw Stand" oracle c5da5c31-0cf1-4393-8701-eda7880ecebc
+def "Seven Stand" oracle 6189cd17-61aa-420a-ba53-5ddaf2bbc2ba
+
+[setup]
+card p1 graveyard "Draw Stand" as @s
+card p1 battlefield "Seven Stand" as @c
+mana p1 {5}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @s harmonize

@@ -1,0 +1,54 @@
+# At its controller's end step a creature draws a card if they have not cast a spell from their hand
+# this turn (CR 603.4). They cast one from their graveyard and an opponent casts one from hand: the
+# ability triggers and draws.
+scenario a-real-end-step-draw-comes-after-spells-cast-from-a-graveyard-or-by-another-player
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag trigger cast graveyard oracle
+def "Stand-in Draw" oracle 5802aa98-a9b7-4b0d-9d7c-c3938701870d
+def "Stand-in Flash" oracle 3384606b-7724-4584-89fa-fbe006d5de1f
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Stand-in Draw" as @src
+card p1 graveyard "Stand-in Flash" as @yard
+card p2 hand "Stand-in Growth" as @theirs
+mana p1 {B}{B}{B}{B}
+mana p2 {G}
+turn p1 main2
+priority p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+
+[actions]
+p1 cast @yard as flashback target p2
+
+[expect]
+zone @yard stack
+
+[actions]
+p1 pass
+p2 cast @theirs target @src
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @yard exile
+count p1 hand 0
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 1

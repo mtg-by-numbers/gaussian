@@ -173,11 +173,13 @@ impl Program for DivBook {
     fn entry(&self, card: u16, face: u8) -> gx_prog::enter::Entry {
         if self.enter_price && card == 1 && face == 0 {
             gx_prog::enter::Entry {
-                reveal: gx_prog::spell::Cond {
-                    kind: gx_prog::spell::cond::LIFE,
-                    cmp: gx_prog::filter::cmp::GE,
-                    value: 2,
-                    ..gx_prog::spell::Cond::NONE
+                price: gx_prog::enter::Price {
+                    part: gx_prog::spell::Leg {
+                        kind: gx_prog::part::LIFE,
+                        n: 2,
+                        filter: gx_prog::filter::Filter::ANY,
+                    },
+                    ..gx_prog::enter::Price::NONE
                 },
                 ..gx_prog::enter::Entry::NONE
             }

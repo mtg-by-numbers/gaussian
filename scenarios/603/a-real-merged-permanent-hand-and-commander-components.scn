@@ -1,0 +1,114 @@
+# CR 731.3, 903.9a, 903.9b, 903.9c. Four seats:
+# 1. Hand: card mutated under a token bounced to hand -> permanent-return trigger (22c49415) fires ONCE, card enters hand.
+# 2. Commander under a token exiled (CR 903.9a) -> card-exile trigger (87266dec) fires ONCE, then SBA moves commander to command zone.
+# 3. Commander mutated onto a card, tucked to library, commander replaced to command zone (CR 903.9b/c) ->
+#    commander in command zone, non-commander card in library -> library-card trigger (b58a70e2) fires ONCE.
+scenario a-real-merged-permanent-hand-and-commander-components
+cites 603.1
+source cr-rule 731.3
+seats 4
+format commander
+tag trigger zone hand exile library commander mutate token oracle multiplayer
+def "Hand Watcher" oracle 22c49415-e8d2-4b4c-b021-57ee54670f86
+def "Card Exile Dog" oracle 87266dec-ac03-4f21-b235-67c14c3024db
+def "Library Fox" oracle b58a70e2-3609-441a-993a-dccb9a2cf242
+def "Cmdr Mutate" oracle 0b718d21-6873-4613-ad15-660d30527fcd
+def "Mutate Card" oracle 0b718d21-6873-4613-ad15-660d30527fcd
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Bounce Spell" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+def "Exile Spell" oracle b1544f21-7e98-461b-aed5-e748b0168c52
+def "Library Tuck" oracle ecf1e378-d6bc-4ee0-800e-eb8a955d781f
+
+[setup]
+commander p1 "Cmdr Mutate" as @cmd
+card p1 battlefield "Hand Watcher" as @handw
+card p1 battlefield "Card Exile Dog" as @dog
+card p1 battlefield "Library Fox" as @fox
+card p1 battlefield "Stand-in Bear" token as @tok1
+card p1 battlefield "Stand-in Bear" token as @tok2
+card p1 battlefield "Stand-in Bear" as @bear3
+card p1 hand "Mutate Card" as @oc1
+card p1 hand "Bounce Spell" as @bounce
+card p1 hand "Exile Spell" as @exile
+card p1 hand "Library Tuck" as @tuck
+mana p1 {7}{U}{U}{U}{U}{U}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+# 1. @oc1 mutated UNDER @tok1, bounced to hand -> @handw triggers ONCE (p1 discards 1 card).
+[actions]
+p1 cast @oc1 face 1 target @tok1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 cast @bounce target @tok1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @oc1
+
+[expect]
+zone @oc1 graveyard
+stack 0
+
+# 2. Commander @cmd mutated UNDER @tok2, then exiled (CR 903.9a) -> @dog triggers ONCE (+1), SBA moves @cmd to command zone.
+[actions]
+p1 cast @cmd face 1 target @tok2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 cast @exile target @tok2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cmd command
+counter @dog +1/+1 1
+stack 0
+
+# 3. Commander @cmd mutated onto @bear3, tucked to library; p1 replaces @cmd to command zone (CR 903.9b/c) ->
+#    @cmd in command zone, @bear3 in library, @fox triggers ONCE (+1).
+[actions]
+p1 cast @cmd face 1 target @bear3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 cast @tuck target @bear3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cmd command
+zone @bear3 library
+counter @fox +1/+1 1
+stack 0

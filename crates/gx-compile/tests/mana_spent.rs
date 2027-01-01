@@ -206,3 +206,83 @@ fn enter_counter_per_kick_compiles_to_the_kicks_mode() {
     let row = layout::compile(&card, &Subtypes::default()).expect("card compiles");
     assert_eq!(row.enter.entry().counted().map(|c| c.cmp), Some(counted::KICKS));
 }
+
+/// CR 106.3: each distinct question of where mana came from has a code of its own in the program, a ninth
+/// refuses, and one that reads more than what the source is refuses too.
+#[test]
+fn each_question_about_the_source_of_mana_has_its_own_code() {
+    use gx_ir::filter::{Filter, Relation};
+    let st = Subtypes::default();
+    let of = |n: usize| Filter::Subtype(format!("Kind {n}"));
+    let first = st.mana_source(&of(0));
+    assert_eq!((first, st.mana_source(&of(1))), (Ok(q::FROM), Ok(q::FROM + 1)));
+    assert_eq!(st.mana_source(&of(0)), Ok(q::FROM));
+    assert!((2..8).all(|n| st.mana_source(&of(n)).is_ok()));
+    assert_eq!(st.mana_source(&of(8)).err().as_deref(), Some("compile:mana sources"));
+    assert_eq!(st.mana_sources().len(), 8);
+    let yours = Filter::Controller(Relation::You);
+    assert_eq!(st.mana_source(&yours).err().as_deref(), Some("engine:mana source"));
+}
+
+/// CR 106.3: only an ability that asks of its own source asks of a name, and its question says so.
+#[test]
+fn the_question_of_a_name_is_asked_by_that_permanent_alone() {
+    use gx_ir::filter::Filter;
+    let st = Subtypes::default();
+    st.set_card_names([("Card A", 1), ("Card B", 2)]);
+    let named = |n: &str| Filter::Named(n.into());
+    let own = |n: &str| Filter::AllOf(vec![named(n), Filter::SameObject(ObjRef::Source)]);
+    assert_eq!(st.mana_source_of(&own("Card A")), Ok((q::FROM, true)));
+    assert_eq!(st.mana_source_of(&own("Card B")), Ok((q::FROM + 1, true)));
+    assert_eq!(gx_prog::mana_rider::of_itself(&st.mana_sources()), 0b11);
+    for f in [named("Card A"), own("Card A")] {
+        assert_eq!(st.mana_source(&f).err().as_deref(), Some("engine:mana source"));
+    }
+    let kind = Filter::Subtype("Kind".into());
+    assert_eq!(st.mana_source_of(&kind), Ok((q::FROM + 2, false)));
+    assert_eq!(gx_prog::mana_rider::of_itself(&st.mana_sources()), 0b11);
+}
+
+/// The classes of restricted mana by card type say the same as a row of the program's table (CR 106.6).
+#[test]
+fn a_class_by_card_type_is_a_row_of_the_table_too() {
+    let st = Subtypes::default();
+    // Creature spells alone; creature spells and abilities of any source.
+    let (one, two) = (st.mana_class_row(2 << 3), st.mana_class_row(2 << 3 | 1));
+    let (one, two) = (one.expect("a row"), two.expect("a row"));
+    assert!(one.spells.is_some() && one.abilities.is_none() && one.costs == 0);
+    assert_eq!((two.spells, two.any_zone), (one.spells, true));
+    assert!(two.abilities.is_some());
+}
+
+/// CR 602.2b: the mana kept is the mana spent to cast the permanent, so its activated ability can't ask it
+/// ("if three colours of mana were spent to activate this ability").
+#[test]
+fn an_activated_ability_that_asks_the_mana_spent_on_its_source_refuses() {
+    use gx_ir::cost::{Cost, CostPart};
+    let body = Body {
+        effects: vec![gain(Value::Expr(Box::new(Expr::ManaSpentColours(
+            ObjRef::Source,
+        ))))],
+        ..Default::default()
+    };
+    let ability = Ability::Activated {
+        cost: Cost {
+            parts: vec![CostPart::Mana(ManaCost {
+                generic: 3,
+                ..Default::default()
+            })],
+        },
+        limits: Default::default(),
+        body,
+    };
+    let card = Card {
+        types: vec![CardType::Artifact],
+        abilities: vec![ability],
+        ..Default::default()
+    };
+    assert_eq!(
+        layout::compile(&card, &Subtypes::default()).err(),
+        Some("engine:mana spent to activate".to_owned())
+    );
+}

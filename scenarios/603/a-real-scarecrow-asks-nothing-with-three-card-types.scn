@@ -1,0 +1,30 @@
+# 33c3a81a with three card types in the graveyard: nothing triggers.
+scenario a-real-scarecrow-asks-nothing-with-three-card-types
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag player-choice oracle multiplayer
+def "Card A" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card C" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Card D" oracle 33c3a81a-6cea-48c9-b966-67084d96e74f
+
+[setup]
+card p1 graveyard "Card A"
+card p1 graveyard "Card B"
+card p1 graveyard "Card C"
+card p1 battlefield "Card D" as @s
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+stack 0
+life p2 40

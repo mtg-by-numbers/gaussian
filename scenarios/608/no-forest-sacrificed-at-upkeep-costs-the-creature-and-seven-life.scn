@@ -1,0 +1,33 @@
+# Four seats. A real creature (Oracle id 8314bdf5-1539-4215-949e-f46584cb43bb) asks for a Forest at each upkeep of p2.
+# p2 declines, so no Forest was sacrificed this way: the creature goes and p2 is dealt 7 (CR 608.2c).
+scenario no-forest-sacrificed-at-upkeep-costs-the-creature-and-seven-life
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle multiplayer
+def "The Force" oracle 8314bdf5-1539-4215-949e-f46584cb43bb
+def "Snow Land" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p2 battlefield "The Force" as @f
+card p2 battlefield "Snow Land" as @l
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose no
+
+[expect]
+zone @l battlefield
+zone @f graveyard
+life p2 33

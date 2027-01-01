@@ -1,0 +1,59 @@
+# Four seats. As a real Vehicle enters, its controller returns a target artifact or creature card with mana value X or
+# less from their graveyard (Oracle id b32649cb), X what it was cast with: for X = 3 the cards of 2 and 3 are offered
+# and the one of 4 is not. Put onto the battlefield without being cast, X is 0 and nothing is asked.
+scenario a-real-vehicle-returns-a-card-no-dearer-than-the-x-it-was-cast-with
+cites 603.3d
+source cr-rule 603.3d
+seats 4
+format commander
+tag trigger count oracle multiplayer
+def "Stand-in Wagon" oracle b32649cb-bf5c-45fa-86f0-8bf4e8555f06
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stone Ox" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 hand "Stand-in Wagon" as @c
+card p1 hand "Stand-in Wagon" as @d
+card p1 graveyard "Moss Bear" as @two
+card p1 graveyard "Stone Ox" as @three
+card p1 graveyard "Stand-in Giant" as @four
+mana p1 {W}{B}{3}
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c x 3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered target @two
+offered target @three
+not-offered target @four
+
+[actions]
+p1 choose target @three
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @three battlefield
+zone @four graveyard
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @d p1 0
+p1 pass
+
+[expect]
+zone @d battlefield
+count p1 stack 0
+zone @two graveyard

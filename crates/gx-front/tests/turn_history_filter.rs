@@ -12,7 +12,7 @@ use gx_front::json::{Value, parse};
 use gx_front::lower;
 use gx_front::lower::filter::filter;
 use gx_front::lower::index::Index;
-use gx_front::ogram::{self, FaceRec, Release};
+use gx_front::ogram::{self, Release};
 use gx_ir::filter::Filter;
 
 fn json(s: &str) -> Value {
@@ -145,17 +145,17 @@ fn out_of_scope_candidate_history_shapes_refuse() {
             false,
         ),
         // Out-of-scope Object and source-Damage shapes stay refused:
-        // ThisCombat Attacks, Blocks, non-Candidate Object, TotalAmount,
+        // two attacks this combat, a block of any turn, non-Candidate Object, TotalAmount,
         // Combat-only damage, non-Any recipients, non-Permanent source_kind.
         cond_wrap(
-            &history_cmp(ATK_EV, "Occurrences", "ThisCombat", "GreaterOrEqual", 1),
+            &history_cmp(ATK_EV, "Occurrences", "ThisCombat", "GreaterOrEqual", 2),
             false,
         ),
         cond_wrap(
             &history_cmp(
                 r#"{"Object":{"event":"Blocks","objects":{"args":{"kind":"Candidate"},"kind":"SameObject"}}}"#,
                 "Occurrences",
-                "ThisTurn",
+                "ThisGame",
                 "GreaterOrEqual",
                 1,
             ),
@@ -245,6 +245,10 @@ fn release_entered_and_damaged_this_turn_cards_lower() {
         // Pair shapes: a dying creature's damagers, and what the equipped creature damaged.
         ("d16976b8-4eda-4415-bc16-c20d958b6f59", "WasDealtDamageBy(AttachedToSource)"),
         ("e0165326-f1a6-4fc0-94c1-4b33f24d36f5", "DealtDamageTo(EventSubject)"),
+        // Who was tapped to crew or saddle what (CR 702.122c, 702.171c), said from either side.
+        ("2a4b42b3-6a95-41e1-9741-b35723d8da73", "Crewed(Saddle, EventSubject)"),
+        ("aeb9a2e6-ad11-4e2c-81d0-caf279d31ece", "Crewed(Crew, Source)"),
+        ("570cb560-c246-4652-b230-ab34f966c78a", "CrewedBy(Crew, Source)"),
         // Player shape: a target that dealt damage to the controller this turn.
         ("37f5d022-2989-4b44-9bca-dc6b606afe10", "DealtDamageToPlayer"),
     ];
@@ -381,35 +385,54 @@ fn player_damage_this_turn_lowers_by_relation_and_kind() {
     }
 }
 
-/// A face whose one ability counts the permanents matching `cond`, as the
-/// release prints a filter `Condition` (CR 115.1).
-fn counting_card(cond: &str) -> String {
-    format!(
-        r#"{{"abilities":[{{"args":{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{{"args":{{"condition":{{"args":{{"left":{{"args":{{"args":{{"filter":{{"args":{cond},"kind":"Condition"}},"kind":"Permanent","scope":{{"Shared":"Battlefield"}}}},"kind":"Zone"}},"kind":"CountObjects"}},"test":{{"args":{{"comparison":"Equal","value":{{"args":0,"kind":"Constant"}}}},"kind":"Compare"}}}},"kind":"Compare"}},"otherwise":{{"instructions":[]}},"then":{{"instructions":[{{"args":{{"operation":{{"args":{{"amount":{{"args":1,"kind":"Constant"}},"players":{{"args":{{"kind":"AbilityController"}},"kind":"One"}}}},"kind":"Draw"}},"result":4294967295}},"kind":"Effect"}}]}}}},"kind":"If"}}]}},"event":{{"Attack":{{"attackers":{{"args":"Creature","kind":"CardType"}},"by":null,"defenders":"Any"}}}},"intervening_if":null,"limits":{{"per_turn":null,"total":null}}}},"kind":"Triggered"}}],"characteristics":{{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{{"Generic":3}}],"power_toughness":[2,2],"subtypes":[],"supertypes":[]}},"name":"Stub Candidate Condition","schema_version":235}}"#
-    )
+/// CR 122.6, 102.2: "counters were put on the candidate this turn" lowers to `CountersPut` by who
+/// put them and whether only +1/+1 counters count, its negation too; any other history of
+/// counters refuses.
+#[test]
+fn counters_put_this_turn_lower_by_who_and_kind() {
+    use gx_ir::filter::Relation;
+    let ev = |by: &str, change: &str, kind: &str| {
+        format!(r#"{{"Counters":{{"by":{by},"change":"{change}","kind":{kind},"objects":{CAND}}}}}"#)
+    };
+    let batch = |e: &str, per: &str| {
+        format!(r#"{{"Batch":{{"count":null,"event":{e},"including":null,"per":"{per}"}}}}"#)
+    };
+    let me = r#"{"args":{"kind":"AbilityController"},"kind":"One"}"#;
+    let opp = r#"{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}"#;
+    let plus = r#"{"PowerToughness":[1,1]}"#;
+    let put = |by, plus_one| Filter::CountersPut { by, plus_one };
+    let read = |ev: &str, measure: &str, n: i32, neg: bool| {
+        let v = cond_wrap(&history_cmp(ev, measure, "ThisTurn", "GreaterOrEqual", n), neg);
+        let (res, ledger) = fields::armed(&v, || filter(&v));
+        if res.is_ok() {
+            assert!(ledger.unread(&v).is_empty(), "unread fields: {:?}", ledger.unread(&v));
+        }
+        res
+    };
+    for (by, who) in [(me, Some(Relation::You)), (opp, Some(Relation::Opponent)), ("null", None)] {
+        for (kind, plus_one) in [(plus, true), ("null", false)] {
+            let e = ev(by, "Put", kind);
+            assert_eq!(read(&e, "Occurrences", 1, false), Ok(put(who, plus_one)));
+            assert_eq!(read(&e, "Occurrences", 1, true), Ok(Filter::Not(Box::new(put(who, plus_one)))));
+            assert_eq!(read(&batch(&e, "Subject"), "TotalAmount", 1, false), Ok(put(who, plus_one)));
+        }
+    }
+    let e = ev(me, "Put", "null");
+    for (tree, measure, n) in [
+        (e.clone(), "Occurrences", 2),
+        (e.clone(), "TotalAmount", 1),
+        (batch(&e, "Whole"), "TotalAmount", 1),
+        (ev(me, "Removed", "null"), "Occurrences", 1),
+        (ev(me, "Put", r#"{"PowerToughness":[-1,-1]}"#), "Occurrences", 1),
+        (ev(r#"{"args":{"kind":"EventSubject"},"kind":"One"}"#, "Put", "null"), "Occurrences", 1),
+    ] {
+        assert_eq!(read(&tree, measure, n, false), Err("shape:candidate counters this turn".into()), "{tree}");
+    }
 }
 
-/// The census refusals of a face holding `cond`, or `None` with no release.
-fn refusals(cond: &str) -> Option<Vec<String>> {
-    let Some(dir) = ogram::default_dir() else {
-        println!("turn_history_filter: SKIP: {}", ogram::ABSENT);
-        return None;
-    };
-    let rel = Release::open(&dir).expect("the pinned release checks");
-    let schema = Schema::new(&rel.schema).expect("schema");
-    let face = FaceRec {
-        oracle_id: "00000000-0000-0000-0000-000000000000".into(),
-        name: "Stub Candidate Condition".into(),
-        pool: true,
-        layout: "normal".into(),
-        status: "unique".into(),
-        readings: 1,
-        face_index: 0,
-        printed_pt: "Known".into(),
-        meld: None,
-        card: parse(counting_card(cond).as_bytes()).expect("sample JSON parses"),
-    };
-    Some(lower::judge(&schema, &face).expect_err("the tree is refused"))
+/// The refusals of the filter `Condition` whose condition is `cond` (CR 115.1).
+fn refusals(cond: &str) -> Vec<String> {
+    vec![filter(&cond_wrap(cond, false)).expect_err("refuses")]
 }
 
 const CAND: &str = r#"{"args":{"kind":"Candidate"},"kind":"SameObject"}"#;
@@ -425,13 +448,21 @@ fn candidate_conditions_refuse_by_form_name() {
     let obj = |ev: &str, w: &str| {
         history_cmp(&format!(r#"{{"Object":{{"event":"{ev}","objects":{CAND}}}}}"#), "Occurrences", w, "GreaterOrEqual", 1)
     };
+    // The other of the two is any creature of a kind, not one object.
+    let kinds = |ev: &str, w: &str| {
+        let ev = format!(r#"{{"Pair":{{"event":"{ev}","objects":{CAND},"others":{{"args":"Blue","kind":"Color"}}}}}}"#);
+        history_cmp(&ev, "Occurrences", w, "GreaterOrEqual", 1)
+    };
+    let twice = |ev: &str, w: &str| {
+        history_cmp(&format!(r#"{{"Object":{{"event":"{ev}","objects":{CAND}}}}}"#), "Occurrences", w, "GreaterOrEqual", 2)
+    };
     let dmg = |kind: &str, src: &str, measure: &str, w: &str| {
         let ev = format!(
             r#"{{"Damage":{{"grouping":"SourceRecipient","kind":"{kind}","recipients":{{"Objects":{CAND}}},"source_kind":"Permanent","sources":{src},"subject":"Recipient"}}}}"#
         );
         history_cmp(&ev, measure, w, "GreaterOrEqual", 1)
     };
-    let mana = r#"{"args":{"comparison":"Equal","value":{"args":0,"kind":"Constant"}},"kind":"Compare"}"#;
+    let mana = r#"{"args":{"comparison":"Equal","value":{"args":3,"kind":"Constant"}},"kind":"Compare"}"#;
     let mana = format!(
         r#"{{"args":{{"left":{{"args":{{"aggregation":"Count","filter":{{"colors":null,"snow":false}},"object":{{"kind":"Candidate"}}}},"kind":"ManaSpent"}},"test":{mana}}},"kind":"Compare"}}"#
     );
@@ -444,11 +475,11 @@ fn candidate_conditions_refuse_by_form_name() {
     );
     let cast = history_cmp(&format!(r#"{{"Spell":{{"event":"Cast","objects":{CAND}}}}}"#), "Occurrences", "ThisTurn", "GreaterOrEqual", 1);
     let cases = [
-        (pair("BecomesBlockedBy", "ThisTurn"), "block pair this turn"),
-        (obj("BecomesBlocked", "ThisTurn"), "block pair this turn"),
-        (pair("Crews", "ThisTurn"), "crewed or saddled"),
-        (pair("Saddles", "ThisTurn"), "crewed or saddled"),
-        (obj("Blocks", "ThisCombat"), "attacked or blocked this combat"),
+        (kinds("BecomesBlockedBy", "ThisTurn"), "block pair this turn"),
+        (kinds("Blocks", "ThisTurn"), "block pair this turn"),
+        (pair("Crews", "ThisGame"), "crewed or saddled"),
+        (pair("Saddles", "ThisCombat"), "crewed or saddled"),
+        (twice("Blocks", "ThisCombat"), "attacked or blocked this combat"),
         (dmg("Any", SUBJ, "Occurrences", "ThisTurn"), "damage pair"),
         (dmg("Any", CAND, "Occurrences", "ThisGame"), "damage this game"),
         (mana, "mana spent"),
@@ -456,18 +487,93 @@ fn candidate_conditions_refuse_by_form_name() {
         (dmg("Noncombat", CAND, "Occurrences", "ThisTurn"), "damage kind"),
         (cast, "cast this turn"),
         (counters, "counters this turn"),
-        (pair("BecomesBlockedBy", "ThisCombat"), "blocked by this combat"),
+        (kinds("BecomesBlockedBy", "ThisCombat"), "blocked by this combat"),
         (obj("Fights", "ThisTurn"), "other"),
         // A lowered event with a wrong count is `other`.
         (history_cmp(ETB_EV, "Occurrences", "ThisTurn", "GreaterOrEqual", 2), "other"),
     ];
     for (tree, name) in cases {
-        let Some(e) = refusals(&tree) else {
-            return;
-        };
+        let e = refusals(&tree);
         let want = format!("shape:candidate {name}");
         assert!(e.contains(&want), "{name}: {e:?}");
         assert!(!e.iter().any(|x| x == "ObjectFilter::Condition"), "{name}: {e:?}");
+    }
+}
+
+/// CR 508.1, 509.1g, 509.1h: what the candidate did in combat, this turn or in this combat, alone or with one
+/// object; the pair is read from either side.
+#[test]
+fn what_a_candidate_did_in_combat_lowers() {
+    use gx_ir::filter::{CombatHistory as H, ObjRef};
+    const SRC: &str = r#"{"args":{"kind":"Source"},"kind":"SameObject"}"#;
+    let read = |ev: String, w: &str| {
+        filter(&cond_wrap(&history_cmp(&ev, "Occurrences", w, "GreaterOrEqual", 1), false))
+    };
+    let one = |ev: &str| format!(r#"{{"Object":{{"event":"{ev}","objects":{CAND}}}}}"#);
+    let pair = |ev: &str, a: &str, b: &str| {
+        format!(r#"{{"Pair":{{"event":"{ev}","objects":{a},"others":{b}}}}}"#)
+    };
+    let is = |did, this_combat, with| Ok(Filter::CombatHistory(H { did, this_combat, with }));
+    let it = Some(ObjRef::Source);
+    assert_eq!(read(one("Blocks"), "ThisTurn"), is(H::BLOCKED, false, None));
+    assert_eq!(read(one("Blocks"), "ThisCombat"), is(H::BLOCKED, true, None));
+    assert_eq!(read(one("Attacks"), "ThisCombat"), is(H::ATTACKED, true, None));
+    assert_eq!(read(one("BecomesBlocked"), "ThisTurn"), is(H::WAS_BLOCKED, false, None));
+    assert_eq!(read(pair("Blocks", CAND, SRC), "ThisTurn"), is(H::BLOCKED, false, it));
+    assert_eq!(read(pair("BecomesBlockedBy", CAND, SRC), "ThisCombat"), is(H::WAS_BLOCKED, true, it));
+    assert_eq!(read(pair("Blocks", SRC, CAND), "ThisTurn"), is(H::WAS_BLOCKED, false, it));
+    assert_eq!(read(pair("BecomesBlockedBy", SRC, CAND), "ThisTurn"), is(H::BLOCKED, false, it));
+}
+
+/// CR 702.154c, 404.1, 506.1: `ObjectFilter::History` for "enlisted a creature this combat" and
+/// "put into a graveyard this combat" lowers cleanly with zero unread fields and refuses other
+/// filters or windows.
+#[test]
+fn object_filter_history_this_combat_lowers_and_refuses_others() {
+    use gx_ir::filter::CombatHistory as H;
+    let enlisted = json(
+        r#"{"kind":"History","args":{"event":{"Enlisted":{"kind":"CardType","args":"Creature"}},"window":"ThisCombat"}}"#,
+    );
+    let yard = json(r#"{"kind":"History","args":{"event":"PutIntoGraveyard","window":"ThisCombat"}}"#);
+    let cases = [
+        (enlisted, H { did: H::ENLISTED, this_combat: true, with: None }),
+        (yard, H { did: H::PUT_IN_YARD, this_combat: true, with: None }),
+    ];
+    for (v, want) in cases {
+        let (res, ledger) = fields::armed(&v, || filter(&v));
+        assert_eq!(res.expect("history filter lowers"), Filter::CombatHistory(want));
+        assert!(ledger.unread(&v).is_empty(), "unread fields: {:?}", ledger.unread(&v));
+    }
+    for bad in [
+        r#"{"kind":"History","args":{"event":{"Enlisted":{"kind":"CardType","args":"Artifact"}},"window":"ThisCombat"}}"#,
+        r#"{"kind":"History","args":{"event":{"Enlisted":{"kind":"CardType","args":"Creature"}},"window":"ThisTurn"}}"#,
+        r#"{"kind":"History","args":{"event":"PutIntoGraveyard","window":"ThisGame"}}"#,
+        r#"{"kind":"History","args":{"event":"PutIntoGraveyard","window":"ThisCombat","extra":1}}"#,
+    ] {
+        assert!(filter(&json(bad)).is_err(), "expected refusal for {bad}");
+    }
+}
+
+/// CR 702.154c, 404.1, 506.1: real pool faces for "enlisted a creature this combat" (32620b26)
+/// and "wasn't put into your graveyard this combat" (159098f1) lower through `Index::open`.
+#[test]
+fn release_enlisted_and_put_in_yard_this_combat_cards_lower() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("turn_history_filter: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = Release::open(&dir).expect("the pinned release checks");
+    let ix = Index::open(&rel).expect("lowered cache index");
+    for id in [
+        "32620b26-10b9-47a7-bfa7-ca590ab5fa50",
+        "159098f1-172f-408e-a962-86763a29a8e1",
+    ] {
+        let lowered = ix
+            .lower_one(id)
+            .unwrap_or_else(|e| panic!("lower_one({id}) failed: {e:?}"))
+            .unwrap_or_else(|| panic!("{id} should lower"));
+        let dbg = format!("{:?}", lowered.card.abilities);
+        assert!(dbg.contains("CombatHistory"), "{id}: expected CombatHistory in {dbg}");
     }
 }
 
@@ -475,9 +581,7 @@ fn candidate_conditions_refuse_by_form_name() {
 #[test]
 fn non_candidate_condition_keeps_the_kind() {
     let tree = r#"{"args":{"action":{"Revealed":{"args":"Dragon","kind":"Subtype"}},"player":{"kind":"AbilityController"}},"kind":"AsCast"}"#;
-    let Some(e) = refusals(tree) else {
-        return;
-    };
+    let e = refusals(tree);
     assert!(e.iter().any(|x| x == "ObjectFilter::Condition"), "{e:?}");
     assert!(!e.iter().any(|x| x.starts_with("shape:candidate")), "{e:?}");
 }
@@ -493,10 +597,9 @@ fn release_candidate_condition_names() {
     let rel = Release::open(&dir).expect("the pinned release checks");
     let schema = Schema::new(&rel.schema).expect("schema");
     let cases = [
-        ("680766e2-637b-40bc-a15f-0b4dc55bd619", "shape:candidate block pair this turn"),
-        ("09117016-5fd1-4590-9867-aad65d3097e3", "shape:candidate mana spent"),
-        ("19ef0329-08de-4835-8079-2e791e19f3a6", "shape:candidate counters this turn"),
-        ("1fb3b5a3-ca4b-4cbf-ab58-71c960f3efd0", "ObjectFilter::Condition"),
+        ("7ce28a3c-5f93-4434-918e-1e74f9fc71d8", "shape:candidate block pair this turn"),
+        ("0e676904-17c3-40f2-9b5b-eb29cacc336f", "shape:candidate other"),
+        ("7237d607-2613-4786-96d6-55792c2e02b9", "shape:additional cost parts"),
     ];
     for (id, want) in cases {
         let mut seen = 0;

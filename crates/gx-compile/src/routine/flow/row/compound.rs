@@ -11,8 +11,7 @@ use super::super::cmps::early;
 use super::{fold, fold_row};
 use crate::filter::{Refusal, Subtypes};
 use crate::routine::m1p::history;
-use gx_ir::arith::{Expr, WatchEdge};
-use gx_ir::filter::Filter;
+use gx_ir::arith::Expr;
 use gx_ir::flow::Cond as C;
 use gx_ir::value::Value;
 use gx_prog::spell::{Cond, On, cond, tally};
@@ -49,6 +48,15 @@ pub(super) fn pair(
     st: &Subtypes,
     why: Refusal,
 ) -> Result<(Cond, [Cond; 2]), Refusal> {
+    // CR 603.2: asked as the event occurs alone, so is each of its members.
+    if let C::OnEvent(x) = k {
+        let each = |v: &[C]| v.iter().map(|m| C::OnEvent(Box::new(m.clone()))).collect();
+        return match &**x {
+            C::All(v) => pair(&C::All(each(v)), on, st, why),
+            C::Any(v) => pair(&C::Any(each(v)), on, st, why),
+            _ => Err(why),
+        };
+    }
     let (kind, v) = match k {
         C::All(v) => (cond::ALL_OF, v),
         C::Any(v) => (cond::ANY_OF, v),
@@ -71,23 +79,30 @@ pub(super) fn pair(
     // the watches of both, the same one once.
     let mut listed = Vec::new();
     for (x, r) in [a, b].into_iter().zip(&mut rows) {
-        if let Some((edge, f)) = watched(x) {
-            let id = history::watch_of_source(edge, f, &mut listed, st)?;
-            r.filter.clauses[0].want += u128::from(id - tally::watch_local(0));
-        }
+        name_watch(x, r, &mut listed, st)?;
     }
     Ok((row, rows))
 }
 
-/// The watch a condition compares with a number, or `None`.
-fn watched(k: &C) -> Option<(WatchEdge, &Filter)> {
+/// Lists the watch the condition `k` asks for, if any, in `listed`, and names it in the row `r`
+/// of `k`, which has it as the first.
+pub(crate) fn name_watch(
+    k: &C,
+    r: &mut Cond,
+    listed: &mut Vec<tally::Watch>,
+    st: &Subtypes,
+) -> Result<(), Refusal> {
+    if let Some(id) = watched(k).and_then(|e| history::own_watch(e, listed, st)) {
+        let id = id?;
+        r.filter.clauses[0].want += u128::from(id - tally::watch_local(0));
+    }
+    Ok(())
+}
+
+/// The expression a condition compares with a number, or `None`.
+pub(super) fn watched(k: &C) -> Option<&Expr> {
     match k {
-        C::Compare(Value::Expr(e), ..) | C::Compare(_, _, Value::Expr(e)) => match &**e {
-            Expr::Watched { edge, filter } | Expr::WatchedBy { edge, filter, .. } => {
-                Some((*edge, filter))
-            }
-            _ => None,
-        },
+        C::Compare(Value::Expr(e), ..) | C::Compare(_, _, Value::Expr(e)) => Some(e),
         C::Not(x) | C::OnEvent(x) => watched(x),
         _ => None,
     }

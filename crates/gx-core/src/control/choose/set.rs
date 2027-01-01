@@ -29,6 +29,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::FrameResolve;
+use gx_state::zone;
 use gx_view::derive::View;
 
 use super::{CKIND, DEST, Pick, REG, SEAT, SET, byte, has, set_bytes};
@@ -53,10 +54,73 @@ pub(super) fn candidate<G: EmitStore>(g: &mut G, v: &View<'_>, seat: u8, i: usiz
 
 /// Whether slot `i` is a candidate of the frame at `at`: a bit of the set
 /// register [`begin`] copied in, which the `CAST` op had already tested
-/// (CR 608.2g). No zone or controller test runs here.
+/// (CR 608.2g), of an object that is still there: a card whose owner left the
+/// game while the question was open is nobody's to choose (CR 800.4a). The
+/// delivery drops a pick by the same test (`delivery::drop_departed`).
 pub(super) fn member<G: EmitStore>(g: &mut G, at: usize, i: usize) -> bool {
     let s = g.regions().slots.len();
-    byte(g, at + SET + set_bytes(s) + i / 8) & (1 << (i % 8)) != 0
+    if byte(g, at + SET + set_bytes(s) + i / 8) & (1 << (i % 8)) == 0 {
+        return false;
+    }
+    // Engine point (CR 800.4a): wrong, a card that left with its owner is still offered.
+    if gx_state::mutant::on("shown-card-outlives-its-owner") {
+        return true;
+    }
+    let r = g.regions();
+    let n = r.n;
+    if r.slots
+        .get(i)
+        .is_some_and(|sl| !matches!(zone::kind(sl.zone, n), zone::ZoneKind::None))
+    {
+        return true;
+    }
+    // CR 608.2h: a departed member of a trigger's event group (including a token that ceased to
+    // exist) stays pickable while the trigger resolves.
+    let Some(dest) = r
+        .frames
+        .get(at + DEST..at + DEST + 2)
+        .and_then(|b| b.try_into().ok())
+        .map(u16::from_le_bytes)
+        .map(usize::from)
+    else {
+        return false;
+    };
+    let obj = r
+        .frames
+        .get(dest + super::super::resolve::OBJ..dest + super::super::resolve::OBJ + 4)
+        .and_then(|b| b.try_into().ok())
+        .map(u32::from_le_bytes)
+        .unwrap_or(0);
+    if obj < crate::exec::SEAT_LIMIT {
+        return false;
+    }
+    let ab = usize::from(ObjRef::from_u32(obj).slot);
+    let Some((group_at, _)) = gx_state::event::emit::ability_group(r.slots, r.choices, ab) else {
+        return false;
+    };
+    let Some((first, count)) = gx_state::event::stack_word::run(group_at) else {
+        return false;
+    };
+    r.targets.get(first..first + count).is_some_and(|run| {
+        run.iter().any(|&t| {
+            let slot = if t.incarnation != 0 {
+                t.slot
+            } else {
+                let row = usize::from(t.slot);
+                let free = r
+                    .lki_free
+                    .get(row / 32)
+                    .is_none_or(|w| w & (1 << (row % 32)) != 0);
+                if free {
+                    return false;
+                }
+                r.lki
+                    .get(row)
+                    .map_or(u16::MAX, |l| ObjRef::from_u32(l.old).slot)
+            };
+            usize::from(slot) == i
+        })
+    })
 }
 
 /// The row an object pick of `seat` becomes at a destination of kind

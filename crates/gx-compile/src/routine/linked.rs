@@ -6,22 +6,25 @@
 //! | `Move(Zone { Exile, filter: ExiledWith { link } }, d)`, `d` a zone | `LINKED_SET s0, #link`; `MOVE_SET s0, #zone, #0` | 607.2a |
 //! | `Move(One(Target(i)), Exile)` on a face that holds such a reader, or a static with `LinkedCreatureCard(link)` | `EXILE ri`; `LINK ri, #link` | 607.2a |
 //! | `ChooseCards { You, Zone { Exile, filter: ExiledWith { link } or AllOf[f.., ExiledWith { link }] }, n, to }` ([`picked`]) | `LINKED_SET sP, #link`; `CHOOSE_HAND rP, #f, rK` (set mode); the move or the put (`put_from_hand`) | 607.2a, 608.2d |
+//! | the same on a face that exiles cards face down which nobody may look at | `CHOOSE_RANDOM rP, #0, rK` in the pick's place (`AMONG` mode) | 406.4 |
+//! | `PlayCards { set }` of such a set (`effects::play`) | `LINKED_SET sP, #link`; those that pass into `sN`; `CAST sN` | 607.2a, 608.2g |
 //! | a `MOVE_SET sN, #exile` of chosen objects, a pick list or a single-object optional payment, on such a face ([`moved`], [`moved_paid`]) | after it, `LINK r, #link` for each object of `sN` (`FOR_EACH_IN`) | 607.2a, 607.3 |
 //!
 //! The link id is the one the face's first reader names ([`face`]): every
 //! exile of a target, chosen objects or an optional single-object payment on that face writes it. The IR does not say
 //! which ability is the linking one; the front kind that does is left (CR
 //! 607.2a), so the writer is the whole face's. `Filter::ExiledWith` as a test of
-//! one object (a filter atom, a static scope, a target filter) stays refused
-//! by [`exiled_with`]: a per-object test has no source to read the pool for.
+//! one object (a count, a total, a target filter) is the atom `EXILED_WITH`
+//! ([`exiled_with`]), which asks the same rows of the ability's source; a static's
+//! scope refuses it.
 
 use std::cell::Cell;
 
-use gx_ir::ability::Ability;
+use gx_ir::ability::{Ability, ActCond, Repl};
 use gx_ir::card::Card;
 use gx_ir::change::Change;
 use gx_ir::cost::CostPart;
-use gx_ir::effect::{Body, Destination, Effect};
+use gx_ir::effect::{Body, Counter, Destination, Effect, ExiledGain};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
 use gx_ir::library::Library;
 use gx_ir::statics::StaticCond;
@@ -29,20 +32,55 @@ use gx_ir::statics::StaticCond;
 pub(crate) mod partner;
 
 use super::{Compiled, Text};
+use crate::count::amount::link_of;
 use crate::filter::{Lit, Refusal, Subtypes};
-use gx_ir::value::Value;
-use gx_prog::count::{COUNT_YARD, REL_HOST, set_arg, set_link};
+use gx_ir::casting::Casting;
+use gx_ir::value::{Cmp, Value};
+use gx_prog::count::{
+    COUNT_YARD, EXT_SUPERTYPES, REL_HOST, SET_BATTLEFIELD, SET_LOYALTY, SET_NON_LINKED, SET_OTHER,
+    SET_OTHER_NAME, SET_P1P1, SET_SOURCE, SET_SUPERS_SHIFT, SET_TOP_LIBRARY, amount_linked,
+    amount_of, set_arg, set_link,
+};
+use gx_prog::filter::{atom, cmp};
+use gx_prog::keyword_set::{COUNTER_SHIFT, LINKED};
 
 /// The low byte of `MOVE_SET`'s zone operand for exile (`gx-core::exec::codes`).
-const EXILE: u16 = 5;
+pub(super) const EXILE: u16 = 5;
 
 thread_local! {
     /// The link the face being compiled reads, set by [`face`].
     static FACE: Cell<Option<u8>> = const { Cell::new(None) };
+    /// Whether an ability of the face being compiled asks for the tokens created with it (CR 607.2c), set by
+    /// [`face`].
+    static CREATED: Cell<bool> = const { Cell::new(false) };
+    /// Whether the face being compiled picks among its linked cards at random ([`blind`]), set by [`face`].
+    static BLIND: Cell<bool> = const { Cell::new(false) };
     /// The printed paragraph of the ability being compiled (CR 603.11), `0`
     /// when none is recorded: the paragraph's own link id, in place of the
     /// face's, for every link that ability reads or writes ([`mapped`]).
     static PARA: Cell<u8> = const { Cell::new(0) };
+    /// Whether the face being compiled is the back of a card with craft ([`crafted`]).
+    static CRAFTED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Holds [`CRAFTED`] until dropped.
+pub(crate) struct Crafted(bool);
+
+impl Drop for Crafted {
+    fn drop(&mut self) {
+        CRAFTED.set(self.0);
+    }
+}
+
+/// Says that the face compiled while the guard lives is the back of a card with craft, or is not: the cards it
+/// reads as exiled with it are those exiled to craft it (CR 702.167c).
+pub(crate) fn crafted(is: bool) -> Crafted {
+    Crafted(CRAFTED.replace(is))
+}
+
+/// Whether the face being compiled is the back of a card with craft.
+pub(crate) fn is_crafted() -> bool {
+    CRAFTED.get()
 }
 
 /// Holds one ability's paragraph link until dropped.
@@ -66,17 +104,17 @@ impl Drop for Paragraph {
 /// the abilities of that paragraph only, once two paragraphs of the face
 /// each read one ([`split`]). An ability with no paragraph recorded keeps the
 /// face's link.
-pub(crate) fn paragraph(c: &Card, idx: usize) -> Paragraph {
+pub(crate) fn paragraph(c: &Card, idx: usize, st: &Subtypes) -> Paragraph {
     let held = Paragraph {
         face: FACE.get(),
         para: PARA.get(),
         _index: super::resolved::ability(super::resolved::first_event(c, idx)),
     };
     let p = c.paragraph(idx);
-    if p != 0 && split(c) && !crate::toggle::on("paragraph-link-is-face-wide") {
+    if p != 0 && split(c, st) && !crate::toggle::on("paragraph-link-is-face-wide") {
         let own = (0..c.abilities.len()).filter(|&j| c.paragraph(j) == p);
         PARA.set(p);
-        FACE.set(card_link(own.map(|j| &c.abilities[j])).map(|_| p));
+        FACE.set(card_link(own.map(|j| &c.abilities[j]), st).map(|_| p));
     }
     held
 }
@@ -84,11 +122,15 @@ pub(crate) fn paragraph(c: &Card, idx: usize) -> Paragraph {
 /// Whether the face has two paragraphs that each read a link: with one, every
 /// link of the face is that paragraph's and nothing tells it from the
 /// face's (CR 607.2h), so the face keeps its one link.
-fn split(c: &Card) -> bool {
+fn split(c: &Card, st: &Subtypes) -> bool {
+    // CR 702.167c: every ability of a crafted face reads the one link of its materials.
+    if is_crafted() {
+        return false;
+    }
     let mut seen: Vec<u8> = Vec::new();
     for (i, a) in c.abilities.iter().enumerate() {
         let p = c.paragraph(i);
-        if p != 0 && !seen.contains(&p) && card_link(core::iter::once(a)).is_some() {
+        if p != 0 && !seen.contains(&p) && card_link(core::iter::once(a), st).is_some() {
             seen.push(p);
         }
     }
@@ -105,8 +147,21 @@ pub(crate) fn remap_static(r: &mut crate::statics::StaticRow) {
     for p in &mut r.parts {
         match &mut p.op {
             Op::SetPtLinked(n) | Op::AddTypesLinked(n) => *n = mapped(*n),
-            Op::GrantActivatedOf(a) if *a & COUNT_YARD == 0 => {
+            Op::GrantActivatedOf(a) if *a & SET_NON_LINKED == 0 => {
                 *a = set_arg(*a as u16, mapped(set_link(*a)));
+            }
+            Op::GrantKeywordsOf(a) if *a & LINKED != 0 => {
+                let link = mapped((*a >> COUNTER_SHIFT) as u8);
+                *a = *a & !(0xFF << COUNTER_SHIFT) | u64::from(link) << COUNTER_SHIFT;
+            }
+            Op::ModPtCount(a)
+            | Op::SetPtCount(a)
+            | Op::SetPowerCount(a)
+            | Op::SetToughnessCount(a)
+            | Op::SetBasePtCount(a, _)
+                if amount_linked(amount_of(*a)) =>
+            {
+                *a = *a & !0xFF | u64::from(mapped(*a as u8));
             }
             _ => {}
         }
@@ -125,6 +180,8 @@ pub(super) fn mapped(n: u8) -> u8 {
 /// Holds the face's link until dropped, then restores the previous one.
 pub(crate) struct Face {
     link: Option<u8>,
+    created: bool,
+    blind: bool,
     /// Dropped with the guard: restores the partner name ([`partner`]).
     _partner: partner::Held,
 }
@@ -132,15 +189,26 @@ pub(crate) struct Face {
 impl Drop for Face {
     fn drop(&mut self) {
         FACE.set(self.link);
+        CREATED.set(self.created);
+        BLIND.set(self.blind);
     }
 }
 
 /// Marks `c`'s first linked-exile reader's link as the face's, for the
 /// exiles compiled while the guard lives.
-pub(crate) fn face(c: &Card) -> Result<Face, Refusal> {
-    refuse_hidden_pick(c)?;
+pub(crate) fn face(c: &Card, st: &Subtypes) -> Result<Face, Refusal> {
+    let blind = blind(c)?;
+    refuse_delved(c)?;
+    refuse_activated(c, st)?;
     Ok(Face {
-        link: FACE.replace(card_link(c.abilities.iter())),
+        link: FACE.replace(card_link(c.abilities.iter(), st)),
+        created: CREATED.replace(
+            c.abilities
+                .iter()
+                .filter_map(body)
+                .any(super::targets::asks_created),
+        ),
+        blind: BLIND.replace(blind),
         _partner: partner::hold(c),
     })
 }
@@ -155,17 +223,76 @@ fn body(a: &Ability) -> Option<&Body> {
     }
 }
 
-/// Refuses a pick among the linked cards on a face that exiles cards face down, which no player
-/// may look at: such a card is chosen at random (CR 406.4), and the pick list would offer each.
-fn refuse_hidden_pick(c: &Card) -> Result<(), Refusal> {
-    let any = |f: fn(&Effect) -> bool| {
-        let mut bodies = c.abilities.iter().filter_map(body);
-        bodies.any(|b| crate::walk::all(&b.effects).into_iter().any(f))
+/// Whether a pick among the linked cards is made at random (CR 406.4): the face exiles cards face down that
+/// no player may look at. Where each of them may be looked at, by the ability that exiles it or by a static
+/// ability (CR 406.3), the pick is a choice; a face that has both kinds is refused, and so is a card to play
+/// that nobody may look at (CR 406.3b).
+fn blind(c: &Card) -> Result<bool, Refusal> {
+    let hides = |e: &Effect| match e {
+        Effect::Library(l) => matches!(**l, Library::ExileTopFaceDown { .. }),
+        Effect::ChooseCards(x) => x.to == Some(Destination::ExileFaceDown),
+        _ => false,
     };
-    let hides = |e: &Effect| matches!(e, Effect::Library(l) if matches!(**l, Library::ExileTopFaceDown { .. }));
+    let plays = |e: &Effect| matches!(e, Effect::PlayCards(x) if picked(&x.set).is_some());
     let picks = |e: &Effect| matches!(e, Effect::ChooseCards(x) if picked(&x.set).is_some());
-    if any(hides) && any(picks) {
+    let shows = |e: &Effect| matches!(e, Effect::ExiledGains(_, ExiledGain::Look));
+    let shown = |a: &Ability| matches!(a, Ability::Static(s) if s.changes.iter().any(|c| matches!(c, Change::LookExiled(_))));
+    let bodies = || {
+        let all = c.abilities.iter().filter_map(body);
+        all.map(|b| crate::walk::all(&b.effects))
+    };
+    let any = |f: &dyn Fn(&Effect) -> bool| bodies().any(|b| b.into_iter().any(f));
+    if !any(&|e| plays(e) || picks(e)) || c.abilities.iter().any(shown) {
+        return Ok(false);
+    }
+    let (mut seen, mut unseen) = (false, false);
+    for b in bodies().filter(|b| b.iter().any(|e| hides(e))) {
+        let look = b.into_iter().any(shows);
+        seen |= look;
+        unseen |= !look;
+    }
+    if unseen && (seen || any(&plays)) {
         return Err("engine:pick among cards exiled face down".into());
+    }
+    // Wrong compile (scenario mutant, CR 406.4): the player sees the cards and chooses one.
+    Ok(unseen && !crate::toggle::on("unseen-card-is-chosen"))
+}
+
+/// Whether the face being compiled picks among its linked cards at random ([`blind`]).
+pub(super) fn picks_blind() -> bool {
+    BLIND.get()
+}
+
+/// Refuses the keywords of the cards exiled with an object that has delve (CR 607.2a, 702.66a): those are the
+/// cards exiled as it was cast, and a cost writes no link.
+fn refuse_delved(c: &Card) -> Result<(), Refusal> {
+    let delve = |a: &Ability| matches!(a, Ability::Casting(c) if matches!(**c, Casting::Delve));
+    let reads = |a: &Ability| {
+        let Ability::Static(s) = a else { return false };
+        (s.changes.iter())
+            .any(|c| matches!(c, Change::GainKeywordsOf(of) if picked(&of.set).is_some()))
+    };
+    if c.abilities.iter().any(delve) && c.abilities.iter().any(reads) {
+        return Err("engine:linked exile of a payment".into());
+    }
+    Ok(())
+}
+
+/// Refuses an activated ability whose cost exiles other objects on a face that reads the cards exiled with it
+/// (CR 607.2a, 602.2b): a cost writes no link.
+fn refuse_activated(c: &Card, st: &Subtypes) -> Result<(), Refusal> {
+    let others = |p: &CostPart| match p {
+        CostPart::Move { set, to, .. } | CostPart::MoveAll { set, to } => {
+            *to == Destination::Exile && *set != ObjSet::One(ObjRef::Source)
+        }
+        _ => false,
+    };
+    let exiles =
+        |a: &Ability| matches!(a, Ability::Activated { cost, .. } if cost.parts.iter().any(others));
+    let asked = |a: &Ability| body(a).is_some_and(super::targets::asks_exiled);
+    let reads = card_link(c.abilities.iter(), st).is_some() || c.abilities.iter().any(asked);
+    if c.abilities.iter().any(exiles) && reads {
+        return Err("engine:linked exile of a payment".into());
     }
     Ok(())
 }
@@ -190,8 +317,14 @@ pub(super) fn refuse_paid_exile(parts: &[CostPart]) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// Refuses an exile that writes no link on a face that reads "the exiled card" (CR 607.2a):
-/// a replacement's own exile ("exile it instead") and one until the source leaves.
+/// The link that every exile of the face being compiled writes, `None` where none of its abilities reads "the exiled
+/// card" (CR 607.2a).
+pub(crate) fn written() -> Option<u8> {
+    face_link().map(mapped)
+}
+
+/// Refuses an exile that writes no link on a face that reads "the exiled card" (CR 607.2a): one until the source
+/// leaves.
 pub(super) fn refuse_unlinked(what: &str) -> Result<(), Refusal> {
     match face_link() {
         Some(_) => Err(format!("engine:linked exile of {what}")),
@@ -199,45 +332,129 @@ pub(super) fn refuse_unlinked(what: &str) -> Result<(), Refusal> {
     }
 }
 
+/// Runs `f`, which compiles an exile whose link a text behind it writes
+/// ([`ExiledGain::Linked`](gx_ir::effect::ExiledGain::Linked)): it is not refused for having none.
+pub(crate) fn linked_behind<T>(f: impl FnOnce() -> T) -> T {
+    let was = FACE.replace(None);
+    let r = f();
+    FACE.set(was);
+    r
+}
+
+/// Refuses an ability `a` that a permanent enters with and that reads the cards exiled with it (CR 607.2a, 702.138d):
+/// those are the cards exiled for the cost it was cast for, and a cost writes no link.
+pub(crate) fn refuse_given(a: &Ability, st: &Subtypes) -> Result<(), Refusal> {
+    match card_link(core::iter::once(a), st) {
+        Some(_) => Err("engine:linked exile of a payment".into()),
+        None => Ok(()),
+    }
+}
+
 /// The link of the face currently being compiled, when it holds a reader.
-pub(super) fn face_link() -> Option<u8> {
+pub(crate) fn face_link() -> Option<u8> {
     FACE.get()
 }
 
-fn card_link<'a>(abilities: impl Iterator<Item = &'a Ability>) -> Option<u8> {
+fn card_link<'a>(abilities: impl Iterator<Item = &'a Ability>, st: &Subtypes) -> Option<u8> {
     abilities.into_iter().find_map(|a| {
         // CR 607.2a, 611.3a: a static that reads the link ("as long as a card
         // exiled with this is a creature card") makes the face's exile the writer.
         if let Ability::Static(s) = a
-            && let Some(StaticCond::LinkedCreatureCard(n)) = s.cond
+            && let Some(
+                StaticCond::LinkedCreatureCard(n)
+                | StaticCond::LinkedTypes { link: n, .. }
+                | StaticCond::LinkedAtLeast { link: n, .. },
+            ) = s.cond
         {
             return Some(n);
+        }
+        // CR 607.2a: so does an activated ability whose choice of a colour reads the linked cards.
+        if let Ability::Activated { limits, .. } = a
+            && let Some(ActCond::ColourAmong {
+                filter: Filter::ExiledWith { link },
+                ..
+            }) = limits.cond
+        {
+            return Some(link);
         }
         // CR 607.2a, 613.1f: so does one that gives the abilities of the cards exiled with it.
         if let Ability::Static(s) = a {
             return s.changes.iter().find_map(|c| match c {
                 Change::GainActivatedOf(of) => picked(of).map(|p| p.0),
-                _ => None,
+                Change::GainKeywordsOf(of) => picked(&of.set).map(|p| p.0),
+                // CR 607.2a, 601.3: and one that lets a player play those cards.
+                Change::PlayFromExile { cards, .. } | Change::LookExiled(cards) => {
+                    picked(cards).map(|p| p.0)
+                }
+                // CR 607.2a, 613.4: and one whose size is worked out from those cards.
+                c => link_of(c, st),
             });
+        }
+        // CR 607.2a, 601.3: and a ban on spells that share a name with them.
+        if let Ability::Replacement(Repl::CantCast { spells, .. }) = a
+            && let Filter::SharesWithSet(_, set) = spells
+        {
+            return picked(set).map(|p| p.0);
+        }
+        // CR 607.2a: and a trigger whose event asks about them.
+        if let Ability::Triggered { event, .. } = a
+            && let Some(n) = crate::layout::heard(event, st).and_then(super::targets::linked_in)
+        {
+            return Some(n);
         }
         let body = body(a)?;
         let play = |e: &Effect| match e {
+            // CR 607.2a: the first link, for a face without a reader of its own.
+            Effect::PlayGrant(x) if super::cast_permit::reads_exiler(&x.play) => Some(0),
             Effect::Library(b) => match **b {
                 Library::MayPlayLinked { link, .. } => Some(link),
+                _ => None,
+            },
+            Effect::SeatAbility(x) => match &x.ability {
+                Ability::Static(s) => s.changes.iter().find_map(|c| match c {
+                    Change::PlayFromExile { cards, .. } | Change::LookExiled(cards) => {
+                        picked(cards).map(|p| p.0)
+                    }
+                    _ => None,
+                }),
                 _ => None,
             },
             _ => None,
         };
         let all = crate::walk::all(&body.effects);
-        super::targets::linked(&body.effects).or_else(|| all.into_iter().find_map(play))
+        super::targets::linked(body).or_else(|| all.into_iter().find_map(play))
     })
 }
 
-/// The word of the cards whose activated abilities an object has (CR 113.10, 613.1f): a count word
-/// of cards in graveyards, or the types of the cards exiled with the source and their link.
-pub(crate) fn set_word(of: &ObjSet, st: &Subtypes) -> Result<u64, Refusal> {
+/// The word of the cards or permanents whose activated or loyalty abilities an object has
+/// (CR 113.10, 606.2, 613.1f).
+pub(crate) fn set_word(of: &ObjSet, loyalty: bool, st: &Subtypes) -> Result<u64, Refusal> {
     const YARD: u64 = 0xFFFF | 3 << 16 | COUNT_YARD | 0xFFFF << 32;
     let no = || Err("engine:activated abilities of this set".to_owned());
+    let flag = if loyalty { SET_LOYALTY } else { 0 };
+    if loyalty {
+        return match of {
+            ObjSet::One(ObjRef::Source) => Ok(SET_LOYALTY | SET_SOURCE),
+            ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter,
+            } => battlefield_set_word(filter, st).map(|w| w | SET_LOYALTY | SET_BATTLEFIELD),
+            _ => no(),
+        };
+    }
+    if let ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter,
+    } = of
+    {
+        return battlefield_set_word(filter, st).map(|w| w | SET_BATTLEFIELD);
+    }
+    if let ObjSet::Top(t) = of {
+        let one = t.n == Value::Fixed(1) && t.player == gx_ir::filter::PlayerRef::You;
+        return if one { Ok(SET_TOP_LIBRARY) } else { no() };
+    }
     let word = |s: ObjSet| crate::count::arg(&Value::Count(Box::new(s)), st);
     if let Some((link, rest)) = picked(of) {
         // The rest of the filter is read as a graveyard's is; only its types have room.
@@ -247,14 +464,67 @@ pub(crate) fn set_word(of: &ObjSet, st: &Subtypes) -> Result<u64, Refusal> {
             filter: rest,
         };
         return match word(yard) {
-            Some(w) if w & !(0xFFFF | COUNT_YARD) == 0 => Ok(set_arg(w as u16, link)),
+            Some(w) if w & !(0xFFFF | COUNT_YARD) == 0 => Ok(set_arg(w as u16, link) | flag),
             _ => no(),
         };
     }
     match word(of.clone()) {
-        Some(w) if w & COUNT_YARD != 0 && w & !YARD == 0 && w & REL_HOST != REL_HOST => Ok(w),
+        Some(w) if w & COUNT_YARD != 0 && w & !YARD == 0 && w & REL_HOST != REL_HOST => {
+            Ok(w | flag)
+        }
         _ => no(),
     }
+}
+
+/// Encodes a battlefield permanent filter (`Planeswalker & Not(Source)`, etc.) for `GrantActivatedOf`.
+fn battlefield_set_word(filter: &Filter, st: &Subtypes) -> Result<u64, Refusal> {
+    let mut asks = Vec::new();
+    crate::effects::play::conjuncts(filter, &mut asks);
+    let mut other = 0u64;
+    let mut kept = Vec::new();
+    for f in asks {
+        if matches!(f, Filter::Not(inner) if **inner == Filter::SameObject(ObjRef::Source)) {
+            other |= SET_OTHER;
+        } else if matches!(f, Filter::Not(inner) if **inner == Filter::SharesNameWith(ObjRef::Source))
+        {
+            other |= SET_OTHER_NAME;
+        } else if with_p1p1(f) {
+            other |= SET_P1P1;
+        } else if !matches!(f, Filter::Permanent) {
+            kept.push(f.clone());
+        }
+    }
+    let rest = match kept.len() {
+        0 => Filter::Any,
+        1 => kept.remove(0),
+        _ => Filter::AllOf(kept),
+    };
+    let set = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: rest,
+    };
+    const BF_MASK: u64 = 0xFFFF | 3 << 16 | 0xFFFF << 32;
+    match crate::count::packed(&Value::Count(Box::new(set)), st) {
+        Some((w, ext))
+            if w & !BF_MASK == 0 && w & REL_HOST != REL_HOST && ext & !EXT_SUPERTYPES == 0 =>
+        {
+            Ok(w | other | u64::from(ext) << SET_SUPERS_SHIFT)
+        }
+        _ => Err("engine:activated abilities of this set".to_owned()),
+    }
+}
+
+/// Whether `f` is "with a +1/+1 counter on it" (CR 122.1).
+fn with_p1p1(f: &Filter) -> bool {
+    matches!(
+        f,
+        Filter::Counters {
+            kind: Counter::PlusOne,
+            cmp: Cmp::Gt,
+            value: Value::Fixed(0),
+        }
+    )
 }
 
 /// The link of a set that is exactly the cards in exile linked to the source.
@@ -269,9 +539,15 @@ pub(super) fn reader(s: &ObjSet) -> Option<u8> {
     }
 }
 
+/// The link of [`reader`] as the ability being compiled sees it, for a filter that compares an object
+/// with those cards (CR 607.2a, 201.2a).
+pub(crate) fn compared(s: &ObjSet) -> Option<u8> {
+    reader(s).map(mapped)
+}
+
 /// The link and the rest of the filter of a set that is the cards in exile
 /// linked to the source, narrowed or not (`AllOf` with one `ExiledWith`).
-pub(super) fn picked(s: &ObjSet) -> Option<(u8, Filter)> {
+pub(crate) fn picked(s: &ObjSet) -> Option<(u8, Filter)> {
     let ObjSet::Zone {
         zone: Zone::Exile,
         players: None,
@@ -323,6 +599,11 @@ pub(super) fn line(
     Some(write(s, link, alone, c, t))
 }
 
+/// Whether a move to `d` writes a link: an exile on a face that reads one (CR 607.2a).
+pub(super) fn writes(d: Destination) -> bool {
+    d == Destination::Exile && FACE.get().is_some()
+}
+
 /// "Return the cards exiled with this": the linked set, then one move of it.
 fn read(
     link: u8,
@@ -340,6 +621,8 @@ fn read(
     };
     t.lines.push(format!("LINKED_SET s0, #{link}"));
     t.lines.push(format!("MOVE_SET s0, {to}"));
+    // CR 608.2c: "each card put into a graveyard this way" counts what the move left.
+    super::sacrifice::record_this_way_reg(t, 0);
     Ok(())
 }
 
@@ -414,8 +697,50 @@ pub(super) fn moved_kept(set: u8, zone: u16, t: &mut Text<'_>) -> Result<(), Ref
     Ok(())
 }
 
-/// The test of `Filter::ExiledWith { link }` as one object's filter: not built
-/// (the set read is [`line`]'s).
-pub(crate) fn exiled_with(_link: u8) -> Result<Lit, Refusal> {
-    Err("engine:exiled with not built".into())
+/// Whether the tokens the face creates are linked to it: another ability of it asks for them (CR 607.2c).
+pub(super) fn links_created() -> bool {
+    CREATED.get()
+}
+
+/// Links each token in `set`, just created, to the ability's source (CR 607.2c).
+pub(super) fn created(set: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let o = t.reg()?;
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines
+        .push(format!("LINK r{o}, #{}", gx_prog::enter::CREATED_WITH_LINK));
+    // Test-only wrong compile (CR 607.2c, 614.1a): of several created at once only the first is linked.
+    if !crate::toggle::on("created-with-links-the-first") {
+        t.lines.push(format!("NEXT #{head}"));
+    }
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_IN r{o}, s{set}, #{end}");
+    }
+    Ok(())
+}
+
+/// The test of `Filter::ExiledWith`, or of `Filter::CreatedWith` for any other filter, as one object's.
+pub(crate) fn lit(f: &gx_ir::filter::Filter, neg: bool) -> Lit {
+    match f {
+        gx_ir::filter::Filter::ExiledWith { link } => exiled_with(*link, neg),
+        _ => created_with(neg),
+    }
+}
+
+/// The test of `Filter::CreatedWith` as one object's filter (CR 607.2c).
+fn created_with(neg: bool) -> Lit {
+    let op = [cmp::EQ, cmp::NE][usize::from(neg)];
+    Lit::Atom(
+        atom::EXILED_WITH,
+        op,
+        gx_prog::enter::CREATED_WITH_LINK as i16,
+    )
+}
+
+/// The test of `Filter::ExiledWith { link }` as one object's filter (CR 607.2a), of the link as
+/// the ability being compiled reads it (CR 603.11).
+fn exiled_with(link: u8, neg: bool) -> Lit {
+    let op = [cmp::EQ, cmp::NE][usize::from(neg)];
+    Lit::Atom(atom::EXILED_WITH, op, i16::from(mapped(link)))
 }

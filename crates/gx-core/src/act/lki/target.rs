@@ -166,6 +166,8 @@ pub(super) struct Packed<'a> {
     pub(super) raw: &'a [u8],
     pub(super) host: u32,
     pub(super) ctl: u8,
+    /// What the `changed` and `gen` fields of its copy keep ([`super::kept_word`]).
+    pub(super) kept: u32,
     /// The object's pre-batch facts word (D-ARCH1).
     pub(super) facts: u64,
 }
@@ -191,7 +193,7 @@ pub(super) fn record(
     };
     *dst = TargetSnap {
         i,
-        lki_words: super::pending::pack_image(ev, p.si, p.slot, p.raw, p.host, p.ctl),
+        lki_words: super::pending::pack_image(ev, &p),
     };
     *n += 1;
 }

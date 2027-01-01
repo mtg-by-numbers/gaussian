@@ -1,0 +1,72 @@
+# Four seats. A real transformed artifact (Oracle id fcd54631-ea47-49a7-ad5f-9a9a51a815ba, back
+# face) triggers whenever an opponent casts a spell during their turn: that opponent can't attack
+# you or planeswalkers you control this turn (CR 508.1c), even if the permanent leaves the
+# battlefield afterward. That opponent can still attack another opponent, and an opponent who did
+# not cast a spell can still attack you.
+scenario a-real-glyph-bars-an-opponent-from-attacking-you-after-casting-a-spell
+cites 508.1
+source cr-rule 508.1
+seats 4
+format commander
+tag oracle combat trigger prohibition multiplayer
+def "Stand-in Glyph" oracle fcd54631-ea47-49a7-ad5f-9a9a51a815ba
+def "Stand-in Walker" oracle b7ac6e89-941f-4ad9-a437-38ec38ec5263
+def "Field Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Quick Aid" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+
+[setup]
+card p1 battlefield "Stand-in Glyph" as @glyph back-face
+card p1 battlefield "Stand-in Walker" as @pw counter loyalty 4
+card p2 battlefield "Field Bear" as @b2
+card p2 hand "Quick Aid" as @spell
+card p3 battlefield "Field Bear" as @b3
+mana p2 {U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+# p2 casts a spell during p2's turn -> back face triggers.
+p2 cast @spell
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+# Trigger resolves; destroy @glyph afterward to prove the restriction persists.
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 op DESTROY @glyph
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+not-offered attack @b2 p1
+not-offered attack @b2 @pw
+offered attack @b2 p3
+
+[actions]
+p2 attack done
+p2 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 attackers
+offered attack @b3 p1
+offered attack @b3 @pw
+
+[actions]
+p3 attack @b3 p1
+
+[expect]
+attacking @b3

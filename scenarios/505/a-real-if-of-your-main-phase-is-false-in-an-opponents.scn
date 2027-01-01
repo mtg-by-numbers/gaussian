@@ -1,0 +1,53 @@
+# A real sorcery (Oracle id e31235f0-1f25-4158-b46e-cacde2f58b7e), cast in an opponent's main phase with a
+# real permission, asks for its caster's main phase (CR 505.1, 109.5): no phase is added, and the
+# opponent's creature that attacked stays tapped.
+scenario a-real-if-of-your-main-phase-is-false-in-an-opponents
+cites 505.1
+source cr-rule 505.1
+seats 2
+format duel
+tag combat turn oracle
+def "Stand-in Push" oracle e31235f0-1f25-4158-b46e-cacde2f58b7e
+def "Stand-in Orrery" oracle 60d640a4-032b-4279-ac75-8f200ca776fb
+def "Stand-in Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Red Peak" as @m1
+card p1 battlefield "Red Peak" as @m2
+card p1 battlefield "Red Peak" as @m3
+card p1 battlefield "Red Peak" as @m4
+card p1 battlefield "Red Peak" as @m5
+card p1 hand "Stand-in Push" as @s
+card p1 battlefield "Stand-in Orrery" as @f
+card p2 battlefield "Stand-in Hound" as @h
+turn p2 begin-combat number 4
+priority p2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+
+[actions]
+p2 pass
+p1 pass
+p2 attack @h p1
+p2 pass-to p2 main2
+p2 pass
+p1 activate @m1
+p1 activate @m2
+p1 activate @m3
+p1 activate @m4
+p1 activate @m5
+p1 cast @s
+p1 pass
+p2 pass
+
+[expect]
+tapped @h
+decision p2 priority main2
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+decision p2 priority end

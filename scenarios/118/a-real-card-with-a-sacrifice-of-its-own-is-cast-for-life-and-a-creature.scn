@@ -1,0 +1,31 @@
+# The top card asks for a creature sacrificed: p1 pays four life rather than its mana cost, and gives the creature.
+scenario a-real-card-with-a-sacrifice-of-its-own-is-cast-for-life-and-a-creature
+cites 118.9 118.3
+source cr-rule 118.9
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Stand-in Citadel" oracle 2bd111bb-ce02-414c-b5b7-e0e037d8d96b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Demon" oracle 2e0b838d-c858-4aa5-999e-c4ef9d29571b
+
+[setup]
+card p1 battlefield "Stand-in Citadel" as @src
+card p1 battlefield "Stand-in Bear" as @own
+card p1 library "Stand-in Demon" as @t
+life p1 20
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @t as top-limited
+p1 choose @own
+
+[expect]
+zone @t stack
+zone @own graveyard
+life p1 16

@@ -142,10 +142,16 @@ pub(super) fn order(
     w: &mut Walk<'_, '_>,
     l: u8,
     ents: &[u8],
-    (from, n_entries): (usize, usize),
+    (mut from, n_entries): (usize, usize),
     kw_from: &mut u64,
     mem: &mut [u32],
 ) -> Result<usize, DeriveError> {
+    // CR 613.1c: a name is set before layer 4, whose order is worked out next, whatever is newer.
+    while from < n_entries && ce::layer_at(ents, from) == layer::L3 {
+        let e = ce::entry_from_bytes(ents.get(CeEntry::SIZE * from..).unwrap_or(&[]));
+        w.apply_entry(&e, mem)?;
+        from += 1;
+    }
     let mut to = from;
     while to < n_entries && ce::layer_at(ents, to) <= l {
         to += 1;
@@ -219,7 +225,7 @@ fn waits_once() -> bool {
 /// Decodes `ce`'s part and resolves any linked or chosen-mark operand from
 /// `ce.src`'s live links (CR 607.2a, 607.2d), matching `Walk::apply_entry`.
 fn entry_part(w: &Walk<'_, '_>, ce: &CeEntry) -> Option<Part> {
-    ce::part_of(w.prog, ce.routine, ce.part)
+    ce::entry_part(w.prog, ce)
         .and_then(|p| ce::linked::part_of(w.f, w.prog, ce.src, &p))
         .and_then(|p| super::chosen::part_of(w.f, ce.src, &p))
 }
@@ -632,6 +638,8 @@ struct Gate {
     removes: u64,
     writes: u64,
     reads: u64,
+    /// The groups that give what the permanents of a set have.
+    sets: u64,
 }
 
 impl Gate {
@@ -640,6 +648,7 @@ impl Gate {
             removes: 0,
             writes: 0,
             reads: 0,
+            sets: 0,
         };
         if entries.first().is_none_or(|e| e.ce.layer != layer::L6) {
             g.removes = u64::MAX;
@@ -650,6 +659,7 @@ impl Gate {
                 g.removes |= u64::from(p.op == Op::RemoveAll) << gi;
                 g.writes |= u64::from(writes_keywords(p) != 0) << gi;
                 g.reads |= u64::from(reads_keywords(prog, ce, p) != 0) << gi;
+                g.sets |= u64::from(abilities::takes_from_the_set(p)) << gi;
             };
             for e in entries.get(usize::from(lo)..usize::from(hi)).unwrap_or(&[]) {
                 let Some(p) = &e.part else { continue };
@@ -666,11 +676,13 @@ impl Gate {
     }
 
     /// Whether group `gy` can possibly provide group `gx`: `gy` removes
-    /// abilities, or `gy` writes keywords and `gx` reads them.
+    /// abilities, `gy` writes keywords and `gx` reads them, or both give what a set has.
     fn may(&self, gy: usize, gx: usize) -> bool {
         let yb = 1u64 << gy;
         let xb = 1u64 << gx;
-        self.removes & yb != 0 || (self.writes & yb != 0 && self.reads & xb != 0)
+        self.removes & yb != 0
+            || (self.writes & yb != 0 && self.reads & xb != 0)
+            || (self.sets & yb != 0 && self.sets & xb != 0)
     }
 }
 
@@ -717,9 +729,7 @@ fn for_granted_group(
         else {
             continue;
         };
-        let fixed = derive::has(w.started, eg.ce.effect as usize)
-            .then(|| w.fixed_set(eg.ce.effect))
-            .flatten();
+        let fixed = w.fixed(&eg.ce);
         let mem = mbuf.get_mut(..w.words).ok_or(DeriveError::Mismatch)?;
         mem.fill(0);
         w.members(&eg.ce, &pg, fixed, mem);

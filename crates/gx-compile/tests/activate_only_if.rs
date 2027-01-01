@@ -269,7 +269,10 @@ fn a_union_with_the_source_compiles_to_one_count() {
 #[test]
 fn delirium_compiles_to_a_yard_type_leg() {
     use gx_prog::spell_legs as k;
-    let row = compile(&card(Some(ActCond::YardTypes(4))), &Subtypes::default()).expect("compiles");
+    let row = compile(&card(Some(ActCond::YardTypes {
+            prop: gx_ir::arith::DistinctProp::CardTypes,
+            n: 4,
+        })), &Subtypes::default()).expect("compiles");
     let l = &row.abilities[0].legs;
     assert_eq!(l.len(), 1);
     assert_eq!((l[0].kind, l[0].n), (k::REQUIRES_YARD, k::YARD_TYPES | 4));
@@ -315,7 +318,7 @@ fn a_host_condition_and_a_host_tap_compile_to_their_legs() {
 #[test]
 fn a_source_test_of_counters_combat_or_a_missing_keyword_compiles() {
     let counters = Filter::Counters {
-        kind: 20,
+        kind: gx_ir::effect::Counter::Bait,
         cmp: Cmp::Ge,
         value: Value::Fixed(3),
     };

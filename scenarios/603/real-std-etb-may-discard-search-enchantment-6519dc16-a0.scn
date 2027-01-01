@@ -1,0 +1,62 @@
+# Four seats. CR 603.3: a real {2}{G} 2/2 legendary Human Druid (Oracle id
+# 6519dc16-4960-4220-aaa8-7e4279743714) triggers on entry to optionally discard
+# a card and search its controller's library for an enchantment card if they
+# do. Accepting discards the chosen card, offers only an enchantment card in
+# the library (not a creature or artifact), and puts it revealed into hand.
+scenario real-std-etb-may-discard-search-enchantment-6519dc16-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger etb discard search enchantment multiplayer
+def "Stand-in Druid" oracle 6519dc16-4960-4220-aaa8-7e4279743714
+def "Stand-in Growth" oracle 4ac94586-3ac7-4ade-af31-ad0d0e3ffc4a
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bauble" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7
+card p1 hand "Stand-in Druid" as @dr
+card p1 hand "Stand-in Bear" as @disc
+mana p1 {2}{G}
+card p1 library "Stand-in Growth" as @ench
+card p1 library "Stand-in Bear" as @cr
+card p1 library "Stand-in Bauble" as @art
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @dr
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @disc
+
+[expect]
+decision p1 choose
+offered choose @ench
+not-offered choose @cr
+not-offered choose @art
+offered choose done
+
+[actions]
+p1 choose @ench
+
+[expect]
+zone @disc graveyard
+zone @ench hand
+known-to @ench p2

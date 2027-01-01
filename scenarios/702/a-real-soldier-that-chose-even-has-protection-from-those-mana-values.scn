@@ -1,0 +1,63 @@
+# As this creature enters, its controller chooses even. It has protection from each mana value of that kind: such a
+# source deals it no damage and can not target it; others do (CR 702.16b, 702.16e, 607.2d; zero is even).
+scenario a-real-soldier-that-chose-even-has-protection-from-those-mana-values
+cites 702.16b 702.16e 607.2d
+source cr-rule 702.16b
+seats 2
+format duel
+tag choice enter oracle
+def "Even Hand" oracle ea66ffa3-d084-434f-91a6-fdff49806285
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Goblin Pike" oracle 50608184-90d3-43d2-a221-deb186c78323
+def "White Angel" oracle 4b7ac066-e5c7-43e6-9e7e-2739b24a905d
+def "Dark Lump" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
+def "Green Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Spark" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Even Hand" as @key
+card p1 battlefield "White Field" as @k0
+card p1 battlefield "White Field" as @k1
+card p1 battlefield "White Field" as @k2
+card p2 battlefield "Goblin Pike" as @src
+card p2 battlefield "White Angel" as @other
+card p2 battlefield "Dark Lump" as @zero
+card p2 battlefield "Green Bear" as @miss2
+card p2 hand "Red Spark" as @spark
+card p2 battlefield "Red Peak" as @r
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @key pay @k0 pay @k1 pay @k2
+p1 pass
+p2 pass
+p1 choose 0
+p2 op DEAL_DAMAGE @src @key 1
+
+[expect]
+damage @key 0
+
+[actions]
+p2 op DEAL_DAMAGE @zero @key 1
+
+[expect]
+damage @key 0
+
+[actions]
+p2 op DEAL_DAMAGE @other @key 1
+p1 pass
+
+[expect]
+damage @key 1
+
+[actions]
+p2 cast @spark
+
+[expect]
+offered target @key
+offered target @miss2
+decision p2 choose

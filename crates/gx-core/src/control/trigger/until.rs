@@ -21,6 +21,9 @@
 //! other triggers, is ordered with them (CR 603.3b), and resolves as a stack
 //! object ([`spell`]).
 //!
+//! A permanent that phased out until the event (CR 610.4) phases in the same way: it is still the object
+//! the record names or holds, on the battlefield and phased out.
+//!
 //! A record of the engine's own [`UNTIL_RETURN`] (a real card's "exile ...
 //! until this leaves the battlefield", CR 610.3) runs [`UNTIL_RETURN_OPS`];
 //! any other runs its program row's routine.
@@ -33,11 +36,15 @@ use gx_state::event::emit::{pflag, trig_put};
 use gx_state::event::{Event, EventKind as K, commit_guard, emit_control, guard, undo_guard};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
 use gx_state::store::d08_triggers::Pending;
 
+use super::super::phasing::is_out;
 use super::{Ctx, GameStore, StepError, used};
 use crate::exec::{Context, Exec, ExecError, Routine, Work};
-pub use crate::marks::routine::{ENCORE_SAC, MYRIAD_EXILE, UNTIL_RETURN, UNTIL_RETURN_HAND};
+pub use crate::marks::routine::{
+    ENCORE_SAC, MYRIAD_EXILE, UNTIL_PHASE_IN_TAPPED, UNTIL_RETURN, UNTIL_RETURN_HAND,
+};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Mode, Opcode};
 
@@ -72,6 +79,13 @@ pub const UNTIL_RETURN_HAND_OPS: [Op; 2] = [
         crate::exec::zone_code::HAND as u16,
         gx_state::zone::Cause::Effect as u16,
     ),
+    Op::new(Opcode::Ret, 0, 0, 0, 0),
+];
+
+/// The return of a permanent that phased out until the event (CR 610.4): `PHASE_IN ctx.event_a; RET`,
+/// with what phased out with it (CR 702.26g).
+pub const UNTIL_PHASE_IN_OPS: [Op; 2] = [
+    Op::new(Opcode::PhaseIn, Mode::Ctx as u8, Slot::EventA as u16, 0, 0),
     Op::new(Opcode::Ret, 0, 0, 0, 0),
 ];
 
@@ -191,12 +205,28 @@ fn lowest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// Does every "until" return of the lowest such batch at once (CR 610.3d).
 /// `Ok(false)` when none is pending; `Ok(true)` once they are done, or wait
 /// in a `Replace` frame (an entry choice of the returning objects, D4).
-pub(super) fn returns<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control) fn returns<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<bool, StepError> {
-    let Some(batch) = lowest(cx) else {
-        return Ok(false);
-    };
+    // Each step of a round asks this, so all it does when nothing waits is look.
+    match lowest(cx) {
+        Some(batch) => returned(cx, batch).map(|()| true),
+        None => Ok(false),
+    }
+}
+
+/// Does the returns of `batch` ([`returns`]).
+#[cold]
+#[inline(never)]
+fn returned<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    batch: u16,
+) -> Result<(), StepError> {
     let drop = cx.batch()?;
     let m = guard::<J, L, G>(cx.g, cx.log).map_err(super::super::stall)?;
     match run_all(cx, batch, drop) {
@@ -221,8 +251,7 @@ pub(super) fn returns<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         }
     }
     commit_guard::<J, L, G>(cx.g, cx.log, m)
-        .map_err(|e| StepError::from(gx_state::event::EmitError::Mark(e)))?;
-    Ok(true)
+        .map_err(|e| StepError::from(gx_state::event::EmitError::Mark(e)))
 }
 
 /// Pending row `i`, when it is a `ONE_SHOT` row of `batch`.
@@ -240,6 +269,7 @@ fn routine_of(prog: &dyn gx_view::ce::part::Program, routine: u16) -> Option<Rou
     let (ops, consts) = match routine {
         UNTIL_RETURN => (&UNTIL_RETURN_OPS[..], &[][..]),
         UNTIL_RETURN_HAND => (&UNTIL_RETURN_HAND_OPS[..], &[][..]),
+        UNTIL_PHASE_IN_TAPPED => (&UNTIL_PHASE_IN_OPS[..], &[][..]),
         _ => {
             let effect = prog.trigger_by_routine(routine)?.effect;
             (effect.ops, effect.consts)
@@ -258,6 +288,52 @@ fn object<G: GameStore>(g: &mut G, p: &Pending, k: usize) -> Option<u32> {
     let (first, n) = crate::trigger::held::group_run(targets, p.group_at)?;
     let o = targets.get(first + k).filter(|_| k < n)?;
     Some(o.to_u32())
+}
+
+/// Taps the phased-out permanent `obj`, which phases in tapped (CR 610.4). It does so while it is out, in
+/// a row of its own that no trigger is asked for: it does not become tapped as it phases in.
+#[cold]
+fn tap_out<G: GameStore, L: FullLog + ?Sized, J: Journal>(
+    (g, d, log): (&mut G, &mut G::Derived, &mut L),
+    obj: u32,
+    batch: u16,
+) -> Result<(), ExecError> {
+    let r = g.regions();
+    let si = gx_state::store::resolve(r.slots, ObjRef::from_u32(obj));
+    let tapped = si
+        .and_then(|si| r.slots.get(usize::from(si)))
+        .is_none_or(|s| s.status & gx_state::zone::status::TAPPED != 0);
+    if tapped {
+        return Ok(());
+    }
+    let ev = Event::tap(batch, obj);
+    gx_state::event::emit::<J, L, G>(g, d, log, &ev, &[])
+        .map(|_| ())
+        .map_err(|err| ExecError::Emit { pc: 0, row: 0, err })
+}
+
+/// The routine that brings `o` back for a row of the built-in `routine`, whose own is `rt`: one that is
+/// phased out phases in, as it has changed no zone (CR 610.4, 702.26d), tapped where the row says so.
+fn routine_for<'r, J: Journal, L: FullLog + ?Sized, G: GameStore>(
+    (g, d, log): (&mut G, &mut G::Derived, &mut L),
+    (o, routine): (u32, u16),
+    rt: Routine<'r>,
+    batch: u16,
+) -> Result<Routine<'r>, ExecError> {
+    if !is_out(g, o) {
+        return Ok(rt);
+    }
+    if routine == UNTIL_PHASE_IN_TAPPED {
+        tap_out::<G, L, J>((g, d, log), o, batch)?;
+    }
+    Ok(if routine == UNTIL_RETURN {
+        Routine {
+            ops: &UNTIL_PHASE_IN_OPS,
+            consts: &[],
+        }
+    } else {
+        rt
+    })
 }
 
 /// Runs every `ONE_SHOT` row of `batch` into one held batch, drops each row
@@ -297,6 +373,7 @@ fn run_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 if let Some(s) = ctx.slots.get_mut(Slot::EventA as usize) {
                     *s = o;
                 }
+                let rt = routine_for::<J, L, G>((cx.g, cx.d, cx.log), (o, routine), rt, drop)?;
                 let parts = (&mut *cx.g, &mut *cx.d, &mut *cx.log, &mut *env.chance);
                 ex.run_held::<J, L, G, C>(parts, &rt, ctx, super::super::resolve::BUDGET)?;
                 // Engine point (CR 610.3): only the first of a held set comes back.

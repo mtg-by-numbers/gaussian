@@ -1,0 +1,68 @@
+# A permanent of p1 (Oracle id c6eaa147) has a player who would draw a card reveal it, and any other player
+# may pay 2 life to have it put into the graveyard. p2 would draw from a spell (Oracle id c81ca8ff) on p1's
+# turn. The others are asked in turn order from the active player: each of them may pay, and p3 alone does.
+# No card was drawn.
+scenario a-player-who-pays-life-has-the-card-another-would-draw-put-into-the-graveyard
+cites 614.6 614.11
+source cr-rule 614.6
+seats 4
+format commander
+tag oracle replace draw multiplayer
+def "Odd Tale" oracle c6eaa147-3566-43a9-999a-d58b877496f5
+def "One Page" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+
+[setup]
+card p1 battlefield "Odd Tale" as @o
+card p2 hand "One Page" as @w
+card p2 library "Filler Card" as @a
+card p2 library "Filler Card" as @b
+mana p2 {U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @w
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+offered choose yes
+offered choose no
+
+[actions]
+p1 choose no
+
+[expect]
+decision p3 choose
+offered choose yes
+offered choose no
+
+[actions]
+p3 choose yes
+
+[expect]
+decision p4 choose
+offered choose yes
+offered choose no
+
+[actions]
+p4 choose no
+
+[expect]
+decision p1 priority
+zone @a graveyard
+zone @b library
+count p2 hand 0
+life p1 40
+life p2 40
+life p3 38
+life p4 40
+events Draw 0

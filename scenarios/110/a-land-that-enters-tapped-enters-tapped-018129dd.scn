@@ -1,0 +1,24 @@
+scenario a-land-that-enters-tapped-enters-tapped-018129dd
+cites 110.5
+source cr-rule 110.5
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 018129dd-f578-4fc9-b6f8-b13ed0c75a8d
+
+[setup]
+card p1 hand "Card A" as @a
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @a
+
+[expect]
+zone @a battlefield
+tapped @a
+not-offered activate @a

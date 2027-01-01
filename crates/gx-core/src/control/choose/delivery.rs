@@ -21,6 +21,19 @@ use crate::control::{Ctx, FrameKind, FrameRef, GameStore, StepError, priority, s
 use gx_view::chars;
 use gx_view::derive::Buffer;
 
+/// Closes the answered frame `f`, the topmost, or makes it the next question about the same drawn card
+/// ([`miracle::again`]).
+#[inline]
+pub(super) fn close<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<(), StepError> {
+    if miracle::is(cx.g, f.at as usize) && miracle::again(cx, f)? {
+        return Ok(());
+    }
+    cx.pop()
+}
+
 /// Delivers every collected pick at once: object picks, in ascending slot
 /// order, become the destination's rows in `env.staged` (returns how many,
 /// for one `act` batch); yes or no answers go to the destination in APNAP
@@ -92,7 +105,7 @@ pub(super) fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
             // CR 800.4a) has no seat and is dropped.
             let seat = match k {
                 kind::HAND => round::hand_seat(s.zone, n),
-                _ if s.zone == zone::battlefield(n) => chars::controller_at(&v, i),
+                _ if s.zone == zone::battlefield(r.n) => chars::controller_at(&v, i),
                 _ => None,
             };
             let o = ObjRef {
@@ -160,6 +173,12 @@ fn lower<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.set(at + PICKED, 1, u64::from(picked.saturating_sub(gone)))
 }
 
+/// Engine point (CR 800.4a): wrong, a leaver's pick of a borrowed permanent stays, here and in what the departure
+/// takes back ([`Picks::take_back`]).
+pub(in crate::control) fn leavers_pick_stays() -> bool {
+    gx_state::mutant::on("leavers-borrowed-pick-stays")
+}
+
 /// Before seats `mask` leave (CR 800.4a), in an each-player round among each player's own
 /// permanents, while the picks still show whose they are. What the leavers picked is forgotten: a
 /// permanent they had borrowed goes back to a player who made, or will make, a choice of their own.
@@ -179,12 +198,7 @@ pub(in crate::control) fn forget_leavers<
     };
     let at = f.at as usize;
     let ck = byte(cx.g, at + CKIND);
-    // Engine point (CR 800.4a): wrong, a leaver's pick of a borrowed permanent stays.
-    if ck & APNAP == 0
-        || ck & 0x0f != kind::OBJECT
-        || mixed::is(cx.g, at)
-        || gx_state::mutant::on("leavers-borrowed-pick-stays")
-    {
+    if ck & APNAP == 0 || ck & 0x0f != kind::OBJECT || mixed::is(cx.g, at) || leavers_pick_stays() {
         return Ok(());
     }
     pull_chars(cx)?;
@@ -206,6 +220,58 @@ pub(in crate::control) fn forget_leavers<
         return Ok(());
     }
     lower(cx, at, gone)
+}
+
+/// The open choice among each player's own permanents: its frame, who chooses, and the set register the picks go to.
+pub(in crate::control) struct Picks {
+    at: usize,
+    seat: u8,
+    pub(in crate::control) reg: u8,
+}
+
+/// The [`Picks`] of the `Choose` frame on top, when they go to the `Resolve` frame `f`.
+pub(in crate::control) fn picks_of<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<Picks> {
+    let top = cx.top().filter(|t| t.kind == FrameKind::Choose)?;
+    let at = top.at as usize;
+    let here = byte(cx.g, at + CKIND) & 0x0f == kind::OBJECT && !mixed::is(cx.g, at);
+    (here && cx.read(at + DEST, 2) as u16 == f.at).then(|| Picks {
+        at,
+        seat: byte(cx.g, at + SEAT),
+        reg: byte(cx.g, at + REG),
+    })
+}
+
+impl Picks {
+    /// Takes slot `i` out of the picks: another player has it now than `was`, who chose it. The one still choosing
+    /// owes another.
+    pub(in crate::control) fn take_back<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: GameStore,
+        C: ChanceSource,
+    >(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        i: usize,
+        was: u8,
+    ) -> Result<(), StepError> {
+        if !picked_slot(cx.g, self.at, i) {
+            return Ok(());
+        }
+        unpick(cx, self.at, i)?;
+        if was == self.seat && has(cx.live_mask(), was) {
+            return lower(cx, self.at, 1);
+        }
+        Ok(())
+    }
 }
 
 /// Takes slot `i` out of the pick set of the frame at `at`.

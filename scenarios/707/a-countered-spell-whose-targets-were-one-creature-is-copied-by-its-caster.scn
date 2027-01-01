@@ -1,0 +1,65 @@
+# Four seats: a real creature (Oracle id 9ea14a03-c6a2-49ec-953d-4249a2c27e1d; CR
+# 707.10d, 112.2, 608.2h) hears an instant (Oracle id
+# dd3d4d96-1e88-49e1-8276-7f62c22ad91a) another player casts that names this creature for
+# each of its three targets, so it targets only this creature. The instant is
+# countered while the ability waits: its caster still gets a copy for their other
+# creature, which all three targets of the copy are, and none for the creature the
+# spell targeted.
+scenario a-countered-spell-whose-targets-were-one-creature-is-copied-by-its-caster
+cites 707.10d 112.2 608.2h
+source cr-rule 707.10d
+seats 4
+format commander
+tag copy stack trigger targets oracle multiplayer
+def "Twin Drake" oracle 9ea14a03-c6a2-49ec-953d-4249a2c27e1d
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Triple Seed" oracle dd3d4d96-1e88-49e1-8276-7f62c22ad91a
+def "Spell Hush" oracle cc187110-1148-4090-bbb8-e205694a39f5
+
+[setup]
+card p1 battlefield "Twin Drake" as @drake
+card p1 battlefield "Ash Bear" as @mine
+card p2 battlefield "Ash Bear" as @bear
+card p2 hand "Triple Seed" as @seed
+mana p2 {C}{C}{C}{G}{W}
+card p3 hand "Spell Hush" as @hush
+mana p3 {U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p2
+
+[actions]
+p2 cast @seed target @drake target @drake target @drake
+p2 pass
+p3 cast @hush target @seed
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @seed graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p2 stack 1
+count p1 stack 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @bear 5
+power @mine 2
+power @drake 4

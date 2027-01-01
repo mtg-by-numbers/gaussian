@@ -1,0 +1,37 @@
+# The creature the ability gave to is destroyed when the artifact goes that turn, and no other one (CR 603.7c);
+# one it was used on twice goes once.
+scenario a-real-artifact-gone-destroys-the-creature-it-gave-to
+cites 603.7c
+source cr-rule 603.7c
+seats 2
+format duel
+tag trigger delayed destroy oracle
+def "Torn Sail" oracle fd57331f-1cfa-4f88-a925-fc171738c3c0
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Torn Sail" as @sail
+card p1 battlefield "Plain Bear" as @named
+card p1 battlefield "Plain Bear" as @other
+mana p1 {3}
+card p1 library "Plain Bear" x 12
+card p2 library "Plain Bear" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @sail ability 0 target @named
+p1 pass
+p2 pass
+p1 op DESTROY @sail
+
+[expect]
+zone @named battlefield
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @named graveyard
+zone @other battlefield

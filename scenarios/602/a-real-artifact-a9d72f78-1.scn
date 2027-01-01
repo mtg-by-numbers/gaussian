@@ -1,0 +1,39 @@
+# A real artifact (Oracle id a9d72f78), board 1 of 3, played on its own text and rulings.
+scenario a-real-artifact-a9d72f78-1
+cites 602.2b 608.1
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle multiplayer
+def "Stand-in A" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card Under Test" oracle a9d72f78-2ab5-4e2e-ab7b-ef875e0a0609
+def "Stand-in C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 battlefield "Stand-in A" as @g
+card p1 battlefield "Card Under Test" as @s attached @g counter charge 2
+card p1 battlefield "Stand-in C" as @f tapped
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 0
+p1 choose 0
+p1 choose target @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+untapped @f
+counter @s charge 1
+decision p1 priority

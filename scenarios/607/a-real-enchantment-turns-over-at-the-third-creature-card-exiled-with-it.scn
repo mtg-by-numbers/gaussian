@@ -1,0 +1,93 @@
+# Four seats. A real enchantment (Oracle id a656ad7f-133f-4d93-919a-43bcf1f815f3) exiles a
+# creature with each activation and turns over when three cards are exiled with it: a card exiled
+# by something else is not counted, nor is a token (CR 607.2a). The land then returns one creature
+# card exiled with it, under its controller's control.
+scenario a-real-enchantment-turns-over-at-the-third-creature-card-exiled-with-it
+cites 607.2a
+source cr-rule 607.2a
+seats 4
+format commander
+tag multiplayer oracle trigger
+def "Card Prison" oracle a656ad7f-133f-4d93-919a-43bcf1f815f3
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Old Wurm" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Sky Drake" oracle 7422f43d-0c1e-42cb-864d-1c63f2ec533a
+
+[setup]
+card p1 battlefield "Card Prison" as @x
+card p2 battlefield "Moss Bear" as @a
+card p2 battlefield "Hill Brute" as @b
+card p3 battlefield "Old Wurm" as @w
+card p3 battlefield "Moss Bear" as @t token
+card p3 exile "Sky Drake" as @d
+mana p1 {W}{B}{3}
+mana p1 {W}{B}{3}
+mana p1 {W}{B}{3}
+mana p1 {W}{B}{3}
+mana p1 {W}{B}{2}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x ability 0 target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @x ability 0 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b exile
+not-offered activate @x 5
+
+[actions]
+p1 activate @x ability 0 target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b exile
+not-offered activate @x 5
+
+[actions]
+p1 activate @x ability 0 target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w exile
+offered activate @x 5
+
+[actions]
+p1 activate @x ability 5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @a
+offered choose @b
+offered choose @w
+not-offered choose @d
+
+[actions]
+p1 choose @w
+
+[expect]
+zone @w battlefield
+controller @w p1
+zone @a exile

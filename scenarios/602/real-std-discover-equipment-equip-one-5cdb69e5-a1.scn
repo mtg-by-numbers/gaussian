@@ -1,0 +1,62 @@
+# Four seats. CR 602.1c, 702.6a: a real {1} Equipment (Oracle id
+# 5cdb69e5-9395-4ef6-be18-71e3dd70df66) has Equip {1} and grants equipped
+# creature reach and a {2}, {T} ability to tap target artifact or creature.
+# Equipping onto a Bear grants reach and lets the Bear tap p2's creature, while
+# on p2's turn Equip {1} is not offered even with an untapped land available.
+scenario real-std-discover-equipment-equip-one-5cdb69e5-a1
+cites 602.1c 702.6a
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle activated equip grant-ability sorcery-only multiplayer
+def "Stand-in Throne" oracle 5cdb69e5-9395-4ef6-be18-71e3dd70df66
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Throne" as @eq
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Shore" as @u1
+card p2 battlefield "Stand-in Bear" as @foe
+mana p1 {3}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @eq 0
+
+[actions]
+p1 activate @eq ability 0 target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @eq @bear
+has-keyword @bear reach
+offered activate @bear 0
+
+[actions]
+p1 activate @bear ability 0 target @foe
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @bear
+tapped @foe
+
+[actions]
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered activate @eq 0

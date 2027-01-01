@@ -1,0 +1,31 @@
+scenario a-real-copy-of-a-copier-that-copies-another-has-no-counters-of-the-first
+cites 707.9e
+source cr-rule 707.9e
+seats 2
+format duel
+tag copy entry counters chain oracle
+def "Reign Breaker" oracle af03149b-9307-443c-aefa-69bda52607ba
+def "Plain Copier" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Reign Breaker" as @e
+card p1 battlefield "Plain Copier" as @x counter +1/+1 1 counter shield 1
+card p2 battlefield "Bear" as @b counter +1/+1 4
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+p1 choose @x
+p1 choose @b
+
+[expect]
+stats @e 2 2
+counter @e +1/+1 0
+counter @e shield 0

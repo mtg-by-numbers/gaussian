@@ -1,0 +1,66 @@
+# A creature gives its controller's instant and sorcery spells lifelink (Oracle id 3ca07da2-29a1-40ce-a7f3-4838e95ca1d9). With the first spell on the stack an
+# enchantment makes creatures lose all abilities (Oracle id c1cbbda0-e02b-4b9c-8669-ea87ca629520): that spell has no lifelink as
+# it deals its damage. The spell before it had it.
+scenario a-real-giver-of-lifelink-to-spells-that-loses-its-abilities-gives-none
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag keyword multiplayer oracle lifelink static stack layers
+def "Bright Knight" oracle 3ca07da2-29a1-40ce-a7f3-4838e95ca1d9
+def "Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Grey Quiet" oracle c1cbbda0-e02b-4b9c-8669-ea87ca629520
+
+[setup]
+card p1 battlefield "Bright Knight" as @giver
+card p1 hand "Spark" as @one
+card p1 hand "Spark" as @two
+card p2 hand "Grey Quiet" as @hush
+mana p1 {R}{R}
+mana p2 {W}{U}{4}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+life p1 43
+
+[actions]
+p1 cast @two target p3
+p1 pass
+p2 cast @hush
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hush battlefield
+zone @two stack
+life p1 43
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @two graveyard
+life p3 34
+life p1 43

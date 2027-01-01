@@ -20,7 +20,7 @@ use gx_state::event::emit::{
 use gx_state::event::{EmitStore as _, Event, EventKind as K, SEAT_NONE, emit, mana, push_ability};
 use gx_state::journal::NoJournal;
 use gx_state::scratch::n4::Scratch;
-use gx_state::store::d06_layers::CeRecord;
+use gx_state::store::d06_layers::{CeRecord, ChEntry};
 use gx_state::store::n4::{Derived, N, Store};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::{
@@ -122,10 +122,10 @@ impl Program for FastProg {
         }
     }
 
-    fn subtypes(&self, card: u16, _: u8) -> [u16; 4] {
+    fn subtypes(&self, card: u16, _: u8) -> gx_prog::filter::Subtypes {
         match card {
-            BEAR => [SUB_GOBLIN, 0, 0, 0],
-            _ => [0; 4],
+            BEAR => [SUB_GOBLIN, 0, 0, 0, 0, 0],
+            _ => [0; gx_prog::filter::SUBTYPE_CELLS],
         }
     }
 
@@ -473,6 +473,42 @@ fn has_copy_ce_matches_continuous_effects_and_is_zero_alloc() {
             assert_eq!(fast, slow, "seat {seat} parity with continuous_effects");
         }
     }
+}
+
+/// How many faces an object under a copy effect has itself (`chars::copied`, CR 707.8a) tells a copy from
+/// its card. It is the engine's own: no seat's view is another with it than without.
+#[test]
+fn no_seat_is_shown_the_faces_a_copy_has_itself() {
+    const DFC_AS_BEAR: usize = 4;
+    let mut w = complex_world(true);
+    let copied = |w: &World| chars::copied(&chars::get(&w.d.view(), DFC_AS_BEAR).expect("a row"));
+    assert_ne!(copied(&w), 0, "the copy effect applies");
+    let codes = [code(class::PASS, 0)];
+    let shown = |w: &mut World| -> Vec<_> {
+        (0..N as u8)
+            .map(|seat| {
+                let v = SeatView::new(Board::new(&mut *w.g, Some(w.d.view())), seat);
+                let rows: Vec<(Object, ObjectExtra)> = (v.objects())
+                    .map(|o| (o, v.object_extra(o.at).expect("extra")))
+                    .collect();
+                (rows, v.state_hash(&priority_pending(seat, &codes)))
+            })
+            .collect()
+    };
+    let with = shown(&mut w);
+    // The controller has the low half of the byte, the faces the high one.
+    let row = ChEntry::SIZE * DFC_AS_BEAR;
+    let at = (row..row + ChEntry::SIZE)
+        .find(|&at| {
+            w.d.chars[at] ^= 0xF0;
+            let other = copied(&w);
+            w.d.chars[at] ^= 0xF0;
+            other != copied(&w)
+        })
+        .expect("a byte of the row holds them");
+    w.d.chars[at] &= 0x0F;
+    assert_eq!(copied(&w), 0, "they are gone");
+    assert!(with == shown(&mut w), "a seat sees it");
 }
 
 fn priority_pending(answerer: u8, codes: &[u32]) -> Pending<'_> {

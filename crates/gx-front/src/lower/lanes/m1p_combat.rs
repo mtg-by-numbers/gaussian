@@ -1,14 +1,13 @@
-//! `gx-front::lower::lanes::m1p_combat`: the M1P-10 lane's lowering. Seam stub
-//! (M1P-0a): the lane fills [`KINDS`] and [`HOOKS`] here and keeps its
-//! lowering in this one file (a new `src` file needs a row in the shared
-//! `cache::LOWER_SOURCES`); no shared lowering file changes.
+//! `gx-front::lower::lanes::m1p_combat`: the M1P-10 lane's lowering.
 //!
 //! `Keyword { action: AdditionalPhase { phases: Combat }, actor:
 //! One(AbilityController) }` (an additional combat phase after this phase)
-//! lowers to [`Effect::AddCombatAfterThis`] (CR 500.8, 506.1).
+//! lowers to [`Effect::AddCombat`] (CR 500.8, 506.1); with `phases: CombatAndMain`
+//! ("after this main phase, an additional combat phase followed by an additional main phase") too.
 //! The release writes this kind only for "there is an additional combat phase",
-//! which adds it in any player's turn. "You get" one (CR 500.10a) is the other
-//! kind, `Operation::AddPhases`, which refuses by that name.
+//! which adds it in any player's turn; `phases: Beginning` is a beginning phase added the same way
+//! ([`Effect::AddPart`]). "You get" one (CR 500.10a), and a number of them, is the other
+//! kind, `Operation::AddPhases` ([`added`]).
 //! Any other actor refuses `shape:additional phase actor`; any other phase
 //! list keeps its `AddedPhases::<name>` refusal.
 //!
@@ -33,19 +32,9 @@ use crate::json::Value;
 use crate::lower::filter::{filter, player_set};
 use crate::lower::lanes::Answer;
 use crate::lower::{Refusal, args, kind};
-use gx_ir::ability::TriggerEvent;
-use gx_ir::effect::Effect;
+use gx_ir::ability::{TriggerEvent, WholeAttack};
+use gx_ir::effect::{AddedPart, Effect};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Relation};
-
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[
-    "KeywordAction::AdditionalPhase",
-    "ObjectRef::BlockPair",
-    "BlockRole::Attacker",
-    "BlockRole::Blocker",
-    "BlockRole::Other",
-    "AddedPhases::Combat",
-];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
@@ -87,7 +76,9 @@ pub(crate) fn single_defender_batch(b: &Value) -> Option<bool> {
         kv.iter()
             .any(|(k, x)| !matches!(k.as_str(), "attackers" | "by" | "defenders") && !x.is_null())
     });
+    // CR 508.3e: "a player attacks you" is any player's attack.
     let by_ok = by.is_null()
+        || kind(by) == Some("All")
         || (matches!(kind(by), Some("OpponentsOf" | "OthersThan"))
             && kind(args(by)) == Some("AbilityController"));
     if extra || !by_ok {
@@ -210,7 +201,8 @@ fn names_attacker(v: &Value) -> bool {
         return matches!(args(v).str(), Some("Attacker" | "Other"));
     }
     v.arr().is_some_and(|xs| xs.iter().any(names_attacker))
-        || v.obj().is_some_and(|kv| kv.iter().any(|(_, x)| names_attacker(x)))
+        || v.obj()
+            .is_some_and(|kv| kv.iter().any(|(_, x)| names_attacker(x)))
 }
 
 /// Whole `by: null` `Attack` batch on `Any`, or uncounted single-defender batch on you.
@@ -218,11 +210,24 @@ fn trigger_event(v: &Value) -> Answer<TriggerEvent> {
     if let Some(p) = v.get("Pair") {
         return block_pair(p);
     }
+    if let Some(w) = v.get("AttacksWith") {
+        return Some(with_others(w));
+    }
+    if let Some(f) = v.get("AllAttack") {
+        let test = WholeAttack::All;
+        return Some(filter(f).map(|attackers| TriggerEvent::AttacksWhole { attackers, test }));
+    }
     let b = v.get("Batch")?;
     let a = at(b, "event").get("Attack")?;
+    if let Some(e) = exactly(b, a) {
+        return Some(e);
+    }
     if let Some(walkers) = single_defender_batch(b) {
         return Some(filter(at(a, "attackers")).map(|attackers| {
-            TriggerEvent::Batch(Box::new(TriggerEvent::AttacksDefender { attackers, walkers }))
+            TriggerEvent::Batch(Box::new(TriggerEvent::AttacksDefender {
+                attackers,
+                walkers,
+            }))
         }));
     }
     let min = batch_min(at(b, "count"))?;
@@ -250,13 +255,15 @@ fn attacks_player(b: &Value, a: &Value, min: u8) -> Option<Result<TriggerEvent, 
     if at(b, "per").str() != Some("Defender") || !at(b, "including").is_null() || !plain_attack(a) {
         return None;
     }
-    // "You attack a player": the attackers are the controller's (CR 508.3e).
-    let mine = match at(a, "by") {
-        by if by.is_null() => false,
-        // "A creature attacks enchanted player": any player's creatures.
-        by if kind(by) == Some("All") && enchanted_defender(a) => false,
-        by if kind(by) == Some("One") && kind(args(by)) == Some("AbilityController") => true,
-        _ => return None,
+    // "You attack a player", "an opponent attacks": whose creatures count (CR 508.3e); with
+    // `All`, or nobody named, any player's do.
+    let by = match at(a, "by") {
+        by if by.is_null() || kind(by) == Some("All") => None,
+        by => match player_set(by).ok()? {
+            PlayerSet::One(PlayerRef::You) => Some(Relation::You),
+            PlayerSet::Opponents(PlayerRef::You) => Some(Relation::Opponent),
+            _ => return None,
+        },
     };
     let [(k, set)] = at(a, "defenders").obj()? else {
         return None;
@@ -268,42 +275,46 @@ fn attacks_player(b: &Value, a: &Value, min: u8) -> Option<Result<TriggerEvent, 
     let set = player_set(set).ok()?;
     // CR 508.3b, 303.4, 701.3a: "whenever enchanted player is attacked".
     if set == PlayerSet::One(PlayerRef::EnchantedBy(ObjRef::Source)) {
-        if walkers || mine {
+        if walkers {
             return None;
         }
-        return Some(filter(at(a, "attackers")).map(|attackers| {
-            TriggerEvent::AttacksEnchantedPlayer { attackers, min }
-        }));
+        return Some(
+            filter(at(a, "attackers")).map(|f| TriggerEvent::AttacksEnchantedPlayer {
+                attackers: attack_of(f, by),
+                min,
+            }),
+        );
     }
-    let mut attackers = match filter(at(a, "attackers")) {
-        Ok(f) => f,
+    let attackers = match filter(at(a, "attackers")) {
+        Ok(f) => attack_of(f, by),
         Err(e) => return Some(Err(e)),
     };
-    if mine && !yours(&attackers) {
-        attackers = Filter::AllOf(vec![attackers, Filter::Controller(Relation::You)]);
-    }
     // "One of your opponents" says nothing more only when the attackers are
     // yours: another player's creatures may attack you, which is no trigger.
-    let opponents = match set {
-        PlayerSet::All => false,
-        PlayerSet::Opponents(PlayerRef::You) => true,
-        _ => return None,
-    };
-    Some(Ok(if walkers || (opponents && !yours(&attackers)) {
-        TriggerEvent::AttacksEachDefender { attackers, min, opponents, walkers }
+    let opponents = set == PlayerSet::Opponents(PlayerRef::You);
+    // CR 508.3a: "attacks you with two or more creatures"; one or more is `AttacksDefender`.
+    let you = set == PlayerSet::One(PlayerRef::You) && min >= 2;
+    if !(set == PlayerSet::All || opponents || you) {
+        return None;
+    }
+    Some(Ok(if walkers || you || (opponents && !yours(&attackers)) {
+        TriggerEvent::AttacksEachDefender {
+            attackers,
+            min,
+            players: set,
+            walkers,
+        }
     } else {
         TriggerEvent::AttacksPlayer { attackers, min }
     }))
 }
 
-/// Whether the attack `a` names the player its source is enchanting as its
-/// one defender (`Players(One(EnchantedBy(Source)))`).
-fn enchanted_defender(a: &Value) -> bool {
-    match at(a, "defenders").obj() {
-        Some([(k, set)]) if k == "Players" => {
-            player_set(set).ok() == Some(PlayerSet::One(PlayerRef::EnchantedBy(ObjRef::Source)))
-        }
-        _ => false,
+/// The attackers `f`, of the player `by` when the event names one (CR 508.1a, 508.3e).
+fn attack_of(f: Filter, by: Option<Relation>) -> Filter {
+    match by {
+        Some(Relation::You) if yours(&f) => f,
+        Some(r) => Filter::AllOf(vec![f, Filter::Controller(r)]),
+        None => f,
     }
 }
 
@@ -319,10 +330,9 @@ fn yours(f: &Filter) -> bool {
 /// An `Attack` with no member besides the three it names.
 fn plain_attack(a: &Value) -> bool {
     !a.obj().is_some_and(|kv| {
-            kv.iter().any(|(k, x)| {
-                !matches!(k.as_str(), "attackers" | "by" | "defenders") && !x.is_null()
-            })
-        })
+        kv.iter()
+            .any(|(k, x)| !matches!(k.as_str(), "attackers" | "by" | "defenders") && !x.is_null())
+    })
 }
 
 /// Whether `b` is the per-player attack batch [`attacks_player`] lowers.
@@ -347,35 +357,178 @@ fn one_or_more_attack(a: &Value, min: u8) -> Result<TriggerEvent, Refusal> {
     })
 }
 
+/// "Whenever this and another creature attack" (CR 508.3a): the source's own attack with at least so many
+/// others beside it, whomever each attacks. The declaration is one player's, who controls the source.
+fn with_others(w: &Value) -> Result<TriggerEvent, Refusal> {
+    super::super::statics::check_keys(w, &["by", "count", "object", "others"])
+        .map_err(|_| "shape:attacks with others")?;
+    // "Attack different players" is no test this event makes.
+    if matches!(at(w, "different_defenders"), Value::Bool(true)) {
+        return Err("shape:attacks different defenders".into());
+    }
+    let by = at(w, "by");
+    let you = by.is_null() || player_set(by)? == PlayerSet::One(PlayerRef::You);
+    let source = crate::lower::filter::obj_ref(at(w, "object")) == Ok(ObjRef::Source);
+    let min = batch_min(at(w, "count")).filter(|_| you && source);
+    let min = min.ok_or("shape:attacks with others")?;
+    Ok(others_attack(filter(at(w, "others"))?, min))
+}
+
+/// The source attacks, and at least `min` others that pass `others` do.
+fn others_attack(others: Filter, min: u8) -> TriggerEvent {
+    let source = Filter::SameObject(ObjRef::Source);
+    // Wrong lowering (CR 508.3a): the source is one of the others.
+    let attackers = if crate::toggle::on("attacks-with-itself") {
+        others
+    } else {
+        Filter::AllOf(vec![Filter::Not(Box::new(source.clone())), others])
+    };
+    TriggerEvent::AttacksTogether {
+        this: source,
+        attackers,
+        min,
+    }
+}
+
+/// "Whenever you attack with exactly N creatures" (CR 508.3a, 603.2c); `None` for any other count.
+fn exactly(b: &Value, a: &Value) -> Option<Result<TriggerEvent, Refusal>> {
+    let [cmp, n] = at(b, "count").arr()? else {
+        return None;
+    };
+    let n = (args(n).int().filter(|_| kind(n) == Some("Constant")))?;
+    let n = u8::try_from(n).ok().filter(|&n| n >= 1)?;
+    (cmp.str() == Some("Equal")
+        && at(b, "per").str() == Some("Whole")
+        && at(b, "including").is_null()
+        && at(a, "defenders").str() == Some("Any")
+        && plain_attack(a)
+        && player_set(at(a, "by")) == Ok(PlayerSet::One(PlayerRef::You)))
+    .then_some(())?;
+    Some(filter(at(a, "attackers")).map(|f| TriggerEvent::AttacksWhole {
+        attackers: attack_of(f, Some(Relation::You)),
+        test: WholeAttack::Exactly(n),
+    }))
+}
+
 /// The batch "`including`" the source (CR 508.3a, 603.2c): a set that takes the
 /// source by its own member, so the count holds it once, and a least number of
 /// declared attackers from that set. Any other set, or another object included,
 /// is not this.
 fn this_and_others_attack(b: &Value, a: &Value, min: u8) -> Option<Result<TriggerEvent, Refusal>> {
-    let source = |v: &Value| kind(v) == Some("Source");
+    // CR 301.5, 303.4: "this creature", or the creature this is attached to.
+    let this = match crate::lower::filter::obj_ref(at(b, "including")) {
+        Ok(o @ (ObjRef::Source | ObjRef::AttachedToSource)) => o,
+        _ => return None,
+    };
     let set = at(a, "attackers");
     let holds = kind(set) == Some("AnyOf")
         && args(set).arr().is_some_and(|xs| {
             xs.iter()
-                .any(|x| kind(x) == Some("SameObject") && source(args(x)))
+                .any(|x| kind(x) == Some("SameObject") && args(x) == at(b, "including"))
         });
-    if !source(at(b, "including")) || !holds || min < 2 || !plain_attack(a) {
+    if !plain_attack(a) {
         return None;
     }
-    Some(filter(set).map(|attackers| TriggerEvent::AttacksTogether { attackers, min }))
+    // CR 508.3a: "this creature and at least two Zombies", whatever this creature is itself.
+    if !holds && this == ObjRef::Source && !at(b, "count").is_null() {
+        return Some(filter(set).map(|f| others_attack(f, min)));
+    }
+    if !holds || min < 2 {
+        return None;
+    }
+    Some(filter(set).map(|attackers| TriggerEvent::AttacksTogether {
+        this: Filter::SameObject(this),
+        attackers: any_creature(attackers),
+        min,
+    }))
+}
+
+/// The set `f` of attackers, any creature when one of its kinds is that: only creatures attack
+/// (CR 508.1a), so the creature named beside it is one of them.
+fn any_creature(f: Filter) -> Filter {
+    let creature = Filter::Type(gx_ir::filter::CardType::Creature);
+    match f {
+        Filter::AnyOf(v) if v.contains(&creature) => creature,
+        f => f,
+    }
 }
 
 /// "After this phase, there is an additional combat phase" (CR 500.8): the
-/// combat phase of `Keyword(AdditionalPhase)` by the ability's controller;
-/// `None` for every other operation.
+/// combat phase of `Keyword(AdditionalPhase)` by the ability's controller, alone or with a main
+/// phase after it, or a beginning phase; and [`added`]. `None` for every other operation.
 fn effect(k: &str, a: &Value) -> Answer<Effect> {
-    let phases = a.get("action")?.get("AdditionalPhase")?.get("phases")?;
-    if k != "Keyword" || phases.str() != Some("Combat") {
-        return None;
+    if k == "AddPhases" {
+        return added(a);
     }
+    let phases = a.get("action")?.get("AdditionalPhase")?.get("phases")?;
+    let add = match phases.str() {
+        _ if k != "Keyword" => return None,
+        Some("Combat") => Effect::AddCombat { then_main: false },
+        Some("CombatAndMain") => Effect::AddCombat { then_main: true },
+        // No "you get": it is added to whoever's turn it is.
+        Some("Beginning") => Effect::AddPart {
+            what: AddedPart::Beginning,
+            after_step: false,
+            whose: PlayerRef::ActivePlayer,
+        },
+        _ => return None,
+    };
     let actor = a.get("actor").unwrap_or(&Value::Null);
     if kind(actor) != Some("One") || kind(args(actor)) != Some("AbilityController") {
         return Some(Err("shape:additional phase actor".into()));
     }
-    Some(Ok(Effect::AddCombatAfterThis))
+    Some(Ok(add))
+}
+
+/// `AddPhases`: a player gets a number of upkeep steps or combat phases after the phase or step the
+/// turn is in (CR 500.8 to 500.10a). "After this main phase" adds nothing in another phase. A place
+/// that is not where the turn is, and something done as the added part begins, refuse by the
+/// operation's name.
+fn added(a: &Value) -> Answer<Effect> {
+    let (main, after_step) = match at(a, "anchor").str()? {
+        "AfterCurrentPhase" => (false, false),
+        "AfterCurrentMainPhase" => (true, false),
+        "AfterCurrentStep" => (false, true),
+        _ => return None,
+    };
+    let what = match at(a, "phases").str()? {
+        "Upkeep" => AddedPart::Upkeep,
+        "Combat" => AddedPart::Combat,
+        "End" => AddedPart::End,
+        _ => return None,
+    };
+    let who = Some(at(a, "actor")).filter(|w| kind(w) == Some("One"))?;
+    if !matches!(at(a, "at_start"), Value::Null) {
+        return None;
+    }
+    Some(added_part(at(a, "count"), args(who), (what, after_step, main)))
+}
+
+fn added_part(
+    n: &Value,
+    who: &Value,
+    (what, after_step, main): (AddedPart, bool, bool),
+) -> Result<Effect, crate::lower::Refusal> {
+    let whose = crate::lower::filter::player_ref(who)?;
+    let one = Effect::AddPart {
+        what,
+        after_step,
+        whose,
+    };
+    let all = match crate::lower::filter::number(n)? {
+        gx_ir::value::Value::Fixed(1) => one,
+        n => Effect::Repeat(n, vec![one]),
+    };
+    Ok(if main {
+        Effect::If {
+            cond: gx_ir::flow::Cond::During(
+                gx_ir::casting::Period::Main,
+                gx_ir::casting::Turns::Any,
+            ),
+            then: vec![all],
+            otherwise: Vec::new(),
+        }
+    } else {
+        all
+    })
 }

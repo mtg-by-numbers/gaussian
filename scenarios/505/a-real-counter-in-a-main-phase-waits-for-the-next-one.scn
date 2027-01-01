@@ -1,0 +1,49 @@
+# p1 counters a spell in their first main phase. Its next main phase is the second one of the same turn, not the one
+# that has begun (CR 603.7a), and it triggers once: the main phase after that adds nothing.
+scenario a-real-counter-in-a-main-phase-waits-for-the-next-one
+cites 505.1
+source cr-rule 505.1
+seats 2
+format duel
+tag trigger delayed counter mana oracle
+def "Deep Drain" oracle 74d3277a-38e5-4732-afed-084a56148f20
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Deep Drain" as @drain
+card p1 hand "Plain Bear" as @spell
+mana p1 {W}{W}{U}{U}{U}{B}{R}{R}{G}{G}{G}{3}
+card p1 library "Plain Bear" x 12
+card p2 library "Plain Bear" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 cast @drain target @spell
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 0
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+pool p1 2
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+count p1 stack 0
+pool p1 0

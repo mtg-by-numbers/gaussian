@@ -134,7 +134,7 @@ fn each_list(f: &Filter, l: &Lists, c: &mut Compiled, t: &mut Text<'_>) -> Resul
     let f = filter_ref(c, f, t)?;
     let k = t.reg()?;
     match l.seat {
-        Some(s) => t.lines.push(format!("ADD r{k}, r{s}, #{bits}")),
+        Some(s) => sacrifice::after_word(k, (&format!("r{s}"), bits), l.picks, c, t),
         None => t
             .lines
             .push(format!("LOAD r{k}, #{}", rest::ALL_SEATS | bits)),

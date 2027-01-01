@@ -1,0 +1,38 @@
+# The mana is there for both halves of a fused spell and one short of the splice cost beside them: the
+# splice is not offered, and the spell is cast without it (CR 702.47a, 601.2b, 702.102c).
+scenario fuse-a-splice-is-not-offered-to-a-fused-spell-that-could-not-pay-for-it
+cites 702.47a 702.102c
+source cr-rule 702.47a
+seats 4
+format commander
+tag splice fuse cost oracle
+def "Twin Lesson" oracle 97759579-b676-46e8-b566-fcad10751920
+def "Draw Splicer" oracle 5b17d3c5-6085-416e-9afd-8ed0639ae7d2
+
+[setup]
+card p1 hand "Twin Lesson" as @host
+card p1 hand "Draw Splicer" as @splice
+mana p1 {B}{R}{U}{U}{U}{U}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @host face 0 as fused target p1 target p1
+
+[expect]
+decision p1 priority main1
+pool p1 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 35
+count p1 hand 3

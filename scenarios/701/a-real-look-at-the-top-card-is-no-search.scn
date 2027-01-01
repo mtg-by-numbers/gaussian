@@ -1,0 +1,41 @@
+# Four seats. p2 scries: that is no search of a library, and p1's creature (08b13e1f-27ca-40a8-b5ed-88ac933d24bf) hears
+# nothing.
+scenario a-real-look-at-the-top-card-is-no-search
+cites 701.22a
+source cr-rule 701.22a
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Oghma" oracle 08b13e1f-27ca-40a8-b5ed-88ac933d24bf
+def "Card Peek" oracle 713332c1-5bd8-400f-bfff-c1ca0697a043
+
+[setup]
+card p1 battlefield "Card Oghma" as @c
+card p2 hand "Card Peek" as @s
+mana p2 {U}
+card p2 library "Card Bear" as @k
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @s
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+known @k p2
+
+[actions]
+p2 choose done
+
+[expect]
+stack 0
+life p1 40

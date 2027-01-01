@@ -1,0 +1,42 @@
+# The last ability of a planeswalker (Oracle id 5c780dda-ee76-482a-a610-53c321c4fdec) destroys up to three targets and returns each card put into
+# a graveyard this way under its controller's control (CR 400.7j). A token is no card, and a card that was in
+# that graveyard before stays there.
+scenario a-real-planeswalker-returns-the-cards-of-what-it-destroyed-and-no-token
+cites 400.7j
+source cr-rule 400.7j
+seats 3
+format commander
+tag planeswalker destroy return token oracle multiplayer
+def "Stand-in Walker" oracle 5c780dda-ee76-482a-a610-53c321c4fdec
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @w counter loyalty 7
+card p2 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Bear" as @tok token
+card p3 battlefield "Stand-in Wurm" as @c
+card p3 battlefield "Stand-in Wurm" as @rest
+card p2 graveyard "Stand-in Bear" as @old
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 2 target @a target @tok target @c
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @a battlefield
+controller @a p1
+zone @c battlefield
+controller @c p1
+controller @rest p3
+zone @old graveyard
+stale @tok
+count p1 battlefield 3
+stack 0

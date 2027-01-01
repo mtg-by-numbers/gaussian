@@ -1,0 +1,41 @@
+# A real creature (Oracle id a7641ee0) gives its controller's creatures with a mana ability +2/+2, itself too: when an
+# enchantment gives every creature its controller has such an ability, the 4/4 is 6/6 and a 2/2 is 4/4 (CR 113.10).
+scenario a-real-boar-that-has-a-mana-ability-given-to-it-pumps-itself
+cites 613.1f
+source cr-rule 613.1f
+seats 4
+format commander
+tag layers mana oracle multiplayer
+engine-only "a static size is read from the state alone: a cast would only put the same objects where they are"
+def "Stand-in Boar" oracle a7641ee0-9c0d-4201-9827-a775ed03797c
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Song" oracle 043f869d-b11c-4c0d-9591-2bf0df7bde55
+def "Stand-in Druid" oracle 069f6530-e65c-4d52-85f3-e0a2acd148c5
+def "Stand-in Hush" oracle 0c729806-3a23-491e-847f-23a394d27291
+
+[setup]
+card p1 battlefield "Stand-in Boar" as @r
+card p1 battlefield "Moss Bear" as @b
+card p2 battlefield "Moss Bear" as @o
+card p1 battlefield "Stand-in Song" as @e
+card p1 battlefield "Stand-in Druid" as @k
+card p2 battlefield "Stand-in Hush" attached @k
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+stats @k 1 1
+stats @r 6 6
+stats @b 4 4
+stats @o 2 2
+
+[actions]
+p1 op DESTROY @e
+
+[expect]
+stats @r 4 4
+stats @b 2 2

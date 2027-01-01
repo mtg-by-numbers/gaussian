@@ -1,0 +1,58 @@
+# A real artifact (Oracle id 8186a992) exiles cards of total mana value 3 from its player's graveyard and adds one
+# mana with no use of the stack; the counter is there at once. With less in the graveyard it is not offered.
+scenario a-real-artifact-makes-mana-for-evidence-and-counts-it
+cites 605.3b 701.59a
+source cr-rule 605.3b
+seats 4
+format commander
+tag counters oracle multiplayer
+def "Locked Tube" oracle 8186a992-9065-4a7f-bb00-1c20e01e8fb6
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Kill" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 battlefield "Locked Tube" as @x counter unlock 3
+card p1 battlefield "Locked Tube" as @y counter unlock 5
+card p2 battlefield "Locked Tube" as @z
+card p1 graveyard "Ash Bear" as @one
+card p1 graveyard "Ash Bear" as @two
+card p1 graveyard "Stand-in Kill" as @three
+card p1 library "Ash Bear" as @l1
+card p1 library "Ash Bear" as @l2
+card p1 library "Ash Bear" as @l3
+card p1 library "Ash Bear" as @l4
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @x 5
+offered activate @y 5
+
+[actions]
+p1 activate @x ability 0
+p1 choose @three
+p1 choose done
+
+[expect]
+count p1 stack 0
+counter @x unlock 4
+zone @three exile
+zone @one graveyard
+pool p1 1
+
+[actions]
+p1 activate @y ability 5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+p1 choose @l1
+p1 choose @l2
+
+[expect]
+zone @y graveyard
+count p1 hand 3

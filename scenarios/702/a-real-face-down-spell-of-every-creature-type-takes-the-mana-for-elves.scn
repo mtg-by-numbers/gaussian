@@ -1,0 +1,59 @@
+# CR 106.6, 708.4, 702.37c: a card cast face down would be a creature spell with no printed subtype, but the artifact makes
+# it every creature type, so mana that is only for Elf spells pays a part of the {3}. A sorcery can't use that mana.
+scenario a-real-face-down-spell-of-every-creature-type-takes-the-mana-for-elves
+cites 702.37c
+source cr-rule 702.37c
+seats 4
+format commander
+tag morph mana subtype oracle multiplayer
+def "Many Faces" oracle 9b2cdbed-c733-409b-b0e4-2c8960c25111
+def "Root Pillar" oracle 9e62f30d-3130-416e-b459-48b5f71f8be9
+def "Mind Bender" oracle 0aae277e-e58e-4115-b5fd-0459451e17ec
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Deep Study" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+
+[setup]
+autopay
+card p1 battlefield "Many Faces" as @faces
+card p1 hand "Root Pillar" as @pillar
+mana p1 {2}
+card p1 battlefield "Blue Isle" x 2
+card p1 hand "Mind Bender" as @down
+card p1 hand "Deep Study" as @study
+card p2 hand "Mind Bender" as @theirs
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @pillar
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Elf
+
+[expect]
+offered cast @down as face-down
+not-offered cast @study
+
+[actions]
+p1 cast @down as face-down
+
+[expect]
+tapped @pillar
+subtype @down Elf
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @down battlefield
+subtype @down Elf
+subtype @down Bear

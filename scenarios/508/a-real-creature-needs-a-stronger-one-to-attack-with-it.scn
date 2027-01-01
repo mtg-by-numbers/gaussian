@@ -1,0 +1,62 @@
+# Card A (Oracle id f835a8d3), a 4/4, attacks only if a creature with greater power attacks too. The
+# 3/3 is no company for it. The 5/5 (Oracle id bf71c210) cannot attack alone itself, and card A is
+# company for that one. Card A blocks under the same rule. The creature with defender (Oracle id
+# 35e684fd) can never attack, so it is no company.
+scenario a-real-creature-needs-a-stronger-one-to-attack-with-it
+cites 508.1c
+source cr-rule 508.1c
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Stand-in Brute" oracle f835a8d3-e117-4669-9952-6e9ce13b35fa
+def "Stand-in Raider" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Stand-in Saurian" oracle bf71c210-8fef-4eda-a943-8c52cbae6159
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wall" oracle 35e684fd-69e3-4137-bf15-94f705191f5e
+
+[setup]
+card p1 battlefield "Stand-in Brute" as @a
+card p1 battlefield "Stand-in Raider" as @raider
+card p1 battlefield "Stand-in Saurian" as @big
+card p2 battlefield "Stand-in Brute" as @block
+card p2 battlefield "Stand-in Raider" as @weak
+card p2 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Wall" as @wall
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+done-offered
+offered attack @a p2
+offered attack @raider p2
+not-offered attack @wall p2
+
+[actions]
+p1 attack @a p2
+p1 attack @raider p2
+
+[expect]
+done-not-offered
+offered attack @big p2
+
+[actions]
+p1 attack @big p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers
+offered block @weak @a
+not-offered block @block @a
+not-offered block @block @raider

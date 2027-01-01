@@ -25,8 +25,10 @@
 use super::flow::{can, can_be_impossible};
 use super::{Compiled, Text};
 use crate::filter::Refusal;
-use gx_ir::effect::Effect;
+use gx_ir::arith::Expr;
+use gx_ir::effect::{Effect, MAX_LISTS};
 use gx_ir::filter::PlayerRef;
+use gx_ir::value::Value;
 
 /// The choice `e` (`ChooseAmong` or `ChooseSubset`) with `f` applied to each step of each list.
 pub(super) fn map(e: &Effect, f: impl Fn(&Effect) -> Effect) -> Effect {
@@ -83,6 +85,8 @@ pub(super) fn effect(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     }
 }
 
+const _: () = assert!(MAX_LISTS == gx_prog::op::OPTION_MAX as usize);
+
 /// Compiles "choose one of `lists`" into `t`, chosen by `who`, else by the controller. Nothing
 /// suspends inside an open batch (CR 101.4).
 fn line(
@@ -91,6 +95,13 @@ fn line(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    // Scoped wrong compile (CR 205.2a): the last of nine is not offered.
+    let lists = match lists {
+        [some @ .., _] if some.len() == 8 && crate::toggle::on("ninth-card-type-not-offered") => {
+            some
+        }
+        all => all,
+    };
     let n = u16::try_from(lists.len()).unwrap_or(u16::MAX);
     if !(2..=gx_prog::op::OPTION_MAX).contains(&n) {
         return Err("engine:choose among".into());
@@ -110,18 +121,50 @@ fn line(
     let seat = match who {
         None => barred(lists, seat, c, t)?,
         // A villainous choice can take an impossible option (CR 701.55b), any other can't.
-        Some(_) if lists.iter().flat_map(|l| l.first()).any(can_be_impossible) => {
+        Some(_)
+            if lists
+                .iter()
+                .flat_map(|l| l.first())
+                .any(|e| can_be_impossible(e, t)) =>
+        {
             return Err("compile:impossible option of another player".into());
         }
         Some(_) => seat,
     };
     pick(
         lists,
-        (gx_prog::op::OPTION_BASE + n, 0),
+        ((gx_prog::op::OPTION_BASE + n) | told(lists, who, t), 0),
         (&seat, mark),
         c,
         t,
     )
+}
+
+/// Where a choice among `lists` by `who` is a vote for a word, the registers that count the votes, as bits of its
+/// immediate (`gx_prog::op::OPTION_VOTES`): option `i` adds one to the number in register `r + i`. 0 for any other
+/// choice, and for numbers that aren't side by side.
+fn told(lists: &[Vec<Effect>], who: Option<PlayerRef>, t: &Text<'_>) -> u16 {
+    let counts = |l: &Vec<Effect>| match l.as_slice() {
+        [Effect::BindValue(id, Value::Expr(x))]
+            if **x == Expr::Add(Value::Bound(*id), Value::Fixed(1)) =>
+        {
+            t.bound_values
+                .iter()
+                .rev()
+                .find(|b| b.0 == *id)
+                .map(|b| b.1)
+        }
+        _ => None,
+    };
+    let Some(first) = who.and_then(|_| counts(lists.first()?)) else {
+        return 0;
+    };
+    let apart = (first..).zip(lists).any(|(r, l)| counts(l) != Some(r));
+    if apart {
+        0
+    } else {
+        u16::from(first + 1) << gx_prog::op::OPTION_VOTES
+    }
 }
 
 /// The chooser operand of a choice among `lists`: `seat`, with a bit for each list that begins with
@@ -132,27 +175,35 @@ fn barred(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
-    if lists.iter().any(|l| {
-        matches!(
-            l.first(),
-            Some(Effect::Sacrifice { .. } | Effect::Discard(_) | Effect::Transform(_))
-        )
-        // With no option left the first list runs and does nothing: true of one step alone.
-        || l.len() > 1 && l.first().is_some_and(can_be_impossible)
-    }) {
+    let first: Vec<bool> = (lists.iter())
+        .map(|l| l.first().is_some_and(|e| can_be_impossible(e, t)))
+        .collect();
+    // With no option left the first list runs and does nothing: true of one step alone.
+    if first.iter().all(|&x| x) && lists[0].len() > 1
+        || lists.iter().flat_map(|l| l.first()).any(|e| {
+            matches!(
+                e,
+                Effect::Sacrifice { .. }
+                    | Effect::Discard(_)
+                    | Effect::Transform(_)
+                    | Effect::Flip(_)
+            )
+        })
+    {
         return Err("compile:option that can be impossible".into());
     }
-    if !lists.iter().flat_map(|l| l.first()).any(can_be_impossible)
-        || crate::toggle::on("impossible-option-offered")
-    {
+    if !first.contains(&true) || crate::toggle::on("impossible-option-offered") {
         return Ok(seat);
     }
     let word = t.reg()?;
     t.lines.push(format!("ADD r{word}, {seat}, #0"));
     for (i, list) in lists.iter().enumerate() {
-        let Some(e) = list.first().filter(|e| can_be_impossible(e)) else {
+        let Some(e) = list.first().filter(|_| first[i]) else {
             continue;
         };
+        if i >= usize::from(gx_prog::op::OPTION_BARS) {
+            return Err("compile:option that can be impossible".into());
+        }
         let mark = t.next;
         let can = can(e, c, t)?;
         t.lines.push(format!("JUMP_IF {can}, #{}", t.pc() + 2));
@@ -166,7 +217,7 @@ fn barred(
 /// Compiles "choose one or more of `n` options" into `t`: `lists` holds one
 /// per non-empty set, `2^n - 1` of them (CR 608.2d, 105.1).
 fn subset(lists: &[Vec<Effect>], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let n = (2..=gx_prog::op::OPTION_MAX)
+    let n = (2..=gx_prog::op::OPTION_BARS)
         .find(|n| lists.len() + 1 == 1 << n)
         .ok_or("engine:choose subset")?;
     let n = u8::try_from(n).map_err(|_| "engine:choose subset")?;
@@ -175,6 +226,59 @@ fn subset(lists: &[Vec<Effect>], c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     let imm = gx_prog::op::choose_option::pack(n, min, n);
     let mark = t.next;
     pick(lists, (imm, 1), ("ctx.controller", mark), c, t)
+}
+
+/// Compiles one mutually-exclusive arm `list`, giving it its own `ThisWay` state when no outer
+/// move is live.
+fn arm_lines(
+    list: &[Effect],
+    saved_other: &core::ops::Range<usize>,
+    first_arm: usize,
+    is_first: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if !is_first && saved_other.end == 0 {
+        t.other_arm = first_arm..t.pc();
+    }
+    let own = !t.this_way.has_moves();
+    let outer = own.then(|| {
+        let arm_body = gx_ir::effect::Body {
+            effects: list.to_vec(),
+            ..gx_ir::effect::Body::default()
+        };
+        let fresh = super::results::ThisWay::new(&arm_body, t.targets, t.this_way.is_apart());
+        core::mem::replace(&mut t.this_way, fresh)
+    });
+    let res = if own {
+        super::created::mode_lines(list, c, t)
+    } else {
+        super::created::lines(list, c, t)
+    };
+    if let Some(outer) = outer {
+        t.this_way = outer;
+    }
+    t.other_arm = saved_other.clone();
+    res
+}
+
+/// Whether any arm of `lists` contains a payment whose result register must stay live past `end`.
+fn any_pay(lists: &[Vec<Effect>]) -> bool {
+    lists.iter().any(|l| {
+        crate::walk::all(l)
+            .iter()
+            .any(|x| matches!(x, Effect::Pay { .. } | Effect::PayBy { .. }))
+    })
+}
+
+/// Emits the branch guard before arm `i` (when not the last arm) and returns its jump hole.
+fn arm_skip(k: usize, d: u8, e: u8, less: bool, t: &mut Text<'_>) -> usize {
+    match k {
+        0 => {}
+        _ if less => t.lines.push(format!("SUB r{d}, r{d}, #1")),
+        k => t.lines.push(format!("EQ r{e}, r{d}, #{k}")),
+    }
+    hole(t)
 }
 
 /// One `CHOOSE_VALUE` of immediate `imm` asked of `seat`, then the list answered `i + first`.
@@ -196,36 +300,44 @@ fn pick(
         t.release(mark, c);
     }
     let d = t.reg()?;
-    let e = t.reg()?;
+    // A vote for a word takes one from the answer before each later test, and no register for the test: the
+    // numbers of the words need them.
+    let less = first == 0 && imm >> gx_prog::op::OPTION_VOTES != 0;
+    let e = if less { d } else { t.reg()? };
     let mark = t.next;
+    let arm_mark = if any_pay(lists) { mark } else { d };
     t.lines.push(format!("CHOOSE_VALUE r{d}, #{imm}, {seat}"));
     let (saved_look, saved_found) = (t.look_used, t.found_live);
     let (mut any_look, mut any_found) = (false, false);
+    let bound = t.bound_values.len();
+    let first_arm = t.pc();
+    let saved_other = t.other_arm.clone();
     let mut ends = Vec::new();
     let mut paid: Vec<Vec<u8>> = Vec::new();
     for (i, list) in lists.iter().enumerate() {
         (t.look_used, t.found_live) = (saved_look, saved_found);
         let last = i + 1 == lists.len();
-        let skip = (!last).then(|| {
-            if i + first > 0 {
-                t.lines.push(format!("EQ r{e}, r{d}, #{}", i + first));
-            }
-            hole(t)
-        });
+        let skip = (!last).then(|| arm_skip(i + first, d, e, less, t));
         paid.iter().for_each(|r| super::pay::zero(r, t));
         let before = super::pay::results_mark(t);
-        super::created::lines(list, c, t)?;
+        t.next = arm_mark;
+        arm_lines(list, &saved_other, first_arm, i == 0, c, t)?;
         paid.push(super::pay::results_since(t, before));
         any_look |= t.look_used;
         any_found |= t.found_live;
-        t.release(mark, c);
+        // The found card of one list is read by no step after the choice: another list may have run.
+        t.bound_values.truncate(bound);
+        t.release(arm_mark, c);
+        if !last {
+            t.next = t.next.max(mark);
+        }
         if let Some(at) = skip {
             ends.push(hole(t));
             let next = t.pc();
             fill(
                 t,
                 at,
-                if i + first > 0 {
+                if i + first > 0 && !less {
                     format!("JUMP_IF_NOT r{e}, #{next}")
                 } else {
                     format!("JUMP_IF r{d}, #{next}")

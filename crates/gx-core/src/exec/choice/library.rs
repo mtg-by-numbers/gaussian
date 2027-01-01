@@ -8,13 +8,17 @@
 
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::op::{Arg, Instr, Opcode};
+use gx_state::event::emit::act_kind;
+use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::zone;
 use gx_view::derive::Buffer;
 
 use super::super::{ExecError, Regs};
 use crate::control::choose::library::zones;
+use crate::control::choose::{self, library as lib};
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
 
 // ---------------------------------------------------------------- library
@@ -51,28 +55,23 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     // names, or a scry's or surveil's top cards still to place (the op's
     // own state, kept in `aux`).
     let mut head = 0;
-    let (filter, mask, source, ctl, within) = match posed_op(cx, f, last) {
+    let (filter, cards, source, ctl, within) = match posed_op(cx, f, last) {
         Some(op @ (Opcode::Scry | Opcode::Surveil)) => {
-            let st = crate::exec::library::ScryState::decode(kept[1] as u32);
-            let mask = if st.ordering {
-                st.pending(op == Opcode::Surveil).unwrap_or(0)
-            } else {
-                st.full()
-            };
-            (None, mask, 0, 0, None)
+            let surveil = op == Opcode::Surveil;
+            let cards = crate::exec::library::offered(cx.g, seat, kept[1] as u32, surveil);
+            (None, Some(cards), 0, 0, None)
         }
         // CR 701.62a: manifest dread offers the top two cards of the library.
-        Some(Opcode::Manifest) => (None, 0b11, 0, 0, None),
+        Some(Opcode::Manifest) => {
+            let cards = crate::exec::library::Cards::top(cx.g, seat, 2);
+            (None, Some(cards), 0, 0, None)
+        }
         _ => {
-            let Some((filter, source, ctl, x)) =
+            let (filter, source, ctl, x) =
                 posed_filter_nth(cx, f, last, Opcode::Search, (0, &mut head))
-            else {
-                return Err(exec_error(e, last));
-            };
-            let Ok(within) = look_set(cx, f, last, regs) else {
-                return Err(exec_error(e, last));
-            };
-            (Some((filter, x)), 0, source, ctl, within)
+                    .ok_or_else(|| exec_error(e, last))?;
+            let within = look_set(cx, f, last, regs).map_err(|_| exec_error(e, last))?;
+            (Some((filter, x)), None, source, ctl, within)
         }
     };
     let pair = pair_of(head);
@@ -83,42 +82,174 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         owner_of(cx, f, last, regs).ok_or_else(|| exec_error(e, last))?
     };
     let names = head & crate::exec::library::HEAD_NAMES != 0;
-    // CR 701.23a: a search of several zones names them in its header.
-    let area = zones::Area::of(head, seat);
+    let looks = cards.is_some() || within.is_some();
+    let search_top = search_limit(cx, seat, looks)?;
+    let (area, none) = searchable(cx, (f, last), (seat, owner), head, looks)?;
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
-    let spec = crate::control::choose::Spec {
-        kind: if pair.is_some() || names {
-            kind | crate::control::choose::library::PAIR
-        } else {
-            kind
-        },
-        seat,
-        min,
-        max,
-        apnap: false,
-        dest: f.at,
-        reg,
-    };
-    let frame = crate::control::choose::push(cx, &spec)?;
+    if none {
+        crate::control::resolve::put_set(cx, f.at, reg, None)?;
+        return Ok(Flow::Continue);
+    }
+    let frame = open_choice(
+        cx,
+        (f.at, reg),
+        (kind, seat, min, max),
+        pair.is_some() || names,
+    )?;
     crate::control::resolve::put_set(cx, f.at, reg, None)?;
     if let Some(n) = pair {
-        pair_marks(cx, (f, last), (frame, seat), (n, area)).map_err(|_| exec_error(e, last))?;
+        pair_marks(cx, (f, last), (frame, seat), (n, area), search_top)
+            .map_err(|_| exec_error(e, last))?;
     } else if let Some((filter, x)) = filter {
         if names {
-            use crate::control::choose::library as lib;
             lib::pair_head(cx, frame, lib::NAMES)?;
         }
         let fcx = filter_cx(cx, &filter, (source, ctl, x), f);
         if let Some(a) = area {
-            zones::begin(cx, frame, &a, (&filter, &fcx))?;
+            zones::begin(cx, frame, &a, (&filter, &fcx), search_top)?;
             return Ok(Flow::Continue);
         }
-        crate::control::choose::library::begin(cx, frame, (seat, owner), (&filter, &fcx), within)?;
-    } else {
-        crate::control::choose::library::begin_top(cx, frame, seat, mask)?;
+        lib::begin(
+            cx,
+            frame,
+            (seat, owner),
+            (&filter, &fcx),
+            within,
+            search_top,
+        )?;
+    } else if let Some(cards) = cards {
+        lib::begin_slots(cx, frame, cards.as_slice())?;
     }
-    crate::control::choose::clamp_bounds(cx, frame)?;
+    if within.is_some() {
+        super::forbidden::leave_out(cx, f, frame, (last, pc), reg, regs)?;
+    }
+    choose::clamp_bounds(cx, frame)?;
     Ok(Flow::Continue)
+}
+
+/// Suspends the frame and pushes the choice that asks the search's or look's cards.
+fn open_choice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (dest, reg): (u16, u8),
+    (kind, seat, min, max): (u8, u8, u8, u8),
+    pair: bool,
+) -> Result<u16, StepError> {
+    let spec = choose::Spec {
+        kind: if pair { kind | lib::PAIR } else { kind },
+        seat,
+        min,
+        max,
+        apnap: false,
+        dest,
+        reg,
+    };
+    choose::push(cx, &spec)
+}
+
+/// The zones that a search with the header `head` names (CR 701.23a), `None` for the library alone, and whether
+/// `seat` can search none of them (CR 101.2). A search of their own library is heard here.
+fn searchable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (FrameRef, u16),
+    (seat, owner): (u8, u8),
+    head: u32,
+    looks: bool,
+) -> Result<(Option<zones::Area>, bool), StepError> {
+    use crate::exec::zones_head::{LIBRARY, ZONES};
+    if looks {
+        return Ok((zones::Area::of(head, (seat, owner)), false));
+    }
+    let barred = barred(cx, seat)?;
+    // CR 101.2: a player who can't search libraries searches the other zones the text names.
+    // Engine point (CR 101.2): wrong, they search no zone at all.
+    let without = match (barred, gx_state::mutant::on("barred-search-of-every-zone")) {
+        (false, _) => 0,
+        (true, false) => LIBRARY,
+        (true, true) => ZONES,
+    };
+    let area = zones::Area::of(head & !without, (seat, owner));
+    let none = barred && area.is_none();
+    if !none && owner == seat && area.is_none_or(|a| has_library(&a, seat)) {
+        searched(cx, seat, at)?;
+    }
+    Ok((area, none))
+}
+
+/// Whether `seat` can't search a library now (CR 101.2, 701.23a). What it would search isn't searched, nothing is
+/// found, and what the text says after it is done, a shuffle too (CR 101.3).
+fn barred<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<bool, StepError> {
+    // Engine point (CR 101.2): wrong, a player who can't search finds a card.
+    if gx_state::mutant::on("barred-search-finds") {
+        return Ok(false);
+    }
+    let mut any = false;
+    let kind = gx_prog::player_rule::kind::CANT_SEARCH;
+    crate::control::player_rules::each(cx, seat, kind, |_| any = true)?;
+    Ok(any)
+}
+
+/// Whether the zones a search names hold the library of `seat` (CR 701.23a).
+fn has_library(a: &zones::Area, seat: u8) -> bool {
+    a.zones.contains(&zone::library(usize::from(seat)))
+}
+
+/// Observes that `seat` searches their library (CR 701.23a), in a program that hears it: a batch of its own,
+/// as an activation is (`trigger::activated`), and no event is written.
+fn searched<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (f, last): (FrameRef, u16),
+) -> Result<(), StepError> {
+    let heard = crate::act::acts_on::heard(cx.env.derive.prog);
+    if !heard || goes_on(cx, f, last) || gx_state::mutant::on("search-not-heard") {
+        return Ok(());
+    }
+    let row = Event::new(K::Act, 0)
+        .with_seat(seat)
+        .with_cause(act_kind::SEARCHED);
+    cx.pull(gx_view::derive::ViewId::Chars)?;
+    let env = &mut *cx.env;
+    crate::trigger::observe_batch::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, &[row])
+        .map_err(crate::trigger::step_error)
+}
+
+/// Whether the `SEARCH` at `last` goes on with one before it: an effect that searches more than once before
+/// it shuffles searches the library only once (CR 701.23h). A search that a jump may have passed over, the
+/// other branch of a choice, is none that happened. This reads the program's text, not what was carried out: a
+/// first search that may be skipped and a second one before the same shuffle would be heard as two, and no
+/// compiled card has them.
+fn goes_on<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    last: u16,
+) -> bool {
+    // Engine point (CR 701.23h): wrong, each instruction is a search of its own.
+    if gx_state::mutant::on("each-search-is-its-own") {
+        return false;
+    }
+    // Engine point (CR 608.2c): wrong, the branch that was not taken counts as carried out.
+    let every = gx_state::mutant::on("untaken-branch-searched");
+    let (mut searched, mut passed_to) = (false, 0);
+    for k in 0..last {
+        let Some(i) = posed_instr(cx, f, k) else {
+            continue;
+        };
+        match (i.op, i.args) {
+            (Opcode::Search, _) => searched |= every || passed_to <= k,
+            (Opcode::Shuffle, _) => searched = false,
+            (Opcode::Jump, [Arg::Imm(to), ..])
+            | (Opcode::JumpIf | Opcode::JumpIfNot, [_, Arg::Imm(to), _])
+            | (
+                Opcode::ForEachObj | Opcode::ForEachSeat | Opcode::ForEachIn | Opcode::Follow,
+                [_, _, Arg::Imm(to)],
+            ) if to <= last => passed_to = passed_to.max(to),
+            _ => {}
+        }
+    }
+    searched
 }
 
 /// The owner of the library that the `SEARCH` at `last` searches for its controller
@@ -155,13 +286,29 @@ fn pair_of(head: u32) -> Option<u8> {
 /// `frame`, `n` its filter count (and `SHARED` for a shared land type search,
 /// whose first row marks the candidates alone and must mark first,
 /// CR 205.3i, 305.6). `Err` when the routine names no such filter row.
+/// The top-cards limit of a real search (CR 701.23a), asked once here where the choice is known
+/// to be a search; a look, an order or a kept set passes `None` and never asks. Engine point
+/// `search-top-cuts-a-look`: wrong, the limit also cuts a look.
+fn search_limit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    looks: bool,
+) -> Result<Option<usize>, StepError> {
+    if looks && !gx_state::mutant::on("search-top-cuts-a-look") {
+        return Ok(None);
+    }
+    let mut top = None;
+    crate::control::player_rules::search_top(cx, seat, &mut top)?;
+    Ok(top)
+}
+
 fn pair_marks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (f, last): (FrameRef, u16),
     (frame, seat): (u16, u8),
     (n, area): (u8, Option<zones::Area>),
+    search_top: Option<usize>,
 ) -> Result<(), StepError> {
-    use crate::control::choose::library as lib;
     let within = area.map_or(lib::own(seat), |a| a.zones);
     lib::pair_head(cx, frame, n)?;
     let shared = n & lib::SHARED != 0;
@@ -173,16 +320,16 @@ fn pair_marks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     if shared {
         let (filter, fcx) = row(cx, 0)?;
-        lib::begin(cx, frame, (seat, seat), (&filter, &fcx), None)?;
+        lib::begin(cx, frame, (seat, seat), (&filter, &fcx), None, search_top)?;
     }
     for j in 0..usize::from(n & 7) {
         let (filter, fcx) = row(cx, usize::from(shared) + j)?;
-        lib::mark_filter(cx, frame, within, j, (&filter, &fcx))?;
+        lib::mark_filter(cx, frame, within, j, (&filter, &fcx), search_top)?;
     }
     if let Some(a) = area {
-        zones::look(cx, &a)?;
+        zones::look(cx, &a, search_top)?;
     } else if !shared {
-        lib::look_at_library(cx, seat, seat)?;
+        lib::look_at_library(cx, seat, seat, search_top)?;
     }
     Ok(())
 }
@@ -217,12 +364,9 @@ fn filter_cx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     // CR 702.124j, 701.42b, 201.5: the name of the source or its pair.
     crate::filter_cx::fill_names(cx.g, &cx.d.view(), cx.env.derive.prog, filter, &mut fcx, 0);
-    // CR 607.2: the ability's source's own choice, read only for an atom
-    // that asks for it.
-    if filter.reads_chosen() {
-        let q = cx.read(usize::from(f.at) + crate::control::resolve::OBJ, 4) as u32;
-        crate::chosen::fill_ability(cx.g, &mut fcx, q);
-    }
+    // CR 607.2, 608.2d: what was chosen as this resolves, or the source's own choice.
+    let q = cx.read(usize::from(f.at) + crate::control::resolve::OBJ, 4) as u32;
+    crate::chosen::fill_resolving(cx.g, filter, &mut fcx, q);
     fcx
 }
 
@@ -345,7 +489,7 @@ pub(super) fn posed_filter_nth<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     };
     let x = {
         let n = cx.layout_seats();
-        crate::target::stack_x(cx.g.regions().slots, n, o.to_u32())
+        crate::target::stack_x(prog, cx.g.regions().slots, n, o.to_u32())
     };
     let ins = spell
         .ops
@@ -414,13 +558,18 @@ pub(super) fn set_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
             Arg::Reg(r) => regs.r.get(usize::from(r)).copied().unwrap_or(0xFFFF),
             _ => 0xFFFF,
         };
-        // The op pruned the set by its filter already (CR 601.3e): `c` is no cap.
-        let cap = if flags & crate::exec::cast_flag::FACE_FILTER != 0 {
+        // The op pruned the set by its filter already (CR 601.3e), or a cost it names has none: no cap. `c` may be
+        // who casts too (CR 608.2g).
+        use crate::exec::cast_flag::{self, BY, FACE_FILTER, MADNESS, cost_of};
+        let cap = if flags & (FACE_FILTER | MADNESS) != 0 {
             0xFFFF
+        } else if flags & BY != 0 {
+            cast_flag::by(cap).1
         } else {
             cap
         };
-        Some(filter_cast_set(cx, f, reg, seat, flags, cap)?)
+        let row = cost_of(kept[1] as u32);
+        Some(filter_cast_set(cx, f, (reg, seat), flags, (cap, row))?)
     } else {
         None
     };
@@ -443,20 +592,51 @@ pub(super) fn set_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     };
     let frame = crate::control::choose::push(cx, &spec)?;
     crate::control::choose::set::begin(cx, frame, f.at, reg)?;
+    super::tell_earlier(cx, (f, last), frame, regs)?;
+    if kind == crate::control::choose::kind::SET && cast_kept.is_none() {
+        super::forbidden::leave_out(cx, f, frame, (last, pc), reg, regs)?;
+    }
+    if let Some(w) = pick_rule(cx, f, last, regs) {
+        crate::control::choose::rule::set(cx, frame, w)?;
+    }
     crate::control::choose::clamp_bounds(cx, frame)?;
     Ok(Flow::Continue)
 }
 
+/// The rule the `CHOOSE_HAND` at `last` has for its picks (CR 608.2d, `choose::rule`), with the limit
+/// its register holds.
+fn pick_rule<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    last: u16,
+    regs: &Regs,
+) -> Option<u16> {
+    use gx_prog::op::choose_hand::rule;
+    let Some(Instr {
+        op: Opcode::ChooseHand,
+        args: [_, Arg::Imm(w), _],
+    }) = posed_instr(cx, f, last)
+    else {
+        return None;
+    };
+    let (kind, at) = rule::unpack(w);
+    if w & rule::REG == 0 {
+        return (w != 0).then_some(w);
+    }
+    let n = *regs.r.get(usize::try_from(at).ok()?)?;
+    Some(rule::pack(kind, n as i32))
+}
+
 /// Prunes set register `reg` of `Resolve` frame `f` to cards with at least one
-/// face `seat` can legally and affordably cast under `flags` and cap `cap`
+/// face `seat` can legally and affordably cast under `flags` and cap `cap`,
+/// for the cost of permission `row` where there is one
 /// (CR 601.2, 608.2g), returning how many remain.
 fn filter_cast_set<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    reg: u8,
-    seat: u8,
+    (reg, seat): (u8, u8),
     flags: u16,
-    cap: u32,
+    cap: (u32, Option<u16>),
 ) -> Result<usize, StepError> {
     use gx_state::event::emit::set_tail;
     use gx_state::store::d04_control_stack::FrameResolve;

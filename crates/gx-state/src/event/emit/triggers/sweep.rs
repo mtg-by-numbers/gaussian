@@ -88,7 +88,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 out.any = true;
                 let prior = self.trig_records.get(i).copied().ok_or(trig_full())?;
                 let b = mark_to_bytes(&prior);
-                self.save_row::<{ region::PENDING }>(target::MARKS, TrigMark::SIZE * i, &b, ev)?;
+                self.save_row::<{ region::PENDING }, _>(target::MARKS, TrigMark::SIZE * i, &b, ev)?;
             }
         }
         Ok(out)

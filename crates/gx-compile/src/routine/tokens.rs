@@ -14,18 +14,20 @@
 //! | count | ops |
 //! |---|---|
 //! | 1 | `CREATE_TOKEN rD, #J, who` |
-//! | 2 to [`UNROLL`] | `BATCH_OPEN`, that many `CREATE_TOKEN`, `BATCH_CLOSE` |
+//! | 2 to [`UNROLL`], none with an effect as it enters | `BATCH_OPEN`, that many `CREATE_TOKEN`, `BATCH_CLOSE` |
 //! | more, X, count or expr | evaluate count, then `BATCH_OPEN`, countdown loop on `rN` (`LE` against 0, CR 107.1b), `BATCH_CLOSE` |
 //!
 //! The two batched rows omit the pair when a batch is already open. A tapped
-//! creation ([`line_tapped`]) compiles the same ops.
+//! creation (`TokenFace::tapped`) compiles the same ops.
 
 use super::{Compiled, Text, amount, player};
 use crate::filter::Refusal;
+use gx_ir::effect::Effect;
 use gx_ir::filter::ObjRef;
-use gx_ir::tokens::CreateTokens;
+use gx_ir::tokens::{CreateTokens, EnterState, TokensEnter};
 use gx_ir::value::Value;
 use gx_prog::filter::{prop, seats};
+use gx_prog::op::next_attack;
 
 /// Fixed counts up to this are unrolled; past it, a loop.
 pub const UNROLL: u16 = 4;
@@ -61,7 +63,8 @@ pub(super) fn made(t: &Text<'_>) -> usize {
     ks.len()
 }
 
-/// Compiles one token-making effect.
+/// Compiles one token-making effect. A face that is made tapped (CR 614.1d) is marked so in the program
+/// (`crate::tokens::body`): `CREATE_TOKEN` puts it onto the battlefield tapped, with no `Tap` event.
 pub(super) fn line(k: &CreateTokens, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let fixed = match &k.count {
         Value::Fixed(n) => Some(u16::try_from(*n).map_err(|_| "compile:negative amount")?),
@@ -84,62 +87,50 @@ pub(super) fn line(k: &CreateTokens, c: &mut Compiled, t: &mut Text<'_>) -> Resu
     }
     // No compiled routine reads this destination: every creation shares one
     // register, so an unrolled investigate fits (CR 701.16a).
-    let d = match t.token_dest {
-        Some(d) => d,
-        None => {
-            let d = t.reg()?;
-            t.token_dest = Some(d);
-            d
-        }
-    };
+    let d = token_dest(t)?;
     let op = format!("CREATE_TOKEN r{d}, #{j}, {who}");
-    let alone = t.batched;
-    match fixed {
-        Some(1) => t.lines.push(op),
-        Some(n) if n <= UNROLL => {
-            if !alone {
-                t.lines.push("BATCH_OPEN".into());
-            }
-            for _ in 0..n {
-                t.lines.push(op.clone());
-            }
-            if !alone {
-                t.lines.push("BATCH_CLOSE".into());
-            }
-        }
-        _ => {
-            let from = from.unwrap_or_else(|| "#0".to_owned());
-            let left = t.reg()?;
-            let done = t.reg()?;
-            if !alone {
-                t.lines.push("BATCH_OPEN".into());
-            }
-            t.lines.push(format!("LOAD r{left}, {from}"));
-            let head = t.pc();
-            t.lines.push(format!("LE r{done}, r{left}, #0"));
-            let exit = head + 5;
-            t.lines.push(format!("JUMP_IF r{done}, #{exit}"));
-            t.lines.push(op);
-            t.lines.push(format!("SUB r{left}, r{left}, #1"));
-            t.lines.push(format!("JUMP #{head}"));
-            if !alone {
-                t.lines.push("BATCH_CLOSE".into());
-            }
-        }
-    }
-    Ok(())
+    copies(op, d, (fixed, from), t)
 }
 
-/// "Create N tokens tapped" (CR 111.1, 614.1d): the same `CREATE_TOKEN` ops
-/// as [`line`]. The token face the placeholder names is marked "made tapped"
-/// (`crate::tokens::body`), so `CREATE_TOKEN` puts the token onto the
-/// battlefield tapped, with no `Tap` event; a copy of it is not (CR 707.2).
-pub(super) fn line_tapped(
-    k: &CreateTokens,
-    c: &mut Compiled,
+/// `op`, which makes one token in register `d`, so many times as one event, each token with what the
+/// effects behind the creation say it enters with ([`super::entering`]).
+pub(super) fn copies(
+    op: String,
+    d: u8,
+    (fixed, from): (Option<u16>, Option<String>),
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    line(k, c, t)
+    let mut ops = vec![op];
+    super::entering::with(&super::entering::take(t), &format!("r{d}"), &mut ops);
+    let batch = !t.batched && (fixed != Some(1) || ops.len() > 1);
+    // An effect of its own is one line for however many tokens have it: the line is the row's (`effects::next_part`).
+    let once = ops.iter().any(|l| l.starts_with("ADD_EFFECT "));
+    let few = fixed.filter(|&n| n <= UNROLL && (n == 1 || !once));
+    let count = match few {
+        Some(_) => None,
+        None => Some((t.reg()?, t.reg()?)),
+    };
+    if batch {
+        t.lines.push("BATCH_OPEN".into());
+    }
+    for _ in 0..few.unwrap_or(0) {
+        t.lines.extend_from_slice(&ops);
+    }
+    if let Some((left, done)) = count {
+        let from = from.unwrap_or_else(|| format!("#{}", fixed.unwrap_or(0)));
+        t.lines.push(format!("LOAD r{left}, {from}"));
+        let head = t.pc();
+        t.lines.push(format!("LE r{done}, r{left}, #0"));
+        let exit = head + 4 + ops.len();
+        t.lines.push(format!("JUMP_IF r{done}, #{exit}"));
+        t.lines.append(&mut ops);
+        t.lines.push(format!("SUB r{left}, r{left}, #1"));
+        t.lines.push(format!("JUMP #{head}"));
+    }
+    if batch {
+        t.lines.push("BATCH_CLOSE".into());
+    }
+    Ok(())
 }
 
 /// "Create an X/X token, where X is ..." (CR 111.3, 208.2, 608.2h): one token
@@ -331,11 +322,40 @@ fn emit_attached(
     Ok(())
 }
 
+/// The one register a routine's creations share for the token they make.
+fn token_dest(t: &mut Text<'_>) -> Result<u8, Refusal> {
+    if let Some(d) = t.token_dest {
+        return Ok(d);
+    }
+    let d = t.reg()?;
+    t.token_dest = Some(d);
+    Ok(d)
+}
+
+/// Compiles creating one Aura token attached to the player `host` (CR 303.4f, 702.5d).
+fn line_on_player(
+    k: &CreateTokens,
+    host: gx_ir::filter::PlayerRef,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let (j, who, seat) = (made(t), player(&k.who, t)?, player(&host, t)?);
+    let d = token_dest(t)?;
+    let alone = t.batched;
+    if !alone {
+        t.lines.push("BATCH_OPEN".into());
+    }
+    emit_attached((d, j), (&who, &seat), (Some(1), None), t)?;
+    if !alone {
+        t.lines.push("BATCH_CLOSE".into());
+    }
+    Ok(())
+}
+
 /// Compiles creating tokens entering attached to `host` (CR 111.1, 303.4i,
 /// 701.7a): `CREATE_TOKEN` + `ATTACH_TO` inside one batch so the token enters
 /// attached non-interactively, and an Aura token whose host is gone or illegal
 /// is not created.
-pub(super) fn line_attached(
+fn line_attached(
     k: &CreateTokens,
     host: ObjRef,
     c: &mut Compiled,
@@ -356,16 +376,13 @@ pub(super) fn line_attached(
         _ => Some(amount(&k.count, c, t)?),
     };
     let (j, who) = (made(t), player(&k.who, t)?);
-    let d = match t.token_dest {
-        Some(d) => d,
-        None => {
-            let d = t.reg()?;
-            t.token_dest = Some(d);
-            d
-        }
-    };
+    let d = token_dest(t)?;
     let alone = t.batched;
-    let host_op = if host == ObjRef::EventSubject {
+    let returned_set = match host {
+        ObjRef::Returned(idx) => t.returned_set(idx),
+        _ => None,
+    };
+    let host_op = if host == ObjRef::EventSubject || returned_set.is_some() {
         None
     } else {
         Some(super::resolve_obj(host, t)?)
@@ -381,6 +398,18 @@ pub(super) fn line_attached(
             super::if_there(&op, t, emit)?;
         } else {
             emit(t)?;
+        }
+    } else if let Some(s) = returned_set {
+        // CR 713.8c (ruling 2023-09-01): create one token attached to each legal returning host.
+        let member = t.reg()?;
+        let head = t.pc();
+        t.lines.push(String::new());
+        let op = format!("r{member}");
+        emit_attached((d, j), (&who, &op), (fixed, from.as_deref()), t)?;
+        t.lines.push(format!("NEXT #{head}"));
+        let end = t.pc();
+        if let Some(l) = t.lines.get_mut(head) {
+            *l = format!("FOR_EACH_IN r{member}, s{s}, #{end}");
         }
     } else {
         let (group, member) = (super::event_group_filter_ref(c), t.reg()?);
@@ -400,66 +429,146 @@ pub(super) fn line_attached(
     Ok(())
 }
 
-/// "Create N tokens that enter attacking" (CR 508.4, 506.3, 111.1): the
-/// creation ops of [`line`], collected into `s0` (`COLLECT_NEXT`) so the
-/// tokens exist before any is put into the combat, then per token
-/// `ENTER_ATTACKING` and `RESELECT`:
-///
-/// | `at` | per token |
-/// |---|---|
-/// | `Some(p)` | `ENTER_ATTACKING t, p` (the loop's seat) |
-/// | `None` | `GET #ATTACKED` of the source, `ENTER_ATTACKING t, that`, `ENTER_ATTACKING t, first opponent`, `ENTER_ATTACKING t, ctx.controller`, `RESELECT t, #256` |
-///
-/// The token is never declared (CR 508.4). When the source attacks nothing (an
-/// enchantment, a spell), `GET` leaves its register dead and the op skips, so
-/// the second `ENTER_ATTACKING` starts the token at the first live opponent of
-/// the ability's controller, the third at that player when the first opponent
-/// is the one who controls the token (each skips a creature that attacks
-/// already), and `RESELECT` asks the token's controller (one defender: no question, CR 101.3). A
-/// token that may not attack only enters (CR 506.3, 508.4a). Not in a batch:
-/// the objects do not exist until it closes.
-pub(super) fn line_attacking(
-    k: &CreateTokens,
-    at: Option<&gx_ir::filter::PlayerRef>,
-    walker: bool,
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-) -> Result<(), Refusal> {
-    if k.count == Value::Fixed(0) {
-        return Ok(());
+/// Compiles an effect that makes tokens and nothing else.
+pub(super) fn make(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    match e {
+        Effect::CreateTokens(k) => line(k, c, t),
+        Effect::CreateTokensSized(k, (p, n)) => line_sized(k, (p, n), c, t),
+        Effect::CreateTokenCopies(k) => super::m1p::copytok::line(k, c, t),
+        Effect::CreateTokenCopiesEach(k) => super::m1p::copytok::each(k, c, t),
+        _ => Err("compile:tokens that enter so".into()),
     }
-    line_attacking_with(at, walker, "attacking-token-not-attacking", c, t, |c, t| {
-        line(k, c, t)
-    })
 }
 
-/// "Create N tokens that enter blocking `host`" (CR 509.4, 111.1): the
-/// creation ops of [`line`] collected into `s0`, then `ENTER_BLOCKING t, host`
-/// per token. The tokens are never declared as blockers (CR 509.4).
-pub(super) fn line_blocking(
-    k: &CreateTokens,
-    host: gx_ir::filter::ObjRef,
+/// The number of tokens [`make`] is told to make, when it is one number.
+fn count(e: &Effect) -> Option<&Value> {
+    match e {
+        Effect::CreateTokens(k) | Effect::CreateTokensSized(k, _) => Some(&k.count),
+        Effect::CreateTokenCopies(k) => Some(&k.count),
+        _ => None,
+    }
+}
+
+/// Whether `e` makes exactly one token.
+pub(super) fn makes_one(e: &Effect) -> bool {
+    count(e) == Some(&Value::Fixed(1))
+}
+
+/// Tokens that are attacking, blocking or attached as they enter. The first two are collected
+/// into `s0` (`COLLECT_NEXT`) as [`make`] makes them, so they exist before any is put into the
+/// combat; they are never declared (CR 508.4, 509.4). For each token:
+///
+/// | State | Ops |
+/// |---|---|
+/// | `Attacking(Some(p))` | `ENTER_ATTACKING t, p` (the loop's seat) |
+/// | `Attacking(None)` | `GET #ATTACKED` of the source, `ENTER_ATTACKING t, that`, `ENTER_ATTACKING t, first opponent`, `ENTER_ATTACKING t, ctx.controller`, `RESELECT t, #256` |
+/// | `Blocking(o)` | `ENTER_BLOCKING t, o`; in a batch `ENTER_BLOCKING -, o, #1` in front ([`blocking_in_batch`]) |
+/// | `AttachedTo(o)` | the batch of the creation, `ATTACH_TO t, o` after each ([`line_attached`]) |
+/// | `AttachedToPlayer(p)` | the same with the seat of `p` for the host ([`line_on_player`]) |
+///
+/// When the source attacks nothing (an enchantment, a spell), `GET` leaves its register dead and
+/// the op skips, so the second `ENTER_ATTACKING` starts the token at the first live opponent of
+/// the ability's controller, the third at that player when the first opponent is the one who
+/// controls the token (each skips a creature that attacks already), and `RESELECT` asks the
+/// token's controller (one defender: no question, CR 101.3). A token that may not attack only
+/// enters (CR 506.3, 508.4a). Not in a batch: the objects do not exist until it closes.
+///
+/// It attacks as it enters, though (CR 508.4, 611.3c): [`next_attacking`] in front of the creation says so,
+/// and the ops above settle whom, or put onto the attack what a question in between kept from it.
+pub(super) fn entering(x: &TokensEnter, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let (at, walker) = match (x.state, &x.make) {
+        (EnterState::AttachedTo(h), Effect::CreateTokens(k)) => {
+            return line_attached(k, h, c, t);
+        }
+        // CR 702.5d: one Aura for the player; the op makes none that may not enchant them (CR 303.4i).
+        (EnterState::AttachedToPlayer(p), Effect::CreateTokens(k))
+            if k.count == Value::Fixed(1) && k.face.subtypes.iter().any(|s| s == "Aura") =>
+        {
+            return line_on_player(k, p, t);
+        }
+        (EnterState::AttachedTo(_) | EnterState::AttachedToPlayer(_), _) => {
+            return Err("engine:token attached".into());
+        }
+        (EnterState::Blocking(h), _) => return line_blocking(&x.make, h, c, t),
+        (EnterState::Attacking(at), _) => (at, false),
+        (EnterState::AttackingOrWalker(p), _) => (Some(p), true),
+    };
+    if count(&x.make) == Some(&Value::Fixed(0)) {
+        return Ok(());
+    }
+    let copies = matches!(
+        x.make,
+        Effect::CreateTokenCopies(_) | Effect::CreateTokenCopiesEach(_)
+    );
+    let skip = if copies {
+        "copy-token-attacking-not-attacking"
+    } else {
+        "attacking-token-not-attacking"
+    };
+    line_attacking_with(at.as_ref(), walker, skip, c, t, |c, t| make(&x.make, c, t))
+}
+
+/// "Create N tokens that enter blocking `host`" (CR 509.4, 111.1).
+fn line_blocking(
+    made: &Effect,
+    host: ObjRef,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if k.count == Value::Fixed(0) {
+    if count(made) == Some(&Value::Fixed(0)) {
         return Ok(());
     }
-    if !c.adds.is_empty() || t.batched {
-        return Err("engine:token blocking in a mana ability or a batch".into());
+    if !c.adds.is_empty() {
+        return Err("engine:token blocking in a mana ability".into());
+    }
+    if t.batched {
+        return blocking_in_batch(made, host, c, t);
     }
     const COLLECT: &str = "COLLECT_NEXT s0";
     if t.lines.last().map(String::as_str) != Some(COLLECT) {
         t.lines.push(COLLECT.into());
     }
     let mark = t.next;
-    line(k, c, t)?;
+    make(made, c, t)?;
     t.release(mark, c);
     // Scoped wrong compile (CR 509.4): the token enters and never blocks.
     if crate::toggle::on("blocking-token-not-blocking") {
         return Ok(());
     }
+    if host == ObjRef::EventSubject {
+        return super::evmember::each(c, t, |_, t, attacker| block_with(attacker, t));
+    }
     let attacker = super::guards::resolve_obj(host, t)?;
+    block_with(&attacker, t)
+}
+
+/// [`line_blocking`] in an open batch, whose tokens are not there before it closes: the op in front of the
+/// creation says whom they block as they enter (CR 509.4).
+fn blocking_in_batch(
+    made: &Effect,
+    host: ObjRef,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if host == ObjRef::EventSubject {
+        return Err("engine:token blocking in a batch".into());
+    }
+    let blocks = !crate::toggle::on("blocking-token-not-blocking");
+    if blocks {
+        let attacker = super::guards::resolve_obj(host, t)?;
+        let how = next_attack::NEXT;
+        t.lines
+            .push(format!("ENTER_BLOCKING ctx.self, {attacker}, #{how}"));
+    }
+    make(made, c, t)?;
+    if blocks {
+        t.lines.push(NEXT_ATTACK_OFF.into());
+    }
+    Ok(())
+}
+
+/// Each token of `s0` blocks `attacker`.
+fn block_with(attacker: &str, t: &mut Text<'_>) -> Result<(), Refusal> {
     let r = t.reg()?;
     let head = t.pc();
     t.lines.push(String::new());
@@ -470,26 +579,6 @@ pub(super) fn line_blocking(
         *l = format!("FOR_EACH_IN r{r}, s0, #{end}");
     }
     Ok(())
-}
-
-/// "Create N token copies that enter attacking" (CR 508.4, 707.2, 506.3).
-pub(super) fn line_copy_attacking(
-    k: &gx_ir::tokens::CopyTokens,
-    at: Option<&gx_ir::filter::PlayerRef>,
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-) -> Result<(), Refusal> {
-    if k.count == Value::Fixed(0) {
-        return Ok(());
-    }
-    line_attacking_with(
-        at,
-        false,
-        "copy-token-attacking-not-attacking",
-        c,
-        t,
-        |c, t| super::m1p::copytok::line(k, c, t),
-    )
 }
 
 fn line_attacking_with(
@@ -510,11 +599,16 @@ fn line_attacking_with(
     if t.lines.last().map(String::as_str) != Some(COLLECT) {
         t.lines.push(COLLECT.into());
     }
+    // Scoped wrong compile (CR 508.4): the token enters and never attacks.
+    let attacks = !crate::toggle::on(skip_toggle);
+    if attacks {
+        next_attacking(at, c, t)?;
+    }
     let mark = t.next;
     emit(c, t)?;
     t.release(mark, c);
-    // Scoped wrong compile (CR 508.4): the token enters and never attacks.
-    if !crate::toggle::on(skip_toggle) {
+    if attacks {
+        t.lines.push(NEXT_ATTACK_OFF.into());
         enter_attacking_in(0, at, walker, c, t)?;
     }
     Ok(())
@@ -523,6 +617,47 @@ fn line_attacking_with(
 /// `RESELECT`'s second operand for "every defender, and the creature's controller chooses"
 /// (`gx-core::exec::reselect`, CR 508.4).
 const ITS_CONTROLLER: u16 = 1 << 8;
+/// `RESELECT`'s second operand for "the player it attacks, or a planeswalker they control" (CR 508.4).
+pub(crate) const ITS_PLAYER: u16 = 1 << 9;
+
+/// The op that ends what [`next_attack`] began, or `ENTER_BLOCKING` with a third operand.
+pub(crate) const NEXT_ATTACK_OFF: &str = "ENTER_ATTACKING ctx.self, ctx.self, #4";
+const _: () = assert!(next_attack::OFF == 4);
+
+/// The op that has what the ops after it put onto the battlefield attack `target` as it enters (CR 508.4,
+/// 611.3c); `how` adds to it ([`next_attack`]).
+pub(crate) fn next_attack(target: &str, how: u16) -> String {
+    format!(
+        "ENTER_ATTACKING ctx.self, {target}, #{}",
+        next_attack::NEXT | how
+    )
+}
+
+/// [`next_attack`] at `at`, or at what the source attacks, or any opponent: which one is asked once the
+/// object is there ([`enter_attacking_in`]).
+pub(super) fn next_attacking(
+    at: Option<&gx_ir::filter::PlayerRef>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    // Scoped wrong compile (CR 508.4): the plain ops alone say what it attacks, and get it wrong.
+    if crate::toggle::on("attacking-token-spares-ability-controller") {
+        return Ok(());
+    }
+    let mark = t.next;
+    let line = match at {
+        Some(p) => next_attack(&player(p, t)?, 0),
+        None => {
+            let d = t.reg()?;
+            t.lines
+                .push(format!("GET r{d}, ctx.self, #{}", prop::ATTACKED));
+            next_attack(&format!("r{d}"), next_attack::ANY)
+        }
+    };
+    t.lines.push(line);
+    t.release(mark, c);
+    Ok(())
+}
 
 /// Puts every object collected in set register `s{set_reg}` onto the attack
 /// (CR 508.4, 508.7): at `at` when given, else at the source's `#ATTACKED`

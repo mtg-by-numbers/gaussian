@@ -1,0 +1,42 @@
+# A real planeswalker (Oracle id a0c956dc), board 1 of 6, played on its own text and rulings.
+scenario a-real-planeswalker-a0c956dc-1
+cites 602.2b 608.1
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle a0c956dc-d7de-4f11-b76f-7537fbee1731
+def "Stand-in B" oracle ec49dfcf-d16d-4621-af4b-4a6f09043221
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 battlefield "Card Under Test" as @s counter loyalty 6
+card p2 battlefield "Stand-in B" as @r
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 activate @s ability 0 target @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+subtype @r Goblin
+subtype @r Elf
+counter @s loyalty 8
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+subtype @r Goblin
+decision p2 priority

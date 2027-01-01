@@ -1,0 +1,68 @@
+# Four seats. An enchantment (7080fb43-5d93-41f5-87d3-bc1801805ea0) makes p2 draw an additional card in p2's draw step. With its ability on the stack, after p2's first
+# draw, p1 casts a real creature with flash (ea5103f5-27e0-4eb1-902c-7f34652d6bf3): the additional card is not the first of the step,
+# though the creature never saw that one.
+scenario a-real-creature-that-came-after-the-first-draw-of-the-step-hears-the-next
+cites 700.1
+source cr-rule 700.1
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Bow" oracle ea5103f5-27e0-4eb1-902c-7f34652d6bf3
+def "Card Extra" oracle 7080fb43-5d93-41f5-87d3-bc1801805ea0
+def "Card Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+card p1 hand "Card Bow" as @w
+card p1 battlefield "Card Extra" as @x
+card p1 battlefield "Card Swamp" as @h0
+card p1 battlefield "Card Swamp" as @h1
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p2 draw
+p2 pass
+p3 pass
+p4 pass
+p1 activate @h0
+p1 activate @h1
+p1 cast @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p3 39
+stack 1
+tokens p1 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose target p4
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0
+life p4 39
+tokens p1 1

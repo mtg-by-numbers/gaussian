@@ -1,0 +1,35 @@
+# A creature comes as a copy of a bear of the same player, so with its name: nothing triggers.
+scenario a-real-enchantment-ignores-a-creature-that-came-as-another-of-its-player
+cites 201.2a
+source cr-rule 201.2a
+seats 4
+format commander
+tag oracle multiplayer name draw trigger copy
+def "Watchful Plan" oracle 4f9e07ae-6341-4b46-9f77-f17ab659d266
+def "Plain Mirror" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Watchful Plan" as @w
+card p1 hand "Plain Mirror" as @n
+card p1 battlefield "Plain Bear" as @b
+mana p1 {3}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b
+
+[expect]
+stack 0
+stats @n 2 2
+count p1 hand 0

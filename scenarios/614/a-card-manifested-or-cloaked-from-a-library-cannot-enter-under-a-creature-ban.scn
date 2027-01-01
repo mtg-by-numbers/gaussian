@@ -1,0 +1,54 @@
+# Four seats. With 753cb2b2-24ce-484f-a2d0-be6fd2c67ebd keeping creature cards in libraries from
+# entering (ruling 2019-07-12), neither manifest (0f5b79ca-9f80-420b-a6c5-bb2a9a95c7e7) nor cloak
+# (73b8adea-1786-44fc-b190-bf240b07f5b6) can put a noncreature land card from the library onto the
+# battlefield as a face-down creature: it stays in the library (CR 614.17d, 701.40f, 701.58f, 101.2).
+scenario a-card-manifested-or-cloaked-from-a-library-cannot-enter-under-a-creature-ban
+cites 614.17 101.2
+source cr-rule 614.17d
+seats 4
+format commander
+tag oracle multiplayer
+def "Cage" oracle 753cb2b2-24ce-484f-a2d0-be6fd2c67ebd
+def "Stand-in Manif" oracle 0f5b79ca-9f80-420b-a6c5-bb2a9a95c7e7
+def "Stand-in Cloak" oracle 73b8adea-1786-44fc-b190-bf240b07f5b6
+def "Yard Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p2 battlefield "Cage"
+card p1 hand "Stand-in Manif" as @m
+card p1 hand "Stand-in Cloak" as @c
+mana p1 {3}{W}{U}
+card p1 library "Yard Forest" as @f
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @f library
+decision p1 priority main1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @f library
+zone @c battlefield
+decision p1 priority main1

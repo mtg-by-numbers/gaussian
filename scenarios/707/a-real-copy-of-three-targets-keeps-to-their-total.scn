@@ -1,0 +1,63 @@
+# p1 copies (Oracle id a1f55890) a spell for up to three cards of total mana value 3 or less (Oracle id 34a7026f): 1, 1 and 1. The first
+# target becomes a card of 2, so the third, beside the second of 1, may not be kept; it becomes a card of 0 (CR 115.7d, 115.7e).
+scenario a-real-copy-of-three-targets-keeps-to-their-total
+cites 707.10c
+source cr-rule 707.10c
+seats 4
+format commander
+tag oracle target copy
+def "Stand-in Patch" oracle 34a7026f-c6ca-4d89-8364-fd60fb613634
+def "Stand-in One" oracle 39780477-01ba-40c6-8fe6-2178efb10b92
+def "Stand-in Zero" oracle 61023b48-0433-4993-9534-308c08cef07e
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Echo Charm" oracle a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca
+
+[setup]
+autopay
+mana p1 {W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}{W}{U}{B}{R}{G}
+card p1 hand "Stand-in Patch" as @s
+card p1 hand "Echo Charm" as @e
+card p1 graveyard "Stand-in One" as @one1
+card p1 graveyard "Stand-in One" as @one2
+card p1 graveyard "Stand-in One" as @one3
+card p1 graveyard "Moss Bear" as @two
+card p1 graveyard "Stand-in Zero" as @zero
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 choose target @one1
+p1 choose target @one2
+p1 choose target @one3
+p1 cast @e target @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @two
+p1 choose target @one2
+
+[expect]
+decision p1 choose
+offered target @zero
+not-offered target @one3
+not-offered target @one1
+not-offered choose done
+
+[actions]
+p1 choose target @zero
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @two battlefield
+zone @one2 battlefield
+zone @one1 graveyard
+zone @one3 graveyard

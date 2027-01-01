@@ -1,0 +1,27 @@
+# Two modes must each target a different player, and only one player can be targeted: no two modes
+# can be chosen, so the ability is removed from the stack and nothing is asked (CR 603.3c).
+scenario a-real-pair-of-modes-without-two-players-to-target-is-removed
+cites 603.3c
+source cr-rule 603.3c
+seats 2
+tag trigger modes oracle
+def "Stand-in Dragon" oracle 2143f413-7baa-4fd6-a7ca-32f52bfa553f
+def "Stand-in Wall" oracle 291c7abf-9d64-4ba0-ae21-e3459edc9a95
+
+[setup]
+card p1 battlefield "Stand-in Dragon" as @d
+card p2 battlefield "Stand-in Wall" as @w
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority
+stack 0
+tokens p1 0
+tokens p2 0

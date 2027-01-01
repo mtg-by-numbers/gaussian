@@ -1,0 +1,32 @@
+# graveyard ability: target player and their creature take 3; source exiled as cost.
+scenario a-real-graveyard-ability-deals-three-to-a-player-and-a-creature-of-theirs
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag oracle target damage
+def "Stand-in ac96d27c" oracle ac96d27c-dbae-4094-9209-3ef143f64713
+def "Stand-in 12cc800c" oracle 12cc800c-c7be-4811-8207-fd01a99cc892
+def "Stand-in 14c8f55d" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in 59e7f2ae" oracle 59e7f2ae-4535-4191-98be-3e65b6b2befa
+[setup]
+life p2 40
+card p1 graveyard "Stand-in ac96d27c" as @s
+mana p1 {3}{R}{R}
+card p2 battlefield "Stand-in 14c8f55d" as @g
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+[actions]
+p1 activate @s ability 1 target p2 target @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+life p2 37
+zone @g graveyard
+zone @s exile

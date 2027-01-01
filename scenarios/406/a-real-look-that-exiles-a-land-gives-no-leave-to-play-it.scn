@@ -1,0 +1,52 @@
+# Four seats. p1 may cast the exiled card, and a land card is not cast: it cannot be played.
+scenario a-real-look-that-exiles-a-land-gives-no-leave-to-play-it
+cites 406.3
+source cr-rule 406.3
+seats 4
+format commander
+tag exile look land oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Blade" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Lord" oracle d5be0ff6-39d9-4f9f-a028-e62dc38463f2
+
+[setup]
+card p1 hand "Stand-in Lord" as @c
+mana p1 {3}{B}{B}
+card p1 battlefield "Stand-in Island" as @i
+card p2 library "Stand-in Bolt" as @a
+card p2 library "Stand-in Bear" as @b
+card p2 library "Stand-in Forest" as @l
+card p2 library "Stand-in Blade" as @d
+tape pick 3 0
+tape pick 2 0
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @l
+
+[expect]
+zone @l exile
+face-down @l
+known-to @l p1
+hidden-from @l p2
+hidden-from @l p3
+not-playable @l
+decision p1 priority

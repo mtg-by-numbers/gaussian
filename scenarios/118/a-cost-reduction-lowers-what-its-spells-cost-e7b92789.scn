@@ -1,0 +1,34 @@
+scenario a-cost-reduction-lowers-what-its-spells-cost-e7b92789
+cites 118.7
+source cr-rule 118.7
+seats 4
+format commander
+tag oracle
+def "Card A" oracle e7b92789-47a9-430a-ad57-be7b6c3d63cb
+def "Card B" oracle 4b7ac066-e5c7-43e6-9e7e-2739b24a905d
+def "Card C" oracle 83c8a3a6-2e1a-4e26-8847-6d066f42d906
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 hand "Card B" as @b
+card p1 hand "Card C" as @c
+mana p1 {C}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable @b
+
+[actions]
+p1 cast @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @b battlefield
+pool p1 0

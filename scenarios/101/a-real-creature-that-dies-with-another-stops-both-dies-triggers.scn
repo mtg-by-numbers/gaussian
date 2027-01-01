@@ -1,0 +1,56 @@
+# Card A (Oracle id 3d21f710) says that creatures entering or dying cause no ability to trigger. It
+# dies in the same event as a creature that draws a card when it dies: that trigger looks back to a
+# board with card A on it (CR 603.10a), so no card is drawn. The next such creature dies later and
+# draws one.
+scenario a-real-creature-that-dies-with-another-stops-both-dies-triggers
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag trigger multiplayer oracle
+def "Stand-in Faerie" oracle 3d21f710-6bbc-41ae-a8e5-02debe3e02bd
+def "Stand-in Crab" oracle df4569d7-ee75-4ba0-bbc3-7766ac686523
+def "Stand-in Wrath" oracle d057289d-5e28-43d5-8ff3-4a1bc723477d
+
+[setup]
+card p2 battlefield "Stand-in Faerie" as @hush
+card p1 battlefield "Stand-in Crab" as @one
+card p1 hand "Stand-in Crab" as @two
+card p1 hand "Stand-in Wrath" as @w1
+card p1 hand "Stand-in Wrath" as @w2
+mana p1 {W}{W}{W}{W}{U}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hush graveyard
+zone @one graveyard
+stack 0
+count p1 hand 2
+
+[actions]
+p1 cast @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @w2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @two graveyard
+stack 1

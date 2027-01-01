@@ -1,0 +1,114 @@
+# CR 508.4, 508.1: the real land keeps home each creature that attacked during its controller's last turn.
+# @hound was declared as an attacker, the real ninjutsu creature only put in attacking: in p1's next turn
+# that one can attack. p2's creature attacks in p2's turn, and p2's next turn it can't.
+scenario a-real-land-keeps-home-each-creature-that-attacked-in-its-controllers-last-turn
+cites 508.4 508.1
+source cr-rule 508.4
+seats 4
+format commander
+tag combat static turn multiplayer oracle
+def "Hazy Hall" oracle 57d7deaf-ee08-49ab-b239-1c77a1f65225
+def "Shadow Stalker" oracle 1e79b7bf-8a2d-4585-81d0-755dce78a4ea
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Black Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Hazy Hall" as @hall
+card p1 hand "Shadow Stalker" as @ninja
+card p1 battlefield "Ash Bear" as @scout
+card p1 battlefield "Ash Bear" as @hound
+card p2 battlefield "Ash Bear" as @o
+card p1 battlefield "Black Mire" as @b1
+card p1 battlefield "Black Mire" as @b2
+card p1 battlefield "Black Mire" as @b3
+card p1 battlefield "Black Mire" as @b4
+turn p1 begin-combat
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @scout p3
+p1 attack @hound p3
+
+[expect]
+attacking @scout
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority blockers
+
+[actions]
+p1 activate @b1
+p1 activate @b2
+p1 activate @b3
+p1 activate @b4
+p1 activate @ninja ability 0
+p1 choose @scout
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attacking @ninja
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+offered attack @o p3
+
+[actions]
+p2 attack @o p3
+p2 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+p1 activate @b1
+p1 choose done
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hall battlefield
+untapped @hound
+not-offered attack @hound p3
+offered attack @ninja p3
+
+[actions]
+p1 attack done
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+untapped @o
+not-offered attack @o p3

@@ -1,30 +1,35 @@
 //! What an object was linked to before the batch that moves it: its host (CR 603.10c),
-//! what it was attacking (CR 608.2h, 113.7a) and the counters it had (CR 122.2), for the
-//! triggers the batch makes; and which waiting abilities read what it was attacking.
+//! what it was attacking (CR 608.2h, 113.7a), the counters it had (CR 122.2) and what it fought
+//! (CR 509.1g), for the triggers the batch makes; and which waiting abilities read what it was
+//! attacking.
 //!
 //! The store keeps what a departed object was attacking only for an ability of that object
 //! that reads it (`GET` of `prop::ATTACKED`; `gx_state`'s `spill::attacking`): [`awaited`]
-//! asks the abilities that wait as it leaves, [`heard`] those its leaving triggers.
+//! asks the abilities that wait as it leaves, [`heard`] those its leaving triggers. For an object
+//! of a waiting trigger's event it is kept when that trigger counts those objects by whom they
+//! attack ([`pending_counts`], [`stack_counts`]).
 //!
 //! The counters go with a trigger only when an ability that reads counters triggered on the
-//! object or is its own ([`any_counted`]): the trigger is written after the move, which clears
-//! them, and an ability that waited already has them from the fold before the move.
+//! object or is its own ([`any_kept`]): the trigger is written after the move, which clears
+//! them, and an ability that waited already has them from the fold before the move. So do the
+//! blockers of an attacker and what a blocker blocked, when an ability of the creature's own
+//! triggered in a game with an ability that asks (`rare::FOUGHT`).
 //!
 //! Cost: one status bit for an object that leaves and is no attacker. The routines are read
 //! only for an attacking creature that leaves with an ability of its own waiting or triggering,
-//! and for an object with counters whose leaving triggers something.
+//! and for an object with counters, or a creature that fights, whose leaving triggers something.
 
-use gx_prog::filter::prop;
-use gx_prog::op::{Arg, Instr, Opcode};
+use gx_prog::filter::{self as pf, prop};
+use gx_prog::op::{Arg, Instr, Opcode, next_attack};
 use gx_prog::spell::Spell;
 use gx_state::event::emit::{
-    EmitError, KeptCells, Regions, attacked_kept_unread, combat_attacked, kind_of, pflag,
+    EmitError, FIGHTS, KeptCells, Regions, attacked_kept_unread, combat_attacked, kind_of, pflag,
 };
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{Capacity, CapacityExceeded};
 use gx_state::store::{ObjRef, d01_store_identity_zones::Slot};
 use gx_state::zone::status;
-use gx_view::derive::{Buffer, Program};
+use gx_view::derive::{Buffer, Program, View};
 use gx_view::trig_index::{self, ABILITY_RECORD, filter};
 
 use super::pending::used_pending;
@@ -46,11 +51,12 @@ pub struct LeftRows<'a> {
     /// One a row; none when no object of the batch had a link.
     pub(crate) rows: &'a [Left],
     /// The counters of the objects that left with some and whose leaving triggered an ability
-    /// that reads counters: one entry of a `TriggerPend` tail each ([`KeptCells::put`]).
+    /// that reads counters, and what the creatures fought that had a trigger of their own: one entry of
+    /// a `TriggerPend` tail each ([`KeptCells::put`], `Regions::put_fought`).
     pub(crate) kept: &'a [u16],
 }
 
-/// Words for the counters one batch keeps: an entry of six kinds for as many objects as the
+/// Words for what one batch keeps: an entry of six kinds, or of six creatures, for as many objects as the
 /// last-known spill pool of the largest store has entries. The rows of one batch hold less in a
 /// full pool, so it is the pool that ends first.
 pub(crate) const KEPT_TAIL: usize = gx_state::store::n8::S / 8 * 15;
@@ -67,9 +73,16 @@ fn reads(s: &Spell<'_>) -> bool {
             .and_then(|o| Instr::decode(*o).ok())
             .map(|i| i.args[0])
     };
+    // The same for what is about to enter: any defender will do.
+    let next = |i: usize| {
+        let o = s.ops.get(i).filter(|o| o.is(Opcode::EnterAttacking));
+        o.and_then(|o| Instr::decode(*o).ok())
+            .is_some_and(|x| matches!(x.args[2], Arg::Imm(how) if how & next_attack::ANY != 0))
+    };
     s.ops.iter().enumerate().any(|(i, o)| {
         o.is(Opcode::Get)
             && Instr::decode(*o).is_ok_and(|x| x.args[2] == Arg::Imm(u16::from(prop::ATTACKED)))
+            && !next(i + 1)
             && (enters(i + 1).is_none() || enters(i + 1) != enters(i + 2))
     })
 }
@@ -80,6 +93,65 @@ fn trigger_reads(prog: &dyn Program, ability: u16) -> bool {
         && prog
             .trigger_by_routine(ability)
             .is_some_and(|t| reads(&t.effect))
+}
+
+/// Whether effect `s` counts, or goes through, the objects of its event by whom they attack, or asks
+/// one of them, or reads what it attacks (CR 608.2h).
+fn counts(s: &Spell<'_>) -> bool {
+    s.ops.iter().any(|o| {
+        // Engine point (CR 608.2h): wrong, whom the object of the event attacked is not kept.
+        let member = o.is(Opcode::Get) && !gx_state::mutant::on("subject-attack-not-kept");
+        if member {
+            return Instr::decode(*o).is_ok_and(|x| {
+                x.args[2] == Arg::Imm(u16::from(prop::ATTACKED)) && matches!(x.args[1], Arg::Reg(_))
+            });
+        }
+        // A test names its one object in a register, whatever its filter says of the event.
+        let asks = o.is(Opcode::Test) && !gx_state::mutant::on("asked-attack-not-kept");
+        (asks || o.is(Opcode::Count) || o.is(Opcode::ForEachObj))
+            && Instr::decode(*o).is_ok_and(|i| match i.args[1] {
+                Arg::Imm(k) => (s.consts.get(usize::from(k)..).and_then(pf::Filter::decode))
+                    .is_some_and(|f| (asks || f.is_event_group()) && f.reads_attacked()),
+                _ => false,
+            })
+    })
+}
+
+/// Whether the ability of the used pending row `row` reads whom the objects of its event attack.
+pub(super) fn pending_counts<B: ?Sized>(
+    r: &Regions<'_, B>,
+    prog: &dyn Program,
+    row: usize,
+) -> bool {
+    r.pending.get(row).is_some_and(|p| {
+        p.flags & pflag::PROGRAM != 0
+            && p.ability & ABILITY_RECORD == 0
+            && prog
+                .trigger_by_routine(p.ability)
+                .is_some_and(|t| counts(&t.effect))
+    })
+}
+
+/// Whether the ability in stack slot `slot` reads whom the objects of its event attack.
+pub(super) fn stack_counts<B: ?Sized>(r: &Regions<'_, B>, prog: &dyn Program, slot: u16) -> bool {
+    r.slots
+        .get(usize::from(slot))
+        .and_then(|s| crate::control::resolve::effect_of(prog, s))
+        .is_some_and(|s| counts(&s))
+}
+
+/// Whether attacking creature `obj` attacks a player or a planeswalker now: a battle is neither
+/// (CR 310.8).
+pub(super) fn attacks_no_battle<B: ?Sized>(r: &Regions<'_, B>, v: &View<'_>, obj: u32) -> bool {
+    attacks(r, obj)
+        && combat_attacked(r, obj).checked_sub(1).is_some_and(|t| {
+            t < crate::exec::SEAT_LIMIT
+                || gx_state::store::resolve(r.slots, ObjRef::from_u32(t))
+                    .and_then(|i| gx_view::chars::get(v, usize::from(i)))
+                    .is_some_and(|e| {
+                        gx_view::chars::types(&e) & crate::control::combat::ty::PLANESWALKER != 0
+                    })
+        })
 }
 
 /// Whether `obj` is on the battlefield and was chosen as an attacker.
@@ -155,8 +227,20 @@ fn reads_counters(s: &Spell<'_>) -> bool {
     })
 }
 
+/// Whether effect `s` deals damage in a game where a replacement asks for the counters of a source of
+/// damage that has left ([`gx_prog::side::WORN_KEPT`]; CR 608.2h, 614.1a).
+fn damages(prog: &dyn Program, s: &Spell<'_>) -> bool {
+    use Opcode::{DealDamage, DealDamageExcess, DealDamageUnpreventable};
+    prog.side_flags() & gx_prog::side::flag(gx_prog::side::WORN_KEPT) != 0
+        && (s.ops.iter()).any(|o| {
+            [DealDamage, DealDamageExcess, DealDamageUnpreventable]
+                .iter()
+                .any(|d| o.is(*d))
+        })
+}
+
 /// The slot of `obj`, when it has counters and an ability that phase 2 matched in `m`, on `obj`
-/// or of `obj`, reads counters.
+/// or of `obj`, reads counters or deals damage that a replacement may ask them of.
 fn counted<B: ?Sized, D: Buffer + ?Sized>(
     r: &Regions<'_, B>,
     d: &D,
@@ -164,6 +248,10 @@ fn counted<B: ?Sized, D: Buffer + ?Sized>(
     m: &Matches<'_>,
     obj: u32,
 ) -> Option<Slot> {
+    // Engine point (CR 122.2, 603.10a): wrong, an object that left had no counters.
+    if gx_state::mutant::on("leaving-counters-not-kept") {
+        return None;
+    }
     let si = gx_state::store::resolve(r.slots, ObjRef::from_u32(obj))?;
     let s = r.slots.get(usize::from(si)).filter(|s| KeptCells::any(s))?;
     let idx = trig_index::read(d).ok()?;
@@ -171,38 +259,60 @@ fn counted<B: ?Sized, D: Buffer + ?Sized>(
         .iter()
         .any(|x| {
             let e = idx.entry(usize::from(x.entry));
+            let delayed = e.ability & ABILITY_RECORD != 0;
+            // Engine point (CR 122.8, 608.2h, 603.7): wrong, delayed triggers drop the leaving object's counters.
+            if delayed && gx_state::mutant::on("delayed-leaving-counters-not-kept") {
+                return false;
+            }
             (e.source == obj || x.subject == obj)
-                && e.subject_filter & filter::PROGRAM != 0
-                && e.ability & ABILITY_RECORD == 0
+                && (e.subject_filter & filter::PROGRAM != 0 || delayed)
                 && prog
-                    .trigger_by_routine(e.ability)
-                    .is_some_and(|t| reads_counters(&t.effect))
+                    .trigger_by_routine(e.ability & !ABILITY_RECORD)
+                    .is_some_and(|t| reads_counters(&t.effect) || damages(prog, &t.effect))
         })
         .then_some(*s)
 }
 
-/// Whether a row moves an object whose counters a trigger of the batch reads.
+/// Whether `obj` is an attacker or a blocker, an ability of its own matched in phase 2 (`m`), and
+/// some ability of the game asks what its source fights.
+fn fought<B: ?Sized, D: Buffer + ?Sized>(
+    r: &Regions<'_, B>,
+    d: &D,
+    prog: &dyn Program,
+    m: &Matches<'_>,
+    obj: u32,
+) -> bool {
+    prog.rare() & gx_prog::rare::FOUGHT != 0
+        && gx_state::store::resolve(r.slots, ObjRef::from_u32(obj))
+            .and_then(|i| r.slots.get(usize::from(i)))
+            .is_some_and(|s| s.status & FIGHTS != 0)
+        && trig_index::read(d).is_ok_and(|idx| {
+            let mut own = m.as_slice().iter();
+            own.any(|x| idx.entry(usize::from(x.entry)).source == obj)
+        })
+}
+
+/// Whether a row moves an object whose counters a trigger of the batch reads, or a creature whose
+/// own trigger may ask what it fought.
 #[inline]
-pub(in crate::act) fn any_counted<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
+pub(in crate::act) fn any_kept<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
     d: &D,
     prog: &dyn Program,
     rows: &[Event],
     m: &Matches<'_>,
 ) -> bool {
-    // Engine point (CR 122.2, 603.10a): wrong, an object that left had no counters.
-    if !m.any_counters
-        || m.as_slice().is_empty()
-        || gx_state::mutant::on("leaving-counters-not-kept")
-    {
+    if !m.any_kept || m.as_slice().is_empty() {
         return false;
     }
     let r = g.regions();
-    rows.iter()
-        .any(|ev| super::is_object_move(ev) && counted(&r, d, prog, m, ev.a).is_some())
+    rows.iter().any(|ev| {
+        super::is_object_move(ev)
+            && (counted(&r, d, prog, m, ev.a).is_some() || fought(&r, d, prog, m, ev.a))
+    })
 }
 
-/// [`with_left`]'s `f` with the counters of the objects that [`any_counted`] found.
+/// [`with_left`]'s `f` with what is kept of the objects that [`any_kept`] found.
 #[cold]
 #[inline(never)]
 fn with_kept<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
@@ -215,15 +325,21 @@ fn with_kept<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     let mut kept = [0u16; KEPT_TAIL];
     let mut n = 0usize;
     let r = g.regions();
+    let full = EmitError::Capacity(CapacityExceeded {
+        what: Capacity::Pool,
+        need: 1,
+        free: 0,
+    });
     for ev in rows.iter().filter(|ev| super::is_object_move(ev)) {
         if let Some(s) = counted(&r, &*d, prog, m, ev.a) {
-            let full = EmitError::Capacity(CapacityExceeded {
-                what: Capacity::Pool,
-                need: 1,
-                free: 0,
-            });
             let to = kept.get_mut(n..).unwrap_or(&mut []);
             n += KeptCells::put(ev.a, &s, r.counter_spill, to)
+                .ok_or(ActError::Trigger(full.into()))?;
+        }
+        if fought(&r, &*d, prog, m, ev.a) {
+            let to = kept.get_mut(n..).unwrap_or(&mut []);
+            n += r
+                .put_fought(ev.a, to)
                 .ok_or(ActError::Trigger(full.into()))?;
         }
     }
@@ -240,7 +356,7 @@ fn with_kept<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
 pub(in crate::act) fn with_left<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     (g, d, prog): (&mut G, &mut D, &dyn Program),
     rows: &[Event],
-    (m, counters): (&mut Matches<'_>, bool),
+    (m, keeps): (&mut Matches<'_>, bool),
     f: impl FnOnce(&mut G, &mut D, &mut Matches<'_>, LeftRows<'_>) -> Result<(), ActError>,
 ) -> Result<(), ActError> {
     const NONE: Left = Left {
@@ -272,7 +388,7 @@ pub(in crate::act) fn with_left<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     }
     let n = rows.len().min(crate::trigger::MAX_MATCHES);
     let left = left.get(..n).unwrap_or(&[]);
-    if counters {
+    if keeps {
         return with_kept((g, d, prog), rows, left, m, f);
     }
     let kept = &[];

@@ -1,0 +1,37 @@
+# Spells cost {1} more. The Speaker lets a permanent spell be cast for eight energy counters, and the only
+# source of mana is a creature that asks for one energy too. There are nine: all are paid.
+scenario nine-energy-pay-for-a-spell-and-for-its-mana
+cites 118.3 107.14
+source cr-rule 118.3
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Test Speaker" oracle 00037840-6089-42ec-8c5c-281f9f474504
+def "Test Sphere" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+def "Test Channeler" oracle df1a8846-b4da-4e9b-8cf3-ee687e4c606b
+def "Test Shambler" oracle 17ae652c-b1c7-4dde-ae9e-50b9e286776c
+
+[setup]
+energy p1 9
+card p1 battlefield "Test Speaker" as @source
+card p2 battlefield "Test Sphere" as @sphere
+card p1 battlefield "Test Channeler" as @elf
+card p1 hand "Test Shambler" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+p1 activate @elf ability 0
+
+[expect]
+energy p1 0
+tapped @elf
+zone @spell stack

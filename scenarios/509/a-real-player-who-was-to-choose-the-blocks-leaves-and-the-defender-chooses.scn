@@ -1,0 +1,72 @@
+# The third player's ability (Oracle id e70cac5e-674e-4df7-94c7-77f8801e3941) has them choose how the second player's creature blocks. They
+# concede while they are asked: the second player declares, and the creature still must block (CR 611.2a).
+scenario a-real-player-who-was-to-choose-the-blocks-leaves-and-the-defender-chooses
+cites 509.1a 104.3a
+source cr-rule 509.1a
+seats 4
+format commander
+tag keyword multiplayer oracle combat choice leave
+def "Orc Chief" oracle e70cac5e-674e-4df7-94c7-77f8801e3941
+def "Red Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p3 battlefield "Orc Chief" as @chief3
+card p1 battlefield "Red Giant" as @a1
+card p1 battlefield "Red Giant" as @a2
+card p2 battlefield "Moss Bear" as @b1
+card p2 battlefield "Moss Bear" as @b2
+mana p3 {R}{R}{3}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 activate @chief3
+p3 choose 0
+p3 choose 0
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a1 p2
+p1 attack @a2 p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p3 blockers
+
+[actions]
+p3 block @b1 @a1
+
+[expect]
+decision p3 blockers
+blocking @b1
+blocked @a1
+
+[actions]
+p3 concede
+
+[expect]
+lost p3
+decision p2 blockers
+out-of-combat @b1
+offered block @b1 @a1
+offered block @b1 @a2
+done-not-offered

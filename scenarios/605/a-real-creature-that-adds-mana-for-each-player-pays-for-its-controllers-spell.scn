@@ -1,0 +1,38 @@
+# A real creature (Oracle id 7baaf462) pays {1} and taps for {B}{R}{G} for each player. Its controller's own share pays for
+# a real {B}{R}{G} creature, and each other player has three mana of their own (CR 106.4, 601.2g, 605.3b).
+scenario a-real-creature-that-adds-mana-for-each-player-pays-for-its-controllers-spell
+cites 605.3b 601.2g
+source cr-rule 605.3b
+seats 4
+format commander
+tag cast mana oracle
+def "Stand-in Shaman" oracle 7baaf462-b0e6-4e21-86a7-73a883c4c9f7
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Lizard" oracle ea74e89e-0724-4744-a6c9-e35c415624fb
+
+[setup]
+card p1 battlefield "Stand-in Shaman" as @y
+card p1 battlefield "Stand-in Wood" as @f0
+card p1 hand "Stand-in Lizard" as @h
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @h
+
+[actions]
+p1 cast @h
+p1 activate @f0 ability 0
+p1 activate @y ability 0
+
+[expect]
+zone @h stack
+tapped @y
+pool p1 0
+pool p2 3
+pool p3 3
+pool p4 3

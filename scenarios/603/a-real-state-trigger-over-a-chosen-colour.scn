@@ -1,0 +1,54 @@
+# As it enters its controller chooses a colour, and it is sacrificed when they control no permanent of
+# that colour. p1 chooses red and has one red permanent; p2's red one does not count. The red one
+# leaves, and the ability triggers.
+scenario a-real-state-trigger-over-a-chosen-colour
+cites 603.8 607.2d
+source cr-rule 603.8
+seats 4
+format commander
+tag oracle multiplayer
+def "Straw Man" oracle 8353f834-678a-4fa1-857a-8bfdfb8d6378
+def "Red Cub" oracle 0e6fe04f-b20d-4df9-a7ac-edebc3bcc9be
+def "Blue Cub" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+
+[setup]
+card p1 hand "Straw Man" as @s
+mana p1 {5}
+card p1 battlefield "Red Cub" as @r
+card p1 battlefield "Blue Cub"
+card p2 battlefield "Red Cub"
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose R
+
+[expect]
+chosen-colour @s R
+count p1 stack 0
+
+[actions]
+p1 op DESTROY @r
+p1 pass
+p2 op GAIN_LIFE p4 1
+
+[expect]
+events TriggerPend 1
+zone @s battlefield
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s graveyard

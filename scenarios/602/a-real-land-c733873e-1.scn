@@ -1,0 +1,39 @@
+# A real land (Oracle id c733873e), board 1 of 2, played on its own text and rulings.
+scenario a-real-land-c733873e-1
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle c733873e-77db-471f-8061-139db24f7e7c
+def "Stand-in B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 battlefield "Card Under Test" as @s
+card p1 graveyard "Stand-in B" as @y0
+card p1 graveyard "Stand-in B" as @y1
+card p1 graveyard "Stand-in B" as @y2
+card p1 graveyard "Stand-in B" as @y3
+card p1 graveyard "Stand-in B" as @y4
+card p1 graveyard "Stand-in B" as @y5
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+
+[expect]
+not-offered activate @s 1
+
+[actions]
+p1 activate @s
+
+[expect]
+life p1 39
+decision p1 priority

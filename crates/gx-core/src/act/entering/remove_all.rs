@@ -14,7 +14,7 @@ use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause, status};
 use gx_view::ce;
-use gx_view::ce::part::{Op, Part, Program, Rel, copy_val, layer, layout, zone_bit};
+use gx_view::ce::part::{Op, Part, Program, Rel, copy_val, layer, zone_bit};
 use gx_view::chars::{self, ch_flag, kw};
 use gx_view::derive::{Buffer, PullCx, Source, View, ViewId};
 use gx_view::emblem;
@@ -24,7 +24,7 @@ use crate::replace::ReplError;
 use super::exceptions::Exceptions;
 
 mod project_own;
-use project_own::flush_own;
+use project_own::{due, entering_counters, flush_own};
 
 /// Prospective battlefield characteristics of an entering permanent, face down
 /// included (CR 614.12, 708.2a).
@@ -34,7 +34,8 @@ struct Prospective {
     changeling: bool,
     ctl: u8,
     commander: bool,
-    alt_paid: bool,
+    /// The facts word it keeps from its spell, or from its own other face.
+    facts: u64,
     on_bf: bool,
     sig: u128,
     power: i16,
@@ -43,7 +44,12 @@ struct Prospective {
     obj: u32,
     card: u16,
     face: u8,
+    /// Its copiable values, exceptions included (`copy_val`).
+    copy: u32,
 }
+
+/// What enters, its slot and the batch it enters in, whose rows hold its counters.
+type Entrant<'a> = (&'a Prospective, usize, &'a [Event]);
 
 /// Source details resolved for one live `ce` entry (static or `CeRecord`).
 struct EntrySource<'a> {
@@ -114,7 +120,10 @@ struct EnterInfo {
     owner: u8,
     is_token: bool,
     is_copy: bool,
-    transformed: bool,
+    /// The one card or token it is, by the face that will be up, whatever it copies.
+    shown: (u16, u8),
+    /// For a `SetFace` with `SAME_FACE_FLAG`, whether the permanent will have its back face up.
+    same_turn_back: Option<bool>,
     tapped: bool,
     commander: bool,
     prev_inc: u16,
@@ -125,7 +134,7 @@ pub(super) type Target = (usize, Option<(u16, u8)>, Exceptions);
 
 fn enter_info<B: ?Sized>(r: &Regions<'_, B>, (si, mf, _): Target, ev: &Event) -> Option<EnterInfo> {
     if ev.cause == Cause::Create as u8 {
-        let (card, face, ctl) = (ev.b as u16, (ev.b >> 16) as u8, super::create_owner(ev));
+        let (card, face, ctl) = (ev.b as u16, (ev.b >> 16) as u8, super::own::create_ctl(ev));
         return Some(EnterInfo {
             card,
             face,
@@ -133,7 +142,8 @@ fn enter_info<B: ?Sized>(r: &Regions<'_, B>, (si, mf, _): Target, ev: &Event) ->
             owner: ctl,
             is_token: ev.flags() & CREATE_TOKEN != 0,
             is_copy: ev.flags() & CREATE_EXTRA == CREATE_COPY,
-            transformed: false,
+            shown: (card, face),
+            same_turn_back: None,
             tapped: ev.flags() & enter_face::CREATE_TAPPED != 0,
             commander: false,
             prev_inc: r.slots.get(si).map_or(0, |s| s.incarnation),
@@ -152,6 +162,7 @@ fn enter_info<B: ?Sized>(r: &Regions<'_, B>, (si, mf, _): Target, ev: &Event) ->
     } else {
         super::grant::enters_under(r.n, slot, ev)
     };
+    let same_turn = turn && ev.flags() & gx_state::event::emit::face_change::SAME_FACE_FLAG != 0;
     let (card, face) = mf.unwrap_or((slot.card, super::enter_face_of(ev, slot)));
     Some(EnterInfo {
         card,
@@ -160,11 +171,15 @@ fn enter_info<B: ?Sized>(r: &Regions<'_, B>, (si, mf, _): Target, ev: &Event) ->
         owner,
         is_token: slot.status & status::TOKEN != 0,
         is_copy: slot.status & status::COPY != 0,
-        transformed: if turn {
-            face != 0
-        } else {
-            ev.b & enter_face::TRANSFORMED != 0
-        },
+        shown: (
+            slot.card,
+            if turn {
+                face
+            } else {
+                super::enter_face_of(ev, slot)
+            },
+        ),
+        same_turn_back: same_turn.then_some(ev.c() != 0),
         tapped: if turn {
             slot.status & status::TAPPED != 0
         } else {
@@ -173,6 +188,28 @@ fn enter_info<B: ?Sized>(r: &Regions<'_, B>, (si, mf, _): Target, ev: &Event) ->
         commander: chars::is_commander(slot),
         prev_inc: ObjRef::from_u32(ev.a).incarnation,
     })
+}
+
+/// Whether an entering or transforming permanent is a transformed permanent (CR 701.27h, 707.8a).
+fn entering_transformed(
+    prog: &dyn Program,
+    patches: &[gx_state::store::d11_copy_faces::Patch],
+    info: &EnterInfo,
+    made: Exceptions,
+) -> bool {
+    if let Some(back) = info.same_turn_back {
+        return back;
+    }
+    if info.is_token && made.id() != 0 {
+        let single = match made.over(patches, |all| chars::face_mark_of(all, made.id())) {
+            gx_prog::copy::SAME_FACES_BACK => return true,
+            gx_prog::copy::SAME_FACES => return false,
+            gx_prog::copy::SINGLE_FACED => true,
+            _ => false,
+        };
+        return chars::is_transformed(prog, info.shown, single);
+    }
+    chars::is_transformed(prog, info.shown, false)
 }
 
 /// Builds the entering permanent's prospective battlefield characteristics for
@@ -194,15 +231,12 @@ fn prospective<G: EmitStore + ?Sized>(
     };
     let v = copy_val::pack(info.card, info.face, made.id());
     let (printed, subtypes) = made.over(r.patches, |all| chars::values_patched(prog, all, v));
-    // CR 712.6d, 710.1c: a transformed or flipped back face's mana value comes
-    // from its front face's mana cost.
-    let mana_value = if info.face != 0
-        && info.face & copy_val::PROFILE == 0
-        && matches!(prog.layout(info.card), layout::TRANSFORMING | layout::FLIP)
-    {
-        prog.face(info.card, 0).mana_value
-    } else {
+    // CR 712.6d, 710.1c: a back face's mana value comes from its front face's mana cost, but not
+    // where it is another permanent's that this one enters as a copy of.
+    let mana_value = if target.1.is_some() {
         printed.mana_value
+    } else {
+        made.over(r.patches, |all| chars::own_mana_value(prog, all, v))
     };
     let mut st = 1u64 << pf::status::PERMANENT;
     if info.tapped {
@@ -214,8 +248,8 @@ fn prospective<G: EmitStore + ?Sized>(
     if info.is_copy {
         st |= 1u64 << 5; // 02-signature status bit 5: copy
     }
-    if info.transformed {
-        st |= 1u64 << 6;
+    if entering_transformed(prog, r.patches, &info, made) {
+        st |= 1u64 << pf::status::TRANSFORMED;
     }
     if !info.is_token && !info.is_copy {
         st |= 1u64 << pf::status::CARD;
@@ -240,18 +274,16 @@ fn prospective<G: EmitStore + ?Sized>(
     };
     // CR 400.7, 614.12: a resolving spell from the stack carries `facts::ALT` onto the
     // permanent it becomes, and a permanent transforming in place keeps its own facts word.
-    let alt_paid = ev.cause != Cause::Create as u8
-        && (turn || r.slots.get(si).is_some_and(|s| s.zone == zone::stack(r.n)))
-        && r.facts
-            .get(si)
-            .is_some_and(|&w| gx_state::facts::get(w, gx_state::facts::ALT) != 0);
+    let kept = ev.cause != Cause::Create as u8
+        && (turn || r.slots.get(si).is_some_and(|s| s.zone == zone::stack(r.n)));
+    let facts = r.facts.get(si).copied().filter(|_| kept).unwrap_or(0);
     Some(Prospective {
         types: printed.types,
         subtypes,
         changeling: chars::every_creature_type(&printed),
         ctl: info.ctl,
         commander: info.commander,
-        alt_paid,
+        facts,
         on_bf: turn,
         sig,
         power: printed.power,
@@ -260,6 +292,7 @@ fn prospective<G: EmitStore + ?Sized>(
         obj,
         card: info.card,
         face: info.face,
+        copy: v,
     })
 }
 
@@ -268,7 +301,7 @@ fn part_filter_ok<B: ?Sized>(
     prog: &dyn Program,
     r: &Regions<'_, B>,
     (e, src_slot, you): (&CeEntry, Option<&Slot>, u8),
-    ent: &Prospective,
+    (ent, si, staged): Entrant<'_>,
     f: &pf::Filter,
 ) -> bool {
     let cand = Candidate {
@@ -285,9 +318,20 @@ fn part_filter_ok<B: ?Sized>(
         commander: f.reads_commander() && ent.commander,
         // A prospective permanent is not attacking (CR 508.1b).
         defender: 0,
-        // CR 122.1: a site that compiles no counters atom (`filter::compile`
-        // refuses `engine:counter filter site`) reads no count.
-        counters: 0,
+        // CR 614.12, 122.1: the counters it enters with, as far as the batch says them. Engine point: none.
+        counters: if f.reads_counters()
+            && !gx_state::mutant::on("entering-counters-unread-by-a-scope")
+        {
+            entering_counters(
+                (r.slots, r.counter_spill),
+                si,
+                ent,
+                f.counter_kind(),
+                staged,
+            )
+        } else {
+            0
+        },
         printed: 0,
         turn_history: 0,
         attached_to: 0,
@@ -329,7 +373,7 @@ fn part_filter_ok<B: ?Sized>(
 
 /// Resolves a static `CeEntry`'s source when it is live, functions in its zone
 /// (battlefield permanent or command-zone emblem, CR 114.4, 604.5), is phased
-/// in and face up, is not slot `si`, meets any walk-time condition, and (in
+/// in and face up, is not slot `si`, and (in
 /// Layer 6) still has its abilities; returns `(src_slot, controller)`.
 fn active_source<'a, B: ?Sized>(
     prog: &dyn Program,
@@ -357,13 +401,7 @@ fn active_source<'a, B: ?Sized>(
     if e.layer >= layer::L6 && src_ch.flags & ch_flag::LOST_ALL != 0 {
         return None;
     }
-    let you = src_ch.controller();
-    let held = r.seats.get(usize::from(you)).map_or(0, |s| s.designations);
-    let face = (copy_val::card(src_ch.copy), copy_val::face(src_ch.copy));
-    if ce::designation_gate(prog, e, face, held) == Some(false) {
-        return None;
-    }
-    Some((src_slot, you))
+    Some((src_slot, src_ch.controller()))
 }
 
 /// Resolves liveness, source slot, controller, and record registers for a
@@ -484,6 +522,15 @@ fn apply_subtypes(prog: &dyn Program, ent: &mut Prospective, part: &Part) {
             }
             ent.changeling = all;
         }
+        Op::ClearLandSubtypes if ent.types & sub_ty::LAND != 0 => {
+            for id in ent
+                .subtypes
+                .iter_mut()
+                .filter(|id| **id != 0 && prog.subtype_types(**id) & sub_ty::LAND != 0)
+            {
+                *id = 0;
+            }
+        }
         Op::AddSubtypes if all && can_all => ent.changeling = true,
         Op::RemoveSubtypes => {
             if all {
@@ -514,12 +561,10 @@ fn apply_part(
 ) -> bool {
     match part.op {
         Op::Control => {
-            let seat = match (part.arg, part.from_regs, regs) {
-                (_, true, Some([s, ..])) => s as u8,
-                (Part::EFFECT_CONTROLLER, _, _) => you,
-                (a, _, _) => a as u8,
-            };
-            if left & seat_bit(seat) == 0 {
+            // "The monarch" is asked of what a permanent is attached to alone, which nothing entering is.
+            if let Some(seat) = part.control_seat(you, regs)
+                && left & seat_bit(seat) == 0
+            {
                 ent.ctl = seat;
                 set_field(&mut ent.sig, pf::sig::CTL, 8, u64::from(seat_bit(seat)));
             }
@@ -541,7 +586,11 @@ fn apply_part(
             ent.types = t as u16;
             retain_fitting(prog, ent);
         }
-        Op::AddSubtypes | Op::RemoveSubtypes | Op::SetSubtypes | Op::SetCreatureSubtypes => {
+        Op::AddSubtypes
+        | Op::RemoveSubtypes
+        | Op::SetSubtypes
+        | Op::SetCreatureSubtypes
+        | Op::ClearLandSubtypes => {
             apply_subtypes(prog, ent, part);
             if chars::is_basic_land_set(prog, part)
                 && ent.types & sub_ty::LAND != 0
@@ -598,8 +647,9 @@ fn scope_matches<B: ?Sized>(
     r: &Regions<'_, B>,
     pfs: bool,
     (e, part, src): (&CeEntry, &Part, &EntrySource<'_>),
-    ent: &Prospective,
+    it: Entrant<'_>,
 ) -> bool {
+    let ent = it.0;
     if part.filter.types_any != 0 && ent.types & part.filter.types_any == 0 {
         return false;
     }
@@ -612,7 +662,7 @@ fn scope_matches<B: ?Sized>(
         && (!pfs
             || prog
                 .part_filter(e.routine, e.part)
-                .is_none_or(|f| part_filter_ok(prog, r, (e, src.slot, src.you), ent, f)))
+                .is_none_or(|f| part_filter_ok(prog, r, (e, src.slot, src.you), it, f)))
 }
 
 /// Projects one live `ce` entry in Layers 2..=6 onto `ent`; returns `true` if
@@ -621,7 +671,7 @@ fn project_entry<B: ?Sized>(
     prog: &dyn Program,
     r: &Regions<'_, B>,
     ch: &View<'_>,
-    (pfs, left): (bool, u8),
+    (pfs, left, staged): (bool, u8, &[Event]),
     (si, ent, multi): (usize, &mut Prospective, &mut MultiTrack),
     (e, part): (&CeEntry, &Part),
 ) -> bool {
@@ -641,7 +691,7 @@ fn project_entry<B: ?Sized>(
     let Some(src) = resolve_source(prog, r, ch, si, e) else {
         return false;
     };
-    let matched = scope_matches(prog, r, pfs, (e, &part, &src), ent);
+    let matched = scope_matches(prog, r, pfs, (e, &part, &src), (ent, si, staged));
     if is_multi {
         multi.record(e.effect, matched, src.you);
     }
@@ -736,7 +786,7 @@ fn carried<B: ?Sized>(
     if !spell || e.layer < layer::L2 || gx_state::mutant::on("entry-reads-spell-effects-dropped") {
         return false;
     }
-    let Some(part) = ce::part_of(prog, e.routine, e.part) else {
+    let Some(part) = ce::entry_part(prog, e) else {
         return false;
     };
     let Some(part) = chars::chosen::part_of_in(&crate::chosen::choices(r), e.src, &part) else {
@@ -746,9 +796,35 @@ fn carried<B: ?Sized>(
         .is_some_and(|src| apply_part(prog, ent, &part, (src.you, left), src.regs))
 }
 
+/// Whether `part` reaches only its source or what that is attached to.
+fn of_one(part: &Part) -> bool {
+    part.filter.self_only || part.filter.attached || part.cda
+}
+
+/// Whether `e` reaches objects it names, or applies before layer 2: what enters is in no scope of it.
+fn named(e: &CeEntry) -> bool {
+    e.layer < layer::L2 || e.scope != ce_scope::NONE || e.flags & ce::flag::LOCKED != 0
+}
+
+/// Whether the condition of `e` holds, if it is a static of a permanent already there and not of the
+/// one that enters as slot `si`: one whose condition fails makes no effect (CR 611.3a, 614.12).
+fn works<G: Source + ?Sized>(
+    g: &G,
+    prog: &dyn Program,
+    ch: &View<'_>,
+    e: &CeEntry,
+    si: usize,
+) -> bool {
+    e.record != ce::NO_RECORD
+        || usize::from(e.src as u16) == si
+        || chars::entered::exists(&g.facts(), prog, ch, e)
+        // Engine point (CR 614.12, wrong): such a static is read without its condition.
+        || gx_state::mutant::on("entering-meets-a-static-without-its-condition")
+}
+
 /// [`project`] over a view already pulled. `staged` is the batch, whose effects on the entering
 /// permanent count ([`super::changed`]).
-pub(super) fn project_in<G: EmitStore + ?Sized>(
+pub(super) fn project_in<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     ch: &View<'_>,
@@ -757,7 +833,7 @@ pub(super) fn project_in<G: EmitStore + ?Sized>(
 ) -> Option<(Projected, bool)> {
     let si = target.0;
     let mut ent = prospective(g, prog, target, ev)?;
-    let r = g.regions();
+    let mut r = g.regions();
     let left = r
         .header
         .seat_fields
@@ -765,6 +841,7 @@ pub(super) fn project_in<G: EmitStore + ?Sized>(
         .copied()
         .unwrap_or(0);
     let added = super::changed::span(staged, ev);
+    let batch = (added, staged);
     let pfs = prog.has_part_filters();
     let mut multi = MultiTrack::EMPTY;
     let mut own_upto = 0u8;
@@ -776,38 +853,45 @@ pub(super) fn project_in<G: EmitStore + ?Sized>(
         if e.layer > layer::L6 {
             break;
         }
-        if e.layer.saturating_sub(1) > own_upto {
+        let below = e.layer.saturating_sub(1);
+        if due(added.is_empty(), own_upto, below) {
             flush_own(
+                g,
                 prog,
-                (&r, ch, si),
+                (ch, si),
                 &mut ent,
-                left,
-                (added, staged),
-                &mut own_upto,
-                e.layer - 1,
+                batch,
+                (left, &mut own_upto, below),
             );
+            r = g.regions();
         }
-        if e.layer < layer::L2 || e.scope != ce_scope::NONE || e.flags & ce::flag::LOCKED != 0 {
+        if named(&e) {
             lost |= e.scope == ev.a && carried(prog, &r, ch, (si, ev, left), &mut ent, &e);
             continue;
         }
         let Some(part) = ce::part_of(prog, e.routine, e.part) else {
             continue;
         };
-        if part.filter.self_only || part.filter.attached || part.cda {
+        if of_one(&part) {
             continue;
         }
+        if e.reserve != 0 {
+            let exists = works(g, prog, ch, &e, si);
+            r = g.regions();
+            if !exists {
+                continue;
+            }
+        }
         let args = (si, &mut ent, &mut multi);
-        lost |= project_entry(prog, &r, ch, (pfs, left), args, (&e, &part));
+        lost |= project_entry(prog, &r, ch, (pfs, left, staged), args, (&e, &part));
     }
     flush_own(
+        g,
         prog,
-        (&r, ch, si),
+        (ch, si),
         &mut ent,
-        left,
-        (added, staged),
-        &mut own_upto,
-        layer::L5,
+        batch,
+        (left, &mut own_upto, layer::L5),
     );
     if !added.is_empty() {
         for p in super::changed::parts_in(prog, added) {

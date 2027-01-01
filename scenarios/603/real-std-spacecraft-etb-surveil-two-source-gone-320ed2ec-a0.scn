@@ -1,0 +1,71 @@
+# CR 603.3, 113.7a: a real {2} Spacecraft artifact (Oracle id
+# 320ed2ec-ef06-41fb-ac8a-72579f11544c) triggers on entry to surveil 2.
+# Opponent destroys it in response to the entry trigger, yet surveil 2 still
+# resolves with source gone, binning one top card and leaving the other on top
+# of library. Four seats.
+scenario real-std-spacecraft-etb-surveil-two-source-gone-320ed2ec-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger enters surveil spacecraft source-gone
+def "Stand-in Ship" oracle 320ed2ec-ef06-41fb-ac8a-72579f11544c
+def "Stand-in Disench" oracle a7e97fa9-4b72-4548-b854-5be5f18a6f1a
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 hand "Stand-in Ship" as @ship
+card p1 library "Stand-in Wood" as @top1
+card p1 library "Stand-in Plain" as @top2
+card p1 library "Filler Card" x 8
+card p2 hand "Stand-in Disench" as @dis
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}
+mana p2 {1}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ship
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ship battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 cast @dis target @ship
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @ship graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @top1
+offered choose @top2
+
+[actions]
+p1 choose @top1
+p1 choose done
+
+[expect]
+zone @top1 graveyard
+zone @top2 library

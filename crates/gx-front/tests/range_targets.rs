@@ -1,5 +1,5 @@
 //! A target word with a lowest and a highest number (`Between(1, m)`, CR 115.1, 115.3,
-//! 601.2c, 603.3d): `lanes::m1_t4_range` keeps the first target required and makes the rest
+//! 601.2c, 603.3d): `total_word` keeps the first target required and makes the rest
 //! optional places of the same word. Hand-written shapes, and every real card the shape
 //! frees, cited by Oracle id (those skip, saying so, when the release is absent).
 
@@ -257,14 +257,6 @@ const ROWS: [(&str, usize, usize); 25] = [
     ("fd57dfa5-f29d-4b79-8748-c34a73efb7f0", 2, 1),
 ];
 
-/// Cards whose range the lane leaves alone, and the reason each reports.
-const REFUSED: [(&str, &str); 2] = [
-    // Non-kicker cost branch site.
-    ("8025313d-048d-4a43-bc01-22398939a7e7", "shape:target range site"),
-    // Divided (CR 601.2d).
-    ("0aa2ab46-c5ad-462b-b441-dbbc4b2c3532", "shape:divided target range"),
-];
-
 /// Red before: each of the first table refused with `Count::Between`.
 #[test]
 fn real_cards_with_a_range_word_read_the_number_their_text_states() {
@@ -280,11 +272,5 @@ fn real_cards_with_a_range_word_read_the_number_their_text_states() {
             .collect();
         assert_eq!(read.matches("UpTo(").count(), (most - 1) * words, "{id}: {read}");
         assert!(!read.contains(", 0)"), "{id}: a first target left optional: {read}");
-    }
-    for (id, why) in REFUSED {
-        let named = of(id).any(|f| {
-            lower::judge(&schema, f).is_err_and(|e| e.iter().any(|r| r == why))
-        });
-        assert!(named, "{id}: not refused with {why}");
     }
 }

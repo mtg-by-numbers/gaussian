@@ -2,7 +2,8 @@
 
 mod names;
 pub use names::{
-    KEYWORD_COUNTERS, PLAIN_COUNTER_BASE, PLAIN_COUNTER_HIGH, PLAIN_COUNTERS, plain_counter_id,
+    KEYWORD_COUNTERS, PLAIN_COUNTER_BASE, PLAIN_COUNTER_END, PLAIN_COUNTER_HIGH, PLAIN_COUNTERS,
+    RARE_COUNTERS, RARE_PLACES, plain_counter_id,
 };
 
 /// A counter kind (CR 122.1).
@@ -71,8 +72,8 @@ pub enum Counter {
     /// `gx-view` counter-pool id (`0x70..=0x7E`).
     Pt(u8),
     // SIGN: gx-d99c #4390 (appended)
-    /// Every kind an object holds, each by its own number (CR 701.10e): only
-    /// `Effect::CountersWhole(_, EachKind, false)` (doubling) takes it.
+    /// Every kind an object or player has. `Effect::CountersWhole` takes each by its own number
+    /// (CR 701.10e); a put of `n` puts `n` more of each kind that is there (CR 122.1).
     EachKind,
     // SIGN: gx-d99c #7309 (appended)
     /// Shield (CR 122.1c): removed in place of a destruction or damage.
@@ -88,6 +89,11 @@ pub enum Counter {
     Rad,
     /// Experience (CR 122.1): a player counter with no rules meaning of its own.
     Experience,
+    /// A ticket (CR 107.17): a player counter that pays for stickers.
+    Ticket,
+    /// A counter with no rules meaning of its own (CR 122.1) that few cards use, named by its index in
+    /// [`RARE_COUNTERS`]. Each program gives the ones its cards name a number.
+    Rare(u8),
 }
 
 impl Counter {
@@ -95,7 +101,68 @@ impl Counter {
     pub const fn on_player(self) -> bool {
         matches!(
             self,
-            Self::Poison | Self::Energy | Self::Rad | Self::Experience
+            Self::Poison | Self::Energy | Self::Rad | Self::Experience | Self::Ticket
         )
     }
+}
+
+/// One counter of a kind that the controller picks, as the spell or ability resolves, among
+/// those on one object or player (CR 122.1, 608.2d). With one kind there it is that one, with
+/// none nothing happens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PickedCounter {
+    /// What the counters are on.
+    pub on: CounterHolder,
+    /// What happens to one counter of the kind.
+    pub act: CounterAct,
+}
+
+/// Counters of which the controller picks how many, for each object and each kind there, as the spell or ability
+/// resolves (CR 122.1, 107.1, 608.2d).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PickedCounters {
+    /// The objects they are on.
+    pub from: crate::filter::ObjSet,
+    /// Where they are moved (CR 122.5); `None` removes them.
+    pub to: Option<crate::filter::ObjSet>,
+    /// The one kind meant, or `None` for any kinds.
+    pub kind: Option<Counter>,
+    /// "Up to" how many in all, or `None` for any number.
+    pub most: Option<crate::value::Value>,
+}
+
+/// A number of counters that the controller shares out among any number of objects as the spell or ability
+/// resolves, at least one for each object chosen (CR 608.2d, 601.2d). Nothing is targeted.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SharedCounters {
+    /// The objects they may be put on.
+    pub on: crate::filter::ObjSet,
+    /// Their kind.
+    pub kind: Counter,
+    /// How many in all.
+    pub total: crate::value::Value,
+    /// The one object among them that gets at least one, if it is there.
+    pub always: Option<crate::filter::ObjRef>,
+}
+
+/// What counters are on (CR 122.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum CounterHolder {
+    /// An object.
+    Object(crate::filter::ObjRef),
+    /// A player.
+    Player(crate::filter::PlayerRef),
+}
+
+/// What a [`PickedCounter`] does with its kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum CounterAct {
+    /// Another counter of the kind is put on the same object or player.
+    Another,
+    /// One counter of the kind is removed.
+    Remove,
+    /// One counter of the kind moves onto this object (CR 122.5).
+    Move(crate::filter::ObjRef),
+    /// One counter of the kind is put on this object, if it has none of that kind (CR 122.1).
+    Missing(crate::filter::ObjRef),
 }

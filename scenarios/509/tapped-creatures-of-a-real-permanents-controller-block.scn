@@ -1,0 +1,68 @@
+# Tapped creatures of p2 can block as though they were untapped (Oracle id bb9e77c0; CR 509.1a, 609.4). No
+# other bar is lifted: the tapped creature can't block a flier, and one that can't block (Oracle id 5f5e0b10)
+# does not. The tapped creature of p3 can't block.
+scenario tapped-creatures-of-a-real-permanents-controller-block
+cites 509.1a 609.4
+source cr-rule 509.1a
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Stand-in Advisor" oracle bb9e77c0-eb94-4bba-9b71-1935be280b75
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Peace" oracle 5f5e0b10-c8cf-450c-bfd3-bcb0528ec330
+def "Stand-in Ogre" oracle 83c8a3a6-2e1a-4e26-8847-6d066f42d906
+def "Stand-in Hawk" oracle a8d31e2f-7b2e-4135-8074-9e6ef778bd80
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p2 battlefield "Stand-in Advisor" as @advisor
+card p2 battlefield "Stand-in Bear" as @tired tapped
+card p2 battlefield "Stand-in Bear" as @calm tapped
+card p1 battlefield "Stand-in Peace" attached @calm as @peace
+card p3 battlefield "Stand-in Bear" as @far tapped
+card p3 battlefield "Stand-in Bear" as @fresh
+card p1 battlefield "Stand-in Ogre" as @ogre
+card p1 battlefield "Stand-in Hawk" as @hawk
+card p1 battlefield "Stand-in Giant" as @giant
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @ogre p2
+p1 attack @hawk p2
+p1 attack @giant p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers
+offered block @tired @ogre
+not-offered block @tired @hawk
+not-offered block @calm @ogre
+
+[actions]
+p2 block @tired @ogre
+p2 block done
+
+[expect]
+blocking @tired
+tapped @tired
+decision p3 blockers
+offered block @fresh @giant
+not-offered block @far @giant
+
+[actions]
+p3 block done
+
+[expect]
+out-of-combat @far

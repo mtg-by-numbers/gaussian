@@ -1,0 +1,51 @@
+# Two seats. An Aura enters on a creature; the trigger of another real creature makes a 2/2 token
+# and the player may attach the Aura to it: one question with the token and none (CR 608.2d).
+# The Aura moves, and its first host loses the +3/+3.
+scenario a-real-aura-that-enters-may-be-moved-to-the-token-made-for-it
+cites 608.2d
+source cr-rule 608.2d
+seats 2
+format duel
+tag oracle attach token trigger
+def "Card A" oracle 9c77eb0a-543a-41db-ba1f-aa0163837ae0
+def "Card B" oracle 292e7135-8804-43f2-a486-51ef97b83f77
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @cat
+card p1 battlefield "Bear" as @bear
+card p1 hand "Card B" as @aura
+await @made "Cat"
+mana p1 {2}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @aura
+p1 choose target @bear
+p1 pass
+p2 pass
+
+[expect]
+attached @aura @bear
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @made
+offered choose done
+not-offered choose @cat
+
+[actions]
+p1 choose @made
+
+[expect]
+decision p1 priority
+attached @aura @made
+stats @made 5 5
+stats @bear 2 2

@@ -1,0 +1,43 @@
+# A real {5}{R} creature (Oracle id 515cee6a-a2e1-4eeb-8e1d-293724313b14) costs {X} less to cast, where X is the
+# total noncombat damage dealt to its caster's opponents this turn (CR 601.2f): four combat damage are none of it.
+# Damage to an opponent who has left the game since is still counted, by the card's ruling. More than five does
+# not lower the red mana (CR 118.7c).
+scenario only-noncombat-damage-lowers-a-cost-and-that-to-a-player-who-left-still-does
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost reduce oracle
+def "Card A" oracle 515cee6a-a2e1-4eeb-8e1d-293724313b14
+def "Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+
+[setup]
+card p1 hand "Card A" as @spell
+card p1 battlefield "Wurm" as @mine
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @mine p2
+p1 pass-to p1 main2
+p1 op DEAL_DAMAGE @mine p3 1
+p1 op ADD_MANA p1 74496
+
+[expect]
+life p2 36
+not-castable @spell
+
+[actions]
+p1 op DEAL_DAMAGE @mine p3 4
+p3 concede
+
+[expect]
+castable @spell

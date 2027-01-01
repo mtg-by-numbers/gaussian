@@ -1,0 +1,54 @@
+# A real creature (Oracle id d1a6aa5f), board 1 of 1, played on its own text and rulings.
+scenario a-real-creature-d1a6aa5f-1
+cites 602.2b 608.1 603.3
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle d1a6aa5f-2ad6-4bc7-82f0-4262f66af730
+def "Stand-in B" oracle 08c7db90-c0cf-4482-b7ee-bb033e5996d2
+def "Stand-in C" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 battlefield "Card Under Test" as @s
+card p1 graveyard "Stand-in B" as @d
+card p1 graveyard "Stand-in C" as @l
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s target @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @d battlefield
+has-keyword @d haste
+zone @s graveyard
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @d graveyard
+decision p1 priority

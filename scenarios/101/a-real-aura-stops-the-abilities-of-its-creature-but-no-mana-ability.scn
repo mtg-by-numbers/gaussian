@@ -1,0 +1,41 @@
+# The creature an Aura of p1 (Oracle id f2baa0b9) is attached to can't attack or block, and none of
+# its abilities but a mana ability can be activated (CR 602.5, 605.1a). Another creature with the
+# same name keeps its abilities, and so does the first once the Aura is gone.
+scenario a-real-aura-stops-the-abilities-of-its-creature-but-no-mana-ability
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag activate prohibition oracle multiplayer
+def "Stand-in Aura" oracle f2baa0b9-ab0b-4ae9-b5f0-d5b3fcd9cf37
+def "Stand-in Giant" oracle adff8c13-8909-47d0-acad-ba63597f2e96
+
+[setup]
+card p1 hand "Stand-in Aura" as @aura
+card p1 battlefield "Stand-in Giant" as @giant
+card p1 battlefield "Stand-in Giant" as @free
+mana p1 {W}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @aura target @giant
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @giant 0
+not-offered activate @giant 1
+offered activate @free 1
+
+[actions]
+p1 op MOVE @aura graveyard
+
+[expect]
+offered activate @giant 1

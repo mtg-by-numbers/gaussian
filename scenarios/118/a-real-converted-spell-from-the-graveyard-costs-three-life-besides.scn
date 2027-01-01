@@ -1,0 +1,44 @@
+# p1 may cast artifact spells from the graveyard for three life more. That is beside the converted cost, so the card
+# is cast so for both. A cost rather than the mana cost would not be.
+scenario a-real-converted-spell-from-the-graveyard-costs-three-life-besides
+cites 118.3 702.162a
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Stand-in Prince" oracle 2d44bdd2-aa31-415a-be71-d9e98ef12334
+def "Card E" oracle cc18e782-a965-404f-96f1-348f3ed799fd
+
+[setup]
+card p1 battlefield "Stand-in Prince" as @src
+card p1 graveyard "Card E" as @e
+card p1 graveyard "Card E" as @f
+mana p1 {2}{W}{U}{B}{1}{2}{W}{U}{B}{1}
+life p1 5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @e converted-limited
+
+[actions]
+p1 cast @e as converted-limited
+
+[expect]
+life p1 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @e battlefield
+back-face-up @e
+counter @e finality 1
+not-castable-as @f converted-limited

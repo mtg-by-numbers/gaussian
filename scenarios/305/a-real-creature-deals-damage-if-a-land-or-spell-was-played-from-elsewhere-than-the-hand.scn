@@ -1,0 +1,116 @@
+# CR 305.4, 601.2a, 603.4: a land played from a graveyard, or a spell cast from one, and never a land that was put onto the battlefield, nor what was played from
+# the hand or by another player.
+scenario a-real-creature-deals-damage-if-a-land-or-spell-was-played-from-elsewhere-than-the-hand
+cites 305.4
+source cr-rule 305.4
+seats 4
+format commander
+tag trigger land cast graveyard oracle multiplayer
+def "Hero" oracle 19845456-3d96-48a4-89fa-9b8e583774c9
+def "Yard Lands" oracle 33c722cf-b4bf-431f-aefd-ee96241a7fbf
+def "Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Twice" oracle fa85c5a2-8e83-4624-a35a-a0bbf17ecbb4
+def "Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Hero" as @h1
+card p2 battlefield "Hero" as @h2
+card p3 battlefield "Hero" as @h3
+card p1 battlefield "Yard Lands" as @crucible
+card p1 graveyard "Peak" as @l1
+card p2 hand "Peak" as @l2
+card p2 hand "Bolt" as @bolt
+card p2 graveyard "Peak" as @put
+card p2 battlefield "Peak" as @m2
+card p3 graveyard "Twice" as @twice
+card p3 battlefield "Isle" as @i1
+card p3 battlefield "Isle" as @i2
+card p3 battlefield "Isle" as @i3
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 play @l1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target p4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p4 38
+
+[actions]
+p1 pass-to p2 main1
+p2 op PUT_ONTO_BATTLEFIELD @put p2 0
+p2 play @l2
+p2 cast @bolt target p4 pay @m2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p2 main2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p2 stack 0
+life p4 35
+
+[actions]
+p2 pass-to p3 main1
+p3 cast @twice as flashback pay @i1 pay @i2 pay @i3
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack done
+p3 pass-to p3 main2
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 choose target p4
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+life p4 33

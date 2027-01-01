@@ -431,7 +431,10 @@ pub struct OptRec {
     pub kind: u8,
     pub source: u16,
     pub target: u16,
-    /// Cast face or alternative-cost ordinal, activated ability ordinal, or trigger occurrence.
+    /// Cast face or alternative-cost ordinal, activated ability ordinal, trigger occurrence, or
+    /// stack-ability position for `TARGET` (`x` from the bottom over all abilities on the stack
+    /// without a ref — copies have a ref of their own and are not counted — `0` for players and
+    /// objects with refs; CR 113, 707.10, #7878).
     pub ability: u16,
     /// Mode ordinal (`MODE`) or chosen number (`NUMBER`).
     pub mode: u16,

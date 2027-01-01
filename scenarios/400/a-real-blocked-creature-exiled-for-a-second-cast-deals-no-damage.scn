@@ -1,0 +1,75 @@
+# Two creatures attack beside a creature (Oracle id 425d755b-7a15-423d-9640-494debc79dd9), and both are
+# blocked. Its controller exiles one, which deals and is dealt no damage and is cast again after combat, and
+# lets the other fight (CR 400.7).
+scenario a-real-blocked-creature-exiled-for-a-second-cast-deals-no-damage
+cites 400.7
+source cr-rule 400.7
+seats 3
+format commander
+tag exile block cast optional oracle multiplayer
+def "Card A" oracle 425d755b-7a15-423d-9640-494debc79dd9
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Elder Bear" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+def "Hill Green" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p1 battlefield "Bear" as @a
+card p1 battlefield "Bear" as @b
+card p2 battlefield "Elder Bear" as @x
+card p2 battlefield "Elder Bear" as @y
+card p1 battlefield "Hill Green" as @i
+card p1 battlefield "Hill Green" as @j
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 pass
+p2 pass
+p3 pass
+p2 block @x @a
+p2 block @y @b
+p1 choose ordered-ordinals 1 2
+p1 pass
+p2 pass
+p3 pass
+p1 choose yes
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p1 choose no
+
+[expect]
+stack 0
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 40
+damage @y 0
+damage @x 2
+
+[actions]
+p1 cast @b as impulse pay @i pay @j
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @b battlefield
+zone @a graveyard

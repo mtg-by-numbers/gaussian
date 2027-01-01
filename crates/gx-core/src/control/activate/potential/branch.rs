@@ -29,7 +29,8 @@ use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
-use super::{chosen_ty, yield_chosen, yield_raw};
+use super::each::{self, Each};
+use super::{chosen_ty, others_mana, yield_chosen, yield_raw};
 use crate::control::activate::{Ctx, GameStore, SLOT_WORDS};
 use crate::mana;
 
@@ -73,7 +74,7 @@ fn branches(ops: &[Op]) -> bool {
     false
 }
 
-/// The index just past the loop headed at `head`, if it adds no mana and always runs to its end,
+/// The index just past the loop headed at `head`, if it adds no mana for the controller and always runs to its end,
 /// however often: "each opponent gains 1 life", or a count of others of a kind. What the ability
 /// adds before and after it is the same as without it (CR 605.3b, 608.2c).
 fn silent(ops: &[Op], head: usize) -> Option<usize> {
@@ -90,6 +91,9 @@ fn silent(ops: &[Op], head: usize) -> Option<usize> {
     };
     if h.is(Opcode::Next) {
         return None;
+    }
+    if let Some(end) = others_mana(ops, head) {
+        return Some(end);
     }
     let end = imm(h, 2)?;
     let (last, body) = ops.get(head + 1..end)?.split_last()?;
@@ -356,6 +360,12 @@ fn analyze_if_else<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 ) -> Option<[u32; unit::CELLS]> {
     let ops = ab.effect.ops;
     let consts = ab.effect.consts;
+    // CR 605.3b, 608.2c: all of it is added before the first jump, so no way through what follows changes it: a land
+    // that is sacrificed once its counters are gone.
+    let (first, rest) = (ops.get(..jump_pc)?, ops.get(jump_pc..)?);
+    if rest.iter().all(|op| !op.is(Opcode::AddMana)) {
+        return sum_linear(first, consts, src, false);
+    }
     let ins = Instr::decode(*ops.get(jump_pc)?).ok()?;
     let then_pc = match (ins.op, ins.args.get(1)) {
         (Opcode::JumpIf, Some(Arg::Imm(pc))) => usize::from(*pc),
@@ -522,6 +532,28 @@ pub(in crate::control::activate) fn resolved<
         pc = next;
     }
     Some(out)
+}
+
+/// The units that `ab` of the object in `slot` adds for `seat` if it resolves now, each of any type of a mask, where
+/// it asks for them one after the other ([`each::counted`]; CR 106.1, 605.3b).
+#[cold]
+#[inline(never)]
+pub(in crate::control::activate) fn picked<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (u8, u16),
+    ab: &Ability<'_>,
+) -> Option<Each> {
+    let c = each::counted(ab, mana::slot_is_snow(&*cx.d, at.1))?;
+    let n = cond::held(cx, at, ab, (c.left, c.head))?;
+    // Engine point (wrong): one unit, whatever the count.
+    let one = gx_state::mutant::on("mana-picks-count-one") && n > 1;
+    let n = if one { 1 } else { u8::try_from(n).ok()? };
+    Some(Each { n, ..c.unit })
 }
 
 /// Cold path for [`super::merge_all`] on branched abilities.

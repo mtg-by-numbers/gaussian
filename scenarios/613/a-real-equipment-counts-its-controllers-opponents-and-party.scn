@@ -1,0 +1,53 @@
+# Four seats. p1's two Equipment are on p2's creature: one gives +1/+0 for each opponent (Oracle id 46c77100), one
+# +1/+0 for each creature in the party (f3e0aaa1). Both read p1, who controls them, not p2 (CR 109.5, 102.3, 700.8):
+# three opponents and two roles, since a second Rogue fills no new one. A Wizard joins and leaves, then p3 leaves the game (CR 800.4a). A +1/+1 counter
+# counts beside them (CR 613.4c).
+scenario a-real-equipment-counts-its-controllers-opponents-and-party
+cites 613.4c
+source cr-rule 613.4c
+seats 4
+format commander
+tag layers oracle multiplayer
+def "Banner" oracle 46c77100-ab2e-43eb-b1cb-c22ed114213e
+def "Blade" oracle f3e0aaa1-f624-4dc7-a425-7dbf27cba1ce
+def "Rogue" oracle 1134eea5-e931-4cb2-9e30-64c227386d43
+def "Cleric" oracle a4fed66f-ef3c-4547-8612-46e65d63ef1f
+def "Wizard" oracle 381fa2a9-69fc-4558-a0ac-fb99c6f8d77f
+def "Wurm" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+
+[setup]
+card p2 battlefield "Wurm" as @w counter +1/+1 1
+card p2 battlefield "Wizard"
+card p1 battlefield "Banner" as @a attached @w
+card p1 battlefield "Rogue"
+card p1 battlefield "Rogue"
+card p1 battlefield "Cleric"
+card p1 hand "Wizard" as @z
+card p1 battlefield "Blade" as @b attached @w
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[expect]
+stats @w 13 7
+
+[actions]
+p1 op MOVE @z battlefield
+
+[expect]
+stats @w 14 7
+
+[actions]
+p1 op DESTROY @z
+
+[expect]
+stats @w 13 7
+
+[actions]
+p3 concede
+
+[expect]
+stats @w 12 7

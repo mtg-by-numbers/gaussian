@@ -39,6 +39,11 @@ impl Helps {
         to.map(|to| *to = (slot, pips)).is_some()
     }
 
+    /// Whether there is one.
+    pub(crate) const fn some(&self) -> bool {
+        self.n != 0
+    }
+
     /// Takes the pips the permanent in `slot` may pay.
     fn take(&mut self, slot: u16) -> u8 {
         let mut rows = self.rows.iter_mut().take(self.n);
@@ -152,7 +157,8 @@ pub(crate) fn surely<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let mut memo = plain::Memo::new();
     walk(cx, seat, true, true, |cx, slot, want| {
         let pips = helps.take(slot);
-        if bar.bars_plain(slot) || !pay::can_tap(cx, slot) {
+        // CR 302.6: what an answer gives up can be what gives a new creature haste.
+        if bar.bars_plain(slot) || !pay::stays_ready(cx, slot) {
             return Ok(true);
         }
         let one = fewest(cx, (seat, slot, want), pips, &mut memo);

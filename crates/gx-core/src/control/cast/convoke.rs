@@ -40,7 +40,7 @@ use gx_view::repl_index;
 
 use super::super::choose::{self, kind};
 use super::super::{Ctx, FrameKind, FrameRef, GameStore, StepError, activate};
-use super::{PLAN, SlotWalk};
+use super::{PLAN, SlotWalk, total};
 use crate::act::Acted;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::mana;
@@ -55,9 +55,12 @@ pub(crate) mod spent;
 mod split;
 pub(crate) use assign::{Ops, convoked_by, convoked_count};
 pub(crate) use grant::TapPay;
-pub(crate) use grant::has_granted_convoke;
+pub(in crate::control) use grant::helped;
 pub use grant::spell_records;
-pub(super) use grant::{grant_any_controller, grant_any_spell, grant_ignored};
+pub(crate) use grant::{PatchPool, has_granted_convoke};
+pub(super) use grant::{
+    any_given, due, grant_any_controller, grant_any_spell, grant_ignored, helps,
+};
 
 /// The window's one convoke/improvise action, `CHOOSE | OPEN` (before `delve::OPEN`).
 pub const OPEN: u32 = 0x00ff_fffe;
@@ -188,13 +191,14 @@ fn sub_plan_pips<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     cx.write_plan(f.at as usize, plan)
 }
 
-/// Calls `f` with each permanent of `seat` a tap of which could help to pay for `tp`, and the
-/// pips `0..8` it may pay (CR 702.51a, 702.126a); for the judge's question (`cast::question`).
+/// Calls `f` with each permanent of `seat` a tap of which could help to pay for `tp`, the pips `0..8` it
+/// may pay (CR 702.51a, 702.126a), and whether it counts towards [`TapPay::most`]; for the judge's
+/// question (`cast::question`).
 pub(super) fn each_help<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     tp: TapPay,
     seat: u8,
-    mut f: impl FnMut(u16, u8),
+    mut f: impl FnMut(u16, u8, bool),
 ) -> Result<(), StepError> {
     let check_tap = pull_tap_repl(cx)?;
     let mut open = SlotWalk::empty();
@@ -204,7 +208,8 @@ pub(super) fn each_help<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     while let Some(slot) = open.pop() {
         if !(check_tap && tap_prohibited(cx, slot)) {
             let e = chars::get(&cx.d.view(), slot.into());
-            f(slot, e.map_or(0, |e| allowed(recs, &e)));
+            let (pips, types) = e.map_or((0, 0), |e| (allowed(recs, &e), chars::types(&e)));
+            f(slot, pips, grant::limited(recs, types));
         }
     }
     Ok(())
@@ -227,6 +232,7 @@ fn each_untapped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     for &slot in zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n)) {
         let s = r.slots.get(usize::from(slot));
         let up = s.is_some_and(|s| s.status & (status::TAPPED | status::PHASED_OUT) == 0);
+        let up = up && !tp.keeps(slot.into());
         let e = up.then(|| chars::get(&v, slot.into())).flatten();
         let pips = e.filter(|e| e.controller() == seat);
         let pips = pips.map_or(0, |e| allowed(recs, &e));
@@ -446,6 +452,12 @@ pub(crate) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let max = (0..8).filter(|&k| rm & (1 << k) != 0).fold(0u8, |a, k| {
         a.saturating_add(plan.get(k).copied().unwrap_or(0))
     });
+    // CR 701.67b: where all of them are of that kind.
+    let max = if grant::limited(recs, u16::MAX) {
+        max.min(grant::room(recs))
+    } else {
+        max
+    };
     let check_tap = pull_tap_repl(cx)?;
     let mut walk = SlotWalk::empty();
     let (v, r) = (cx.d.view(), cx.g.regions());
@@ -599,7 +611,7 @@ fn merge_slot_tap_pay(
         activate::SlotMana::SingleFixed { key } => {
             let mana_mask = 1u8.checked_shl(u32::from(unit::ty(key))).unwrap_or(0);
             let mana_attr = unit::attr(key);
-            if tap_mask & !mana_mask != 0 || (can_generic && mana_attr & unit::GENERIC == 0) {
+            if tap_mask & !mana_mask != 0 || (can_generic && !unit::generic(mana_attr)) {
                 let mut next = supply.cells;
                 let merged_key = unit::key(0, 0, mana_attr | gen_attr);
                 if activate::unmerge_unit(&mut next, key)
@@ -614,7 +626,7 @@ fn merge_slot_tap_pay(
             mask: mana_mask,
         } => {
             let mana_attr = unit::attr(key);
-            if tap_mask & !mana_mask != 0 || (can_generic && mana_attr & unit::GENERIC == 0) {
+            if tap_mask & !mana_mask != 0 || (can_generic && !unit::generic(mana_attr)) {
                 let merged_key = unit::key(0, 0, mana_attr | gen_attr);
                 if supply.flex.remove_one(key, mana_mask)
                     && !supply.flex.push_counted(merged_key, mana_mask | tap_mask)
@@ -675,7 +687,7 @@ fn units_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let recs = records.get(..n).unwrap_or(&[]);
     activate::drop_takers(cx, seat, supply)?;
     let claimed = activate::claimed_pools(cx, seat, skip)?;
-    let mut gen_only = if tp.2 && super::delve::has_delve(cx.env.derive.prog, tp.0, tp.1) {
+    let mut gen_only = if tp.delves(cx.env.derive.prog) {
         super::delve::units_slow(cx, seat, skip, claimed.as_ref().map(|(_, y)| y))?
     } else {
         0
@@ -685,41 +697,21 @@ fn units_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(gen_only);
     }
     let delve = gen_only;
-    cx.pull(ViewId::Chars)?;
+    // Those that help by a waterbend cost alone, with no mana of their own.
+    let mut idle = 0u8;
     let check_tap = pull_tap_repl(cx)?;
-    let mut walk = SlotWalk::empty();
-    {
-        let v = cx.d.view();
-        let r = cx.g.regions();
-        let bf = zone::battlefield(r.n);
-        let helpers = &mut cx.env.helpers;
-        for &si in zone::segment(r.order, r.zones, r.index, bf) {
-            if skip == Some(si)
-                || claimed.as_ref().is_some_and(|(t, _)| {
-                    t.get(usize::from(si) / 32)
-                        .is_some_and(|w| w & (1 << (si % 32)) != 0)
-                })
-            {
-                continue;
-            }
-            let Some(s) = r.slots.get(usize::from(si)) else {
-                continue;
-            };
-            if s.status & (status::TAPPED | status::PHASED_OUT) != 0 {
-                continue;
-            }
-            let Some(e) = chars::get(&v, usize::from(si)) else {
-                continue;
-            };
-            if e.controller() != seat {
-                continue;
-            }
-            if allowed_pips(recs, chars::types(&e), chars::colours(&e)) != 0 {
-                walk.insert(si);
-                *helpers = helpers.saturating_add(1);
-            }
+    let (mut walk, mut n) = (SlotWalk::empty(), 0u32);
+    each_untapped(cx, tp, seat, |si, _| {
+        let of = |(t, _): &([u32; activate::SLOT_WORDS], _)| {
+            let w = t.get(usize::from(si) / 32);
+            w.is_some_and(|w| w >> (si % 32) & 1 != 0)
+        };
+        if skip != Some(si) && !claimed.as_ref().is_some_and(of) {
+            walk.insert(si);
+            n += 1;
         }
-    }
+    })?;
+    cx.env.helpers = cx.env.helpers.saturating_add(n);
     while let Some(slot) = walk.pop() {
         if check_tap && tap_prohibited(cx, slot) {
             continue;
@@ -730,15 +722,21 @@ fn units_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         };
         let allow = allowed_pips(recs, chars::types(&e), chars::colours(&e));
+        let limited = grant::limited(recs, chars::types(&e));
         if beside::merge(cx, seat, slot, (&sm, allow), supply)? {
+            continue;
+        }
+        if limited && sm == activate::SlotMana::None {
+            idle = idle.saturating_add(1);
             continue;
         }
         if merge_slot_tap_pay(sm, allow, supply, &mut gen_only) {
             cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
         }
     }
+    gen_only = gen_only.saturating_add(idle.min(grant::room(recs)));
     // A leg took a candidate a payment may tap instead (CR 601.2g, `kept`).
-    let at = ((recs, (tp.0, tp.1)), (seat, admit), (skip, gone, bar));
+    let at = ((recs, tp.face()), (seat, admit), (skip, gone, bar));
     let taken = claimed.as_ref().map(|c| &c.0);
     kept::choose(cx, (at, want), (taken, delve), (supply, &mut gen_only))?;
     Ok(gen_only)
@@ -791,13 +789,18 @@ pub(super) fn pays_slow_skip<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     total: &Pips,
     admit: u128,
 ) -> Result<bool, StepError> {
-    let tp = TapPay(card, face, cx.env.has_casting, 0);
+    let tp = TapPay::of(cx.env.derive.prog, (card, face), cx.env.has_casting, 0);
     pays_slow_granted(cx, who, tp, cells, total, admit)
 }
 
 #[cold]
 #[inline(never)]
-pub(super) fn pays_slow_granted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control) fn pays_slow_granted<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, skip): (u8, Option<u16>),
     tp: TapPay,
@@ -816,10 +819,7 @@ pub(super) fn pays_slow_granted<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     );
     cx.env.forage_took = false;
     let gen_only = units_slow(cx, tp, who, (skip, None, &activate::Bar::NONE), &mut s)?;
-    let mut t = *total;
-    if let Some(g) = t.get_mut(GENERIC) {
-        *g = g.saturating_sub(gen_only);
-    }
+    let t = mana::any::helped(total, gen_only, admit);
     let took = core::mem::take(&mut cx.env.forage_took);
     Ok(mana::pays(&s, &t, admit)
         || (took && forage::pays_without(cx, (seat, skip), tp, total, admit)?))

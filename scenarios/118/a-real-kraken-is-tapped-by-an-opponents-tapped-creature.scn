@@ -1,0 +1,52 @@
+# 42e4d4d8-e4e0-4cf8-a6d0-887a17513280: at the beginning of combat any opponent may tap an untapped creature
+# they control. The second player's is tapped already, so they are not asked. The third taps theirs, and
+# the fourth is asked before it taps (CR 101.4) and taps theirs too: the creature is tapped, and its player gets one
+# token that can't be blocked.
+scenario a-real-kraken-is-tapped-by-an-opponents-tapped-creature
+cites 118.12
+source cr-rule 118.12
+seats 4
+format duel
+tag trigger combat tap choice token oracle multiplayer
+def "Stand-in Kraken" oracle 42e4d4d8-e4e0-4cf8-a6d0-887a17513280
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Kraken" as @s
+card p2 battlefield "Stand-in Bear" as @a tapped
+card p3 battlefield "Stand-in Bear" as @b
+card p4 battlefield "Stand-in Bear" as @c
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose @b
+
+[expect]
+decision p4 choose
+untapped @b
+untapped @s
+offered choose done
+
+[actions]
+p4 choose @c
+
+[expect]
+tapped @b
+tapped @c
+tapped @s
+count p1 battlefield 2

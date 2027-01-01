@@ -1,0 +1,56 @@
+# Every creature able to block the creature of p1 (Oracle id d549abd0) does so (CR 509.1c). It attacks as a
+# creature beside a bear: both creatures of p2 have to block it and neither may block the bear.
+scenario a-real-creature-that-is-blocked-by-all-is-blocked-as-a-creature
+cites 509.1c
+source cr-rule 509.1c
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Stand-in Quarry" oracle d549abd0-fea5-417f-93f9-255cb87ec989
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Ogre" oracle 83c8a3a6-2e1a-4e26-8847-6d066f42d906
+
+[setup]
+card p1 battlefield "Stand-in Quarry" as @quarry
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Bear" as @one
+card p2 battlefield "Stand-in Ogre" as @two
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @quarry p2
+p1 attack @bear p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers
+done-not-offered
+offered block @one @quarry
+offered block @two @quarry
+not-offered block @one @bear
+not-offered block @two @bear
+
+[actions]
+p2 block @one @quarry
+
+[expect]
+done-not-offered
+
+[actions]
+p2 block @two @quarry
+
+[expect]
+blocking @one
+blocking @two

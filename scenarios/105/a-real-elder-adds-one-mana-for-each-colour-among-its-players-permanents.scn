@@ -1,0 +1,47 @@
+# 70a6f08e-854d-4e2f-9d8c-c45ec3231157 adds one mana of each colour among its player's permanents,
+# not one for each permanent (rulings of 2019-10-04): white and green are its own,
+# 220bfa3b-0e17-4350-a967-cfcf05b754ef is red as well, an opponent's blue creature and a land
+# count for nothing. Before it is tapped a red, green and white spell can be cast with it (CR
+# 605.3a).
+scenario a-real-elder-adds-one-mana-for-each-colour-among-its-players-permanents
+cites 105.2
+source cr-rule 105.2
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Elder" oracle 70a6f08e-854d-4e2f-9d8c-c45ec3231157
+def "Stand-in Beast" oracle 220bfa3b-0e17-4350-a967-cfcf05b754ef
+def "Stand-in Sprite" oracle 08e6c786-d553-4c23-9137-cfad84146739
+def "Stand-in Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Elder" as @e
+card p1 battlefield "Stand-in Beast" as @b
+card p1 battlefield "Stand-in Grove" as @l tapped
+card p2 battlefield "Stand-in Sprite" as @s
+card p1 hand "Stand-in Beast" as @r
+card p1 hand "Stand-in Sprite" as @u
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @r
+not-offered cast @u
+
+[actions]
+p1 activate @e
+
+[expect]
+pool p1 3
+offered cast @r
+not-offered cast @u
+
+[actions]
+p1 cast @r
+
+[expect]
+pool p1 0

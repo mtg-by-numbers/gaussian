@@ -31,7 +31,7 @@ fn me() -> Filter {
 }
 
 fn discarded(players: PlayerSet, cards: Filter, cycled: bool) -> TriggerEvent {
-    TriggerEvent::Discarded { players, cards, cycled }
+    TriggerEvent::Discarded { players, cards, cycled, by_player: false }
 }
 
 fn row(ev: &TriggerEvent) -> Result<layout::TriggerRow, String> {
@@ -84,10 +84,11 @@ fn this_card_and_another_card_are_the_rows_relation() {
 }
 
 /// A test of the discarded card is the row's filter, in a single-seat (`You`) batch too, which
-/// compiles with `this::BATCH` (CR 603.2, 603.2c); a multi-player batch of discards and the seam's
-/// instruction variant each refuse by name.
+/// compiles with `this::BATCH` (CR 603.2, 603.2c), and a batch of every player triggers once, or once
+/// for each player that discards; that of cycled cards and the seam's instruction variant each refuse
+/// by name.
 #[test]
-fn a_card_filter_compiles_and_other_batches_and_the_instruction_variant_refuse() {
+fn a_card_filter_and_batches_compile_and_a_cycled_batch_and_the_instruction_variant_refuse() {
     let creature = Filter::Type(CardType::Creature);
     let one = row(&discarded(you(), creature.clone(), false)).expect("a card test compiles");
     assert!(!one.filter.is_any() && one.this & this::BATCH == 0);
@@ -98,7 +99,16 @@ fn a_card_filter_compiles_and_other_batches_and_the_instruction_variant_refuse()
     let r = row(&batch_you).expect("single-seat discard batch compiles");
     assert_eq!((r.on, r.seat, r.this & this::BATCH), (On::Discard, seat::YOU, this::BATCH));
     let batch_all = TriggerEvent::Batch(Box::new(discarded(PlayerSet::All, Filter::Any, false)));
-    assert_eq!(row(&batch_all).err().as_deref(), Some("engine:discard batch"));
+    let r = row(&batch_all).expect("one trigger for all players compiles");
+    assert_eq!((r.seat, r.this), (seat::ANY, this::BATCH));
+    let of_each = |cycled| {
+        let (players, cards) = (PlayerSet::All, Filter::Any);
+        let one = TriggerEvent::Discarded { players, cards, cycled, by_player: true };
+        row(&TriggerEvent::Batch(Box::new(one)))
+    };
+    let r = of_each(false).expect("one trigger for each player compiles");
+    assert_eq!((r.seat, r.this), (seat::ANY, this::BATCH | this::PER_PLAYER));
+    assert_eq!(of_each(true).err().as_deref(), Some("engine:discard batch"));
     let seam = TriggerEvent::Discards(Box::new(gx_ir::discard::Discard::AnyNumber));
     assert_eq!(row(&seam).err().as_deref(), Some("engine:discard event"));
 }

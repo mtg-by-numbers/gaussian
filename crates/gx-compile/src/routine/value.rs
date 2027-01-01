@@ -61,8 +61,15 @@ pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
         // CR 303.4, 701.3a: "enchanted player" of the source Aura, the seat it is
         // attached to; any other object keeps its refusal.
         PlayerRef::EnchantedBy(ObjRef::Source) => own_seat(prop::ENCHANTED_PLAYER, t)?,
+        // CR 607.2d, 800.4a: no seat when none was chosen or that player left.
+        PlayerRef::Chosen => {
+            let r = t.reg()?;
+            let code = u16::from(prop::CHOSEN) | u16::from(gx_prog::chosen::kind::PLAYER) << 8;
+            t.lines.push(format!("GET r{r}, ctx.self, #{code}"));
+            format!("r{r}")
+        }
         PlayerRef::EnchantedBy(_) => return Err("engine:enchanted player read".into()),
-        PlayerRef::DefendingPlayerOf(o) => return defending(*o, t),
+        PlayerRef::DefendingPlayerOf(o) => return defending(*o, false, t),
         PlayerRef::OwnerOf(ObjRef::AttachedToSource | ObjRef::AttachedToSourceLki) => {
             return host_owner(t);
         }
@@ -140,9 +147,28 @@ fn moved_count(
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
     if r.before {
-        return super::mill_this_way::read_before(None, r.k, r.filter_or_any(), c, t);
+        return super::mill_this_way::read_before(
+            super::mill_this_way::Fold::Count,
+            r.k,
+            r.filter_or_any(),
+            c,
+            t,
+        );
     }
     let Some(f) = r.filter else {
+        // The one card an earlier instruction put, or nothing (CR 608.2c).
+        if let Some(reg) = r
+            .card(t)
+            .filter(|_| !super::results::has_set(usize::from(r.k), t))
+        {
+            // Wrong compile (scenario mutant, CR 608.2c): the card counts as not put.
+            if crate::toggle::on("one-put-card-counts-as-none") {
+                return Ok("#0".into());
+            }
+            let there = t.reg()?;
+            t.lines.push(format!("NE r{there}, r{reg}, #0"));
+            return Ok(format!("r{there}"));
+        }
         return super::results::count_this_way(r.k, t);
     };
     // A nested body's effects all carry its top-level effect's index
@@ -160,6 +186,17 @@ fn moved_count(
     super::mill_this_way::count(r.k, f, c, t)
 }
 
+/// How many objects of `s` an instruction before it moved, affected or created (CR 608.2c), when `s` is such a set.
+fn of_this_way(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Option<Result<String, Refusal>> {
+    if let Some(r) = super::results::any(s) {
+        return Some(moved_count(r, c, t));
+    }
+    match *s {
+        ObjSet::Created(_) => Some(super::created::count(t)),
+        _ => super::affected::count(s, c, t).transpose(),
+    }
+}
+
 pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
     if let Some(r) = super::look_back::kept(v, t) {
         return Ok(r);
@@ -172,9 +209,11 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
             c.x = true;
             Ok("ctx.x".into())
         }
+        // CR 603.12: the number `REFLEX` took along.
+        Value::Count(_) if super::reflexive::of_the_moved(v) => Ok("ctx.event_n".into()),
         Value::Count(s) => {
-            if let Some(r) = super::results::any(s) {
-                return moved_count(r, c, t);
+            if let Some(n) = of_this_way(s, c, t) {
+                return n;
             }
             // CR 603.7c: a delayed trigger that holds cards counts the ones it still holds, as the
             // group of its own event.
@@ -183,6 +222,11 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
             } else {
                 &**s
             };
+            if let Some(f) = super::attackers::group(s, c, t)? {
+                let r = t.reg()?;
+                t.lines.push(format!("COUNT r{r}, {f}"));
+                return Ok(format!("r{r}"));
+            }
             let zs = set_filter_owner(s)?;
             if zs.owner.is_none() && zs.excluded.is_empty() && zs.guards.is_empty() {
                 let f = if zs.event_group {
@@ -254,9 +298,31 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
             Ok(format!("r{d}"))
         }
         Value::Share(i) => damage::share(*i, t),
-        // Only an entry's counter amount reads a conditional number
-        // (`crate::enter`).
-        Value::When(..) => Err("engine:conditional amount".into()),
+        Value::When(k, v) => when(k, v, c, t),
+    }
+}
+
+/// CR 608.2c: the number `v` while `k` holds, else 0; none for a condition that cannot be asked (608.2b).
+fn when(
+    k: &gx_ir::flow::Cond,
+    v: &Value,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    let yes = super::flow::test(k, c, t)?;
+    if *v != Value::Fixed(1) {
+        let n = amount(v, c, t)?;
+        t.lines.push(format!("MUL {yes}, {yes}, {n}"));
+    }
+    Ok(yes)
+}
+
+/// Like [`player`], but keeps a defending player who has left the game (CR 800.4i) for
+/// reading last-known seat counters.
+pub(crate) fn player_lki(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal> {
+    match p {
+        PlayerRef::DefendingPlayerOf(o) => defending(*o, true, t),
+        _ => player(p, t),
     }
 }
 
@@ -265,8 +331,23 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
 /// attack trigger's saved seat; the event's attacker is read from the event
 /// group the same way. A dead register (nobody) makes the effect do nothing,
 /// never fall back to the controller (CR 608.2b).
-fn defending(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
+fn defending(o: ObjRef, lki: bool, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let prop_code = u16::from(prop::DEFENDING) | (u16::from(lki) << 8);
     let event = match o {
+        // CR 508.5a: each attacker of a loop has its own.
+        ObjRef::Bound(b) => {
+            // Wrong compile (scenario mutant, CR 508.5a): the lands of the attacker's own controller count.
+            let whose = match crate::toggle::on("each-defender-is-the-controller") {
+                true => prop::CONTROLLER,
+                false => prop::DEFENDING,
+            };
+            return super::each_object::whose(b, whose, t);
+        }
+        ObjRef::EventOther => {
+            let (o, r) = (super::guards::resolve_obj(o, t)?, t.reg()?);
+            t.lines.push(format!("GET r{r}, {o}, #{prop_code}"));
+            return Ok(format!("r{r}"));
+        }
         ObjRef::Source => false,
         ObjRef::EventSubject if t.trigger => true,
         _ => return Err("engine:defending player of object".into()),
@@ -279,8 +360,7 @@ fn defending(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     }
     if !event {
         let r = t.reg()?;
-        t.lines
-            .push(format!("GET r{r}, ctx.self, #{}", prop::DEFENDING));
+        t.lines.push(format!("GET r{r}, ctx.self, #{prop_code}"));
         return Ok(format!("r{r}"));
     }
     event_subject_seat(prop::DEFENDING, t)
@@ -288,8 +368,8 @@ fn defending(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
 
 /// Reads seat property `k` of the trigger's event-group subject (CR 603.2,
 /// 608.2h). Marks the destination register dead first (`LOAD r, #0`;
-/// `GET r, r, #CONTROLLER`) so an empty event group (such as a phased-out
-/// object, CR 702.26b) leaves it dead rather than at seat 0.
+/// `GET r, r, #CONTROLLER`) so an empty event group
+/// leaves it dead rather than at seat 0.
 fn event_subject_seat(k: u8, t: &mut Text<'_>) -> Result<String, Refusal> {
     let dst = t.reg()?;
     let mark = t.next;
@@ -337,12 +417,37 @@ fn count_prefix(
     t.lines.push(format!("LOAD r{k}, {v}"));
     let to = u16::try_from(t.lines.len()).map_err(|_| "compile:target read size")?;
     let from = u16::try_from(from).map_err(|_| "compile:target read size")?;
+    let modes = r.places == 0 && t.trigger;
     c.count_read = Some(gx_prog::spell::CountRead {
-        start: r.start,
+        start: if modes {
+            gx_prog::spell::CountRead::MODES
+        } else {
+            r.start
+        },
         from,
         to,
         reg: k,
+        exact: b.counts.iter().any(|c| c.start == r.start && c.min_x),
     });
     t.next = base;
+    Ok(())
+}
+
+/// The ops that count each of `vs`, the numbers the cost of a spell or an activated ability asks for (CR
+/// 601.2f), behind the routine's end: the engine runs each alone (`Compiled::numbers`), with every register
+/// free, and reads register 0. One that asks about the ability's target has it in register 0 as it starts.
+pub(super) fn numbers(vs: &[Value], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let size = |n: usize| u16::try_from(n).map_err(|_| "compile:cost number size".to_owned());
+    for v in vs {
+        t.next = u8::from(super::asks_the_target(v));
+        let from = size(t.lines.len())?;
+        let n = amount(v, c, t)?;
+        t.lines.push(format!("LOAD r0, {n}"));
+        c.numbers.push(gx_prog::spell::CountRead {
+            from,
+            to: size(t.lines.len())?,
+            ..Default::default()
+        });
+    }
     Ok(())
 }

@@ -115,7 +115,7 @@ impl Driver<'_> {
         else {
             return Err(e);
         };
-        let mut again = Driver::new(self.case, self.salt)?;
+        let mut again = self.fresh()?;
         for (i, a) in self.case.actions[..begun].iter().enumerate() {
             again.act(i, a)?;
         }
@@ -176,6 +176,7 @@ impl Driver<'_> {
                 self.apply(by, Verb::Choose, vec![Arg::Int(0)])
             }
             _ if self.keep_copy_target(by)? => Ok(()),
+            None if self.keeps_a_copy(by)? => Ok(()),
             _ => self.cancel(by),
         }
     }

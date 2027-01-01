@@ -1,0 +1,47 @@
+# CR 614.17b, 608.2d, 101.4. An instant (169728d6) has each opponent sacrifice an artifact creature and a nonartifact
+# creature. One nonartifact creature of p2 can't be sacrificed (81c6c4f0), so it can't be chosen and the other one goes.
+scenario a-real-creature-that-cant-be-sacrificed-spares-no-other-in-a-loop-over-opponents
+cites 614.17b
+source cr-rule 614.17b
+seats 4
+format commander
+tag choice sacrifice oracle multiplayer
+def "Stand-in Main" oracle 169728d6-7820-4a6d-a815-70714ad3e887
+def "Old Berserker" oracle 81c6c4f0-81ad-463c-a42b-60a73e6d70f3
+def "High Guard" oracle 4b7ac066-e5c7-43e6-9e7e-2739b24a905d
+def "Tin Imp" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+
+[setup]
+card p1 hand "Stand-in Main" as @s
+card p2 battlefield "Old Berserker" as @c
+card p2 battlefield "High Guard" as @b
+card p2 battlefield "Tin Imp" as @m
+mana p1 {4}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @m
+
+[expect]
+decision p2 choose
+offered choose @b
+not-offered choose @c
+
+[actions]
+p2 choose @b
+
+[expect]
+zone @m graveyard
+zone @b graveyard
+zone @c battlefield
+stack 0

@@ -1,0 +1,69 @@
+# A real sorcery (Oracle id c90e2db7-6973-4243-9645-265fd3bc8546) is cast for its alternative cost, two red
+# cards exiled from the hand (CR 118.9). It untaps the attacker and adds a combat phase and a main phase.
+scenario a-real-sorcery-paid-with-two-exiled-red-cards-adds-its-pair-of-phases
+cites 500.8
+source cr-rule 500.8
+seats 2
+format duel
+tag combat turn oracle
+def "Stand-in Horde" oracle c90e2db7-6973-4243-9645-265fd3bc8546
+def "Stand-in Charge" oracle dc1c0e8c-d0c1-445c-968f-7dec91e5d5fc
+def "Stand-in Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Horde" as @s
+card p1 hand "Stand-in Charge" as @r1
+card p1 hand "Stand-in Charge" as @r2
+card p1 battlefield "Stand-in Hound" as @h1
+turn p1 begin-combat number 3
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @h1 p2
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main2
+
+[actions]
+p1 cast @s
+p1 choose @r1
+p1 choose @r2
+p1 pass
+p2 pass
+
+[expect]
+untapped @h1
+zone @r1 exile
+zone @r2 exile
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @h1 p2
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority end

@@ -1,0 +1,39 @@
+# CR 608.2c: a spell that chooses two creatures you control draws cards equal to the
+# difference between their powers and gives each of those creatures +X/+X and trample
+# until end of turn, where X is the number of cards drawn this way.
+scenario a-real-power-difference-spell-pumps-and-grants-trample-to-chosen-pair
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+def "PairDiff" oracle 04cc9177-1ffc-4ac8-a64d-7995b4f33d23
+def "BigBeast" oracle 0d3d0da2-73fe-4f8a-b13c-23981eb7e2ee
+def "SmallBear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "TinyElf" oracle 1bbddbd2-9c85-4a1d-87aa-0c2eb2e0fb73
+[setup]
+card p1 hand "PairDiff" as @s1
+card p1 battlefield "BigBeast" as @big
+card p1 battlefield "SmallBear" as @small
+card p1 battlefield "TinyElf" as @elf
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{G}
+turn p1 main1
+priority p1
+[actions]
+p1 cast @s1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @big @small
+[expect]
+count p1 hand 3
+stats @big 8 8
+stats @small 5 5
+stats @elf 1 1
+has-keyword @big trample
+has-keyword @small trample
+not-keyword @elf trample

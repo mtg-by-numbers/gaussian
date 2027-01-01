@@ -7,11 +7,13 @@
 gx_alloc::install!();
 
 use gx_state::event::emit::{
-    NO_LKI, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, delayed_to_bytes, pend,
-    pending_to_bytes, trig_put,
+    NO_LKI, SHIELD_WORDS, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, delayed_add,
+    delayed_to_bytes, maker, pend, pending_to_bytes, shield_add, shield_flag, shield_lki,
+    shield_spent, shield_to_words, trig_put,
 };
-use gx_state::event::{EmitError, Event, EventKind as K, emit};
-use gx_state::journal::NoJournal;
+use gx_state::event::{EmitError, Event, EventKind as K, emit, open_mark, rollback};
+use gx_state::journal::{NoJournal, Undo};
+use gx_state::store::d07_replacement::Shield;
 use gx_state::store::d08_triggers::{Delayed, Pending};
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
@@ -204,4 +206,123 @@ fn a_delayed_record_holds_its_named_lki_row() {
     let e = em(&mut g, &mut d, Event::new(K::DelayedAdd, 1), &dw);
     assert!(e.is_err());
     assert!(*g == before);
+}
+
+/// (CR 603.7d, 608.2h; `delayed_add::SOURCE`): each waiting record of a source that leaves takes one
+/// reference to the source's one row, a record that names a row already is left alone, `DelayedEnd` gives
+/// the reference back whether or not the ability fired, and an undo while they wait restores all of it.
+#[test]
+fn a_delayed_record_holds_its_source_as_it_left() {
+    let (mut g, mut d) = game();
+    let lki0 = taken(&g.lki_free);
+    let rec = Delayed {
+        source: 5,
+        named_lki: NO_LKI,
+        ..Delayed::ZERO
+    };
+    let mut dw = [0u16; TRIG_RECORD_WORDS];
+    assert!(bytes_to_words(&delayed_to_bytes(&rec), &mut dw));
+    for _ in 0..3 {
+        em(&mut g, &mut d, Event::new(K::DelayedAdd, 1), &dw).unwrap();
+    }
+    let image = |tag: u16| {
+        let mut w = [tag; TRIG_LKI_WORDS];
+        w[..2].copy_from_slice(&[5, 0]);
+        w
+    };
+    let keep = |row: u32| {
+        Event::new(K::DelayedAdd, 2)
+            .with_cause(delayed_add::SOURCE)
+            .with_c(row)
+    };
+    let before = *g;
+    let h = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
+    for row in 0..2 {
+        emit::<Undo, (), St>(&mut g, &mut d, &mut (), &keep(row), &image(9)).unwrap();
+    }
+    assert_eq!(taken(&g.lki_free), lki0 + 1, "one row for one departure");
+    rollback::<Undo, (), St>(&mut g, &mut d, &mut (), h, &mut [], &[]).unwrap();
+    assert_eq!(g.delayed, before.delayed);
+    assert_eq!(g.lki, before.lki);
+    assert_eq!(g.lki_free, before.lki_free);
+
+    for row in 0..2 {
+        em(&mut g, &mut d, keep(row), &image(9)).unwrap();
+    }
+    let r = g.delayed[0].named_lki;
+    assert_eq!((g.delayed[1].named_lki, g.delayed[2].named_lki), (r, NO_LKI));
+    assert_eq!(g.lki[usize::from(r)].refs, 2);
+    // The record has its row: a second image changes nothing.
+    em(&mut g, &mut d, keep(0), &image(7)).unwrap();
+    assert_eq!((g.delayed[0].named_lki, taken(&g.lki_free)), (r, lki0 + 1));
+    for row in 0..3 {
+        em(&mut g, &mut d, Event::new(K::DelayedEnd, 3).with_c(row), &[]).unwrap();
+    }
+    assert_eq!(taken(&g.lki_free), lki0, "the last record frees it");
+    // No such record: refused.
+    assert!(em(&mut g, &mut d, keep(0), &image(9)).is_err());
+}
+
+/// (CR 608.2h, 615.5; `shield_add::SOURCE`): the rows that an object made take one reference each to its one
+/// last-known row as it leaves, and still say who made them. One that is used up stands for its text until it is
+/// ended; a new one may begin with the row. Undo restores all of it, and the last end frees the row.
+#[test]
+fn a_made_shield_holds_its_maker_as_it_left() {
+    const BY: u32 = 0x1_0005;
+    let (mut g, mut d) = game();
+    let lki0 = taken(&g.lki_free);
+    let made = |source: u32| {
+        let sh = Shield {
+            recipient: 1,
+            source,
+            remaining: 3,
+            flags: shield_flag::BODY,
+            ..Shield::ZERO
+        };
+        let mut w = [0u16; SHIELD_WORDS];
+        assert!(shield_to_words(&sh, &mut w));
+        w
+    };
+    let add = |row: u32| Event::new(K::ShieldAdd, 1).with_c(row);
+    let of = |row: u32, kind: K| Event::new(kind, 3).with_c(row);
+    let mut image = [9u16; TRIG_LKI_WORDS];
+    image[..2].copy_from_slice(&[5, 1]);
+    for row in 0..2 {
+        em(&mut g, &mut d, add(row), &made(BY)).unwrap();
+    }
+    let keep = |row: u32| add(row).with_cause(shield_add::SOURCE);
+    let before = *g;
+    let h = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
+    for (ev, w) in [
+        (keep(0), &image[..]),
+        (keep(1), &image[..]),
+        (of(0, K::ShieldUse).with_b(3), &[][..]),
+        (of(0, K::ShieldEnd), &[][..]),
+        (of(1, K::ShieldEnd), &[][..]),
+    ] {
+        emit::<Undo, (), St>(&mut g, &mut d, &mut (), &ev, w).unwrap();
+    }
+    assert_eq!(taken(&g.lki_free), lki0);
+    rollback::<Undo, (), St>(&mut g, &mut d, &mut (), h, &mut [], &[]).unwrap();
+    assert_eq!((&g.shields, g.shields_free), (&before.shields, before.shields_free));
+    assert_eq!((&g.lki, g.lki_free), (&before.lki, before.lki_free));
+
+    for row in 0..2 {
+        em(&mut g, &mut d, keep(row), &image).unwrap();
+    }
+    let r = shield_lki(&g.shields[0]);
+    assert_eq!((shield_lki(&g.shields[1]), maker(&g.lki, &g.shields[0])), (r, BY));
+    // A third begins with the row, as one made by an ability whose source had left does.
+    em(&mut g, &mut d, add(2), &made(u32::from(r) + 1)).unwrap();
+    assert_eq!((g.lki[usize::from(r)].refs, taken(&g.lki_free)), (3, lki0 + 1));
+    em(&mut g, &mut d, of(0, K::ShieldUse).with_b(3), &[]).unwrap();
+    assert!(shield_spent(&g.shields[0]) && !shield_spent(&g.shields[1]));
+    assert_eq!(maker(&g.lki, &g.shields[0]), BY, "it stands for its text");
+    for row in 0..3 {
+        em(&mut g, &mut d, of(row, K::ShieldEnd), &[]).unwrap();
+    }
+    assert_eq!(taken(&g.lki_free), lki0, "the last end frees it");
+    // No such row, and a free last-known row: refused.
+    assert!(em(&mut g, &mut d, keep(0), &image).is_err());
+    assert!(em(&mut g, &mut d, add(0), &made(u32::from(r) + 1)).is_err());
 }

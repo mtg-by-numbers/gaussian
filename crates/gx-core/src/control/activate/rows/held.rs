@@ -19,7 +19,7 @@ use super::super::super::FrameKind;
 use super::super::super::cast::on_stack;
 use super::super::super::real::{Step, Went, trial};
 use super::super::{Ctx, GameStore, StepError};
-use super::{Built, build, told};
+use super::{Built, Known, build, told};
 use crate::legal::{self, Sink};
 use crate::mana;
 use crate::payment::step::bit;
@@ -72,6 +72,8 @@ enum Came {
     Not,
     /// It asks, for a pick of its cost or for something else, with a list of so many entries.
     Asks(bool, usize),
+    /// It asks for its X, with such a list (CR 107.3a, 602.2b).
+    AsksX(usize),
     /// The board is another.
     Other(&'static str, u32, u32),
 }
@@ -147,7 +149,7 @@ fn moved<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     for &slot in cards.iter().take(n) {
         let (mut here, mut there) = (Built::NONE, Built::NONE);
-        if !told(cx, (seat, false), (Some(slot), None), &mut here)? {
+        if !told(cx, (seat, false), (Some(slot), Known::default()), &mut here)? {
             count(switch::ASIDE);
             continue;
         }
@@ -208,6 +210,21 @@ fn one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 b,
             });
         };
+        if let Came::AsksX(len) = came {
+            match x_of(r, buf.get(..len.min(LIST)).unwrap_or(&[]), (can, inside)) {
+                Ok(code) => {
+                    made.says
+                        .iter_mut()
+                        .skip(n)
+                        .take(1)
+                        .for_each(|to| *to = code);
+                    continue;
+                }
+                Err(Ok(p)) => count(p),
+                Err(Err(off)) => apart(off),
+            }
+            return Ok(None);
+        }
         let Came::Asks(cost, len) = came else {
             let place = settled(&came, (can, open, inside), poor(&b.t, r, s));
             match place {
@@ -244,9 +261,9 @@ fn one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// The row that says how the ability of `r` is used at `s` with `picks` taken so far, whether one can be,
 /// and what is left to pick. A forage has a row for each way to pay it (CR 701.61a), and its list has what
-/// any of them takes.
+/// any of them takes. One for each X is another row.
 fn way<'a>(t: &'a Seat, s: &State, r: &'a Row, picks: Set) -> (&'a Row, bool, Set) {
-    let mine = |o: &&Row| (o.obj, o.ability) == (r.obj, r.ability) && t.can(o, s);
+    let mine = |o: &&Row| (o.obj, o.ability, o.uses) == (r.obj, r.ability, r.uses) && t.can(o, s);
     let takes = |o: &&Row| picks & !t.can_pick(o, s) == 0;
     let ways = || t.rows().iter().filter(mine).filter(takes);
     let left = ways().fold(0, |set, o| set | t.can_pick(o, s));
@@ -254,6 +271,18 @@ fn way<'a>(t: &'a Seat, s: &State, r: &'a Row, picks: Set) -> (&'a Row, bool, Se
         Some(first) => (first, true, left & !picks),
         None => (r, t.can(r, s), t.can_pick(r, s) & !picks),
     }
+}
+
+/// The code in `list` that announces the X of the row `r`, which is the ability with one X; else where the
+/// trial is counted, or what is wrong with it, as in [`settled`].
+fn x_of(r: &Row, list: &[u32], (can, inside): (bool, bool)) -> Result<u32, Result<usize, Off>> {
+    let x = r.uses.max(r.n).into();
+    let code = list.iter().find(|&&code| legal::arg_of(code) == x);
+    code.copied().ok_or(match (can, inside) {
+        (false, _) => Ok(switch::CANNOT),
+        (true, true) => Ok(switch::KEPT),
+        (true, false) => Err(("an X that is not asked for", x, 0)),
+    })
 }
 
 /// What came apart, and the two sides of it.
@@ -342,7 +371,14 @@ fn trying<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             });
             legal::try_enumerate(cx, top, ask.kind, &mut sink)?;
             let n = sink.count() as usize;
-            Ok(Came::Asks(cost, n))
+            let x = top.kind == FrameKind::Activate
+                && super::super::frame_ability(cx, top)
+                    .is_some_and(|ab| super::super::xcost::pending(cx, top, &ab));
+            Ok(if x {
+                Came::AsksX(n)
+            } else {
+                Came::Asks(cost, n)
+            })
         }
         _ => Ok(Came::Not),
     })?
@@ -476,8 +512,9 @@ fn lacks((t, s): (&Seat, &State), (u, v): (&Seat, &State), open: bool) -> Option
     };
     let alike = |r: &Row, q: &Row| {
         slot(t, r.obj) == slot(u, q.obj)
-            && (r.ability, r.n, r.life, r.uses, r.flags)
-                == (q.ability, q.n, q.life, q.uses, q.flags)
+            && (r.ability, r.n, r.life, r.uses, r.near_flags())
+                == (q.ability, q.n, q.life, q.uses, q.near_flags())
+            && (r.far() || !q.far())
             && t.adds(r).copied().unwrap_or(Yield::default())
                 == u.adds(q).copied().unwrap_or(Yield::default())
             && t.costs(r).copied() == u.costs(q).copied()

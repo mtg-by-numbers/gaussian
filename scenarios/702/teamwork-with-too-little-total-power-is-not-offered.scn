@@ -1,0 +1,28 @@
+# Teamwork 3 with total power 2: the cost can't be paid, so it is not offered.
+scenario teamwork-with-too-little-total-power-is-not-offered
+cites 702.194a 118.3
+source cr-rule 702.194a
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Card Under Test" oracle 8025313d-048d-4a43-bc01-22398939a7e7
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card Under Test" as @s
+card p1 battlefield "Stand-in Bear" as @a
+mana p1 {2}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+
+[expect]
+offered target @a
+not-offered mode 1
+decision p1 choose

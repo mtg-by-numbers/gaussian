@@ -1,0 +1,43 @@
+# 266561cc-d014-48cc-ba5d-fa72f3a91736 shuffles the token it enchants into its owner's library, then its player manifests dread. The
+# token on top isn't a card (CR 108.2b): the two cards under it are looked at, one is manifested and the other goes to the graveyard.
+scenario a-real-token-shuffled-into-a-library-is-not-one-of-the-two-cards-manifest-dread-looks-at
+cites 108.2b
+source cr-rule 108.2b
+seats 4
+format commander
+tag oracle token
+def "Card B" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Small Raider" oracle 50608184-90d3-43d2-a221-deb186c78323
+def "Card A" oracle 266561cc-d014-48cc-ba5d-fa72f3a91736
+
+[setup]
+card p1 battlefield "Card B" as @t token
+card p1 battlefield "Card A" as @a attached @t
+card p1 library "Small Raider" as @c
+card p1 library "Card B" as @d
+card p1 library "Filler Card" as @e
+mana p1 {4}{U}{U}
+tape shuffle p1 1 2 3 4
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @d
+
+[actions]
+p1 choose @d
+
+[expect]
+zone @d battlefield
+zone @c graveyard
+zone @e library

@@ -1,0 +1,78 @@
+# Four seats. CR 603.3: a real {2}{B} 2/2 flying artifact creature (Oracle id
+# b28b4fe9-1a35-48c1-8818-f6f786b04e3e) triggers on attacking to let its
+# controller sacrifice another creature or artifact and draw a card if they do.
+# Attacking with two copies alongside a noncreature artifact puts two triggers
+# on the stack; neither trigger offers its own source to sacrifice, the first
+# sacrifices the artifact to draw, and the second sacrifices the first attacker
+# to draw a second card.
+scenario real-std-flying-construct-attack-sac-draw-b28b4fe9-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger attack sacrifice-another draw two-copies
+def "Stand-in Flyer" oracle b28b4fe9-1a35-48c1-8818-f6f786b04e3e
+def "Stand-in Art" oracle 0004ebd0-dfd6-4276-b4a6-de0003e94237
+
+[setup]
+card p1 battlefield "Stand-in Flyer" as @c1
+card p1 battlefield "Stand-in Flyer" as @c2
+card p1 battlefield "Stand-in Art" as @art
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c1 p2
+p1 attack @c2 p3
+p1 order 0
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @art
+offered choose @c1
+not-offered choose @c2
+
+[actions]
+p1 choose @art
+
+[expect]
+zone @art graveyard
+count p1 hand 1
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @c2
+not-offered choose @c1
+
+[actions]
+p1 choose @c2
+
+[expect]
+zone @c2 graveyard
+count p1 hand 2
+stack 0

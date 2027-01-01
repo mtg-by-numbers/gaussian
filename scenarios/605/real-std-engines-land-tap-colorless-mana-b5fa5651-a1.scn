@@ -1,0 +1,68 @@
+# Four seats. CR 605.3b, 117.1d (rulings 2025-02-07): a real colorless land
+# with start your engines (Oracle id b5fa5651-d714-44d6-867b-be0e3224b7ed) has
+# a tap mana ability that adds {C} without using the stack, while its max-speed
+# {C}{C} ability is unavailable below speed 4. At speed 1 it activates mid-stack
+# (stack stays 1) for {C}, and on p1's main phase adds {C} to pay a {2}
+# artifact creature with {1} in pool while not paying a {R} instant.
+scenario real-std-engines-land-tap-colorless-mana-b5fa5651-a1
+cites 605.3b 117.1d
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle standard multiplayer mana-ability colorless-mana mid-stack speed
+def "Stand-in Raceway" oracle b5fa5651-d714-44d6-867b-be0e3224b7ed
+def "Stand-in Gnome" oracle b64051c0-e791-4fcb-b79f-4287e1b06468
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Raceway" as @land
+card p1 battlefield "Stand-in Plains" as @p1_w
+card p1 hand "Stand-in Gnome" as @gnome
+card p1 hand "Stand-in Bolt" as @p1_bolt
+card p2 battlefield "Stand-in Peak" as @p2_r
+card p2 hand "Stand-in Bolt" as @p2_bolt
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p2 main1
+p2 activate @p2_r
+p2 cast @p2_bolt target p3
+p2 pass
+p3 pass
+p4 pass
+p1 activate @land ability 0
+
+[expect]
+tapped @land
+stack 1
+pool p1 1
+not-castable @p1_bolt
+
+[actions]
+p1 pass-to p1 main1
+p1 activate @land ability 0
+
+[expect]
+tapped @land
+stack 0
+pool p1 1
+not-castable @p1_bolt
+
+[actions]
+p1 activate @p1_w
+p1 cast @gnome
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @gnome battlefield
+pool p1 0

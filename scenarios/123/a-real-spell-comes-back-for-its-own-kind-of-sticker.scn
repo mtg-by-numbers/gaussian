@@ -1,0 +1,109 @@
+# Two cards in the graveyard: one hears a name sticker on a creature, the other an art sticker. A word on an artifact
+# is heard by neither, and neither is a size sticker.
+scenario a-real-spell-comes-back-for-its-own-kind-of-sticker
+cites 123.1 113.6k
+source cr-rule 123.1
+seats 4
+format commander
+tag sticker oracle multiplayer
+def "Stand-in Sheet" oracle eb980d94-2860-4fe5-85e0-2757985721f1
+def "Stand-in Wall" oracle 41b05346-8531-4086-96a5-e973aff150cb
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Stand" oracle 85abdc70-6fab-4d44-b286-b044eb839c5e
+def "Stand-in Spell A" oracle 92de7cf0-ac3e-46ae-86b2-7d8ebb0276e4
+def "Stand-in Spell B" oracle 898ee071-dd37-4a02-895d-a41b568d7eef
+
+[setup]
+card p1 command "Stand-in Sheet" as @s
+card p1 battlefield "Stand-in Wall" as @w1
+card p1 battlefield "Stand-in Wall" as @w2
+card p1 battlefield "Stand-in Wall" as @w3
+card p1 battlefield "Stand-in Wall" as @w4
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Stand" as @t
+card p1 graveyard "Stand-in Spell A" as @n
+card p1 graveyard "Stand-in Spell B" as @r
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}{G}{9}{9}
+tickets p1 20
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 activate @w1 ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @t
+p1 choose 0
+p1 choose 0
+
+[expect]
+stack 0
+stickers @t 1
+
+[actions]
+p1 activate @w2 ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @b
+p1 choose 8
+
+[expect]
+stack 0
+
+[actions]
+p1 activate @w3 ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @b
+p1 choose 3
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @r hand
+zone @n graveyard
+
+[actions]
+p1 activate @w4 ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @b
+p1 choose 1
+p1 choose 0
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @n hand

@@ -1,0 +1,44 @@
+# Two seats. The same sorcery without its kicker targets one creature of an opponent and makes
+# one token of it (CR 702.33g).
+scenario a-real-copy-spell-that-was-not-kicked-copies-the-one-creature-it-targets
+cites 702.33g
+source cr-rule 702.33g
+seats 2
+format duel
+tag oracle kicker target copy
+def "Card A" oracle 007d08e8-4db2-47d1-ba39-8bb8efa491a1
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Field Ox" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+
+[setup]
+card p1 hand "Card A" as @spell
+card p1 battlefield "Field Ox" as @mine
+card p2 battlefield "Bear" as @a
+card p2 battlefield "Field Ox" as @b
+await @two "Field Ox"
+mana p1 {U}{B}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered target @a
+offered target @b
+not-offered target @mine
+not-offered choose p2
+
+[actions]
+p1 choose target @b
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority
+tokens p1 1 creature
+stats @two 3 3
+has-keyword @two menace

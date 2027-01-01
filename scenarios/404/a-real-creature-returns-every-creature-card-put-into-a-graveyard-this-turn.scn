@@ -1,0 +1,69 @@
+# Four seats. A real creature (Oracle id 896fc91a-1f57-45e2-b135-37bc9c2c80a7) loses its
+# indestructible counter for its ability, which puts onto the battlefield under its controller's
+# control the creature cards put into any graveyard from anywhere this turn: from the battlefield, a
+# hand, a library and exile (CR 404.1). A creature that died on p4's turn and a land stay, and so
+# does the instant that was cast this turn.
+scenario a-real-creature-returns-every-creature-card-put-into-a-graveyard-this-turn
+cites 404.1
+source cr-rule 404.1
+seats 4
+format commander
+tag graveyard battlefield counter turn-history oracle multiplayer
+def "Grim Lord" oracle 896fc91a-1f57-45e2-b135-37bc9c2c80a7
+def "Small Shock" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Three Land" oracle 00625242-9348-4ef4-b975-f2ac82fee21d
+
+[setup]
+card p1 battlefield "Grim Lord" as @l counter indestructible 1
+card p1 hand "Small Shock" as @s
+card p2 battlefield "Plain Bear" as @old
+card p1 battlefield "Plain Bear" as @mine
+card p2 battlefield "Plain Bear" as @dead
+card p3 battlefield "Plain Bear" as @back
+card p3 battlefield "Three Land" as @land
+card p4 hand "Plain Bear" as @tossed
+card p4 library "Plain Bear" as @milled
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 main1
+priority p4
+
+[actions]
+p4 op DESTROY @old
+p4 pass-to p1 main1
+p1 op DESTROY @mine
+p1 op DESTROY @dead
+p1 op DESTROY @land
+p1 op DESTROY @back
+p1 op MOVE @back exile
+p1 op MOVE @back graveyard
+p1 op MOVE @tossed graveyard
+p1 op MILL p4 1
+p1 op ADD_MANA p1 74496
+p1 cast @s target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @l
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @l indestructible 0
+zone @mine battlefield
+zone @dead battlefield
+controller @dead p1
+zone @back battlefield
+controller @back p1
+zone @tossed battlefield
+zone @milled battlefield
+zone @old graveyard
+zone @land graveyard
+zone @s graveyard
+count p1 battlefield 6

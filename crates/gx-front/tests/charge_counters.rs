@@ -72,7 +72,7 @@ fn a_put_charge_counter_ability_lowers() {
     );
     // CR 118.3, 602.2b: the removal leg is a cost of the second ability.
     assert!(
-        dbg.contains("RemoveCounters { from: Source, counter: Some(Charge), count: Fixed(1) }"),
+        dbg.contains("RemoveCounters { from: One(Source), counter: Some(Charge), count: Fixed(1) }"),
         "{dbg}"
     );
 }

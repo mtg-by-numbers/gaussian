@@ -1,0 +1,93 @@
+# Card A (Oracle id d3b7b541) dies and comes back tapped with its back face up. That land turns over again only as a sorcery and only if
+# red sources of p1 dealt 4 or more noncombat damage this turn: to a creature and to a player, together. Damage of a
+# green source, of a red source of p2 and combat damage don't count; that of a red source which is gone does (CR 608.2h), and that of
+# another turn doesn't.
+scenario a-land-counts-the-noncombat-damage-your-red-sources-dealt-this-turn
+cites 608.2h 120.4
+source cr-rule 608.2h
+seats 2
+format duel
+tag damage transform turn-history oracle
+def "Card A" oracle d3b7b541-6f05-46c1-8031-c848c4bd4635
+def "Pinger" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Elephant" oracle 4c9f5359-249e-488b-9a7e-db1a43c2b1f4
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Pinger" as @red
+card p1 battlefield "Pinger" as @other
+card p1 battlefield "Bear" as @green
+card p1 battlefield "Red Land" as @l1
+card p1 battlefield "Red Land" as @l2
+card p1 battlefield "Red Land" as @l3
+card p2 battlefield "Pinger" as @theirs
+card p2 battlefield "Elephant" as @m
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @a
+p1 pass
+p2 pass
+
+[expect]
+back-face-up @a
+tapped @a
+
+[actions]
+p1 op UNTAP @a
+p1 op DEAL_DAMAGE @green p2 4
+p1 op DEAL_DAMAGE @theirs p1 4
+p1 op DEAL_DAMAGE @red @m 2
+p1 op DEAL_DAMAGE @other p2 1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @other p2
+p1 attack done
+p1 pass
+p2 pass
+p2 block done
+p1 pass-to p1 main2
+
+[expect]
+life p2 14
+not-offered activate @a 1
+
+[actions]
+p1 op DESTROY @red
+p1 op DEAL_DAMAGE @other p1 1
+
+[expect]
+offered activate @a 1
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 main1
+
+[expect]
+not-offered activate @a 1
+
+[actions]
+p1 op DEAL_DAMAGE @other p2 4
+
+[expect]
+offered activate @a 1
+
+[actions]
+p1 activate @l1
+p1 activate @l2
+p1 activate @l3
+p1 activate @a ability 1
+p1 pass
+p2 pass
+
+[expect]
+front-face-up @a

@@ -1,0 +1,58 @@
+# p1 and p2 each have a legend with two names and one legend with each of the names. p1 makes both
+# choices and leaves the game while p2 is asked: p2 still makes both of theirs (CR 704.5j, 101.4,
+# 800.4a).
+scenario a-player-who-leaves-after-both-legend-choices-leaves-the-next-players-open
+cites 704.5j
+source cr-rule 704.5j
+seats 4
+format commander
+tag sba legend name faces multiplayer concede
+def "Gate Hall" legendary enchantment cost {R}{U}{U} half "Gate Left" half "Gate Right" layout room
+def "Gate Left" legendary enchantment cost {R}
+def "Gate Right" legendary enchantment cost {U}{U}
+
+[setup]
+card p1 battlefield "Gate Hall" as @hall
+card p1 battlefield "Gate Left" as @left
+card p1 battlefield "Gate Right" as @right
+card p2 battlefield "Gate Hall" as @hall2
+card p2 battlefield "Gate Left" as @left2
+card p2 battlefield "Gate Right" as @right2
+turn p1 main1
+priority p1
+
+[actions]
+p1 choose @left
+p1 choose @hall
+
+[expect]
+decision p2 choose
+offered choose @hall2
+offered choose @left2
+not-offered choose @right2
+zone @hall battlefield
+
+[actions]
+p1 concede
+
+[expect]
+decision p2 choose
+offered choose @hall2
+offered choose @left2
+not-offered choose @right2
+
+[actions]
+p2 choose @left2
+
+[expect]
+decision p2 choose
+offered choose @hall2
+offered choose @right2
+
+[actions]
+p2 choose @hall2
+
+[expect]
+zone @left2 battlefield
+zone @hall2 graveyard
+zone @right2 graveyard

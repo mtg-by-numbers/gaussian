@@ -1,0 +1,66 @@
+# Four seats. CR 614.1c (rulings 2026-10-07): a real {4}{U} 3/3 creature
+# (Oracle id af03149b-9307-443c-aefa-69bda52607ba) may enter as a copy of any
+# artifact or creature on the battlefield except it isn't legendary, entering
+# with additional counters equal to the copied permanent's counters. Copying
+# p1's own legendary 1/3 creature with two +1/+1 counters produces a
+# nonlegendary 3/5 copy with two +1/+1 counters so both survive the legend
+# rule; declining on a second copy puts it onto the battlefield as a 3/3.
+scenario real-std-nonlegendary-clone-copies-counters-af03149b-a0
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag oracle standard multiplayer replacement clone nonlegendary counters
+def "Stand-in Saboteur" oracle af03149b-9307-443c-aefa-69bda52607ba
+def "Stand-in Druid" oracle 81ff5764-72ce-4b9a-a14f-07413700d935
+
+[setup]
+card p1 hand "Stand-in Saboteur" as @c1
+card p1 hand "Stand-in Saboteur" as @c2
+card p1 battlefield "Stand-in Druid" as @leg counter +1/+1 2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {8}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @leg
+
+[actions]
+p1 choose @leg
+
+[expect]
+zone @c1 battlefield
+zone @leg battlefield
+counter @c1 +1/+1 2
+power @c1 3
+toughness @c1 5
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+zone @c2 battlefield
+power @c2 3
+toughness @c2 3
+counter @c2 +1/+1 0

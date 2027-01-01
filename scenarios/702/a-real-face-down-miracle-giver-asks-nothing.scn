@@ -1,0 +1,31 @@
+# CR 708.2a, 702.94a. A face-down 61a41cf1 has no abilities, so drawing a sorcery card as the first
+# card of the turn asks no miracle question.
+scenario a-real-face-down-miracle-giver-asks-nothing
+cites 702.94a
+source cr-rule 702.94a
+seats 4
+format commander
+tag face-down grant oracle multiplayer
+def "Old Teller" oracle 61a41cf1-60cc-45ba-aa98-493c14e87d9d
+def "Stand-in Two" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+
+[setup]
+card p1 battlefield "Old Teller" as @g face-down
+card p1 library "Stand-in Two" as @m
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority draw
+zone @m hand
+stack 0

@@ -7,7 +7,7 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::compile;
-use gx_ir::effect::{Body, Effect};
+use gx_ir::effect::{Body, Effect, GrantCount, GrantUntil, PlayGrant, PlayTerms};
 use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet};
 use gx_ir::value::Value;
 use gx_prog::op::{Instr, Opcode};
@@ -58,4 +58,27 @@ fn a_permission_over_no_mill_refuses() {
     let b = body(vec![Effect::MayPlayThisTurn(ObjSet::Moved(0), false)]);
     let e = compile(&b, &Subtypes::default()).expect_err("no mill made the set");
     assert!(e.contains("this way set"), "{e}");
+}
+
+/// "You may cast one of them" marks each card with one row, in one batch, so that the marks are one
+/// permission (CR 601.3); a land played from a graveyard would use up none, so "play" is refused.
+#[test]
+fn one_of_the_milled_cards_is_one_permission() {
+    let one = |cast_only| {
+        let play = PlayTerms {
+            cast_only,
+            count: GrantCount::One,
+            ..PlayTerms::plain(PlayerRef::You, GrantUntil::EndOfTurn)
+        };
+        let cards = ObjSet::Moved(0);
+        body(vec![mill(), Effect::PlayGrant(Box::new(PlayGrant { cards, play }))])
+    };
+    let c = compile(&one(true), &Subtypes::default()).expect("compiles");
+    assert!(c.permits.iter().all(|p| p.one) && c.permits.len() == usize::from(gx_prog::side::ONE_ROWS));
+    let i = ops(&one(true));
+    let at = |op| i.iter().position(|x| x.op == op).expect("the op");
+    let play = at(Opcode::Permit);
+    assert_eq!(i.iter().filter(|x| x.op == Opcode::Permit).count(), 1);
+    assert!((at(Opcode::BatchOpen)..at(Opcode::BatchClose)).contains(&play), "{i:?}");
+    assert!(compile(&one(false), &Subtypes::default()).is_err());
 }

@@ -7,8 +7,10 @@
 //!
 //! The copies differ only in their targets, so a pick swaps the picked copy's
 //! targets with those of the copy at its place: no object moves, and no store
-//! layout changes. The frame's `aux` holds `n << 16 | k`, `k` copies placed; with
-//! the last one left it ends the stage.
+//! layout changes. The frame's `aux` holds `n << 16 | seat << 12 | k`: `k` copies
+//! placed, `seat` the player who controls the copies and orders them. With the last
+//! one left the stage ends. It ends too once that player has left the game: the
+//! copies went with them (CR 800.4a), so nobody has anything left to order.
 
 use super::{AUX, CTL, FLAGS, flag, suspend};
 use crate::control::{Ask, Ctx, Decision, DecisionKind, Flow, FrameRef, GameStore, StepError};
@@ -30,19 +32,32 @@ pub(crate) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let ExecError::Order { pc, n } = e else {
         return Err(StepError::NoGame);
     };
-    suspend(cx, f, regs, pc, [iter, u64::from(n.min(0xffff)) << 16])?;
+    // CR 707.10d, 112.2: the copies' controller, who need not be the player whose
+    // ability resolves; the top of the stack is one of the copies.
+    let ctl = cx.read(f.at as usize + CTL, 1) as u8;
+    let r = cx.g.regions();
+    let seat = zone::segment(r.order, r.zones, r.index, zone::stack(r.n))
+        .first()
+        .and_then(|&s| r.slots.get(usize::from(s)))
+        .map_or(ctl, |s| s.controller());
+    let word = u64::from(n.min(0xffff)) << 16 | u64::from(seat & 7) << SEAT_SHIFT;
+    suspend(cx, f, regs, pc, [iter, word])?;
     let fl = cx.read(f.at as usize + FLAGS, 1);
     cx.set(f.at as usize + FLAGS, 1, fl | u64::from(flag::ORDERING))?;
     Ok(Flow::Continue)
 }
 
-/// `(n, k)` of the stage in progress.
+/// Where the seat that orders stands in `aux`, above the copies placed.
+const SEAT_SHIFT: u32 = 12;
+
+/// `(n, k)` and the seat that orders, of the stage in progress.
 fn state<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-) -> (usize, usize) {
+) -> (usize, usize, u8) {
     let w = cx.read(f.at as usize + AUX, 4);
-    ((w >> 16) as usize, (w & 0xffff) as usize)
+    let k = w & ((1 << SEAT_SHIFT) - 1);
+    ((w >> 16) as usize, k as usize, (w >> SEAT_SHIFT & 7) as u8)
 }
 
 /// The stage: the controller picks while two or more copies are unplaced; the
@@ -52,16 +67,10 @@ pub(crate) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     f: FrameRef,
 ) -> Result<Flow, StepError> {
     let at = f.at as usize;
-    let (n, k) = state(cx, f);
-    if k + 1 < n {
-        // CR 707.10d, 112.2: the copies' controller, who need not be the player
-        // whose ability resolves; the top of the stack is one of the copies.
-        let ctl = cx.read(at + CTL, 1) as u8;
-        let r = cx.g.regions();
-        let seat = zone::segment(r.order, r.zones, r.index, zone::stack(r.n))
-            .first()
-            .and_then(|&s| r.slots.get(usize::from(s)))
-            .map_or(ctl, |s| s.controller());
+    let (n, k, seat) = state(cx, f);
+    // Engine point (CR 800.4a): wrong, a player who left is asked to order copies that are gone.
+    let here = cx.live_mask() >> seat & 1 != 0 || gx_state::mutant::on("leaver-orders-the-copies");
+    if k + 1 < n && here {
         return Ok(Flow::Decide(Ask {
             seat,
             answerer: seat,
@@ -85,7 +94,7 @@ pub(crate) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     if kind != DecisionKind::TriggerOrder {
         return;
     }
-    let (n, k) = state(cx, f);
+    let (n, k, _) = state(cx, f);
     for p in k..n {
         if !sink.push(code(class::ORDER, p as u32)) {
             return;
@@ -101,7 +110,7 @@ pub(crate) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     _d: Decision,
     action: u32,
 ) -> Result<(), StepError> {
-    let (n, k) = state(cx, f);
+    let (n, k, _) = state(cx, f);
     let p = (action & 0x00ff_ffff) as usize;
     if class_of(action) != class::ORDER || p < k || p >= n {
         return Err(StepError::OutOfRange);
@@ -115,7 +124,8 @@ pub(crate) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         commit_guard::<J, L, G>(cx.g, cx.log, m)
             .map_err(|e| StepError::from(gx_state::event::EmitError::Mark(e)))?;
     }
-    cx.set(f.at as usize + AUX, 4, ((n as u64) << 16) | (k as u64 + 1))
+    let word = cx.read(f.at as usize + AUX, 4);
+    cx.set(f.at as usize + AUX, 4, word + 1)
 }
 
 /// Writes each copy's targets into the other: the copies are the top `n` of the

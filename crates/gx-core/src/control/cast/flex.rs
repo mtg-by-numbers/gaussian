@@ -20,9 +20,8 @@ use super::super::pay::{can_pay_life, life_loss_prohibited, spare_life};
 use super::super::question::choice;
 use super::super::question::packed::{Of, Price};
 use super::super::{Ctx, FrameRef, GameStore, StepError};
-use super::origin::FLASHBACK;
 use super::origin::spend::Spend;
-use super::origin::top_permit::generic_wide;
+use super::origin::{MADNESS, exile_permit, foretell};
 use super::{FLAGS, PLAN, flag, total};
 use crate::cost::{self, PipCost, WidePips};
 use crate::legal::{Sink, arg_of, class, class_of, code};
@@ -37,34 +36,49 @@ const IDX_AT: usize = PLAN + 24;
 /// Maximum flex pips tracked in one `Cast` frame (8 x 2 bits = 16 bits).
 const MAX_FLEX: usize = 8;
 
-/// Optional side-list for the object currently in `slot` (empty for ordinary cards).
-pub(super) fn slice<'p, G: EmitStore>(
-    g: &mut G,
-    prog: &'p dyn Program,
-    slot: u16,
-) -> &'p [FlexPip] {
-    if !prog.has_flex_pips() {
+/// The hybrid and Phyrexian symbols of the cost that a cast of face `face` of `card` in mode `mode`, for
+/// its alternative cost if `alt`, pays (CR 107.4e, 107.4f, 118.9): none that is not the mana cost's own
+/// where another cost is paid.
+pub(super) fn symbols(
+    prog: &dyn Program,
+    (card, face, mode): (u16, u8, u8),
+    alt: bool,
+) -> &[FlexPip] {
+    match super::origin::instead(prog, (card, face, mode), alt) {
+        // Engine point (CR 107.4e, 118.9, wrong): only the mana cost's symbols are asked for and paid.
+        Some(_) if gx_state::mutant::on("other-cost-symbols-unread") => &[],
+        Some(c) => c.symbols.all(),
+        // CR 708.4: a face-down spell has no mana cost. The compiler lets no symbol into the others.
+        None if matches!(mode, cast_as::FACE_DOWN | MADNESS | foretell::CAST_AS) => &[],
+        None => prog.flex_pips(card, face),
+    }
+}
+
+/// [`symbols`] of the cast in frame `f`: empty for ordinary cards, and for a cast that pays {2}.
+pub(super) fn slice<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, 'e, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+) -> &'e [FlexPip] {
+    let prog = cx.env.derive.prog;
+    if !cx.env.flex_pips && !cx.env.has_casting {
         return &[];
     }
-    let Some((card, face, as_)) = g
-        .regions()
-        .slots
-        .get(usize::from(slot))
-        .map(|s| (s.card, s.face, s.cast_as))
-    else {
+    let s = cx.g.regions().slots.get(usize::from(o.slot));
+    let Some(id) = s.map(|s| (s.card, s.face, s.cast_as)) else {
         return &[];
     };
-    // CR 708.4: a face-down spell has no mana cost, so no printed pip applies.
-    // CR 118.9: a flashback at an explicit cost replaces the mana cost.
-    if as_ == cast_as::FACE_DOWN
-        || (as_ == FLASHBACK
-            && gx_view::chars::casting_active(prog, card, face)
-                .find(|c| c.flashback())
-                .is_some_and(|c| c.flags & gx_prog::casting::flag::PRINTED == 0))
-    {
+    if let Some(at) = super::origin::ruled::of_frame(cx, f) {
+        return super::origin::ruled::symbols(prog, at);
+    }
+    let alt = cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT != 0;
+    if id.2 == cast_as::NORMAL && !alt {
+        return prog.flex_pips(id.0, id.1);
+    }
+    if exile_permit::for_two(cx.g, o.slot) {
         return &[];
     }
-    prog.flex_pips(card, face)
+    symbols(prog, id, alt)
 }
 
 /// Whether `stage::PROPOSE` must enter `stage::ANNOUNCE` for hybrid/Phyrexian
@@ -74,11 +88,7 @@ pub(super) fn wants_announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     f: FrameRef,
     o: ObjRef,
 ) -> bool {
-    let prog = cx.env.derive.prog;
-    if !cx.env.flex_pips || cx.read(f.at as usize + FLAGS, 1) as u8 & flag::FREE != 0 {
-        return false;
-    }
-    !slice(cx.g, prog, o.slot).is_empty()
+    cx.read(f.at as usize + FLAGS, 1) as u8 & flag::FREE == 0 && !slice(cx, f, o).is_empty()
 }
 
 /// Index of the next unchosen flex pip during `stage::ANNOUNCE`, if any.
@@ -87,11 +97,10 @@ pub(super) fn pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     f: FrameRef,
     o: ObjRef,
 ) -> Option<usize> {
-    let prog = cx.env.derive.prog;
-    if !cx.env.flex_pips || cx.read(f.at as usize + FLAGS, 1) as u8 & flag::FREE != 0 {
+    if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::FREE != 0 {
         return None;
     }
-    let n = slice(cx.g, prog, o.slot).len().min(MAX_FLEX);
+    let n = slice(cx, f, o).len().min(MAX_FLEX);
     let idx = cx.read(f.at as usize + IDX_AT, 1) as usize;
     (idx < n).then_some(idx)
 }
@@ -105,7 +114,7 @@ pub(super) fn unannounced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
 ) -> Pips {
     let mut out = [0; 8];
     if let Some(idx) = pending(cx, f, o) {
-        let flex = slice(cx.g, cx.env.derive.prog, o.slot);
+        let flex = slice(cx, f, o);
         for &pip in flex.iter().take(MAX_FLEX).skip(idx) {
             pip.apply(0, &mut out, &mut 0);
         }
@@ -119,9 +128,8 @@ pub(super) fn to_come<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     f: FrameRef,
     o: ObjRef,
 ) -> &'e [FlexPip] {
-    let prog = cx.env.derive.prog;
     let all = match pending(cx, f, o) {
-        Some(idx) => slice(cx.g, prog, o.slot).get(idx..),
+        Some(idx) => slice(cx, f, o).get(idx..),
         None => None,
     };
     let all = all.unwrap_or(&[]);
@@ -147,8 +155,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let Some(idx) = pending(cx, f, o) else {
         return Ok(());
     };
-    let prog = cx.env.derive.prog;
-    let Some(&pip) = slice(cx.g, prog, o.slot).get(idx) else {
+    let Some(&pip) = slice(cx, f, o).get(idx) else {
         return Ok(());
     };
     let committed_life = i32::from(cx.read(f.at as usize + LIFE_AT, 2) as u16);
@@ -190,10 +197,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return Err(StepError::OutOfRange);
     }
     let idx = pending(cx, f, o).ok_or(StepError::OutOfRange)?;
-    let prog = cx.env.derive.prog;
-    let pip = *slice(cx.g, prog, o.slot)
-        .get(idx)
-        .ok_or(StepError::OutOfRange)?;
+    let pip = *slice(cx, f, o).get(idx).ok_or(StepError::OutOfRange)?;
     let opt = u8::try_from(arg_of(action)).map_err(|_| StepError::OutOfRange)?;
     if opt >= pip.options() {
         return Err(StepError::OutOfRange);
@@ -223,9 +227,10 @@ fn reductions_off() -> bool {
 /// (CR 118.7e, 118.7f broken).
 pub(super) fn reductions_skipped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
     o: ObjRef,
 ) -> bool {
-    reductions_off() && !slice(cx.g, cx.env.derive.prog, o.slot).is_empty()
+    reductions_off() && !slice(cx, f, o).is_empty()
 }
 
 /// Locks `LIFE_AT` at stage `TOTAL` (CR 601.2f): the life the chosen
@@ -254,11 +259,7 @@ pub(super) fn apply_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     o: ObjRef,
     base: &mut Pips,
 ) -> Option<u16> {
-    let prog = cx.env.derive.prog;
-    if !cx.env.flex_pips {
-        return None;
-    }
-    let flex = slice(cx.g, prog, o.slot);
+    let flex = slice(cx, f, o);
     if flex.is_empty() {
         return None;
     }
@@ -319,9 +320,6 @@ struct PayCx<'a> {
     red: &'a Pips,
     only: &'a Pips,
     admit: u128,
-    /// A rule lets mana of any type pay this spell (CR 609.4b): the symbols a
-    /// choice adds are paid with any mana, so each is generic in the total.
-    any: Spend,
 }
 
 impl PayCx<'_> {
@@ -340,13 +338,12 @@ impl PayCx<'_> {
                 *a = *m;
             }
             let n = 1 + self.more.len().min(3);
-            let Some(mut t) =
+            let Some(t) =
                 cost::total_wide(base, adds.get(..n).unwrap_or(&adds), self.inc, (only, red))
             else {
                 return false;
             };
-            t = generic_wide(t, self.any);
-            t.generic = t.generic.saturating_sub(u16::from(self.gen_only));
+            let t = mana::any::helped(&t, self.gen_only, self.admit);
             return mana::pays(self.cells, &t, self.admit);
         };
         for opt in 0..pip.options() {
@@ -365,28 +362,23 @@ impl PayCx<'_> {
 }
 
 /// Precomputed flex-pip context for `announce::x_max` (CR 107.4e, 107.4f,
-/// 601.2b, 601.2f): holds the slice, spare life (CR 118.3, 119.4, 119.8), and
-/// any-mana permit (CR 609.4b) once per binary search.
+/// 601.2b, 601.2f): holds the slice and spare life (CR 118.3, 119.4, 119.8)
+/// once per binary search.
 pub(super) struct XPay<'p> {
-    flex: &'p [FlexPip],
+    pub flex: &'p [FlexPip],
     life: i32,
-    any: Spend,
 }
 
 impl<'p> XPay<'p> {
-    /// Returns `Some` when `cx.env.flex_pips` is enabled and stack object `o`
-    /// has printed hybrid/Phyrexian pips to price in `x_max`; `None` for
-    /// ordinary spells so `x_max` keeps its fast path unchanged.
+    /// `Some` when the cast in frame `f` pays for hybrid or Phyrexian symbols, which `x_max` has to
+    /// price; `None` for ordinary spells, so `x_max` keeps its fast path unchanged.
     pub(super) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx: &mut Ctx<'_, 'p, J, L, G, C>,
+        f: FrameRef,
         seat: u8,
         o: ObjRef,
     ) -> Result<Option<Self>, StepError> {
-        if !cx.env.flex_pips {
-            return Ok(None);
-        }
-        let prog = cx.env.derive.prog;
-        let flex = slice(cx.g, prog, o.slot);
+        let flex = slice(cx, f, o);
         if flex.is_empty() {
             return Ok(None);
         }
@@ -394,18 +386,7 @@ impl<'p> XPay<'p> {
         let flex = flex.get(..cap).unwrap_or(flex);
         let have = seat_life(cx.g, seat);
         let life = spare_life(cx, seat, have);
-        let any = match cx
-            .g
-            .regions()
-            .slots
-            .get(usize::from(o.slot))
-            .map(|s| s.card)
-        {
-            Some(card) => super::origin::top_permit::spends(cx, seat, card)?
-                .max(super::origin::exile_permit::paid_any(cx.g, o.slot)),
-            None => Spend::No,
-        };
-        Ok(Some(Self { flex, life, any }))
+        Ok(Some(Self { flex, life }))
     }
 
     /// Whether `base` (with candidate `X` already in its generic lane) plus
@@ -427,7 +408,6 @@ impl<'p> XPay<'p> {
             red,
             only,
             admit,
-            any: self.any,
         };
         pay.search(base, self.flex, self.life)
     }
@@ -453,7 +433,6 @@ struct Judge<'p> {
     on: bool,
     /// Whether the count is sure ([`choice::counted`]).
     sure: bool,
-    any: Spend,
 }
 
 impl<'p> Judge<'p> {
@@ -467,7 +446,7 @@ impl<'p> Judge<'p> {
     ) -> Result<Judge<'p>, StepError> {
         let at = f.at as usize;
         let prog = cx.env.derive.prog;
-        let flex = slice(cx.g, prog, o.slot);
+        let flex = slice(cx, f, o);
         let cap = flex.len().min(MAX_FLEX);
         let (Some(&pip), Some(rest)) = (flex.get(idx), flex.get(idx + 1..cap)) else {
             return Err(StepError::OutOfRange);
@@ -505,17 +484,6 @@ impl<'p> Judge<'p> {
         let more = super::modes::surcharge(cx.g, prog, spell, o).unwrap_or([0; 8]);
         let have = seat_life(cx.g, seat);
         let life = spare_life(cx, seat, have) - i32::from(paid);
-        let any = match cx
-            .g
-            .regions()
-            .slots
-            .get(usize::from(o.slot))
-            .map(|s| s.card)
-        {
-            Some(card) => super::origin::top_permit::spends(cx, seat, card)?
-                .max(super::origin::exile_permit::paid_any(cx.g, o.slot)),
-            None => Spend::No,
-        };
         Ok(Self {
             cells,
             gen_only,
@@ -530,7 +498,6 @@ impl<'p> Judge<'p> {
             pip,
             on,
             sure,
-            any,
         })
     }
 
@@ -545,7 +512,7 @@ impl<'p> Judge<'p> {
         (legal, later): (u8, u8),
         can: u8,
     ) -> u8 {
-        if !self.on || self.sure || self.any.any() {
+        if !self.on || self.sure {
             return can;
         }
         let mut out = 0;
@@ -587,7 +554,6 @@ impl<'p> Judge<'p> {
             only: &self.only,
             admit: self.admit,
             more: &self.more,
-            any: self.any,
         };
         pay.search(&next, self.rest, self.life - i32::from(paid))
     }
@@ -610,21 +576,21 @@ pub(super) fn needs_announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
         || wants_announce(cx, f, o)
 }
 
-/// Listing payability check when `prog.has_flex_pips()` is true (ordinary
-/// spells return `None` so callers keep the fast path unchanged).
+/// Whether the listing's mana pays for a cast with the hybrid and Phyrexian symbols `flex` in its cost
+/// (`None` without any, so callers keep the fast path unchanged).
 pub(super) fn listing_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     id: (u16, u16, u8),
-    spell: &Spell<'_>,
+    cost: (&Spell<'_>, &[FlexPip]),
     cells: &mana::Supply,
-    mods: (&Pips, &Pips, &Pips),
+    mods: (&Pips, &Pips, &Pips, Spend),
     command: bool,
 ) -> Option<bool> {
-    listing_pays_granted(cx, seat, id, spell, cells, mods, (command, 0)).map(|(ok, _)| ok)
+    listing_pays_granted(cx, seat, id, cost, cells, mods, (command, 0)).map(|(ok, _)| ok)
 }
 
-/// [`listing_pays`] with the ways to help that an effect gives the card, and beside it whether, where
+/// [`listing_pays`], `mods` what changes the total and how mana may be spent on it, with the ways to help that an effect gives the card, and beside it whether, where
 /// it is not paid, more life alone would pay it.
 pub(super) fn listing_pays_granted<
     J: Journal,
@@ -635,16 +601,12 @@ pub(super) fn listing_pays_granted<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (slot, card, face): (u16, u16, u8),
-    spell: &Spell<'_>,
+    (spell, flex): (&Spell<'_>, &[FlexPip]),
     cells: &mana::Supply,
-    (inc, red, only): (&Pips, &Pips, &Pips),
+    (inc, red, only, any): (&Pips, &Pips, &Pips, Spend),
     (command, grants): (bool, u8),
 ) -> Option<(bool, bool)> {
     let prog = cx.env.derive.prog;
-    if !cx.env.flex_pips {
-        return None;
-    }
-    let flex = prog.flex_pips(card, face);
     if flex.is_empty() {
         return None;
     }
@@ -654,11 +616,11 @@ pub(super) fn listing_pays_granted<
         0
     };
     let base = total::with_generic(spell.cost, tax);
-    let admit = super::super::admit::listing_spell(cx, (card, face), None);
+    let admit = super::super::admit::spell_to_be(cx, seat, (slot, card, face), None) | any.admit();
     let have = seat_life(cx.g, seat);
     let life = spare_life(cx, seat, have);
     let mut with_convoke;
-    let tp = super::convoke::TapPay(card, face, prog.has_casting(), grants);
+    let tp = super::convoke::TapPay::of(prog, (card, face), prog.has_casting(), grants);
     let (supply, gen_only) = if tp.has(prog, true) {
         with_convoke = *cells;
         let g = super::convoke::units_without(
@@ -673,9 +635,6 @@ pub(super) fn listing_pays_granted<
     } else {
         (cells, 0)
     };
-    let any = super::origin::top_permit::spends(cx, seat, card)
-        .unwrap_or(Spend::No)
-        .max(super::origin::exile_permit::held_any(cx, seat, slot));
     let pay = PayCx {
         cells: supply,
         gen_only,
@@ -685,7 +644,6 @@ pub(super) fn listing_pays_granted<
         red,
         only,
         admit,
-        any,
     };
     let cap = flex.len().min(MAX_FLEX);
     let (base, flex) = (base.wide(), flex.get(..cap).unwrap_or(flex));
@@ -695,7 +653,7 @@ pub(super) fn listing_pays_granted<
     Some((ok, first))
 }
 
-/// Whether the search says that the printed cast can be paid for where the count finds no way to pay
+/// Whether the search says that the cast can be paid for where the count finds no way to pay
 /// its symbols (CR 107.4f, 601.2g): asked where life that a mana ability gives first would do
 /// (`first`), or what one mana ability took could be used for another. `red`: what lowers the cost.
 #[cold]
@@ -711,14 +669,14 @@ pub(super) fn asked<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     memo: &mut super::Listing<MODS, FLEX>,
     (seat, slot, face): (u8, u16, u8),
-    (spell, red): (&Spell<'_>, &Pips),
+    (spell, red, any): (&Spell<'_>, &Pips, Spend),
     first: bool,
 ) -> bool {
     let mut least = spell.cost;
     for (n, r) in least.iter_mut().zip(red) {
         *n = n.saturating_sub(*r);
     }
-    (first || memo.worth(cx, &least)) && memo.asks(cx, (seat, slot, face), None)
+    (first || memo.worth(cx, (&least, any.admit()))) && memo.asks(cx, (seat, slot, face), None)
 }
 
 /// Whether `cells`, with `gen_only` generic-only units, pays the printed cost
@@ -742,7 +700,6 @@ pub(super) fn pays_printed(
         red: &z,
         only: &z,
         admit,
-        any: Spend::No,
     };
     let cap = flex.len().min(MAX_FLEX);
     pay.search(
@@ -759,7 +716,7 @@ fn apply_wide(pip: FlexPip, opt: u8, base: WidePips, life: &mut u16) -> Option<W
 }
 
 /// `base` with `d` more.
-fn plus(mut base: WidePips, d: &Pips) -> Option<WidePips> {
+pub(super) fn plus(mut base: WidePips, d: &Pips) -> Option<WidePips> {
     for (x, &y) in base.typed.iter_mut().zip(d) {
         *x = x.saturating_add(y);
     }
@@ -767,7 +724,9 @@ fn plus(mut base: WidePips, d: &Pips) -> Option<WidePips> {
     Some(base)
 }
 
-/// Plain-path wrapper around [`listing_pays`] that also updates `memo.paid`.
+/// Whether the listing's mana, or the search, pays for a cast with the symbols `flex` in its cost where
+/// no modifier changes it but the reductions `red`; `None` without any symbols. The answer is kept for
+/// the printed cast from the hand (`own`), which can have a tax as a commander ([`listing_pays`]).
 pub(super) fn listing_plain<
     J: Journal,
     L: FullLog + ?Sized,
@@ -780,22 +739,27 @@ pub(super) fn listing_plain<
     memo: &mut super::Listing<MODS, FLEX>,
     seat: u8,
     id: (u16, u16, u8),
-    spell: &Spell<'_>,
+    (spell, flex): (&Spell<'_>, &[FlexPip]),
     red: &Pips,
-    command: bool,
+    own: Option<bool>,
 ) -> Option<bool> {
+    if flex.is_empty() {
+        return None;
+    }
+    let command = own == Some(true);
+    let any = super::origin::top_permit::listed(cx, memo, seat, id).ok()?;
     let (ok, first) = listing_pays_granted(
         cx,
         seat,
         id,
-        spell,
+        (spell, flex),
         memo.supply(),
-        (&[0; 8], red, &[0; 8]),
+        (&[0; 8], red, &[0; 8], any),
         (command, 0),
     )?;
-    let ok = ok || asked(cx, memo, (seat, id.0, id.2), (spell, red), first);
+    let ok = ok || asked(cx, memo, (seat, id.0, id.2), (spell, red, any), first);
     memo.helped |= ok;
-    if !command {
+    if own == Some(false) {
         memo.note_paid(id.1, id.2, ok);
     }
     Some(ok)

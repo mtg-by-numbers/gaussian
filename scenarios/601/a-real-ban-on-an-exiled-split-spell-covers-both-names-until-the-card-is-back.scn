@@ -1,0 +1,67 @@
+# Oracle id 13cf3ef7-d88e-4cc7-a4d8-cedc671f356a exiles one half of a split card as p2 casts it. The card in exile has both names (CR 709.4a), so p2
+# can cast neither half of another one. Destroyed, the enchantment gives the card back and p2 can cast both.
+scenario a-real-ban-on-an-exiled-split-spell-covers-both-names-until-the-card-is-back
+cites 601.3 607.2a
+source cr-rule 601.3
+seats 2
+format duel
+tag static oracle cast prohibition split
+def "Stand-in Erasure" oracle 13cf3ef7-d88e-4cc7-a4d8-cedc671f356a
+def "Stand-in Halves" oracle ae92942b-919c-4ea9-b693-85fcef765d5a
+def "Stand-in Banish" oracle a7e97fa9-4b72-4548-b854-5be5f18a6f1a
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Erasure" as @e
+card p1 battlefield "Stand-in Bear" as @t
+card p2 hand "Stand-in Halves" as @s
+card p2 hand "Stand-in Halves" as @o
+card p2 hand "Stand-in Banish" as @k
+mana p1 {2}{U}{U}
+mana p2 {1}{R}{1}{U}{1}{W}{1}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @s face 2 as half target @t
+p2 pass
+p1 cast @e
+p1 pass
+p2 pass
+p1 choose target @s
+p1 pass
+p2 pass
+
+[expect]
+zone @s exile
+stack 0
+
+[actions]
+p1 pass
+
+[expect]
+not-offered cast @o face 1 cast-as 1
+not-offered cast @o face 2 cast-as 1
+
+[actions]
+p2 cast @k target @e
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @e graveyard
+zone @s hand
+
+[actions]
+p1 pass
+
+[expect]
+offered cast @o face 1 cast-as 1
+offered cast @o face 2 cast-as 1
+offered cast @s face 1 cast-as 1
+offered cast @s face 2 cast-as 1

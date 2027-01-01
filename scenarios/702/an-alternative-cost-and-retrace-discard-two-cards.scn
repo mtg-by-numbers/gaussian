@@ -1,0 +1,56 @@
+# A spell that may discard a card of a land type in place of its mana cost is cast with retrace for that card and
+# another land card (CR 118.3, 118.9, 702.81a). The narrower part is paid first, so the wider one can't take its card.
+scenario an-alternative-cost-and-retrace-discard-two-cards
+cites 702.81a
+source cr-rule 702.81a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Dryad of Two Roads" oracle 108ae90a-50fa-4cfd-b751-d630e41425fe
+def "Thin the Kin" oracle 05079cee-b190-42d7-b59f-130cb545cab7
+def "Low Marsh" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Tide Flat" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Dryad of Two Roads" as @w counter loyalty 7
+card p1 hand "Low Marsh" as @l1
+card p1 hand "Tide Flat" as @l2
+card p1 graveyard "Thin the Kin" as @a
+autopay
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable-as @a retrace
+
+[actions]
+p1 cast @a as retrace
+
+[expect]
+offered choose @l1
+not-offered choose @l2
+
+[actions]
+p1 choose @l1
+
+[expect]
+offered choose @l2
+
+[actions]
+p1 choose @l2
+
+[expect]
+zone @a stack
+zone @l1 graveyard
+zone @l2 graveyard

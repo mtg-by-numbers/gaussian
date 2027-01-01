@@ -8,7 +8,7 @@
 gx_alloc::install!();
 
 use gx_front::json::{Value, parse};
-use gx_front::lower::{cmdr, families, filter};
+use gx_front::lower::{cmdr, filter};
 use gx_ir::filter::{Filter, Relation};
 
 fn json(s: &str) -> Value {
@@ -26,14 +26,6 @@ const COMMANDER: &str = r#"{"kind":"State","args":"Commander"}"#;
 const OWNED_COMMANDER: &str = r#"{"kind":"AllOf","args":[
     {"kind":"State","args":"Commander"},
     {"kind":"OwnedBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}]}"#;
-
-#[test]
-fn the_cmdr_family_registers_the_commander_state() {
-    assert!(cmdr::KINDS.contains(&"ObjectState::Commander"));
-    assert!(cmdr::KINDS.contains(&"DeckRule::CanBeCommander"));
-    assert!(cmdr::KINDS.contains(&"Ability::DeckRule"));
-    assert!(families::lowered("ObjectState::Commander"));
-}
 
 /// CR 903.3: the state leaf lowers to the filter the commander atom tests.
 #[test]

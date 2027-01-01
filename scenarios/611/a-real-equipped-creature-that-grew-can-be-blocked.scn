@@ -1,0 +1,61 @@
+# An Equipment keeps a creature with power 3 or less from being blocked, with the power it has as the blockers are
+# declared (CR 611.3a, 509.1b). Two equipped creatures with power 2 attack p2 and p3. The first grows to power 5 after the
+# attack and can be blocked; the second can't.
+scenario a-real-equipped-creature-that-grew-can-be-blocked
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag combat static oracle multiplayer
+def "Stand-in Boots" oracle 7fe361ef-a168-4847-92a2-21c1661aac06
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Stand-in Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Forest" as @f
+card p1 battlefield "Stand-in Bear" as @one
+card p1 battlefield "Stand-in Bear" as @two
+card p1 battlefield "Stand-in Bear" as @plain
+card p1 battlefield "Stand-in Boots" as @boots attached @one
+card p1 battlefield "Stand-in Boots" as @more attached @two
+card p2 battlefield "Stand-in Bear" as @b
+card p3 battlefield "Stand-in Bear" as @c
+card p1 hand "Stand-in Growth" as @growth
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @one p2
+p1 attack @two p3
+p1 attack @plain p3
+p1 cast @growth target @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @b @one
+
+[actions]
+p2 block done
+
+[expect]
+decision p3 blockers blockers
+not-offered block @c @two
+offered block @c @plain

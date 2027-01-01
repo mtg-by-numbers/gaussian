@@ -1,0 +1,38 @@
+# 2160c837: p1 rolls and declines, so there is no damage and no token.
+scenario a-real-dragon-spares-itself
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag dice tape oracle multiplayer
+def "Card A" oracle 2160c837-342b-409f-a1db-0ec5ac023ccf
+def "Card B" oracle 7f764d09-bfbf-4222-bd73-46d6cce8b470
+
+[setup]
+card p1 battlefield "Card A" as @v
+card p1 battlefield "Card B" as @f
+tape die 6 3
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+
+[expect]
+damage @v 0
+stack 0
+tokens p1 0
+life p1 43

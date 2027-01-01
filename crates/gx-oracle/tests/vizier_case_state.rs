@@ -34,10 +34,13 @@ fn priority_and_player_setup_fields() {
          turn { number = 2; active = C; phase = precombat_main; step = none; }\n\
          priority { holder = A; started_with = C; passed = [C]; }",
         "priority { holder = A; passed = [A]; }",
-        "priority { available = false; }",
+        "priority { available = never; }",
     ] {
         assert_eq!(rd(bad), Err((Code::Unsupported, "state:priority")));
     }
+
+    // Nobody may act before the opening hands are kept (CR 103.5).
+    assert!(rd("priority { available = false; }").unwrap().opening);
 
     let p = rd(
         "player A { life = 18; counters = {\"poison\": 2, \"energy\": 5, \"rad\": 1}; \

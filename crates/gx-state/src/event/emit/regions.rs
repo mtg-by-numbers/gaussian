@@ -77,10 +77,18 @@ pub struct RegionsRef<'a> {
     pub links: &'a [crate::store::d05_cast_resolve::LinkedAbilityRecord],
     /// The linked-ability free mask (set = free).
     pub links_free: &'a [u32],
+    /// The stickers on objects (15, CR 123.3).
+    pub stickers: &'a [crate::store::d15_everything_in::Sticker],
+    /// The sticker free mask (set = free).
+    pub stickers_free: &'a [u32],
     /// The patch pool (11, CR 707.9b).
     pub patches: &'a [crate::store::d11_copy_faces::Patch],
     /// The patch pool free mask (set = free).
     pub patches_free: &'a [u32],
+    /// The piles of merged and melded permanents (11, CR 731).
+    pub piles: &'a [crate::store::d11_copy_faces::Pile],
+    /// The pile pool free mask (set = free).
+    pub piles_free: &'a [u32],
     /// This-turn tallies per seat.
     pub history: &'a [[u16; 64]],
     /// The control header and decision record.
@@ -138,6 +146,8 @@ impl<'a, B: MarkOps + 'static> Regions<'a, B> {
             choices_free,
             links,
             links_free,
+            stickers,
+            stickers_free,
             patches,
             patches_free,
             history,
@@ -185,6 +195,8 @@ impl<'a, B: MarkOps + 'static> Regions<'a, B> {
             choices_free,
             links,
             links_free,
+            stickers,
+            stickers_free,
             patches,
             patches_free,
             history,
@@ -207,7 +219,7 @@ macro_rules! layout {
             const SLOTS: usize = crate::store::$m::S;
             #[inline(always)]
             fn is_pile_leave(&mut self, ev: &Event) -> bool {
-                pile::is_pile_leave(&self.slots, ev)
+                pile::is_pile_leave(&self.slots, crate::store::$m::N, ev)
             }
             #[inline]
             fn regions(&mut self) -> Regions<'_, Self::Marks> {
@@ -251,8 +263,12 @@ macro_rules! layout {
                     choices_free: &self.choices_free,
                     links: &self.links,
                     links_free: &self.links_free,
+                    stickers: &self.stickers,
+                    stickers_free: &self.stickers_free,
                     patches: &self.patches,
                     patches_free: &self.patches_free,
+                    piles: &self.piles,
+                    piles_free: &self.piles_free,
                     history: &self.history,
                     control: &self.control,
                     turn_plan: &self.turn_plan,
@@ -300,6 +316,8 @@ macro_rules! layout {
                     choices_free: &mut self.choices_free,
                     links: &mut self.links,
                     links_free: &mut self.links_free,
+                    stickers: &mut self.stickers,
+                    stickers_free: &mut self.stickers_free,
                     patches: &mut self.patches,
                     patches_free: &mut self.patches_free,
                     history: &mut self.history,
@@ -376,6 +394,8 @@ pub(super) fn split_marks<'x, B: ?Sized>(
         choices_free,
         links,
         links_free,
+        stickers,
+        stickers_free,
         patches,
         patches_free,
         history,
@@ -423,6 +443,8 @@ pub(super) fn split_marks<'x, B: ?Sized>(
         choices_free,
         links,
         links_free,
+        stickers,
+        stickers_free,
         patches,
         patches_free,
         history,

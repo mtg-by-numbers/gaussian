@@ -1,0 +1,73 @@
+# Four +1/+1 counters are shared among the creatures and Vehicles a player controls as the spell
+# resolves, the card it has just returned included (CR 608.2c, 608.2d). The last one chosen takes what is
+# left unasked, and one that puts one more on each does so for each (CR 614.1a).
+scenario a-real-spell-shares-four-counters-among-what-a-player-controls
+cites 107.1c
+source cr-rule 107.1c
+seats 4
+format commander
+tag counter oracle
+def "Stand-in Justice" oracle 3e5cd60f-8fef-4152-a957-0a803997b3da
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Plus" oracle 41fed659-237c-4d8e-ad31-d17fa0d3f764
+def "Stand-in Relic" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+
+[setup]
+card p1 hand "Stand-in Justice" as @j
+card p1 graveyard "Stand-in Bear" as @g
+card p1 battlefield "Stand-in Bear" as @a
+card p1 battlefield "Stand-in Relic" as @b
+card p1 battlefield "Stand-in Plus" as @x
+card p2 battlefield "Stand-in Bear" as @c
+mana p1 {W}{W}{W}{W}{W}{W}{G}{G}{G}{G}{G}{G}{G}{B}{B}{B}{B}{B}{R}{R}{R}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @j target @g target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @g
+offered choose @a
+offered choose @b
+not-offered choose @x
+not-offered choose @c
+
+[actions]
+p1 choose @g
+p1 choose @a
+p1 choose @b
+
+[expect]
+decision p1 choose
+offered mode 1
+offered mode 2
+not-offered mode 3
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+offered mode 1
+offered mode 2
+not-offered mode 3
+
+[actions]
+p1 choose 1
+
+[expect]
+counter @g +1/+1 2
+counter @a +1/+1 2
+counter @b +1/+1 3
+counter @c +1/+1 0
+stack 0

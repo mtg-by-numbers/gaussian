@@ -79,6 +79,37 @@ fn no_seat_is_sent_another_seats_hidden_cards() {
     assert!(s.winners() != 0, "the game ended with a winner");
 }
 
+/// CR 400.2, 103.6: a seat's messages are numbered 1, 2, 3 and so on, whatever the other seats are sent
+/// (17-wire-protocol.md): a gap would tell it that another seat was asked something.
+#[test]
+fn each_seats_messages_are_numbered_without_a_gap() {
+    let Some((mut s, _, _)) = game(gx_server::real::SEED) else {
+        println!("session: SKIP: {}", gx_front::ogram::ABSENT);
+        return;
+    };
+    let mut bots = fixed4();
+    let mut last = [0i64; N];
+    while s.decisions() < 400 {
+        let mut ask = None;
+        for seat in 0..N as u8 {
+            for line in s.take_out(seat) {
+                let v = wire::read(&line).unwrap_or_else(|e| panic!("{e}"));
+                let n = &mut last[usize::from(seat)];
+                assert_eq!(wire::int(&v, "seq"), Some(*n + 1), "seat {seat}: {line}");
+                *n += 1;
+                if wire::kind(&v) == "decision" {
+                    ask = Some((seat, wire::read_ask(&v).unwrap_or_else(|e| panic!("{e}"))));
+                }
+            }
+        }
+        let Some((seat, a)) = ask else { break };
+        let answer = bots[usize::from(seat)].choose(&a);
+        s.answer(seat, &answer)
+            .unwrap_or_else(|e| panic!("{}", e.reason()));
+    }
+    assert!(last.iter().all(|&n| n > 10), "{last:?}");
+}
+
 /// An answer from the wrong seat, with a stale tag, an unlisted id, no id,
 /// or several ids for a priority decision is refused; nothing changes.
 #[test]
@@ -91,7 +122,7 @@ fn invalid_answers_are_refused_and_change_nothing() {
         .posed()
         .cloned()
         .unwrap_or_else(|| panic!("a decision is posed"));
-    let (tag, seat) = (p.decision.tag, p.decision.answerer);
+    let (tag, seat) = (s.tag().unwrap_or(0), p.decision.answerer);
     let before = (s.chain(), s.answers().to_vec(), s.decisions());
     let other = (seat + 1) % N as u8;
     let id = p.codes[0];
@@ -122,7 +153,7 @@ fn invalid_answers_are_refused_and_change_nothing() {
     for (who, a, want) in cases {
         assert_eq!(s.answer(who, &a), Err(want));
         assert_eq!((s.chain(), s.answers().to_vec(), s.decisions()), before);
-        assert_eq!(s.posed().map(|p| p.decision.tag), Some(tag));
+        assert_eq!(s.tag(), Some(tag));
     }
     // Over the line form too: a malformed line and a bad answer are refused.
     let mut host = gx_server::host::Host::default();
@@ -178,7 +209,7 @@ fn a_declaration_takes_several_ids_or_none() {
             .find(|&&c| first_of(c) != first_of(attacks[0]))
             .copied();
         if let (Some(&a0), Some(a1)) = (attacks.first(), two) {
-            let (tag, seat) = (p.decision.tag, p.decision.answerer);
+            let (tag, seat) = (s.tag().unwrap_or(0), p.decision.answerer);
             let chain = s.chain();
             let bad = Answer {
                 tag,
@@ -186,7 +217,7 @@ fn a_declaration_takes_several_ids_or_none() {
             };
             assert_eq!(s.answer(seat, &bad), Err(Refusal::NotListed { id: 0xdead }));
             assert_eq!(
-                (s.chain(), s.posed().map(|p| p.decision.tag)),
+                (s.chain(), s.tag()),
                 (chain, Some(tag))
             );
             let n = s.decisions();

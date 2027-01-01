@@ -31,6 +31,7 @@ const BOTH: &str = "a-real-control-effect-ends-as-its-source-and-what-it-took-ph
 const UNTAP: &str = "a-real-control-effect-ends-in-the-untap-step-its-source-phases-out-in";
 const CHAIN: &str = "control-that-hangs-on-control-ends-before-the-permanents-untap";
 const TAPPED: &str = "a-real-effect-ends-as-its-tapped-source-phases-out";
+const BOTH_WAYS: &str = "a-real-control-effect-ends-as-its-tapped-source-phases-out";
 const COUNTER: &str = "a-real-effect-ends-as-the-creature-whose-counter-it-tracks-phases-out";
 const LEAVES: &str = "a-real-effect-until-its-source-leaves-outlasts-its-phasing";
 const COPY: &str = "a-real-copy-is-still-a-copy-when-it-has-phased-out-and-in";
@@ -54,7 +55,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::SourceSeesPhasedOut,
         &["702.26f"],
-        &[TOOK, BOTH, UNTAP, TAPPED, COUNTER],
+        &[TOOK, BOTH, UNTAP, TAPPED, COUNTER, BOTH_WAYS],
     ),
     (M::EndsAfterTheUntap, &["702.26f"], &[UNTAP, CHAIN]),
     (M::EndsOneLink, &["702.26f"], &[CHAIN]),
@@ -71,8 +72,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 /// The module each breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::SourceSeesPhasedOut, "gx-view::ce::durations"),
-    (M::EndsAfterTheUntap, "gx-core::control::step::untap"),
-    (M::EndsOneLink, "gx-core::control::step::ends"),
+    (M::EndsAfterTheUntap, "gx-core::act::lapse"),
+    (M::EndsOneLink, "gx-core::act::lapse"),
     (M::PhasingEndsWhatStays, "gx-view::ce::durations"),
     (M::PhasingEndsRingBearer, "gx-core::control::step::ends"),
     (M::UntilLeavesEndsToo, "gx-front::lower::effects"),

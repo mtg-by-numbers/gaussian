@@ -43,19 +43,22 @@ use super::super::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError}
 use crate::act;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
+pub(in crate::control) mod among;
 pub(crate) mod could;
-mod counters;
+pub(in crate::control) mod counters;
 mod discard_hand;
-mod energy;
+pub(in crate::control) mod energy;
 pub(in crate::control) mod event;
-mod evidence;
+pub(in crate::control) mod evidence;
 mod exert;
 mod taphost;
 pub(super) use energy::{held as energy, most as energy_most};
 pub(super) use taphost::host;
 mod grant;
-pub(super) use counters::{amount_kind, have, remove_reps};
-pub(super) use grant::{KEY as GRANT_KEY, named_giver};
+pub(in crate::control) use counters::amount_kind;
+pub(in crate::control) use counters::have;
+pub(super) use counters::remove_reps;
+pub(super) use grant::{KEY as GRANT_KEY, named_giver, with_giver};
 mod identity_life;
 mod kw;
 pub(super) use kw::takes;
@@ -65,7 +68,8 @@ pub(in crate::control) mod life;
 pub(super) use identity_life::of as identity_amount;
 mod lost;
 mod loyalty;
-pub(super) use loyalty::uses_this_turn;
+pub(crate) use loyalty::tally::activated_this_turn;
+pub(super) use loyalty::{limit_name, uses_this_turn};
 mod moved;
 pub(super) mod outer;
 pub use outer::Outer;
@@ -74,22 +78,25 @@ pub(in crate::control) mod power;
 mod progress;
 pub use progress::{Progress, progress};
 mod power_x;
-mod random;
+pub(in crate::control) mod random;
 pub(super) mod reduce;
 mod requires;
 mod sacrifice_all;
 pub(in crate::control) mod several;
 pub(super) mod tap;
+mod together;
 mod untap;
 mod yard;
-pub(in crate::control) use event::{cant_give, gives_watched};
+pub(in crate::control) use event::{Whose, cant_give, gives_watched};
 pub(super) use lost::{kept_leg, lost, lost_with};
 pub use loyalty::{OBJECT_MARKS, clear_turn_marks};
-pub(super) use loyalty::{cant as cant_loyalty, counters as loyalty_counters};
+pub(super) use loyalty::{any_time, cant as cant_loyalty, counters as loyalty_counters};
 pub(super) use moved::{could_tap_own, needs_self, removes_self, spent};
-pub(super) use pick::{Who, each_unordered, x_window};
-use pick::{each, fit_set, fits, pool_ok};
+pub(in crate::control) use pick::{Apart, each_unordered, own_yard};
+pub(super) use pick::{Who, fit_set, x_window};
+use pick::{each, fits, pool_ok};
 pub(super) use requires::{outlasts, stays_off};
+pub(in crate::control) use tap::forbidden;
 pub(super) use tap::{Crew, crew_payable};
 pub(in crate::control) use yard::{takes_from, zones};
 
@@ -107,6 +114,10 @@ const NIBBLE: usize = 15;
 /// leaves unused (its `{X}` choices, symbol cursor and X-done flag are `legs[0]`
 /// and `legs[1]`, offsets 22 to 25).
 const PICKS_AT: usize = offset_of!(CastFrame, plan) + 26;
+/// The kinds of counter said for a part that takes one or two of no named kind ([`counters::kinds`]): the two
+/// bytes at the cost plan's `legs[3]` (offset 28). Such a part keeps the slot of the permanent picked in
+/// [`PICKS_AT`]. Only in the cost stage: a batch of helpers uses both words before it (`cast::convoke`).
+const KINDS_AT: usize = offset_of!(CastFrame, plan) + 28;
 /// The most chosen legs of one pool [`pool_ok`] decides exactly (Hall's
 /// condition is one walk per subset, 2^4 - 1); no compiled card has more.
 const POOL_LEGS: usize = 4;
@@ -120,9 +131,13 @@ pub(super) fn sacrifices_self(ab: &Ability<'_>) -> bool {
 /// Whether `ab` carries a leg that records a number on its own stack object
 /// ([`power_x`], CR 400.7j; the announced X, `super::xcost`, CR 107.3a): the
 /// frame keeps that object in [`targets`] for it, as it does for an ability
-/// with targets.
+/// with targets. A counted one ([`loyalty::counted`]) notes on it which count is its own, and one that takes
+/// its giver finds that there ([`grant::taken`]).
 pub(super) fn records_x(ab: &Ability<'_>) -> bool {
-    ab.costs.iter().any(|l| l.part().has(flag::KEEPS_X))
+    ab.costs
+        .iter()
+        .any(|l| l.part().has(flag::KEEPS_X) || loyalty::counted(l))
+        || gx_prog::spell::takes_giver(ab.costs)
 }
 
 /// Whether leg kind `k` takes objects the activator chooses.
@@ -163,31 +178,40 @@ pub(super) fn needs_priority(ab: &Ability<'_>) -> bool {
     instant_only(ab) || sorcery && !gx_state::mutant::on("sorcery-mana-pays-a-cost")
 }
 
+/// What the object in `si` adds to the total that a part of `kind` of the cost of what is in `host` asks for: its power
+/// where it is tapped (CR 702.122a, 702.194a), its mana value where it goes (CR 202.3, 701.59a), its counters where they
+/// do ([`among`]), 1 to a group. `n` is the number of the part. `chars` must be pulled.
+pub(in crate::control) fn adds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (si, host): (usize, u16),
+    (kind, n): (u8, u16),
+) -> i64 {
+    let p = part::of(kind);
+    if p.takes == Takes::Group {
+        // Each is one of so many.
+        1
+    } else if p.among() {
+        among::there(cx, si, n)
+    } else if p.gives() {
+        evidence::value(cx, si)
+    } else {
+        tap::power(cx, (si, host), kind)
+    }
+}
+
 /// Whether `seat` can pay every leg of `ab` from source `slot` now (CR
 /// 602.2b): the life legs together (119.4, 118.3), and for the chosen legs
 /// enough distinct candidates together, the source being no candidate when
 /// it is sacrificed as "this". An ability with more legs than the frame's
-/// nibble holds is never payable (328-F4).
+/// nibble holds is never payable (328-F4). One that an effect granted is
+/// spent by its own grant (CR 602.5c, [`grant`]).
 pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
     ab: &Ability<'_>,
 ) -> bool {
-    payable_at(cx, seat, slot, ab, 0)
-}
-
-/// [`payable`] for the ability at place `at` of the permanent (its index plus
-/// one, 0 when unknown): an ability an effect granted is spent by its own
-/// grant (CR 602.5c, [`grant`]).
-pub(super) fn payable_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    slot: u16,
-    ab: &Ability<'_>,
-    at: u8,
-) -> bool {
-    let ok = payable_without(cx, seat, slot, ab, (None, None), at);
+    let ok = payable_without(cx, seat, slot, ab, (None, None));
     if !ok && ab.mana {
         // Another mana ability can still put the cards there (CR 601.2g).
         let digs = |l: &Leg| {
@@ -198,7 +222,7 @@ pub(super) fn payable_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         // below 0 leaves, or what a card in the graveyard adds to (CR 602.5b, 601.2g).
         let starts = |l: &Leg| {
             let changes = condition(l.kind) && !requires::stays_off(l);
-            changes && steady::of_leg(l) != 0
+            changes && l.touch().meets(steady::ANYTHING)
         };
         // And life it costs can be gained first (CR 119.4, 601.2g).
         let mut gains = |l: &Leg| {
@@ -224,50 +248,67 @@ fn is_use_limit(k: u8) -> bool {
     )
 }
 
-/// The mark value of a use-limited ability `ab` at place `at` ([`grant::key`]):
-/// 0 unless an effect granted it; a mana ability is 0 too ([`grant`]). An ability whose text
-/// names its giver has one as well, for [`named_giver`].
+/// Whether the ability `ab`, given by an effect, is told apart from the others its source was given ([`grant::key`]): it has a
+/// limit on its use or a count of it (CR 602.5c), or it is linked to its giver or to another ability (CR 113.10, 607.5).
+fn keyed(ab: &Ability<'_>) -> bool {
+    ab.costs.iter().any(|l| is_use_limit(l.kind))
+        || gx_prog::spell::names_giver(ab.effect.ops)
+        || gx_prog::spell::takes_giver(ab.costs)
+        || ab.is_linked()
+}
+
+/// The mark value of the ability `ab` ([`grant::key`]): 0 unless an effect granted it and it is [`keyed`].
 #[inline]
 pub(super) fn grant_key<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
     ab: &Ability<'_>,
-    at: u8,
 ) -> u16 {
-    if at == 0
-        || ab.mana
-        || gx_view::chars::grants_at(
-            gx_view::derive::Buffer::view(&*cx.d).chars,
-            usize::from(slot),
-        )
-        .1 == 0
-        || !(ab.costs.iter().any(|l| is_use_limit(l.kind))
-            || gx_prog::spell::names_giver(ab.effect.ops))
-    {
+    if ab.place() == 0 || !keyed(ab) {
         return 0;
     }
-    grant::key(cx, slot, ab.effect.routine, at)
+    grant::key(cx, slot, ab)
 }
 
-/// [`grant_key`] when the caller already holds a use-limit leg of `ab`.
+/// The card the ability `ab` of the permanent in `slot` is of, when its targets are asked
+/// for something linked to it and an effect gave it (CR 607.5; [`grant::asker`]).
 #[inline]
-pub(super) fn limit_grant_key<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn asker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
     ab: &Ability<'_>,
-    at: u8,
-) -> u16 {
-    if at == 0
-        || ab.mana
-        || gx_view::chars::grants_at(
-            gx_view::derive::Buffer::view(&*cx.d).chars,
-            usize::from(slot),
-        )
-        .1 == 0
-    {
+) -> u32 {
+    if ab.place() == 0 || !ab.targets_linked() {
         return 0;
     }
-    grant::key(cx, slot, ab.effect.routine, at)
+    grant::asker(cx, slot, ab)
+}
+
+/// Refuses, as a counted stall, the ability `ab` at place `at` of the permanent in `slot` that an effect gave
+/// and [`grant_key`] cannot tell from another: one that is linked (CR 607.5), or one that reads how often it
+/// was activated ([`loyalty::counted`]; CR 113.2c).
+pub(super) fn told<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (slot, at): (u16, u8),
+    ab: &Ability<'_>,
+    key: u16,
+) -> Result<(), StepError> {
+    let chars = gx_view::derive::Buffer::view(&*cx.d).chars;
+    if key != 0 || ab.mana || gx_view::chars::grants_at(chars, usize::from(slot)).1 == 0 {
+        return Ok(());
+    }
+    let prog = cx.env.derive.prog;
+    let face = super::plain::face_of(cx.g, &*cx.d, prog, slot);
+    let own = face.map_or(0, |(card, f)| gx_view::act_sets::own_count(prog, card, f));
+    if at > own && (ab.is_linked() || ab.costs.iter().any(loyalty::counted)) {
+        let merged = gx_state::event::emit::patch::any_part(cx.g.regions().patches_free);
+        let place = usize::from(at - own - 1);
+        if merged && grant::component(cx, slot, ab.effect.routine, place) {
+            return Ok(());
+        }
+        return Err(grant::untold());
+    }
+    Ok(())
 }
 
 /// The per-object key stored in a `ONCE_EVER` mark: a split mana ability shares
@@ -304,16 +345,16 @@ pub(super) fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     slot: u16,
     ab: &Ability<'_>,
     (gone, tapped): (Option<Outer>, Option<u16>),
-    at: u8,
 ) -> bool {
     if ab.costs.len() > NIBBLE {
         return false;
     }
+    let tapped = tapped.or(if ab.tap { Some(slot) } else { None });
     let who = (seat, slot, spent(cx, (seat, slot), ab), gone, tapped);
     let mut owes = Owes::default();
     for l in ab.costs {
         cx.env.cond_fields |= requires::leg_reads(l); // even if the test fails (CR 601.2a)
-        if !can_pay(cx, who, (ab, l, at), &mut owes) {
+        if !can_pay(cx, who, (ab, l), &mut owes) {
             return false;
         }
     }
@@ -341,17 +382,24 @@ pub(super) fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     }
 }
 
+/// Whether part `l` of a cost untaps permanents that the payer picks: a mana ability can tap one first (CR 601.2g,
+/// 701.26b).
+fn untaps(l: &Leg) -> bool {
+    let p = l.part();
+    p.picked() && p.does == Does::Untap
+}
+
 /// Whether `ab` is no mana ability, and its cost has a part of which a mana ability can bring what is wanting:
-/// life or cards of the graveyard. Most abilities that cannot be paid for have none.
+/// life, cards of the graveyard or a tapped permanent. Most abilities that cannot be paid for have none.
 #[inline(always)]
 pub(super) fn comes(ab: &Ability<'_>) -> bool {
-    let comes = |l: &Leg| l.kind == leg::LIFE || super::digs(l);
+    let comes = |l: &Leg| l.kind == leg::LIFE || super::digs(l) || untaps(l);
     !ab.mana && ab.costs.iter().any(comes)
 }
 
 /// Whether the cost of `ab`, at place `at` of the object in `slot`, could be paid by `seat` later though it
-/// cannot be now: all that is wanting is life, or cards of the graveyard where the cost of a mana ability
-/// puts one there, and mana abilities are used before that is paid (CR 601.2g, 602.2b). Whether they give
+/// cannot be now: all that is wanting is life, cards of the graveyard where the cost of a mana ability
+/// puts one there, or tapped permanents where one can get tapped, and mana abilities are used before that is paid (CR 601.2g, 602.2b). Whether they give
 /// enough, the search says (`activate::pays_all`).
 #[cold]
 #[inline(never)]
@@ -367,16 +415,20 @@ pub(super) fn payable_later<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let own = super::life_cost(ab);
     let life = own != 0 && super::super::question::twice::beyond(cx.g, seat, own);
     let cards = ab.costs.iter().any(super::digs) && super::buries(cx, seat)?;
-    if !life && !cards || life && super::super::pay::life_loss_prohibited(cx, seat, own)? {
+    let tapped = ab.costs.iter().any(untaps);
+    if !life && !cards && !tapped || life && super::super::pay::life_loss_prohibited(cx, seat, own)?
+    {
         return Ok(false);
     }
-    let wanting = |l: &Leg| life && l.part().does == Does::Life || cards && super::digs(l);
+    let wanting = |l: &Leg| {
+        life && l.part().does == Does::Life || cards && super::digs(l) || tapped && untaps(l)
+    };
     let Some((legs, n)) = parts(ab, |l| !wanting(l)) else {
         return Ok(false);
     };
     let costs = legs.get(..n).unwrap_or(&[]);
     let ab = Ability { costs, ..*ab };
-    Ok(payable_without(cx, seat, slot, &ab, (None, None), at))
+    Ok(payable_without(cx, seat, slot, &ab, (None, None)))
 }
 
 /// The cost parts of `ab` that `keep` keeps, and how many they are; `None` if there is no room for them.
@@ -418,7 +470,7 @@ pub(in crate::control) fn rest_payable<
         let costs = legs.get(..n).unwrap_or(&[]);
         let ab = Ability { costs, ..*ab };
         let (_, slot, _, gone, _) = who(cx, f, &ab);
-        payable_without(cx, seat, slot, &ab, (gone, None), 0)
+        payable_without(cx, seat, slot, &ab, (gone, None))
     })
 }
 
@@ -448,7 +500,7 @@ struct Owes {
 fn can_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     who: Who,
-    (ab, l, at): (&Ability<'_>, &Leg, u8),
+    (ab, l): (&Ability<'_>, &Leg),
     owes: &mut Owes,
 ) -> bool {
     let (seat, slot, ..) = who;
@@ -462,7 +514,7 @@ fn can_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // CR 602.1b, 602.5: checked as the activation begins, so a
         // permanent a mana ability sacrifices later (`gone`) still counts.
         Does::Test => requires::met(cx, seat, slot, l),
-        Does::Mark => !loyalty::limit_spent(cx, (seat, slot), (ab, l, at)),
+        Does::Mark => !loyalty::limit_spent(cx, (seat, slot), (ab, l)),
         Does::Life => {
             let n = life::listed(cx.g, seat, l);
             owes.life += i64::from(n.unwrap_or(0));
@@ -470,6 +522,7 @@ fn can_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         // CR 107.14, 118.3: every energy leg together, summed.
         Does::Energy => energy::payable(cx, seat, ab.costs),
+        Does::Put if p.takes == Takes::Nobody => energy::gets(cx, seat, l.n),
         Does::Loyalty => {
             // CR 606.4, 107.3a: `-X` may announce 0, so it needs no counter yet.
             let n = if l.kind == leg::LOYALTY_REMOVE {
@@ -502,7 +555,7 @@ fn can_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 tap::payable(cx, l, (who.0, who.1, who.2 || ab.tap, who.3, who.4))
             }
             Takes::Pick if p.to == To::Forage => kw::forage_payable(cx, who, l),
-            Takes::Pick | Takes::Sum => {
+            Takes::Pick | Takes::Sum | Takes::Group => {
                 owes.picks += 1;
                 true
             }
@@ -519,7 +572,10 @@ fn own_can_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let p = l.part();
     match p.does {
         // CR 614.17b: a sacrifice that can't happen is no cost to pay.
-        Does::Give => p.to != To::Sacrificed || moved::sacrifice_payable(cx, seat, slot),
+        Does::Give if p.to == To::Sacrificed => {
+            let whose = event::whose(cx, (slot, l));
+            moved::sacrifice_payable(cx, seat, slot, whose)
+        }
         // CR 107.6, 602.2b, 302.6: a tapped source that may be untapped.
         Does::Untap => untap::payable(cx, slot),
         // CR 602.2b, 701.26a: the host must be untapped and tappable.
@@ -543,7 +599,7 @@ pub(super) enum Paid {
 /// Whether the source `src` of an activation is no longer that object (CR 400.7): a mana ability
 /// that paid for it gave it up. A cost that needs it cannot be paid then, and the activation is
 /// taken back (CR 118.3, 601.2h, 734.1).
-pub(super) fn gone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control) fn gone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     src: ObjRef,
 ) -> bool {
@@ -591,6 +647,10 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         cx.set(at + PART, 1, 0)?;
         return Ok(Paid::Done);
     };
+    // CR 603.2c, 603.10a: the parts that one action pays move together.
+    if let Some(legs) = together::action(ab, usize::from(i)) {
+        return together::run(cx, f, src, ab, (legs, i));
+    }
     let (part, k) = begin_picks(cx, f, l, part)?;
     // The leg index moves on inside its nibble: past 15 is a failure (328-F4).
     let Some(nx) = i.checked_add(1).filter(|&x| usize::from(x) <= NIBBLE) else {
@@ -628,20 +688,23 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             Takes::All => sacrifice_all::pay(cx, f, (ab, l), nx),
             // CR 701.9b: no one chooses the cards.
             Takes::Random => random::pay(cx, f, seat, (ab, l), nx),
-            // Read as the plain leg of the announced X (`xcost::at_costs`).
-            Takes::Nobody | Takes::PickX => Ok(Paid::Fail),
+            // CR 122.6: counters that the payer gets. Any other is read as the plain leg of the announced X
+            // (`xcost::at_costs`).
+            Takes::Nobody | Takes::PickX => energy::get(cx, f, (seat, l), nx),
             // CR 702.122a: any number of creatures whose total power is at least
             // `n`, one pick list. CR 701.59a: cards by their mana value.
             Takes::Sum => {
                 let w = who(cx, f, ab);
                 if p.gives() {
                     evidence::run(cx, f, w, l, (part, nx))
+                } else if p.among() {
+                    among::run(cx, f, w, l)
                 } else {
                     power::run(cx, f, w, l, (part, nx))
                 }
             }
-            Takes::Pick if k >= kw::picks(l) => pass(cx, at, nx),
-            Takes::Pick => ask(cx, f, ab, (l, k), seat),
+            Takes::Pick | Takes::Group if k >= kw::picks(l) => counters::after_picks(cx, f, l, nx),
+            Takes::Pick | Takes::Group => ask(cx, f, ab, (l, k), seat),
         },
     }
 }
@@ -705,7 +768,7 @@ fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         have += 1;
         have < need
     });
-    if have < need {
+    if have < need || l.part().takes == Takes::Group && !pick::one_ok(cx, l, w) {
         return Ok(Paid::Fail);
     }
     // CR 603.2c, 603.10a: the objects of one part are picked first and move together.
@@ -719,7 +782,16 @@ fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     })))
 }
 
-/// Proposes one event through `act` (D4) and says whether it pays. It does when a replacement
+/// [`emit_as`] of a payment that is no act of its own.
+fn emit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    ev: &Event,
+) -> Result<bool, StepError> {
+    emit_as(cx, f, ev, None)
+}
+
+/// Proposes one event, and the act `did` that paying with it is, through `act` (D4) and says whether it pays. It does when a replacement
 /// effect changed it, to nothing too (CR 118.11), and not when an effect that says "can't" stopped
 /// it (`class::CANT`, CR 614.17c) or no row was emitted; a batch waiting in a `Replace` frame
 /// reports `true`, since that frame decides its rows when it resolves.
@@ -727,12 +799,13 @@ fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// A move that is impossible (a token that has left the battlefield, CR 111.8) sets the same mark,
 /// `SKIPPED`, as one that was replaced by nothing. No cost moves such an object: what pays is
 /// looked up where it lies.
-fn emit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn emit_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     ev: &Event,
+    did: Option<Event>,
 ) -> Result<bool, StepError> {
-    let acted = super::super::step::act_cost(cx, *ev)
+    let acted = super::super::step::act_cost(cx, *ev, did)
         .map_err(|e| super::super::replace::step_error(e, f))?;
     Ok(match acted {
         act::Acted::Done {
@@ -888,7 +961,7 @@ pub(super) fn declinable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     f: FrameRef,
     l: &Leg,
 ) -> bool {
-    l.kind == spell_legs::BEHOLD
+    l.part().takes == Takes::Pick
         && cx.read(f.at as usize + super::FLAGS, 1) as u8 & super::flag::DECLINE != 0
 }
 
@@ -949,6 +1022,9 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return kw::forage(cx, f, o, (ab, &l), (part, before));
     }
     count_pick(cx, f, &l, part)?;
+    if counters::kinds::unnamed(&l) {
+        return counters::kinds::begin(cx, f, o.slot);
+    }
     // CR 400.7j: the power the leg records is the object's as it is
     // sacrificed, so it is read before the move.
     if p.records() {
@@ -1037,7 +1113,7 @@ pub(super) fn payer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 
 /// The frame's activator, source slot, whether the source is no candidate for
 /// what the cost chooses ([`spent`]), and the source an enclosing activation keeps.
-pub(super) fn who<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control) fn who<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     ab: &Ability<'_>,

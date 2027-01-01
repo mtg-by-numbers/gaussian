@@ -1,0 +1,61 @@
+# p1's planeswalker (Oracle id 8dfa789d) removes a loyalty counter from each of any number of p1's
+# permanents and exiles as many cards. p1 chooses that planeswalker and another (Oracle id 53231b31), so
+# two cards are exiled and p1 may play them this turn. The third stays in the library.
+scenario a-real-planeswalker-exiles-a-card-for-each-loyalty-counter-it-removed
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle permission exile cast multiplayer
+def "Old Ember" oracle 8dfa789d-ae1c-4f18-a55c-f49a363a5e33
+def "Hopeful Flame" oracle 53231b31-fb3c-4b30-bfe9-0ee8e754247b
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Quick Aid" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+
+[setup]
+card p1 battlefield "Old Ember" as @w counter loyalty 4
+card p1 battlefield "Hopeful Flame" as @v counter loyalty 5
+card p2 battlefield "Hopeful Flame" as @q counter loyalty 5
+card p1 library "Moss Bear" as @b
+card p1 library "Red Peak" as @land
+card p1 library "Quick Aid" as @x
+mana p1 {1}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @w
+offered choose @v
+not-offered choose @q
+
+[actions]
+p1 choose @w
+p1 choose @v
+
+[expect]
+now-counter @w loyalty 3
+now-counter @v loyalty 4
+zone @b exile
+zone @land exile
+zone @x library
+castable-impulse @b
+playable @land
+
+[actions]
+p1 play @land
+
+[expect]
+castable-impulse @b

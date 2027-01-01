@@ -1,0 +1,43 @@
+# Four seats. A real planeswalker has its controller discard a card: a red one, so 4 damage
+# are dealt to the target.
+scenario a-real-planeswalker-deals-damage-only-if-a-red-card-is-discarded
+cites 701.9a 606.4
+source cr-rule 701.9a
+seats 4
+format commander
+tag discard loyalty oracle
+def "Stand-in Balm" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Walker" oracle 3fae28e6-2ffc-460e-9dd3-e321e8a53ba9
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @c counter loyalty 5
+card p1 battlefield "Stand-in Bear" as @b
+card p1 hand "Stand-in Bolt" as @s
+card p1 hand "Stand-in Balm" as @w
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @s
+
+[expect]
+zone @s graveyard
+life p2 36
+loyalty @c 6
+zone @w hand

@@ -4,7 +4,7 @@
 gx_alloc::install!();
 
 use gx_prog::dungeon::Dungeon;
-use gx_prog::player_rule::{PlayerRule, ban, kind};
+use gx_prog::player_rule::{PlayerRule, kind, whom};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{self, assemble};
 use gx_prog::rare;
@@ -57,8 +57,8 @@ impl Program for Kept {
 }
 
 #[test]
-fn a_program_without_rare_parts_says_only_that_it_cannot_tell_state_triggers() {
-    assert_eq!(NoProgram.rare(), rare::STATE);
+fn a_program_without_rare_parts_says_only_what_it_cannot_tell() {
+    assert_eq!(NoProgram.rare(), rare::STATE | rare::EXCESS);
 }
 
 #[test]
@@ -66,7 +66,7 @@ fn the_word_has_a_bit_for_each_part_the_methods_report() {
     let named = Dungeon::new(9, &[0b10, 0]).expect("a dungeon").only_by_name();
     let p = Some4(vec![named]);
     let named = rare::DUNGEON | rare::NAMED;
-    let want = rare::STATE | named | rare::SAGA | rare::MADNESS | rare::MANA_TRIGGER;
+    let want = rare::STATE | rare::EXCESS | named | rare::SAGA | rare::MADNESS | rare::MANA_TRIGGER;
     assert_eq!(p.rare(), want);
     let free = Some4(vec![Dungeon::new(9, &[0b10, 0]).expect("a dungeon")]);
     assert_eq!(free.rare() & rare::NAMED, 0);
@@ -78,7 +78,7 @@ fn a_kept_word_wins_and_a_forwarder_passes_it() {
     assert_eq!(Kept.rare(), rare::SIEGE);
     let r: &dyn Program = &&Kept;
     assert_eq!(r.rare(), rare::SIEGE);
-    assert_eq!(Kept.rare_scan(), rare::STATE);
+    assert_eq!(Kept.rare_scan(), rare::STATE | rare::EXCESS);
 }
 
 /// A program whose card 70, face 1, has one player rule; `masked` is whether it says which cards
@@ -121,10 +121,8 @@ impl Program for Rules {
 #[test]
 fn the_word_has_the_cast_ban_bit_for_a_ban_and_no_other_player_rule() {
     let of = |kind, masked| {
-        let n = ban::OPPONENTS;
         let rule = [PlayerRule {
-            kind,
-            n,
+            kind: kind | whom::OPPONENTS,
             ..PlayerRule::NONE
         }];
         let word = Rules { rule, masked }.rare();
@@ -142,7 +140,7 @@ fn the_word_has_the_cast_ban_bit_for_a_ban_and_no_other_player_rule() {
 #[test]
 fn the_word_has_the_skip_step_bit_for_a_skip_and_no_other_player_rule() {
     let of = |kind, masked| {
-        let n = gx_prog::player_rule::skip::encode(ban::YOU, 2);
+        let n = gx_prog::player_rule::skip::encode(2);
         let rule = [PlayerRule {
             kind,
             n,
@@ -154,6 +152,39 @@ fn the_word_has_the_skip_step_bit_for_a_skip_and_no_other_player_rule() {
     assert!(!of(kind::FLASH_FOR, true));
     assert!(!of(kind::CANT_CAST, true));
     assert!(of(kind::FLASH_FOR, false));
+}
+
+#[test]
+fn the_word_has_the_wide_rule_bit_for_a_rule_that_binds_more_than_its_controller() {
+    let of = |kind, masked| {
+        let rule = [PlayerRule {
+            kind,
+            ..PlayerRule::NONE
+        }];
+        Rules { rule, masked }.rare() & rare::WIDE_RULE != 0
+    };
+    assert!(of(kind::HAND_SIZE | whom::EACH, true));
+    assert!(of(kind::EXTRA_LANDS | whom::OPPONENTS, true));
+    assert!(!of(kind::HAND_SIZE, true));
+    // The readers of bans, skipped steps and shown cards look at every permanent themselves.
+    for own in [kind::CANT_CAST, kind::SKIP_STEP, kind::SHOWN] {
+        assert!(!of(own | whom::EACH, true));
+    }
+    assert!(of(kind::HAND_SIZE, false));
+}
+
+#[test]
+fn the_word_has_the_cost_instead_bit_for_such_a_cost_and_no_other_player_rule() {
+    let of = |kind, masked| {
+        let rule = [PlayerRule {
+            kind,
+            ..PlayerRule::NONE
+        }];
+        Rules { rule, masked }.rare() & rare::COST_INSTEAD != 0
+    };
+    assert!(of(kind::COST_INSTEAD, true));
+    assert!(!of(kind::PLAY_LIMITED, true));
+    assert!(of(kind::PLAY_LIMITED, false));
 }
 
 /// A program in which `ops` is the text of an ability that a card gives another object, served by its
@@ -228,4 +259,19 @@ fn the_word_has_the_source_pick_bit_for_a_shield_of_a_chosen_source() {
         assert!(!of(form, false, false), "{form:#x}: nothing says which cards there are");
     }
     assert!(!of(0, false, true));
+}
+
+/// CR 601.3: a rule that lets a player play cards from exile brings its bit, any other rule does not.
+#[test]
+fn the_word_has_the_exile_bit_for_a_permission_over_exile() {
+    let of = |kind, masked| {
+        let rule = [PlayerRule {
+            kind,
+            ..PlayerRule::NONE
+        }];
+        Rules { rule, masked }.rare() & rare::PLAY_EXILE != 0
+    };
+    assert!(of(kind::PLAY_FROM_EXILE, true));
+    assert!(!of(kind::PLAY_FROM_TOP, true));
+    assert!(of(kind::PLAY_FROM_TOP, false));
 }

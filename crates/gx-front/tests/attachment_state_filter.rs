@@ -58,7 +58,6 @@ fn release_attachment_state_cards_lower() {
         ("00ed7aca-b3c1-4d48-acd5-b1596daeb4c3", "Equipped"),
         ("0d977dc5-807b-4fab-b44b-ccad5e3d63e3", "Equipped"),
         ("0eaec4ec-0f50-4470-a7bf-acd8c6c52dc2", "Equipped"),
-        ("0727ce6a-aae2-4ddc-9e6c-b18011c5bd37", "Modified"),
         ("8df42f4a-022c-4fcb-a953-fb165fdbfc13", "Modified"),
     ];
     for (id, needle) in cases {

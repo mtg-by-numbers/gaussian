@@ -1,0 +1,44 @@
+# The door p1 unlocks makes an effect for the turn: p1's cards go to exile from anywhere instead of
+# the graveyard (CR 614.1a, 614.6). p2's card is buried.
+scenario a-real-room-exiles-the-cards-its-controller-would-bury-this-turn
+cites 614.1a 614.6
+source cr-rule 614.1a
+seats 2
+format duel
+tag replacement graveyard exile oracle
+def "Green Closet" oracle 52e77cc3-f8e9-4a20-811b-fe1e46a96ad7
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Green Closet" as @room
+card p1 hand "Plain Bear" as @card
+card p1 battlefield "Plain Bear" as @bear
+card p2 battlefield "Plain Bear" as @other
+mana p1 {G}{G}{G}{G}{G}
+card p1 library "Plain Bear" x 12
+card p2 library "Plain Bear" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @room face 2 as half
+p1 pass
+p2 pass
+
+[expect]
+zone @room battlefield
+events TriggerPend 1
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p1 op DESTROY @bear
+p1 op DESTROY @other
+p1 op MOVE @card graveyard
+
+[expect]
+events ShieldAdd 1
+zone @bear exile
+zone @card exile
+zone @other graveyard

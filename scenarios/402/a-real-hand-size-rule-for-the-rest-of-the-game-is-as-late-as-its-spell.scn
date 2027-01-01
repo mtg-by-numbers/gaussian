@@ -1,0 +1,85 @@
+# A resolving spell that exiles itself gives p1 "no maximum hand size" for the rest of the game (CR 611.2a). That is later
+# than p1's permanent that makes it eight (CR 613.7b, 613.11), so p1 keeps nine cards. A permanent that makes it ten and
+# comes after it is later still: p1 is cut to ten, though the effect goes on, and has no maximum once both have gone.
+scenario a-real-hand-size-rule-for-the-rest-of-the-game-is-as-late-as-its-spell
+cites 402.2 514.1
+source cr-rule 402.2
+seats 4
+format commander
+tag hand turn static multiplayer oracle
+def "Stand-in Hoard" oracle 83d8eda7-b8d2-479a-b1ec-de56833a3182
+def "Stand-in Villain" oracle 2fecfbef-e521-4025-94ea-451c9abde3de
+def "Stand-in Relic" oracle a82d855c-50c8-43f2-99ba-a84fe84539c5
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Hoard" as @sage
+card p1 battlefield "Stand-in Villain" as @v
+card p1 library "Stand-in Relic" as @late
+card p1 hand "Stand-in Wood" as @a
+card p1 hand "Stand-in Wood" as @b
+card p1 hand "Filler Card" x 7
+mana p1 {5}{G}{G}{G}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @sage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @sage exile
+count p1 hand 9
+decision p2 priority upkeep
+
+[actions]
+p2 op MOVE @late battlefield
+p2 op DRAW p1 1
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+
+[expect]
+count p1 hand 10
+decision p2 priority upkeep
+
+[actions]
+p2 op DESTROY @late
+p2 op DESTROY @v
+p2 op DRAW p1 2
+p2 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 13
+decision p2 priority upkeep

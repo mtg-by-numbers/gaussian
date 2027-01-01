@@ -1,0 +1,52 @@
+# Four seats. A real 3/3 that attacked makes its base power 1 plus the greatest power among the other creatures its
+# controller has (Oracle id 3dce6c6c). The only other one is a -1/3, so the greatest is -1 and the size is 0/3: a
+# number that a power is set to may be computed from a negative one. The 6/4 of an opponent does not count. A life
+# total may be set below 0 too.
+scenario a-real-base-power-is-set-to-one-more-than-a-greatest-power-below-zero
+cites 107.1b
+source cr-rule 107.1b
+seats 4
+format commander
+tag trigger count oracle multiplayer
+def "Stand-in Berserker" oracle 3dce6c6c-599f-4e35-ae15-728c5e78dee1
+def "Ember Shell" oracle 758aeca5-6ef3-4463-a65a-66b39289cc86
+def "Ivory Wurm" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Berserker" as @a
+card p1 battlefield "Ember Shell" as @b
+card p2 battlefield "Ivory Wurm" as @w
+card p1 battlefield "Stand-in Peak" as @l
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack done
+p1 activate @l
+p1 activate @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+stats @a 0 3
+stats @b -1 3
+
+[actions]
+p1 op SET_LIFE p3 -2
+
+[expect]
+life p3 -2

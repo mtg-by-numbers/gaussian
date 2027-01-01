@@ -1,0 +1,40 @@
+# Four seats. The same creature, and its controller does not pay: no second ability is put on
+# the stack. With one energy nothing is asked.
+scenario a-real-creature-whose-energy-is-not-paid-puts-no-mode-on-the-stack
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag modal reflexive energy oracle
+def "Stand-in Angel" oracle 836609f7-48b8-47b0-9af6-94150b048251
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Angel" as @c
+card p1 battlefield "Stand-in Bear" as @b
+energy p1 2
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+energy p1 2
+count p1 stack 0
+stats @b 2 2
+decision p1 priority begin-combat

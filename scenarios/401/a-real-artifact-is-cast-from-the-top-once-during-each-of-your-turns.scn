@@ -1,0 +1,49 @@
+# p1 may always look at the top card, and once during each of p1's turns may cast an artifact spell from
+# there. The first artifact is cast; the one under it is seen and is not castable any more (CR 401.5).
+scenario a-real-artifact-is-cast-from-the-top-once-during-each-of-your-turns
+cites 401.5 611.3a
+source cr-rule 401.5
+seats 4
+format commander
+tag library visibility static multiplayer oracle
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Gear" oracle 2ca9e6e5-5eec-4593-8816-5c4317c79eb0
+def "Stand-in Pilot" oracle fea67446-f413-4a8c-b79a-49172e798fff
+
+[setup]
+card p1 battlefield "Stand-in Wood" as @m1
+card p1 battlefield "Stand-in Pilot" as @src
+card p1 library "Stand-in Gear" as @one
+card p1 library "Stand-in Gear" as @two
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {4}{G}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m1
+
+[expect]
+known @one p1
+not-known @one p2
+not-known @one p3
+not-known @one p4
+castable-as @one top-limited
+
+[actions]
+p1 cast @one as top-limited
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @one battlefield
+known @two p1
+not-known @two p2
+not-known @two p3
+not-known @two p4
+not-castable-as @two top-limited

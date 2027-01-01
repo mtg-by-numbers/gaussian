@@ -1,0 +1,73 @@
+# Four seats. A real instant (3c51b991-f6fa-44d2-81a3-0894939f3c22) with ripple 4 deals 2 damage to any target. Its ripple casts
+# the copy that lies second among the four cards revealed, free, at a target of its own (CR 702.60a, 601.2c);
+# the copy's own ripple is declined and reveals nothing.
+scenario a-real-instant-with-ripple-deals-two-damage-for-each-copy-cast
+cites 702.60a 601.2c
+source cr-rule 702.60a
+seats 4
+format commander
+tag keyword trigger cast damage oracle multiplayer
+def "Card F" oracle 3c51b991-f6fa-44d2-81a3-0894939f3c22
+def "Card L" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card X" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 hand "Card F" as @a
+mana p1 {1}{R}
+card p1 library "Card L" as @l
+card p1 library "Card F" as @c
+card p1 library "Card X" as @x
+card p1 library "Card X" as @y
+card p1 library "Card F" as @deep
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @c
+p1 choose p3
+p1 choose @x
+p1 choose @y
+
+[expect]
+library p1 @deep @x @y @l
+count p1 stack 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+
+[expect]
+library p1 @deep @x @y @l
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 38
+life p2 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+zone @a graveyard
+zone @c graveyard

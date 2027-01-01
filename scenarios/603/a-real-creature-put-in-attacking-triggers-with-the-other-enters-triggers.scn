@@ -1,0 +1,68 @@
+# CR 603.1, 603.3b, 508.4. A creature is put onto the battlefield attacking, and its controller chooses whom of three
+# players it attacks. The ability of the creature with Oracle id d799e58a, which hears it enter attacking, and the one
+# of the enchantment with Oracle id 4a782bf9, which hears it enter, wait together, and that player picks their order.
+scenario a-real-creature-put-in-attacking-triggers-with-the-other-enters-triggers
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag trigger combat enters oracle multiplayer
+def "Card A" oracle d799e58a-0032-4df8-a77f-0d824ec15214
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 4a782bf9-4051-4613-8852-33b0d85a0edd
+def "Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card C" as @g
+card p1 hand "Card B" as @b
+card p1 battlefield "Land" as @m1
+card p1 battlefield "Land" as @m2
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 activate @m1
+p1 activate @m2
+p1 choose @b
+p1 choose p4
+
+[expect]
+events TriggerPend 3
+decision p1 trigger-order
+
+[actions]
+p1 order 1
+
+[expect]
+stack 2
+attacking @b
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1

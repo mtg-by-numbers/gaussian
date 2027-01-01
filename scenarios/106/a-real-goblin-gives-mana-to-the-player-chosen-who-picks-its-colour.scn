@@ -1,0 +1,46 @@
+# The chosen player picks the colour and gets both mana.
+scenario a-real-goblin-gives-mana-to-the-player-chosen-who-picks-its-colour
+cites 106.4
+source cr-rule 106.4
+seats 4
+format commander
+tag trigger mana oracle
+def "Shared Goblin" oracle 84904dd3-8987-47c2-b508-f87519157b00
+
+[setup]
+card p1 hand "Shared Goblin" as @g
+mana p1 {R}{R}{R}{R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p3
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose 2
+
+[expect]
+pool p3 2
+pool p1 0
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+pool p3 0

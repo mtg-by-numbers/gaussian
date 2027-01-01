@@ -1,0 +1,31 @@
+# CR 701.10e, 614.1: doubling three counters puts three, and an effect (Oracle id 28fe909b) puts twice that many: a real
+# creature (Oracle id 6b2d92f5) has nine.
+scenario a-real-creature-doubles-its-counters-under-a-counter-doubler
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag counter upkeep life oracle multiplayer
+def "Stand-in Mutant" oracle 6b2d92f5-b0a1-4f30-9140-da490bf01bda
+def "Stand-in Two Counters" oracle 28fe909b-06e0-424c-9f75-c824a25f5865
+
+[setup]
+card p1 battlefield "Stand-in Mutant" as @lily counter +1/+1 3
+card p1 battlefield "Stand-in Two Counters"
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+now-counter @lily +1/+1 9
+life p1 40

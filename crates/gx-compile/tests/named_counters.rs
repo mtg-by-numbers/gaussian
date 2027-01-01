@@ -10,6 +10,7 @@ use gx_compile::layout;
 use gx_compile::routine::assemble_text;
 use gx_compile::routine::counter as ids;
 use gx_front::json;
+use gx_ir::effect::Counter;
 use gx_front::lower;
 use gx_front::ogram::FaceRec;
 use gx_prog::op::{Instr, Opcode};
@@ -145,7 +146,6 @@ fn a_stun_counter_effect_writes_its_id() {
 /// the checks can read, distinct from every earlier id.
 #[test]
 fn the_m1p_named_counter_ids_are_distinct() {
-    use gx_ir::effect::Counter;
     let all = [
         (Counter::Gold, ids::GOLD),
         (Counter::Soul, ids::SOUL),
@@ -159,7 +159,7 @@ fn the_m1p_named_counter_ids_are_distinct() {
     ];
     let mut seen: Vec<u8> = (1..=12).collect();
     for (k, id) in all {
-        assert_eq!(ids::of(k), Ok(id), "{k:?}");
+        assert_eq!(ids::of(k, &Subtypes::default()), Ok(id), "{k:?}");
         assert!(!seen.contains(&id), "{k:?} reuses id {id}");
         seen.push(id);
     }
@@ -173,14 +173,16 @@ fn the_plain_counter_ids_are_distinct() {
     use gx_ir::effect::{Counter, PLAIN_COUNTERS};
     let mut seen: Vec<u8> = (1..=31).collect();
     for i in 0..u8::try_from(PLAIN_COUNTERS.len()).expect("list fits u8") {
-        let id = ids::of(Counter::Plain(i)).expect("every listed kind has an id");
+        let id = ids::of(Counter::Plain(i), &Subtypes::default()).expect("every listed kind has an id");
         let free = (0x20..0x70).contains(&id) || (ids::KEYWORD_TO..0xFF).contains(&id);
         assert!(free, "{i}: id {id} is another range's");
+        let register = gx_prog::op::counter_in(u16::from(id));
+        assert_eq!(register, None, "{i}: id {id} names a register");
         assert!(!seen.contains(&id), "{i} reuses id {id}");
         seen.push(id);
     }
     let past = u8::try_from(PLAIN_COUNTERS.len()).expect("list fits u8");
-    assert!(ids::of(Counter::Plain(past)).is_err());
+    assert!(ids::of(Counter::Plain(past), &Subtypes::default()).is_err());
 }
 
 /// CR 122.1b, 613.1f: a keyword counter's id is the keyword counters' base
@@ -194,10 +196,10 @@ fn the_keyword_counter_ids_are_their_keyword_bits() {
         match Keyword::of(name).map(layout::keyword_bit) {
             Some(bit) if bit.count_ones() == 1 => {
                 let want = ids::KEYWORD_FROM + bit.trailing_zeros() as u8;
-                assert_eq!(ids::of(Counter::Keyword(i)), Ok(want), "{name}");
+                assert_eq!(ids::of(Counter::Keyword(i), &Subtypes::default()), Ok(want), "{name}");
             }
             _ => assert_eq!(
-                ids::of(Counter::Keyword(i)),
+                ids::of(Counter::Keyword(i), &Subtypes::default()),
                 Err(format!("engine:keyword counter {name}")),
                 "{name}"
             ),
@@ -205,7 +207,22 @@ fn the_keyword_counter_ids_are_their_keyword_bits() {
     }
     let flying = KEYWORD_COUNTERS.iter().position(|n| *n == "Flying");
     let flying = u8::try_from(flying.expect("flying is listed")).expect("fits");
-    assert!(ids::of(Counter::Keyword(flying)).is_ok_and(|id| id >= 0x80));
+    assert!(ids::of(Counter::Keyword(flying), &Subtypes::default()).is_ok_and(|id| id >= 0x80));
     let past = u8::try_from(KEYWORD_COUNTERS.len()).expect("list fits u8");
-    assert!(ids::of(Counter::Keyword(past)).is_err());
+    assert!(ids::of(Counter::Keyword(past), &Subtypes::default()).is_err());
+}
+
+/// CR 122.1: each rare name of a program has a place of its own, in the order of the names once the program is
+/// linked; an eleventh name has none.
+#[test]
+fn a_program_gives_its_rare_counter_names_places_of_their_own() {
+    let st = Subtypes::default();
+    let id = |i, st: &Subtypes| ids::of(Counter::Rare(i), st);
+    let places = gx_ir::effect::RARE_PLACES;
+    assert_eq!((id(9, &st), id(2, &st), id(9, &st)), (Ok(places[0]), Ok(places[1]), Ok(places[0])));
+    let linked = Subtypes::with_rare_counters(st.rare_counters());
+    assert_eq!((id(9, &linked), id(2, &linked)), (Ok(places[1]), Ok(places[0])));
+    assert!((10..18).all(|i| id(i, &linked).is_ok()));
+    assert_eq!(id(18, &linked), Err("compile:rare counter names".to_owned()));
+    assert_eq!(id(17, &linked), Ok(places[9]));
 }

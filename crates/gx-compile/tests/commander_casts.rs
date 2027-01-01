@@ -88,12 +88,14 @@ fn a_cost_reduction_by_the_casts_is_a_flagged_row() {
     use gx_prog::spell::GENERIC;
 
     let m = |increase| CostMod {
+        of: gx_ir::costred::Priced::Spells,
         who: Who::You,
         spells: Filter::Type(CardType::Instant),
         pips: vec![(None, 1)],
         increase,
         scale: Scale::PerCommanderCast,
         coloured_only: false,
+        cond: None,
     };
     let mut rows = Rows::default();
     costred::row(&m(false), &Subtypes::default(), &mut rows).expect("compiles");

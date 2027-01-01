@@ -1,0 +1,52 @@
+# A real legendary creature 1135ebc3-9537-4341-956b-6e22d8be5f20 taps for {G}{U} spent only on
+# spells with mana value 5 or more or with {X} in their mana costs. With {3} of any use the two
+# pay a {4}{U} creature, not a {3}{G} one. They pay any part of a spell with {X} in its cost, the
+# {2}{U} of an {X}{2}{U} instant too (CR 106.6, 202.3; ruling of 2023-09-01), and no ability.
+scenario a-real-explorers-mana-pays-spells-of-value-five-or-with-x-only
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Explorer" oracle 1135ebc3-9537-4341-956b-6e22d8be5f20
+def "Stand-in Cancrix" oracle 445bb343-9758-459b-970f-47f1705f1e55
+def "Stand-in Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+def "Stand-in Stroke" oracle 0cc6d683-366f-4ae4-be60-20ad9621fdaf
+def "Stand-in Darter" oracle 2f33e684-a4e4-4528-9a20-3df902bc2cde
+
+[setup]
+card p1 battlefield "Stand-in Explorer" as @explorer
+card p1 battlefield "Stand-in Darter" as @merfolk
+card p1 hand "Stand-in Cancrix" as @five
+card p1 hand "Stand-in Wurm" as @four
+card p1 hand "Stand-in Stroke" as @stroke
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {3}
+turn p1 main1
+priority p1
+
+[expect]
+castable @five
+not-castable @four
+castable @stroke
+not-offered activate @merfolk
+
+[actions]
+p1 activate @explorer
+
+[expect]
+pool p1 5
+castable @five
+not-castable @four
+castable @stroke
+not-offered activate @merfolk
+
+[actions]
+p1 cast @stroke x 2 target p2
+
+[expect]
+zone @stroke stack
+pool p1 0

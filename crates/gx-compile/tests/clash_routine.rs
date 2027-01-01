@@ -15,7 +15,7 @@ use gx_prog::op::disassemble;
 
 fn clash(win: Vec<Effect>) -> Body {
     Body {
-        effects: vec![Effect::KeywordAct(Box::new(KeywordAct::Clash(win)))],
+        effects: vec![Effect::KeywordAct(Box::new(KeywordAct::Clash { with: None, won: win, lost: Vec::new() }))],
         ..Default::default()
     }
 }

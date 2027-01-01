@@ -620,10 +620,13 @@ impl Walk<'_> {
                 _ => p,
             };
             // The engine may pay the source's own parts before or after the picks (CR 601.2h).
-            if let Ask::Own(_) = q {
+            if let Ask::Own(k) = q {
                 let rest = !(1u8 << self.bill.source());
-                return (seen.gone ^ s.gone) & rest == 0
-                    && (seen.tapped ^ s.tapped & !s.gone) & rest == 0;
+                // What one action sacrifices goes at once, after its last pick (CR 603.2c).
+                let picked = s.gone & !seen.gone & rest;
+                return seen.gone & !s.gone & rest == 0
+                    && picked.count_ones() == self.bill.waiting(k)
+                    && (seen.tapped ^ s.tapped & !s.gone) & rest & !picked == 0;
             }
             // Nothing of a mana ability's cost is paid while its mana is asked for.
             let source = s.waits() | if let Ask::Unit(p, _) = q { 1 << p } else { 0 };

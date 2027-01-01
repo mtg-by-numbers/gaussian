@@ -1,0 +1,35 @@
+# The upkeep ability of d361bdd4 triggers for the player who has the most life too: p1 controls it before
+# and after.
+scenario a-real-creature-stays-with-the-player-who-has-the-most
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag control players oracle multiplayer
+def "Card A" oracle d361bdd4-afb8-493d-9091-ebe22f215834
+
+[setup]
+card p1 battlefield "Card A" as @e
+life p1 41
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @e p1
+stack 0

@@ -8,8 +8,8 @@
 //! payment does each candidate ask for them again (CR 614.17b).
 
 use gx_prog::filter::{self as pf, FilterCx};
-use gx_prog::part::{Does, Part, To, flag};
-use gx_prog::spell::Leg;
+use gx_prog::part::{Does, Part, Takes, To, flag};
+use gx_prog::spell::{Leg, leg};
 use gx_prog::spell_legs;
 use gx_state::event::{EventKind, Regions};
 use gx_state::journal::{FullLog, Journal};
@@ -19,16 +19,17 @@ use gx_state::zone::{self, status};
 use gx_view::ce::part::Program;
 use gx_view::derive::{Buffer, View, ViewId};
 
+use super::super::super::choose::rule;
 use super::super::super::combat::{SlotSet, members};
-use super::super::super::{Ctx, FrameKind, GameStore};
+use super::super::super::{Ctx, FrameKind, GameStore, player_rules};
 use super::super::SLOT_WORDS;
 use super::outer::{self, Further};
-use super::{Outer, POOL_LEGS, event, tap, yard};
+use super::{Outer, POOL_LEGS, Whose, event, tap, yard};
 
 /// Who pays: the activator, the source slot, whether the source is removed
 /// as "this" (no candidate for another leg, [`removes_self`]), and a slot to
 /// count as already gone, or kept for an enclosing cost ([`Outer`], [`lost`]).
-/// The last slot is one a mana ability has tapped: no candidate of a tap leg.
+/// The last slot is one that `{T}` or a mana ability has tapped: no candidate of a tap leg.
 pub(in super::super) type Who = (u8, u16, bool, Option<Outer>, Option<u16>);
 
 /// Loop-invariant filter context prepared once per leg walk ([`fit_ctx`]).
@@ -51,6 +52,8 @@ struct FitCtx {
     /// Some replacement watches the event that pays the leg, so it may be one
     /// that can't happen to a candidate (CR 614.17b); asked once, not for each.
     watched: bool,
+    /// Who causes that event.
+    whose: Whose,
 }
 
 fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -103,16 +106,28 @@ fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if l.filter.reads_x() && !gx_state::mutant::on("cost-x-unread") {
         fx.x = cx.cost_x;
     }
+    // CR 113.10, 201.5a, 602.2b: the object that gave the ability, for a part that takes it.
+    if gx_prog::spell::names_the_giver(&l.filter) {
+        fx.event_object = super::grant::taken(cx, me);
+    }
     let p = l.part();
     let taps = p.taps();
     let watched = if taps {
+        // CR 702.122d: whether a creature may crew is asked of each, too.
         tap::cant_watched(cx, EventKind::Tap)
+            || l.kind == leg::TAP_POWER && player_rules::may_ban(cx.env.derive.prog)
     } else {
         event::gives_watched(cx, l.kind)
     };
+    let whose = if watched && !taps {
+        event::whose(cx, (me, l))
+    } else {
+        Whose::Now
+    };
     let spent = if taps { 0 } else { tapped_to_pay(cx, l) };
     let further = around(cx, me, l);
-    let exclude_me = no_me || p.has(flag::OTHER);
+    // CR 601.2h: its counters are paid before the source is given up.
+    let exclude_me = no_me && !p.among() || p.has(flag::OTHER);
     FitCtx {
         fx,
         n,
@@ -127,23 +142,27 @@ fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         p,
         taps,
         watched,
+        whose,
     }
 }
 
 /// The spell whose open payment tapped permanents for convoke or improvise that leg `l`, no tap
 /// leg, may not take ([`FitCtx::spent`]); 0 for none. A leg that gives its objects up takes none of
-/// them (CR 601.2g, 601.2h); a counter leg keeps them. A condition or a reduction takes nothing: a
-/// tapped permanent is still controlled and counts (CR 602.5b, 601.2f, 702.51a).
+/// them (CR 601.2g, 601.2h); a counter leg keeps them. A condition takes nothing: a
+/// tapped permanent is still controlled and counts (CR 602.5b, 702.51a).
 #[inline(always)]
 fn tapped_to_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     l: &Leg,
 ) -> u32 {
-    if matches!(l.part().does, Does::Put | Does::Take | Does::Show) {
+    if matches!(
+        l.part().does,
+        Does::Put | Does::Take | Does::Show | Does::Untap
+    ) {
         return 0;
     }
     let spell = crate::control::cast::convoke::spent::walk_owner(cx);
-    // Engine point (CR 602.5b, 601.2f): wrong, neither counts them.
+    // Engine point (CR 602.5b): wrong, it does not count them.
     if spell != 0
         && crate::control::question::passive(l)
         && !gx_state::mutant::on("tap-paid-counts-for-nothing")
@@ -155,7 +174,7 @@ fn tapped_to_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 
 /// The sources that the payments around the one open now still need, for leg `l` of an ability of
 /// the permanent in `me` ([`outer::further`]). Only a mana ability has payments around its own,
-/// each an `Activate` frame. A condition or a reduction takes nothing (CR 602.5b, 601.2f): what
+/// each an `Activate` frame. A condition takes nothing (CR 602.5b): what
 /// another cost still needs counts for it.
 #[inline(always)]
 fn around<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -163,7 +182,7 @@ fn around<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     me: u16,
     l: &Leg,
 ) -> Further {
-    // Engine point (CR 602.5b, 601.2f): wrong, neither counts it.
+    // Engine point (CR 602.5b): wrong, it does not count it.
     let takes = || {
         !crate::control::question::passive(l)
             || gx_state::mutant::on("outer-source-counts-for-nothing")
@@ -183,7 +202,7 @@ fn around<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// leg's filter; never phased out (CR 702.26b). With `no_me` (the ability
 /// sacrifices or moves its source as "this") the source is no candidate for
 /// any leg.
-pub(super) fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in super::super) fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     l: &Leg,
     who: Who,
@@ -216,10 +235,14 @@ fn fits_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     {
         return false;
     }
-    if fcx.watched && !fcx.taps && event::cant_give(cx, (l.kind, l.n), si, who.0) {
+    if fcx.watched && !fcx.taps && event::cant_give(cx, (l.kind, l.n), si, (who.0, fcx.whose)) {
         return false;
     }
     let prog = cx.env.derive.prog;
+    // CR 101.2, 702.122d: a creature that can't crew is not tapped for a crew cost; saddle is no crew.
+    if l.kind == leg::TAP_POWER && player_rules::cant_crew(prog, cx.g, &cx.d.view(), si) {
+        return false;
+    }
     passes(prog, (&cx.g.regions(), &cx.d.view()), l, who, fcx, si)
 }
 
@@ -263,10 +286,15 @@ fn in_place<M>(r: &Regions<'_, M>, who: Who, fcx: &FitCtx, si: usize) -> bool {
     } else {
         status::PHASED_OUT
     };
-    // CR 108.2b, 111.7: a token given up is no card in the graveyard, though it is there until the next
-    // check of state-based actions.
-    let card = s.zone == zone::battlefield(fcx.n) || s.status & status::TOKEN == 0;
-    card && s.status & barred == 0 && yard::takes_from(fcx.p, s.zone, who.0, fcx.n)
+    // CR 701.26b: only a tapped permanent untaps; one that `{T}` or a mana ability taps first is tapped by then.
+    if fcx.p.does == Does::Untap
+        && s.status & status::TAPPED == 0
+        && !who.4.is_some_and(|t| usize::from(t) == si)
+        && !gx_state::mutant::on("untap-cost-takes-an-untapped-one")
+    {
+        return false;
+    }
+    s.status & barred == 0 && yard::takes_from(fcx.p, s, who.0, fcx.n)
 }
 
 /// Whether the object in `si`, [`in_place`], is the payer's where the leg asks
@@ -301,6 +329,14 @@ fn window<M>(
     if yard::controlled(fcx.p, s.zone, fcx.n) && e.controller() != seat {
         return 0;
     }
+    // CR 701.3d: only what is attached becomes unattached.
+    // Engine point (CR 701.3d): wrong, only who controls it can unattach it.
+    if fcx.p.does == Does::Unattach
+        && (s.attached == ObjRef::NONE.to_u32()
+            || e.controller() != seat && gx_state::mutant::on("unattach-cost-needs-control"))
+    {
+        return 0;
+    }
     // CR 122.8, 602.2b: only a permanent holding the counters can pay.
     if fcx.p.does == Does::Take && !super::kw::holds(l, r.counter_spill, s) {
         return 0;
@@ -316,8 +352,10 @@ fn window<M>(
     .to_u32();
     let mut c = gx_view::chars::candidate(prog, &e, obj, &l.filter, Some(s));
     if l.filter.reads_counters() {
-        // CR 122.1: "activate only if this has N counters".
-        gx_view::chars::fill_counters(&mut c, &l.filter, r.counter_spill, Some(s));
+        // CR 122.1: "activate only if this has N counters". Engine point: none are seen.
+        if !gx_state::mutant::on("cost-counters-unread") {
+            gx_view::chars::fill_counters(&mut c, &l.filter, r.counter_spill, Some(s));
+        }
         // CR 700.9: "a modified creature". Engine point: never modified.
         if !gx_state::mutant::on("act-worn-unfilled") {
             gx_view::chars::fill_worn(
@@ -422,7 +460,7 @@ pub(super) fn each<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 /// Calls `f` with each slot that may pay leg `l` for `seat` in zone-segment
 /// order (no 160-byte [`SlotSet`] build/scan), for callers that count or fill
 /// a set without needing ascending order.
-pub(in super::super) fn each_unordered<
+pub(in crate::control) fn each_unordered<
     J: Journal,
     L: FullLog + ?Sized,
     G: GameStore,
@@ -492,7 +530,7 @@ pub(super) fn any_fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 }
 
 /// The slots that may pay leg `l`, as a set.
-pub(super) fn fit_set<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in super::super) fn fit_set<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     l: &Leg,
     who: Who,
@@ -508,6 +546,7 @@ pub(super) fn fit_set<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 }
 
 /// Whether the single chosen leg `l` has enough fitting objects for `who`.
+#[inline(always)]
 pub(super) fn one_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     l: &Leg,
@@ -518,6 +557,9 @@ pub(super) fn one_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     {
         return true;
     }
+    if l.part().takes == Takes::Group {
+        return group_ok(cx, l, who);
+    }
     let mut k = 0u16;
     each_unordered(cx, l, who, |_| {
         k += 1;
@@ -526,11 +568,179 @@ pub(super) fn one_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     k >= super::kw::picks(l)
 }
 
-/// Hall's condition over the chosen legs of one pool (CR 602.2b, 118.3):
-/// for every non-empty subset of them, the slots fitting at least one of its
-/// legs number at least the sum of their counts, a slot counted once. Exact
-/// for up to [`POOL_LEGS`] legs; with more it is false (no compiled card has
-/// more).
+/// [`one_ok`] for a leg that takes a group.
+#[cold]
+#[inline(never)]
+fn group_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    l: &Leg,
+    who: Who,
+) -> bool {
+    let set = fit_set(cx, l, who);
+    group(cx, l, (&set, &[0; SLOT_WORDS])) != [0; SLOT_WORDS]
+}
+
+/// Those of `set` that can be the next to pay the [`Takes::Group`] leg `l` beside the objects `taken`, so that
+/// all of it can be paid (CR 118.3). Expects `chars` pulled.
+pub(super) fn group<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    l: &Leg,
+    of: (&SlotSet, &SlotSet),
+) -> SlotSet {
+    let v = cx.d.view();
+    rule::completes(cx.g, &v, (l.part(), l.n.into()), of)
+}
+
+/// Those of `fits`, which can pay the leg `l` of `seat` out of a single graveyard, whoever's, that are in the
+/// graveyard of `seat`; `None` where another one has enough (CR 118.3, 404.2). Expects `chars` pulled.
+pub(in crate::control) fn own_yard<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    l: &Leg,
+    seat: u8,
+    fits: &SlotSet,
+) -> Option<SlotSet> {
+    let (mine, mut own) = (zone::graveyard(usize::from(seat)), *fits);
+    let mut others = *fits;
+    for si in members(fits, 0) {
+        let there = (cx.g.regions().slots.get(si)).is_some_and(|s| s.zone == mine);
+        let out = if there { &mut others } else { &mut own };
+        if let Some(w) = out.get_mut(si / 32) {
+            *w &= !(1 << (si % 32));
+        }
+    }
+    (group(cx, l, (&others, &[0; SLOT_WORDS])) == [0; SLOT_WORDS]).then_some(own)
+}
+
+/// Parts of one cost that take different objects (CR 118.3): what fits each, and how many it takes.
+#[derive(Clone, Copy)]
+pub(in crate::control) struct Apart {
+    sets: [SlotSet; POOL_LEGS],
+    need: [u32; POOL_LEGS],
+    n: usize,
+}
+
+impl Apart {
+    pub(in crate::control) const NONE: Self = Self {
+        sets: [[0; SLOT_WORDS]; POOL_LEGS],
+        need: [0; POOL_LEGS],
+        n: 0,
+    };
+
+    /// Adds a part that takes `need` of `set`; `false` where there is no room for one more.
+    pub(in crate::control) fn add(&mut self, set: SlotSet, need: u16) -> bool {
+        let (Some(s), Some(n)) = (self.sets.get_mut(self.n), self.need.get_mut(self.n)) else {
+            return false;
+        };
+        (*s, *n) = (set, need.into());
+        self.n += 1;
+        true
+    }
+
+    /// These once the first of them has taken the object in `slot`.
+    pub(in crate::control) fn taken(mut self, slot: usize) -> Self {
+        for w in self.sets.iter_mut().filter_map(|s| s.get_mut(slot / 32)) {
+            *w &= !(1 << (slot % 32));
+        }
+        self.need[0] = self.need[0].saturating_sub(1);
+        self
+    }
+
+    /// Whether there is room for one more.
+    pub(in crate::control) fn room(&self) -> bool {
+        self.n < POOL_LEGS
+    }
+
+    /// Part `to` has `n` of its objects.
+    pub(in crate::control) fn has(&mut self, to: usize, n: u32) {
+        if let Some(w) = self.need.get_mut(to) {
+            *w = w.saturating_sub(n);
+        }
+    }
+
+    /// [`Self::met`] where what the first part takes of `set` is there for part `to` after that (CR 601.2h): so
+    /// many of the two are then one part, as few as pay. Needs [`Self::room`].
+    pub(in crate::control) fn met_by(&self, (to, set): (usize, SlotSet)) -> bool {
+        let need = |i: usize| self.need.get(i).copied().unwrap_or(0);
+        (0..=need(0).min(need(to))).any(|n| {
+            let mut all = *self;
+            all.has(0, n);
+            all.has(to, n);
+            (n == 0 || all.add(set, n as u16)) && all.met()
+        })
+    }
+
+    /// Of `legs`, for `who`; `None` for more of them than [`POOL_LEGS`] (no compiled card has more).
+    pub(super) fn of<'l, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        who: Who,
+        mut legs: impl Iterator<Item = &'l Leg>,
+    ) -> Option<Self> {
+        let mut all = Self::NONE;
+        legs.all(|l| {
+            let set = fit_set(cx, l, who);
+            all.add(set, super::kw::picks(l))
+        })
+        .then_some(all)
+    }
+
+    /// Whether every part finds its objects, by Hall's condition: for every subset of the parts, the objects that
+    /// fit at least one of them are as many as they take together. Exact.
+    pub(in crate::control) fn met(&self) -> bool {
+        (1usize..1 << self.n).all(|sub| size(&self.union(sub)) >= self.want(sub))
+    }
+
+    /// Whether the objects of `picked` can each pay a part of its own: for every subset of the parts, those that
+    /// fit no other part are no more than it takes. Where [`Self::met`] held, more can then be picked until every
+    /// part is paid.
+    pub(super) fn holds(&self, picked: &SlotSet) -> bool {
+        let every = (1usize << self.n) - 1;
+        (1..=every).all(|sub| {
+            let (mut only, others) = (*picked, self.union(every & !sub));
+            only.iter_mut().zip(others).for_each(|(o, w)| *o &= !w);
+            size(&only) <= self.want(sub)
+        })
+    }
+
+    /// The objects that some part may take.
+    pub(super) fn all(&self) -> SlotSet {
+        self.union((1 << self.n) - 1)
+    }
+
+    /// How many objects the parts take together.
+    pub(super) fn count(&self) -> u32 {
+        self.want((1 << self.n) - 1)
+    }
+
+    /// The objects that some part of `sub` may take.
+    fn union(&self, sub: usize) -> SlotSet {
+        let mut u = [0u32; SLOT_WORDS];
+        for (i, s) in self.sets.iter().enumerate() {
+            if sub >> i & 1 != 0 {
+                u.iter_mut().zip(s).for_each(|(u, &w)| *u |= w);
+            }
+        }
+        u
+    }
+
+    /// How many objects the parts of `sub` take.
+    fn want(&self, sub: usize) -> u32 {
+        let of = |(i, _): &(usize, &u32)| sub >> i & 1 != 0;
+        self.need.iter().enumerate().filter(of).map(|x| x.1).sum()
+    }
+}
+
+/// How many slots `set` has.
+fn size(set: &SlotSet) -> u32 {
+    set.iter().map(|w| w.count_ones()).sum()
+}
+
+/// Whether the chosen legs of one pool find different objects (CR 602.2b, 118.3); false with more of them than
+/// [`POOL_LEGS`] (no compiled card has more).
 #[inline(never)]
 pub(super) fn pool_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -538,31 +748,6 @@ pub(super) fn pool_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     legs: &[Leg],
     from: u8,
 ) -> bool {
-    let mut sets = [[0u32; SLOT_WORDS]; POOL_LEGS];
-    let mut need = [0u32; POOL_LEGS];
-    let mut m = 0;
-    for l in legs
-        .iter()
-        .filter(|l| l.part().chosen() && l.part().from == from && l.part().to != To::Forage)
-    {
-        let (Some(s), Some(n)) = (sets.get_mut(m), need.get_mut(m)) else {
-            return false;
-        };
-        *s = fit_set(cx, l, who);
-        *n = u32::from(super::kw::picks(l));
-        m += 1;
-    }
-    (1usize..1 << m).all(|sub| {
-        let mut union = [0u32; SLOT_WORDS];
-        let mut want = 0;
-        for (i, (s, &n)) in sets.iter().zip(&need).enumerate().take(m) {
-            if sub >> i & 1 != 0 {
-                want += n;
-                for (u, &w) in union.iter_mut().zip(s) {
-                    *u |= w;
-                }
-            }
-        }
-        union.iter().map(|w| w.count_ones()).sum::<u32>() >= want
-    })
+    let of = |l: &&Leg| l.part().chosen() && l.part().from == from && l.part().to != To::Forage;
+    Apart::of(cx, who, legs.iter().filter(of)).is_some_and(|a| a.met())
 }

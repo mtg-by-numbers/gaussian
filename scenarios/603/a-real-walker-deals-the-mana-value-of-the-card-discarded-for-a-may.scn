@@ -1,0 +1,53 @@
+# CR 603.12, 608.2h. The second ability draws, then p1 may discard: the card's mana value is the damage to the creature or
+# planeswalker chosen afterwards.
+scenario a-real-walker-deals-the-mana-value-of-the-card-discarded-for-a-may
+cites 603.3d 608.2h
+source cr-rule 603.3d
+seats 4
+format commander
+tag trigger discard damage loyalty oracle multiplayer
+def "Old Monk" oracle b7ac6e89-941f-4ad9-a437-38ec38ec5263
+def "Hill Ogre" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "High Wing" oracle 4b7ac066-e5c7-43e6-9e7e-2739b24a905d
+
+[setup]
+card p1 battlefield "Old Monk" as @m counter loyalty 7
+card p1 hand "Hill Ogre" as @x
+card p2 battlefield "High Wing" as @w
+card p2 battlefield "Old Monk" as @n counter loyalty 6
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 activate @m ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @m loyalty 5
+count p1 hand 2
+
+[actions]
+p1 choose @x
+
+[expect]
+offered choose @w
+offered choose @n
+offered choose @m
+
+[actions]
+p1 choose target @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @n loyalty 2
+damage @w 0

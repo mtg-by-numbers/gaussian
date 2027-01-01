@@ -1,0 +1,71 @@
+# 2ea2bf6c targets p3 with its first mode, and 516101be adds an upkeep step to this turn: p3 draws in p2's
+# upkeep, once.
+scenario a-real-charm-has-its-target-player-draw-in-the-next-turns-upkeep
+cites 500.10
+source cr-rule 500.10
+seats 4
+format commander
+tag next turn upkeep oracle multiplayer
+def "Card A" oracle 516101be-be39-4d84-8fee-d8a79930dd0a
+def "Card B" oracle 2ea2bf6c-a427-4d0c-b447-159959327697
+
+[setup]
+card p1 battlefield "Card A" as @x
+card p1 hand "Card B" as @s
+mana p1 {U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s mode 0 target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority upkeep
+stack 0
+count p3 hand 0
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p3 hand 1
+count p1 hand 1
+
+[actions]
+p2 pass-to p3 upkeep
+
+[expect]
+stack 0
+count p3 hand 1

@@ -1,0 +1,50 @@
+# Four seats. CR 602.1, 605.3a: a real white artifact (Oracle id
+# c8f08704-7330-4fa9-b456-2e96aa252a2c) has a tap mana ability adding one mana
+# of any color spendable only to cast a planeswalker spell. Activated without
+# using the stack for red mana alongside {2} in pool, that mana cannot cast a
+# {R} instant, yet casts a {2}{R} planeswalker spell.
+scenario real-std-artifact-planeswalker-mana-only-c8f08704-a1
+cites 605.3a
+source cr-rule 605.3a
+seats 4
+format commander
+tag oracle activated mana-ability restriction planeswalker multiplayer
+def "Stand-in Relic" oracle c8f08704-7330-4fa9-b456-2e96aa252a2c
+def "Stand-in Walker" oracle 0b768f8f-2213-45b9-bced-8fb1bbb441c3
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Relic" as @relic
+card p1 hand "Stand-in Bolt" as @inst
+card p1 hand "Stand-in Walker" as @pw
+mana p1 {2}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @relic 3
+
+[actions]
+p1 activate @relic ability 3
+
+[expect]
+tapped @relic
+count p1 stack 0
+pool p1 3
+not-castable @inst
+castable @pw
+
+[actions]
+p1 cast @pw
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @pw battlefield
+pool p1 0

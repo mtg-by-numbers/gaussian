@@ -1,0 +1,50 @@
+# The exhaust ability costs {2}{U}{B}, {T} and X artifact cards exiled from the graveyard, which is empty. Three
+# mana float, and the fourth comes from an artifact that is sacrificed for it. That card can be exiled for the
+# same cost, so X as 1 is offered and played.
+scenario a-real-ability-exiles-the-artifact-its-mana-puts-into-the-graveyard
+cites 601.2g 602.2b
+source cr-rule 601.2g
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Test Smith" oracle 343833c1-19fd-4e8f-b82e-0f20903caaff
+def "Test Chest" oracle 56f5ed8d-ef53-4766-9ef3-1e24a10e267b
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+mana p1 {U}{B}{C}
+card p1 battlefield "Test Smith" as @smith
+card p1 battlefield "Test Chest" as @chest
+card p2 battlefield "Ash Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @smith ability 0
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+not-offered mode 2
+
+[actions]
+p1 choose 1
+p1 choose @chest
+
+[expect]
+zone @chest exile
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @bear 1

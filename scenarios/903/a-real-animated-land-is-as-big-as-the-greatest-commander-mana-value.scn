@@ -1,0 +1,202 @@
+# Four seats. A real land (Oracle id 8da29533-f389-4bc2-ab9b-b469f893a362)
+# enters tapped, animates until end of turn as a green Plant creature with
+# reach and base power and toughness each equal to the greatest mana value
+# among its controller's commanders, wherever they are, and stays a land
+# (CR 903.3e, 613.4c, 611.2a, 903.3). The second copy of the land and a
+# changed controller read their own controller's commanders; a commander
+# with mana value 0 makes 0/0, which dies; a commander in the graveyard,
+# exile or hand still counts; a destroyed source is gone and the animation
+# ends at cleanup.
+scenario a-real-animated-land-is-as-big-as-the-greatest-commander-mana-value
+cites 903.3e
+source cr-rule 903.3e
+seats 4
+format commander
+tag commander layers real-card multiplayer
+def "Stand-In Preserve" oracle 8da29533-f389-4bc2-ab9b-b469f893a362
+def "High Regent" oracle 014d0bcd-b80f-4c43-8f00-f4c31e8f3370
+def "Low Regent" oracle 008eda1f-b913-4f04-8c29-5e87c270149e
+def "Other Regent" oracle 003bf21f-6815-4098-a186-aa15f5947541
+def "Zero Regent" oracle 584cee10-f18c-4633-95cc-f2e7a11841ac
+def "Field Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+commander p1 "High Regent" command as @cmd1
+commander p2 "Low Regent" command as @cmd2
+commander p3 "Other Regent" command as @cmd3
+commander p4 "Zero Regent" command as @cmd4
+card p1 hand "Stand-In Preserve" as @preserve
+card p1 battlefield "Stand-In Preserve" as @other
+card p1 battlefield "Stand-In Preserve" as @gy
+card p1 battlefield "Stand-In Preserve" as @ex
+card p1 battlefield "Stand-In Preserve" as @hd
+card p4 battlefield "Stand-In Preserve" as @zero
+card p2 battlefield "Field Bear" as @bear
+mana p1 {G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}
+mana p2 {G}{G}{G}
+mana p4 {G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p4
+
+# A controller whose only commander has mana value 0 animates a 0/0, which
+# dies to state-based actions.
+[actions]
+p4 activate @zero ability 7
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @zero graveyard
+
+# It enters tapped, a land and no creature.
+[actions]
+p1 play @preserve
+
+[expect]
+zone @preserve battlefield
+tapped @preserve
+has-type @preserve land
+not-type @preserve creature
+
+# p1's commander has mana value 5; p3's 7 and p4's 0 are not p1's. The
+# land is a 5/5 green Plant creature with reach and is still a land.
+[actions]
+p1 activate @preserve ability 7
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @preserve 5
+toughness @preserve 5
+has-type @preserve creature
+has-type @preserve land
+subtype @preserve Plant
+colour @preserve G
+has-keyword @preserve reach
+
+# The second copy of the source also reads 5, not twice that.
+[actions]
+p1 activate @other ability 7
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @other 5
+toughness @other 5
+has-type @other creature
+has-type @other land
+
+# p2 takes @other and animates it: p2's greatest commander mana value is 2,
+# not p1's 5 nor p3's 7; p1's @preserve keeps 5.
+[actions]
+p1 op EXCHANGE_CONTROL @other @bear
+p1 pass
+p2 activate @other ability 7
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @other p2
+power @other 2
+toughness @other 2
+power @preserve 5
+toughness @preserve 5
+
+# The object gone: destroying the animated land moves it to the graveyard.
+[actions]
+p1 op DESTROY @preserve
+
+[expect]
+zone @preserve graveyard
+
+# The commander in hand still counts: the animated land reads its mana value
+# 5, not 0.
+[actions]
+p1 op MOVE @cmd1 hand
+
+[expect]
+zone @cmd1 hand
+decision p1 priority main1
+
+[actions]
+p1 activate @hd ability 7
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @hd 5
+toughness @hd 5
+has-type @hd creature
+
+# The commander in the graveyard still counts.
+[actions]
+p1 op MOVE @cmd1 graveyard
+p1 choose no
+
+[expect]
+zone @cmd1 graveyard
+decision p1 priority main1
+
+[actions]
+p1 activate @gy ability 7
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @gy 5
+toughness @gy 5
+has-type @gy creature
+
+# The commander in exile still counts.
+[actions]
+p1 op MOVE @cmd1 exile
+p1 choose no
+
+[expect]
+zone @cmd1 exile
+decision p1 priority main1
+
+[actions]
+p1 activate @ex ability 7
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @ex 5
+toughness @ex 5
+has-type @ex creature
+
+# At cleanup both animations end: @other is a land again and no creature.
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+zone @preserve graveyard
+controller @other p2
+not-type @other creature
+has-type @other land
+not-keyword @other reach

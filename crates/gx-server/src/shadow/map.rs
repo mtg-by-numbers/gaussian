@@ -275,7 +275,7 @@ fn explicit_face(raw: &Value, is_split: bool) -> Option<u8> {
         .and_then(Value::str)?;
     match s.to_ascii_lowercase().as_str() {
         "front" | "main" => Some(if is_split { 1 } else { 0 }),
-        "back" | "adventure" | "omen" | "inset" | "prototype" | "bestow" => Some(1),
+        "back" | "adventure" | "omen" | "inset" | "prototype" | "bestow" | "mutate" => Some(1),
         "left" | "left_half" | "split_left" => Some(if is_split { 1 } else { 0 }),
         "right" | "right_half" | "split_right" => Some(if is_split { 2 } else { 1 }),
         "fuse" | "fused" | "both" => Some(0),
@@ -296,7 +296,7 @@ fn match_play_land(
         let hit = find_pref(
             actions,
             claimed,
-            |a| matches!(*a, Action::PlayLand { slot, face } if slot == s && face == wf),
+            |a| matches!(*a, Action::PlayLand { slot, face, .. } if slot == s && face == wf),
         );
         if hit.is_some_and(|i| !claimed.contains_key(&i)) {
             return hit;
@@ -332,7 +332,7 @@ fn method_hint(raw: &Value, disp: &str, is_split: bool) -> (Option<u8>, Option<u
         return match m {
             "adventure" | "omen" | "inset" => (Some(1), Some(cast_as::INSET)),
             "prototype" => (Some(1), Some(cast_as::PROTOTYPE)),
-            "bestow" => (Some(1), Some(cast_as::NORMAL)),
+            "bestow" | "mutate" => (Some(1), Some(cast_as::NORMAL)),
             "fuse" | "fused" | "both" => (Some(0), Some(cast_as::FUSED)),
             "left" | "left_half" | "split_left" | "door_left" => (Some(1), Some(cast_as::HALF)),
             "right" | "right_half" | "split_right" | "door_right" => (Some(2), Some(cast_as::HALF)),

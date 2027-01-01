@@ -1,0 +1,61 @@
+scenario a-real-trick-cloaks-a-creature-and-the-top-two-cards-tapped
+cites 701.58b
+source cr-rule 701.58b
+seats 4
+format commander
+tag token faces special oracle multiplayer
+def "Curtain Trick" oracle bac0fcee-9c1a-46b7-86c8-ffbfcc1e96de
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hidden Drake" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Snap Back" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+
+[setup]
+card p1 hand "Curtain Trick" as @s
+mana p1 {2}{U}{U}{G}{C}
+card p1 battlefield "Ash Bear" as @g
+card p2 battlefield "Ash Bear" as @e
+card p1 library "Hidden Drake" as @a
+card p1 library "Snap Back" as @b
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @s
+
+[actions]
+p1 cast @s target @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-down @g
+face-down @a
+face-down @b
+tapped @g
+tapped @a
+tapped @b
+has-keyword @g ward
+has-keyword @a ward
+has-keyword @b ward
+hidden-from @g p2
+hidden-from @a p2
+hidden-from @b p4
+known-to @g p1
+count p1 battlefield 3
+count p1 library 6
+playable @g up
+
+[actions]
+p1 play @g up
+
+[expect]
+face-up @g
+not-keyword @g ward
+tapped @g
+hidden-from @a p2

@@ -1,0 +1,47 @@
+# Four seats. A creature (5e7e1b23-ac4b-4f95-9388-feb099d6779f) crews a Vehicle and p2 counters the crew ability: it was tapped
+# for the cost, so its own ability triggers all the same.
+scenario a-real-creature-that-crews-triggers-though-the-crew-ability-is-countered
+cites 702.122b
+source cr-rule 702.122b
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Hush" oracle 88b51e15-6630-4e14-a6b8-db0aa12e34ef
+def "Card Speed" oracle 5e7e1b23-ac4b-4f95-9388-feb099d6779f
+def "Card Wagon" oracle 0f1ada92-538b-40cb-9bf3-5c415f5325e6
+
+[setup]
+card p1 battlefield "Card Speed" as @c
+card p1 battlefield "Card Wagon" as @x
+await-ability @crew @x
+card p2 hand "Card Hush" as @h
+mana p2 {1}{U}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x
+p1 choose @c
+p1 pass
+p2 cast @h target @crew
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+has-keyword @x haste

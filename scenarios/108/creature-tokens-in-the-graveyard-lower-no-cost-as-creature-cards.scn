@@ -1,0 +1,66 @@
+# Tokens that were given up are in the graveyard and are no cards (CR 108.2): of {3} more, the one real card takes {1} off.
+scenario creature-tokens-in-the-graveyard-lower-no-cost-as-creature-cards
+cites 108.2 601.2f
+source cr-rule 108.2
+seats 4
+format commander
+tag copy cost cast oracle
+
+def "Tax" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+def "Giant" oracle 7f6505a1-ab8b-468b-a5de-33451598b464
+def "Demon" oracle 90514aa5-84b6-4be7-b6d0-b05529c97140
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p3 battlefield "Tax" as @x1
+card p3 battlefield "Tax" as @x2
+card p3 battlefield "Tax" as @x3
+card p1 battlefield "Demon" as @d
+card p1 battlefield "Bear" token as @t1
+card p1 battlefield "Bear" token as @t2
+card p1 battlefield "Green Land" as @l1
+card p1 battlefield "Green Land" as @l2
+card p1 battlefield "Green Land" as @l3
+card p1 graveyard "Bear" as @g
+card p1 library "Giant" as @a
+card p1 library "Green Land" x 8
+card p2 library "Green Land" x 8
+card p3 library "Green Land" x 8
+card p4 library "Green Land" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @d p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @l1
+p1 activate @l2
+p1 activate @l3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @a
+pool p1 3
+
+[actions]
+p1 choose @a
+
+[expect]
+zone @a stack
+pool p1 1

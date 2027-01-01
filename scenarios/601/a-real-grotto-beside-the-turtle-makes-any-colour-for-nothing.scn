@@ -1,0 +1,32 @@
+# CR 118.5, 601.2f: no other source here has two abilities that cost nothing, and the spell is offered all the same.
+scenario a-real-grotto-beside-the-turtle-makes-any-colour-for-nothing
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag costs activate mana oracle multiplayer
+def "Slow Turtle" oracle 5e1bf23b-7fb0-45ff-8544-fce9fa3eba00
+def "Wet Grotto" oracle bae49475-fe01-400b-8959-f0dde959577c
+def "Hot Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Slow Turtle"
+card p1 battlefield "Wet Grotto" as @g
+card p1 hand "Hot Spark" as @s
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+autopay
+turn p1 main1
+priority p1
+
+[expect]
+castable @s
+
+[actions]
+p1 cast @s target p2
+
+[expect]
+tapped @g
+pool p1 0

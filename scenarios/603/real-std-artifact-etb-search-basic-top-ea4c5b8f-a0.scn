@@ -1,0 +1,74 @@
+# Four seats. CR 603.3: a real {1} artifact (Oracle id
+# ea4c5b8f-a5ff-47dd-8e47-5ae7b21926b4) triggers on entry to optionally search
+# its controller's library for a basic land card, shuffle, and put it on top.
+# A nonbasic land is not offered while a basic land is; the first copy puts the
+# basic land on top after shuffling, and a second copy declines without
+# shuffling.
+scenario real-std-artifact-etb-search-basic-top-ea4c5b8f-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger enters artifact search basic-land top multiplayer
+def "Stand-in Map" oracle ea4c5b8f-a5ff-47dd-8e47-5ae7b21926b4
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Nonbasic" oracle c5fc8e7c-a87e-4586-a13c-d30e0a3aafbf
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7 8
+card p1 hand "Stand-in Map" as @m1
+card p1 hand "Stand-in Map" as @m2
+mana p1 {2}
+card p1 library "Stand-in Nonbasic" as @nb
+card p1 library "Stand-in Wood" as @wood
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @wood
+not-offered choose @nb
+
+[actions]
+p1 choose @wood
+
+[expect]
+library p1 @wood
+events Shuffle 1
+
+[actions]
+p1 cast @m2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+
+[expect]
+library p1 @wood
+events Shuffle 1

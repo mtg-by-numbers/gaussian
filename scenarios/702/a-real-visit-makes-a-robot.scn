@@ -1,0 +1,29 @@
+# The Attraction is visited: its controller creates a creature.
+scenario a-real-visit-makes-a-robot
+cites 702.159a
+source cr-rule 702.159a
+seats 4
+format commander
+tag attraction oracle multiplayer
+def "Stand-in Tent" oracle 71da6074-227a-4561-be1f-13477266f2be
+
+[setup]
+card p1 battlefield "Stand-in Tent" as @a
+tape die 6 2
+turn p1 upkeep
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+stack 0

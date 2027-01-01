@@ -1,0 +1,81 @@
+# p1's enchantment makes p1's opponents play with their hands revealed: every seat sees each card in
+# those hands, and a card drawn later too; p1's own hand is seen by p1 alone. With the enchantment gone
+# a card drawn after that is seen by its owner only (CR 402.3, 611.3a).
+scenario a-real-static-shows-the-hands-of-its-controllers-opponents-while-it-lasts
+cites 402.3
+source cr-rule 402.3
+seats 4
+format commander
+tag hand visibility static multiplayer oracle
+def "Stand-in Glass" oracle d2e647ac-717f-46e6-baa8-6a793e7bdc32
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Wood" as @m1
+card p1 battlefield "Stand-in Wood" as @m2
+card p1 battlefield "Stand-in Wood" as @m3
+card p1 battlefield "Stand-in Glass" as @src
+card p1 hand "Stand-in Bear" as @mine
+card p2 hand "Stand-in Bear" as @a
+card p2 hand "Stand-in Bolt" as @b
+card p4 hand "Stand-in Bear" as @c
+card p2 library "Stand-in Wood" as @d
+card p2 library "Stand-in Wood" as @e
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m1
+
+[expect]
+known @mine p1
+not-known @mine p2
+not-known @mine p3
+not-known @mine p4
+known @a p1
+known @a p2
+known @a p3
+known @a p4
+known @b p1
+known @b p2
+known @b p3
+known @b p4
+known @c p1
+known @c p2
+known @c p3
+known @c p4
+not-known @d p1
+not-known @d p2
+not-known @d p3
+not-known @d p4
+
+[actions]
+p2 op DRAW p2 1
+p1 activate @m2
+
+[expect]
+known @d p1
+known @d p2
+known @d p3
+known @d p4
+not-known @e p1
+not-known @e p2
+not-known @e p3
+not-known @e p4
+
+[actions]
+p1 op DESTROY @src
+p2 op DRAW p2 1
+p1 activate @m3
+
+[expect]
+known @e p2
+not-known @e p1
+not-known @e p3
+not-known @e p4

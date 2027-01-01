@@ -1,0 +1,47 @@
+# CR 402.3, 611.3a: no player holds a card, and none has more than another. One card is more than none.
+# Of the second static, the controller holds as many as the one opponent who holds any.
+scenario a-real-static-asks-nothing-of-equal-hands-of-no-cards
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag static hand oracle multiplayer
+def "Quiet Spirit" oracle 709a8bf0-bd0b-4ee0-9c06-98b7551447b5
+def "Heir" oracle bbf07bec-9c02-455b-885d-7cb5fc77b5de
+
+[setup]
+card p1 battlefield "Quiet Spirit" as @spirit
+card p2 battlefield "Heir" as @heir2
+turn p1 upkeep
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+power @spirit 2
+not-keyword @spirit flying
+power @heir2 2
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+power @spirit 4
+has-keyword @spirit flying
+power @heir2 2
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+power @spirit 2
+not-keyword @spirit flying
+power @heir2 2

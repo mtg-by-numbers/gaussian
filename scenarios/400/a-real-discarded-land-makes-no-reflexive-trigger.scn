@@ -1,0 +1,42 @@
+# A sorcery discards a card, draws one, and, when the discarded card was no land, deals damage equal to its mana value
+# (Oracle id 921e7f6b-bf49-46f1-9fdd-b0e5fde5a5a1; CR 400.7j). With a land discarded nothing triggers, though the card drawn
+# next is no land and stands in the hand.
+scenario a-real-discarded-land-makes-no-reflexive-trigger
+cites 400.7j
+source cr-rule 400.7j
+seats 3
+format commander
+tag discard reflexive oracle multiplayer
+def "Stand-in Encore" oracle 921e7f6b-bf49-46f1-9fdd-b0e5fde5a5a1
+def "Stand-in Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+def "Stand-in Great Wurm" oracle 03ad624e-71f6-4f72-8ce0-7700e83458d9
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Encore" as @s
+card p1 hand "Stand-in Forest" as @d
+card p1 library "Stand-in Great Wurm" as @drawn
+card p2 battlefield "Stand-in Wurm" as @t
+mana p1 {R}{4}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose @d
+
+[expect]
+zone @d graveyard
+zone @drawn hand
+stack 0
+damage @t 0
+decision p1 priority main1

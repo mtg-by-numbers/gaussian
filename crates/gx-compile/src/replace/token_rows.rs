@@ -22,7 +22,7 @@ pub(super) fn token_rider(
         .map(|d| routine::riders(d.routine))
         .sum::<usize>();
     let rider = u16::try_from(rider).map_err(|_| "engine:replacement riders")?;
-    if rider >= routine::TOKEN_THAT_MANY {
+    if rider >= routine::COPY_OF_HOST {
         return Err("engine:replacement riders".into());
     }
     let mode = if instead {
@@ -95,6 +95,16 @@ pub(super) fn tokens_may(faces: usize, out: &mut Vec<ReplDef>) -> Result<(), Ref
     Ok(())
 }
 
+/// A [`Repl::FirstTokensCopyHost`]: one optional swap of the first tokens of the turn.
+pub(super) fn first_copy_host() -> ReplDef {
+    ReplDef {
+        qualifier: qual::CREATED_FIRST,
+        flags: flags::OPTIONAL,
+        routine: routine::code(routine::REPEAT, routine::TOKEN_SWAP | routine::COPY_OF_HOST),
+        ..times(1, filter::YOU)
+    }
+}
+
 /// A [`Repl::TokensEach`] of `faces` faces: one row, as the sentence is one replacement
 /// effect (CR 614.1a, 614.5). Each token of `kind` the controller creates becomes the first
 /// face, and one token of every other face is added for it (CR 111.1, 111.2).
@@ -120,4 +130,34 @@ pub(super) fn tokens_each(
     def.affected = pf.code(&limit)?;
     out.push(def);
     Ok(())
+}
+
+/// CR 614.1a, 111.1: each creation row under the control of `whose`, you or anyone, is repeated `n`
+/// times.
+pub(super) fn times(n: u8, whose: u16) -> ReplDef {
+    ReplDef {
+        kind: kind::ZONE_MOVE,
+        zq: ENTER,
+        qualifier: qual::CREATED,
+        class: class::OTHER,
+        flags: 0,
+        routine: routine::code(routine::REPEAT, u16::from(n)),
+        affected: whose,
+        source: filter::ANY,
+    }
+}
+
+/// CR 614.1a, 111.2, 616.1b: each creation row under an opponent's control is created under your
+/// control instead.
+pub(super) fn under_you() -> ReplDef {
+    ReplDef {
+        kind: kind::ZONE_MOVE,
+        zq: ENTER,
+        qualifier: qual::CREATED,
+        class: class::CONTROL,
+        flags: 0,
+        routine: routine::code(routine::REPEAT, routine::TOKEN_UNDER_YOU),
+        affected: filter::OPPONENT,
+        source: filter::ANY,
+    }
 }

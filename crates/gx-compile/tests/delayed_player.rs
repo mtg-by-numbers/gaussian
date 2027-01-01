@@ -9,7 +9,7 @@ use gx_compile::layout::compile as compile_card;
 use gx_compile::routine::compile;
 use gx_front::lower::index::Index;
 use gx_front::ogram::{self, Release};
-use gx_ir::ability::{DelayedTrigger, Step, TriggerEvent};
+use gx_ir::ability::{DelayedTrigger, Followed, Step, TriggerEvent};
 use gx_ir::effect::{Body, Effect};
 use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_ir::value::Value;
@@ -27,11 +27,15 @@ fn keeping(player: Option<PlayerRef>, subject: Option<u8>) -> Body {
         effects: vec![Effect::DelayedTrigger(Box::new(DelayedTrigger {
             event: TriggerEvent::Step { step: Step::Upkeep, players: PlayerSet::All },
             body: Body { effects: vec![draw], ..Default::default() },
-            subject,
+            subject: subject.map(Followed::Target),
             once: true,
             next: true,
             hold: None,
             player,
+            number: None,
+            first: false,
+            waits: None,
+            combat: false,
         }))],
         ..Default::default()
     }
@@ -68,4 +72,41 @@ fn the_real_counterspell_compiles() {
     assert!(row.triggers.iter().any(|t| decode(&t.ops)
         .iter()
         .any(|i| i.op == Opcode::ChooseValue && i.args[2] == Arg::Ctx(Ctx::EventA))));
+}
+
+/// CR 603.7c, 608.2h: a kept number is read as the trigger is made and rides in the `DELAY` key;
+/// only a trigger on a step keeps one, for another event has an amount of its own.
+#[test]
+fn a_kept_number_rides_in_the_delay_key_of_a_step_alone() {
+    let made = |event, player| {
+        let mana = Effect::AddManaCounted {
+            mana: gx_ir::effect::Mana::C,
+            per: 1,
+            count: Value::Expr(Box::new(gx_ir::arith::Expr::EventAmount)),
+        };
+        let body = Body {
+            effects: vec![Effect::DelayedTrigger(Box::new(DelayedTrigger {
+                event,
+                body: Body { effects: vec![mana], ..Default::default() },
+                subject: None,
+                once: true,
+                next: true,
+                hold: None,
+                player,
+                number: Some(Value::Fixed(3)),
+                first: false,
+                waits: None,
+                combat: false,
+            }))],
+            ..Default::default()
+        };
+        compile(&body, &Subtypes::default())
+    };
+    let main = || TriggerEvent::Step { step: Step::NextMain, players: PlayerSet::One(PlayerRef::You) };
+    let c = made(main(), None).expect("compiles");
+    let delay = decode(&c.ops).into_iter().find(|i| i.op == Opcode::Delay).expect("a DELAY");
+    let Arg::Imm(k) = delay.args[2] else { panic!("a key: {delay:?}") };
+    assert!(delayed::number_of(k).is_some() && delayed::player_of(k).is_none(), "key {k:#x}");
+    assert_eq!(made(main(), Some(PlayerRef::You)).expect_err("refuses"), "engine:held number");
+    assert_eq!(made(TriggerEvent::Attacks(gx_ir::filter::Filter::Any), None).expect_err("refuses"), "engine:held number");
 }

@@ -1,0 +1,43 @@
+# CR 701.23a, 701.23b: a real 2/2 creature (Oracle id
+# f30aa897-7027-47e7-ae58-73cbc448c1f0) lets its controller search their
+# library for a basic land card, reveal it, put it into hand, and shuffle.
+scenario real-etb-search-basic-land-f30aa897
+cites 701.24a
+source cr-rule 701.24a
+seats 2
+format duel
+tag oracle trigger search shuffle land
+def "Stand-in Druid" oracle f30aa897-7027-47e7-ae58-73cbc448c1f0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Druid" as @druid
+card p1 library "Stand-in Bear" as @bear
+card p1 library "Stand-in Forest" as @forest
+card p1 library "Stand-in Bear" as @b2
+mana p1 {1}{G}
+tape shuffle p1 1 2
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @druid
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @forest
+not-offered choose @bear
+
+[actions]
+p1 choose @forest
+
+[expect]
+zone @forest hand
+zone @druid battlefield
+tape-empty

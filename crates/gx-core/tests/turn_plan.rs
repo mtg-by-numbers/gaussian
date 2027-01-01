@@ -8,8 +8,9 @@
 
 gx_alloc::install!();
 
-use gx_core::control::step::{PHASE, id, phase};
-use gx_core::control::turn::{ENTRY, LAST_NONE, Next, PSTEP, Plan, Pos, plan_next, skip};
+use gx_core::control::step::{PHASE, id, phase, phase_of, steps_of};
+use gx_core::control::turn::{ENTRY, LAST_NONE, Next, PSTEP, Plan, Pos, over, plan_next, skip};
+use gx_state::event::plan_entry::{self, Edit};
 
 const COMBAT: u8 = PHASE | phase::COMBAT;
 const MAIN2: u8 = PHASE | phase::MAIN2;
@@ -64,11 +65,22 @@ fn walk(p: &mut Plan, mut hook: impl FnMut(&mut Plan, u8)) -> Vec<(u8, Option<u8
                 p.skips = (p.skips & !(7 << shift)) | (cur.saturating_sub(1) << shift);
                 out.push((0xF0 | bit, None));
             }
+            Next::Split(edit) => pos = change(p, edit, pos),
             Next::End => break,
         }
     }
     assert_eq!(armed.disarm(), 0);
     out
+}
+
+/// Changes the plan by a split or a drop, as the `Turn` frame does.
+fn change(p: &mut Plan, edit: Edit, pos: Pos) -> Pos {
+    p.n_ins = plan_entry::apply(&mut p.inserted, p.n_ins, edit).expect("room");
+    match edit {
+        Edit::Split { e, k } => pos.split(e, k),
+        Edit::Drop(m) => pos.without(m),
+        Edit::Add { .. } => pos,
+    }
 }
 
 const C: [u8; 3] = [id::BEGIN_COMBAT, id::ATTACKERS, id::END_COMBAT];
@@ -269,8 +281,9 @@ fn a_pair_added_in_a_first_strike_combat_keeps_its_order() {
     assert_eq!(got, turn(&[&FIGHT, &FIGHT, &main, &FIGHT, &main]));
 }
 
-/// A skip takes one of two added combats and the main phase that follows that
-/// one alone (CR 500.11); the other pair still runs.
+/// A skip takes one of two added combats and nothing else: the main phase added
+/// with it still comes, as the turn's own does (CR 500.11, 505.1a), and the
+/// other pair runs whole.
 #[test]
 fn a_skip_takes_one_added_combat_and_leaves_the_other() {
     let entries = [(COMBAT, COMBAT), (MAIN2, COMBAT), (COMBAT, COMBAT), (MAIN2, COMBAT)];
@@ -285,10 +298,36 @@ fn a_skip_takes_one_added_combat_and_leaves_the_other() {
     let mut want = base(&[id::UNTAP, id::UPKEEP, id::DRAW, id::MAIN1]);
     want.extend(base(&C));
     want.push((0xF0 | skip::COMBAT, None));
+    want.extend(by(3, &[id::MAIN2]));
     want.extend(by(0, &C));
     want.extend(by(1, &[id::MAIN2]));
     want.extend(base(&[id::MAIN2, id::END, id::CLEANUP]));
     assert_eq!(got, want);
+}
+
+/// In the second main phase the pairs follow one another as in the first, the
+/// newest first, and a lone combat added after a pair comes before it: no added
+/// combat waits for the main phase of an older pair (CR 500.8).
+#[test]
+fn combats_added_in_the_second_main_phase_do_not_wait_for_an_older_pair() {
+    let first = base(&[id::UNTAP, id::UPKEEP, id::DRAW, id::MAIN1]);
+    let end = base(&[id::END, id::CLEANUP]);
+    let pair = [(COMBAT, MAIN2), (MAIN2, COMBAT)];
+    for more in [&pair[..1], &pair[..]] {
+        let mut p = plan(&[&pair[..], more].concat());
+        let got = walk(&mut p, |_, _| {});
+        let mut want = first.clone();
+        want.extend(base(&C));
+        want.extend(base(&[id::MAIN2]));
+        want.extend(by(2, &C));
+        if more.len() == 2 {
+            want.extend(by(3, &[id::MAIN2]));
+        }
+        want.extend(by(0, &C));
+        want.extend(by(1, &[id::MAIN2]));
+        want.extend(end.iter().copied());
+        assert_eq!(got, want, "{more:?}");
+    }
 }
 
 /// An upkeep, an end step and a beginning phase added after what is running
@@ -321,4 +360,140 @@ fn other_added_steps_do_not_wait_for_an_added_combat() {
     want.extend(by(3, &[id::END]));
     want.extend(base(&[id::CLEANUP]));
     assert_eq!(got, want);
+}
+
+/// An added phase or pair, by its id, what it follows and the phase after it.
+type Added = (u8, u8, u8);
+
+/// The rule itself (CR 500.8 to 500.10), with no bound on what waits: after
+/// what is over, everything that waits to follow it runs, the newest first,
+/// each with what follows it in turn. `add` says what each step adds.
+struct Model<F> {
+    waiting: Vec<(u32, Added)>,
+    added: u32,
+    ran: Vec<u8>,
+    add: F,
+}
+
+impl<F: FnMut(usize, u8) -> Vec<Added>> Model<F> {
+    /// One phase of the ids `steps`, then what follows it.
+    fn phase(&mut self, ph: u8, steps: &[u8]) {
+        for &s in steps {
+            self.ran.push(s);
+            for a in (self.add)(self.ran.len(), ph) {
+                self.added += 1;
+                self.waiting.push((self.added, a));
+            }
+        }
+        self.after(ph);
+    }
+
+    fn after(&mut self, ph: u8) {
+        while let Some(i) = (0..self.waiting.len()).rev().find(|&i| self.waiting[i].1.1 == ph) {
+            let (_, (id, _, then)) = self.waiting.remove(i);
+            // The second of a pair follows the first before anything older.
+            if then != 0 {
+                self.waiting.insert(i, (0, (then, id, 0)));
+            }
+            self.phase(id, if id == COMBAT { &C } else { &[id::MAIN2] });
+        }
+    }
+}
+
+/// What step number `n` of a turn adds in phase `ph`, for a seed: nothing, one
+/// or more combats, alone or with a main phase.
+fn additions(seed: u64, n: usize, ph: u8, left: &mut u32) -> Vec<Added> {
+    let mut x = seed ^ (n as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    x = (x ^ x >> 30).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    x ^= x >> 27;
+    let k = if x.is_multiple_of(3) { (x >> 8) % 6 } else { 0 };
+    let mut out = Vec::new();
+    for i in 0..k.min(u64::from(*left)) {
+        let pair = !seed.is_multiple_of(3) && ph != COMBAT && (x >> (16 + i / 3)) & 1 == 1;
+        out.push((COMBAT, ph, if pair { MAIN2 } else { 0 }));
+        *left -= 1;
+    }
+    out
+}
+
+/// The walk of a turn to which each step may add phases, with the entries that
+/// are over taken out from the fourth on; `None` when the plan has no room.
+fn bounded(seed: u64) -> Option<(Vec<u8>, u32, u8)> {
+    let mut p = plan(&[]);
+    let mut pos = Pos {
+        base: 0,
+        last: LAST_NONE,
+        done: 0,
+        prog: 0,
+    };
+    let (mut ran, mut left, mut most) = (Vec::new(), 24, 0);
+    loop {
+        if p.n_ins >= 4 {
+            let edit = Edit::Drop(over(&pos, &p));
+            pos = change(&mut p, edit, pos);
+        }
+        let s = loop {
+            match plan_next(&mut pos, &p) {
+                Next::Push(s) => break s,
+                Next::Split(edit) => {
+                    p.n_ins = plan_entry::apply(&mut p.inserted, p.n_ins, edit).ok()?;
+                    let Edit::Split { e, k } = edit else { panic!() };
+                    pos = pos.split(e, k);
+                }
+                Next::Skip(_) => panic!("no skips"),
+                Next::End => return Some((ran, 24 - left, most)),
+            }
+        };
+        ran.push(s);
+        let ph = match owner(pos.last) {
+            Some(e) => plan_entry::get(&p.inserted, e).0,
+            None => PHASE | phase_of(s),
+        };
+        let from = p.n_ins;
+        for (id, after, then) in additions(seed, ran.len(), ph, &mut left) {
+            let newest = (0..p.n_ins).rev().find(|e| pos.done & (1 << e) == 0);
+            let join = newest.map_or(0, |e| plan_entry::joined(e, p.n_ins));
+            let edit = Edit::Add {
+                id,
+                after,
+                then,
+                join,
+            };
+            p.n_ins = plan_entry::apply(&mut p.inserted, p.n_ins, edit).ok()?;
+        }
+        most = most.max(p.n_ins).max(from);
+        assert!(ran.len() < 400, "seed {seed}");
+    }
+}
+
+/// The plan of eight entries runs a turn as the rule does, whatever its steps
+/// add: up to 24 phases or pairs, equal ones one entry with a number and used
+/// ones taken out. A turn that would need a ninth entry is not judged; few do.
+#[test]
+fn the_bounded_plan_runs_the_turn_the_rule_gives() {
+    let (mut full, mut long) = (0, 0);
+    for seed in 0..4000u64 {
+        let Some((got, added, _)) = bounded(seed) else {
+            full += 1;
+            continue;
+        };
+        let mut left = 24;
+        let mut m = Model {
+            waiting: Vec::new(),
+            added: 0,
+            ran: Vec::new(),
+            add: |n, ph| additions(seed, n, ph, &mut left),
+        };
+        for ph in 0..5u8 {
+            let (first, last) = steps_of(ph);
+            let steps: Vec<u8> = (first..=last)
+                .filter(|s| !matches!(*s, id::BLOCKERS | id::DAMAGE))
+                .collect();
+            m.phase(PHASE | ph, &steps);
+        }
+        assert_eq!(got, m.ran, "seed {seed}");
+        long += u32::from(added > 8);
+    }
+    assert!(long > 500, "{long} turns with more than eight added");
+    assert!(full <= 160, "{full} turns without room");
 }

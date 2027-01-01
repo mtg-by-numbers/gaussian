@@ -138,6 +138,18 @@ impl ManaCost {
     }
 }
 
+/// Whose cost a [`CostPart::TapPower`] is: who "crews" and who "saddles" a permanent is told by it
+/// (CR 702.122b, 702.171c), and a bonus to crewing Vehicles counts to crew's alone (CR 702.122a).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PowerTap {
+    /// Crew's (CR 702.122a).
+    Crew,
+    /// Saddle's (CR 702.171a).
+    Saddle,
+    /// An ability's that is neither.
+    Neither,
+}
+
 /// One part of a cost (CR 118, 602.1a).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum CostPart {
@@ -166,10 +178,11 @@ pub enum CostPart {
     },
     /// Pay life (CR 119.4).
     PayLife(Value),
-    /// Remove counters from an object (CR 122.8).
+    /// Remove counters from an object, or from among the objects of a set, as many off each as the
+    /// payer chooses (CR 118.3, 122.8).
     RemoveCounters {
-        /// The object.
-        from: ObjRef,
+        /// The object, or the set.
+        from: ObjSet,
         /// The kind (None: any).
         counter: Option<Counter>,
         /// How many.
@@ -183,23 +196,29 @@ pub enum CostPart {
         set: ObjSet,
     },
     /// Tap any number of untapped objects of the set with total power `power`
-    /// or more (CR 702.122a).
+    /// or more (CR 702.122a, 702.171a).
     TapPower {
         /// The total power.
         power: u8,
         /// The objects chosen from.
         set: ObjSet,
+        /// Which keyword's cost it is.
+        of: PowerTap,
     },
-    // M1T-2 (re-land of #1647)
-    /// Not paid: the mana part of this ability's cost is reduced by `per`
-    /// generic for each permanent its activator controls that passes `filter`
-    /// (CR 601.2f, 118.7), counted when the total is locked.
-    ReduceGenericEach {
-        /// The generic mana taken off per counted permanent.
-        per: u8,
-        /// What each counted permanent must be.
-        filter: Filter,
+    /// Not paid: this ability costs `by` mana less, or `more` (CR 601.2f, 602.2b, 118.7), a number
+    /// counted as the total is determined: generic mana, or mana of `colour`, of which what the cost has
+    /// no more of comes off its generic mana (CR 118.7c). A change under a condition is
+    /// [`Value::When`](crate::value::Value::When): the amount while the condition holds, else 0.
+    ManaChange {
+        /// Whether the cost goes up.
+        more: bool,
+        /// The colour of a mana that comes off; `None` for generic mana.
+        colour: Option<crate::effect::Mana>,
+        /// How much mana it changes by.
+        by: crate::value::Value,
     },
+    /// Not paid: only mana of this colour may be spent on the {X} of this ability's cost (CR 107.3a, 106.6).
+    XOf(crate::effect::Mana),
     // M1S-1 (seam M1-IR2)
     /// Move `count` objects of `set` to `to`, its owner's zone (CR 118.3,
     /// 400.3); the activator picks which (CR 602.2b).
@@ -210,16 +229,6 @@ pub enum CostPart {
         count: u8,
         /// Where they go.
         to: crate::effect::Destination,
-    },
-    // M1T-3 (seam M1-IR2)
-    /// Not paid: costs `amount` generic less if some opponent of the
-    /// activator controls at least `opponent_controls.0` permanents passing
-    /// `opponent_controls.1` (CR 601.2f, 118.7).
-    ReduceGenericIf {
-        /// The generic mana taken off.
-        amount: u8,
-        /// How many, and what, an opponent must control.
-        opponent_controls: (u8, Filter),
     },
     /// Put `count` counters of `kind` on the source as a cost (CR 118.3,
     /// 602.2b).
@@ -237,8 +246,9 @@ pub enum CostPart {
     LoyaltyX,
     /// Pay any one of these costs (CR 118.8).
     OneOf(Vec<Cost>),
-    /// Reveal a card passing the filter from your hand (CR 701.4).
-    Behold(Filter),
+    /// Behold this many different objects that pass the filter: permanents you control and cards you reveal from
+    /// your hand (CR 701.4a).
+    Behold(Filter, u8),
     // M1c pay-any (D-LABEL)
     /// Pay this mana cost any number of times, the number picked as the
     /// payment is made ("pay any amount of {R}", CR 107.1b, 118.1).
@@ -246,12 +256,6 @@ pub enum CostPart {
     /// Discard every card in the payer's hand at once; an empty hand pays it
     /// (CR 118.3, 701.9a).
     DiscardHand,
-    /// Tap as many untapped objects of the set as the announced X, which no
-    /// mana symbol shows (CR 107.3a, 602.2b; #4579).
-    TapX {
-        /// The objects chosen from.
-        set: ObjSet,
-    },
     // #4986 (D-LABEL append)
     /// Pay this many energy: the payer removes that many energy counters from
     /// themselves, and cannot pay with fewer (CR 107.14, 118.3).
@@ -260,13 +264,6 @@ pub enum CostPart {
     /// payment is made, from none up to what they hold ("pay any amount of
     /// {E}", CR 107.14, 107.1b, 118.12).
     PayEnergyAnyAmount,
-    // #2728 (D-LABEL append)
-    /// Sacrifice as many objects of the set as the announced X, which no mana
-    /// symbol shows (CR 107.3a, 602.2b, 701.21a).
-    SacrificeX {
-        /// The objects chosen from.
-        set: ObjSet,
-    },
     // SIGN: #5159 list 096 PR a, appended
     /// Pay this mana cost with the `{X}` the payer picks as the payment is
     /// made, from 0 up to what they can pay ("you may pay {X}{R}", CR 107.3f,
@@ -306,21 +303,6 @@ pub enum CostPart {
     /// test, as it is no `{T}` of that permanent (CR 302.6). Unpayable while
     /// the source is attached to nothing or the host is already tapped.
     TapHost,
-    // SIGN: gx-d99c #4579 (a spell's additional cost of X cards), appended
-    /// Discard as many cards that pass `filter` as the X announced with the
-    /// spell, which no mana symbol shows (CR 107.3a, 601.2b, 701.9a): an
-    /// additional cost of a spell, never a random discard.
-    DiscardX {
-        /// What each card must be.
-        filter: Filter,
-    },
-    /// Exile as many cards of the set, in the payer's graveyard, as the X
-    /// announced with the spell, which no mana symbol shows (CR 107.3a,
-    /// 601.2b, 406.2): an additional cost of a spell.
-    ExileX {
-        /// The cards chosen from.
-        set: ObjSet,
-    },
     // SIGN: gx-c4b2 #5626 (reveal your hand as a casting cost), appended
     /// Reveal every card in the payer's hand at once (CR 118.3, 118.9,
     /// 601.2b, 701.16a); an empty hand pays it.
@@ -351,6 +333,115 @@ pub enum CostPart {
         /// What each `{X}` is; below 0 is 0 (CR 107.1b).
         x: Value,
     },
+    /// Reveal cards of the payer's hand (CR 701.20a), so many of them or, without a number, any number. A
+    /// price as a permanent enters ([`crate::enter::Price`]) is the only cost without a number.
+    RevealCards {
+        /// How many; `None` for any number.
+        count: Option<u8>,
+        /// What each card must be.
+        filter: Filter,
+    },
+    /// Pay `mana`; for each generic mana in it the payer may tap an untapped permanent they control that
+    /// passes `by` in place of that mana, and in place of no other mana of the whole cost (waterbend, CR
+    /// 701.67a, 701.67b).
+    Helped {
+        /// The mana.
+        mana: ManaCost,
+        /// What each permanent must be.
+        by: Filter,
+    },
+    /// `part`, written with a count of one, as many times as the number announced with the spell or
+    /// ability, which no mana symbol shows (CR 107.3a, 601.2b, 602.2b): "sacrifice X creatures",
+    /// "discard X cards", "sacrifice any number of creatures".
+    Announced {
+        /// Which number it is.
+        many: Many,
+        /// What is paid that many times.
+        part: Box<CostPart>,
+    },
+    // SIGN: gx-d99c (cost parts, first cut), appended
+    /// Put `count` counters on one permanent that passes `filter`, the payer's choice among those they
+    /// control (CR 118.3, 602.2b, 122.6).
+    PutCountersOn {
+        /// What the chosen permanent must be.
+        filter: Filter,
+        /// The kind.
+        counter: Counter,
+        /// How many, 1 to 255.
+        count: u8,
+    },
+    /// The payer gets `count` counters of a kind a player can have (CR 118.3, 122.1f, 122.6).
+    GetCounters {
+        /// The kind.
+        counter: Counter,
+        /// How many, 1 to 255.
+        count: u8,
+    },
+    /// Untap `count` tapped objects of the set (CR 602.2b, 701.26b), each picked by the payer. No `{Q}`: it
+    /// asks nothing about summoning sickness (CR 302.6).
+    UntapTapped {
+        /// How many.
+        count: u8,
+        /// The objects chosen from.
+        set: ObjSet,
+    },
+    /// Move every object of the set to `to`, its owner's zone (CR 118.3, 602.2b): nothing is chosen, and an
+    /// empty set pays it.
+    MoveAll {
+        /// The objects, all of them.
+        set: ObjSet,
+        /// Where they go.
+        to: crate::effect::Destination,
+    },
+    /// The X the rest of the cost announces is this at least: "X can't be 0" (CR 107.3a, 601.2b, 602.2b).
+    LeastX(u8),
+    /// Pay energy for each unit of the number, read once as the payment is made ("an amount of {E} equal to its mana
+    /// value", CR 107.14, 608.2c). A payment made as something resolves only.
+    PayEnergyValue(Value),
+    /// The object becomes unattached and stays (CR 118.3, 602.2b, 701.3d). It cannot be paid while the object is
+    /// attached to nothing; who controls the object is not asked.
+    Unattach(ObjRef),
+    /// `part`, paid with objects that go together so: "with different names", "from a single graveyard".
+    Together {
+        /// What is paid.
+        part: Box<CostPart>,
+        /// How the objects go together.
+        how: Together,
+    },
+}
+
+/// What the objects of a [`CostPart::Together`] have in common, or add up to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Together {
+    /// Each has a name, and no two have one in common (CR 201.2b).
+    DifferentNames,
+    /// They have a name in common (CR 201.2a).
+    SameName,
+    /// They have one owner: cards of a single graveyard (CR 404.2).
+    OneOwner,
+    /// Their total mana value is this at least (CR 202.3).
+    ManaValue(u8),
+}
+
+/// The number of a [`CostPart::Announced`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Many {
+    /// The X announced, which the rest of the cost and the text may name too (CR 107.3a).
+    X,
+    /// A number of its own, this at least ("any number of", "one or more").
+    Least(u8),
+    /// All there are as the part is paid, which no one announces ("remove all charge counters").
+    All,
+}
+
+impl CostPart {
+    /// `part`, X times (CR 107.3a).
+    pub fn times_x(part: CostPart) -> CostPart {
+        CostPart::Announced {
+            many: Many::X,
+            part: Box::new(part),
+        }
+    }
 }
 
 /// A cost: its parts in printed order.

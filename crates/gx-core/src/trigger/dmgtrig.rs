@@ -179,7 +179,7 @@ pub(super) fn all_sources(rows: &[Event], ev: &Event, amount: u16) -> u16 {
 /// The amount of an entry `e` that is about the whole batch of the damage at `at`, not about one
 /// occurrence: the excess damage of an excess-damage row ([`this::EXCESS`], CR 120.10), which hears
 /// nothing when it is 0, or for a "one or more" row ([`this::BATCH`]) the number of players the
-/// damage it hears is dealt to (CR 603.2c). `None` for any other row. `back` is phase 2.
+/// damage it hears is dealt to (CR 603.2c). `None` for any other row.
 #[cold]
 #[inline(never)]
 pub(super) fn of_batch<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
@@ -188,7 +188,6 @@ pub(super) fn of_batch<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     prog: &dyn Program,
     (e, ctl): (&TrigEntry, u8),
     at: &Seen<'_>,
-    back: bool,
 ) -> Option<u16> {
     if e.subject_filter & filter::PROGRAM == 0 {
         return None;
@@ -196,7 +195,7 @@ pub(super) fn of_batch<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     let row = e.ability & !gx_view::trig_index::ABILITY_RECORD;
     let t = (prog.trigger_by_routine(row)).filter(|t| t.on == gx_prog::spell::On::Damage)?;
     if t.this & this::EXCESS != 0 {
-        let n = excess(g, d, at.rows, at.ri, back);
+        let n = crate::replace::excess::of_batch(at.rows, at.ri);
         return Some(u16::try_from(n).unwrap_or(u16::MAX));
     }
     if t.this & this::BATCH == 0 {
@@ -218,54 +217,6 @@ pub(super) fn of_batch<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     } else {
         dealt.count_ones().max(1) as u16
     })
-}
-
-/// The excess damage the damage row `rows[ri]`'s recipient is dealt in its
-/// batch (CR 120.10): every source's damage to it, summed, less the lethal
-/// damage it had before the batch. Only a creature with toughness has lethal
-/// damage; a player or a planeswalker has none, so 0. `back` is phase 2, when
-/// the batch is not written yet.
-#[cold]
-#[inline(never)]
-pub(super) fn excess<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
-    g: &mut G,
-    d: &D,
-    rows: &[Event],
-    ri: usize,
-    back: bool,
-) -> u32 {
-    let Some(own) = rows.get(ri) else { return 0 };
-    let to = own.b;
-    if to < SEAT_LIMIT {
-        return 0;
-    }
-    let batch = rows
-        .iter()
-        .filter(|r| r.kind == K::DamageDealt as u8 && r.b == to)
-        .fold(0u32, |s, r| s.saturating_add(r.c()));
-    // Engine point (CR 120.10): the excess is read over the one source's damage.
-    let total = if gx_state::mutant::on("excess-per-source") {
-        own.c()
-    } else {
-        batch
-    };
-    let Some(si) = slot_of(g, to) else { return 0 };
-    let Some(marked) = g.regions().slots.get(si).map(|s| u32::from(s.damage)) else {
-        return 0;
-    };
-    let Some(ch) = chars::get(&d.view(), si) else {
-        return 0;
-    };
-    if chars::types(&ch) & crate::control::combat::ty::CREATURE == 0 || ch.toughness <= 0 {
-        return 0;
-    }
-    let before = if back {
-        marked
-    } else {
-        marked.saturating_sub(batch)
-    };
-    let lethal = (ch.toughness as u32).saturating_sub(before);
-    total.saturating_sub(lethal)
 }
 
 /// The object a damage entry's pending record names for "that creature" (CR 603.2,
@@ -292,16 +243,80 @@ pub(super) fn subject(prog: &dyn Program, e: &TrigEntry, ev: &Event) -> u32 {
 
 /// The object a delayed record that follows one object compares with a damage event
 /// (CR 603.7c, 510.2): the source, whose damage "whenever that creature deals combat damage
-/// to" waits for, also when the record's row tests the recipient. No card's made trigger
-/// follows the object that is dealt the damage (`gx-front` refuses that event).
+/// to" waits for, also when the record's row tests the recipient; or what the damage is dealt to, for a record that
+/// says so (`link::DEALT_TO`; CR 120.3).
 #[cold]
 #[inline(never)]
-pub(super) fn followed(ev: &Event) -> u32 {
-    // Engine point (CR 603.7c): wrong, the trigger follows the damaged object.
-    if gx_state::mutant::on("delayed-damage-follows-the-damaged") && ev.b >= SEAT_LIMIT {
+pub(super) fn followed(ev: &Event, dealt_to: bool) -> u32 {
+    // Engine point (CR 603.7c): wrong, the trigger follows the other side of the damage.
+    let other = gx_state::mutant::on("delayed-damage-follows-the-damaged");
+    if dealt_to != other && ev.b >= SEAT_LIMIT {
         return ev.b;
     }
     ev.a
+}
+
+/// Notes the toughness of what damage row `ri`, `ev`, of a batch of `len` rows is dealt to, before the batch is
+/// written, when the row of entry `e` asks for it ([`vs_toughness`]): counters that the damage is dealt as, or a life
+/// total it changes, may change that toughness (CR 120.3, 120.4).
+#[cold]
+#[inline(never)]
+pub(super) fn note_toughness<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    (g, d, prog): (&mut G, &D, &dyn Program),
+    e: &TrigEntry,
+    (len, ri, ev): (usize, usize, &Event),
+    m: &mut Matches,
+) {
+    use gx_prog::spell::cond::{ALL_OF, DAMAGE_VS_TOUGHNESS};
+    if e.subject_filter & filter::PROGRAM == 0 {
+        return;
+    }
+    let row = e.ability & !gx_view::trig_index::ABILITY_RECORD;
+    let asks = match prog.trigger_cond(row).kind {
+        ALL_OF => (prog.trigger_cond_members(row).iter()).any(|c| c.kind == DAMAGE_VS_TOUGHNESS),
+        k => k == DAMAGE_VS_TOUGHNESS,
+    };
+    // Engine point (CR 120.4b): wrong, the toughness is read once the damage has done what it does.
+    if !asks || gx_state::mutant::on("damaged-toughness-read-after") {
+        return;
+    }
+    if let Some(n) = toughness(g, d, ev.b)
+        && let Some(b) = m.before_for(len).get_mut(ri)
+    {
+        *b = b.with_toughness(n);
+    }
+}
+
+/// The toughness of object `to` now; `None` for a player or what is gone.
+fn toughness<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    to: u32,
+) -> Option<i64> {
+    let si = (to >= SEAT_LIMIT).then(|| slot_of(g, to)).flatten()?;
+    gx_view::chars::get(&d.view(), si).map(|e| i64::from(e.toughness))
+}
+
+/// Whether the damage of `at` compares by `c` with the toughness that what it was dealt to had as it was dealt, with
+/// no regard to damage marked on it (CR 120.3, 603.2).
+#[cold]
+#[inline(never)]
+pub(super) fn vs_toughness<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    (g, d): (&mut G, &D),
+    c: &gx_prog::spell::Cond,
+    at: &Seen<'_>,
+) -> bool {
+    if at.ev.event_kind() != Some(K::DamageDealt) {
+        return false;
+    }
+    let had = match at.card {
+        0 => toughness(g, d, at.ev.b),
+        n => Some(i64::from(n) - 1),
+    };
+    let dealt = at.ev.c().min(i32::MAX as u32) as i32;
+    // Engine point (CR 603.2): wrong, any damage is as much as the toughness.
+    gx_state::mutant::on("damage-against-toughness-unread")
+        || had.is_some_and(|n| super::cond::compare_counts(dealt, c.cmp, n as i32))
 }
 
 /// Whether `ev` says that damage was prevented (CR 615.13).
@@ -311,6 +326,16 @@ fn is_prevented(ev: &Event) -> bool {
 
 /// `DamageDealt` `flags` bit 0: combat damage (CR 510.2).
 const COMBAT: u8 = 1;
+
+/// Whether the player `s` that is dealt the damage is one the seat byte `fl` of a row of `source`, controlled by `ctl`, names.
+fn damaged<G: EmitStore + ?Sized>(g: &mut G, fl: u8, source: u32, (s, ctl): (u8, u8)) -> bool {
+    match fl & 3 {
+        seat::YOU => s == ctl,
+        seat::OPPONENT => s != ctl,
+        seat::ENCHANTED_RECIPIENT => super::host::enchanted(g, source, (s, ctl)),
+        _ => true,
+    }
+}
 
 /// Whether program row `t` of entry `e` matches the damage event at `at`,
 /// for a trigger controlled by `ctl`.
@@ -336,13 +361,7 @@ pub(super) fn matches<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     let player = to < SEAT_LIMIT;
     let class = fl & bits::CLASS;
     if player {
-        let s = to as u8;
-        let rel_ok = match fl & 3 {
-            seat::YOU => s == ctl,
-            seat::OPPONENT => s != ctl,
-            _ => true,
-        };
-        if class == bits::OBJECT || !rel_ok {
+        if class == bits::OBJECT || !damaged(g, fl, e.source, (to as u8, ctl)) {
             return false;
         }
     } else if class == bits::PLAYER {
@@ -378,7 +397,7 @@ pub(super) fn matches<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     }
     let v = d.view();
     // CR 113.7a, 608.2h: a source that left its zone is tested by its last known information.
-    let si = slot_of(g, obj);
+    let si = crate::act::lki::here(g, None, obj);
     let Some(ch) = si.and_then(|si| chars::get(&v, si)).or_else(|| {
         (obj != 0)
             .then(|| crate::act::held_lki(g, None, obj))
@@ -406,9 +425,22 @@ pub(super) fn matches<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     // asks for it.
     if t.filter.reads_chosen() {
         crate::chosen::fill_cx(g, &mut cx);
+        kept_name(g, e, &mut cx);
     }
-    super::operand::fill(g, d, &t.filter, &mut cx);
+    super::operand::fill(g, &v, &t.filter, &mut cx);
     pf::test(&t.filter, &c, &cx)
+}
+
+/// The name a delayed trigger was made with is the number its record keeps (CR 603.7c, 201.4); its source
+/// has chosen none. Engine point: the name is forgotten.
+fn kept_name<G: EmitStore + ?Sized>(g: &mut G, e: &TrigEntry, cx: &mut FilterCx) {
+    if e.flags & flags::DELAYED != 0
+        && let Some(r) = g.regions().delayed.get(usize::from(e.row))
+        && r.number != 0
+        && !gx_state::mutant::on("delayed-name-forgotten")
+    {
+        cx.chosen_name = u32::from(r.number);
+    }
 }
 
 /// Whether the other object of the damage `ev` passes `f` (CR 603.2, 120.3), by the condition's
@@ -441,7 +473,7 @@ pub(super) fn other_ok<G: EmitStore + ?Sized>(
         cond::PAIR_DAMAGE_RECIPIENT => ev.b,
         _ => return false,
     };
-    let si = slot_of(g, obj);
+    let si = crate::act::lki::here(g, None, obj);
     let Some(ch) = si
         .and_then(|si| chars::get(v, si))
         .or_else(|| crate::act::held_lki(g, None, obj))
@@ -498,19 +530,29 @@ fn source_candidate<G: EmitStore + ?Sized>(
     let mut c = chars::candidate(prog, ch, obj, f, slot);
     crate::facts::fill_turn_history_obj(&mut c, f, g, None, obj);
     let Some(si) = si else {
-        return (!(f.reads_worn() || f.reads_host() || f.reads_goaded())).then_some(c);
+        let live = f.reads_worn() || f.reads_host() || f.reads_goaded() || f.reads_base_size();
+        return (!live).then_some(c);
     };
-    let r = g.regions();
-    // CR 506.7, 508.1b: the combat read, from the combatant table.
     if f.reads_combat_defender() {
-        c.defender = crate::control::combat::defender_code(&r, v, si, you, f);
-        crate::control::combat::fill_goaded(&mut c, f, &r, (v, prog), si);
+        super::program::fill_defender(g, (v, prog), (&mut c, f), (si, you));
     }
+    let r = g.regions();
+    let patches = &*r.patches;
     // A wrong read: the source's counters are never counted.
     if !gx_state::mutant::on("damage-source-counters-unread") {
         chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));
     }
     chars::fill_worn(&mut c, f, (v, prog), (r.slots, r.counter_spill), (si, you));
+    // CR 208.4b: a base size, of a live source only (`gx-compile` refuses the other rows).
+    if f.reads_printed() {
+        chars::fill_face(
+            &mut c,
+            f,
+            ((v.chars_spill, patches), prog),
+            r.slots.get(si),
+            ch,
+        );
+    }
     let wrong = (
         gx_state::mutant::on("worn-damage-any-creature"),
         gx_state::mutant::on("modified-by-any-aura"),

@@ -14,10 +14,19 @@ mod paid_by;
 mod reads;
 use crate::filter::Refusal;
 use branch::{branches, exclusive_lists, exclusive_modes, for_each_object, for_each_player};
-use gx_ir::arith::Expr;
-use gx_ir::effect::{Body, Counter, Effect, Recipient, Target};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
+use gx_ir::arith::Expr::{
+    self, Devoured, ManaSpentColours, ManaSpentFrom, ManaSpentMaxColour, OpponentsAttacked, Speed,
+    StartingLife,
+};
+use gx_ir::effect::{Body, Carries, Counter, Effect, LifeFor, Recipient};
+use gx_ir::filter::Filter::{
+    AbilityOf, AttachedTo, AttachedToMatching, BlockedBy, BlockingObject, CreatedWith, Crewed,
+    CrewedBy, DealtDamageTo, ExiledWith, HasAttached, HasTargetMatching, Not, NthCast, SameObject,
+    SharesNameWith, SharesWith, WasDealtDamageBy,
+};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
 use gx_ir::flow::Cond;
+use gx_ir::secret::Answer;
 use gx_ir::value::Value;
 use leaf::{continuous, cost, damage_excess, discard, library, measure, modal_pick, tokens};
 pub(crate) use reads::paid_cond;
@@ -44,14 +53,25 @@ pub(super) struct Seen {
     pub(super) this_way_lki: u8,
     /// A moved set is read as it is now, whichever effect moved it (`KEPT` has no bit above).
     live_moved: bool,
+    /// The sets a pick kept (`Moved(k)`, `k >= KEPT`) that an instruction acts on as its operand,
+    /// not reads inside a number, a filter or a condition (CR 608.2b, 608.2h).
+    acted_kept: Vec<u8>,
+    /// The walk is inside a number, a filter or a condition: a set read there is information.
+    reading: bool,
     /// Bit mask of effect indexes `i` read as `Expr::Performed(i)`.
     performed: u8,
+    /// The excess damage it reads (`Expr::Excess`), once each.
+    excess: Vec<super::excess::Key>,
     /// The body reads `Expr::Performed(CARRIED)` (`reflexive`).
     carried: bool,
     /// The body reads `Expr::EventAmount`.
     event_amount: bool,
+    /// The X of the event's spell or cycling ability (`Expr::CastSpellX`, CR 107.3).
+    event_x: bool,
     /// The properties it reads as `Expr::Sum(p, Moved(CARRIED))`, once each.
     carries: Vec<Prop>,
+    /// The other numbers it reads of a set at `CARRIED` (`reflexive::of_the_moved`), once each.
+    taken: Vec<Value>,
     /// The body reads `Expr::TimesResolved` (`resolved`).
     resolved: bool,
     returned: u8,
@@ -62,8 +82,6 @@ pub(super) struct Seen {
     /// Bit mask of targets read as `TargetBecame` before any move of them.
     pub(super) became_early: u8,
     pub(super) info_after_return: u8,
-    /// Bit mask of targets copied after an instruction moved them ([`leaf::copied_gone`]).
-    pub(super) copied_gone: u8,
     /// Bit mask of cost part indexes `0..8` read as `Expr::Of(p, Paid(k))` (CR 400.7j).
     paid: u8,
     /// The first property `p` those reads name (the ability's X).
@@ -96,18 +114,40 @@ pub(super) struct Seen {
     pub(super) back: Vec<(Value, bool)>,
     /// The history tests a condition makes of a target ([`history`]).
     history: Vec<(u8, Filter)>,
+    /// What `Expr::WereAttached` counts, once each ([`were_attached`]).
+    attached: Vec<Filter>,
     /// The first link a set or a test of the body reads (`Filter::ExiledWith`, CR 607.2a).
     linked: Option<u8>,
+    /// A set or a test of the body reads `Filter::CreatedWith` (CR 607.2c).
+    created: bool,
     /// The body's own object was moved so far, and a test of its cast came after that
     /// ([`asks_cast_after_move`]).
     source_moved: bool,
     cast_after_move: bool,
 }
 
-/// The first link a set or a test anywhere in `list` reads (CR 607.2a).
-pub(super) fn linked(list: &[Effect]) -> Option<u8> {
+/// The first link a set or a test anywhere in `b`, its targets among them, reads (CR 607.2a).
+pub(super) fn linked(b: &Body) -> Option<u8> {
+    outside(b).linked
+}
+
+/// Whether a set or a test anywhere in `b`, the delayed triggers it makes among them, asks for the tokens created
+/// with its source (CR 607.2c, 603.7d).
+pub(super) fn asks_created(b: &Body) -> bool {
+    let delayed = |e: &&Effect| matches!(e, Effect::DelayedTrigger(d) if asks_created(&d.body));
+    outside(b).created || crate::walk::all(&b.effects).iter().any(delayed)
+}
+
+/// Whether `b`, or a delayed trigger it makes, asks for the cards exiled with its source (CR 607.2a, 603.7d).
+pub(super) fn asks_exiled(b: &Body) -> bool {
+    let delayed = |e: &&Effect| matches!(e, Effect::DelayedTrigger(d) if asks_exiled(&d.body));
+    linked(b).is_some() || crate::walk::all(&b.effects).iter().any(delayed)
+}
+
+/// The link of the exiled cards that `f` asks about.
+pub(super) fn linked_in(f: &Filter) -> Option<u8> {
     let mut seen = Seen::default();
-    effects(list, &mut seen);
+    filter(f, &mut seen);
     seen.linked
 }
 
@@ -168,6 +208,20 @@ pub(super) fn used(b: &Body) -> u8 {
     seen.hi
 }
 
+/// Whether `v` reads the first target, and no other nor an object that a cost takes.
+pub(super) fn names_the_first(v: &Value) -> bool {
+    let mut seen = Seen::default();
+    value(v, &mut seen);
+    seen.hi == 1 && seen.paid == 0 && !seen.paid_other
+}
+
+/// Whether `v` reads a target or an object that a cost takes.
+pub(super) fn names_a_choice(v: &Value) -> bool {
+    let mut seen = Seen::default();
+    value(v, &mut seen);
+    seen.hi > 0 || seen.paid != 0 || seen.paid_other
+}
+
 /// Whether one of `list` reads a target.
 pub(super) fn reads_any(list: &[Effect]) -> bool {
     let mut seen = Seen::default();
@@ -208,27 +262,39 @@ pub(super) fn performed_mask(list: &[Effect]) -> u8 {
     seen.performed
 }
 
-/// Whether the body reads the amount its reflexive trigger carries
-/// (`Expr::Performed(reflexive::CARRIED)` in its effects or `read`, or
-/// `TotalCap::X` in its `totals`, CR 603.12).
-pub(super) fn reads_carried(b: &Body) -> bool {
+/// The excess damage `list` reads as `Expr::Excess`, once each (CR 120.10).
+pub(super) fn excess_reads(list: &[Effect]) -> Vec<super::excess::Key> {
+    let mut seen = Seen::default();
+    effects(list, &mut seen);
+    seen.excess
+}
+
+/// What the effects, the read and the target tests of a body take from outside it.
+fn outside(b: &Body) -> Seen {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
     if let Some(r) = &b.read {
         value(&r.max, &mut seen);
     }
-    seen.carried || b.totals.iter().any(|t| t.cap == gx_ir::effect::TotalCap::X)
+    for t in &b.targets {
+        filter(&t.filter, &mut seen);
+    }
+    seen
+}
+
+/// Whether the body reads the amount its reflexive trigger carries
+/// (`Expr::Performed(reflexive::CARRIED)` in its effects, its targets or `read`, or
+/// `TotalCap::X` in its `totals`, CR 603.12).
+pub(super) fn reads_carried(b: &Body) -> bool {
+    outside(b).carried || b.totals.iter().any(|t| t.cap == gx_ir::effect::TotalCap::X)
 }
 
 /// The property of the one object the instruction before a reflexive trigger moved that its
 /// body reads (CR 603.12, 608.2h); one number goes with the trigger, so a second refuses.
 pub(super) fn carried_prop(b: &Body) -> Result<Option<Prop>, Refusal> {
-    let mut seen = Seen::default();
-    effects(&b.effects, &mut seen);
-    if let Some(r) = &b.read {
-        value(&r.max, &mut seen);
-    }
-    let other = u8::from(reads_carried(b)) + u8::from(seen.event_amount);
+    let seen = outside(b);
+    let other =
+        u8::from(reads_carried(b)) + u8::from(seen.event_amount) + u8::from(!seen.taken.is_empty());
     match seen.carries[..] {
         [] if other < 2 => Ok(None),
         [p] if other == 0 => Ok(Some(p)),
@@ -236,15 +302,39 @@ pub(super) fn carried_prop(b: &Body) -> Result<Option<Prop>, Refusal> {
     }
 }
 
+/// The number of the set the instruction before a reflexive trigger moved that its body reads (CR
+/// 603.12, 608.2h), one alone as in [`carried_prop`].
+pub(super) fn carried_number(b: &Body) -> Result<Option<Value>, Refusal> {
+    let mut seen = outside(b);
+    let other = reads_carried(b) || seen.event_amount || !seen.carries.is_empty();
+    match (seen.taken.pop(), seen.taken.is_empty() && !other) {
+        (None, _) => Ok(None),
+        (v, true) => Ok(v),
+        _ => Err("engine:reflexive two numbers".into()),
+    }
+}
+
+/// The permanents whose number attached to the creature that died the body reads (CR 603.10a): the
+/// trigger keeps one number, so a second refuses.
+pub(crate) fn were_attached(b: &Body) -> Result<Option<Filter>, Refusal> {
+    let mut seen = outside(b);
+    match (seen.attached.pop(), seen.attached.is_empty()) {
+        (f, true) => Ok(f),
+        _ => Err("engine:two numbers of what was attached".into()),
+    }
+}
+
 /// Whether the body reads the amount of the event its first trigger is about
 /// (`Expr::EventAmount`): a reflexive trigger takes it along (CR 603.12, 603.2).
 pub(super) fn reads_event_amount(b: &Body) -> bool {
-    let mut seen = Seen::default();
-    effects(&b.effects, &mut seen);
-    if let Some(r) = &b.read {
-        value(&r.max, &mut seen);
-    }
-    seen.event_amount
+    outside(b).event_amount
+}
+
+/// What the body, its targets among it, reads of the number its trigger keeps: the X of the event's
+/// spell or cycling ability (`Expr::CastSpellX`), and the event's own amount.
+pub(super) fn reads_event_x(b: &Body) -> (bool, bool) {
+    let seen = outside(b);
+    (seen.event_x, seen.event_amount)
 }
 
 /// Whether the body reads `Expr::TimesResolved` (CR 603.7h).
@@ -262,9 +352,9 @@ pub(super) fn asks_cast_after_move(b: &Body) -> bool {
     seen.cast_after_move
 }
 
-/// Whether the body reads the event that triggered it (its subject, group or
-/// destination, `SourceBecame`) or a value bound outside it: a reflexive
-/// trigger's own routine has neither (CR 603.12).
+/// Whether the body reads what no reflexive trigger takes along (CR 603.12): the player or the destination of
+/// the event that triggered it, `SourceBecame`, or a value bound outside it. The event's object is asked for
+/// apart ([`reads_event_object`]).
 pub(super) fn reads_outer(b: &Body) -> bool {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
@@ -312,11 +402,13 @@ pub(crate) fn paid_prop(b: &Body) -> Option<Prop> {
 }
 
 /// The second property the body reads of a paid object ([`paid_prop`] is the
-/// first): it travels in the ability's choice run, not X (CR 400.7j, 602.2b).
+/// first): it travels in the choice run of the spell or ability, not X (CR 400.7j, 602.2b). Beside
+/// a test of the object, whose answer is X, it is the one property read.
 pub(crate) fn paid_second(b: &Body) -> Option<Prop> {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
     seen.paid_second
+        .or_else(|| seen.paid_prop.filter(|_| seen.paid_cond.is_some()))
 }
 
 /// Whether the body names a paid object anywhere but a power read: such a
@@ -367,12 +459,15 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
         ObjRef::Target(i) => note(i, seen),
         // CR 608.2h: the host is read as the target last had it (a kept reference).
         ObjRef::HostOfTarget(i) => note_info(i, seen),
+        // CR 113.7a: read as the body begins ([`super::asof::Plan::sources`]).
+        ObjRef::SourceOf(i) => note(i, seen),
         // CR 400.7j: an object a cost paid is a routine operand only as a
         // power read (`value`'s `Expr::Of` arm); anywhere else it has no
         // engine form.
         ObjRef::Paid(_) => seen.paid_other = true,
         ObjRef::Source | ObjRef::AttachedToSource | ObjRef::SourceCard => {}
         ObjRef::AttachedToSourceLki | ObjRef::HostOfSourceHost | ObjRef::GrantingObject => {}
+        ObjRef::RingBearer => {}
         // CR 608.2c: the register of the loop around the read.
         ObjRef::Bound(_) | ObjRef::HostOfBound(_) => {}
         // CR 400.7 (M1L-19): what target `i` became reads target `i`'s register,
@@ -383,15 +478,17 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
                 seen.became_early |= 1 << i;
             }
         }
-        ObjRef::SourceBecame | ObjRef::EventDestination | ObjRef::EventSpellSoleTarget => {
-            seen.outer = true
-        }
-        ObjRef::EventSubject => {
-            seen.outer = true;
-            seen.event_object = true;
-        }
+        ObjRef::SourceBecame
+        | ObjRef::EventDestination
+        | ObjRef::EventOther
+        | ObjRef::EventSpellSoleTarget => seen.outer = true,
+        ObjRef::EventSubject => seen.event_object = true,
         // CR 701.40a, 406.1: the register the manifest or top exile left; no target is read.
         ObjRef::Manifested(_) | ObjRef::Exiled(_) | ObjRef::Returned(_) | ObjRef::Picked(_) => {}
+        ObjRef::Moved(k) => {
+            seen.live_moved = true;
+            seen.this_way |= 1u8.checked_shl(u32::from(k)).unwrap_or(0);
+        }
     }
 }
 
@@ -402,6 +499,7 @@ fn relation(r: Relation, seen: &mut Seen) {
         | Relation::Opponent
         | Relation::DefendingPlayerOfSource
         | Relation::EnchantedPlayer
+        | Relation::ChosenPlayer
         | Relation::NamedOpponent
         | Relation::OpponentSeat(_) => {}
         Relation::TargetPlayer(i) => note(i, seen),
@@ -413,6 +511,15 @@ fn relation(r: Relation, seen: &mut Seen) {
         }
         Relation::DefendingPlayerOf(o) => player_ref(PlayerRef::DefendingPlayerOf(o), seen),
         Relation::EventSubject | Relation::Bound(_) => seen.outer = true,
+    }
+}
+
+/// The reads of [`Effect::ExchangeLife`].
+fn exchange_life(p: PlayerRef, with: &LifeFor, seen: &mut Seen) {
+    player_ref(p, seen);
+    match with {
+        LifeFor::Life(q) => player_ref(*q, seen),
+        LifeFor::Power(o) | LifeFor::Toughness(o) => obj_ref(*o, seen),
     }
 }
 
@@ -435,7 +542,11 @@ fn player_ref(p: PlayerRef, seen: &mut Seen) {
         }
         PlayerRef::DefendingPlayerOf(o) | PlayerRef::EnchantedBy(o) => obj_ref(o, seen),
         PlayerRef::Bound(_) | PlayerRef::EventSubject => seen.outer = true,
-        PlayerRef::You | PlayerRef::GiftedPlayer | PlayerRef::ActivePlayer | PlayerRef::Held => {}
+        PlayerRef::You
+        | PlayerRef::GiftedPlayer
+        | PlayerRef::ActivePlayer
+        | PlayerRef::Held
+        | PlayerRef::Chosen => {}
     }
 }
 
@@ -448,6 +559,16 @@ fn player_set(p: &PlayerSet, seen: &mut Seen) {
     }
 }
 
+/// Whether some instruction of `list` acts on the set a pick `k` keeps (`Moved(k)` as an instruction's
+/// operand, not read inside a number, a filter or a condition): moving the card or changing it needs
+/// the card itself still there (CR 608.2b, 608.2d, 400.7), where a read of its information (a copy,
+/// CR 608.2h, 707.2) may use what it last was.
+pub(super) fn acts_on_kept(list: &[Effect], k: u8) -> bool {
+    let mut seen = Seen::default();
+    effects(list, &mut seen);
+    seen.acted_kept.contains(&k)
+}
+
 pub(crate) fn reads_moved(v: &Value) -> bool {
     let mut s = Seen::default();
     value(v, &mut s);
@@ -455,9 +576,10 @@ pub(crate) fn reads_moved(v: &Value) -> bool {
 }
 
 /// What a chosen attachment is put on.
-fn attach_host(h: &gx_ir::effect::AttachHost, seen: &mut Seen) {
+pub(super) fn attach_host(h: &gx_ir::effect::AttachHost, seen: &mut Seen) {
     match h {
         gx_ir::effect::AttachHost::Object(o) => obj_ref(*o, seen),
+        gx_ir::effect::AttachHost::Player(p) => player_ref(*p, seen),
         gx_ir::effect::AttachHost::Among(s) | gx_ir::effect::AttachHost::Each(s) => {
             obj_set(s, seen)
         }
@@ -465,6 +587,20 @@ fn attach_host(h: &gx_ir::effect::AttachHost, seen: &mut Seen) {
 }
 
 fn obj_set(s: &ObjSet, seen: &mut Seen) {
+    if !seen.reading {
+        let acted = match s {
+            ObjSet::Moved(k) | ObjSet::MovedWhere(k, _) | ObjSet::MovedBefore(k, _)
+                if *k >= gx_ir::effect::KEPT =>
+            {
+                Some(*k)
+            }
+            ObjSet::One(ObjRef::Moved(k)) if *k >= gx_ir::effect::KEPT => Some(*k),
+            _ => None,
+        };
+        if let Some(k) = acted {
+            keep(&mut seen.acted_kept, k);
+        }
+    }
     match s {
         ObjSet::One(o) => obj_ref(*o, seen),
         ObjSet::Zone {
@@ -478,9 +614,19 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
         ObjSet::Top(x) => {
             player_ref(x.player, seen);
             value(&x.n, seen);
+            filter(&x.filter, seen);
         }
         ObjSet::EventGroup => seen.event_group = true,
         ObjSet::Held => seen.outer = true,
+        ObjSet::Without(all, those) => {
+            obj_set(all, seen);
+            obj_set(those, seen);
+        }
+        ObjSet::CreatedWhere(_, f) => filter(f, seen),
+        ObjSet::EventGroupWhere(f) => {
+            seen.event_group = true;
+            filter(f, seen);
+        }
         ObjSet::Created(_) | ObjSet::Entering(_) | ObjSet::Found(_) | ObjSet::RunWord => {}
         ObjSet::Affected(k) => seen.affected |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0),
         ObjSet::Moved(k) => {
@@ -510,6 +656,7 @@ fn recipient(r: &Recipient, seen: &mut Seen) {
         Recipient::Objects(s) | Recipient::Live(s) => obj_set(s, seen),
         Recipient::Players(p) => player_set(p, seen),
         Recipient::AttackedBy(o) => obj_ref(*o, seen),
+        Recipient::PlayerOrPlaneswalker(p) => player_ref(*p, seen),
     }
 }
 
@@ -524,7 +671,10 @@ fn obj_info(o: ObjRef, seen: &mut Seen) {
 /// The set a total, a greatest or a number of kinds reads: a total over targets
 /// reads each as it last was (CR 608.2h).
 fn folded(s: &ObjSet, seen: &mut Seen) {
+    let outer = seen.reading;
+    seen.reading = true;
     obj_set(s, seen);
+    seen.reading = outer;
     if let ObjSet::Union(arms) = s {
         let at = super::target_sum::places(arms).unwrap_or_default();
         at.iter().for_each(|&i| note_info(i, seen));
@@ -532,93 +682,170 @@ fn folded(s: &ObjSet, seen: &mut Seen) {
 }
 
 fn filter(f: &Filter, seen: &mut Seen) {
+    let outer = seen.reading;
+    seen.reading = true;
+    filter_in(f, seen);
+    seen.reading = outer;
+}
+
+fn filter_in(f: &Filter, seen: &mut Seen) {
     match f {
         Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().for_each(|x| filter(x, seen)),
-        Filter::Not(x)
-        | Filter::AttachedToMatching(x)
-        | Filter::HasTargetMatching(x)
-        | Filter::NthCast(x, _)
-        | Filter::AbilityOf(x) => filter(x, seen),
-        Filter::SameObject(o)
-        | Filter::AttachedTo(o)
-        | Filter::BlockedBy(o)
-        | Filter::BlockingObject(o)
-        | Filter::WasDealtDamageBy(o)
-        | Filter::DealtDamageTo(o)
-        | Filter::SharesNameWith(o)
-        | Filter::SharesWith(_, o) => {
-            obj_ref(*o, seen);
-        }
-        Filter::HasAttached(f) => filter(f, seen),
-        Filter::ExiledWith { link } => seen.linked = seen.linked.or(Some(*link)),
+        Not(x) | AttachedToMatching(x) | HasTargetMatching(x) => filter(x, seen),
+        HasAttached(x) | NthCast(x, _) | AbilityOf(x) => filter(x, seen),
+        Filter::ControllerHas { filter: x, .. } => filter(x, seen),
+        SameObject(o) | AttachedTo(o) | DealtDamageTo(o) => obj_ref(*o, seen),
+        SharesNameWith(o) | BlockingObject(o) | WasDealtDamageBy(o) => obj_ref(*o, seen),
+        SharesWith(_, ObjRef::Paid(p)) if *p < 8 => seam::held_paid(*p, true, seen),
+        Crewed(_, o) | CrewedBy(_, o) | SharesWith(_, o) | BlockedBy(o) => obj_ref(*o, seen),
+        Filter::SharesWithSet(_, s) | Filter::SharesWithOther(_, s) => obj_set(s, seen),
+        ExiledWith { .. } | CreatedWith | Filter::CombatHistory(_) => source_link(f, seen),
         Filter::Player(q) => quality(q, seen),
         Filter::Alike { first: k, .. } | Filter::WordPlace(k) => obj_ref(ObjRef::Target(*k), seen),
         Filter::Compare(_, _, v) | Filter::Counters { value: v, .. } => value(v, seen),
-        Filter::Controller(r)
-        | Filter::Owner(r)
-        | Filter::AttackingPlayer(r)
-        | Filter::AttackingPlayerOrWalker(r) => relation(*r, seen),
+        Filter::Controller(r) | Filter::Owner(r) => relation(*r, seen),
+        Filter::AttackingPlayer(r) | Filter::AttackingPlayerOrWalker(r) => relation(*r, seen),
+        // One that no arm above reads is known to name no target.
+        other => debug_assert!(is_leaf(other), "{other:?} may read a target"),
+    }
+}
+
+/// Whether `f` is a filter that names no target; a new one goes here or gets its arm in [`filter`].
+fn is_leaf(f: &Filter) -> bool {
+    matches!(
+        f,
         Filter::Any
-        | Filter::Type(_)
-        | Filter::Subtype(_)
-        | Filter::Supertype(_)
-        | Filter::Colour(_)
-        | Filter::Colourless
-        | Filter::Multicoloured
-        | Filter::Zone(_)
-        | Filter::Tapped
-        | Filter::Attacking
-        | Filter::Blocking
-        | Filter::Token
-        | Filter::Card
-        | Filter::Permanent
-        | Filter::Keyword(_)
-        | Filter::Spell
-        | Filter::StackAbility(_)
-        | Filter::HasTargetPlayer(_)
-        | Filter::SingleTarget
-        | Filter::OneSameTarget
-        | Filter::Commander
-        | Filter::Named(_)
-        | Filter::ChosenType
-        | Filter::ChosenColour
-        | Filter::AttackedControllerThisCombat
-        | Filter::DealtDamageToControllerBySource
-        | Filter::ConvokedSource
-        | Filter::SharesColourAmong(_)
-        | Filter::Transformed
-        | Filter::FaceDown
-        | Filter::Unblocked
-        | Filter::HadToAttack
-        | Filter::Blocked
-        | Filter::Goaded
-        | Filter::Designated(_)
-        | Filter::PowerVsToughness(_)
-        | Filter::EnteredThisTurn
-        | Filter::WasDealtDamageThisTurn
-        | Filter::AttackedThisTurn
-        | Filter::DealtDamageThisTurn
-        | Filter::DealtDamageToPlayer { .. }
-        | Filter::ActivatedThisTurn
-        | Filter::Modified
-        | Filter::Equipped
-        | Filter::Enchanted
-        | Filter::IsAttached
-        | Filter::HasFamily(_)
-        | Filter::CastFrom(_)
-        | Filter::Warped
-        | Filter::ArrivedThisTurn(_) => {}
+            | Filter::Type(_)
+            | Filter::Subtype(_)
+            | Filter::Supertype(_)
+            | Filter::Colour(_)
+            | Filter::Colourless
+            | Filter::Multicoloured
+            | Filter::Zone(_)
+            | Filter::Tapped
+            | Filter::Attacking
+            | Filter::Blocking
+            | Filter::Token
+            | Filter::Card
+            | Filter::Permanent
+            | Filter::Keyword(_)
+            | Filter::Spell
+            | Filter::StackAbility(_)
+            | Filter::HasTargetPlayer(_)
+            | Filter::SingleTarget
+            | Filter::OneSameTarget
+            | Filter::Commander
+            | Filter::Named(_)
+            | Filter::Nameless
+            | Filter::ChosenType
+            | Filter::ChosenColour
+            | Filter::ChosenName
+            | Filter::ChosenQuality(_)
+            | Filter::Parity(..)
+            | Filter::CounterParity(_)
+            | Filter::AttackedControllerThisCombat
+            | Filter::DealtDamageToControllerBySource
+            | Filter::ConvokedSource
+            | Filter::SharesColourAmong(_)
+            | Filter::Transformed
+            | Filter::FaceDown
+            | Filter::Unblocked
+            | Filter::HadToAttack
+            | Filter::Blocked
+            | Filter::Goaded
+            | Filter::Alone
+            | Filter::Designated(_)
+            | Filter::PowerVsToughness(_)
+            | Filter::TotalSize(..)
+            | Filter::BaseSize(..)
+            | Filter::EnteredThisTurn
+            | Filter::WasDealtDamageThisTurn
+            | Filter::AttackedThisTurn
+            | Filter::DealtDamageThisTurn
+            | Filter::DealtDamageToPlayer { .. }
+            | Filter::CountersPut { .. }
+            | Filter::Paired { .. }
+            | Filter::AttackedLastTurn { .. }
+            | Filter::HasDealtDamage { .. }
+            | Filter::ThisTurn(_)
+            | Filter::Stickered(_)
+            | Filter::ActivatedThisTurn
+            | Filter::Modified
+            | Filter::Equipped
+            | Filter::Enchanted
+            | Filter::IsAttached
+            | Filter::WasCast
+            | Filter::WasCastByYou
+            | Filter::HasFamily(_)
+            | Filter::CastFrom(_)
+            | Filter::EnteredFrom(_)
+            | Filter::ManaWasSpent
+            | Filter::Warped
+            | Filter::ArrivedThisTurn(_)
+            | Filter::AttachedToPlayer(_)
+    )
+}
+
+/// Notes the link by which the filter asks for what its source exiled, that it asks for what it created, or the
+/// object with which a creature blocked.
+fn source_link(f: &Filter, seen: &mut Seen) {
+    match f {
+        ExiledWith { link } => seen.linked = seen.linked.or(Some(*link)),
+        Filter::CombatHistory(h) => h.with.iter().for_each(|o| obj_ref(*o, seen)),
+        _ => seen.created = true,
     }
 }
 
 /// The targets a quality of a player reads: those of the filter it counts by.
 fn quality(q: &gx_ir::players::Quality, seen: &mut Seen) {
-    if let gx_ir::players::Quality::Than(gx_ir::flow::Measure::Count(f), ..) = q {
+    if let Some(f) = q.counts() {
         filter(f, seen);
     }
 }
 
 fn value(v: &Value, seen: &mut Seen) {
+    let outer = seen.reading;
+    seen.reading = true;
+    if !super::reflexive::of_the_moved(v) {
+        parts(v, seen);
+    } else if !seen.taken.contains(v) {
+        seen.taken.push(v.clone());
+    }
+    seen.reading = outer;
+}
+
+/// Adds `x` to `list` once.
+fn keep<T: PartialEq>(list: &mut Vec<T>, x: T) {
+    if !list.contains(&x) {
+        list.push(x);
+    }
+}
+
+/// The damage dealt to `to`, by the sources of the player `by`.
+fn dealt_to(to: ObjRef, by: Option<&PlayerRef>, seen: &mut Seen) {
+    obj_ref(to, seen);
+    by.into_iter().for_each(|p| player_ref(*p, seen));
+}
+
+/// [`value`] of a number that is none of the set at `CARRIED`.
+/// The read of whom damage effect `i` hurt.
+fn hurt(i: u8, p: Option<PlayerRef>, seen: &mut Seen) {
+    seen.performed |= 1u8.checked_shl(u32::from(i)).unwrap_or(0);
+    if let Some(p) = p {
+        player_ref(p, seen);
+    }
+}
+
+/// The counters of kind `k` on `o`: a target's are read with it.
+fn counters_on(k: Option<Counter>, o: ObjRef, seen: &mut Seen) {
+    obj_ref(o, seen);
+    if let ObjRef::Target(i) = o {
+        note_info(i, seen);
+        keep(&mut seen.counted, (k, i));
+    }
+}
+
+fn parts(v: &Value, seen: &mut Seen) {
     super::look_back::read(v, seen);
     match v {
         Value::Bound(_) => seen.outer = true,
@@ -626,9 +853,7 @@ fn value(v: &Value, seen: &mut Seen) {
         // M1T-5 (seam M1-IR2): the share of target `i`.
         Value::Share(i) => {
             note(*i, seen);
-            if *i < 8 {
-                seen.share |= 1 << *i;
-            }
+            seen.share |= 1u8.checked_shl(u32::from(*i)).unwrap_or(0);
         }
         Value::Count(s) => obj_set(s, seen),
         Value::When(c, n) => {
@@ -641,30 +866,34 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::Sub(a, b)
             | Expr::Div(a, b, _)
             | Expr::Max(a, b)
-            | Expr::Min(a, b) => {
+            | Expr::Min(a, b)
+            | Expr::Pow(a, b) => {
                 value(a, seen);
                 value(b, seen);
             }
             Expr::Sum(p, ObjSet::Moved(super::reflexive::CARRIED)) => {
-                if !seen.carries.contains(p) {
-                    seen.carries.push(*p);
-                }
+                keep(&mut seen.carries, *p);
             }
             Expr::Most(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) => folded(s, seen),
-            Expr::Least(_, s)
-            | Expr::ManaSymbols(_, s)
-            | Expr::CountersIn(_, s)
-            | Expr::LargestGroup(s, _) => obj_set(s, seen),
+            Expr::Least(_, s) | Expr::ManaSymbols(_, s) => obj_set(s, seen),
+            Expr::CountersIn(_, s) | Expr::DoorsOf(s) | Expr::LargestGroup(s, _) => {
+                obj_set(s, seen)
+            }
             Expr::Players(p) => player_set(p, seen),
             Expr::Life(p) | Expr::PartySize(p) | Expr::DungeonsCompleted(p) => player_ref(*p, seen),
-            Expr::OpponentsAttacked(p)
-            | Expr::OpponentsAttackedThisCombat(p)
-            | Expr::CommanderCasts(p) => player_ref(*p, seen),
-            // CR 603.12: a reflexive trigger's own event is what the instruction did.
-            Expr::CastSpellX | Expr::SubjectCountersLki(_) => seen.outer = true,
+            Expr::OpponentsAttackedThisCombat(p) | Expr::CommanderCasts(p) => player_ref(*p, seen),
+            Expr::CastSpellX => (seen.outer, seen.event_x) = (true, true), // CR 603.12
+            Expr::CastInstantsBefore { .. } | Expr::SubjectCountersLki(_) => seen.outer = true,
             Expr::EventAmount => seen.event_amount = true,
+            Expr::WereAttached(f) => attached(f, seen),
             Expr::IdentityColours(_)
+            | Expr::PlayersLost
+            | Expr::TimesActivated
             | Expr::RollDie(_)
+            | Expr::PickNumber(..)
+            | Expr::ChosenNumber
+            | Expr::ChosenColour
+            | Expr::Secret(Answer::Highest | Answer::Lowest | Answer::Times(_))
             | Expr::Devotion(_)
             | Expr::TimesMutated
             | Expr::LowestLife
@@ -672,31 +901,41 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::SpellsLastTurnMax
             | Expr::ConvokeCount(_)
             | Expr::Watched { .. }
-            | Expr::WatchedBy { .. } => {}
+            | Expr::DealtBy { .. }
+            | Expr::WatchedBy { .. }
+            | Expr::Earlier(..) => {}
             Expr::TimesResolved => seen.resolved = true,
             Expr::Performed(i) if *i == super::reflexive::CARRIED => seen.carried = true,
             Expr::Performed(i) => seen.performed |= 1u8.checked_shl(u32::from(*i)).unwrap_or(0),
-            Expr::StartingLife(p) => player_ref(*p, seen),
+            Expr::Excess(i, of) => keep(&mut seen.excess, (*i, *of)),
+            StartingLife(p) | OpponentsAttacked(p) | Speed(p) => player_ref(*p, seen),
+            Expr::Secret(Answer::Of(p) | Answer::ForPlayer(p))
+            | Expr::Unspent(p)
+            | Expr::StickerTotal(_, p)
+            | Expr::AtTurnStart(_, p) => {
+                player_ref(*p, seen);
+            }
+            Expr::DealtTo { to, by, .. } => dealt_to(*to, by.as_ref(), seen),
+            Expr::Hurt(i, p) => hurt(*i, *p, seen),
             Expr::OpponentsWithMore(m) | Expr::OpponentsWithFewer(m) => measure(m, seen),
             Expr::PlayersWho(x) => cond(&x.cond, seen),
             // M1P-0b (seam M1P): a tally of this turn names no target.
             Expr::TurnHistory(p, _) | Expr::PlayerCounters(_, p) => player_set(p, seen),
             // CR 122.1, 608.2h: a count of the counters on an object reads it.
-            Expr::CountersOn(k, o) => {
-                obj_ref(*o, seen);
-                if let ObjRef::Target(i) = *o {
-                    note_info(i, seen);
-                    if !seen.counted.contains(&(*k, i)) {
-                        seen.counted.push((*k, i));
-                    }
-                }
-            }
-            Expr::ManaSpent(o, _) | Expr::ManaSpentColours(o) | Expr::ManaSpentMaxColour(o) => {
-                obj_info(*o, seen);
-            }
+            Expr::CountersOn(k, o) => counters_on(*k, *o, seen),
+            Expr::ManaSpent(o, _) | ManaSpentFrom(o, _) | Devoured(o) => obj_info(*o, seen),
+            ManaSpentColours(o) | ManaSpentMaxColour(o) | Expr::CrewedBy(o) => obj_info(*o, seen),
+            Expr::CommanderCastsOf(o) | Expr::NameStickers(_, o) => obj_info(*o, seen),
             Expr::Of(p, o) => characteristic(*p, *o, seen),
         },
     }
+}
+
+/// What was attached to the creature that died, a number the event carries (CR 603.10a).
+fn attached(f: &Filter, seen: &mut Seen) {
+    seen.event_amount = true;
+    keep(&mut seen.attached, f.clone());
+    filter(f, seen);
 }
 
 /// A characteristic of one object: of a target, or of the object a cost paid.
@@ -730,11 +969,19 @@ pub(super) const fn asks_zone(f: &Filter) -> bool {
 }
 
 fn cond(c: &Cond, seen: &mut Seen) {
+    let outer = seen.reading;
+    seen.reading = true;
+    cond_in(c, seen);
+    seen.reading = outer;
+}
+
+fn cond_in(c: &Cond, seen: &mut Seen) {
     match c {
         Cond::Compare(a, _, b) => {
             value(a, seen);
             value(b, seen);
         }
+        Cond::Prime(n) => value(n, seen),
         Cond::Is(ObjRef::Paid(k), f) => {
             seen.refs.push((ObjRef::Paid(*k), super::asof::Read::Info));
             note_paid_cond(*k, f, seen);
@@ -763,27 +1010,37 @@ fn cond(c: &Cond, seen: &mut Seen) {
         | Cond::KickedWith(_)
         | Cond::GiftPromised
         | Cond::SpellCastFrom(_)
+        | Cond::FirstStepDraw
+        | Cond::Crafting
+        | Cond::PlayerAttackedYou { .. }
         | Cond::SpellCastFromCaster(_) => {}
+        Cond::Caused(_, f) => f.iter().for_each(|f| filter(f, seen)),
         // Seam M1-IR2 (M1L-17, M1L-22).
         Cond::OpponentHasMore(m) => measure(m, seen),
+        Cond::Leads(p, m) => {
+            player_ref(*p, seen);
+            measure(m, seen);
+        }
         Cond::SomePlayer(x) => cond(&x.cond, seen),
-        Cond::Monarch(p)
-        | Cond::CitysBlessing(p)
-        | Cond::EnduringStory(p)
-        | Cond::MaxSpeed(p)
-        | Cond::AttacksEnchanted(p) => player_ref(*p, seen),
+        Cond::Holds(_, p) | Cond::MaxSpeed(p) | Cond::AttacksEnchanted(p) => player_ref(*p, seen),
         Cond::HighestAmong(_, f) => filter(f, seen),
         Cond::SubjectHadCounters
         | Cond::SubjectCounters(..)
         | Cond::DayNight(_)
         | Cond::LibrarySearched
         | Cond::FlipWon => {}
-        Cond::FlipWonBy(p) | Cond::Kept(p) => player_ref(*p, seen),
+        Cond::Can(e) => {
+            seen.reading = false;
+            effect(e, seen);
+            seen.reading = true;
+        }
+        Cond::FlipWonBy(p) | Cond::Kept(p) | Cond::SorceryTime(p) => player_ref(*p, seen),
         Cond::EventSubjectIs(f) => filter(f, seen),
         // Seam M1-combat (M1Z-8).
-        Cond::DuringStep(_) | Cond::DuringCombat | Cond::During(..) => {}
+        Cond::DuringStep(_) | Cond::DuringCombat | Cond::During(..) | Cond::FirstTurns(_) => {}
         // M1P-0b (seam M1P).
         Cond::ActivePlayerIs(p) => player_ref(*p, seen),
+        Cond::SamePlayer(a, b) => [a, b].into_iter().for_each(|p| player_ref(*p, seen)),
         // M1P-5c: a tally of the opponents names no target.
         Cond::OpponentHistory(_, _, n) | Cond::OpponentCounters(_, _, n) => value(n, seen),
         // #4684, #5513: one opponent's or the attacked player's count.
@@ -793,16 +1050,25 @@ fn cond(c: &Cond, seen: &mut Seen) {
         }
         // CR 702.30a, 702.74a: the echo-due mark and the alternative cost name no target.
         Cond::EchoDue
-        | Cond::AltCostPaid
+        | Cond::AltCostPaid(_)
         | Cond::Renowned
         | Cond::TributeNotPaid
+        | Cond::DeclaredAttacker
         | Cond::DefenderHasMostLife => {}
-        Cond::SourceCast(_) => seen.cast_after_move |= seen.source_moved,
+        Cond::SourceCast(_) | Cond::SourceCastByYou(_) => seen.cast_after_move |= seen.source_moved,
     }
 }
 
 fn effects(list: &[Effect], seen: &mut Seen) {
     for e in list {
+        // CR 603.12: the objects the instruction moved go along with the trigger.
+        if let Effect::Reflexive { after, body } = e {
+            match body.carries {
+                Carries::Nothing => {}
+                Carries::Done => obj_set(&ObjSet::Moved(*after), seen),
+                Carries::Object(o) => obj_ref(o, seen),
+            }
+        }
         effect(e, seen);
         super::look_back::left(e, seen);
     }
@@ -823,6 +1089,7 @@ fn made(x: &gx_ir::shield::MadeReplacement, seen: &mut Seen) {
     use gx_ir::shield::{MadeEvent, MadeTo};
     let MadeEvent::Damage { sources, to, .. } = &x.event;
     filter(sources, seen);
+    x.chosen.iter().for_each(|f| filter(f, seen));
     match to {
         MadeTo::Named(to) => recipient(to, seen),
         MadeTo::Described { objects, players } => {
@@ -840,6 +1107,9 @@ fn made(x: &gx_ir::shield::MadeReplacement, seen: &mut Seen) {
     if let gx_ir::shield::MadeChange::Redirect(to) = x.change {
         redirect_to(to, seen);
     }
+    if let Some(gx_ir::shield::ShieldTextOf::Target(i)) = x.then.as_ref().map(|t| t.about) {
+        recipient(&Recipient::Target(i), seen);
+    }
 }
 
 fn redirect_next(shield: &Effect, dest: gx_ir::shield::RedirectTo, seen: &mut Seen) {
@@ -855,6 +1125,11 @@ fn redirect_to(dest: gx_ir::shield::RedirectTo, seen: &mut Seen) {
     }
 }
 
+fn put_sticker(x: &gx_ir::effect::PutSticker, seen: &mut Seen) {
+    player_ref(x.who, seen);
+    obj_set(&x.on, seen);
+}
+
 /// One effect's reads: damage, object moves, counters, life, mana and tokens;
 /// the rest are in `effect_rest`.
 fn effect(e: &Effect, seen: &mut Seen) {
@@ -866,11 +1141,13 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::RedirectNext { shield, dest } => redirect_next(shield, *dest, seen),
         Effect::NextTimeFrom(x) => next_time(x, seen),
         Effect::MakeReplacement(x) => made(x, seen),
+        Effect::MakePrinted(x) => {
+            x.on.iter().for_each(|p| player_ref(*p, seen));
+            x.it.iter().for_each(|o| obj_ref(*o, seen));
+        }
         Effect::PreventNextFromChosenSource { sources, to } => {
             filter(sources, seen);
-            if let Some(to) = to {
-                recipient(to, seen);
-            }
+            to.iter().for_each(|to| recipient(to, seen));
         }
         Effect::DamageFrom { source, to, amount } => damage_from(*source, to, amount, seen),
         Effect::DamageExcess { source, to, amount } => damage_excess(source, to, amount, seen),
@@ -881,12 +1158,16 @@ fn effect(e: &Effect, seen: &mut Seen) {
             note_moved(s, seen);
             obj_set(s, seen);
         }
+        Effect::CounterWhen { on, when, .. } => counter_when(on, when, seen),
         Effect::AddCountersEach { on, .. } | Effect::CountersWhole(on, ..) => obj_set(on, seen),
         Effect::Tap(s)
         | Effect::Untap(s)
         | Effect::Regenerate(s)
+        | Effect::RemoveDamage(s)
+        | Effect::CantBeRegenerated(s)
         | Effect::Transform(s)
         | Effect::Convert(s)
+        | Effect::Flip(s)
         | Effect::UnlockDoor(s)
         | Effect::LockOrUnlockDoor(s)
         | Effect::Prepare(s)
@@ -894,16 +1175,14 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::TapAnyNumber { set: s, .. }
         | Effect::PutWithCounter { set: s, .. }
         | Effect::Reveal(s) => obj_set(s, seen),
-        Effect::ReselectAttack(o)
+        Effect::ReselectAttack(o, _)
         | Effect::Explore(o)
         | Effect::BecomeBlocked(o)
         | Effect::RemoveFromCombat(o) => obj_ref(*o, seen),
-        Effect::ExchangeControl(a, b) => {
-            obj_ref(*a, seen);
-            obj_ref(*b, seen);
-        }
+        Effect::ExchangeControl(a, b) => [a, b].into_iter().for_each(|o| obj_ref(*o, seen)),
+        Effect::ExchangeLife(p, with) => exchange_life(*p, with, seen),
         Effect::AddCounters { on, count, .. } | Effect::RemoveCounters(on, _, count) => {
-            obj_set(on, seen);
+            seam::acted(on, seen);
             value(count, seen);
         }
         Effect::Meld { objects, .. } => obj_set(objects, seen),
@@ -919,17 +1198,13 @@ fn effect(e: &Effect, seen: &mut Seen) {
             player_set(p, seen);
             value(n, seen);
         }
-        Effect::AddMana(_)
-        | Effect::AddManaChoice { .. }
-        | Effect::AddManaMore(_)
-        | Effect::AddManaRider(_)
-        | Effect::AddManaWhenSpent(_) => {}
+        Effect::AddMana(_) | Effect::AddManaChoice { .. } | Effect::AddManaMore(_) => {}
+        Effect::AddManaMarked(made, _) => effect(made, seen),
+        Effect::AddManaEachColour(set) => obj_set(set, seen),
         Effect::AddManaCounted { count, .. } | Effect::AddManaCountedEach { count, .. } => {
             value(count, seen)
         }
-        Effect::CreateTokens(k)
-        | Effect::CreateTokenAndAttach(k)
-        | Effect::CreateTokensTapped(k) => tokens(k, seen),
+        Effect::CreateTokens(k) | Effect::CreateTokenAndAttach(k) => tokens(k, seen),
         Effect::CreateTokensSized(k, (p, n)) => {
             tokens(k, seen);
             value(p, seen);
@@ -937,6 +1212,13 @@ fn effect(e: &Effect, seen: &mut Seen) {
         }
         other => effect_rest(other, seen),
     }
+}
+
+/// The targets a conditional counter reads.
+fn counter_when(on: &ObjSet, when: &Filter, seen: &mut Seen) {
+    note_moved(on, seen);
+    obj_set(on, seen);
+    filter(when, seen);
 }
 
 /// The targets a keyword action reads.
@@ -949,11 +1231,18 @@ fn keyword_act(a: &gx_ir::effect::KeywordAct, seen: &mut Seen) {
         }
         KeywordAct::ExtraTurn(p)
         | KeywordAct::RingTempts(p)
+        | KeywordAct::Did(p, _)
         | KeywordAct::AttackNextTurn { player: p, .. }
         | KeywordAct::GetCitysBlessing(p)
+        | KeywordAct::OpenAttraction(p)
+        | KeywordAct::RollToVisit(p)
+        | KeywordAct::KeepChosen(gx_ir::effect::KeptChoice::Player(p))
         | KeywordAct::SkipNext { player: p, .. }
         | KeywordAct::SkipThisTurn { player: p, .. } => player_ref(*p, seen),
         KeywordAct::BecomeDayNight(_)
+        | KeywordAct::KeepChosen(_)
+        | KeywordAct::TimeTravel
+        | KeywordAct::CastKeptCard
         | KeywordAct::Exploit
         | KeywordAct::EndTurn
         | KeywordAct::EndCombat
@@ -967,21 +1256,46 @@ fn keyword_act(a: &gx_ir::effect::KeywordAct, seen: &mut Seen) {
         }
         KeywordAct::Airbend(o) => obj_ref(*o, seen),
         KeywordAct::AirbendEach(s) => obj_set(s, seen),
-        KeywordAct::Monstrosity(n) => value(n, seen),
+        KeywordAct::Monstrosity(n) | KeywordAct::Evolve(n) => value(n, seen),
         KeywordAct::PhaseOut(s)
+        | KeywordAct::PhaseOutUntilLeaves { objects: s, .. }
+        | KeywordAct::Pair(s)
         | KeywordAct::TurnFaceUp(s)
         | KeywordAct::Unattach(s)
+        | KeywordAct::BecomeSaddled(s)
         | KeywordAct::BecomeBlocked(s)
         | KeywordAct::Suspect(s)
         | KeywordAct::Unsuspect(s) => obj_set(s, seen),
-        KeywordAct::Manifest { who, count, .. } => {
+        KeywordAct::Manifest {
+            who,
+            library,
+            count,
+            ..
+        } => {
             player_ref(*who, seen);
+            if let Some(p) = library {
+                player_ref(*p, seen);
+            }
             value(count, seen);
         }
-        KeywordAct::Clash(then) => effects(then, seen),
-        KeywordAct::ChosePlayer { chooser, from, .. } => {
+        KeywordAct::Clash { with, won, lost } => {
+            if let Some(p) = with {
+                player_ref(*p, seen);
+            }
+            effects(won, seen);
+            effects(lost, seen);
+        }
+        KeywordAct::ChosePlayer {
+            chooser,
+            from,
+            gains,
+            only,
+            ..
+        } => {
             player_ref(*chooser, seen);
             player_set(from, seen);
+            only.iter().for_each(|(_, k)| cond(k, seen));
+            gains.iter().for_each(|s| obj_set(s, seen));
         }
         KeywordAct::CountersOnChosen { set, n, .. } => {
             obj_set(set, seen);
@@ -994,9 +1308,16 @@ fn keyword_act(a: &gx_ir::effect::KeywordAct, seen: &mut Seen) {
 /// choices, costs, discards and values.
 fn effect_rest(e: &Effect, seen: &mut Seen) {
     match e {
+        Effect::PutSticker(x) => put_sticker(x, seen),
         Effect::SpellEntersWith(o, _, n) => {
             obj_ref(*o, seen);
             value(n, seen);
+        }
+        Effect::EntersWhen(w) => {
+            filter(&w.test, seen);
+            for (_, n) in &w.counters {
+                value(n, seen);
+            }
         }
         Effect::Continuous(ce) => continuous(ce, seen),
         Effect::If {
@@ -1025,50 +1346,37 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
         Effect::Pay(p) | Effect::PayMust(p) | Effect::PayPerCounter(p, _) => cost(&p.cost, seen),
         Effect::PayBy(p) => paid_by::reads(p, seen),
         Effect::ForEachPlayer(x) => for_each_player(&x.body, seen),
+        Effect::Repeat(n, v) => {
+            value(n, seen);
+            effects(v, seen);
+        }
+        Effect::Again(n) => n.iter().for_each(|n| value(n, seen)),
         Effect::ForEachObject(x) => for_each_object(x, seen),
         Effect::Discard(d) => discard(d, seen),
         Effect::Unpreventable(e) => effects(std::slice::from_ref(&**e), seen),
-        Effect::BindValue(_, v) | Effect::Amass { n: v, .. } => value(v, seen),
+        Effect::BindValue(_, v) => value(v, seen),
+        Effect::Amass { who, n, .. } => {
+            player_ref(*who, seen);
+            value(n, seen);
+        }
+        Effect::RollDice(x) => {
+            player_ref(x.who, seen);
+            value(&x.times, seen);
+        }
+        Effect::FlipCoins(f) => {
+            player_ref(f.who, seen);
+            if let gx_ir::effect::FlipTimes::Number(n) = &f.times {
+                value(n, seen);
+            }
+        }
         Effect::KeywordAct(a) => keyword_act(a, seen),
-        Effect::PlayCards(p) => obj_set(&p.set, seen),
+        Effect::PlayCards(p) => {
+            obj_set(&p.set, seen);
+            player_ref(p.by, seen);
+            p.copies.iter().for_each(|n| value(n, seen));
+        }
         // Seam and M1P effects live in `targets::seam` (`census_target_reads`
         // keeps an exhaustive match over `Effect`).
         other => seam::other(other, seen),
-    }
-}
-
-/// Refuses a target "controlled by target `i`'s controller" (CR 608.2b, 608.2h): the last-known
-/// information of a target that left before the resolution is not kept, so the later target
-/// would be called illegal with it. When every instruction is damage dealt by target `i`,
-/// nothing happens either way. Two cards in graveyards are safe: a card there has no controller,
-/// its owner stands for one (CR 108.4a), and the engine reads the owner of a card that left.
-pub(super) fn refuse_lost_controller(b: &Body) -> Result<(), super::Refusal> {
-    let by = |i: u8| {
-        let from = |e: &Effect| matches!(e, Effect::DamageFrom { source: ObjRef::Target(s), .. } if *s == i);
-        b.effects.iter().all(from)
-    };
-    let buried = |t: &Target| {
-        use gx_ir::effect::{TargetBase, TargetKind};
-        matches!(
-            t.kind,
-            TargetKind::Object(Zone::Graveyard)
-                | TargetKind::UpTo(TargetBase::Object(Zone::Graveyard), _)
-        )
-    };
-    let owned = |t: &Target, i: u8| buried(t) && b.targets.get(usize::from(i)).is_some_and(buried);
-    let lost = |t: &Target| controller_of_target(&t.filter).is_some_and(|i| !by(i) && !owned(t, i));
-    if b.targets.iter().any(lost) {
-        return Err("engine:target of an earlier target's controller".into());
-    }
-    Ok(())
-}
-
-/// The earlier target whose controller `f` names.
-fn controller_of_target(f: &Filter) -> Option<u8> {
-    match f {
-        Filter::Controller(Relation::ControllerOf(ObjRef::Target(i))) => Some(*i),
-        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().find_map(controller_of_target),
-        Filter::Not(x) => controller_of_target(x),
-        _ => None,
     }
 }

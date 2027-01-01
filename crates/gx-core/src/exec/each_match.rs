@@ -15,7 +15,8 @@ use super::mutants::{fails, unseen};
 use crate::exec::{Exec, ExecError, SEAT_LIMIT};
 
 impl Exec<'_> {
-    /// Fills `cx.meld_name` and `cx.source_name` for filter `f` (CR 701.42b, 201.2a, 201.5).
+    /// Fills `cx.meld_name` and `cx.source_name` for filter `f` (CR 701.42b, 201.2a, 201.5), and
+    /// the object a register holds that `f` compares with (CR 608.2c).
     pub(crate) fn fill_names<G: EmitStore + ?Sized>(
         &self,
         g: &mut G,
@@ -25,7 +26,10 @@ impl Exec<'_> {
     ) where
         G::Derived: Buffer,
     {
-        crate::filter_cx::fill_names(g, &d.view(), self.work.derive.prog, f, cx, self.stack_obj);
+        let (v, prog) = (d.view(), self.work.derive.prog);
+        crate::filter_cx::fill_names(g, &v, prog, f, cx, self.stack_obj);
+        let regs = (&self.regs.r[..], self.regs.dead, self.group);
+        crate::filter_cx::event_ref::fill_held(g, (&v, prog), f, cx, regs);
     }
 
     /// The objects attached to `source` as it left, when it is gone and `f`
@@ -62,6 +66,20 @@ impl Exec<'_> {
             }
             _ => Ok(None),
         }
+    }
+
+    /// Stops where `f` asks what a source that has left was blocking, more than its record
+    /// holds (CR 608.2h).
+    #[inline]
+    pub(in crate::exec) fn blocked_known<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        f: &pf::Filter,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let source = self.ctx_of(Ctx::Source);
+        crate::control::combat::blocked_known(&g.regions(), f, self.stack_obj, source)
+            .map_err(|err| ExecError::Emit { pc, row: 0, err })
     }
 
     /// Whether the object a record names (slot and incarnation) is the one in
@@ -101,21 +119,10 @@ impl Exec<'_> {
         })
     }
 
-    /// The first slot from `from` whose object passes `f` for the
-    /// ability's controller, as an ObjRef. Caller pulled `ViewId::Chars`.
-    pub(super) fn first_match<G: EmitStore + Source + ?Sized>(
-        &self,
-        g: &mut G,
-        d: &G::Derived,
-        f: &pf::Filter,
-        from: usize,
-        pc: u16,
-    ) -> Result<Option<u32>, ExecError>
-    where
-        G::Derived: Buffer,
-    {
-        let source = self.ctx_of(Ctx::Source);
-        let mut cx = FilterCx {
+    /// What a filter of this ability reads of the ability itself and of `source`.
+    #[inline]
+    fn match_cx<G: EmitStore + ?Sized>(&self, g: &mut G, f: &pf::Filter, source: u32) -> FilterCx {
+        FilterCx {
             controller: self.ctx_of(Ctx::Controller) as u8,
             // CR 115.1c: the seats in the game, read by a per-seat control test.
             seats: super::seats(g) as u8,
@@ -136,7 +143,24 @@ impl Exec<'_> {
             // CR 510.2: the source's damage seats, read only for the history atom.
             mark: crate::target::mark_of(g, f, source),
             ..FilterCx::default()
-        };
+        }
+    }
+
+    /// The first slot from `from` whose object passes `f` for the
+    /// ability's controller, as an ObjRef. Caller pulled `ViewId::Chars`.
+    pub(super) fn first_match<G: EmitStore + Source + ?Sized>(
+        &self,
+        g: &mut G,
+        d: &G::Derived,
+        f: &pf::Filter,
+        from: usize,
+        pc: u16,
+    ) -> Result<Option<u32>, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let source = self.ctx_of(Ctx::Source);
+        let mut cx = self.match_cx(g, f, source);
         self.fill_names(g, d, f, &mut cx);
         // CR 607.2, 608.2d: the choice made as it resolves, else the ability's
         // source's own, read only for an atom that asks for it.
@@ -149,43 +173,41 @@ impl Exec<'_> {
         // CR 113.7a, 608.2h: a source that is gone has the objects attached to
         // it as it left, whichever zone they are in now.
         let held = Self::held_attached(g, f, source, pc)?;
+        self.blocked_known(g, f, pc)?; // CR 608.2h
         let prog = self.work.derive.prog;
         let v = d.view();
-        let r = g.regions();
+        let mut r = g.regions();
         let named = f.only_zone(zone_bit::BATTLEFIELD);
         // A slot at or past the high-water mark was never used: it is the free
         // slot (zone `NONE`), which `unseen` skips and `held` never names.
-        let hi = usize::from(r.header.slot_high);
-        for (si, s) in r.slots.iter().take(hi).enumerate().skip(from) {
+        let hi = usize::from(r.header.slot_high).min(r.slots.len());
+        let with_set = f.shared_sets().next().is_some();
+        for si in from..hi {
+            let mut shared = 0;
+            if with_set {
+                shared = crate::filter_cx::shared::bit(f, g, (&v, prog), (si, &cx)); // CR 109.3
+                r = g.regions();
+            }
+            let Some(s) = r.slots.get(si) else {
+                break;
+            };
             if unseen(s, cx.controller) {
                 continue;
             }
-            // The record names the object by slot and incarnation; a stale one
-            // stalled in `held_attached`, so a slot match is the object itself
-            // or a card that changed zones since.
-            let was = held.as_ref().and_then(|(w, n)| {
-                w.iter().take(*n).copied().find(|&x| {
-                    let o = ObjRef::from_u32(x);
-                    // Mutant: a card that changed zones is taken for a new object.
-                    s.zone != gx_state::zone::NONE
-                        && o.slot == si as u16
-                        && (o.incarnation == s.incarnation
-                            || !gx_state::mutant::on("count-attached-incarnation-only"))
-                })
-            });
-            let e = if was.is_some() {
-                gx_view::chars::get(&v, si).map(gx_view::chars::as_on_battlefield)
-            } else {
-                gx_view::chars::get_named(&v, named, si)
+            let was = held
+                .as_ref()
+                .and_then(|(w, n)| held_at(w.get(..*n)?, si, s));
+            // CR 108.2: a waiting copy is no card, but what was attached is the object as it left.
+            let e = match was {
+                Some(_) => gx_view::chars::get(&v, si).map(gx_view::chars::as_on_battlefield),
+                None if gx_state::zone::no_card(s, r.n) => None,
+                None => gx_view::chars::get_named(&v, named, si),
             };
             let Some(e) = e else {
                 continue;
             };
-            let now = ObjRef {
-                slot: si as u16,
-                incarnation: s.incarnation,
-            }
-            .to_u32();
+            let (slot, incarnation) = (si as u16, s.incarnation);
+            let now = ObjRef { slot, incarnation }.to_u32();
             // CR 608.2h, 400.7: it is the object that was attached, not the one its card has become,
             // so "other than" the giver of the ability knows it (CR 201.5a). Engine point: the new one.
             let o = was
@@ -198,7 +220,8 @@ impl Exec<'_> {
             let st = (&*r.slots, &*r.counter_spill);
             chars::fill_counters(&mut c, f, st.1, Some(s)); // CR 122.1
             chars::fill_worn(&mut c, f, (&v, prog), st, (si, cx.controller));
-            chars::fill_face(&mut c, f, (v.chars_spill, prog), Some(s), &e); // CR 702.29b, 702.51a
+            chars::fill_face(&mut c, f, ((v.chars_spill, &*r.patches), prog), Some(s), &e); // CR 702.29b, 702.51a
+            crate::trigger::suspend::fill_given(&mut c, f, &r, si); // CR 702.62a
             // CR 508.1b: whom the creature attacks, from the combat table.
             if f.reads_defender() {
                 c.defender = crate::control::combat::defender_code(&r, &v, si, cx.controller, f);
@@ -207,10 +230,31 @@ impl Exec<'_> {
                 crate::facts::fill_object_facts(&mut c, &r, si);
             }
             crate::facts::fill_damage_pair(&mut c, f, &r, &cx, o);
-            if pf::test(f, &c, &cx) && !fails(f, &c, &e) {
+            c.worn |= shared;
+            // CR 800.4a: the resolving object itself, of a player who has left, is no object on the stack.
+            if pf::test(f, &c, &cx) && !fails(f, &c, &e) && !crate::exec::obj_ops::ceased(&r, s) {
                 return Ok(Some(o));
             }
         }
         Ok(None)
     }
+}
+
+/// The object of `held`, the ones attached to the source as it left, that was in slot `si`, now `s`.
+/// The record names it by slot and incarnation; a stale one stalled in `held_attached`, so a slot
+/// match is the object itself or a card that changed zones since.
+#[inline]
+fn held_at(
+    held: &[u32],
+    si: usize,
+    s: &gx_state::store::d01_store_identity_zones::Slot,
+) -> Option<u32> {
+    held.iter().copied().find(|&x| {
+        let o = ObjRef::from_u32(x);
+        // Mutant: a card that changed zones is taken for a new object.
+        s.zone != gx_state::zone::NONE
+            && o.slot == si as u16
+            && (o.incarnation == s.incarnation
+                || !gx_state::mutant::on("count-attached-incarnation-only"))
+    })
 }

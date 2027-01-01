@@ -1,0 +1,58 @@
+# At the upkeep of p1 each of two 158cb888 lets p1 have two target players exchange life totals: p2 at 12
+# and p3 at 30. For the first p1 says no and both totals stay; for the second yes, and each has what the
+# other had.
+scenario a-real-enchantment-has-two-players-exchange-life-totals
+cites 701.12c
+source cr-rule 701.12c
+seats 4
+format commander
+tag life exchange oracle multiplayer
+def "Card A" oracle 158cb888-a115-4d50-a82f-746622f0578e
+
+[setup]
+life p2 12
+life p3 30
+card p1 battlefield "Card A" as @axis
+card p1 battlefield "Card A" as @axis2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 order 0
+p1 choose target p2
+p1 choose target p3
+p1 choose target p2
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+
+[expect]
+life p2 12
+life p3 30
+events GainLife 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+life p1 40
+life p2 30
+life p3 12
+life p4 40
+events GainLife 1
+events LoseLife 1

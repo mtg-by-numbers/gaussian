@@ -1,0 +1,51 @@
+# A creature escapes with a +1/+1 counter or a flying counter. Cast from the hand it enters with neither and nothing is
+# asked; escaped, its controller chooses (CR 614.12a, 702.138c).
+scenario an-escaped-creature-enters-with-the-counter-chosen-and-a-cast-one-with-none
+cites 614.12a 702.138c
+source cr-rule 614.12a
+seats 2
+format duel
+tag replace entry counter oracle
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Pegasus" oracle 8f94754d-fb2a-4634-a1de-049c82fa6f30
+
+[setup]
+card p1 hand "Pegasus" as @cast
+card p1 graveyard "Pegasus" as @back
+card p1 graveyard "Bear" as @g1
+card p1 graveyard "Bear" as @g2
+card p1 graveyard "Bear" as @g3
+card p1 graveyard "Bear" as @g4
+card p1 graveyard "Bear" as @g5
+mana p1 {B}{B}{6}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cast
+p1 pass
+p2 pass
+
+[expect]
+zone @cast battlefield
+decision p1 priority
+counter @cast +1/+1 0
+counter @cast flying 0
+
+[actions]
+p1 cast @back as escape
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+p1 choose @g4
+p1 choose @g5
+p1 pass
+p2 pass
+p1 choose 1
+
+[expect]
+zone @back battlefield
+counter @back +1/+1 0
+counter @back flying 1

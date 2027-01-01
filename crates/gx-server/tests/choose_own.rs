@@ -313,7 +313,7 @@ fn server_and_encoder_agree_on_object_operand_slots() {
     use gx_encode::view::{Board, Named, Pending, SeatView};
     use gx_server::json::Out;
     use gx_server::session::{Dv, St};
-    use gx_server::view::{Defs, For, write_option};
+    use gx_server::view::{Defs, For, Numbers, write_option};
     use gx_state::event::emit::frame;
     use gx_state::event::{EmitStore, Event, emit};
     use gx_state::journal::NoJournal;
@@ -473,10 +473,12 @@ fn server_and_encoder_agree_on_object_operand_slots() {
         let mut out = Out::new();
         let mut defs = Defs::default();
         {
+            let nums = Numbers::of(&mut g);
             let mut f = For {
                 g: &mut g,
                 seat: 0,
                 defs: &mut defs,
+                nums: &nums,
             };
             write_option(&mut out, &mut f, &prog, c, topic);
         }
@@ -553,10 +555,12 @@ fn server_and_encoder_agree_on_object_operand_slots() {
     let mut out = Out::new();
     let mut defs = Defs::default();
     {
+        let nums = Numbers::of(&mut g);
         let mut f = For {
             g: &mut g,
             seat: 0,
             defs: &mut defs,
+            nums: &nums,
         };
         write_option(
             &mut out,

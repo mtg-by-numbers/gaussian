@@ -12,7 +12,7 @@ use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::obs::{Object, Obs, Player};
 
 /// Card type names in 02-signature bit order (CR 205.2a).
-const TYPES: [&str; 15] = [
+pub(super) const TYPES: [&str; 15] = [
     "Artifact",
     "Battle",
     "Conspiracy",
@@ -125,6 +125,7 @@ impl Driver<'_> {
             for (k, v) in [
                 ("energy", s.energy),
                 ("experience", s.experience),
+                ("ticket", s.tickets),
                 ("poison", s.poison),
                 ("rad", s.rad),
             ] {
@@ -136,22 +137,17 @@ impl Driver<'_> {
         if r.decision.is_none() {
             let seats = &r.seats[..n.min(r.seats.len())];
             let conceded = &self.conceded[..n.min(self.conceded.len())];
-            let Some(reason) = match_end_reason(seats, conceded) else {
-                return Err(Refusal::unsupported(
-                    "fact:result.reason",
-                    "a match ended for several reasons at once",
-                ));
-            };
-            let draw = seats.iter().all(|s| s.left);
+            let reason = match_end_reason(seats, conceded);
+            let draw = seats.iter().all(|s| !s.won);
             let per = seats
                 .iter()
                 .map(|s| {
                     if draw {
                         "draw"
-                    } else if s.left {
-                        "loss"
-                    } else {
+                    } else if s.won {
                         "win"
+                    } else {
+                        "loss"
                     }
                 })
                 .collect();
@@ -220,6 +216,29 @@ fn slot(obs: &mut Obs, i: usize, n: usize) -> &mut Player {
     &mut obs.players[i]
 }
 
+/// CR 306.5c, 310.4c: on the battlefield a planeswalker's loyalty or a
+/// battle's defense is its counter count; elsewhere it is printed.
+fn loyalty_or_defense(
+    o: &ObjectRead,
+    z: Zone,
+    face_up: bool,
+    (bit, counter, printed): (u16, &str, Option<i16>),
+) -> Option<i64> {
+    if !(face_up && o.types & bit != 0) {
+        return None;
+    }
+    if z == Zone::Battlefield {
+        let n = o
+            .counters
+            .iter()
+            .find(|(k, _)| k == counter)
+            .map_or(0, |(_, v)| i64::from(*v));
+        Some(n)
+    } else {
+        printed.map(i64::from)
+    }
+}
+
 fn object(
     alias: &str,
     o: &ObjectRead,
@@ -267,8 +286,6 @@ fn object(
         !face_up,
         if o.flipped() { "flipped" } else { "normal" },
     ));
-    let printed =
-        |bit: u16, v: Option<i16>| (face_up && o.types & bit != 0).then_some(v)?.map(i64::from);
     Object {
         alias: alias.into(),
         definition,
@@ -303,8 +320,8 @@ fn object(
         }),
         power: creature.then_some(i64::from(o.power)),
         toughness: creature.then_some(i64::from(o.toughness)),
-        loyalty: printed(1 << 11, o.printed_loyalty),
-        defense: printed(1 << 1, o.printed_defense),
+        loyalty: loyalty_or_defense(o, z, face_up, (1 << 11, "loyalty", o.printed_loyalty)),
+        defense: loyalty_or_defense(o, z, face_up, (1 << 1, "defense", o.printed_defense)),
     }
 }
 
@@ -352,6 +369,17 @@ fn object_subtypes(o: &ObjectRead) -> Vec<String> {
 
 /// A counter's observed name: a keyword counter (CR 122.1b) is spelled with
 /// spaces (`double strike`), not the scenario word's hyphens.
+/// The engine's word for the suite's counter kind `k`: a keyword counter's words are joined by a
+/// hyphen (CR 122.1b).
+pub(super) fn counter_word(k: &str) -> String {
+    let joined = k.to_lowercase().replace(' ', "-");
+    if gx_view::chars::kw::NAMES.contains(&joined.replace('-', "_").as_str()) {
+        joined
+    } else {
+        k.to_lowercase()
+    }
+}
+
 fn counter_name(k: &str) -> String {
     if gx_view::chars::kw::NAMES.contains(&k.replace('-', "_").as_str()) {
         k.replace('-', " ")
@@ -646,5 +674,9 @@ mod tests {
         assert_eq!(counter_name("flying"), "flying");
         assert_eq!(counter_name("-1/-1"), "-1/-1");
         assert_eq!(counter_name("+1/+1"), "+1/+1");
+        assert_eq!(counter_word("double strike"), "double-strike");
+        assert_eq!(counter_word("first strike"), "first-strike");
+        assert_eq!(counter_word("flying"), "flying");
+        assert_eq!(counter_word("+1/+1"), "+1/+1");
     }
 }

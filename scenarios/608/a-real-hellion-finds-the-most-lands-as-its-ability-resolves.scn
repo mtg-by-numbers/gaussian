@@ -1,0 +1,53 @@
+# e67b8eb2 (ruling of 2019-08-23): p2 had the most lands as it attacked, and has fewer than p4 as the
+# ability resolves, so p4 alone sacrifices two.
+scenario a-real-hellion-finds-the-most-lands-as-its-ability-resolves
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag player-choice oracle multiplayer
+def "Card A" oracle e67b8eb2-7b39-4fdb-9ee2-686d1d781cfa
+def "Card B" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p2 battlefield "Card B" as @l21
+card p2 battlefield "Card B" as @l22
+card p2 battlefield "Card B" as @l23
+card p2 battlefield "Card B" as @l24
+card p4 battlefield "Card B" as @l41
+card p4 battlefield "Card B" as @l42
+card p4 battlefield "Card B" as @l43
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s p2
+p1 op DESTROY @l21
+p1 op DESTROY @l22
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p4 choose
+
+[actions]
+p4 choose @l41
+p4 choose @l42
+
+[expect]
+zone @l41 graveyard
+zone @l42 graveyard
+zone @l43 battlefield
+zone @l23 battlefield
+zone @l24 battlefield

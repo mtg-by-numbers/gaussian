@@ -1,0 +1,56 @@
+# Four seats. p1's creature enters: each opponent discards a card and loses 2 life, then p1 draws a card and gains 2 life.
+# p1 leaves while p2 is asked. The opponents still discard and lose life (CR 608.2m); a player who left draws and gains nothing.
+scenario what-a-departed-players-ability-does-for-them-does-nothing
+cites 608.2m
+source cr-rule 608.2m
+seats 4
+format commander
+tag oracle multiplayer leave trigger choice
+def "Grim Host" oracle 540693f3-985c-4a4a-945c-c957c5aad395
+def "Small One" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Grim Host" as @m
+card p1 battlefield "Small One" as @s
+mana p1 {B}{B}{4}
+card p1 hand "Filler Card" as @h1
+card p1 hand "Filler Card" as @k1
+card p2 hand "Filler Card" as @h2
+card p2 hand "Filler Card" as @k2
+card p3 hand "Filler Card" as @h3
+card p3 hand "Filler Card" as @k3
+card p4 hand "Filler Card" as @h4
+card p4 hand "Filler Card" as @k4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m
+p1 choose @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 concede
+p2 choose @h2
+p3 choose @h3
+p4 choose @h4
+
+[expect]
+zone @h2 graveyard
+zone @h3 graveyard
+zone @h4 graveyard
+life p2 38
+life p3 38
+life p4 38
+events GainLife 0
+events Draw 0
+stack 0

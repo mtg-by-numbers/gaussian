@@ -1,0 +1,46 @@
+# Control for no-question-to-return-a-graveyard-creature-attacking-that-cannot-enter: without the
+# forbidding effect, 787e6a7b asks whether to return from the graveyard and yes returns it tapped
+# and attacking (CR 508.4, 608.2d).
+scenario question-to-return-a-graveyard-creature-attacking-that-can-enter
+cites 508.4
+source cr-rule 508.4
+seats 4
+format commander
+tag oracle multiplayer
+def "Sky Flyer" oracle 787e6a7b-64f9-48ba-bccd-68dda3489b0f
+def "Old Teller" oracle 61a41cf1-60cc-45ba-aa98-493c14e87d9d
+
+[setup]
+commander p1 "Old Teller"
+card p1 battlefield "Old Teller" as @cmdr commander
+card p1 graveyard "Sky Flyer" as @fl
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @cmdr p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+p1 choose p2
+
+[expect]
+zone @fl battlefield
+tapped @fl
+attacking @fl
+decision p1 priority

@@ -23,6 +23,12 @@ macro_rules! items {
             let _ = (card, face, record);
             None
         }
+        /// The keywords `(card, face)` names that no signature bit holds, a bit for each
+        /// ([`gx_prog::side::WORDS`], [`gx_prog::filter::atom::family::word`]).
+        fn words(&self, card: u16, face: u8) -> u16 {
+            let _ = (card, face);
+            0
+        }
         /// The rules over the picks routine `routine` makes together
         /// ([`gx_prog::side::PICK_RULES`]; CR 601.2c).
         fn pick_rules(&self, routine: u16) -> Option<&gx_prog::side::PickRules> {

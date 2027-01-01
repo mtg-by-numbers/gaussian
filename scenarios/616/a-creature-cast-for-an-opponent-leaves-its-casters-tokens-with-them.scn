@@ -1,0 +1,29 @@
+# A spell makes its caster a token for each mana spent as it is cast. The creature then enters under the control of the
+# opponent, and the tokens stay with the player who cast it (CR 616.1b, 111.2).
+scenario a-creature-cast-for-an-opponent-leaves-its-casters-tokens-with-them
+cites 616.1b
+source cr-rule 616.1b
+seats 2
+format duel
+tag replace entry counter oracle
+def "Soldier" oracle e05efd01-0202-4bd6-bac6-c6210819d463
+
+[setup]
+card p1 hand "Soldier" as @s
+mana p1 {R}{G}{1}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+controller @s p2
+tokens p1 3 creature
+tokens p2 0 creature

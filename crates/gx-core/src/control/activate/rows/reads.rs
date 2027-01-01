@@ -10,17 +10,18 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
 
-use gx_prog::filter::Filter;
-use gx_prog::op::spec::chars_field as cf;
+use gx_prog::filter::{Filter, prop};
+use gx_prog::op::spec::facet;
 use gx_prog::op::{Arg, Ctx as Slot, Instr, Opcode};
 use gx_prog::spell::{Ability, Leg, leg};
 use gx_prog::spell_legs;
+use gx_prog::touch::{PRODUCES, Touch};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::mutant::trial::{self, Forgets};
 use gx_state::rng::ChanceSource;
 
 use super::super::super::question::hand::mark;
-use super::super::super::question::steady::{by, marks, of_filter, of_leg, of_own_leg};
+use super::super::super::question::steady::{CASTS, marks, of_own_leg};
 use super::super::costs::{self, pick};
 use super::super::question::exact::{self, Gives};
 use super::super::{Ctx, GameStore, SLOT_WORDS, StepError};
@@ -42,20 +43,20 @@ pub(super) fn condition<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let mut of = of_own_leg(cx, at, l)?;
     // That looks at counters each source moves on itself alone.
     if b.far {
-        of |= of_leg(l) & by::COUNTER;
+        of = of.and(l.touch().both(Touch::of(facet::COUNTERS)));
     }
     // What is tapped, a life total, counters, a hand: each can go up and down, so none is worked out.
-    if of & !(by::MOVE | by::LAND) & b.does != 0 {
+    if of.meets(CASTS) || of.but(facet::ZONE | PRODUCES).meets(b.does) {
         return Ok(true);
     }
-    if of & by::MOVE != 0 && b.leaves && !trial::forgets(Forgets::Leaving) {
+    if of.but(!facet::ZONE).meets(b.does) && !trial::forgets(Forgets::Leaving) {
         // A count that is short stays short, and one that is met without what could leave stays met.
         let stays = costs::stays_off(l) && (!now || costs::outlasts(cx, at, l, &b.gone));
         if !stays {
             return Ok(true);
         }
     }
-    Ok(of & by::LAND != 0 && !trial::forgets(Forgets::Lands) && lands(cx, at, l, b))
+    Ok(of.facets & PRODUCES != 0 && !trial::forgets(Forgets::Lands) && lands(cx, at, l, b))
 }
 
 /// Whether a step could change what the lands of `l`, a `COULD_PRODUCE`, could produce (CR 106.7).
@@ -66,7 +67,7 @@ fn lands<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     b: &Board,
 ) -> bool {
     debug_assert!(l.kind == spell_legs::COULD_PRODUCE);
-    b.does & by::COUNTER != 0 || leaves(cx, at, &l.filter, b) || b.lands_count(cx)
+    b.does.facets & facet::COUNTERS != 0 || leaves(cx, at, &l.filter, b) || b.lands_count(cx)
 }
 
 /// Whether a permanent that could leave passes `f`, read for the object at `at`.
@@ -104,7 +105,7 @@ pub(super) fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             return Ok(None);
         };
         let changes = match (ins.op, ins.args) {
-            (Opcode::Count | Opcode::ForEachObj, [_, Arg::Imm(k), _]) => {
+            (Opcode::Count | Opcode::CountDistinct | Opcode::ForEachObj, [_, Arg::Imm(k), _]) => {
                 let f = ab.effect.consts.get(usize::from(k)..);
                 match f.and_then(Filter::decode) {
                     Some(f) => count(cx, at, &f, b),
@@ -119,7 +120,11 @@ pub(super) fn amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
                 mark(&mut me, at.1);
                 !trial::forgets(Forgets::CountedCounters) && (b.far || marks(cx, at.0, &me, true)?)
             }
-            // A size: what is in it is not named here (CR 613.4).
+            // The powers of the permanents that are counted, as for a total of them.
+            (Opcode::Get, [_, Arg::Reg(_), Arg::Imm(p)]) if p == u16::from(prop::POWER) => {
+                total::sizes(cx).meets(b.does)
+            }
+            // Another size: what is in it is not named here (CR 613.4).
             (Opcode::Get, _) => true,
             // What left or died this turn.
             (Opcode::GetTally, _) => !trial::forgets(Forgets::CountedHistory) && b.leaves,
@@ -140,8 +145,5 @@ fn count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: &Filter,
     b: &Board,
 ) -> bool {
-    // A size: what is in it is not named here (CR 613.4).
-    f.chars_reads & cf::CHARS_PT != 0
-        || of_filter(f) & by::COUNTER & b.does != 0
-        || !trial::forgets(Forgets::CountedLeaving) && leaves(cx, at, f, b)
+    f.moved_by(b.does) || !trial::forgets(Forgets::CountedLeaving) && leaves(cx, at, f, b)
 }

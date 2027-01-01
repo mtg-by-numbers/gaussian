@@ -423,6 +423,7 @@ fn census_no_choose_may_in_candidate_obj_loop() {
     let (mut compiled, mut with_both, mut with_set_loop, mut bad) =
         (0usize, 0usize, 0usize, Vec::new());
     for l in run.cards.iter() {
+        st.next_judged();
         let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
         let levels: Vec<gx_compile::class::ClassBar> = l
             .levels

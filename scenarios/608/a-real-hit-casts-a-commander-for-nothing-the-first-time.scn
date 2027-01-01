@@ -1,0 +1,58 @@
+# Four seats. The same creature hits while the commander of its controller was never cast: it
+# is cast for nothing.
+scenario a-real-hit-casts-a-commander-for-nothing-the-first-time
+cites 608.2g
+source cr-rule 608.2g
+seats 4
+format commander
+tag commander cast combat oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Golem" oracle aaed2f39-6d5d-4880-a7c4-5a045399dab3
+
+[setup]
+commander p1 "Stand-in Bear" as @m
+card p1 battlefield "Stand-in Golem" as @c
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose done
+decision p1 choose
+
+[actions]
+p1 choose @m
+
+[expect]
+zone @m stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m battlefield

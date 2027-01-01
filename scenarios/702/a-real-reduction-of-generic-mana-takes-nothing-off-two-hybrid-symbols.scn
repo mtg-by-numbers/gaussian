@@ -1,0 +1,25 @@
+# A permanent (Oracle id f2fcef65) makes every spell cost {1} less. The evoke cost of a creature (Oracle id
+# 52867cdd) is two hybrid symbols, with no generic mana to take off: one mana is not enough (CR 118.7a,
+# 601.2f).
+scenario a-real-reduction-of-generic-mana-takes-nothing-off-two-hybrid-symbols
+cites 702.74a 118.7a 601.2f
+source cr-rule 702.74a
+seats 4
+format commander
+tag oracle cost multiplayer
+def "Twin Ember" oracle 52867cdd-8bf2-4cae-bb8d-0f16a18a455b
+def "Ease Orb" oracle f2fcef65-4873-4b1f-a257-b8648097c990
+
+[setup]
+card p1 hand "Twin Ember" as @s
+card p3 battlefield "Ease Orb"
+mana p1 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered cast @s

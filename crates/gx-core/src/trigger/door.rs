@@ -140,12 +140,25 @@ where
     if gx_state::mutant::on("fully-unlock-heard-by-none") {
         return Ok(());
     }
-    pcx.pull(&*g, d, gx_view::derive::ViewId::TrigIndex)
-        .map_err(TrigError::Derive)?;
     let ev = Event::new(K::Act, batch)
         .with_a(src)
         .with_seat(ctl)
         .with_cause(act_kind::FULLY_UNLOCKED);
+    observe_act::<J, L, G>((g, d, log), pcx, ev, batch)
+}
+
+/// Pends in `batch` the rows that hear `ev`, an `Act` that is matched as an observed event is and never emitted.
+pub(super) fn observe_act<J: Journal, L: FullLog + ?Sized, G: EmitStore + gx_view::derive::Source>(
+    (g, d, log): (&mut G, &mut G::Derived, &mut L),
+    pcx: &mut gx_view::derive::PullCx<'_>,
+    ev: Event,
+    batch: u16,
+) -> Result<(), TrigError>
+where
+    G::Derived: gx_view::derive::Buffer,
+{
+    pcx.pull(&*g, d, gx_view::derive::ViewId::TrigIndex)
+        .map_err(TrigError::Derive)?;
     let rows = [ev];
     let mut m = Matches::new();
     super::observe::collect(g, &*d, pcx.prog, &rows, batch, false, &mut m)?;

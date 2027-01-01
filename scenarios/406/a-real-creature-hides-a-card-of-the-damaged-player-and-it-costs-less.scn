@@ -1,0 +1,64 @@
+# The player who has the ability sees the top card of the damaged player's library, exiles it face down, and casts it in a later step with
+# green mana. It is not that player's own, but a cost of one coloured mana is not less for it (CR 601.2f).
+scenario a-real-creature-hides-a-card-of-the-damaged-player-and-it-costs-less
+cites 406.3
+source cr-rule 406.3
+seats 4
+format commander
+tag oracle multiplayer exile trigger combat cost
+def "Odd Broker" oracle 7923ef4a-b1be-4f6a-b17b-4eab101390de
+def "Hot Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Card Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 battlefield "Odd Broker" as @a
+card p2 library "Hot Spark" as @x
+card p1 battlefield "Card Wood" as @m1
+card p1 battlefield "Card Wood" as @m2
+card p1 battlefield "Card Wood" as @m3
+card p1 battlefield "Card Wood" as @m4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x exile
+known @x p1
+not-known @x p2
+not-known @x p3
+
+[actions]
+p1 pass-to p1 main2
+p1 cast @x as held-any target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+zone @x graveyard

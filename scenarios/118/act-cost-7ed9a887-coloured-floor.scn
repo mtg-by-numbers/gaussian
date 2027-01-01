@@ -1,0 +1,36 @@
+# CR 118.7a, 601.2f: 8 oil counters on 7ed9a887 reduce {6}{R} to {R}, never below {R}.
+scenario act-cost-7ed9a887-coloured-floor
+cites 118.7a 602.2b 601.2f
+source cr-rule 118.7a
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle 7ed9a887-9942-4482-942e-b3b05feb6342
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Cost Subject" as @src counter oil 8
+card p1 hand "Red Peak" as @peak
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+not-offered activate @src 0
+
+[actions]
+p1 play @peak
+p1 activate @peak
+p1 activate @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @src graveyard
+pool p1 0
+count p1 hand 4

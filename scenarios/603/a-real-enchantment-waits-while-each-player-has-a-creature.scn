@@ -1,0 +1,79 @@
+# Four seats. At p1's end step each player controls a creature, so the last ability of a real enchantment
+# (Oracle id 760ede92-a826-4144-9de8-84ba9b8743d1) does not trigger (CR 603.4; ruling of 2025-07-25). A turn cycle later p1 is the
+# player with none: it triggers, and with no card exiled with it nothing is put back.
+scenario a-real-enchantment-waits-while-each-player-has-a-creature
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger intervening linked oracle multiplayer
+def "Stand-in Night" oracle 760ede92-a826-4144-9de8-84ba9b8743d1
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Night" as @e
+card p1 battlefield "Stand-in Bear" as @x
+card p2 battlefield "Stand-in Bear" as @a
+card p3 battlefield "Stand-in Bear" as @b
+card p4 battlefield "Stand-in Bear" as @c
+card p1 exile "Stand-in Bear" as @o
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+stack 0
+zone @e battlefield
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p3 main1
+p3 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack done
+p3 pass-to p4 main1
+p4 pass-to p4 begin-combat
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 attack done
+p4 pass-to p1 main1
+p1 op EXILE @x
+p1 pass-to p1 end
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @e graveyard
+zone @o exile
+zone @a battlefield
+count p1 battlefield 0

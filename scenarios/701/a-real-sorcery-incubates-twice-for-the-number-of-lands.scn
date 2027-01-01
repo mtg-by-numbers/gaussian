@@ -1,0 +1,41 @@
+# Four seats. A real sorcery (Oracle id 13ee85c3-a16a-41ac-bbaa-c7549c700a03) incubates X twice (CR 701.53a,
+# 608.2c), X being the number of lands p1 controls, three here and not the land of p2: two Incubator tokens with
+# three +1/+1 counters each.
+scenario a-real-sorcery-incubates-twice-for-the-number-of-lands
+cites 701.53a
+source cr-rule 701.53a
+seats 4
+format commander
+tag incubate token counters repeat oracle multiplayer
+def "Double Brood" oracle 13ee85c3-a16a-41ac-bbaa-c7549c700a03
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Double Brood" as @a
+card p1 battlefield "Green Wood"
+card p1 battlefield "Green Wood"
+card p1 battlefield "Green Wood"
+card p2 battlefield "Green Wood"
+await @e "0/0 Incubator"
+await @f "0/0 Incubator"
+mana p1 {2}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2 artifact
+subtype @e Incubator
+subtype @f Incubator
+counter @e +1/+1 3
+counter @f +1/+1 3

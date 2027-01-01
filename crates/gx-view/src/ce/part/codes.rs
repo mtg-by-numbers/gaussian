@@ -38,6 +38,25 @@ pub mod layout {
     /// A card with bestow (CR 702.103): face 0 the card, face 1 the bestowed
     /// Aura (702.103b).
     pub const BESTOW: u8 = 14;
+    /// A card with mutate (CR 702.140): face 0 the card, face 1 the mutating creature spell
+    /// (702.140a).
+    pub const MUTATE: u8 = 15;
+
+    /// Whether face 1 of a card of layout `l` is the card itself cast for an alternative cost of its
+    /// own (CR 118.9, 702.103a, 702.140a), with the abilities of face 0.
+    #[inline]
+    pub const fn own_cost(l: u8) -> bool {
+        matches!(l, BESTOW | MUTATE)
+    }
+
+    /// Whether a card of layout `l` is double-faced (CR 712.1): the one that
+    /// transforms, converts, enters transformed and is a "transformed
+    /// permanent". Any other second face (a flip card's lower half, an inset, a
+    /// half, a prototype) is on the card's one front.
+    #[inline]
+    pub const fn double_faced(l: u8) -> bool {
+        matches!(l, TRANSFORMING | MODAL)
+    }
 }
 
 /// The `split` bits of a split card's flags (`Program::split_flags`).
@@ -96,6 +115,9 @@ pub mod linked {
     pub const SET_PT: u64 = 1;
     /// The last linked card's creature types are added (CR 613.1d, 205.3m).
     pub const ADD_TYPES: u64 = 2;
+
+    /// No link: the chosen land type is set, not added (CR 205.1a, 305.7; `chars::chosen`).
+    pub const SET_LAND: u64 = 3;
 
     /// The `arg` of a linked part of kind `kind` under link `link`.
     pub const fn arg(kind: u64, link: u8) -> u64 {

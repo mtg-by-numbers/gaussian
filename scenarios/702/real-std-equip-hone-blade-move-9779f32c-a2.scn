@@ -1,0 +1,85 @@
+# Four seats. CR 702.6a (rulings 2026-06-29): a real {2} legendary Flash
+# Equipment (Oracle id 9779f32c-b1a2-42a3-8e78-14c28c3ad254) has equip {3} and
+# grants +1/+0 per hone counter on it while attached. While a spell is on the
+# stack, equip is not offered beside an instant-speed ability; once clear,
+# equip targets only p1's creatures (not p2's), attaches with two hone counters
+# to boost an ally to 4/2, and re-equipping moves the +2/+0 boost to a second
+# ally while dropping the first back to 2/2.
+scenario real-std-equip-hone-blade-move-9779f32c-a2
+cites 702.6a
+source cr-rule 702.6a
+seats 4
+format commander
+tag oracle standard multiplayer equip activated hone-counters
+def "Stand-in Blade" oracle 9779f32c-b1a2-42a3-8e78-14c28c3ad254
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Cantrip" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Stand-in Bell" oracle 236f318e-9bd1-4eb0-8b19-af015b3a74ea
+
+[setup]
+card p1 battlefield "Stand-in Blade" as @eq counter hone 2
+card p1 battlefield "Stand-in Bear" as @ally1
+card p1 battlefield "Stand-in Bear" as @ally2
+card p1 battlefield "Stand-in Bell" as @bell
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 hand "Stand-in Cantrip" as @cantrip
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {6}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cantrip
+
+[expect]
+not-offered activate @eq 0
+offered activate @bell 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @eq 0
+
+[actions]
+p1 activate @eq ability 0
+
+[expect]
+offered target @ally1
+offered target @ally2
+not-offered target @foe
+
+[actions]
+p1 choose target @ally1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @eq @ally1
+power @ally1 4
+toughness @ally1 2
+pool p1 3
+
+[actions]
+p1 activate @eq ability 0 target @ally2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @eq @ally2
+power @ally1 2
+toughness @ally1 2
+power @ally2 4
+toughness @ally2 2
+pool p1 0
+not-offered activate @eq 0

@@ -24,6 +24,7 @@
 //! gives a buffer byte-equal to the one at the mark.
 
 use crate::event::Event;
+use crate::store::d01_store_identity_zones::Slot;
 
 mod capacity;
 pub use capacity::Capacity;
@@ -108,6 +109,11 @@ pub trait FullLog {
     }
     /// Append one event row to the ring and fold it into the chain hash.
     fn append(&mut self, ev: &Event);
+    /// The store's `slots` and the mask of the seats that have `left`, as the row just
+    /// appended left them: for a log that tells players what they saw as it happened (17).
+    /// `emit` calls it; the default does nothing and inlines to nothing.
+    #[inline]
+    fn folded(&mut self, _ev: &Event, _slots: &[Slot], _left: u8) {}
     /// The ring tail and chain hash, saved beside an open undo mark (03, `Full` journal mark).
     fn mark(&self) -> FullMark;
     /// Check that a rollback to `mark` can run, changing nothing (rollback
@@ -508,7 +514,22 @@ impl<const LEN: usize> MarkBuffer<LEN> {
     /// not reverse, re-emitted in order after the bytes are restored (CR 734.1).
     /// Ok(false) when no mark is open. Overflow changes nothing.
     pub fn push_keep(&mut self, event: u16, events: &[Event]) -> Result<bool, CapacityExceeded> {
-        if !self.is_open() {
+        // The owner: the newest open mark.
+        match self.newest() {
+            Some(m) => self.push_keep_of(m, event, events),
+            None => Ok(false),
+        }
+    }
+
+    /// [`Self::push_keep`] for `owner`, an open mark that need not be the newest: a mark
+    /// opened above it (a caller's undo) rolls back without the events.
+    pub fn push_keep_of(
+        &mut self,
+        owner: MarkHandle,
+        event: u16,
+        events: &[Event],
+    ) -> Result<bool, CapacityExceeded> {
+        if self.resolve(owner).is_err() {
             return Ok(false);
         }
         if events.len() > MAX_PRIOR {
@@ -520,14 +541,12 @@ impl<const LEN: usize> MarkBuffer<LEN> {
             });
         }
         let at = self.reserve(UndoRec::SIZE + KEEP_BYTES * events.len())?;
-        // The owner: the newest open mark. `target` and `offset` hold
-        // its handle, low half first.
-        let owner = self.newest().map_or(0, |m| m.0);
+        // `target` and `offset` hold the owner's handle, low half first.
         let h = UndoRec {
             region: region::KEEP,
             len: events.len() as u8,
-            target: owner as u16,
-            offset: (owner >> 16) as u16,
+            target: owner.0 as u16,
+            offset: (owner.0 >> 16) as u16,
             event,
         };
         self.write_header(at, &h);

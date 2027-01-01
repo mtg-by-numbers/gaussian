@@ -1,0 +1,77 @@
+# With its left door unlocked 4f70b0ee-c24c-45fa-b878-9ba69266344f adds {R}{R} as the first main
+# phase begins. That mana pays for a Room spell and unlocks a door; it pays for no other spell, so
+# four mana with two free do not cast 0ee088dc-c7c7-4f7f-9d1f-be3d79550d95 (CR 106.6, 709.5e).
+scenario a-real-room-adds-red-mana-for-rooms-and-doors-in-the-first-main-phase
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag room mana oracle multiplayer
+def "Stand-in Hall" oracle 4f70b0ee-c24c-45fa-b878-9ba69266344f
+def "Stand-in Room" oracle 68bb76af-f933-430a-a66a-fe4a7d6be4e0
+def "Stand-in Knight" oracle 0ee088dc-c7c7-4f7f-9d1f-be3d79550d95
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 hand "Stand-in Hall" as @hall
+card p1 battlefield "Stand-in Room" as @room
+card p1 battlefield "Stand-in Plains" as @w1
+card p1 battlefield "Stand-in Plains" as @w2
+card p1 hand "Stand-in Room" as @spell
+card p1 hand "Stand-in Knight" as @knight
+mana p1 {R}{9}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @hall face 1 as half
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 2
+
+[actions]
+p1 activate @w1
+p1 activate @w2
+
+[expect]
+not-castable @knight
+castable-face @spell 1 half
+playable @room unlock-left
+
+[actions]
+p1 play @room unlock-left
+
+[expect]
+castable-face @spell 1 half
+
+[actions]
+p1 cast @spell face 1 as half
+
+[expect]
+pool p1 0
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 5

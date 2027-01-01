@@ -1,0 +1,47 @@
+# 7dec219b enters: the target player p2 may search their library for the card it names, puts it into their
+# hand and shuffles.
+scenario a-real-partner-with-card-of-the-other-colour-finds-the-first
+cites 702.124j
+source cr-rule 702.124j
+seats 4
+format commander
+tag coin trigger oracle multiplayer
+def "Card A" oracle 7dec219b-96d1-4d4c-b3ac-15eda9d2ccc6
+def "Card B" oracle 502849a6-8e65-40f3-b348-a41c4f939768
+
+[setup]
+tape shuffle p2 1 2 3 4 5 6
+card p1 hand "Card A" as @p
+card p2 library "Card B" as @n
+mana p1 {4}{R}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @p
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose yes
+
+[actions]
+p2 choose yes
+p2 choose @n
+
+[expect]
+zone @n hand
+count p2 hand 1
+events Shuffle 1

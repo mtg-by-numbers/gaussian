@@ -12,7 +12,7 @@ use gx_prog::op::{Opcode, disassemble};
 fn ops(o: ObjRef) -> Vec<String> {
     let body = Body {
         targets: Vec::new(),
-        effects: vec![Effect::ReselectAttack(o)],
+        effects: vec![Effect::ReselectAttack(o, false)],
         ..Default::default()
     };
     let c = compile(&body, &Subtypes::default()).expect("compiles");
@@ -42,7 +42,7 @@ fn the_source_is_ctx_self() {
 fn an_unnameable_object_still_refuses() {
     let body = Body {
         targets: Vec::new(),
-        effects: vec![Effect::ReselectAttack(ObjRef::SourceCard)],
+        effects: vec![Effect::ReselectAttack(ObjRef::SourceCard, false)],
         ..Default::default()
     };
     assert_eq!(

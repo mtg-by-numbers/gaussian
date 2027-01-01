@@ -1,0 +1,67 @@
+# CR 614.17, 122.1, 701.26b. Two Auras of p1 (Oracle ids 0ecb35b3 and 82fa14d8) are on creatures of p2 and p3. Neither
+# creature becomes untapped, by an instruction or in its controller's untap step, and the first gets no counters while
+# the second does. The first Aura leaves: its creature becomes untapped and gets counters again.
+scenario a-real-aura-says-its-creature-cant-become-untapped-or-get-counters
+cites 614.17 502.3
+source cr-rule 614.17
+seats 4
+format commander
+tag replace counter multiplayer oracle
+def "Stand-in Web" oracle 0ecb35b3-5bd1-4467-a4a3-ce468023ced2
+def "Stand-in Net" oracle 82fa14d8-5019-4e1b-a86c-923d9292b87a
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Stand-in Bear" as @web tapped
+card p3 battlefield "Stand-in Bear" as @net tapped
+card p2 battlefield "Stand-in Bear" as @free tapped
+card p1 battlefield "Stand-in Web" attached @web as @aura
+card p1 battlefield "Stand-in Net" attached @net as @aura2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op UNTAP @web
+p1 op UNTAP @net
+p1 op ADD_COUNTERS @web +1/+1 2
+p1 op ADD_COUNTERS @web shield 1
+p1 op ADD_COUNTERS @net +1/+1 2
+
+[expect]
+tapped @web
+tapped @net
+counter @web +1/+1 0
+counter @web shield 0
+counter @net +1/+1 2
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+tapped @web
+untapped @free
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p3 main1
+
+[expect]
+tapped @net
+
+[actions]
+p3 op DESTROY @aura
+p3 op UNTAP @web
+p3 op ADD_COUNTERS @web +1/+1 1
+
+[expect]
+untapped @web
+counter @web +1/+1 1

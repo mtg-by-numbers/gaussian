@@ -2,6 +2,7 @@
 //! decision's list, made with real steps tried and taken back inside it, is held against
 //! the one made with none, from `derived` as it is, with its memos emptied and rebuilt from zero.
 
+use super::places::copy;
 use super::views;
 use super::{Counts, Game, Layout, ScenarioTape};
 use crate::run::trials;
@@ -22,6 +23,9 @@ pub(super) fn check<G: Layout>(g: &mut Game<G>) {
     if trials::asks() && g.mutation == super::Mutation::None {
         super::asked::check(g);
     }
+    if trials::leave() && g.mutation == super::Mutation::None {
+        leaves(g);
+    }
     if !trials::on() || g.mutation != super::Mutation::None {
         return;
     }
@@ -34,6 +38,20 @@ pub(super) fn check<G: Layout>(g: &mut Game<G>) {
         }
     }
     trial::arm(was);
+}
+
+/// Lets each player leave at each question, and takes each special action offered with priority, on copies of the
+/// game ([`super::leaves`], [`super::idle`]).
+fn leaves<G: Layout>(g: &mut Game<G>) {
+    let Some(dec) = pending(g) else { return };
+    if trials::first(dec.tag, &blob(g)) {
+        let (n, wrong) = if dec.kind == ctl::DecisionKind::Priority {
+            super::idle::check(g, &dec)
+        } else {
+            super::leaves::check(g, &dec)
+        };
+        trials::left(n, wrong);
+    }
 }
 
 /// Holds the packed rows of the seat that decides against the rules code, on a copy of the game.
@@ -101,16 +119,10 @@ pub(super) fn empty_memos<G: Layout>(g: &mut Game<G>) {
     }
 }
 
-/// `derived` as it is.
-pub(super) fn copy<G: Layout>(g: &mut Game<G>) -> Box<G::Derived> {
-    let mut to = G::fresh_derived();
-    G::copy_derived(&g.d, &mut to);
-    to
-}
-
-fn blob<G: Layout>(g: &Game<G>) -> Vec<u8> {
-    let mut out = vec![0; G::BLOB_BYTES];
-    let n = g.g.encode(&mut out).unwrap_or(0);
+pub(super) fn blob<G: Layout>(g: &Game<G>) -> Vec<u8> {
+    // Room for the rows past the fixed store too: a board of forty objects may use them.
+    let mut out = vec![0; <G as gx_blob::StoreCodec>::MAX_BYTES];
+    let n = g.g.encode(&mut out).expect("a game can be saved");
     out.truncate(n);
     out
 }
@@ -216,7 +228,7 @@ fn alike<G: Layout>(g: &mut Game<G>, dec: &ctl::Decision, codes: &[u32]) -> Vec<
 }
 
 /// Runs `play`, which ends at the next decision, on a copy of the game: the board there and its list.
-fn goes_on<G: Layout>(
+pub(super) fn goes_on<G: Layout>(
     g: &mut Game<G>,
     play: impl FnOnce(&mut Ctx<'_, '_, Full, Counts, G, ScenarioTape>) -> Result<ctl::Outcome, String>,
 ) -> Result<Board, String> {
@@ -235,7 +247,7 @@ fn goes_on<G: Layout>(
 
 /// A board at a decision: every object, seat, counter cell and zone, and what is asked.
 #[derive(PartialEq, Eq)]
-struct Board {
+pub(super) struct Board {
     slots: Vec<Vec<u8>>,
     seats: Vec<Vec<u8>>,
     counters: Vec<Vec<u8>>,
@@ -272,7 +284,7 @@ impl Board {
     }
 
     /// The first difference of each part.
-    fn apart(&self, made: &Self) -> String {
+    pub(super) fn apart(&self, made: &Self) -> String {
         let first = |a: &[Vec<u8>], b: &[Vec<u8>]| {
             let at = a.iter().zip(b).position(|(x, y)| x != y)?;
             let by = a[at].iter().zip(&b[at]).position(|(x, y)| x != y)?;
@@ -340,7 +352,7 @@ fn by_trial<G: Layout>(g: &mut Game<G>, seat: u8, code: u32) -> Result<Vec<Said>
 }
 
 /// Answers the decision with entry `i` of its list and what follows with `says`.
-fn by_answers<G: Layout>(
+pub(super) fn by_answers<G: Layout>(
     cx: &mut Ctx<'_, '_, Full, Counts, G, ScenarioTape>,
     dec: &ctl::Decision,
     i: usize,

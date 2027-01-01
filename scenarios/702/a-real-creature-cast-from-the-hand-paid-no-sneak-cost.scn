@@ -1,0 +1,55 @@
+# 7246638e is cast for its mana cost and attacks in a later turn: no sneak cost was paid, and the creature card returns
+# to the hand.
+scenario a-real-creature-cast-from-the-hand-paid-no-sneak-cost
+cites 702.190a
+source cr-rule 702.190a
+seats 4
+format commander
+tag keyword sneak combat trigger oracle multiplayer
+def "Card A" oracle 7246638e-0361-40e3-8019-3c10210a593e
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @n
+card p1 graveyard "Card C" as @x
+mana p1 {1}{W}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @n p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x hand
+stack 0

@@ -1,0 +1,57 @@
+# A dashed creature becomes a copy of a creature without dash until end of turn and has no haste. The trigger that would
+# return it is countered. In the next turn it is itself again, and its dash cost was paid: it has haste (CR 702.109a,
+# 707.2, 514.2).
+scenario a-dashed-creature-has-its-haste-back-when-it-is-no-copy-any-more
+cites 702.109a
+source cr-rule 702.109a
+seats 2
+format duel
+tag replace entry counter oracle
+def "Isle" oracle 5b2460a5-6ae5-4cad-ba94-1a9e98e6e4c0
+def "Runner" oracle c18ab011-c5e0-4174-b623-d89e4d745ce6
+def "Shape" oracle 14221c18-7801-49c9-a2c8-53b8c5181d63
+def "Hill" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Hush" oracle b3b00911-ece7-4484-bc36-f211ce72b6cc
+
+[setup]
+card p1 battlefield "Hill" as @hill
+card p1 hand "Runner" as @r
+card p1 hand "Shape" as @shape
+card p1 hand "Stand-in Hush" as @hush
+card p1 battlefield "Isle" as @isle
+await-ability @back @r
+autopay
+mana p1 {R}{R}{R}{R}{G}{U}{3}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @r
+p1 choose yes
+p1 pass
+p2 pass
+p1 cast @shape target @r
+p1 pass
+p2 pass
+p1 choose @hill
+
+[expect]
+not-keyword @r haste
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p1 end
+p1 activate @isle
+p1 cast @hush target @back
+p1 pass
+p2 pass
+p1 pass-to p2 upkeep
+
+[expect]
+zone @r battlefield
+has-keyword @r haste

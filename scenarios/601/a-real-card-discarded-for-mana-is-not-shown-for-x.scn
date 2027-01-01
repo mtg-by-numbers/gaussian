@@ -1,0 +1,56 @@
+# f2048140-b691-4753-8239-1aa75059e389: the only mana comes from discarding a card. Of the two white cards
+# one pays for the mana, so one is left to show and X is at most 1: 3 life.
+scenario a-real-card-discarded-for-mana-is-not-shown-for-x
+cites 601.2g 118.3
+source cr-rule 601.2g
+seats 4
+format duel
+tag activate x cost mana discard oracle multiplayer
+def "Stand-in Seer" oracle f2048140-b691-4753-8239-1aa75059e389
+def "Stand-in Imp" oracle ba95f24d-42da-48ce-bcf1-1b7c4b3c45b5
+def "Stand-in White" oracle 9357de36-f8be-4f49-b2c8-9fe9eaf82b07
+
+[setup]
+card p1 battlefield "Stand-in Seer" as @m
+card p1 battlefield "Stand-in Imp" as @i
+card p1 hand "Stand-in White" as @a
+card p1 hand "Stand-in White" as @b
+life p1 20
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @m 0
+
+[actions]
+p1 activate @m ability 0
+
+[expect]
+offered amount 1
+not-offered amount 2
+
+[actions]
+p1 choose 1
+p1 activate @i
+p1 choose @a
+p1 choose done
+
+[expect]
+offered choose @b
+not-offered choose @a
+
+[actions]
+p1 choose @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+zone @b hand
+life p1 23

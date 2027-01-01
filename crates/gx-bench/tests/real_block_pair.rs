@@ -2,8 +2,7 @@
 //! combat (CR 509.1h, 509.3d, 511.2, 603.7c): the pinned cards whose one trigger on a
 //! block pair acts on the other creature at end of combat (or at once, for the one that
 //! exiles it) lower and compile to a program. Counts at the pinned release: 17 cards
-//! refused on `ObjectRef::BlockPair` before; 16 lower now and 15 compile; the one that lowers
-//! and does not gains control of the creature (`engine:held set`), and the one left reads
+//! refused on `ObjectRef::BlockPair` before; 16 lower and compile now, and the one left reads
 //! "until this creature leaves the battlefield". Prints counts only. Skips, saying so,
 //! when the release is absent.
 
@@ -34,24 +33,18 @@ const LOWER: [&str; 16] = [
 ];
 
 #[test]
-fn the_block_pair_cards_lower_and_fifteen_compile() {
+fn the_block_pair_cards_lower_and_compile() {
     let Some(rel) = pinned_cards::release("real_block_pair") else {
         return;
     };
     // The index holds lowered cards only: the one left (Oracle id d601a28d, "until this
     // creature leaves the battlefield") is not in it, so it would panic here.
     let pool = pinned_cards::lower_ids(&rel, &LOWER);
-    let mut compiled = 0;
     for card in &pool {
-        match RealBook::of(&[card]) {
-            Ok(_) => compiled += 1,
-            // "gain control of that creature" holds a set the compiler has no operand for.
-            Err(e) => assert_eq!(
-                (card.oracle_id.as_str(), e.as_str()),
-                ("50c8c7e2-1b45-44b2-a50b-3b514d4c4c42", "engine:held set")
-            ),
+        if let Err(e) = RealBook::of(&[card]) {
+            panic!("{}: {e}", card.oracle_id);
         }
     }
-    println!("real_block_pair: {compiled} of {} compile", pool.len());
-    assert_eq!(compiled, 15);
+    println!("real_block_pair: {} compile", pool.len());
+    assert_eq!(pool.len(), 16);
 }

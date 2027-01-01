@@ -61,6 +61,15 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     assign::list(cx, f, sink);
 }
 
+/// Whether there is an amount to choose still: the creatures it is divided among may have left the
+/// game with their controller (CR 800.4a).
+pub(super) fn any_left<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> bool {
+    assign::asks(cx, f)
+}
+
 /// Answers frame `f` with `action`: an amount within the bounds, kept in
 /// the pick set; anything else is out of range.
 pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

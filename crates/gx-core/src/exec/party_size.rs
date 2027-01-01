@@ -5,7 +5,20 @@
 
 use super::{Exec, ExecError, derive_err, seats};
 use gx_state::event::EmitStore;
-use gx_view::derive::{Buffer, Source, ViewId};
+use gx_view::derive::{Buffer, Program, Source, View, ViewId};
+
+/// The size of the party of the seat `v` names, `chars` pulled by the caller.
+pub(crate) fn of<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    view: &View<'_>,
+    v: u32,
+) -> Option<u32> {
+    let s = usize::try_from(v).ok().filter(|&s| s < seats(g))?;
+    let seat = u8::try_from(s).ok()?;
+    let n = gx_view::chars::party::size(prog, &g.facts(), view, seat);
+    Some(u32::from(n))
+}
 
 impl Exec<'_> {
     /// `GET` of `PARTY` for the seat `v` names (CR 700.8a-c).
@@ -19,23 +32,10 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
-        let Some(seat) = usize::try_from(v)
-            .ok()
-            .filter(|&s| s < seats(g))
-            .and_then(|s| u8::try_from(s).ok())
-        else {
-            return Ok(None);
-        };
         self.work
             .derive
             .pull(&*g, d, ViewId::Chars)
             .map_err(derive_err(pc))?;
-        let (prog, facts) = (self.work.derive.prog, g.facts());
-        Ok(Some(u32::from(gx_view::chars::party::size(
-            prog,
-            &facts,
-            &d.view(),
-            seat,
-        ))))
+        Ok(of(g, self.work.derive.prog, &d.view(), v))
     }
 }

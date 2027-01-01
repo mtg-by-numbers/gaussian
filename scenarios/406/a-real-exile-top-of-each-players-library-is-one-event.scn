@@ -1,0 +1,45 @@
+# CR 101.4, 406.1. A creature with Oracle id 078def07 attacks and exiles the top card of each
+# player's library. All four cards move in one event batch (CR 101.4).
+scenario a-real-exile-top-of-each-players-library-is-one-event
+cites 406.1
+source cr-rule 406.1
+seats 4
+format commander
+tag exile library oracle multiplayer
+def "Stand-in Dino" oracle 078def07-ae5d-4591-8db6-d156834aab97
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Dino" as @d
+card p1 library "Stand-in Forest" as @f1
+card p2 library "Stand-in Forest" as @f2
+card p3 library "Stand-in Forest" as @f3
+card p4 library "Stand-in Forest" as @f4
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 3
+card p3 library "Filler Card" x 3
+card p4 library "Filler Card" x 3
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @d p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @f1 exile
+zone @f2 exile
+zone @f3 exile
+zone @f4 exile
+same-move-batch @f1 @f2 @f3 @f4

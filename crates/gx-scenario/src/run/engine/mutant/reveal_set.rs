@@ -29,8 +29,16 @@ group! {
     LookedAtCardsStay,
     /// The exiled card that could be cast and was not stays in exile (wrong, CR 608.2c, 401.4).
     ExiledUntilUncastStays,
+    /// Of a creature card and a land card put onto the battlefield together only the land card goes (wrong, CR 608.2c).
+    TwoKindsMoveOne,
+    /// The rest of the cards looked at, put away before those chosen, stays on top (wrong, CR 608.2c, 401.4).
+    RestOfALookStays,
     /// The controller's library loses its top card too (wrong, CR 406.1).
     ExiledTopsOfEveryPlayer,
+    /// "One of those cards" is one of each player's (wrong, CR 611.2a).
+    OneOfTheExiledTopsIsOneOfEach,
+    /// Hand cards revealed by a multi-card or chosen reveal are dropped from the kept set (wrong, CR 701.20a).
+    ShownHandRevealDropped,
 }
 
 /// The compile toggle each wrong compile turns on.
@@ -47,7 +55,11 @@ pub const fn toggle(m: M) -> &'static str {
         M::ShownHandFilterIgnored => "shown-hand-filter-ignored",
         M::LookedAtCardsStay => "looked-at-cards-stay",
         M::ExiledUntilUncastStays => "exiled-until-uncast-stays",
+        M::TwoKindsMoveOne => "two-kinds-move-one",
+        M::RestOfALookStays => "rest-of-a-look-stays",
         M::ExiledTopsOfEveryPlayer => "exiled-tops-of-every-player",
+        M::OneOfTheExiledTopsIsOneOfEach => "one-of-the-exiled-tops-is-one-of-each",
+        M::ShownHandRevealDropped => "shown-hand-reveal-dropped",
     }
 }
 
@@ -56,18 +68,37 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Each wrong compile, its CR id and the scenario stem it must fail.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
-    (M::ShownUntilStopsAtTheFirst, &["701.20b"], &["a-real-reveal-until-two-lands-puts-both-down"]),
-    (M::ShownUntilYourLibrary, &["701.20b"], &["a-real-reveal-until-four-lands-empties-an-opponents-library"]),
+    (M::ShownUntilStopsAtTheFirst, &["701.20b"], &["a-real-reveal-until-two-lands-puts-both-down", "a-real-reveal-until-two-lands-has-both-sacrificed-at-the-end-step"]),
+    (
+        M::ShownUntilYourLibrary,
+        &["701.20b"],
+        &[
+            "a-real-reveal-until-four-lands-empties-an-opponents-library",
+            "a-real-pirate-reveals-until-an-opponents-historic-permanent-and-loses-life-equal-to-its-mana-value",
+        ],
+    ),
     (M::ShownRestStaysOnTop, &["701.20b"], &["a-real-reveal-until-two-lands-leaves-the-rest-under-the-library"]),
     (M::ShownCountReadLate, &["701.20b", "608.2i"], &["a-real-reveal-until-an-artifact-counts-every-card-revealed", "a-real-discarded-hand-counts-the-card-that-came-back"]),
     (M::ShownInLibraryReadEarly, &["701.20b"], &["a-real-reveal-at-end-step-asks-nothing-more-once-the-card-is-on-the-battlefield"]),
     (M::ShownTopsOfOpponentsOnly, &["701.20b"], &["a-real-top-card-of-each-library-makes-a-token-for-each-nonland"]),
-    (M::ShownTestIgnored, &["701.20b"], &["a-real-attack-pumps-attackers-for-each-nonland-top-card"]),
+    (M::ShownTestIgnored, &["701.20b"], &["a-real-attack-pumps-attackers-for-each-nonland-top-card", "a-real-reveal-with-one-land-in-the-library-puts-that-one"]),
     (M::ShownAtRandomFromYourHand, &["701.20a"], &["a-real-random-card-of-a-hand-deals-its-mana-value"]),
-    (M::ShownHandFilterIgnored, &["701.20a"], &["a-real-revealed-hand-draws-for-its-lands-of-a-type-and-cards-of-a-colour"]),
+    (M::ShownHandFilterIgnored, &["701.20a"], &["a-real-revealed-hand-draws-for-its-lands-of-a-type-and-cards-of-a-colour", "a-real-hand-is-still-revealed-when-the-chosen-creature-left"]),
     (M::LookedAtCardsStay, &["701.20e"], &["a-real-look-orders-another-players-top-cards-then-may-shuffle"]),
     (M::ExiledUntilUncastStays, &["401.4"], &["a-real-exile-until-an-instant-casts-it-or-puts-all-under-the-library"]),
+    (M::TwoKindsMoveOne, &["608.2h"], &["a-real-hit-puts-the-last-two-cards-of-a-library-down-together"]),
+    (M::RestOfALookStays, &["608.2h"], &["a-real-look-puts-a-land-down-and-a-creature-card-in-hand", "a-real-look-that-takes-nothing-puts-all-five-under-the-library"]),
     (M::ExiledTopsOfEveryPlayer, &["406.1"], &["a-real-exile-of-each-opponents-top-card-lets-its-controller-cast-them"]),
+    (M::OneOfTheExiledTopsIsOneOfEach, &["118.3"], &["a-real-rat-lets-one-of-four-exiled-cards-be-played-for-life"]),
+    (
+        M::ShownHandRevealDropped,
+        &["701.20a", "701.20b"],
+        &[
+            "a-real-wizard-reveals-x-random-cards-and-discards-every-matching-card-revealed",
+            "a-real-sorcery-reveals-a-hand-card-and-puts-it-down-when-it-shares-a-permanents-name",
+            "a-real-elf-reveals-a-creature-from-hand-and-puts-it-onto-the-battlefield",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -83,5 +114,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ShownHandFilterIgnored, "gx-front::lower::lanes::shown_set"),
     (M::LookedAtCardsStay, "gx-front::lower::library::look_read"),
     (M::ExiledUntilUncastStays, "gx-front::lower::library::until"),
+    (M::TwoKindsMoveOne, "gx-compile::routine::pick"),
+    (M::RestOfALookStays, "gx-compile::routine::each_obj"),
     (M::ExiledTopsOfEveryPlayer, "gx-front::lower::lanes::exiled_tops"),
+    (M::OneOfTheExiledTopsIsOneOfEach, "gx-front::lower::player_rule::top"),
+    (M::ShownHandRevealDropped, "gx-compile::routine::reveal_set"),
 ];

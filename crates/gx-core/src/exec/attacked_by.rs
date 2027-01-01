@@ -61,17 +61,24 @@ pub fn of<G: EmitStore + ?Sized>(g: &mut G, v: &View<'_>, si: usize) -> Option<u
     (chars::types(&e) & ty::BATTLE == 0).then_some(t)
 }
 
-/// The `GET` of `prop::ATTACKED` for the source `src` of the resolving ability, which has left
+/// The `GET` of `prop::ATTACKED` for the source `src` of the resolving ability, or an object of its
+/// event (the event group at `group`), which has left
 /// the battlefield (CR 113.7a, 608.2h): the player it was attacking as it left, during that
 /// combat, or the permanent, if that is still there and still a planeswalker.
-pub fn departed<G: EmitStore + ?Sized>(g: &mut G, v: &View<'_>, src: u32) -> Option<u32> {
+pub fn departed<G: EmitStore + ?Sized>(
+    g: &mut G,
+    v: &View<'_>,
+    group: Option<u16>,
+    src: u32,
+) -> Option<u32> {
     // Engine point (CR 608.2h): wrong, an object that has left attacked nothing.
     if !in_combat_phase(g.regions().turn_plan.cursor)
         || gx_state::mutant::on("departed-attacker-attacks-nothing")
     {
         return None;
     }
-    let t = crate::act::lki::held_lki_attacked(g, src)?;
+    let t = crate::act::lki::held_lki_attacked(g, src)
+        .or_else(|| crate::act::lki::group_lki_attacked(g, group, src))?;
     if t < super::SEAT_LIMIT {
         return Some(t);
     }

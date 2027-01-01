@@ -270,7 +270,8 @@ The undo mark buffer is a store region ([D6](00-decisions.md)), so undo needs no
 
 Some parts of a program only a few cards bring: a dungeon (and the Rooms read from
 it), a dungeon begun only by name, a day and night keyword, a state trigger, a Saga, a
-Siege, madness, suspend. `Program::rare` is one word with a bit of each
+Siege, madness, suspend, a trigger on the first time a permanent becomes tapped or gets
+counters in a turn. `Program::rare` is one word with a bit of each
 (`gx_prog::rare`), made once with the program. `act::commit` reads it once and the
 priority loop tests it once; what also needs the store's state is asked behind the
 bit, in a cold function. A program that does not keep its word has it read off its

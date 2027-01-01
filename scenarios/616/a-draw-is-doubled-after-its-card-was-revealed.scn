@@ -1,0 +1,55 @@
+# p2 would draw two cards, and has an effect that reveals the top card in place of a draw (Oracle id 47a080c4)
+# and one that doubles a draw (Oracle id 692a6833). p2 has the first apply first to the first draw. The top
+# card is no creature, so it is drawn: that draw is doubled, and the creature under it is drawn unrevealed.
+scenario a-draw-is-doubled-after-its-card-was-revealed
+cites 616.1 614.5
+source cr-rule 616.1
+seats 4
+format commander
+tag oracle replace draw multiplayer
+def "Bright Return" oracle 47a080c4-ff04-4f52-aca0-2b8e4f4d931e
+def "Two Pages" oracle 8f32ceb2-92c2-4dde-bf73-40bb79c3fcef
+def "Twin Thought" oracle 692a6833-3014-42f6-b1ad-333bb3292c65
+def "Grave Bear" oracle d04a836b-7e42-424d-9600-42a40d0dfccd
+
+[setup]
+card p2 battlefield "Bright Return" as @r
+card p2 battlefield "Twin Thought" as @t
+card p2 hand "Two Pages" as @w
+mana p2 {3}{U}
+card p2 library "Filler Card" as @a
+card p2 library "Grave Bear" as @b
+card p2 library "Grave Bear" as @c
+card p2 library "Filler Card" as @e
+card p1 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @w target p2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @r
+
+[expect]
+zone @a hand
+zone @b hand
+decision p2 choose
+
+[actions]
+p2 choose @r
+
+[expect]
+zone @c graveyard
+zone @e library
+count p2 hand 2

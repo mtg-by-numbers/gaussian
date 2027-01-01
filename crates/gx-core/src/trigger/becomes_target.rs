@@ -29,10 +29,55 @@ fn row(target: u32, stack_obj: u32, caster: u8) -> Event {
         .with_cause(act_kind::BECOMES_TARGET)
 }
 
-/// Observes every distinct object that stack object `stack_obj`, controlled by
+/// The `Act` row of player `target` becoming the target of stack object `stack_obj` controlled by `caster`.
+#[cold]
+fn player_row(target: u32, stack_obj: u32, caster: u8) -> Event {
+    // Engine point (CR 603.2): wrong, whoever is targeted, the first player is named.
+    let target = if gx_state::mutant::on("player-target-is-the-first-player") {
+        0
+    } else {
+        target
+    };
+    Event::new(K::Act, 0)
+        .with_b(stack_obj)
+        .with_c(target)
+        .with_seat(caster)
+        .with_cause(act_kind::PLAYER_TARGETED)
+}
+
+/// The row of `target`, a player or an object; none for a player while nothing listed hears an `Act`.
+/// `heard` keeps the answer for the targets after the first player.
+#[inline(always)]
+fn row_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    target: u32,
+    (stack_obj, caster): (ObjRef, u8),
+    heard: &mut Option<bool>,
+) -> Option<Event> {
+    if target >= crate::exec::SEAT_LIMIT {
+        return Some(row(target, stack_obj.to_u32(), caster));
+    }
+    let heard = match *heard {
+        Some(h) => h,
+        None => *heard.insert(acts_heard(cx)),
+    };
+    heard.then(|| player_row(target, stack_obj.to_u32(), caster))
+}
+
+/// Whether some listed trigger may hear an `Act` row: read from the trigger index's kind mask, which is not
+/// built anew for it.
+#[inline(never)]
+fn acts_heard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> bool {
+    gx_view::trig_index::may_hear(&*cx.g, &mut *cx.d, cx.env.derive.prog)
+        .is_none_or(|kinds| kinds & K::Act.mask() != 0)
+}
+
+/// Observes every distinct object and player that stack object `stack_obj`, controlled by
 /// `caster`, targets (CR 603.2c: one trigger per object), once it is put on the
 /// stack with its targets chosen. Costs nothing for a stack object with no
-/// object target.
+/// target, or with only players while nothing hears an `Act` row.
 #[inline(never)]
 pub fn on_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -90,23 +135,21 @@ fn aimed_at<const N: usize, J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
 ) -> Result<(), StepError> {
     let mut rows = [Event::ZERO; N];
     let mut n = 0usize;
-    {
-        let r = cx.g.regions();
-        for i in 0..count {
-            let Some(v) = r.targets.get(first + i).map(|o| o.to_u32()) else {
-                continue;
-            };
-            let seen = rows.get(..n).is_some_and(|rs| rs.iter().any(|e| e.a == v));
-            if v >= crate::exec::SEAT_LIMIT
-                && !seen
-                && let Some(dst) = rows.get_mut(n)
-            {
-                *dst = row(v, stack_obj.to_u32(), caster);
-                n += 1;
-                // Engine point (CR 603.2c): only the first object is heard.
-                if gx_state::mutant::on("becomes-target-first-only") {
-                    break;
-                }
+    let mut heard = None;
+    for i in 0..count {
+        let v = cx.g.regions().targets.get(first + i).map(|o| o.to_u32());
+        let Some(to) = v.and_then(|v| row_of(cx, v, (stack_obj, caster), &mut heard)) else {
+            continue;
+        };
+        let seen = rows
+            .get(..n)
+            .is_some_and(|rs| rs.iter().any(|e| (e.a, e.c()) == (to.a, to.c())));
+        if !seen && let Some(dst) = rows.get_mut(n) {
+            *dst = to;
+            n += 1;
+            // Engine point (CR 603.2c): only the first object is heard.
+            if gx_state::mutant::on("becomes-target-first-only") {
+                break;
             }
         }
     }
@@ -172,7 +215,7 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
-/// The distinct objects `targets`, at most a run of them, became targets of spell
+/// The distinct objects and players `targets`, at most a run of them, became targets of spell
 /// `stack_obj`, which `controller` controls, by a change of its targets (CR 115.7,
 /// 702.21a): the ward triggers, then [`on_targets`]' own for these alone. The
 /// spell's controller is asked about, whoever chose the targets.
@@ -188,10 +231,19 @@ pub(crate) fn changed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         cx, stack_obj, controller, targets,
     )?;
     let mut rows = [Event::ZERO; stack_word::MAX_TARGETS];
-    for (dst, &v) in rows.iter_mut().zip(targets) {
-        *dst = row(v, stack_obj.to_u32(), controller);
+    let (mut n, mut heard) = (0usize, None);
+    for &v in targets {
+        if let Some(to) = row_of(cx, v, (stack_obj, controller), &mut heard)
+            && let Some(dst) = rows.get_mut(n)
+        {
+            *dst = to;
+            n += 1;
+        }
     }
-    hear(cx, rows.get(..targets.len()).unwrap_or(&[]))
+    if n == 0 {
+        return Ok(());
+    }
+    hear(cx, rows.get(..n).unwrap_or(&[]))
 }
 
 /// Whether stack object `stack_obj`'s targets include one that makes its

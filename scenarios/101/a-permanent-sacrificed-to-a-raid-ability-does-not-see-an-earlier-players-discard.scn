@@ -1,0 +1,44 @@
+scenario a-permanent-sacrificed-to-a-raid-ability-does-not-see-an-earlier-players-discard
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag oracle
+def "Stand-in A" oracle a3643f66-dfa2-4275-a093-23e162496354
+def "Stand-in B" oracle 00fdcc19-88ed-46c3-91f0-095806228105
+def "Stand-in C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+mana p1 {3}{B}
+card p1 battlefield "Stand-in A" as @x
+card p3 battlefield "Stand-in B" as @w
+card p2 hand "Stand-in C" as @f
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p4
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @f
+p3 choose @w
+
+[expect]
+zone @f graveyard
+zone @w graveyard
+stack 0
+life p2 40
+life p3 40

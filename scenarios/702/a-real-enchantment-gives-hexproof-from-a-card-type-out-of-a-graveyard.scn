@@ -1,0 +1,79 @@
+# At the beginning of combat on its controller's turn an enchantment gives each of that player's creatures the keywords that
+# the creature cards in that player's graveyard have (CR 113.10, 611.2c). One flies and has hexproof from artifacts,
+# creatures and enchantments (CR 702.11d), another of an opponent has trample, which is not given. An artifact of an
+# opponent can't target the creatures then, a black instant can. They keep all that though the card leaves the graveyard, and
+# a creature that enters later has nothing.
+scenario a-real-enchantment-gives-hexproof-from-a-card-type-out-of-a-graveyard
+cites 702.11d 611.2c
+source cr-rule 702.11d
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Shared Wounds" oracle 689c9a49-d0f5-494a-9fa2-948cd5517e74
+def "Grave Lord" oracle 3ddde895-12aa-488a-94fb-27a1064bdb72
+def "Cliff Bird" oracle 01f07ab9-3c3e-4fea-9cd6-543a5b7056b8
+def "Great Boar" oracle 0eb41c36-5910-41fd-97fc-1cae2332e5c5
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Wire Snare" oracle 456f2991-ab64-41bc-9bd1-a1b1e7993ed6
+def "Quick End" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Low Marsh" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+autopay
+card p1 battlefield "Shared Wounds"
+card p1 battlefield "Plain Cub" as @a
+card p1 battlefield "Moss Cub" as @b
+card p2 battlefield "Moss Cub" as @theirs
+card p1 graveyard "Grave Lord" as @n
+card p1 graveyard "Cliff Bird" as @r
+card p2 graveyard "Great Boar"
+card p1 hand "Plain Cub" as @late
+card p2 battlefield "Wire Snare" as @snare
+card p2 hand "Quick End" as @k
+card p2 battlefield "Low Marsh" x 5
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @a flying
+has-keyword @b flying
+not-keyword @a trample
+not-keyword @theirs flying
+
+[actions]
+p1 op EXILE @r
+p1 op EXILE @n
+p1 op MOVE @late battlefield
+p1 pass
+p2 activate @snare
+
+[expect]
+has-keyword @a flying
+offered target @theirs
+offered target @late
+not-offered target @a
+not-offered target @b
+not-keyword @late flying
+
+[actions]
+p2 choose target @theirs
+p2 cast @k target @a
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @a graveyard

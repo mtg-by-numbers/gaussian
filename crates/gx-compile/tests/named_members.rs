@@ -138,9 +138,9 @@ fn the_source_and_a_target_move_in_one_batch() {
     assert_eq!(count(&c, Opcode::ForEachObj), 0, "{c:?}");
 }
 
-/// A set that names members and also filters is not a list of members: it is
-/// an ordinary filtered loop, whose filter reads the targets of the resolving
-/// object (CR 608.2b), not a batch of single objects.
+/// A set that names members and also filters is not a list of members: it is a
+/// filtered loop over the targets that are legal still (CR 608.2b), not a batch of
+/// single objects and no scan of the battlefield.
 #[test]
 fn a_named_member_with_another_test_is_a_filtered_loop() {
     let set = ObjSet::Zone {
@@ -164,7 +164,8 @@ fn a_named_member_with_another_test_is_a_filtered_loop() {
         .iter()
         .map(|o| Instr::decode(*o).expect("valid op").op)
         .collect();
-    assert_eq!(count(&c, Opcode::ForEachObj), 1, "{c:?}");
+    let ops = [Opcode::SetAdd, Opcode::ForEachIn, Opcode::ForEachObj];
+    assert_eq!(ops.map(|o| count(&c, o)), [2, 1, 0], "{c:?}");
 }
 
 /// CR 115.3, 608.2b, 608.2c: inside a multi-target union batch, deduplicating a

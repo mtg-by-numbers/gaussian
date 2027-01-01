@@ -1,0 +1,63 @@
+# Four seats. A real artifact creature has all activated abilities of the artifact cards in its
+# controller's graveyard (Oracle id 1ef3b48a-55ef-422e-ac7f-e1c1057eec2c). Two copies of a real artifact lie
+# there (8110f15d-82db-4299-a959-09c22475daec): one ability exiles the top card face down, the other lets its
+# controller play the cards exiled with it. The second ability of one copy opens nothing that the first of the
+# other hid; that of the same copy opens it (CR 607.5).
+scenario a-real-gained-pair-that-hides-a-card-opens-its-own-alone
+cites 607.5
+source cr-rule 607.5
+seats 4
+format commander
+tag multiplayer oracle
+def "Scholar" oracle 1ef3b48a-55ef-422e-ac7f-e1c1057eec2c
+def "Hush Relic" oracle 8110f15d-82db-4299-a959-09c22475daec
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Scholar" as @s
+card p1 graveyard "Hush Relic" as @x
+card p1 graveyard "Hush Relic" as @y
+card p1 library "Moss Bear" as @a
+mana p1 {W}{W}{G}{G}{G}{G}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+p1 op UNTAP @s
+
+[expect]
+zone @a exile
+face-down @a
+hidden-from @a p2
+not-castable-impulse @a
+
+[actions]
+p1 activate @s ability 3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op UNTAP @s
+
+[expect]
+not-castable-impulse @a
+
+[actions]
+p1 activate @s ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable-impulse @a

@@ -1,0 +1,21 @@
+# 62d1300f: every player has 40 life, so there is no target and the ability cannot be activated.
+scenario a-real-ability-is-not-offered-while-no-opponent-has-more-life
+cites 113.3b
+source cr-rule 113.3b
+seats 4
+format commander
+tag control players oracle multiplayer
+def "Card A" oracle 62d1300f-2b76-42b9-8e6c-f920712cd547
+
+[setup]
+card p1 battlefield "Card A" as @e
+mana p1 {W}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @e

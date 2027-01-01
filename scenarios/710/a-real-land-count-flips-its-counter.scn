@@ -1,0 +1,59 @@
+# The ability counts the lands after the controller may have put one down: ten flip it, nine do not, and both answers are
+# played (CR 710.1b, 608.2c).
+scenario a-real-land-count-flips-its-counter
+cites 710.1b
+source cr-rule 710.1b
+seats 4
+format commander
+tag faces oracle multiplayer
+def "Tiller" oracle cb952c81-c7bb-4670-938d-296d35551986
+def "Hut" oracle a75445d3-1303-4bb5-89ad-26ea93fecd48
+
+[setup]
+card p1 battlefield "Tiller" as @t
+card p1 battlefield "Hut" x 9
+mana p1 {G}{G}{4}
+card p1 hand "Hut" as @h
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @t ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+stats @t 2 1
+zone @h hand
+
+[actions]
+p1 op UNTAP @t
+p1 activate @t ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @h
+
+[expect]
+zone @h battlefield
+stats @t 3 3
+colour @t G
+
+[actions]
+p1 op UNTAP @t
+p1 activate @t ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature

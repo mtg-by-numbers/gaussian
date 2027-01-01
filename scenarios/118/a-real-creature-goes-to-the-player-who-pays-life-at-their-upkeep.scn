@@ -1,0 +1,52 @@
+# At each upkeep that player, not the creature's controller, may pay two mana or 2 life and gains control of the creature if they do;
+# the next one declines and it stays (CR 603.2, 118.12).
+# Real Oracle cards:
+# - Card D (3e1a7146-75d5-499f-8718-303bc6ea139b): a creature that a player may take at their upkeep for {R}{R} or 2 life.
+scenario a-real-creature-goes-to-the-player-who-pays-life-at-their-upkeep
+cites 118.12
+source cr-rule 118.12
+seats 3
+format commander
+tag trigger upkeep control cost oracle multiplayer
+def "Card D" oracle 3e1a7146-75d5-499f-8718-303bc6ea139b
+
+[setup]
+card p1 battlefield "Card D" as @d
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose yes
+
+[expect]
+controller @d p2
+life p2 38
+life p1 40
+
+[actions]
+p2 pass-to p3 upkeep
+p3 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose no
+
+[expect]
+controller @d p2
+life p3 40

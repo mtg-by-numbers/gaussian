@@ -6,12 +6,15 @@
 //! the record's routine and part, as `b` names the copied value on the row of an entry copy
 //! (`copying`). A flag tells the two apart.
 //!
+//! What a permanent makes of the others that enter ([`made`]) is such a row too, staged as the entry is.
+//!
 //! Cost: one pass of `rows` when the batch holds no such row (no scan per layer or per test); else
 //! one scan of the batch per test of its entries.
 
+use gx_state::event::emit::CE_ADD_MADE;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::{self, ObjRef};
-use gx_state::zone::{self, Cause};
+use gx_state::zone::Cause;
 use gx_view::ce;
 use gx_view::ce::part::{Part, Program};
 use gx_view::derive::{Buffer, PullCx, Source};
@@ -21,27 +24,46 @@ use crate::replace::{ReplError, Rows};
 /// The flag of a `CeAdd` row whose `b` names the parts its object enters with.
 const ENTERS: u8 = 4;
 
-/// Bit 24 of `b` on an `ENTERS` `CeAdd` row: the effect applies only when the
-/// entering permanent is a creature as it enters (CR 608.2c, 611.2e, 614.12).
-const IF_CREATURE: u32 = 1 << 24;
+/// The record row `ev` marked as one of an object that enters with the parts from `(routine, part)`.
+/// Behind a gate ([`super::when`]) it is one only if the object passes the test.
+pub(crate) fn row(ev: Event, (routine, part): (u16, u8)) -> Event {
+    ev.with_b(u32::from(routine) | u32::from(part) << 16)
+        .with_flags(ev.flags() | ENTERS)
+}
 
-/// The record row `ev` marked as one of an object that enters with the parts from `(routine, part)`,
-/// guarded by "if it's a creature" when `if_creature` is true.
-pub(crate) fn row(ev: Event, (routine, part): (u16, u8), if_creature: bool) -> Event {
-    let b = u32::from(routine) | u32::from(part) << 16 | if if_creature { IF_CREATURE } else { 0 };
-    ev.with_b(b).with_flags(ev.flags() | ENTERS)
+/// The row of what a permanent on the battlefield makes the object `me`, that `ctl` will control, as it
+/// enters (CR 614.1c, 614.12): the parts from `(routine, part)`, the first of layer `layer`, into the free
+/// record `k`. Its record stands in the row and not in staged words, as such a row is made for tokens too,
+/// whose number a replacement effect of the same batch may change.
+pub(super) fn made(
+    (me, ctl, batch): (u32, u8, u16),
+    (routine, part): (u16, u8),
+    (layer, k): (u8, usize),
+) -> Event {
+    row(Event::new(K::CeAdd, batch), (routine, part))
+        .with_a(me)
+        .with_b(u32::from(routine) | u32::from(part) << 16 | u32::from(layer) << 24)
+        .with_c(k as u32)
+        .with_seat(ctl)
+        .with_flags(ENTERS | CE_ADD_MADE)
+}
+
+/// Whether the staged row `r` holds its record itself ([`made`]).
+#[inline]
+pub(crate) fn is_made(r: &Event) -> bool {
+    r.kind == K::CeAdd as u8 && r.flags() & CE_ADD_MADE != 0
+}
+
+/// Whether `r` indexes no payload words: such a record, or a patch that its row says whole.
+#[inline]
+pub(crate) fn whole(r: &Event) -> bool {
+    is_made(r) || r.kind == K::PatchAdd as u8 && r.flags() & CE_ADD_MADE != 0
 }
 
 /// Whether `r`, a `CeAdd` row, is such a one.
 #[inline]
 pub(crate) fn is(r: &Event) -> bool {
     r.flags() & ENTERS != 0
-}
-
-/// Whether `r`, a `CeAdd` row, waits for an "if it's a creature" entry check.
-#[inline]
-pub(super) fn is_if_creature(r: &Event) -> bool {
-    is(r) && r.b & IF_CREATURE != 0
 }
 
 /// The rows of `rows` after move `ev` (before the next move) when the batch holds any entering
@@ -76,14 +98,16 @@ fn span_slow<'a>(rows: &'a [Event], ev: &Event) -> &'a [Event] {
     }
 }
 
-/// The parts carried by the entering-effect `CeAdd` rows inside `slice` (from [`span`]).
+/// The parts carried by the entering-effect `CeAdd` rows inside `slice` (from [`span`]), up to the first
+/// whose gate is not settled: what stands behind a gate is not on the object yet.
 pub(super) fn parts_in<'a>(
     prog: &'a dyn Program,
     slice: &'a [Event],
 ) -> impl Iterator<Item = Part> + 'a {
     slice
         .iter()
-        .filter(|r| r.kind == K::CeAdd as u8 && is(r) && !is_if_creature(r))
+        .take_while(|r| !super::when::is(r))
+        .filter(|r| r.kind == K::CeAdd as u8 && is(r))
         .flat_map(move |r| {
             let (routine, part) = (r.b as u16, (r.b >> 16) as u8);
             (part..part.saturating_add(ce::RECORD_PARTS)).map_while(move |i| prog.part(routine, i))
@@ -111,73 +135,8 @@ pub(crate) fn drop_after(rows: &mut Rows<'_>, from: usize) {
     }
 }
 
-/// Evaluates each staged `IF_CREATURE` entering `CeAdd` row against the permanent as it enters
-/// (CR 608.2c, 611.2e, 614.12, 205.3d): keeps it (clearing `IF_CREATURE`) if the entering permanent
-/// is a creature, otherwise drops it so the effect is never created.
-#[inline]
-pub(super) fn filter_conditional<G: EmitStore + Source>(
-    g: &mut G,
-    d: &mut G::Derived,
-    pcx: &mut PullCx<'_>,
-    rows: &mut Rows<'_>,
-) -> Result<(), ReplError>
-where
-    G::Derived: Buffer,
-{
-    if !rows
-        .rows()
-        .iter()
-        .any(|r| r.kind == K::CeAdd as u8 && is_if_creature(r))
-    {
-        return Ok(());
-    }
-    filter_conditional_slow(g, d, pcx, rows)
-}
-
-/// End of the rows following a move at `start`, and whether any is a conditional `CeAdd`.
-fn cond_span(rows: &[Event], start: usize) -> (usize, bool) {
-    let rest = rows.get(start..).unwrap_or(&[]);
-    let len = rest
-        .iter()
-        .position(|r| r.kind == K::ZoneMove as u8)
-        .unwrap_or(rest.len());
-    let has = rest
-        .get(..len)
-        .unwrap_or(&[])
-        .iter()
-        .any(|r| r.kind == K::CeAdd as u8 && is_if_creature(r));
-    (start + len, has)
-}
-
-/// Keeps (`keep`: clears `IF_CREATURE`) or drops every conditional `CeAdd` from `start` up to the
-/// next `ZoneMove`, returning the row index after the span.
-fn settle_span(rows: &mut Rows<'_>, start: usize, keep: bool) -> usize {
-    let mut k = start;
-    while k < rows.n {
-        let Some(&r) = rows.ev.get(k) else {
-            break;
-        };
-        if r.kind == K::ZoneMove as u8 {
-            break;
-        }
-        if r.kind != K::CeAdd as u8 || !is_if_creature(&r) {
-            k += 1;
-            continue;
-        }
-        if keep {
-            if let Some(slot) = rows.ev.get_mut(k) {
-                *slot = slot.with_b(slot.b & !IF_CREATURE);
-            }
-            k += 1;
-        } else {
-            rows.remove(k);
-        }
-    }
-    k
-}
-
 /// Slot index of the object moved by `mv`, or `None` if no longer live.
-fn move_slot<G: EmitStore + ?Sized>(g: &mut G, mv: &Event) -> Option<usize> {
+pub(super) fn move_slot<G: EmitStore + ?Sized>(g: &mut G, mv: &Event) -> Option<usize> {
     if mv.cause == Cause::Create as u8 {
         Some(usize::from(ObjRef::from_u32(mv.a).slot))
     } else {
@@ -185,50 +144,16 @@ fn move_slot<G: EmitStore + ?Sized>(g: &mut G, mv: &Event) -> Option<usize> {
     }
 }
 
-#[cold]
-#[inline(never)]
-fn filter_conditional_slow<G: EmitStore + Source>(
-    g: &mut G,
-    d: &mut G::Derived,
-    pcx: &mut PullCx<'_>,
-    rows: &mut Rows<'_>,
-) -> Result<(), ReplError>
-where
-    G::Derived: Buffer,
-{
-    let bf = zone::battlefield(g.regions().n);
-    let mut i = 0;
-    while i < rows.n {
-        let Some(&mv) = rows.ev.get(i) else {
-            break;
-        };
-        if mv.kind != K::ZoneMove as u8 || zone::unpack_dest(mv.c()).0 != bf {
-            i += 1;
-            continue;
-        }
-        let (end, has_cond) = cond_span(rows.rows(), i + 1);
-        if !has_cond {
-            i = end;
-            continue;
-        }
-        let keep = match move_slot(g, &mv) {
-            Some(si) => enters_as_creature(g, d, pcx, rows.rows(), si, &mv)?,
-            None => false,
-        };
-        i = settle_span(rows, i + 1, keep);
-    }
-    Ok(())
-}
-
-/// Whether the permanent in slot `si` entering under `mv` is a creature as it enters (CR 614.12).
-fn enters_as_creature<G: EmitStore + Source>(
+/// The permanent in slot `si` entering under `mv` as it would exist on the battlefield (CR 614.12); with
+/// `printed` (wrong engines only) as the face it enters with, whatever changes it there.
+pub(super) fn as_it_enters<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
     staged: &[Event],
-    si: usize,
-    mv: &Event,
-) -> Result<bool, ReplError>
+    (si, mv): (usize, &Event),
+    printed: bool,
+) -> Result<Option<super::grant::Entering>, ReplError>
 where
     G::Derived: Buffer,
 {
@@ -236,12 +161,12 @@ where
         .then(|| super::face_down_profile(staged, mv))
         .flatten();
     let Some(mut ent) = super::grant::entering_info(g, pcx.prog, staged, si, mv, down) else {
-        return Ok(false);
+        return Ok(None);
     };
-    if !gx_state::mutant::on("entering-if-creature-reads-printed")
+    if !printed
         && let Some((p, _)) = super::remove_all::project(g, d, pcx, ent.target(si), (mv, staged))?
     {
         ent.project(p);
     }
-    Ok(ent.is_creature())
+    Ok(Some(ent))
 }

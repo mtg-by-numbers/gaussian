@@ -152,15 +152,17 @@ fn the_ten_other_colour_cards_lower() {
     assert_eq!(seen, 10, "every id is one face");
 }
 
-/// A choice of another count, with exceptions, or of another kind stays refused.
+/// A choice of another count or with exceptions stays refused, and one of a number that says no lowest
+/// and highest (CR 107.1).
 #[test]
 fn other_entry_choices_stay_refused() {
     let two = choice_with("CreatureType", "[]", &ONE.replace('1', "2"), "[]");
     let except = choice_with("CreatureType", "[]", ONE, r#"[{"kind":"Any"}]"#);
     let number = entry_choice("Number", "[]");
-    for x in [two, except, number] {
+    for x in [two, except] {
         assert_eq!(enter::ability(&x), Some(Err("shape:enter choice".into())));
     }
+    assert_eq!(enter::ability(&number), Some(Err("shape:choice of a number".into())));
 }
 
 /// CR 607.2: the `Chosen` filter leaf reads the source's choice.
@@ -254,12 +256,11 @@ fn the_ten_becomes_a_chosen_type_cards_lower() {
     assert_eq!(seen, 10, "every id is one face");
 }
 
-/// The three pool cards whose static reads "is the chosen color" from the
+/// The four pool cards whose static reads "is the chosen color" from the
 /// colour chosen as the permanent entered (CR 105.3, 607.2d, 613.1e) lower,
-/// by Oracle id; the fourth (every zone) drops `Change::ChosenColor` and keeps
-/// `ObjectSet::AnyZone`.
+/// by Oracle id; the last reaches the cards of every zone.
 #[test]
-fn the_three_static_chosen_colour_cards_lower() {
+fn the_four_static_chosen_colour_cards_lower() {
     use gx_front::ir::cda::Mode;
     for (m, want) in [("Set", Mode::Set), ("Add", Mode::Add)] {
         let c = parse(&format!(r#"{{"kind":"ChosenColor","args":{{"mode":"{m}"}}}}"#));
@@ -271,24 +272,14 @@ fn the_three_static_chosen_colour_cards_lower() {
     let Some((schema, faces)) = named_faces::faces(release, include_str!("chosen_value.rs")) else {
         return;
     };
-    const IDS: [&str; 3] = [
+    const IDS: [&str; 4] = [
         "410b7faf-365c-4b73-a64d-bddbe49cfded",
         "4634fd4e-5b38-4cfb-ab73-bf3b14b3bdee",
         "c63402b2-1f8c-4004-82d8-48ea26bfe3fc",
+        "baf93873-35e6-4bf2-bdcc-78a5206422fb",
     ];
-    const EVERY_ZONE: &str = "baf93873-35e6-4bf2-bdcc-78a5206422fb";
     let mut seen = 0;
-    let mut saw_every_zone = false;
     for f in faces {
-        if f.oracle_id == EVERY_ZONE {
-            saw_every_zone = true;
-            let errs = lower::judge(&schema, f).expect_err("every-zone still refuses");
-            assert!(
-                !errs.iter().any(|e| e.contains("ChosenColor")),
-                "no ChosenColor refusal left: {errs:?}"
-            );
-            continue;
-        }
         if !IDS.contains(&f.oracle_id.as_str()) {
             continue;
         }
@@ -297,6 +288,67 @@ fn the_three_static_chosen_colour_cards_lower() {
             panic!("{} refuses: {r:?}", f.oracle_id);
         }
     }
-    assert_eq!(seen, 3, "every id is one face");
-    assert!(saw_every_zone, "every-zone card seen");
+    assert_eq!(seen, 4, "every id is one face");
+}
+
+const PLAYERS: &str = r#"[{"kind":"Players","args":{"kind":"All"}}]"#;
+const OPPONENTS: &str =
+    r#"[{"kind":"Players","args":{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}}]"#;
+
+/// CR 614.12, 102.3: "as this enters, choose a player" and "... an opponent"; any other set of
+/// players refuses.
+#[test]
+fn entry_choice_of_a_player_lowers() {
+    let entry = |options: &str| lowered_entry(&entry_choice("Player", options));
+    assert_eq!(entry(PLAYERS).choose, Some(Choose::Player));
+    assert_eq!(entry(OPPONENTS).choose, Some(Choose::Opponent));
+    let theirs = OPPONENTS.replace("AbilityController", "EventSubject");
+    for no in ["[]", theirs.as_str()] {
+        assert!(matches!(
+            enter::ability(&entry_choice("Player", no)),
+            Some(Err(_))
+        ));
+    }
+}
+
+/// CR 607.2d: "the chosen player" is a player the face chooses as it enters: a face that names one
+/// and chooses none refuses, and so does one that only chooses in a resolution.
+#[test]
+fn a_face_that_names_the_chosen_player_must_choose_one() {
+    use gx_front::ogram::FaceRec;
+    let face = |abilities: &[&str]| FaceRec {
+        oracle_id: "00000000-0000-0000-0000-000000000000".into(),
+        name: "Stub Card".into(),
+        pool: true,
+        layout: "normal".into(),
+        status: "unique".into(),
+        readings: 1,
+        face_index: 0,
+        printed_pt: "Known".into(),
+        meld: None,
+        card: parse(&format!(
+            r#"{{"abilities":[{}],"characteristics":{{"card_types":["Artifact"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":null,"power_toughness":null,"subtypes":[],"supertypes":[]}}}}"#,
+            abilities.join(",")
+        )),
+    };
+    let enters = format!(
+        r#"{{"kind":"Replacement","args":{{"active":"SourceEntering","event":{{"Enter":{{"objects":{{"kind":"SameObject","args":{{"kind":"Source"}}}}}}}},"body":{{"instructions":[{{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"ChooseValue","args":{{"choosers":{{"kind":"One","args":{{"kind":"AbilityController"}}}},"kind":"Player","terms":{{"count":{ONE},"options":{PLAYERS},"except":[],"ordered":false,"random":false,"secret":false,"unchosen":false}}}}}}}}}}]}}}}}}"#
+    );
+    let step = r#"{"kind":"Triggered","args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":[{"kind":"Effect","args":{"operation":{"kind":"Draw","args":{"amount":{"kind":"Constant","args":1},"players":{"kind":"One","args":{"kind":"AbilityController"}}}},"result":4294967295}}]},"event":{"Turn":{"players":{"kind":"One","args":{"kind":"Chosen"}},"point":"UpkeepBegins"}},"intervening_if":null,"limits":{"per_turn":null,"total":null}}}"#;
+    let kept = Err("shape:chosen player kept".to_string());
+    assert_eq!(lower::lower(&face(&[step])).map(|_| ()), kept);
+    assert_eq!(lower::lower(&face(&[&enters, step])).map(|_| ()), Ok(()));
+    // What a triggered ability chose stays with it: a static that reads "the chosen name" has none.
+    let choice = |what: &str| format!(
+        r#"{{"instructions":[{{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"ChooseValue","args":{{"choosers":{{"kind":"One","args":{{"kind":"AbilityController"}}}},"kind":"{what}","terms":{{"count":{ONE},"options":[],"except":[],"ordered":false,"random":false,"secret":false,"unchosen":false}}}}}}}}}}]}}"#
+    );
+    let named = format!(
+        r#"{{"kind":"Triggered","args":{{"announcement":{{"modes":null,"targets":[]}},"body":{},"event":{{"ZoneChange":{{"from":null,"objects":{{"kind":"SameObject","args":{{"kind":"Source"}}}},"to":"Battlefield"}}}},"intervening_if":null,"limits":{{"per_turn":null,"total":null}}}}}}"#,
+        choice("CreatureType")
+    );
+    let reads = r#"{"kind":"Static","args":{"affected":{"Objects":{"kind":"Zone","args":{"filter":{"kind":"Chosen","args":"CreatureType"},"kind":"Permanent","scope":{"Shared":"Battlefield"}}}},"changes":[{"kind":"GrantKeyword","args":{"kind":"Trample"}}],"kind":"Ordinary"}}"#;
+    let refused = Err("shape:choice of a triggered ability kept".to_string());
+    assert_eq!(lower::lower(&face(&[&named, reads])).map(|_| ()), refused);
+    assert_eq!(lower::lower(&face(&[&named])).map(|_| ()), Ok(()));
+    assert_eq!(lower::lower(&face(&[reads])).map(|_| ()), Ok(()));
 }

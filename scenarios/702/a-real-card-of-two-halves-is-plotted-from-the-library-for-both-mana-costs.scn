@@ -1,0 +1,37 @@
+# The mana cost of a card with two halves is that of both, six mana here (CR 709.4b); five do not pay it.
+scenario a-real-card-of-two-halves-is-plotted-from-the-library-for-both-mana-costs
+cites 702.170a
+source cr-rule 702.170a
+seats 4
+format commander
+tag oracle multiplayer keyword plot library split
+def "Quiet Schemer" oracle 764f6412-c4ff-4eec-9a9d-870661f97f8b
+def "Two Halves" oracle 21591447-c045-4317-8d0e-705627aa157b
+def "Plain Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Quiet Schemer" as @a
+card p1 library "Two Halves" as @c1
+card p1 library "Plain Ox" as @c2
+mana p1 {2}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-playable @c1 given-plot
+
+[actions]
+p1 op ADD_MANA p1 598784
+
+[expect]
+playable @c1 given-plot
+
+[actions]
+p1 play @c1 given-plot
+
+[expect]
+zone @c1 exile

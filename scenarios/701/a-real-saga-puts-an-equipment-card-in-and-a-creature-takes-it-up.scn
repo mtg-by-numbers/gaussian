@@ -1,0 +1,57 @@
+# Four seats. The second chapter of a real Saga puts an Equipment card of the hand or the
+# graveyard of p1 onto the battlefield, and a creature p1 controls may take it up. The
+# creature of p2 is not offered.
+scenario a-real-saga-puts-an-equipment-card-in-and-a-creature-takes-it-up
+cites 701.3 715.2b
+source cr-rule 701.3
+seats 4
+format commander
+tag saga attach choose oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Blade" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in Saga" oracle 77322d69-330e-4b00-b984-62c6d45c9540
+
+[setup]
+card p1 battlefield "Stand-in Saga" as @c counter lore 1
+card p1 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Bear" as @o
+card p1 hand "Stand-in Blade" as @e
+card p1 graveyard "Stand-in Ring" as @g
+card p2 graveyard "Stand-in Blade" as @x
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @e
+not-offered choose @g
+not-offered choose @x
+
+[actions]
+p1 choose @e
+
+[expect]
+decision p1 choose
+offered choose @b
+not-offered choose @o
+offered choose done
+
+[actions]
+p1 choose @b
+
+[expect]
+zone @e battlefield
+attached @e @b
+stats @b 4 2

@@ -1,0 +1,49 @@
+# Mana of any type may be spent on creature spells (CR 609.4b), and the total stays {6}{B}: a card exiled with
+# delve pays for generic mana alone (CR 702.66a). So seven cards pay for no cast, from the hand or from the
+# graveyard, and with one red mana six of them do.
+scenario a-card-exiled-with-delve-pays-no-coloured-symbol-though-any-mana-does
+cites 702.66a 609.4b
+source cr-rule 702.66a
+seats 4
+format commander
+tag cast mana cost oracle multiplayer
+def "Stand-in Any" oracle 4f890d42-e4f1-4eed-aa6c-718865de8927
+def "Stand-in Yard" oracle e4625704-1d52-44e4-804f-2f45644d76ac
+def "Stand-in Delve" oracle 315772f2-abd2-4681-b8c8-1db4b0ccbbcd
+def "Stand-in Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Any" as @any
+card p1 battlefield "Stand-in Yard" as @yard
+card p1 hand "Stand-in Delve" as @hand
+card p1 graveyard "Stand-in Delve" as @card
+card p1 graveyard "Stand-in Land" x 7
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @hand
+not-castable-as @card grave-creature
+
+[actions]
+p1 op ADD_MANA p1 74496
+
+[expect]
+castable @hand
+castable-as @card grave-creature
+
+[actions]
+p1 cast @hand
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hand battlefield
+pool p1 0

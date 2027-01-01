@@ -1,0 +1,91 @@
+# CR 603.7c, 701.21a: four seats; 9155f78e (2/4) attacks p2 and is blocked by @blocker1 (2/2) and
+# @blocker2 (0/4). After both becomes-blocked triggers resolve, p1 destroys @blocker1 before combat
+# damage. @blocker2 survives combat damage and is sacrificed at end of combat, so p2 creates exactly
+# one 0/2 Wall token (2005-11-01 ruling).
+scenario a-real-golem-blocker-sacrifices-at-end-of-combat-and-creates-a-wall-token
+cites 603.7c 701.21a
+source cr-rule 603.7c
+seats 4
+format commander
+tag combat trigger delay sacrifice token oracle multiplayer
+def "Stand-in Golem" oracle 9155f78e-0ccc-4e08-ae79-ef5b2db1183f
+def "Stand-in Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wall" oracle 3a7478d7-b33e-4227-8cc3-b30643624d56
+def "Stand-in Kill" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Golem" as @golem
+card p1 hand "Stand-in Kill" as @kill
+card p1 battlefield "Stand-in Swamp" as @sw1
+card p1 battlefield "Stand-in Swamp" as @sw2
+card p1 battlefield "Stand-in Swamp" as @sw3
+card p2 battlefield "Stand-in Hound" as @blocker1
+card p2 battlefield "Stand-in Wall" as @blocker2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @golem p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @blocker1 @golem
+p2 block @blocker2 @golem
+# Two becomes-blocked triggers go on the stack; order and resolve them.
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Destroy @blocker1 before combat damage so its delayed trigger cannot sacrifice it.
+p1 activate @sw1
+p1 activate @sw2
+p1 activate @sw3
+p1 cast @kill target @blocker1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Advance through combat damage to end of combat.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# At end of combat, both delayed triggers trigger; only @blocker2 is sacrificed (+1 Wall token).
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @golem graveyard
+zone @blocker1 graveyard
+zone @blocker2 graveyard
+count p2 battlefield 1

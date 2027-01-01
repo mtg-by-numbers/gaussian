@@ -1,0 +1,46 @@
+# b8ee0dfc-f588-43b6-ab96-f3a3c58a8a3d exiles the card of a creature that died and copies the creature.
+# The target is a clone of a 3/1, so the copy shows what it last was (CR 608.2h, 707.2).
+scenario a-real-copy-of-a-dead-clone-copies-what-it-had-copied-b8ee0dfc
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag copy token oracle multiplayer
+def "Quick Raider" oracle 29f22168-21aa-4ca9-ab72-b09396a12c76
+def "Dusk Shepherd" oracle b8ee0dfc-f588-43b6-ab96-f3a3c58a8a3d
+def "Stand-in Clone" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+
+[setup]
+card p1 battlefield "Quick Raider" as @b
+card p1 hand "Stand-in Clone" as @x
+card p1 battlefield "Dusk Shepherd" as @s
+mana p1 {W}{W}{W}{W}{W}{W}
+mana p1 {U}{U}{U}{U}{U}{U}
+mana p1 {B}{B}{B}{B}{B}{B}
+await-copy @t @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b
+p1 op DESTROY @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+tokens p1 1 creature
+subtype @t Goblin
+not-subtype @t Shapeshifter
+zone @x exile

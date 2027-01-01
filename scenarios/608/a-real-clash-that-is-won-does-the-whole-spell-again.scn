@@ -1,0 +1,61 @@
+# Four seats. A real sorcery (Oracle id 60040023-7bf0-42e0-ab30-46a730675564): its controller loses 2
+# life, draws two cards and clashes with an opponent; if they win, all of that is done again (CR
+# 608.2c, 701.30d). They win once and then do not: 4 life and four cards.
+scenario a-real-clash-that-is-won-does-the-whole-spell-again
+cites 608.2h 701.30d
+source cr-rule 608.2h
+seats 4
+format commander
+tag repeat clash draw life cast multiplayer oracle
+def "Stand-in Contest" oracle 60040023-7bf0-42e0-ab30-46a730675564
+def "Green Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Contest" as @spell
+card p1 library "Filler Card" x 2
+card p1 library "Moss Bear" as @win
+card p1 library "Filler Card" as @next
+card p1 library "Green Grove" as @lose
+card p1 library "Filler Card" x 5
+card p2 library "Green Grove" as @first
+card p2 library "Moss Bear" as @second
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+mana p1 {3}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p2
+
+[expect]
+life p1 38
+count p1 hand 2
+decision p1 choose
+
+[actions]
+p1 choose no
+p2 choose no
+
+[expect]
+life p1 36
+count p1 hand 4
+decision p1 choose
+
+[actions]
+p1 choose p2
+p1 choose no
+p2 choose no
+
+[expect]
+life p1 36
+count p1 hand 4
+zone @spell graveyard
+decision p1 priority

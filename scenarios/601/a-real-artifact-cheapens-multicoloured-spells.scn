@@ -1,0 +1,41 @@
+# A real artifact (Oracle id 46484242) takes {2} off spells of several colors: one for {2}{G}{U} is cast with
+# {G}{U}, one color for {1}{G} costs both.
+scenario a-real-artifact-cheapens-multicoloured-spells
+cites 601.2f 118.7
+source cr-rule 601.2f
+seats 4
+format commander
+tag cost cast static oracle
+def "Stand-in Source" oracle 46484242-28ed-43d2-b33a-1e5c1771acca
+def "Stand-in Time Lord" oracle 2a73db99-5e31-49a8-91e7-b28b3434585d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Source" as @x
+card p1 hand "Stand-in Time Lord" as @m
+card p1 hand "Stand-in Bear" as @g
+mana p1 {G}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable @m
+
+[actions]
+p1 cast @m
+
+[expect]
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m battlefield

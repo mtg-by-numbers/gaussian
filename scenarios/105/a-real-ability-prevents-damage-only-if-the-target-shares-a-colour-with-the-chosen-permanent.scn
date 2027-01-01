@@ -1,0 +1,65 @@
+# Four seats. Two real creatures (Oracle id 490af644-2e85-49c7-af63-d5f0a9babff8) are activated by turns on a green
+# and on a red attacker, and a green permanent is chosen each time. The combat damage of the green one is
+# prevented, that of the red one is not (CR 105.2).
+scenario a-real-ability-prevents-damage-only-if-the-target-shares-a-colour-with-the-chosen-permanent
+cites 105.2
+source cr-rule 105.2
+seats 4
+format commander
+tag oracle multiplayer prevent colour combat choose
+def "Stand-in Samite" oracle 490af644-2e85-49c7-af63-d5f0a9babff8
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Red" oracle 0056e07b-416b-487e-9e6c-3697db402dd4
+
+[setup]
+card p1 battlefield "Stand-in Samite" as @s
+card p1 battlefield "Stand-in Samite" as @t
+card p1 battlefield "Stand-in Bear" as @mine
+card p2 battlefield "Stand-in Bear" as @green
+card p2 battlefield "Stand-in Red" as @red
+mana p1 {4}{W}{W}
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @s ability 0 target @green
+p1 activate @t ability 0 target @red
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @mine
+not-offered choose @green
+
+[actions]
+p1 choose @mine
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose @mine
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @green p1
+p2 attack @red p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 block done
+p2 pass-to p2 main2
+
+[expect]
+life p1 37

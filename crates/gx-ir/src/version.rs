@@ -5,9 +5,18 @@
 /// FNV-1a (64-bit) over each `(name, text)` in the given order: the name, a
 /// `0` byte, the text with every `\r` dropped (so a CRLF checkout hashes as LF),
 /// a `0` byte; folded to 32 bits (high half XOR low half).
+///
+/// The loop calls nothing: the compiler refuses a constant after 2 million loop rounds and calls, in each crate that
+/// reads it, and the sources are over 400 kB.
 #[must_use]
 pub const fn schema_hash(sources: &[(&str, &str)]) -> u32 {
     const PRIME: u64 = 0x0000_0100_0000_01b3;
+    // `h * PRIME`, wrapped: the product fits 128 bits.
+    macro_rules! times_prime {
+        ($h:expr) => {
+            ($h as u128 * PRIME as u128) as u64
+        };
+    }
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     let mut i = 0;
     while i < sources.len() {
@@ -19,14 +28,14 @@ pub const fn schema_hash(sources: &[(&str, &str)]) -> u32 {
                 sources[i].1
             }
             .as_bytes();
-            let mut j = 0;
-            while j < bytes.len() {
+            let (mut j, len) = (0, bytes.len());
+            while j < len {
                 if bytes[j] != b'\r' {
-                    h = (h ^ bytes[j] as u64).wrapping_mul(PRIME);
+                    h = times_prime!(h ^ bytes[j] as u64);
                 }
                 j += 1;
             }
-            h = h.wrapping_mul(PRIME); // the 0 separator: h ^ 0 == h
+            h = times_prime!(h); // the 0 separator: h ^ 0 == h
             part += 1;
         }
         i += 1;

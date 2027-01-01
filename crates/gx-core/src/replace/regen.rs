@@ -7,6 +7,7 @@
 //! `ShieldUse`: nothing is used up.
 
 use super::{Event, K, ReplEntry, ReplError, Rows, owner_of, result, routine, slot_of};
+use crate::marks::done;
 use gx_state::event::EmitStore;
 use gx_state::event::emit::{NO_COLLECT, NO_REGEN, combat_role};
 use gx_state::store::ObjRef;
@@ -14,10 +15,16 @@ use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::{Source, View};
 
 /// Whether entry `e` may apply to `ev` as far as regeneration goes: false
-/// only for a regeneration shield and a destruction marked "can't be
-/// regenerated" (`ZoneMove` cause `Destroy` with [`NO_REGEN`]), which no
-/// shield replaces (CR 701.19c).
-pub(super) fn shield_may_apply(e: &ReplEntry, ev: &Event) -> bool {
+/// only for an entry that regenerates and a destruction marked "can't be
+/// regenerated" (`ZoneMove` cause `Destroy` with [`NO_REGEN`]), or one of a
+/// permanent that can't be regenerated this turn ([`done::CANT_REGENERATE`]).
+/// No shield replaces either; it stays, unused (CR 701.19c).
+#[inline(always)]
+pub(super) fn shield_may_apply<G: EmitStore + ?Sized>(
+    g: &mut G,
+    e: &ReplEntry,
+    ev: &Event,
+) -> bool {
     if routine::form(e.routine) == routine::REGENERATE
         && e.shield == gx_view::repl_index::NIL
         && gx_state::mutant::on("static-regeneration-ignored")
@@ -28,8 +35,9 @@ pub(super) fn shield_may_apply(e: &ReplEntry, ev: &Event) -> bool {
     routine::form(e.routine) != routine::REGENERATE
         || ev.event_kind() != Some(K::ZoneMove)
         || ev.cause != Cause::Destroy as u8
-        || ev.flags() & NO_REGEN == 0
-        || gx_state::mutant::on("no-regen-shield-applies")
+        || (ev.flags() & NO_REGEN == 0 || gx_state::mutant::on("no-regen-shield-applies"))
+            && (!done::has(g, ev.a, done::CANT_REGENERATE)
+                || gx_state::mutant::on("regeneration-ban-unread"))
 }
 
 /// Whether `obj` is an attacking or blocking combatant in the combat table that

@@ -1,0 +1,38 @@
+# Oracle id 5383a1c1-662f-46fe-a0e5-0f38efe1a37a: the player whose creature is held destroys the aura, not the player who controls it.
+scenario a-real-only-an-opponent-of-the-aura-may-destroy-it-and-as-a-sorcery
+cites 102.3
+source cr-rule 102.3
+seats 2
+format duel
+tag activate oracle
+def "Card V" oracle 5383a1c1-662f-46fe-a0e5-0f38efe1a37a
+def "Card B" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Card P" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p1 battlefield "Card P" as @p1p0
+card p1 battlefield "Card P" as @p1p1
+card p1 battlefield "Card P" as @p1p2
+card p2 battlefield "Card P" as @p2p0
+card p2 battlefield "Card P" as @p2p1
+card p2 battlefield "Card P" as @p2p2
+card p1 battlefield "Card B" as @bear
+card p2 battlefield "Card V" attached @bear as @v
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @v 0
+
+[actions]
+p1 activate @v ability 0
+p1 pass
+p2 pass
+
+[expect]
+zone @v graveyard
+zone @bear battlefield
+

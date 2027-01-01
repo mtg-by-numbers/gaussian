@@ -9,7 +9,9 @@
 //!    last looked is taken out of the frame's `live` mask, and the pass
 //!    counter drops by one if that seat had passed in this run of passes
 //!    (the `passes` seats before the holder in turn order). So a seat that
-//!    passed and then left never ends the round early.
+//!    passed and then left never ends the round early. A holder that leaves
+//!    after everyone else has passed has not passed either: priority goes on
+//!    to the next seat (800.4a), whose pass completes the round.
 //! 2. When the pass counter reaches the live seat count (117.4): with an
 //!    empty stack the frame pops and the step ends (500.2); otherwise the
 //!    counter resets and a `Resolve` frame is pushed for the top object.
@@ -297,6 +299,30 @@ pub(super) fn stack_top<G: EmitStore>(g: &mut G) -> Option<(ObjRef, u8)> {
     stack_end(g, false)
 }
 
+/// The first triggered ability of a round is put on the stack over the `Priority` frame at `below` (CR 117.5,
+/// 603.3b): the passes made before count no more, so everybody still in the game can respond to it before it
+/// resolves. Nobody passes until the round is over, so once is enough.
+/// That is our reading of CR 117.4, which doesn't spell this case out. Only a departure or a state-based action in
+/// the middle of a round leaves passes to forget: a cast or an activation has reset them already.
+#[cold]
+#[inline(never)]
+pub(super) fn triggers_put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    below: u16,
+) -> Result<(), StepError> {
+    let at = usize::from(below) + PASSES;
+    // Engine point (CR 117.4): wrong, the passes from before the ability count for it.
+    if cx
+        .frame(below)
+        .is_some_and(|p| p.kind == FrameKind::Priority)
+        && cx.read(at, 1) != 0
+        && !gx_state::mutant::on("passes-outlast-a-new-trigger")
+    {
+        cx.set(at, 1, 0)?;
+    }
+    Ok(())
+}
+
 /// The top object of the stack, or its bottom one when `bottom`.
 #[inline]
 fn stack_end<G: EmitStore>(g: &mut G, bottom: bool) -> Option<(ObjRef, u8)> {
@@ -479,9 +505,34 @@ fn departures<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if gone == 0 {
         return Ok(Word { passes, flags });
     }
+    departed(cx, at, (passes, was), (live, h))
+}
+
+/// [`departures`] once a seat has left: `passes` and `was` are the frame's counter and mask, `live` the
+/// seats left and `h` who had priority.
+#[cold]
+#[inline(never)]
+fn departed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    (passes, was): (u8, u8),
+    (live, h): (u8, u8),
+) -> Result<Word, StepError> {
+    let gone = was & !live;
     let w = cx.read(at + PASSES, 4) as u32;
     let n = cx.seats();
-    let p = passes_after(passes, was, gone, h, n);
+    let p = match passes_after(passes, was, gone, h, n) {
+        // CR 800.4a, 117.4: the holder left without a pass, so the next seat gets priority, and its earlier
+        // pass counts no more; the others' stand.
+        // Engine point: wrong, the leaver's priority counts as a pass.
+        p if u32::from(p) >= live.count_ones()
+            && has(gone, h)
+            && !gx_state::mutant::on("leaver-with-priority-has-passed") =>
+        {
+            (live.count_ones() as u8).saturating_sub(1)
+        }
+        p => p,
+    };
     let stale = u32::from(flag::LOOP_DONE | flag::RECHECK_SBA | super::sba::QUIET) << 16;
     let w = (w & !0xffff & !stale) | u32::from(p) | u32::from(live) << 8;
     cx.set(at + PASSES, 4, w as u64)?;
@@ -586,15 +637,19 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             // CR 116.2h, 702.143b: foretelling a card without the stack.
             return super::special::foretell::act(cx, d.seat, slot);
         }
-        if u32::from(kind) == super::land::action::PLOT {
+        if let Some(given) = super::special::plot::way(kind) {
             // CR 116.2k, 702.170b: plotting a card without the stack.
-            return super::special::plot::act(cx, d.seat, slot);
+            return super::special::plot::act(cx, d.seat, (slot, given));
         }
         if (super::land::action::UNLOCK_LEFT..=super::land::action::UNLOCK_RIGHT)
             .contains(&u32::from(kind))
         {
             // CR 116.2m, 709.5e: unlocking a Room's door without the stack.
             return super::special::room::act(cx, d.seat, slot, kind);
+        }
+        if u32::from(kind) == super::land::action::END_EFFECT {
+            // CR 116.2c, 611.2a: paying for the end of an effect without the stack.
+            return super::special::end_effect::act(cx, d.seat, slot);
         }
         // CR 116.2a, 305.1: a land is played without the stack.
         return super::land::play(cx, f, d.seat, arg);
@@ -715,14 +770,15 @@ fn stack_has_split_second<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> bool {
     let prog = cx.env.derive.prog;
-    // Statics with `scope == NONE` apply only to battlefield permanents
-    // (`chars::scope`), so a non-copied spell on the stack with no live CE
-    // record keeps its printed keywords without forcing a `chars` refresh.
+    // A non-copied spell on the stack with no live effect record keeps its printed keywords, when no
+    // static of the program gives split second (CR 113.10), without forcing a `chars` refresh.
+    // Engine point (CR 702.61a): wrong, only a printed split second counts.
+    let given = prog.gives_split_second() && !gx_state::mutant::on("given-split-second-unread");
     let (printed, need_chars) = {
         let r = cx.g.regions();
         let has_ce = !super::step::none_used(r.ce_free, r.ce.len());
         let mut printed = false;
-        let mut need = has_ce;
+        let mut need = has_ce || given;
         for &slot in zone::segment(r.order, r.zones, r.index, zone::stack(r.n)) {
             let Some(s) = r.slots.get(usize::from(slot)) else {
                 continue;

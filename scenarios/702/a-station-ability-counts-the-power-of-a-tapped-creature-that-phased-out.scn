@@ -1,0 +1,38 @@
+# A creature that is a 4/4 for an enchantment is tapped for the ability, gets two +1/+1 counters and phases out in response.
+# Its power as it last was counts: six counters (CR 702.184a, 702.26b, 608.2h).
+scenario a-station-ability-counts-the-power-of-a-tapped-creature-that-phased-out
+cites 702.184a 702.26b 608.2h
+source cr-rule 702.184a
+seats 4
+format commander
+tag oracle multiplayer
+def "Real Station" oracle dfe8f77a-cc26-438b-92ae-2ca7a91f813b
+def "Real Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Real Anthem" oracle e3886fe8-9b76-4613-8891-4ec74657c087
+
+[setup]
+autopay
+card p1 battlefield "Real Station" as @s
+card p1 battlefield "Real Giant" as @h
+card p1 battlefield "Real Anthem" as @an
+mana p1 {W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{G}{G}{G}{10}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s
+p1 choose @h
+p1 op ADD_COUNTERS @h +1/+1 2
+p1 op PHASE_OUT @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+counter @s charge 6

@@ -20,7 +20,7 @@ pub(super) fn pend_full() -> EmitError {
 pub(super) fn delayed_full() -> EmitError {
     full(Capacity::Delayed, 1)
 }
-pub(super) fn lki_full(need: u32) -> EmitError {
+pub(in crate::event::emit) fn lki_full(need: u32) -> EmitError {
     full(Capacity::Lki, need)
 }
 pub(super) fn hold_full() -> EmitError {

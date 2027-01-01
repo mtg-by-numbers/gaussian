@@ -1,0 +1,82 @@
+# Four seats. A real artifact (Oracle id 0ad26c65-bc2c-4aa7-8c5d-e4c8f0629cb7): at the beginning
+# of your upkeep, draw a card if you had no cards in hand at the beginning of this turn; otherwise
+# it deals 1 damage to you (CR 500.1, 608.2h).
+scenario a-real-crown-draws-with-empty-hand-at-turn-start-and-damages-with-cards
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle trigger multiplayer
+def "Stand-in Crown" oracle 0ad26c65-bc2c-4aa7-8c5d-e4c8f0629cb7
+
+[setup]
+life p1 20
+life p2 20
+card p1 battlefield "Stand-in Crown" as @c1
+card p2 battlefield "Stand-in Crown" as @c2
+card p1 hand "Filler Card" as @h1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+# Advance into p1's turn: p1 has 1 card in hand at turn start -> Crown deals 1 damage to p1.
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 19
+count p1 hand 1
+
+[actions]
+# Advance through p1's turn (upkeep, draw, main1, begin_combat, declare_attackers, end_combat, main2, end) to p2's turn.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# p2 upkeep: trigger resolves -> p2 draws 1 card, no damage.
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p2 20
+count p2 hand 1

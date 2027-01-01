@@ -75,7 +75,7 @@ pub(super) fn setup_stmt(c: &mut Cur<'_>) -> Result<Setup, Problem> {
                 number,
             }
         }
-        "priority" | "rad" | "poison" | "energy" | "experience" | "spells-cast"
+        "priority" | "rad" | "poison" | "energy" | "experience" | "tickets" | "spells-cast"
         | "lands-played" => setup_seat_fact(c, kw, line)?,
         "mana" => {
             let s = c.seat()?;
@@ -111,6 +111,7 @@ fn setup_seat_fact(c: &mut Cur<'_>, kw: &str, line: u32) -> Result<Setup, Proble
         "poison" => Setup::Poison(s, c.uint("poison counters")?),
         "energy" => Setup::Energy(s, c.uint("energy counters")?),
         "experience" => Setup::Experience(s, c.uint("experience counters")?),
+        "tickets" => Setup::Tickets(s, c.uint("ticket counters")?),
         "spells-cast" => {
             let n = u16::try_from(c.uint("spells cast")?).map_err(|_| Problem {
                 line,
@@ -277,12 +278,14 @@ pub(super) fn is_mana(w: &str) -> bool {
 fn play_shape_ok(args: &[Arg]) -> bool {
     match args {
         [Arg::Handle(_)] => true,
-        [Arg::Handle(_), Arg::Word(w), Arg::Int(_)] => w == "face",
+        [Arg::Handle(_), Arg::Word(w), Arg::Int(_)] => w == "face" || w == "use",
         [Arg::Handle(_), Arg::Word(w)] => {
             w == "up"
                 || w == "suspend"
                 || w == "foretell"
                 || w == "plot"
+                || w == "given-plot"
+                || w == "end-effect"
                 || w == "unlock-left"
                 || w == "unlock-right"
         }
@@ -417,8 +420,35 @@ fn choose_args(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
     })
 }
 
+/// The rest of `offered cast @h`: the listed cast's mode, its face in the second byte. Nothing is
+/// the printed cast; `as face-down|prototype|flashback` a cast-as mode (CR 708.4, 719.3, 702.34a);
+/// `face F cast-as M` that face, in the mode of that number (CR 601.3e).
+fn cast_mode(c: &mut Cur<'_>) -> Result<i64, Problem> {
+    let line = c.line;
+    if c.done() {
+        return Ok(0);
+    }
+    if c.peek_word() == Some("face") {
+        c.word("face")?;
+        let face = c.uint("a face")?;
+        if c.word("cast-as")? != "cast-as" {
+            return err(line, "offered cast @h face F cast-as M");
+        }
+        return Ok(i64::from(face) << 8 | i64::from(c.uint("a cast-as number")?));
+    }
+    match (c.word("as")?, c.word("face-down, prototype or flashback")?) {
+        ("as", "face-down") => Ok(6),
+        ("as", "prototype") => Ok(1 << 8 | 4),
+        ("as", "flashback") => Ok(8),
+        _ => err(
+            line,
+            "offered cast @h: nothing, as face-down, as prototype or as flashback",
+        ),
+    }
+}
+
 /// `offered VERB ARG...`: `attack @h SEAT|@w`, `block @b @a`, `activate @h [N]`,
-/// `cast @h [as face-down]`, `choose SEAT|@h|done`, `amount N|LO..HI`, `target @h`.
+/// `cast @h [as face-down]`, `cast @h face F cast-as M`, `choose SEAT|@h|done`, `amount N|LO..HI`, `target @h`.
 fn offered(c: &mut Cur<'_>, want: bool) -> Result<Expect, Problem> {
     let line = c.line;
     let verb = c.word("attack, block, activate, cast, choose, mode, amount or target")?;
@@ -470,21 +500,7 @@ fn offered(c: &mut Cur<'_>, want: bool) -> Result<Expect, Problem> {
             _ => (Verb::Attack, Arg::Seat(c.seat()?)),
         },
         "block" => (Verb::Block, Arg::Handle(c.handle()?)),
-        // `cast @h [as face-down|as prototype|as flashback]`: the cast listed,
-        // in a cast-as mode (CR 708.4, 702.34a), or of face 1 prototyped
-        // (CR 719.3; face in the second byte).
-        "cast" if c.done() => (Verb::Cast, Arg::Int(0)),
-        "cast" => match (c.word("as")?, c.word("face-down, prototype or flashback")?) {
-            ("as", "face-down") => (Verb::Cast, Arg::Int(6)),
-            ("as", "prototype") => (Verb::Cast, Arg::Int(1 << 8 | 4)),
-            ("as", "flashback") => (Verb::Cast, Arg::Int(8)),
-            _ => {
-                return err(
-                    line,
-                    "offered cast @h: nothing, as face-down, as prototype or as flashback",
-                );
-            }
-        },
+        "cast" => (Verb::Cast, Arg::Int(cast_mode(c)?)),
         "activate" if c.done() => (Verb::Activate, Arg::Int(0)),
         "activate" => (Verb::Activate, Arg::Int(c.int("an ability index")?)),
         // The pending target decision's candidates (CR 115.1, 115.5).
@@ -499,13 +515,14 @@ fn offered(c: &mut Cur<'_>, want: bool) -> Result<Expect, Problem> {
     Ok(Expect::Offered(want, verb, vec![Arg::Handle(h), rest]))
 }
 
-/// `poison|rad|energy|experience SEAT N`: a seat's counters of that kind.
+/// `poison|rad|energy|experience|tickets SEAT N`: a seat's counters of that kind.
 fn seat_counters(c: &mut Cur<'_>, kw: &str) -> Result<Expect, Problem> {
     let (s, n) = (c.seat()?, c.uint("counters")?);
     Ok(match kw {
         "poison" => Expect::Poison(s, n),
         "rad" => Expect::Rad(s, n),
         "energy" => Expect::Energy(s, n),
+        "tickets" => Expect::Tickets(s, n),
         _ => Expect::Experience(s, n),
     })
 }
@@ -551,7 +568,7 @@ pub(super) fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {
             Expect::Combat(c.handle()?, CombatFact::of(kw))
         }
         "offered" | "not-offered" => offered(c, kw == "offered")?,
-        "poison" | "rad" | "energy" | "experience" => seat_counters(c, kw)?,
+        "poison" | "rad" | "energy" | "experience" | "tickets" => seat_counters(c, kw)?,
         "cmd-damage" => Expect::CmdDamage(c.seat()?, c.handle()?, c.uint("damage")?),
         "winner" if c.peek_word() == Some("none") => {
             c.i += 1;
@@ -573,6 +590,7 @@ pub(super) fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {
         "tape-empty" => Expect::TapeEmpty,
         "attached" => Expect::AttachedTo(c.handle()?, c.handle()?),
         "unattached" => Expect::Unattached(c.handle()?),
+        "token" => Expect::Token(c.handle()?, c.string("a token's size or subtype")?),
         w @ ("subtype" | "not-subtype") => {
             Expect::Subtype(c.handle()?, c.word("a subtype")?.into(), w == "subtype")
         }
@@ -620,15 +638,28 @@ pub(super) fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {
 }
 
 /// The arguments of a `picked` expectation: a handle for each pick the seat
-/// knows, `hidden` for a card 101.4a leaves face down (CR 101.4b).
+/// knows, with the number of its votes in a vote (CR 701.38a), `hidden` for
+/// a card 101.4a leaves face down (CR 101.4b); or the votes for each word.
 fn picked_list(c: &mut Cur<'_>) -> Result<Vec<Pick>, Problem> {
+    let votes = |c: &Cur<'_>| {
+        c.peek_word()
+            .is_some_and(|w| w.bytes().all(|b| b.is_ascii_digit()))
+    };
     let mut ps = Vec::new();
     while let Some(w) = c.peek_word() {
         if w == "hidden" {
             c.i += 1;
             ps.push(Pick::Hidden);
         } else if w.starts_with('@') {
-            ps.push(Pick::Card(c.handle()?));
+            let h = c.handle()?;
+            let votes = if votes(c) {
+                c.uint("a number of votes")?
+            } else {
+                0
+            };
+            ps.push(Pick::Card(h, votes));
+        } else if votes(c) {
+            ps.push(Pick::Word(c.uint("a number of votes")?));
         } else {
             break;
         }

@@ -5,7 +5,7 @@
 
 use super::Driver;
 use crate::dsl::Arg;
-use crate::run::engine::{PendingChoice, ckind};
+use crate::run::engine::{EntryAsk, PendingChoice, ckind};
 use gx_core::legal::operand::OBJECT_BASE;
 use gx_oracle::vizier::Refusal;
 
@@ -31,6 +31,12 @@ pub(super) fn copies_on_entry(p: &PendingChoice) -> bool {
 /// Whether `p` offers the object in `slot`.
 pub(super) fn offers(p: &PendingChoice, slot: usize) -> bool {
     p.choices.iter().any(|&c| slot_of(p, c) == Some(slot))
+}
+
+/// Whether `p` asks what a permanent's entry is paid with: the objects count on from 1 for
+/// nothing (CR 614.12a).
+pub(super) fn priced(p: &PendingChoice) -> bool {
+    p.done && p.entry == Some(EntryAsk::Price)
 }
 
 impl Driver<'_> {
@@ -70,7 +76,9 @@ impl Driver<'_> {
         let Some(order) = self.suite_order(&p) else {
             return Ok(given.to_vec());
         };
+        let skip = u32::from(priced(&p));
         let place = |n: u32| {
+            let n = n.checked_sub(skip)?;
             let code = order.get(n.checked_sub(1)? as usize)?;
             let at = p.choices.iter().position(|c| c == code)?;
             u32::try_from(at + 1).ok()
@@ -91,7 +99,12 @@ impl Driver<'_> {
         let Some(order) = self.suite_order(p) else {
             return Ok(None);
         };
-        let i = usize::try_from(n).ok().and_then(|n| n.checked_sub(1));
+        let nothing = priced(p);
+        if nothing && n == 1 {
+            return Ok(Some((Arg::Word("done".into()), None)));
+        }
+        let i = usize::try_from(n).ok();
+        let i = i.and_then(|n| n.checked_sub(1 + usize::from(nothing)));
         if p.topic == "library" && p.done && i == Some(order.len()) {
             return Ok(Some((Arg::Word("done".into()), None)));
         }

@@ -1,0 +1,31 @@
+# The land (Oracle id b473e293-59e3-4e04-acf2-622604aeb25f) triggers for no face-down spell: it has no creature type (CR 106.6, 708.2a).
+scenario a-real-land-does-not-hear-its-mana-spent-on-a-face-down-spell-with-no-type
+cites 106.6
+source cr-rule 106.6
+seats 4
+format commander
+tag cast mana morph oracle multiplayer commander
+def "Wayfarer Land" oracle b473e293-59e3-4e04-acf2-622604aeb25f
+def "Wyrm Druid" oracle 13b96709-0e88-476b-9485-956e682bb818
+def "Mind Bender" oracle 0aae277e-e58e-4115-b5fd-0459451e17ec
+def "Many Faces" oracle 9b2cdbed-c733-409b-b0e4-2c8960c25111
+
+[setup]
+commander p1 "Wyrm Druid" as @cmdr
+card p1 battlefield "Wayfarer Land" as @land
+card p1 hand "Mind Bender" as @down
+mana p1 {2}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @land ability 4
+p1 cast @down as face-down
+
+[expect]
+zone @down stack
+count p1 stack 1

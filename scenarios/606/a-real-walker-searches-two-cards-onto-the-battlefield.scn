@@ -1,0 +1,39 @@
+scenario a-real-walker-searches-two-cards-onto-the-battlefield
+cites 606.1
+source cr-rule 606.1
+seats 4
+format commander
+tag oracle activate search
+def "Stand-in Walker" oracle fffdc2ac-bde4-4e4c-a5bd-0e6c6e49ad91
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+[setup]
+tape shuffle p1 8 7 6 5 4 3 2 1
+card p1 battlefield "Stand-in Walker" as @pw counter loyalty 9
+card p1 library "Stand-in Bear" as @a
+card p1 library "Stand-in Bear" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+[actions]
+p1 activate @pw ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 choose
+[actions]
+p1 choose @a
+p1 choose @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @a battlefield
+zone @b battlefield
+controller @a p1
+controller @b p1

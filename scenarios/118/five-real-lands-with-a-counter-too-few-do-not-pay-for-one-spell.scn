@@ -1,0 +1,26 @@
+# Five lands with seven storage counters between them make seven mana: a spell for {7}{G} is not offered (CR 118.3).
+scenario five-real-lands-with-a-counter-too-few-do-not-pay-for-one-spell
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag mana counters oracle multiplayer
+def "Fern Store" oracle ccb2f92e-69c0-415c-81cd-52c384b3b233
+def "Great Bear" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+
+[setup]
+card p1 battlefield "Fern Store" as @l0 counter storage 3
+card p1 battlefield "Fern Store" as @l1 counter storage 2
+card p1 battlefield "Fern Store" as @l2 counter storage 1
+card p1 battlefield "Fern Store" as @l3 counter storage 1
+card p1 battlefield "Fern Store" as @l4
+card p1 hand "Great Bear" as @s
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @s

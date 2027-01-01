@@ -15,41 +15,57 @@
 
 use gx_prog::spell::{Pips, Spell, Timing};
 use gx_state::event::EmitStore;
+use gx_state::event::emit::cast_as;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
 use super::super::UNCASTABLE;
 use crate::control::{Ctx, GameStore, StepError};
-
-/// `facts::ALT` ordinal (0-based; written as 31) for madness casts (CR 702.35b, 118.9).
-pub(super) const ALT_ORD: u32 = 30;
+use crate::trigger::miracle;
 
 /// The madness cost stage `TOTAL` locks for face `face` of card `card`
-/// (CR 702.35b, 118.9); `None` (unpayable) when the face has none.
-pub(super) fn cost(
+/// (CR 702.35b, 118.9), or that of the miracle the card in `slot` was given (CR 702.94a); `None`
+/// (unpayable) when the face has none.
+pub(super) fn cost<G: EmitStore>(
+    g: &mut G,
     prog: &dyn gx_view::derive::Program,
-    card: u16,
-    face: u8,
+    (slot, card, face): (u16, u16, u8),
     spell: &Spell<'_>,
 ) -> Option<Pips> {
     // The wrong engine (scoped point `MadnessPaysManaCost`) locks the mana cost.
     if gx_state::mutant::on("madness-pays-mana-cost") {
         return Some(spell.cost);
     }
-    prog.madness_cost(card, face)
+    given(g, prog, slot, spell.cost).or_else(|| prog.madness_cost(card, face))
 }
 
-/// Applies the face's madness `{X}` count to `spell` (CR 702.35b, 107.3a, 107.3b).
+/// The cost of the miracle that the card in `slot` was given and is cast for (CR 702.94a), in place of its mana
+/// cost `printed`.
+pub(super) fn given<G: EmitStore>(
+    g: &mut G,
+    prog: &dyn gx_view::derive::Program,
+    slot: u16,
+    printed: Pips,
+) -> Option<Pips> {
+    let c = miracle::given_cost(g, prog, slot)?;
+    // Engine point (CR 118.9): wrong, the mana cost is paid.
+    let wrong = gx_state::mutant::on("given-miracle-pays-the-mana-cost");
+    Some(if wrong { printed } else { c })
+}
+
+/// Applies the face's madness `{X}` count to `spell` (CR 702.35b, 107.3a, 107.3b). A given miracle has none.
 #[cold]
 #[inline(never)]
-pub(in crate::control::cast) fn apply_x(
+pub(in crate::control::cast) fn apply_x<G: EmitStore>(
+    g: &mut G,
     prog: &dyn gx_view::derive::Program,
-    card: u16,
-    face: u8,
+    (slot, card, face): (u16, u16, u8),
     spell: &mut Spell<'_>,
 ) {
-    if !gx_state::mutant::on("madness-x-unannounced") {
+    if miracle::given_cost(g, prog, slot).is_some() {
+        spell.x = 0;
+    } else if !gx_state::mutant::on("madness-x-unannounced") {
         spell.x = prog.madness_x(card, face);
     }
 }
@@ -66,7 +82,7 @@ pub(in crate::control::cast) fn spell_at<'p, G: EmitStore>(
     if (face_word >> 8) as u8 == super::MADNESS
         && let Some(card) = g.regions().slots.get(usize::from(slot)).map(|s| s.card)
     {
-        apply_x(prog, card, face, &mut sp);
+        apply_x(g, prog, (slot, card, face), &mut sp);
     }
     Some(sp)
 }
@@ -85,20 +101,19 @@ pub(in crate::control::cast) fn spell_of<'p, G: EmitStore>(
         }
         (s.card, s.face, s.cast_as)
     };
-    let mut sp = crate::control::cast::facedown::spell_of(prog, card, face)?;
+    let mut sp = crate::control::cast::facedown::cast_spell(prog, (card, face), cast_as)?;
     if cast_as == super::MADNESS {
-        apply_x(prog, card, face, &mut sp);
+        apply_x(g, prog, (slot, card, face), &mut sp);
     }
     Some(sp)
 }
 
 /// Whether stack object `o` was cast for its madness cost (CR 702.35b, 118.9).
 pub(in crate::control::cast) fn cast_with<G: EmitStore>(g: &mut G, o: ObjRef) -> bool {
-    !gx_state::mutant::on("madness-branch-unpaid")
-        && g.regions()
-            .slots
-            .get(usize::from(o.slot))
-            .is_some_and(|s| s.cast_as == super::MADNESS)
+    g.regions()
+        .slots
+        .get(usize::from(o.slot))
+        .is_some_and(|s| s.cast_as == super::MADNESS)
 }
 
 /// Whether `seat` can cast face `face` of the card in `slot` for its madness
@@ -112,7 +127,7 @@ pub(in crate::control::cast) fn payable<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
-    face: u8,
+    (face, mode): (u8, u8),
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
     let Some((card, from)) = ({
@@ -126,18 +141,37 @@ pub(in crate::control::cast) fn payable<
     }) else {
         return Ok(false);
     };
-    let (Some(c), Some(mut spell)) = (prog.madness_cost(card, face), prog.spell(card, face)) else {
+    if let Some((_, at)) = cx.env.cost_for.filter(|c| c.0 == slot) {
+        let id = (seat, slot, card, face);
+        let asked = (slot, card, face, mode, from);
+        return super::super::ban::casting(cx, seat, asked, false, |cx| {
+            super::alt_cast::resolving(cx, id, at)
+        });
+    }
+    // Only a given miracle is for more than the face the card shows (CR 702.94a, 709.3a, 715.3a).
+    if mode != cast_as::NORMAL && miracle::given_cost(cx.g, prog, slot).is_none() {
+        return Ok(false);
+    }
+    let Some(mut spell) = prog.spell(card, face) else {
+        return Ok(false);
+    };
+    let Some(c) = cost(cx.g, prog, (slot, card, face), &spell) else {
         return Ok(false);
     };
     // CR 305.9: a land card is never cast.
     if prog.face(card, face).types & UNCASTABLE != 0 {
         return Ok(false);
     }
-    spell.cost = cost(prog, card, face, &spell).unwrap_or(c);
-    apply_x(prog, card, face, &mut spell);
+    spell.cost = c;
+    apply_x(cx.g, prog, (slot, card, face), &mut spell);
     spell.timing = Timing::Instant;
     // CR 101.2, 601.3: "can't" beats the permission.
-    let asked = (card, face, super::MADNESS, from);
+    let mode = if mode == cast_as::NORMAL {
+        super::MADNESS
+    } else {
+        mode
+    };
+    let asked = (slot, card, face, mode, from);
     super::super::ban::casting(cx, seat, asked, spell.x != 0, |cx| {
         super::testable(cx, seat, (slot, card), &spell, false, face)
     })

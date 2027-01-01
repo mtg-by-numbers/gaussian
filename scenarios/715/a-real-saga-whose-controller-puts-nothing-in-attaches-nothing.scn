@@ -1,0 +1,41 @@
+# Four seats. The same chapter, and p1 puts no card onto the battlefield: no creature is asked
+# for, and the Equipment that is there already stays unattached.
+scenario a-real-saga-whose-controller-puts-nothing-in-attaches-nothing
+cites 715.2b
+source cr-rule 715.2b
+seats 4
+format commander
+tag saga attach choose oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Blade" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Stand-in Saga" oracle 77322d69-330e-4b00-b984-62c6d45c9540
+
+[setup]
+card p1 battlefield "Stand-in Saga" as @c counter lore 1
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Blade" as @f
+card p1 graveyard "Stand-in Blade" as @e
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @e
+
+[actions]
+p1 choose done
+
+[expect]
+decision p1 priority main1
+zone @e graveyard
+unattached @f

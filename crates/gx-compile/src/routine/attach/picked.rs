@@ -38,7 +38,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
 /// for `May([ChoosePermanent(You, _), rest..])` where `try_may_pick` emits one
 /// up-to-one pick list with `DONE` and skips `rest` when empty.
 pub(in crate::routine) fn asked_first(e: &Effect) -> Result<(), Refusal> {
-    if let Effect::May(steps) = e
+    if let Effect::May(steps) | Effect::MayOnceEachTurn(steps) = e
         && let [
             Effect::ChoosePermanent(gx_ir::filter::PlayerRef::You, _),
             rest @ ..,

@@ -13,14 +13,15 @@
 
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::filter::{number, player_ref};
+use crate::lower::filter::{number, player_ref, set};
 use crate::lower::{args, kind};
 use gx_ir::effect::Effect;
-use gx_ir::filter::PlayerRef;
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, Zone};
+use gx_ir::players::ForEach;
+use gx_ir::value::Value as Num;
 
-/// The parser kinds this lane lowers everywhere they appear: none (`Operation::LookAt` is on
-/// `kinds::LOWERED`).
-pub const KINDS: &[&str] = &[];
+/// Binding used for the per-player loop of `LookAt(LibraryTops(..))` (past every parser loop's).
+const TOP_BIND: u8 = 125;
 
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
@@ -54,13 +55,51 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         return None;
     }
     let objs = field(a, "objects");
-    if kind(objs) != Some("Take") {
-        return zone_of(objs, "Hand").map(|p| Ok(Effect::LookAtHand(p)));
+    match kind(objs) {
+        Some("Take") => {
+            let t = args(objs);
+            if field(t, "from").str() != Some("Top") {
+                return None;
+            }
+            let whose = zone_of(field(t, "objects"), "Library")?;
+            Some(number(field(t, "count")).map(|n| Effect::LookAtTop {
+                by: PlayerRef::You,
+                whose,
+                n,
+            }))
+        }
+        Some("LibraryTops") => Some(super::super::players::seats(args(objs)).map(|seats| {
+            Effect::ForEachPlayer(Box::new(ForEach {
+                binding: TOP_BIND,
+                seats,
+                body: vec![Effect::LookAtTop {
+                    by: PlayerRef::You,
+                    whose: PlayerRef::Bound(TOP_BIND),
+                    n: Num::Fixed(1),
+                }],
+            }))
+        })),
+        Some("One") => Some(set(objs).and_then(|s| match s {
+            ObjSet::One(ObjRef::Target(_)) => Ok(Effect::LookAtObjects(s)),
+            _ => Err("Operation::LookAt".into()),
+        })),
+        Some("Zone") => {
+            if let Some(p) = zone_of(objs, "Hand") {
+                return Some(Ok(Effect::LookAtHand(p)));
+            }
+            let bfield = field(field(args(objs), "scope"), "Shared").str() == Some("Battlefield");
+            if !bfield {
+                return None;
+            }
+            Some(set(objs).and_then(|s| match s {
+                ObjSet::Zone {
+                    zone: Zone::Battlefield,
+                    players: None,
+                    ..
+                } => Ok(Effect::LookAtObjects(s)),
+                _ => Err("Operation::LookAt".into()),
+            }))
+        }
+        _ => None,
     }
-    let t = args(objs);
-    if field(t, "from").str() != Some("Top") {
-        return None;
-    }
-    let whose = zone_of(field(t, "objects"), "Library")?;
-    Some(number(field(t, "count")).map(|n| Effect::LookAtTop { whose, n }))
 }

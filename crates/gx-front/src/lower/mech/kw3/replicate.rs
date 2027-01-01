@@ -97,6 +97,7 @@ fn trigger() -> Ability {
             controller: PlayerRef::You,
             times,
             retarget: true,
+            except: gx_ir::tokens::CopyExcept::default(),
         })));
     }
     Ability::Triggered {

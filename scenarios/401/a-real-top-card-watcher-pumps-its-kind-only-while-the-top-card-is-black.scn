@@ -1,0 +1,66 @@
+# CR 401.5, 613.1f: 2109c49e plays with the top card of its library shown. While that card is black, it and
+# its controller's other creatures of its type are larger and fly; other types and other players' creatures
+# are not. A card of another colour on top ends it.
+scenario a-real-top-card-watcher-pumps-its-kind-only-while-the-top-card-is-black
+cites 401.5 613.1f
+source cr-rule 401.5
+seats 4
+format commander
+tag oracle library layers static multiplayer
+def "Card A" oracle 2109c49e-dc81-4a10-8265-3cf8c90db523
+def "Card E" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card B" oracle 8b50de69-121a-48c4-bd7c-c8858f35f6ed
+def "Card G" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card E" as @mybear
+card p2 battlefield "Card A" as @opp_a
+card p1 library "Card B" as @btop
+card p1 library "Card G" as @gtop
+card p1 library "Filler Card" x 6
+card p2 library "Card G" as @p2top
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+# Advance one step so priority-entry top-card reveal runs; then check visibility and stats.
+p1 pass-to p1 begin-combat
+
+[expect]
+known @btop p1
+known @btop p2
+known @btop p3
+known @btop p4
+stats @a 5 4
+has-keyword @a flying
+stats @mybear 2 2
+not-keyword @mybear flying
+stats @opp_a 3 3
+not-keyword @opp_a flying
+
+[actions]
+# Advance to p1's next main1 (draws @btop, revealing @gtop) -> bonus turns OFF.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+known @gtop p2
+stats @a 3 3
+not-keyword @a flying

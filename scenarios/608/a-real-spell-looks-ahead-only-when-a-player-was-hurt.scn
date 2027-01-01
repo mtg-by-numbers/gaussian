@@ -1,0 +1,44 @@
+# Oracle id 5ffc1e77-152b-4a82-8ea8-2c79cc31d5ef deals 2 damage to any target: at a creature there is no scry, at a player there is
+# (CR 608.2h, 120.3).
+scenario a-real-spell-looks-ahead-only-when-a-player-was-hurt
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag damage scry players oracle multiplayer
+def "Play Spark" oracle 5ffc1e77-152b-4a82-8ea8-2c79cc31d5ef
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+
+[setup]
+card p1 hand "Play Spark" as @one
+card p1 hand "Play Spark" as @two
+mana p1 {R}{R}
+card p2 battlefield "Grey Howler" as @wolf
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one target @wolf
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @wolf 2
+decision p1 priority main1
+
+[actions]
+p1 cast @two target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+decision p1 choose

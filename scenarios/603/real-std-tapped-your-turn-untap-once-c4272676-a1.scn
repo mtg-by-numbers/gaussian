@@ -1,0 +1,79 @@
+# Four seats. CR 603.3: a real 0/4 Pilot artifact creature (Oracle id
+# c4272676-a38a-4b23-988e-9cdb2feb46c1) crews Vehicles using toughness and
+# triggers once each turn when it becomes tapped during its controller's turn
+# to untap itself. Tapping to crew on an opponent's turn does not trigger it;
+# on its controller's turn tapping to crew untaps it, and a second tap in
+# combat does not trigger again.
+scenario real-std-tapped-your-turn-untap-once-c4272676-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger tapped untap once-per-turn multiplayer
+def "Stand-in Pilot" oracle c4272676-a38a-4b23-988e-9cdb2feb46c1
+def "Stand-in Vehicle" oracle caa69b51-1efd-4d0e-803b-914a83ccb836
+
+[setup]
+card p1 battlefield "Stand-in Pilot" as @pilot
+card p1 battlefield "Stand-in Vehicle" as @veh
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @veh ability 0
+p1 choose @pilot
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @pilot
+count p1 stack 0
+
+[actions]
+p2 pass-to p1 main1
+
+[expect]
+untapped @pilot
+
+[actions]
+p1 activate @veh ability 0
+p1 choose @pilot
+
+[expect]
+tapped @pilot
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+untapped @pilot
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @pilot p2
+p1 attack done
+
+[expect]
+tapped @pilot
+count p1 stack 0

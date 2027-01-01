@@ -13,7 +13,8 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 
-use super::{DEAD, FLAGS, battle, bestow, done, flag, mark};
+use super::{DEAD, FLAGS, battle, bestow, done, flag, mark, mutate};
+use crate::act::entering::aura;
 use crate::control::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError, cast};
 
 /// 608.2n: releases the targets run, moves a spell to its owner's
@@ -29,20 +30,32 @@ pub(super) fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     n: usize,
     removed: bool,
 ) -> Result<Flow, StepError> {
-    let (si, has_run, ability, owner) = {
+    if crate::control::replace::is_routine(cx, f) {
+        crate::control::replace::ended(cx, o)?;
+        return done(cx);
+    }
+    let (si, s) = {
         let r = cx.g.regions();
-        match gx_state::store::resolve(r.slots, o)
-            .and_then(|si| Some((si, r.slots.get(si as usize)?)))
-        {
-            Some((si, s)) => (
-                Some(si as usize),
-                s.targets_at != 0,
-                s.stack_source != 0,
-                s.owner(),
-            ),
-            None => (None, false, false, 0),
-        }
+        let si = gx_state::store::resolve(r.slots, o).map(usize::from);
+        (si, si.and_then(|si| r.slots.get(si)).copied())
     };
+    let has_run = s.is_some_and(|s| s.targets_at != 0);
+    let ability = s.is_some_and(|s| s.stack_source != 0);
+    let owner = s.map_or(0, |s| s.owner());
+    // CR 608.2m, 800.4a: the spell of a player who has left goes as their objects did.
+    if let Some(ev) = crate::control::leave::held_move(&cx.g.regions_ref(), o) {
+        crate::control::step::stage(cx, 0, ev)?;
+        return match crate::control::step::propose(cx, f.at, 1)? {
+            crate::control::step::Proposed::Suspended => mark(cx, f, flag::LEAVING),
+            crate::control::step::Proposed::Done(_) => done(cx),
+        };
+    }
+    // CR 702.140c: a mutating creature spell does not enter, it merges with its target.
+    if let Some(si) = si.filter(|_| s.is_some_and(|s| s.face == 1) && !ability && !removed)
+        && let Some(flow) = mutate::merge(cx, f, (si, o))?
+    {
+        return Ok(flow);
+    }
     let live = si.is_some();
     let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
     let dead = cx.read(f.at as usize + DEAD, 1) as u8;
@@ -67,8 +80,6 @@ pub(super) fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         },
         _ => None,
     };
-    // Only an Omen's resolution (CR 721.3d) goes to a library.
-    let shuffled = dest == zone::library(owner as usize);
     // CR 608.2n: the way a spell was cast may send it elsewhere than its
     // owner's graveyard (the casting family's).
     if live && !ability && dest == zone::graveyard(owner as usize) {
@@ -89,7 +100,7 @@ pub(super) fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
                 .with_a(o.to_u32())
                 .with_cause(Cause::Resolve as u8)
         } else {
-            let pos = if dest == zone::graveyard(owner as usize) || shuffled {
+            let pos = if dest == zone::graveyard(owner as usize) {
                 Pos::Top
             } else {
                 Pos::Bottom
@@ -105,15 +116,9 @@ pub(super) fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         };
         crate::control::step::stage(cx, 0, ev)?;
         let mut staged = beside(cx, (si, o), (ability, removed), (host, protector), dest)?;
-        if shuffled && !gx_state::mutant::on("omen-no-shuffle") {
-            // CR 721.3d: the library it joined is shuffled (the row after the move).
-            let marker = crate::act::shuffle::marker(0, owner, o.to_u32());
-            crate::control::step::stage(cx, staged, marker)?;
-            staged += 1;
-        }
-        if crate::control::step::propose(cx, f.at, staged)?
-            == crate::control::step::Proposed::Suspended
-        {
+        staged += joining(cx, staged, sneaks)?;
+        let out = crate::control::step::propose(cx, f.at, staged)?;
+        if out == crate::control::step::Proposed::Suspended {
             wait(cx, f, sneaks)?;
             return mark(cx, f, flag::LEAVING);
         }
@@ -122,6 +127,20 @@ pub(super) fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         }
     }
     done(cx)
+}
+
+/// Stages the row that has the entering creature attack as it enters (CR 702.190b, 508.4), when `sneaks` says
+/// whom; gives the count staged.
+fn joining<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    staged: usize,
+    sneaks: Option<u32>,
+) -> Result<usize, StepError> {
+    let Some(target) = sneaks.and_then(|t| t.checked_sub(1)) else {
+        return Ok(0);
+    };
+    crate::control::step::stage(cx, staged, crate::act::joins::marker(target))?;
+    Ok(1)
 }
 
 /// Stages the rows that go with the leaving move, which is row 0; gives the count staged.
@@ -220,8 +239,9 @@ fn resolve_move(o: ObjRef, dest: u8, pos: Pos, removed: bool) -> Event {
 ///
 /// An Aura spell (an enchantment whose face is an Aura with a target,
 /// 303.4a) enters attached to its target (608.3c: `Some(())` asks the
-/// caller to attach it); with its target illegal (`dead` bit 0) it goes to
-/// its owner's graveyard instead (608.3b, 608.3e). A permanent spell whose
+/// caller to attach it); with its target illegal (`dead` bit 0), or one it
+/// can't enchant ([`host_takes`], 303.4i), it goes to its owner's graveyard
+/// instead (608.3b, 608.3e). A permanent spell whose
 /// controller is not its owner enters under its controller's control: the
 /// `ZoneMove` fold keeps a resolving spell's controller (110.2a, 608.3).
 fn destination<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -233,17 +253,11 @@ fn destination<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(u8, Option<()>, bool), StepError> {
     use gx_view::derive::Buffer;
     use gx_view::sba_cand::ty::{BATTLE, PERMANENT};
-    // CR 716.3d: an Adventure resolves into exile, not the graveyard.
+    // CR 716.3d, 721.3d: what an Adventure or an Omen does instead is an effect on this move, which its
+    // controller orders with any other (616.1; `gx_view::repl_index::rebound`).
     let inset = cx.g.regions().slots.get(si).map(|s| s.cast_as);
     if inset == Some(gx_state::event::emit::cast_as::INSET) {
-        // CR 721.3d: an Omen resolves into its owner's library (shuffled by
-        // `finish`), never exile; only an Adventure goes there.
-        let card = cx.g.regions().slots.get(si).map_or(0, |s| s.card);
-        let omen = cx.env.derive.prog.layout(card) == gx_view::ce::part::layout::OMEN;
-        if omen && !gx_state::mutant::on("omen-to-exile") {
-            return Ok((zone::library(owner as usize), None, false));
-        }
-        return Ok((zone::exile(cx.layout_seats()), None, false));
+        return Ok((zone::graveyard(owner as usize), None, false));
     }
     cx.pull(gx_view::derive::ViewId::Chars)?;
     let t = gx_view::chars::get(&cx.d.view(), si).map_or(0, |e| gx_view::chars::types(&e));
@@ -264,10 +278,47 @@ fn destination<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !aura {
         return Ok((zone::battlefield(cx.layout_seats()), None, is_battle));
     }
-    if dead & 1 != 0 {
+    if dead & 1 != 0 || !host_takes(cx, si) {
         return Ok((gy, None, false));
     }
     Ok((zone::battlefield(cx.layout_seats()), Some(()), is_battle))
+}
+
+/// Whether the permanent the Aura spell in slot `si` targets may be enchanted by it, asked before it
+/// enters and under the spell's controller (CR 303.4i, 614.17d): the test an Aura put onto the
+/// battlefield asks ([`aura::fits`]). A legal target may be something no other Aura can enchant. `chars`
+/// is current. A player is no host with such a rule. Engine point `aura-spell-host-unasked`: wrong, the
+/// target always takes it.
+fn host_takes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    si: usize,
+) -> bool {
+    use gx_view::derive::Buffer;
+    let Some(s) = cx.g.regions().slots.get(si).copied() else {
+        return true;
+    };
+    let o = ObjRef {
+        slot: si as u16,
+        incarnation: s.incarnation,
+    };
+    let host = cast::targets_of(cx.g, o, 1)[0];
+    let r = cx.g.regions();
+    let patches = &*r.patches;
+    let v = cx.d.view();
+    let (Some(h), Some(mut e)) = (
+        gx_state::store::resolve(r.slots, ObjRef::from_u32(host)),
+        gx_view::chars::get(&v, si),
+    ) else {
+        return true;
+    };
+    e.set_controller(s.controller());
+    aura::fits(
+        &r,
+        (&v, patches),
+        cx.env.derive.prog,
+        (si, &e),
+        usize::from(h),
+    ) || gx_state::mutant::on("aura-spell-host-unasked")
 }
 
 /// Where a spell removed without resolving goes: its owner's graveyard
@@ -308,9 +359,10 @@ fn entry_b<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut b = b;
     if let Some(s) = si.and_then(|i| cx.g.regions().slots.get(i))
         && s.cast_as == gx_state::event::emit::cast_as::TRANSFORMED
-        && !gx_state::mutant::on("transformed-spell-enters-front")
     {
-        b = u32::from(s.face) | TRANSFORMED;
+        let front = gx_state::mutant::on("transformed-spell-enters-front")
+            || gx_state::mutant::on("mtmte-enters-front-face");
+        b = if front { 0 } else { u32::from(s.face) } | TRANSFORMED;
     }
     if gx_state::mutant::on("permanent-enters-tapped") {
         b |= TAPPED;
@@ -356,17 +408,17 @@ fn hide_shown<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ability: bool,
     at: usize,
 ) -> Result<usize, StepError> {
-    let src = si
-        .filter(|_| ability)
-        .and_then(|i| cx.g.regions().slots.get(i).map(|s| s.stack_source))
-        .map(ObjRef::from_u32);
-    let Some((src, others)) = src.and_then(|src| crate::control::activate::hand_conceal(cx.g, src))
+    let shown = si.filter(|_| ability).and_then(|i| {
+        let s = cx.g.regions().slots.get(i)?;
+        Some(ObjRef {
+            slot: i as u16,
+            incarnation: s.incarnation,
+        })
+    });
+    let Some(hide) = shown.and_then(|own| crate::control::activate::hand_conceal(cx.g, own, &[]))
     else {
         return Ok(0);
     };
-    let hide = Event::new(K::Conceal, 0)
-        .with_a(src.to_u32())
-        .with_b(others);
     crate::control::step::stage(cx, at, hide)?;
     Ok(1)
 }

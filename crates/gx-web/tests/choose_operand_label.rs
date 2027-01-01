@@ -31,7 +31,6 @@ fn shown(src: &str) -> Value {
             moves: &[],
         },
         seats: &seats,
-        attackers: &[],
         pool: &[],
     };
     parse(&ask::pending(&parse(src), &cx, 1, 1).json)
@@ -105,4 +104,45 @@ fn the_rounds_earlier_picks_are_shown() {
         prompt.contains("Stub Pick Bear, a card"),
         "the picks are named: {prompt:?}"
     );
+}
+
+/// CR 101.4b, 701.38: how many votes an object or a word has is shown to the next voter.
+#[test]
+fn the_votes_so_far_are_shown() {
+    let prompt = |fields: &str| {
+        let v = shown(&format!(
+            r#"{{"kind": "choose", "answerer": 1, "tag": 1, {fields}, "options": []}}"#
+        ));
+        let text = v.get("prompt").and_then(Value::str);
+        text.unwrap_or("").to_owned()
+    };
+    let object = prompt(
+        r#""topic": "permanent", "picked": [{"o": 4, "card": 142, "own": 0, "ctl": 0, "votes": 2}]"#,
+    );
+    assert!(object.contains("Stub Pick Bear, 2 votes"), "{object:?}");
+    let word = prompt(r#""topic": "option", "votes": [2, 0]"#);
+    assert!(word.ends_with("option by option: 2, 0)"), "{word:?}");
+}
+
+/// CR 510.1c: an amount of combat damage is asked for with the creature it goes to, its place in the division and what
+/// was given before it. A division that starts anew asks for the first creature again and shows nothing given.
+#[test]
+fn an_amount_of_combat_damage_names_the_creature_it_goes_to() {
+    let bear = |n: i64| format!(r#"{{"o": {n}, "card": 142, "own": 0, "ctl": 0}}"#);
+    let ask = |about: &str, later: i64, given: &str| {
+        let d = decision("damage", &[0, 2]);
+        let more = format!(r#""about": {about}, "later": {later}, "given": [{given}], "options""#);
+        shown(&d.replace("\"options\"", &more))
+    };
+    let first = ask(r#"{"o": 900, "own": 1, "ctl": 1}"#, 1, "");
+    let second = ask(&bear(4), 0, r#"{"obj": {"o": 900, "own": 1, "ctl": 1}, "n": 3}"#);
+    for (v, to, place) in [
+        (&first, "a card", " to a card (1 of 2)"),
+        (&second, "Stub Pick Bear", " to Stub Pick Bear (2 of 2; 3 to a card)"),
+    ] {
+        let named = [format!("0 damage to {to}"), format!("2 damage to {to}"), "Concede".to_owned()];
+        assert_eq!(labels(v), named);
+        let prompt = v.get("prompt").and_then(Value::str).unwrap_or("");
+        assert!(prompt.ends_with(place), "{prompt:?}");
+    }
 }

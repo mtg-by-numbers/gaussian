@@ -4,7 +4,6 @@
 
 gx_alloc::install!();
 
-use gx_compile::casting::{self, Rows as CastRows};
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::types::{CREATURE, SORCERY};
 use gx_compile::routine::{Compiled, compile};
@@ -22,8 +21,9 @@ use gx_ir::keyword::Keyword;
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 use gx_ir::value::{Cmp, Value};
 use gx_prog::casting::Casting;
-use gx_prog::op::d02_ir_program_filters::{Op, signature_keywords as kw};
-use gx_prog::spell::{Pips, Spell, Timing};
+use gx_prog::op::d02_ir_program_filters::signature_keywords as kw;
+use gx_prog::side::CastExtra;
+use gx_prog::spell::{Pips, Spell};
 use gx_state::event::{Event, EventKind as K, counter, mana};
 use gx_state::journal::Undo;
 use gx_state::rng::Xoshiro256;
@@ -34,38 +34,36 @@ use gx_view::ce::part::{Face, Filter, Op as CeOp, Part, Program, Static, layer};
 use gx_view::chars;
 use gx_view::derive::{Buffer, PullCx, ViewId};
 
+mod casting_support;
+use casting_support::{FLAGS, Priced};
+
 const STUB_BODY: u16 = 2;
 const STUB_DRAW: u16 = 3;
 const BLUE_TWO: Pips = [0, 1, 0, 0, 0, 0, 0, 2];
 const STATICS: [Static; 1] = [Static { routine: 20, parts: 1, zones: 0 }];
 
 struct Book {
-    ret: [Op; 2],
-    reduce: [Casting; 1],
+    reduce: Priced,
     cond: u8,
     arg: (u16, u8),
 }
 
 impl Book {
     fn new() -> Self {
-        let mut ret = [Op::ZERO; 2];
-        gx_prog::op::assemble("RET", &mut ret).unwrap();
-        let (st, mut rows) = (Subtypes::default(), CastRows::default());
         let corrupted = Cond::OpponentCounters(Counter::Poison, Cmp::Ge, Value::Fixed(3));
         let red = IrCasting::If(Box::new(corrupted), Box::new(IrCasting::ReduceSelf(vec![(None, 2)])));
-        casting::row(&red, &st, &mut rows).unwrap();
         let sr = static_row(
             &StaticAbility {
                 scope: Scope::This,
                 changes: vec![Change::GrantKeyword(Keyword::Deathtouch)],
                 cond: Some(StaticCond::OpponentCountersAtLeast(Counter::Poison, 3)),
             },
-            &st,
+            &Subtypes::default(),
             &mut Vec::new(),
         )
         .unwrap();
         assert_eq!(sr.cond, scond::OPPONENT_SEAT_COUNTERS);
-        Self { ret, reduce: [rows.records[0]], cond: sr.cond, arg: sr.arg }
+        Self { reduce: Priced::new(red), cond: sr.cond, arg: sr.arg }
     }
 }
 
@@ -95,16 +93,18 @@ impl Program for Book {
         if c == STUB_BODY && i == 0 { self.arg } else { (0, 0) }
     }
     fn spell(&self, c: u16, _: u8) -> Option<Spell<'_>> {
-        (c == STUB_DRAW).then_some(Spell {
-            cost: BLUE_TWO, timing: Timing::Sorcery, ops: &self.ret, regs: 1, routine: 103, ..Spell::EMPTY
-        })
+        (c == STUB_DRAW).then(|| self.reduce.spell(BLUE_TWO, 103))
     }
     fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
         (r == 103).then(|| self.spell(STUB_DRAW, 0).unwrap())
     }
     fn has_casting(&self) -> bool { true }
     fn casting(&self, c: u16, _: u8) -> &[Casting] {
-        if c == STUB_DRAW { &self.reduce } else { &[] }
+        if c == STUB_DRAW { self.reduce.records() } else { &[] }
+    }
+    fn side_flags(&self) -> u32 { FLAGS }
+    fn cast_extra(&self, c: u16, _: u8, record: u8) -> Option<&CastExtra> {
+        (c == STUB_DRAW).then(|| self.reduce.extra(record)).flatten()
     }
 }
 

@@ -1,0 +1,106 @@
+# Four seats. CR 603.3 (rulings 2024-11-08): a real {3}{W}{W} 3/3 Cat (Oracle
+# id aa571676-b390-4b8a-baea-4c4cd60c01f6) gives other Cats +1/+1 and lifelink
+# and triggers on entering to create two 1/1 white Cat creature tokens with
+# lifelink. On p1's copy, the two Cat tokens enter buffed to 2/2 with lifelink.
+# On p2's copy, even when p1 kills the 3/3 Cat in response to its ETB trigger,
+# the trigger still creates two 1/1 white Cat creature tokens with lifelink.
+scenario real-std-cat-lord-etb-two-lifelink-cats-aa571676-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger etb tokens cat lifelink source-gone
+def "Stand-in Cat" oracle aa571676-b390-4b8a-baea-4c4cd60c01f6
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Stand-in Cat" as @c1
+card p1 hand "Stand-in Bolt" as @bolt
+card p1 battlefield "Stand-in Peak" as @r1
+card p2 hand "Stand-in Cat" as @c2
+card p2 battlefield "Stand-in Meadow" as @w1
+card p2 battlefield "Stand-in Meadow" as @w2
+card p2 battlefield "Stand-in Meadow" as @w3
+card p2 battlefield "Stand-in Meadow" as @w4
+card p2 battlefield "Stand-in Meadow" as @w5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {3}{W}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c1 battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @t1 "Cat"
+token @t2 "Cat"
+power @t1 2
+toughness @t1 2
+has-keyword @t1 lifelink
+has-keyword @t2 lifelink
+tokens p1 2 creature
+
+[actions]
+p1 pass-to p2 main1
+p2 activate @w1
+p2 activate @w2
+p2 activate @w3
+p2 activate @w4
+p2 activate @w5
+p2 cast @c2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @c2 battlefield
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @r1
+p1 cast @bolt target @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c2 graveyard
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+token @p2_t1 "1/1 Cat"
+token @p2_t2 "1/1 Cat"
+power @p2_t1 1
+toughness @p2_t1 1
+has-keyword @p2_t1 lifelink
+tokens p2 2 creature

@@ -1,0 +1,61 @@
+# p1's spell targets p2's land. p2, named to choose the second land, leaves with it, and p3 is named. The spell is
+# cast with the target that is gone, does nothing to it and the rest to the others (CR 608.2b, 800.4g).
+scenario a-spell-whose-target-left-with-its-owner-goes-on-to-the-stack
+cites 800.4g
+source cr-rule 800.4g
+seats 4
+format commander
+tag oracle multiplayer concede target
+def "Card 05e0a10d" oracle 05e0a10d-532a-451c-a54e-27e64969fe0e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card 0222414f" oracle 0222414f-98b5-458a-a0fd-831a66cd8b07
+
+[setup]
+mana p1 {W}{W}{W}{W}{W}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{R}{G}{G}{G}{C}{C}{C}{C}{C}{C}{C}
+card p1 hand "Card 05e0a10d" as @s
+card p2 battlefield "Stand-in Bear" as @b2
+card p3 battlefield "Stand-in Giant" as @b3
+card p4 battlefield "Stand-in Bear" as @b4
+card p2 battlefield "Stand-in Bear" as @c2
+card p3 battlefield "Stand-in Bear" as @c3
+card p2 battlefield "Card 0222414f" as @l2
+card p3 battlefield "Card 0222414f" as @l3
+card p4 battlefield "Card 0222414f" as @l4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 choose target @l2
+p1 choose target p2
+p2 concede
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target p3
+p3 choose target @l4
+p1 choose target @b3
+p1 choose target p4
+p4 choose target @c3
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l4 graveyard
+zone @l3 battlefield
+zone @b3 graveyard
+zone @c3 graveyard
+zone @b4 battlefield

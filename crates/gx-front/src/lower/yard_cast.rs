@@ -1,44 +1,42 @@
-//! `gx-front::lower::yard_cast`: the yard_cast lowering family: a card's own static ability that lets it be cast from its owner's graveyard while they control a permanent with a subtype (CR 601.3, 113.6).
+//! `gx-front::lower::yard_cast`: the yard_cast lowering family: a card's own static ability that lets it be cast from its owner's graveyard or from exile (CR 601.3, 113.6).
 //!
-//! Lowered, to `Casting::FromGraveyardWhileControl(<subtype>)`: one `Scoped`
-//! ability of the graveyard whose condition is "you control a permanent with
-//! this subtype" (`flow::controls` over a lone `Subtype` filter, a minimum of
-//! one, the ability's controller), wrapping an `Ordinary` static that affects the
-//! controller and has one change, a `PlayerRule::PlayPermission` of
-//! `CastSpell` for the source card alone, `filter` `Any`, from the graveyard.
-//! The permission is at the card's own mana cost, and the card is not exiled
-//! when it leaves the stack (CR 601.3, 113.6; the engine's record,
-//! `gx_prog::casting::Casting::yard_subtype`, which `gx-compile` fills).
+//! One `Scoped` ability of that zone around an `Ordinary` static that affects the controller and
+//! has one change, a `PlayerRule::PlayPermission` of `CastSpell` for the source card alone, `filter`
+//! `Any`, from the zone of the scope. The card is not exiled when it leaves the stack.
+//!
+//! | The permission's `terms.cost` | IR | CR |
+//! |---|---|---|
+//! | none, or `Normal` | `Casting::OwnFrom` with no parts | 601.3 |
+//! | `Additional`: mana, one other part, and life beside that | `Casting::OwnFrom` of those parts | 118.8 |
+//! | `Alternate`, of the graveyard | `Casting::YardCost` | 118.9 |
+//! | `Using` `Mutate`, of the graveyard | `Casting::YardMutate` | 702.140a |
+//!
+//! A condition, of the scope or of a `Conditional` around the static, is `flow::condition`'s, and
+//! `Casting::If` puts it around the way to cast.
+//!
+//! A counter that the card enters with after such a cast (the terms' `effects`) is an entry beside it, for a spell
+//! cast by it alone ([`with_entry`], CR 614.1c).
 //!
 //! Refused by shape, under one name, `shape:graveyard cast permission`: any
-//! other part of that permission — a threshold other than one, another
-//! condition or another player affected, another action, another set of
+//! other part of that permission — another player affected, another action, another set of
 //! cards, another filter, another origin zone, several changes, a static
-//! kind that is not `Ordinary`. A `Scoped` ability of the graveyard that is
+//! kind that is not `Ordinary`, two conditions. A `Scoped` ability of either zone that is
 //! not this shape, and one scoped over another zone, returns `None`: the
 //! cycling family answers as it does today (`super::cycling::ability`).
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::filter::player_set;
-use super::{Refusal, args, kind, shape};
+use super::statics::check_keys;
+use super::{Refusal, args, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
-use gx_ir::casting::Casting;
-use gx_ir::filter::{PlayerRef, PlayerSet};
-
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "PlayerRule::PlayPermission",
-    "CardPlayAction::CastSpell",
-    "EventZone::Graveyard",
-    // An alternative-cost cast of this card from its owner's graveyard (CR 601.3, 118.9).
-    "Operand::Cost",
-    "PlayCost::Alternate",
-];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "yard_cast/4";
+use gx_ir::casting::{AltCost, Casting};
+use gx_ir::cost::Cost;
+use gx_ir::enter::Entry;
+use gx_ir::filter::{PlayerRef, PlayerSet, Zone};
+use gx_ir::flow::Cond;
+use gx_ir::value::Value as Num;
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -53,199 +51,217 @@ fn only(v: &Value) -> Option<(&str, &Value)> {
 }
 
 /// This family's one refusal: the permission is not the shape CR 601.3 gives
-/// a graveyard cast held on a subtype.
-fn deny() -> Result<Ability, Refusal> {
-    Err(shape("graveyard cast permission"))
+/// a graveyard cast.
+fn deny() -> Refusal {
+    shape("graveyard cast permission")
 }
 
-/// Whether the ability is scoped over the graveyard alone.
-fn graveyard_scope(x: &Value) -> bool {
-    matches!(
-        field(x, "zones").arr(),
-        Some([Value::Str(z)]) if z == "Graveyard"
-    )
-}
-
-/// Whether the static's changes hold a `PlayPermission` (this family's rule)
-/// at all: another static is another family's, or today's refusal.
-fn has_permission(st: &Value) -> bool {
-    field(st, "changes").arr().unwrap_or(&[]).iter().any(|c| {
-        matches!(only(args(c)), Some(("PlayPermission", p)) if super::play::bare(p))
-            && kind(c) == Some("PlayerRule")
-    })
-}
-
-/// The subtype the scope's condition names, when the condition is "you
-/// control a permanent with this subtype" (CR 109.5).
-fn subtype(c: &Value) -> Option<String> {
-    let v = super::flow::controls(c)?;
-    if kind(v.player) != Some("AbilityController") || v.minimum != 1 {
-        return None;
-    }
-    let f = v.filter;
-    match (kind(f), args(f).str()) {
-        (Some("Subtype"), Some(name)) => Some(super::filter::subtype(name).to_owned()),
+/// The one zone `v` lists, when it is the graveyard or exile.
+fn zone(v: &Value) -> Option<Zone> {
+    match v.arr()? {
+        [z] => match z.str()? {
+            "Graveyard" => Some(Zone::Graveyard),
+            "Exile" => Some(Zone::Exile),
+            _ => None,
+        },
         _ => None,
     }
 }
 
-/// Whether the permission's origins are the graveyard alone.
-fn from_graveyard(p: &Value) -> bool {
-    matches!(
-        field(p, "origins").arr(),
-        Some([Value::Str(z)]) if z == "Graveyard"
-    )
+/// The static the ability `a` is, and the condition a `Conditional` around it names.
+fn held(a: &Value) -> Option<(&Value, Option<&Value>)> {
+    match kind(a) {
+        Some("Static") => Some((args(a), None)),
+        Some("Conditional") => match field(args(a), "then").arr()? {
+            [one] if kind(one) == Some("Static") => {
+                Some((args(one), Some(field(args(a), "condition"))))
+            }
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
-/// The permission's body, when every part is the shape this family lowers.
-fn permission(st: &Value) -> Option<&Value> {
-    if kind(st) != Some("Ordinary") {
-        return None;
+/// The `PlayPermission` `c` states, when it is one.
+fn permission(c: &Value) -> Option<&Value> {
+    match only(args(c)) {
+        Some(("PlayPermission", p)) if kind(c) == Some("PlayerRule") => Some(p),
+        _ => None,
     }
-    let affected = field(st, "affected");
-    if !matches!(affected.obj(), Some([(k, _)]) if k == "Players")
-        || player_set(field(affected, "Players")).ok() != Some(PlayerSet::One(PlayerRef::You))
-    {
-        return None;
-    }
-    let [change] = field(st, "changes").arr()? else {
-        return None;
-    };
-    if kind(change) != Some("PlayerRule") {
-        return None;
-    }
-    let ("PlayPermission", p) = only(args(change))? else {
-        return None;
-    };
-    let cards = field(p, "cards");
-    if !super::play::bare(p)
-        || field(p, "action").str() != Some("CastSpell")
-        || kind(field(p, "filter")) != Some("Any")
-        || kind(cards) != Some("One")
-        || kind(args(cards)) != Some("Source")
-        || !from_graveyard(p)
-    {
-        return None;
-    }
-    Some(p)
 }
 
 /// The ability a `Scoped` ability's arguments `x` lower to, when it is this
 /// family's; `None` leaves today's path (`super::cycling::ability`).
 pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
-    if !graveyard_scope(x) {
-        return None;
-    }
-    let inner = field(x, "ability");
-    if kind(inner) != Some("Static") {
-        return None;
-    }
-    if has_costed_permission(args(inner)) {
-        return Some(lower_costed(x));
-    }
-    if !has_permission(args(inner)) {
-        return None;
-    }
-    Some(lower(x))
+    reading(x, false)
 }
 
-/// The `PlayPermission` of the static's one change, when it names terms.
-fn termed_permission(st: &Value) -> Option<&Value> {
+/// [`ability`], of a permission whose spell also enters as its terms' `effects` say when `entry`.
+fn reading(x: &Value, entry: bool) -> Option<Result<Ability, Refusal>> {
+    let a = field(x, "ability");
+    let from = zone(field(x, "zones"))?;
+    let (st, inner) = held(a)?;
+    let changes = field(st, "changes").arr()?;
+    // Another static is another family's, or today's refusal.
+    changes.iter().find_map(permission)?;
+    Some(lower((x, from, entry), (a, st, inner), changes))
+}
+
+/// A permission to cast the card from the graveyard, after which it enters with a counter: the permission,
+/// and an entry that holds for a spell cast by it (CR 601.3, 614.1c). `None` for any other ability.
+pub(super) fn with_entry(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
+    let mut a = a;
+    while kind(a) == Some("WithPresentation") {
+        a = args(a).get("ability")?;
+    }
+    let x = args(a);
+    if kind(a) != Some("Scoped") || zone(field(x, "zones")) != Some(Zone::Graveyard) {
+        return None;
+    }
+    let (st, _) = held(field(x, "ability"))?;
     let [change] = field(st, "changes").arr()? else {
         return None;
     };
-    let ("PlayPermission", p) = only(args(change))? else {
+    let terms = field(permission(change)?, "terms");
+    let effects = field(terms, "effects");
+    if effects.arr().is_none_or(<[Value]>::is_empty) {
         return None;
-    };
-    (kind(change) == Some("PlayerRule") && !super::null(p.get("terms"))).then_some(p)
-}
-
-/// Whether the static's one change is a permission whose terms name a cost to
-/// pay in place of the mana cost (CR 118.9): this family's second shape.
-fn has_costed_permission(st: &Value) -> bool {
-    termed_permission(st).is_some_and(|p| {
-        only(field(field(p, "terms"), "cost")).is_some_and(|(k, _)| k == "Alternate")
-    })
-}
-
-/// An alternative-cost cast of this card from its owner's graveyard
-/// (CR 601.3, 118.9): the permission with no condition, the
-/// source card alone and every other term at its default, to
-/// `Casting::YardCost`; any other part refuses `shape:graveyard cast permission`.
-fn lower_costed(x: &Value) -> Result<Ability, Refusal> {
-    let st = args(field(x, "ability"));
-    let (Some(p), true) = (termed_permission(st), super::null(x.get("condition"))) else {
-        return deny();
-    };
-    super::statics::check_keys(x, &["zones", "condition", "ability"])?;
-    super::statics::check_keys(st, &["kind", "affected", "changes"])?;
-    super::statics::check_keys(
-        p,
-        &[
-            "action",
-            "cards",
-            "filter",
-            "origins",
-            "terms",
-            "cast_effects",
-            "counter_payment",
-        ],
-    )?;
-    let terms = field(p, "terms");
-    let inert = |v: &Value| {
-        v.is_null() || matches!(v, Value::Bool(false)) || v.arr().is_some_and(<[_]>::is_empty)
-    };
-    let plain = terms
-        .obj()
-        .is_some_and(|o| o.iter().all(|(k, v)| k == "cost" || inert(v)));
-    let affected = field(st, "affected");
-    let you = matches!(affected.obj(), Some([(k, _)]) if k == "Players")
-        && player_set(field(affected, "Players")).ok() == Some(PlayerSet::One(PlayerRef::You));
-    let cards = field(p, "cards");
-    if !plain
-        || !you
-        || kind(st) != Some("Ordinary")
-        || field(p, "action").str() != Some("CastSpell")
-        || kind(field(p, "filter")) != Some("Any")
-        || kind(cards) != Some("One")
-        || kind(args(cards)) != Some("Source")
-        || !from_graveyard(p)
-        || !super::null(p.get("cast_effects"))
-        || !super::null(p.get("counter_payment"))
-    {
-        return deny();
     }
-    // Each term but the cost was judged at its default above (CR 118.9): read.
-    for (_, v) in terms
-        .obj()
-        .unwrap_or(&[])
-        .iter()
-        .filter(|(k, _)| k != "cost")
-    {
+    Some(own_entry(x, terms))
+}
+
+/// The two abilities of [`with_entry`].
+fn own_entry(x: &Value, terms: &Value) -> Result<Vec<Ability>, Refusal> {
+    let by_it = || Cond::AltCostPaid(AltCost::OwnYard);
+    let Some(enters) = super::player_rule::permit::entering(terms)? else {
+        return Err(deny());
+    };
+    if enters.tapped || enters.creature {
+        return Err(deny());
+    }
+    let counters = enters.counters;
+    let way = reading(x, true).unwrap_or_else(|| Err(deny()))?;
+    // CR 118.8, 118.9: a spell cast for another cost, or for more, is not known as one cast by this.
+    let bare = |c: &Casting| matches!(c, Casting::OwnFrom(_, c) if c.parts.is_empty());
+    let own = match &way {
+        Ability::Casting(c) => match &**c {
+            Casting::If(_, c) => bare(c),
+            c => bare(c),
+        },
+        _ => false,
+    };
+    if !own {
+        return Err(deny());
+    }
+    let counters = counters
+        .into_iter()
+        .map(|k| (k, Num::When(Box::new(by_it()), Box::new(Num::Fixed(1)))))
+        .collect();
+    let entry = Entry {
+        counters,
+        ..Entry::default()
+    };
+    Ok(vec![way, Ability::Enter(Box::new(entry))])
+}
+
+/// The way to cast from the zone `from` that `x` states, whose static is `st`, under the condition
+/// it names.
+fn lower(
+    (x, from, entry): (&Value, Zone, bool),
+    (a, st, inner): (&Value, &Value, Option<&Value>),
+    changes: &[Value],
+) -> Result<Ability, Refusal> {
+    let [change] = changes else {
+        return Err(deny());
+    };
+    let p = permission(change).ok_or_else(deny)?;
+    // TC1-I363: a key this family does not read would lower a wider
+    // permission, so it refuses by the key's shape instead.
+    check_keys(x, &["zones", "condition", "ability"])?;
+    check_keys(st, &["kind", "affected", "changes"])?;
+    check_keys(p, &["action", "cards", "filter", "origins", "terms"])?;
+    if inner.is_some() {
+        check_keys(args(a), &["condition", "then"])?;
+    }
+    if !own_card(st, p) || zone(field(p, "origins")) != Some(from) {
+        return Err(deny());
+    }
+    let way = way((from, entry), field(p, "terms"))?;
+    let when = match (Some(field(x, "condition")).filter(|c| !c.is_null()), inner) {
+        (None, None) => return Ok(Ability::Casting(Box::new(way))),
+        (Some(c), None) | (None, Some(c)) => {
+            if kind(c) == Some("Compare") {
+                check_keys(args(c), &["left", "test"])?;
+            }
+            super::flow::condition(c)?
+        }
+        (Some(_), Some(_)) => return Err(deny()),
+    };
+    // CR 601.3: what else such a way asks is not joined to a condition.
+    if !matches!(&way, Casting::OwnFrom(_, c) if c.parts.is_empty()) {
+        return Err(deny());
+    }
+    let when = Casting::If(Box::new(when), Box::new(way));
+    Ok(Ability::Casting(Box::new(when)))
+}
+
+/// Whether the static `st` lets its controller cast the source card, and no other, by the
+/// permission `p`.
+fn own_card(st: &Value, p: &Value) -> bool {
+    let cards = field(p, "cards");
+    kind(st) == Some("Ordinary")
+        && matches!(only(field(st, "affected")), Some(("Players", who))
+            if player_set(who).ok() == Some(PlayerSet::One(PlayerRef::You)))
+        && field(p, "action").str() == Some("CastSpell")
+        && kind(field(p, "filter")) == Some("Any")
+        && kind(cards) == Some("One")
+        && kind(args(cards)) == Some("Source")
+}
+
+/// The way to cast the permission's `terms` name: the mana cost, that and more (CR 118.8), or
+/// from a graveyard, another cost in its place (CR 118.9). Any other term refuses.
+fn way((from, entry): (Zone, bool), terms: &Value) -> Result<Casting, Refusal> {
+    let own = || Casting::OwnFrom(from, Box::new(Cost { parts: Vec::new() }));
+    if null(Some(terms)) {
+        return Ok(own());
+    }
+    let cost = field(terms, "cost");
+    let normal = cost.is_null() || cost.str() == Some("Normal");
+    let keys = if entry {
+        &["cost", "effects"][..]
+    } else {
+        &["cost"]
+    };
+    check_keys(terms, keys).map_err(|_| deny())?;
+    // Each other term was judged at its default above: read.
+    let others = terms.obj().unwrap_or(&[]).iter();
+    for (_, v) in others.filter(|(k, _)| k != "effects" && (k != "cost" || normal)) {
         crate::fields::read(v);
     }
-    let Some(("Alternate", cost)) = only(field(terms, "cost")) else {
-        return deny();
+    let (added, parts) = match only(cost) {
+        _ if normal => return Ok(own()),
+        Some(("Using", k)) if from == Zone::Graveyard && k.str() == Some("Mutate") => {
+            return Ok(Casting::YardMutate);
+        }
+        Some(("Using", k))
+            if from == Zone::Graveyard && matches!(k.str(), Some("Blitz" | "Warp")) =>
+        {
+            return Ok(Casting::YardAlt);
+        }
+        Some(("Additional", c)) => (true, c),
+        Some(("Alternate", c)) => (false, c),
+        _ => return Err(deny()),
     };
-    match super::casting::alternative(args(cost))? {
-        Casting::AlternativeCost(c) => Ok(Ability::Casting(Box::new(Casting::YardCost(c)))),
-        _ => deny(),
+    if kind(parts) != Some("Cost") {
+        return Err(deny());
     }
-}
-
-/// The graveyard cast permission `x` states, or this family's shape refusal.
-fn lower(x: &Value) -> Result<Ability, Refusal> {
-    let st = args(field(x, "ability"));
-    let (Some(name), Some(p)) = (subtype(field(x, "condition")), permission(st)) else {
-        return deny();
+    let cost = match added {
+        true => super::casting::beside_own(args(parts))?,
+        false => super::casting::alternative(args(parts))?,
     };
-    // TC1-I363: a key this family does not read would lower an unconditional
-    // permission, so it refuses by the key's shape instead.
-    super::statics::check_keys(x, &["zones", "condition", "ability"])?;
-    // The condition's own keys are `flow::controls`'s, an exact shape.
-    super::statics::check_keys(st, &["kind", "affected", "changes"])?;
-    super::statics::check_keys(p, &["action", "cards", "filter", "origins"])?;
-    Ok(Ability::Casting(Box::new(
-        Casting::FromGraveyardWhileControl(name),
-    )))
+    match cost {
+        Casting::AlternativeCost(c) if added => Ok(Casting::OwnFrom(from, c)),
+        Casting::AlternativeCost(c) if from == Zone::Graveyard => Ok(Casting::YardCost(c)),
+        _ => Err(deny()),
+    }
 }

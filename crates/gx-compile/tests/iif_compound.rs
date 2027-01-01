@@ -103,35 +103,27 @@ fn not_kicked_is_the_kick_test_negated() {
     assert_eq!(plain.cond.cmp, 0);
 }
 
-/// The slice caps a compound at two members and refuses wider ones by name.
+/// A row holds two members (CR 603.4): a wider compound is run from the routine's own ops, the one
+/// test the ability makes again as it resolves.
 #[test]
-fn a_third_member_refuses_by_name() {
+fn a_third_member_is_run_from_the_routine() {
     let three = vec![
         mine(CardType::Artifact),
         mine(CardType::Enchantment),
         mine(CardType::Creature),
     ];
-    assert_eq!(
-        row(C::Any(three.clone())).unwrap_err(),
-        "engine:intervening if Any of more than two"
-    );
-    assert_eq!(
-        row(C::All(three)).unwrap_err(),
-        "engine:intervening if All of more than two"
-    );
+    for k in [C::Any(three.clone()), C::All(three)] {
+        assert_eq!(row(k).unwrap().cond.kind, cond::TESTED);
+    }
 }
 
-/// A compound inside a compound, and `Not` of a compound, refuse by name.
+/// A compound inside a compound, and `Not` of a compound, are no two members of a row: they are run
+/// from the routine's own ops too.
 #[test]
-fn nested_compounds_refuse_by_name() {
+fn nested_compounds_are_run_from_the_routine() {
     let inner = C::Any(vec![mine(CardType::Artifact), mine(CardType::Enchantment)]);
     let nested = C::All(vec![inner.clone(), mine(CardType::Creature)]);
-    assert_eq!(
-        row(nested).unwrap_err(),
-        "engine:intervening if All of a compound"
-    );
-    assert_eq!(
-        row(C::Not(Box::new(inner))).unwrap_err(),
-        "engine:intervening if Not of a compound"
-    );
+    for k in [nested, C::Not(Box::new(inner))] {
+        assert_eq!(row(k).unwrap().cond.kind, cond::TESTED);
+    }
 }

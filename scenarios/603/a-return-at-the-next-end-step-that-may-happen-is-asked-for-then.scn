@@ -4,7 +4,7 @@
 # Equipment; no for the second, which was destroyed in the end step and waits for the next one, with the
 # creature gone by then; and nothing is asked for the third, whose card has left the graveyard (CR 608.2d).
 scenario a-return-at-the-next-end-step-that-may-happen-is-asked-for-then
-cites 603.7c
+cites 603.7c 608.2d
 source cr-rule 603.7c
 seats 2
 format duel

@@ -68,8 +68,11 @@ struct Group {
     source: Option<u32>,
     /// Some of it is dealt by another source than the open row's.
     elsewhere: bool,
+    /// Some of it is dealt to another recipient than the open row's: a shield of several
+    /// recipients is shared between them too, even of one source.
+    beside: bool,
     /// The part of `room` that is dealt unless a shield prevents it: no protection covers it
-    /// and it is from another source. Counted only where the open row is `protected`.
+    /// and it is from another source or to another recipient. Counted only where the open row is `protected`.
     exposed: u32,
 }
 
@@ -89,6 +92,8 @@ pub(crate) struct Contest {
     /// and every shield that applies to it.
     here: u32,
     source: Option<u32>,
+    /// Whom the row's damage is dealt to.
+    to: u32,
     open: u32,
     all: u32,
     /// The other effects on the row not yet applied.
@@ -161,7 +166,11 @@ fn least(idx: &ReplIndex<'_>, others: &Bits, n: u32) -> u32 {
             let e = idx.entry(i);
             let form = routine::form(e.routine);
             let half = form == routine::MULTIPLY
-                || (form == routine::PREVENT && routine::arg(e.routine) == routine::HALF_UP);
+                || (form == routine::PREVENT
+                    && matches!(
+                        routine::arg(e.routine),
+                        routine::HALF_UP | routine::HALF_DOWN
+                    ));
             let first = match (routine::all_but(e.routine), half) {
                 (Some(_), _) => 0,
                 (None, true) => 1,
@@ -259,12 +268,14 @@ impl Contest {
                 room: 0,
                 source: None,
                 elsewhere: false,
+                beside: false,
                 exposed: 0,
             }; GROUPS],
             n_groups: 0,
             owed: 0,
             here: amount(ev),
             source: source(ev),
+            to: ev.b,
             open: 0,
             all: 0,
             others: EMPTY,
@@ -310,11 +321,13 @@ impl Contest {
                 again |= passed && own.iter().zip(&linked).any(|(o, l)| o & !l != 0);
                 linked.iter_mut().zip(&own).for_each(|(l, o)| *l |= *o);
                 let (mask, others) = self.shields(reads.g, idx, rs, &set, r)?;
+                let beside = r.b != self.to;
                 let exposed = self.protected
-                    && source(r) != self.source
+                    && (source(r) != self.source || beside)
                     && !super::protection::contests(reads.g, reads.prog, ch, rs, j);
                 let exposed = u32::from(exposed) * least(idx, &others, amount(r));
-                self.add(mask, (most(idx, &others, amount(r)), exposed), source(r))?;
+                let from = (source(r), beside);
+                self.add(mask, (most(idx, &others, amount(r)), exposed), from)?;
             }
             if !again {
                 return Some(());
@@ -345,12 +358,20 @@ impl Contest {
         set: &Bits,
         ev: &Event,
     ) -> Option<(u32, Bits)> {
+        // A later row is not settled yet: what will say that its damage can't be prevented is in `set`.
+        let marked = shield::made_unpreventable(ev);
+        let ev = if shield::says_so(idx, set) {
+            &marked
+        } else {
+            ev
+        };
         let unprev = shield::unpreventable(Some(ev));
         let (mut mask, mut others, mut fits) = (0u32, EMPTY, true);
         each(set, |i| {
             let e = idx.entry(i);
             if !counted_for(&e, ev) {
-                if !(unprev && e.flags() & super::flags::PREVENTION != 0) {
+                let spent = e.flags() & super::flags::PREVENTION != 0 || shield::not_prevented(&e);
+                if !(unprev && spent) {
                     repl_index::insert(&mut others, i);
                 }
                 return;
@@ -406,7 +427,12 @@ impl Contest {
     /// applies, a kind is the shields that do. A "next time" shield serves one source,
     /// so the sources count apart: this row's own, and of the others as many as there
     /// are such shields, since no more are needed.
-    fn add(&mut self, mask: u32, (room, exposed): (u32, u32), source: Option<u32>) -> Option<()> {
+    fn add(
+        &mut self,
+        mask: u32,
+        (room, exposed): (u32, u32),
+        (source, beside): (Option<u32>, bool),
+    ) -> Option<()> {
         if mask == 0 {
             return Some(());
         }
@@ -423,6 +449,7 @@ impl Contest {
             q.room = q.room.saturating_add(room);
             q.exposed = q.exposed.saturating_add(exposed);
             q.elsewhere |= !own;
+            q.beside |= beside;
             return Some(());
         }
         *self.groups.get_mut(n)? = Group {
@@ -430,6 +457,7 @@ impl Contest {
             room,
             source: key,
             elsewhere: !own,
+            beside,
             exposed,
         };
         self.n_groups += 1;
@@ -531,7 +559,7 @@ impl Contest {
         let left = nth(&self.left, k);
         let once = self.once & bit != 0;
         let full = if once { self.here } else { self.here.min(left) };
-        let elsewhere = left != ENDLESS && self.later().any(|q| q.mask & bit != 0 && q.elsewhere);
+        let elsewhere = left != ENDLESS && self.shared(bit);
         let decline = self.passes(idx, open, elsewhere);
         if once || self.protected || full > u32::from(u8::MAX) {
             let apply = whole(after(full, 0));
@@ -568,7 +596,7 @@ impl Contest {
     }
 
     /// Whether an open shield can be passed over, with `open` the others and `elsewhere`
-    /// whether it can be used on a later source.
+    /// whether it can be used on a later source or recipient.
     fn passes(&self, idx: &ReplIndex<'_>, open: u32, elsewhere: bool) -> bool {
         if self.protected {
             return self.used_up(idx, (0, 0, 0), &EMPTY, self.left, self.owed);
@@ -586,7 +614,14 @@ impl Contest {
             )
     }
 
-    /// The later damage of other sources that only shield `bit` can prevent.
+    /// Whether shield `bit` can be used on other later damage than what the open row's source deals the same
+    /// recipient. A "next time" shield serves its source whole (CR 615.8), whoever that damages.
+    fn shared(&self, bit: u32) -> bool {
+        let once = self.once & bit != 0;
+        (self.later()).any(|q| q.mask & bit != 0 && (q.elsewhere || !once && q.beside))
+    }
+
+    /// The later damage of other sources or to other recipients that only shield `bit` can prevent.
     fn exposed_to(&self, bit: u32) -> u32 {
         let own = self.later().filter(|q| q.mask == bit);
         own.fold(0, |n, q| n.saturating_add(q.exposed))

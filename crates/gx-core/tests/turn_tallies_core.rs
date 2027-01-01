@@ -91,9 +91,9 @@ impl Program for Book {
     }
     fn subtypes(&self, card: u16, _face: u8) -> Subtypes {
         if card == ASSASSIN {
-            [SUB_ASSASSIN, 0, 0, 0]
+            [SUB_ASSASSIN, 0, 0, 0, 0, 0]
         } else {
-            [0; 4]
+            [0; gx_prog::filter::SUBTYPE_CELLS]
         }
     }
     fn subtype_name(&self, id: u16) -> Option<&str> {

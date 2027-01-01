@@ -1,0 +1,39 @@
+# One creature, the artifact that could give it up for {C}{C} and the creature with the ability are one short of a waterbend
+# cost of {6}, for a creature is given up or tapped to help (CR 701.67a, 601.2g).
+scenario waterbend-55adde23-is-one-short-where-a-helper-would-be-given-up
+cites 701.67 701.67a
+source cr-rule 701.67a
+seats 4
+format commander
+tag cost waterbend oracle multiplayer
+def "Card Under Test" oracle 55adde23-c818-40fe-9bba-123de93568a5
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+
+[setup]
+card p1 battlefield "Card Under Test" as @c
+card p1 battlefield "Stand-in Bear" as @h1
+card p1 battlefield "Stand-in Altar" as @al
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @c 0
+
+[actions]
+p1 op ADD_MANA p1 75008
+
+[expect]
+offered activate @c 0
+
+[actions]
+p1 activate @c
+
+[expect]
+decision p1 choose
+offered convoke

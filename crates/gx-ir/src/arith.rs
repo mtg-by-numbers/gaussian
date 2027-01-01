@@ -7,7 +7,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use crate::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
+use crate::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use crate::value::Value;
 
 /// How a division rounds a fraction (CR 107.1a).
@@ -98,7 +98,14 @@ pub enum History {
     /// 603.10a, 500.4); a token ceasing to exist there (CR 108.2b, 111.7) and
     /// an undone cast from it (CR 601.2, 734.1) are not counted.
     LeftGraveyard,
+    // fam-conditions (D-LABEL append)
+    /// Dilemmas the player faced this turn, one each (CR 700.17).
+    Dilemmas,
 }
+
+/// The bound number that holds the number an ability had chosen as it resolves
+/// ([`Expr::PickNumber`]).
+pub const CHOSEN_NUMBER: u8 = 127;
 
 /// A number computed from other numbers (CR 107.1).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -140,6 +147,12 @@ pub enum Expr {
     /// The amount the body's effect at index `i` did, as the difference
     /// before and after it: life lost, cards drawn (CR 608.2c).
     Performed(u8),
+    /// How many players the damage instruction at index `.0` dealt damage to (CR 120.3, 608.2c): of all,
+    /// or whether `.1` is one.
+    Hurt(u8, Option<PlayerRef>),
+    /// The excess damage the body's effect at index `.0` dealt (CR 120.10, 608.2c): to target
+    /// `.1`, or to every permanent together.
+    Excess(u8, Option<u8>),
     /// Devotion to the colours of the mask (WUBRG bits 0-4): the mana
     /// symbols of those colours in the mana costs of permanents the
     /// controller controls (CR 700.5).
@@ -171,6 +184,9 @@ pub enum Expr {
     /// (CR 601.2h, 207.2c): bits 0-4 WUBRG, bit 5 colourless (`0x3F` any),
     /// bit 6 snow-only (`0x40`).
     ManaSpent(ObjRef, u8),
+    /// Units of mana spent to cast the object whose source passes the filter (CR 106.3, 601.2h): "mana from a
+    /// Treasure", as the source was when it made the mana.
+    ManaSpentFrom(ObjRef, Box<crate::filter::Filter>),
     /// Number of distinct colours (WUBRG, 0 to 5) of mana spent to cast the
     /// object (CR 601.2h, 105.4: converge, sunburst).
     ManaSpentColours(ObjRef),
@@ -307,9 +323,132 @@ pub enum Expr {
     /// (CR 122.1: "the number of +1/+1 counters on creatures you control"), each as it is now
     /// or, for a member of an event's group that left, as it last existed (CR 608.2h).
     CountersIn(Option<crate::effect::Counter>, ObjSet),
+    /// The unlocked doors of the objects of a set together, two of a Room with both unlocked (CR 709.5, 709.5c).
+    DoorsOf(ObjSet),
     // fam-conditions, appended
     /// How many players are of [`crate::players::Who`] (CR 603.4, 608.2h).
     PlayersWho(Box<crate::players::Who>),
+    // counters, appended (D-LABEL append)
+    /// The number from the first to the second that the controller chooses as this is reached
+    /// (CR 107.1, 608.2d); an `Effect::BindValue` of [`CHOSEN_NUMBER`] keeps it for [`Expr::ChosenNumber`].
+    PickNumber(u8, u8),
+    /// "The chosen number": of the resolving ability, or the one its source chose as it entered
+    /// (`crate::enter::Choose::Number`; CR 607.2d, 608.2d).
+    ChosenNumber,
+    // numbers, appended (D-LABEL append)
+    /// The first number to the power of the second (CR 107.1), 1 for a power of 0.
+    Pow(Value, Value),
+    /// The players who have lost the game (CR 104.3, 800.4a), by conceding too.
+    PlayersLost,
+    // conditions, appended (D-LABEL append)
+    /// What a count of this turn ([`Expr::TurnHistory`], [`Expr::Watched`] or [`Expr::WatchedBy`])
+    /// came to in earlier turns (CR 500.1, 603.4): "if you lost life last turn". It is the whole
+    /// turn's, whether the source was there or not.
+    Earlier(Turns, Box<Expr>),
+    // small causes, appended (D-LABEL append)
+    /// A player's speed, 0 to 4; 0 for a player who has none (CR 702.179b, 702.179f).
+    Speed(PlayerRef),
+    /// A player's unspent mana, of every type (CR 106.4).
+    Unspent(PlayerRef),
+    // numbers, appended (D-LABEL append)
+    /// The number of times this ability has been activated this turn (CR 602.2, 602.5b), as it
+    /// resolves: counted as it is activated, so one that was countered or waits on the stack is
+    /// one of them and a copy is not (CR 707.10). One count for each ability of each source
+    /// object (CR 400.7). Only the body of an activated ability reads it.
+    TimesActivated,
+    // conditions, appended (D-LABEL append)
+    /// The points of damage dealt this turn to the permanent `to` (CR 120.3, 608.2h), also once it is
+    /// gone: by every source that passes `from` as it deals it, or by those that `by` controlled then.
+    /// In `from`, `Filter::SameObject(ObjRef::Source)` is the damaged permanent itself.
+    DealtTo {
+        /// The permanent dealt the damage.
+        to: ObjRef,
+        /// Whose sources; `None` for everyone's.
+        by: Option<PlayerRef>,
+        /// What the source must be.
+        from: Box<crate::filter::Filter>,
+    },
+    /// Of the damage the sources of the ability's controller dealt this turn (CR 120.4, 109.5, 608.2h), each
+    /// source an object that the player controlled as it dealt it, also once it is gone: the number of
+    /// those sources, or the most points one of them dealt.
+    DealtBy {
+        /// Only combat damage dealt to a player.
+        combat: bool,
+        /// What the source must be, as it deals the damage.
+        from: Box<crate::filter::Filter>,
+        /// The most points from one source; `false` for the number of sources.
+        most: bool,
+    },
+    /// The number of creatures that crewed the permanent this turn (CR 702.122b, 702.122c), those that
+    /// have left the battlefield too (CR 608.2h).
+    CrewedBy(ObjRef),
+    /// The number of creatures the permanent devoured as it entered (CR 702.82b), read once it has left too
+    /// (CR 608.2h).
+    Devoured(ObjRef),
+    /// A number read of the revealed secret choices (CR 101.4).
+    Secret(crate::secret::Answer),
+    /// The number of permanents the filter accepts that were attached to the creature that died, just
+    /// before it did (CR 603.10a). Only the body of a trigger on its death reads it.
+    WereAttached(Box<crate::filter::Filter>),
+    /// The colour the ability's source chose as it entered, by its place in white, blue, black, red and green
+    /// (CR 105.1, 607.2d), also once the source left (CR 608.2h). A comparison with it is false when it chose
+    /// none.
+    ChosenColour,
+    /// A number of the name stickers on an object, as they are now or as they last were (CR 123.6, 608.2h).
+    NameStickers(NameStickers, ObjRef),
+    /// The total power, or the total toughness, on the stickers of a power and toughness that are on the permanents
+    /// the player controls (CR 123.8), an overridden one too.
+    StickerTotal(Prop, PlayerRef),
+    /// A per-seat value recorded as the turn began (CR 500.1, 608.2h): life total, cards in hand,
+    /// untapped lands controlled (before the untap step), or whether the seat was the monarch (CR 726.2).
+    AtTurnStart(TurnStart, PlayerRef),
+    /// Instant and sorcery spells cast this turn before the spell a cast trigger is about
+    /// (CR 601.2i, 608.2h): by all players when `all_players`, else by the trigger's controller.
+    CastInstantsBefore {
+        /// Whether every player's casts count; `false` for the trigger controller's alone.
+        all_players: bool,
+    },
+    /// The times the card this object is has been cast from the command zone
+    /// this game, read from its slot's commander marker (CR 903.8, 601.2i).
+    CommanderCastsOf(ObjRef),
+}
+
+/// What [`Expr::AtTurnStart`] records for each seat as the turn begins.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum TurnStart {
+    /// The seat's life total (clamped at 0 for positive-only uses, CR 107.1b).
+    Life,
+    /// The number of cards in the seat's hand.
+    CardsInHand,
+    /// The number of untapped lands the seat controlled (before the untap step, CR 502.1).
+    UntappedLands,
+    /// 1 if the seat was the monarch, else 0 (CR 726.2).
+    Monarch,
+}
+
+/// What [`Expr::NameStickers`] counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum NameStickers {
+    /// The stickers.
+    All,
+    /// Those with that many letters or more.
+    Longer(u8),
+    /// Those with that many letters or fewer.
+    Shorter(u8),
+    /// How often that capital letter is on them.
+    Letter(u8),
+}
+
+/// The turns [`Expr::Earlier`] looks back on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Turns {
+    /// The turn just before this one, whoever took it.
+    Last,
+    /// The turns since the counted player's own last turn ended, this one left out: 1 when it
+    /// happened in any of them, else 0.
+    SinceTheirs,
+    /// Every turn of the game so far, this one with them (CR 104.1): asked as "at least once" and "never".
+    Game,
 }
 
 /// The crossing a [`Expr::Watched`] tally counts.
@@ -350,6 +489,12 @@ pub enum WatchEdge {
     /// A permanent that left the battlefield (CR 603.6c), wherever it went: counted for its
     /// controller, as it last existed there (CR 608.2h), a token included.
     LeftBattlefield,
+    /// The same of one that went to this zone (CR 400.7): "creatures an opponent controlled that were exiled".
+    LeftTo(crate::filter::Zone),
+    /// A land the player played (CR 305.1), from any zone: `Filter::CastFrom` asks for it.
+    LandPlayed,
+    /// The points of energy the player paid or lost (CR 107.14, 122.1).
+    EnergyLost,
     /// The points of combat damage dealt to a player (CR 120.3, 510.2) by a source that passes the
     /// filter as it deals it: counted for the player dealt the damage.
     CombatDamage,
@@ -358,6 +503,74 @@ pub enum WatchEdge {
     /// A permanent other than the source entering the battlefield (CR 603.6a, "another creature
     /// entered"): counted as `Entered` is, less the source's own entry (CR 400.7).
     AnotherEntered,
+    // fam-conditions (D-LABEL append)
+    /// Counters of any kind put on an object (CR 122.6), those it enters with included (CR 122.6a):
+    /// each counts for the player who puts it, the object as it is with them.
+    CountersPut,
+    /// +1/+1 counters, counted as `CountersPut` are.
+    PlusOnePut,
+    /// A player scried (CR 701.22d); a scry of 0 is none (CR 701.22b).
+    Scried,
+    /// A player surveilled (CR 701.25d); a surveil of 0 is none (CR 701.25c).
+    Surveilled,
+    /// An upkeep step of the player began (CR 503.1), an added one too (CR 500.9).
+    UpkeepBegan,
+    /// An object moved into the zone `to`, from the zone `from` or from any other (CR 400.7):
+    /// counted for its owner (CR 400.3), as it last was in the zone it left (CR 608.2h).
+    Moved {
+        /// The zone it left; `None` for any.
+        from: Option<Zone>,
+        /// The zone it was put into.
+        to: Zone,
+    },
+    /// A card a player cycled (CR 702.29a, 702.29c), typecycling included (CR 702.29f), as it was in their
+    /// hand.
+    Cycled,
+    /// A player investigated (CR 701.16a), each time they did.
+    Investigated,
+    /// Damage dealt to a permanent (CR 120.3): its points are kept on that permanent, apart for each
+    /// controller of a source, and read by [`Expr::DealtTo`] alone. The filter is asked of the source.
+    DealtToPermanent,
+    /// Damage dealt by a source, or with `combat` only combat damage to a player: its points are kept on
+    /// that source, apart for each player who controlled it, and read by [`Expr::DealtBy`] alone.
+    DealtBySource {
+        /// Only combat damage dealt to a player.
+        combat: bool,
+    },
+    /// Excess damage dealt to a permanent (CR 120.10), once each time it is dealt some: counted for the
+    /// player who controlled the permanent then. The filter is asked of the permanent.
+    ExcessDealt,
+    /// A loyalty ability a player activated (CR 606.2, 602.2a), whatever its cost and effect.
+    LoyaltyActivated,
+    /// An exhaust ability a player began to activate (CR 702.177b), a mana ability too.
+    ExhaustBegun,
+    /// An extra turn of a player that began (CR 500.7); one that was skipped did not (CR 500.11).
+    ExtraTurnBegan,
+    /// The spells a player cast, as [`WatchEdge::Cast`] counts them, by what they come to together
+    /// and not by their number.
+    CastOf(Together),
+    /// An Attraction a player visited (CR 701.52a), each once however often it was visited.
+    Visited,
+    /// The points of noncombat damage dealt to anything (CR 120.2b): counted for the player who controlled
+    /// the source as it was dealt (CR 608.2h). The filter is asked of the source then.
+    NoncombatDealtBy,
+    /// A permanent a player turned face up (CR 116.2b): by the special action, or by a spell or an ability, of which
+    /// its controller follows the instructions (CR 608.2c). Whose permanent it is isn't asked, and the filter is any.
+    TurnedUp,
+    /// The points of combat damage dealt to any player (CR 510.2, 702.76a): counted for the player who
+    /// controlled the source as it dealt that damage (or last did, CR 608.2h). The filter is asked of the source then.
+    CombatDealtByPlayer,
+}
+
+/// What the spells a player cast this turn come to (CR 601.2i), each as it became cast.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Together {
+    /// Their total mana value (CR 202.3, 202.3e).
+    TotalValue,
+    /// The greatest mana value among them; 0 with none.
+    GreatestValue,
+    /// The number of different card types they have (CR 205.2a).
+    CardTypes,
 }
 
 /// The property whose different values [`Expr::Distinct`] counts.
@@ -372,6 +585,9 @@ pub enum DistinctProp {
     /// The card types among the objects (CR 205.2a), as printed for a card
     /// in a graveyard.
     CardTypes,
+    /// The permanent types among the objects (CR 110.4, 205.2a): the six, one
+    /// object can have several and the rest count for none.
+    PermanentTypes,
     /// The colours among the objects, 0 to 5 (CR 105.2): colourless is none.
     Colours,
     // #4251 (D-LABEL append)
@@ -384,4 +600,15 @@ pub enum DistinctProp {
     ManaValues,
     /// The creature types among the objects (CR 205.3m), each one an object has.
     CreatureTypes,
+    /// The colour pairs of the objects that are exactly two colours (CR 105.5).
+    ColourPairs,
+    /// The kinds of counters on the objects (CR 122.1).
+    CounterKinds,
+    /// The planeswalker types among the objects (CR 205.3j), each one an object has.
+    PlaneswalkerTypes,
+    /// The names of the unlocked doors of the objects (CR 709.5, 709.5j).
+    DoorNames,
+    /// All the card types of one object together (CR 205.2a): two objects have the same only when
+    /// each card type of one is one of the other.
+    CardTypeSets,
 }

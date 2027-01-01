@@ -1,0 +1,41 @@
+# A real creature (Oracle id 317169b8) destroys an artifact for {2}{W} and two +1/+1 counters taken off the creatures of its
+# player, one off itself and one off another here (CR 118.3).
+scenario two-counters-off-a-real-creature-and-another-one-destroy-an-artifact
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag activate cost counters oracle
+def "Stand-in Apprentice" oracle 317169b8-9014-48e6-862b-ca21b706846e
+def "Stand-in Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Apprentice" as @s counter +1/+1 1
+card p1 battlefield "Stand-in Bear" as @b counter +1/+1 1
+card p2 battlefield "Stand-in Apprentice" as @no
+card p2 battlefield "Stand-in Altar" as @orb
+mana p1 {W}{W}{W}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @s 0
+
+[actions]
+p1 activate @s ability 0 target @orb
+p1 choose @s
+p1 choose @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @orb graveyard
+counter @s +1/+1 0
+counter @b +1/+1 0

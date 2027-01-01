@@ -1,0 +1,66 @@
+# The creature of Oracle id c9404d7d of p1 adds one to each kind of counter put on an artifact or creature of p1,
+# whoever puts it, and to each kind p1 gets (CR 122.1, 614.1a). p1 gets three energy counters, not two; two with
+# infect (Oracle id 02d4fe7d) of p2 gives p1 three poison counters, not two. p2's creature gets one counter.
+scenario a-real-creature-adds-one-to-the-counters-on-its-player-and-their-creatures
+cites 614.1a 122.6
+source cr-rule 614.1a
+seats 2
+format duel
+tag replace counters poison energy oracle
+def "Stand-in Adder" oracle c9404d7d-a026-4082-9fcb-1ab571a136b5
+def "Stand-in Insight" oracle 4262a726-d1da-4bdc-ab14-73212aa83f9c
+def "Stand-in Growth" oracle 650bf82e-7f83-470c-bf4a-34281bfe9341
+def "Stand-in Rot" oracle 02d4fe7d-ade4-40b1-b323-73a52c440525
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Adder"
+card p1 battlefield "Stand-in Bear" as @own
+card p2 battlefield "Stand-in Rot" as @rot
+card p2 battlefield "Stand-in Bear" as @other
+card p1 hand "Stand-in Insight" as @i
+card p2 hand "Stand-in Insight" as @j
+card p1 hand "Stand-in Growth" as @one
+card p2 hand "Stand-in Growth" as @two
+card p2 hand "Stand-in Growth" as @three
+mana p1 {U}{G}
+mana p2 {U}{G}{G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 cast @j
+p2 pass
+p1 pass
+p2 cast @two target @own
+p2 pass
+p1 pass
+p2 cast @three target @other
+p2 pass
+p1 pass
+p2 pass
+p1 cast @i
+p1 pass
+p2 pass
+p2 pass
+p1 pass
+
+[expect]
+energy p1 3
+energy p2 2
+counter @own +1/+1 2
+counter @other +1/+1 1
+
+[actions]
+p2 attack @rot p1
+p2 attack done
+p2 pass
+p1 pass
+p1 block done
+p2 pass-to p2 main2
+
+[expect]
+poison p1 3
+life p1 20

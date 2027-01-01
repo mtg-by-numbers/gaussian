@@ -1,0 +1,70 @@
+# Three seats. As a creature attacks, the top card of each player's library is exiled, then its
+# controller casts any number of spells from among those cards without paying their mana costs (CR
+# 608.2g). The creature cards of two players are cast, one after the other; the land of the third is
+# no spell and stays in exile, and so does the card under each top one in its library.
+scenario a-real-attack-casts-any-of-the-top-cards-of-all-libraries-for-nothing
+cites 608.2g
+source cr-rule 608.2g
+seats 3
+format commander
+tag exile library cast free multiplayer attack oracle multiplayer
+def "Stand-in Dino" oracle 078def07-ae5d-4591-8db6-d156834aab97
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Dino" as @d
+card p1 library "Stand-in Bear" as @b1
+card p1 library "Stand-in Bear" as @under
+card p1 library "Stand-in Bear" x 3
+card p2 library "Stand-in Bear" as @b2
+card p2 library "Stand-in Bear" x 3
+card p3 library "Stand-in Forest" as @f3
+card p3 library "Stand-in Bear" x 3
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p1 attack @d p2
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @b1 exile
+zone @b2 exile
+zone @f3 exile
+zone @under library
+decision p1 choose
+offered choose @b1
+offered choose @b2
+not-offered choose @f3
+
+[actions]
+p1 choose @b2
+
+[expect]
+zone @b2 stack
+offered choose @b1
+
+[actions]
+p1 choose @b1
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+controller @b1 p1
+controller @b2 p1
+zone @b1 battlefield
+zone @b2 battlefield
+zone @f3 exile

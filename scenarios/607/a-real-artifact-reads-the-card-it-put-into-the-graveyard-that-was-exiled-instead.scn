@@ -1,0 +1,99 @@
+# Four seats. Oracle id 981298e6-ddee-49c0-9377-f47f019b4138 exiles two cards its player discards, a land and a nonland card, and puts
+# one of them in each of two turns into its owner's graveyard. p2 has oracle id 087f9ad7 by then, so each card is exiled again
+# instead (CR 614.6, 406.7). The ability finds it there (CR 400.7j): a land card makes a Treasure, a nonland card a 2/2 Rogue,
+# and neither makes both.
+scenario a-real-artifact-reads-the-card-it-put-into-the-graveyard-that-was-exiled-instead
+cites 607.2a 400.7j
+source cr-rule 607.2a
+seats 4
+format commander
+tag replacement exile graveyard linked oracle multiplayer
+def "Stand-in Box" oracle 981298e6-ddee-49c0-9377-f47f019b4138
+def "Stand-in Disc2" oracle ad44cf74-b717-48fb-9fa2-77512024d76a
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Void" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Box" as @box
+card p1 hand "Stand-in Bear" as @x
+card p1 hand "Stand-in Forest" as @y
+card p2 hand "Stand-in Disc2" as @spell
+card p2 hand "Stand-in Void" as @void
+mana p2 {B}{B}{B}{W}{W}{W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @spell target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 order 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose yes
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose yes
+
+[expect]
+count p1 exile 2
+count p1 graveyard 0
+
+[actions]
+p2 cast @void
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @box ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @y
+
+[expect]
+count p1 graveyard 0
+count p1 exile 2
+tokens p1 1
+token @t "Treasure"
+
+[actions]
+p1 pass-to p1 main1
+p1 activate @box ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @x
+
+[expect]
+count p1 graveyard 0
+count p1 exile 2
+tokens p1 2
+token @c "2/2"
+stats @c 2 2

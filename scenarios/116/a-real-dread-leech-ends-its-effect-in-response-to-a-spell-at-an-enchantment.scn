@@ -1,0 +1,63 @@
+# CR 116.2c, 116.3, 608.2b: p2 aims a spell at the Aura as an enchantment. p1 pays for the end of the effect, which nobody can respond to: priority
+# is with p1 again and the stack is as before. The target is no enchantment now and the spell does nothing.
+scenario a-real-dread-leech-ends-its-effect-in-response-to-a-spell-at-an-enchantment
+cites 116.2c
+source cr-rule 116.2c
+seats 4
+format commander
+tag continuous effect aura special-action target stack oracle multiplayer
+def "Dread Leech" oracle 503ddd47-4b0c-4a2a-b77a-fb321044b438
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Clean Sweep" oracle d0783be9-e518-431a-8e71-121610da50e1
+def "Black Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+autopay
+card p1 battlefield "Dread Leech" as @l
+card p1 battlefield "Plain Bear" as @bear
+card p2 hand "Clean Sweep" as @clear
+card p1 battlefield "Black Mire"
+mana p1 {B}
+mana p2 {W}{W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @l target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @clear target @l
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @l @bear
+has-keyword @bear fear
+stack 1
+
+[actions]
+p1 play @l end-effect
+
+[expect]
+decision p1 priority main1
+stack 1
+has-type @l creature
+unattached @l
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @clear graveyard
+zone @l battlefield

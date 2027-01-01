@@ -1,0 +1,42 @@
+# Four seats. A real sorcery (Oracle id a97f2f2a-5a8c-4f8a-99d1-83ebc4b0bdba)
+# has its controller reveal a card from their hand and puts that card onto the
+# battlefield when a permanent on the battlefield shares its name; other cards
+# in hand stay hidden (CR 701.20a, 608.2c).
+scenario a-real-sorcery-reveals-a-hand-card-and-puts-it-down-when-it-shares-a-permanents-name
+cites 701.20b
+source cr-rule 701.20a
+seats 4
+format commander
+tag multiplayer oracle reveal hand cast name
+def "Stand-in Spell" oracle a97f2f2a-5a8c-4f8a-99d1-83ebc4b0bdba
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Spell" as @spell
+card p1 hand "Stand-in Forest" as @f_hand
+card p1 hand "Stand-in Bear" as @other
+card p2 battlefield "Stand-in Forest" as @f_field
+mana p1 {U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @f_hand
+
+[expect]
+decision p1 priority main1
+zone @f_hand battlefield
+controller @f_hand p1
+zone @other hand
+not-known @other p2
+not-known @other p4

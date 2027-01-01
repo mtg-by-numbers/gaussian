@@ -1,0 +1,68 @@
+# Four seats. Whenever a source an opponent controls deals damage to p1 or a permanent of p1, that source's
+# controller loses 2 life unless they pay {1} (Oracle id 650ed75c-20b0-45b8-a4d4-813e0369aaf1; CR 118.12a). p2
+# pays for the first and not for the second.
+scenario a-real-praetor-taxes-each-source-that-hurts-its-player-or-their-permanents
+cites 118.12a
+source cr-rule 118.12a
+seats 4
+format commander
+tag trigger damage pay life oracle multiplayer
+def "Pale Praetor" oracle 650ed75c-20b0-45b8-a4d4-813e0369aaf1
+def "Red Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Pale Praetor" as @n
+card p2 hand "Red Bolt" as @a
+card p2 hand "Red Bolt" as @b
+mana p2 {R}{1}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @a target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 37
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose yes
+
+[expect]
+life p2 40
+pool p2 1
+
+[actions]
+p1 pass
+p2 cast @b target @n
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @n battlefield
+damage @n 3
+life p2 38

@@ -1,0 +1,39 @@
+# 4aafb7e7 (CR 404.2): {T}: exile the bottom card of target player's graveyard.
+# Removing a card from the middle preserves the remaining graveyard order, so
+# the bottom card is still the oldest card put into the graveyard.
+scenario a-real-furnace-exiles-the-bottom-card-of-target-players-graveyard
+cites 404.2
+source cr-rule 404.2
+seats 4
+format commander
+tag oracle graveyard order multiplayer
+def "Stand-in Furnace" oracle 4aafb7e7-b9fc-44ae-9c54-da11fd9dcc17
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Shock" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 battlefield "Stand-in Furnace" as @f
+# Graveyard top-to-bottom: @top (index 0), @mid (index 1), @bot (index 2).
+card p2 graveyard "Stand-in Shock" as @top
+card p2 graveyard "Stand-in Bear" as @mid
+card p2 graveyard "Stand-in Bear" as @bot
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @f ability 0 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+known-to @top p1
+zone @bot exile
+zone @top graveyard
+zone @mid graveyard
+decision p1 priority

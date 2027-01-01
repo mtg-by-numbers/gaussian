@@ -1,0 +1,32 @@
+# Four seats. A double-faced card that is face down on the battlefield shows neither of its faces: it is a 2/2 and no
+# transformed permanent, and told to transform it does nothing (CR 701.27h, 708.2, 712.12a; Oracle id 07b4f5b5).
+scenario a-real-face-down-double-faced-card-is-not-transformed
+cites 701.27h
+source cr-rule 701.27h
+seats 4
+format commander
+engine-only "the board is read as it stands: a cast would only put the same face-down card there"
+tag face-down faces static oracle multiplayer
+def "Stand-in Mutant" oracle 07b4f5b5-47ef-43a5-af71-51693d775d4b
+def "Stand-in Gargoyle" oracle 9b5cf592-8385-4115-b27a-98f42bdf6329
+
+[setup]
+card p1 battlefield "Stand-in Mutant" as @m
+card p1 battlefield "Stand-in Gargoyle" as @down face-down
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+stats @down 2 2
+stats @m 0 5
+
+[actions]
+p1 op SET_FACE @down 0 0
+
+[expect]
+stats @down 2 2
+stats @m 0 5

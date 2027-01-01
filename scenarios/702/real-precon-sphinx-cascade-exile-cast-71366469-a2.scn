@@ -1,0 +1,72 @@
+# CR 702.85a, 603.3 (ruling 2021-06-18): casting a real mana value 9 artifact
+# creature with cascade (Oracle id 71366469-04ea-4526-bf24-7abc02fdc5ab) puts
+# the cascade trigger on the stack above it. Cascade exiles past a land and a
+# mana value 9 nonland card, stops at a mana value 2 creature, lets p1 cast it
+# from exile without paying its mana cost, and puts the two skipped cards on the
+# bottom of the library in a random order. Four seats.
+scenario real-precon-sphinx-cascade-exile-cast-71366469-a2
+cites 702.85a 603.3
+source cr-rule 702.85a
+seats 4
+format commander
+tag oracle multiplayer cascade trigger exile
+def "Stand-in Sphinx" oracle 71366469-04ea-4526-bf24-7abc02fdc5ab
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in High" oracle 0d3e0b38-a9ff-489b-8c00-4ca89deb4869
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+tape pick 2 0
+card p1 hand "Stand-in Sphinx" as @sphinx
+card p1 library "Stand-in Wood" as @land
+card p1 library "Stand-in High" as @big
+card p1 library "Stand-in Bear" as @small
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {7}{W}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sphinx
+
+[expect]
+zone @sphinx stack
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+zone @land exile
+zone @big exile
+zone @small exile
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @small stack
+zone @land library
+zone @big library
+count p1 exile 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @small battlefield
+zone @sphinx battlefield

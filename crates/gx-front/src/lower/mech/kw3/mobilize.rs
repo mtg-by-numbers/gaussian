@@ -1,6 +1,6 @@
 //! Mobilize N (CR 702.181a): one attack trigger of the creature itself that
 //! makes N 1/1 red Warrior creature tokens tapped and attacking
-//! (`Effect::CreateTokensAttacking`, so each token's controller chooses the
+//! (`EnterState::Attacking`, so each token's controller chooses the
 //! player or planeswalker it attacks, CR 508.4a, and none was declared as an
 //! attacker, CR 508.4), then a delayed trigger at the next end step that holds
 //! those tokens (`ObjSet::Created(0)`, CR 603.7c) and sacrifices them
@@ -19,7 +19,7 @@ use gx_ir::effect::{Body, Effect};
 use gx_ir::filter::{
     CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone,
 };
-use gx_ir::tokens::{CreateTokens, TokenFace};
+use gx_ir::tokens::{CreateTokens, EnterState, TokenFace, TokensEnter};
 
 /// The `Ability::Mechanic` names this module lowers.
 pub const MECHANICS: &[&str] = &["Mobilize"];
@@ -42,7 +42,7 @@ fn mobilize(x: &Value) -> Result<Ability, Refusal> {
     } else {
         count
     };
-    let warriors = Box::new(CreateTokens {
+    let warriors = Effect::CreateTokens(Box::new(CreateTokens {
         count,
         who: PlayerRef::You,
         face: TokenFace {
@@ -54,8 +54,13 @@ fn mobilize(x: &Value) -> Result<Ability, Refusal> {
             pt: Some((1, 1)),
             abilities: Vec::new(),
             back: None,
+            tapped: true,
         },
-    });
+    }));
+    let attacking = Effect::TokensEnter(Box::new(TokensEnter {
+        make: warriors,
+        state: EnterState::Attacking(None),
+    }));
     let (hold, set) = if toggle::on("mobilize-sacrifices-every-token") {
         (
             None,
@@ -72,7 +77,7 @@ fn mobilize(x: &Value) -> Result<Ability, Refusal> {
     } else {
         (Some(ObjSet::Created(0)), ObjSet::Held)
     };
-    let mut effects = vec![Effect::CreateTokensAttacking(warriors, true, None)];
+    let mut effects = vec![attacking];
     if !toggle::on("mobilize-tokens-stay") {
         effects.push(Effect::DelayedTrigger(Box::new(DelayedTrigger {
             event: TriggerEvent::Step {
@@ -93,6 +98,10 @@ fn mobilize(x: &Value) -> Result<Ability, Refusal> {
             next: true,
             hold,
             player: None,
+            number: None,
+            first: false,
+            waits: None,
+            combat: false,
         })));
     }
     Ok(Ability::Triggered {

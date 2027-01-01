@@ -1,0 +1,105 @@
+# Four seats. CR 603.3: a real {2}{G} */4 Vehicle (Oracle id
+# 7e60a641-1f2d-45ff-b3f2-d389be938b22) with power equal to its controller's
+# land count triggers whenever it enters or attacks to optionally search for a
+# basic land onto the battlefield tapped. Both the entry trigger and the next
+# turn's attack trigger grow its power in time for combat, dealing 5 damage.
+scenario real-std-vehicle-etb-and-attack-search-basic-7e60a641-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger etb attack search vehicle multiplayer
+def "Stand-in Vehicle" oracle 7e60a641-1f2d-45ff-b3f2-d389be938b22
+def "Stand-in Wurm" oracle 03ad624e-71f6-4f72-8ce0-7700e83458d9
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Stand-in Vehicle" as @veh
+card p1 battlefield "Stand-in Wurm" as @wurm
+card p1 battlefield "Stand-in Forest" as @f1
+card p1 battlefield "Stand-in Forest" as @f2
+card p1 battlefield "Stand-in Forest" as @f3
+card p1 library "Filler Card" x 2
+card p1 library "Stand-in Plains" as @pl
+card p1 library "Stand-in Island" as @is
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{G}
+tape shuffle p1 1 2 3 4 5 6 7
+tape shuffle p1 1 2 3 4 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @veh
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 choose @pl
+
+[expect]
+zone @pl battlefield
+tapped @pl
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main1
+p1 activate @veh ability 0
+p1 choose @wurm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @veh 4 4
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @veh p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 choose @is
+
+[expect]
+zone @is battlefield
+tapped @is
+stats @veh 5 4
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 35

@@ -1,0 +1,38 @@
+# Four seats. A creature (de89ef8f) tapped for one mana untaps in the next untap step of its player.
+scenario a-real-creature-not-exerted-untaps
+cites 701.43b
+source cr-rule 701.43b
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Oasis" oracle de89ef8f-ef6a-4f95-9c38-5debc06e1d74
+
+[setup]
+card p1 battlefield "Card Oasis" as @x
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x ability 4
+
+[expect]
+pool p1 1
+tapped @x
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+tapped @x
+
+[actions]
+p2 pass-to p3 upkeep
+p3 pass-to p4 upkeep
+p4 pass-to p1 upkeep
+
+[expect]
+untapped @x

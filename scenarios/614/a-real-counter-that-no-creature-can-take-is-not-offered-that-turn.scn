@@ -1,0 +1,49 @@
+# Once each turn, as p1 gains life, p1 may put that many +1/+1 counters on each creature p1 controls. p2's insect lets
+# none of them have such a counter, so p1 can't choose to put them (CR 608.2d, 614.17b): nobody is asked, and the one
+# use of the turn is still there. The insect gone, the next gain in the same turn asks, and each creature gets two.
+scenario a-real-counter-that-no-creature-can-take-is-not-offered-that-turn
+cites 614.17b
+source cr-rule 614.17b
+seats 4
+format commander
+tag counter replace choice oracle
+def "Stand-in Paragon" oracle 367ac7e2-5056-48f3-a296-87d6cb1f7b54
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Insect" oracle b4cd7e4e-4b63-41a1-bfad-2840a96f84bb
+
+[setup]
+card p1 battlefield "Stand-in Paragon" as @w
+card p1 battlefield "Stand-in Giant" as @a
+card p2 battlefield "Stand-in Insect" as @s
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op GAIN_LIFE p1 3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+stack 0
+counter @a +1/+1 0
+counter @w +1/+1 0
+
+[actions]
+p1 op EXILE @s
+p1 op GAIN_LIFE p1 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+counter @a +1/+1 2
+counter @w +1/+1 2

@@ -1,0 +1,55 @@
+# Mana of any type may be spent on creature spells (CR 609.4b), but an artifact tapped for improvise pays for
+# generic mana alone (CR 702.126a). Six artifacts pay for the {5} of {5}{U}, one red mana pays for the {U}.
+scenario an-artifact-tapped-for-improvise-pays-no-coloured-symbol-though-any-mana-does
+cites 702.126a 609.4b
+source cr-rule 702.126a
+seats 4
+format commander
+tag cast mana cost oracle multiplayer
+def "Stand-in Any" oracle 4f890d42-e4f1-4eed-aa6c-718865de8927
+def "Stand-in Improvise" oracle 900ae045-0160-4e85-b283-e35399c2acec
+def "Stand-in Artifact" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+
+[setup]
+card p1 battlefield "Stand-in Any" as @any
+card p1 hand "Stand-in Improvise" as @card
+card p1 battlefield "Stand-in Artifact" as @a1
+card p1 battlefield "Stand-in Artifact" as @a2
+card p1 battlefield "Stand-in Artifact" as @a3
+card p1 battlefield "Stand-in Artifact" as @a4
+card p1 battlefield "Stand-in Artifact" as @a5
+card p1 battlefield "Stand-in Artifact" as @a6
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @card
+
+[actions]
+p1 op ADD_MANA p1 74496
+
+[expect]
+castable @card
+
+[actions]
+p1 cast @card
+p1 convoke
+p1 choose @a1
+p1 choose @a2
+p1 choose @a3
+p1 choose @a4
+p1 choose @a5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @card battlefield
+tapped @a5
+untapped @a6
+pool p1 0

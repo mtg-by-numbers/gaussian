@@ -1,53 +1,36 @@
-//! `gx-core::control::cast::origin::turn_permit`: a card its controller may
-//! cast from the graveyard or from exile until the turn ends (CR 601.3,
-//! 406.3a).
+//! `gx-core::control::cast::origin::turn_permit`: the cards a player may cast from their graveyard
+//! this turn by a rule of the turn (CR 601.3, 611.2a).
 //!
-//! A resolving ability that says "you may cast that card from your graveyard
-//! this turn" marks the card for its controller (`MAY_CAST`,
-//! `marks::link::CAST_THIS_TURN`, the row's value the seat). The card is not
-//! given a way to be cast: the permission is a store fact, so [`list`] reads
-//! the marks and offers the card the mark names, where it lies, for as long
-//! as the mark lives.
+//! A resolving ability that says "you may cast spells from your graveyard this turn" writes one
+//! `marks::link::TURN_RULE` row (`marks::turn_rule`). A permission for one card is a mark of its
+//! own ([`super::permit`]).
 //!
-//! The offer is the printed cast's, at the card's own mana cost:
-//! [`super::printed_testable`] is the same test a flashback or a yard
-//! permission's cast gets, so the permission changes no timing (CR 601.3: a
-//! creature card is offered only when the stack is empty in the acting
-//! seat's main phase, CR 302.1) and names no cost to replace (CR 118.9 does
-//! not apply). The cast operand carries the cast-as mode [`super::TURN`], so
-//! `origin::base` locks the printed cost and [`super::leave_to`] sends the
-//! spell nowhere special: a creature spell resolves onto the battlefield
-//! (CR 608.3), and a card with no mana cost is unpayable (CR 118.6).
+//! The offer is the printed cast's, at the card's own mana cost: [`super::printed_testable`] is the
+//! same test a flashback or a yard permission's cast gets, so the rule changes no timing (CR 302.1)
+//! and names no cost to replace (CR 118.9 does not apply). The cast operand carries the cast-as
+//! mode [`super::TURN`], so `origin::base` locks the printed cost and [`super::leave_to`] sends the
+//! spell nowhere special (CR 608.3); a card with no mana cost is unpayable (CR 118.6). The turn
+//! sweep frees the row when any turn begins (CR 514.2).
 //!
-//! A mark names one object by slot and incarnation, so it dies with its
-//! object: a card that leaves the graveyard and comes back is a new object
-//! (CR 400.7) and the permission is gone. A mark whose turn has ended is
-//! freed by the turn sweep when any turn begins (CR 514.2).
-//!
-//! Cost: nothing at all when the links pool holds no live row (one bitmap
-//! test, the hot path of every listing); else one pass over the pool's used
-//! rows to collect the marked slots of this seat, then one test per marked
-//! card, ascending by slot so the listing stays sorted.
+//! Cost: nothing when the links pool holds no live row (one bitmap test, the hot path of every
+//! listing); else one pass over the pool's used rows, and with a rule one over the graveyard.
 
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
-use gx_state::store::ObjRef;
-use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::zone;
 
-use super::super::{Listing, SlotWalk, operand};
+use super::super::{Listing, SlotWalk, costmods, operand};
 use crate::control::{Ctx, GameStore, StepError};
 use crate::legal::{Sink, class, code};
-use crate::marks::link::{CAST_THIS_TURN, TURN_RULE};
+use crate::marks::link::TURN_RULE;
+use crate::marks::turn_rule::Kinds;
 
 /// The land card type bit (02-signature order; CR 305.9).
 const LAND: u16 = 1 << 8;
 
-/// Whether any this-turn cast mark or turn graveyard cast rule is active
-/// for `seat` (CR 601.3, 611.2a): one pass over the used link rows, the one
-/// pass the mark test always made; a seat with no `TURN_RULE` row does no
-/// graveyard work, and a row's rule value is read only for a `TURN_RULE` row.
+/// Whether a graveyard cast rule of this turn is active for `seat` (CR 601.3, 611.2a): one pass over
+/// the used link rows.
 #[inline]
 pub(in crate::control::cast) fn any<G: gx_state::event::EmitStore + ?Sized>(
     g: &mut G,
@@ -59,9 +42,9 @@ pub(in crate::control::cast) fn any<G: gx_state::event::EmitStore + ?Sized>(
         return false;
     }
     crate::marks::used_rows(r.links_free, r.links.len()).any(|i| {
-        r.links.get(i).is_some_and(|rec| {
-            rec.link == CAST_THIS_TURN || (rec.link == TURN_RULE && grave_rule_row(rec.value, seat))
-        })
+        r.links
+            .get(i)
+            .is_some_and(|rec| rec.link == TURN_RULE && grave_rule_row(rec.value, seat))
     })
 }
 
@@ -81,36 +64,18 @@ fn grave_rule_mask() -> u16 {
 #[inline]
 fn grave_rule_row(value: u16, seat: u8) -> bool {
     let mask = grave_rule_mask();
-    let want =
-        crate::marks::turn_rule::pack(seat, gx_prog::player_rule::kind::CAST_FROM_GRAVE, 0) & mask;
+    let want = crate::marks::turn_rule::pack(seat, gx_prog::player_rule::kind::CAST_FROM_GRAVE, 0)
+        .1
+        & mask;
     value & mask == want
 }
 
-/// Adds to `walk` the graveyard or exile slots of `seat` whose card a live
-/// `CAST_THIS_TURN` row marks for that seat (CR 601.3, 406.3a): the permission
-/// names the card, and a card an effect exiled for its holder to play this
-/// turn keeps it (`MAY_CAST` after the exile).
+/// Adds to `walk` the cards of `seat`'s graveyard that a rule of this turn lets it cast (CR 601.3).
 pub(super) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     walk: &mut SlotWalk,
 ) {
-    let r = cx.g.regions();
-    let grave = zone::graveyard(usize::from(seat));
-    let exile = zone::exile(r.n);
-    // `used_rows`' rows, lowest first, walked word by word in place.
-    let rows = r.links.len();
-    let words = rows.div_ceil(32).min(r.links_free.len());
-    for (w, &word) in r.links_free.iter().take(words).enumerate() {
-        let mut live = !word;
-        while live != 0 {
-            let i = w * 32 + live.trailing_zeros() as usize;
-            live &= live - 1;
-            if i < rows {
-                mark_row(r.links.get(i), (seat, grave, exile), r.slots, walk);
-            }
-        }
-    }
     if cx.env.derive.prog.has_turn_rules() {
         grave_rule_slots(cx, seat, walk);
     }
@@ -128,8 +93,9 @@ fn active_grave_rules(
         return (false, subs, 0);
     }
     let mask = grave_rule_mask();
-    let want =
-        crate::marks::turn_rule::pack(seat, gx_prog::player_rule::kind::CAST_FROM_GRAVE, 0) & mask;
+    let want = crate::marks::turn_rule::pack(seat, gx_prog::player_rule::kind::CAST_FROM_GRAVE, 0)
+        .1
+        & mask;
     for i in crate::marks::used_rows(links_free, links.len()) {
         let Some(rec) = links.get(i) else { continue };
         if rec.link != TURN_RULE || rec.value & mask != want {
@@ -148,21 +114,6 @@ fn active_grave_rules(
         }
     }
     (false, subs, n_subs)
-}
-
-/// Whether `card` passes the active `CAST_FROM_GRAVE` subtype list (CR 601.3,
-/// 205.3m, 702.73a).
-fn grave_card_matches(
-    prog: &dyn gx_view::derive::Program,
-    card: u16,
-    face_keywords: u64,
-    subs: &[u16],
-    no_changeling: bool,
-) -> bool {
-    let face_subs = prog.subtypes(card, 0);
-    let changeling = !no_changeling && face_keywords & gx_view::chars::kw::CHANGELING != 0;
-    subs.iter()
-        .any(|&id| face_subs.contains(&id) || (changeling && prog.is_creature_subtype(id)))
 }
 
 /// Adds to `walk` every non-land, non-token, non-copy card in `seat`'s
@@ -184,57 +135,78 @@ fn grave_rule_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if !any_spell && n_subs == 0 {
         return;
     }
-    let any_sub = any_spell || gx_state::mutant::on("turn-grave-cast-any-subtype");
-    let no_changeling = gx_state::mutant::on("turn-grave-cast-no-changeling");
     let prog = cx.env.derive.prog;
     let grave = zone::graveyard(usize::from(seat));
-    let sub_slice = subs.get(..n_subs).unwrap_or(&[]);
-    for &si in zone::segment(r.order, r.zones, r.index, grave) {
+    let rule = (any_spell, subs.get(..n_subs).unwrap_or(&[]));
+    for i in 0.. {
+        let r = cx.g.regions();
+        let Some(&si) = zone::segment(r.order, r.zones, r.index, grave).get(i) else {
+            break;
+        };
         let Some(slot) = r.slots.get(usize::from(si)) else {
             continue;
         };
         if slot.status & (zone::status::TOKEN | zone::status::COPY) != 0 {
             continue;
         }
-        let face = prog.face(slot.card, 0);
-        // CR 305.9: a land card can never be cast as a spell.
-        if face.types & LAND != 0 {
-            continue;
-        }
-        if any_sub || grave_card_matches(prog, slot.card, face.keywords, sub_slice, no_changeling) {
+        let card = slot.card;
+        if super::faced::faces_of(prog, card).any(|f| covers(cx, seat, (si, card, f), rule)) {
             walk.insert(si);
         }
     }
 }
 
-/// Adds the slot `rec` marks for `seat`, when it is a live `CAST_THIS_TURN`
-/// row naming a card still in `seat`'s graveyard or in exile.
-#[inline(always)]
-fn mark_row(
-    rec: Option<&LinkedAbilityRecord>,
-    (seat, grave, exile): (u8, u8, u8),
-    slots: &[Slot],
-    walk: &mut SlotWalk,
-) {
-    let Some(rec) = rec else {
-        return;
-    };
-    if rec.link != CAST_THIS_TURN || rec.value != u16::from(seat) {
-        return;
-    }
-    // CR 400.7: the mark names one object, and only that one. A card that
-    // moved is a new object, and one that left the graveyard is not
-    // offered from it.
-    let o = ObjRef::from_u32(rec.owner);
-    let Some(s) = slots.get(usize::from(o.slot)) else {
-        return;
-    };
-    if s.incarnation == o.incarnation && (s.zone == grave || s.zone == exile) {
-        walk.insert(o.slot);
-    }
+/// Whether a rule for any spell, or for one of the subtypes, covers `card`, in `slot`, cast by
+/// `seat` as its face `face` (CR 601.3e).
+fn covers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+    (any_spell, subs): (bool, &[u16]),
+) -> bool {
+    let prog = cx.env.derive.prog;
+    let printed = prog.face(card, face);
+    // CR 305.9: a land face is never cast as a spell.
+    printed.types & LAND == 0
+        && (any_spell || gx_state::mutant::on("turn-grave-cast-any-subtype") || {
+            let would = costmods::as_spell(cx, seat, (slot, face), None);
+            let kinds = Kinds::of(prog, Some((card, face)), would.as_ref());
+            let kinds = if gx_state::mutant::on("turn-grave-cast-no-changeling") {
+                kinds.listed()
+            } else {
+                kinds
+            };
+            subs.iter().any(|&id| kinds.has(prog, id))
+        })
 }
 
-/// Whether the marked card `(slot, card)` is castable by `seat` now, and if
+/// Whether a rule of this turn lets `seat` cast the card in `slot`, in its graveyard, as its face
+/// `face` (CR 601.3e).
+pub(super) fn names<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, face): (u16, u8),
+) -> bool {
+    let prog = cx.env.derive.prog;
+    let r = cx.g.regions();
+    let Some(s) = r.slots.get(usize::from(slot)) else {
+        return false;
+    };
+    if !prog.has_turn_rules() || s.zone != zone::graveyard(usize::from(seat)) {
+        return false;
+    }
+    let card = s.card;
+    let (any_spell, subs, n) = active_grave_rules(r.links, r.links_free, seat);
+    (any_spell || n > 0)
+        && covers(
+            cx,
+            seat,
+            (slot, card, face),
+            (any_spell, subs.get(..n).unwrap_or(&[])),
+        )
+}
+
+/// Whether the card `(slot, card)` is castable by `seat` now, and if
 /// so its `class::CAST` code pushed; `false` when the sink is full. A card
 /// with no mana cost is unpayable at its own cost (CR 118.6). A stall while
 /// testing one card under-lists that cast, as the casting records' listing
@@ -249,21 +221,20 @@ pub(super) fn push<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    (slot, card): (u16, u16),
+    (slot, card, side): (u16, u16, u8),
     sink: &mut Sink,
     memo: &mut Listing<MODS, FLEX>,
 ) -> bool {
-    let face = cx.env.derive.prog.face(card, 0);
-    if face.no_cost || face.types & LAND != 0 {
+    if cx.env.derive.prog.face(card, side).types & LAND != 0 {
         return true;
     }
-    if !castable(cx, seat, (slot, card), memo).unwrap_or(false) {
+    if !castable(cx, seat, (slot, card, side), memo).unwrap_or(false) {
         return true;
     }
-    sink.push(code(class::CAST, operand(slot, 0, super::TURN)))
+    sink.push(code(class::CAST, operand(slot, side, super::TURN)))
 }
 
-/// Whether `seat` may cast the marked card `(slot, card)` now: the printed
+/// Whether `seat` may cast the card `(slot, card)` now: the printed
 /// cast's tests at the card's own cost (CR 118.6, 601.2f, 601.2g, 601.3).
 fn castable<
     J: Journal,
@@ -275,11 +246,11 @@ fn castable<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    (slot, card): (u16, u16),
+    (slot, card, side): (u16, u16, u8),
     memo: &mut Listing<MODS, FLEX>,
 ) -> Result<bool, StepError> {
-    let Some(spell) = cx.env.derive.prog.spell(card, 0) else {
+    let Some(spell) = cx.env.derive.prog.spell(card, side) else {
         return Ok(false);
     };
-    super::printed_testable(cx, seat, (slot, card), &spell, memo, true, 0)
+    Ok(super::own_ways(cx, seat, (slot, card, side), &spell, memo))
 }

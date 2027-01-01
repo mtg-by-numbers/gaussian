@@ -1,0 +1,92 @@
+# Four seats. A real creature (Oracle id 9b21e056-57e7-4e39-b2b4-2fdf8719d0d2) ventures when a creature card
+# is put into its controller's graveyard, once each turn, and returns a creature card from there when they
+# complete a dungeon. Another real creature (a53baf90-8d0c-4900-9f24-893ad31628ec) ventures twice; the
+# second room makes p1 sacrifice a creature, an artifact and a land. That ventures once more, into the last
+# room: the dungeon is completed when its ability has left the stack (CR 309.7), and p1 returns the
+# creature.
+scenario a-real-completed-dungeon-returns-a-creature-to-the-battlefield
+cites 309.7 701.49c
+source cr-rule 309.7
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card A" oracle 9b21e056-57e7-4e39-b2b4-2fdf8719d0d2
+def "Card G" oracle a53baf90-8d0c-4900-9f24-893ad31628ec
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card R" oracle 004584f8-fd89-4a3e-9782-c117dbe1532b
+def "Card V" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card G" as @gate
+card p1 battlefield "Card B" as @b
+card p1 battlefield "Card R" as @r
+card p1 battlefield "Card V" as @v
+mana p1 {8}{U}{U}
+card p1 library "Filler Card" as @l11
+card p1 library "Filler Card" as @l12
+card p1 library "Filler Card" as @l13
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 activate @gate ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @gate ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b
+p1 choose @r
+p1 choose @v
+
+[expect]
+venture-room p1 4
+zone @b graveyard
+zone @r graveyard
+count p1 stack 1
+dungeons-completed p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+dungeons-completed p1 1
+tokens p1 1 creature
+decision p1 choose
+offered choose @b
+
+[actions]
+p1 choose @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b battlefield
+decision p1 priority main1

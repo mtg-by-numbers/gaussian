@@ -1,0 +1,40 @@
+# A real creature (68f34b1c) attacks an opponent whose library has no creature
+# cards: it does not become a copy of anything and the revealed cards return to
+# the bottom in random order (CR 707.2, 701.20a, 401.4).
+scenario a-real-attacker-copies-nothing-when-the-opponents-library-has-no-creature
+cites 701.20b 401.4
+source cr-rule 701.20b
+seats 4
+format commander
+tag oracle copy reveal multiplayer
+def "Stand-in Morph" oracle 68f34b1c-e06b-4859-b7c0-62148341e38c
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+tape pick 2 0
+card p1 battlefield "Stand-in Morph" as @morph
+card p2 library "Stand-in Forest" as @l1
+card p2 library "Stand-in Forest" as @l2
+card p1 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @morph p2
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @morph 1
+toughness @morph 1
+zone @l1 library
+zone @l2 library

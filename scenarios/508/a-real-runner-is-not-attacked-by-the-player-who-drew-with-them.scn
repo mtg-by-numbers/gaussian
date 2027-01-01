@@ -1,0 +1,72 @@
+# CR 508.1c, 611.2a: the runner of p1 deals combat damage to p2, who draws a card too. In their next turn p2 can't attack p1 or the planeswalker of p1. In
+# the turn of p2 after that they can.
+scenario a-real-runner-is-not-attacked-by-the-player-who-drew-with-them
+cites 508.5
+source cr-rule 508.5
+seats 4
+format commander
+tag combat duration trigger oracle multiplayer
+def "Mail Runner" oracle b08633e9-7b8f-4f69-a3b7-8d982b17574c
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Blue Mage" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 battlefield "Mail Runner" as @r
+card p1 battlefield "Blue Mage" as @j counter loyalty 3
+card p2 battlefield "Plain Bear" as @b2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @r p2
+p1 pass-to p1 damage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose yes
+
+[expect]
+life p2 39
+count p1 hand 1
+count p2 hand 1
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+not-offered attack @b2 p1
+not-offered attack @b2 @j
+offered attack @b2 p3
+
+[actions]
+p2 attack done
+p2 pass-to p3 upkeep
+p3 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+offered attack @b2 p1
+offered attack @b2 @j
+decision p2 attackers attackers

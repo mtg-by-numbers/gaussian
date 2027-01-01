@@ -1,0 +1,133 @@
+# CR 702.55a, 702.55b, 702.55c: a creature with Haunt triggers on ETB and on dying, exiles itself from the
+# graveyard haunting target creature, triggers again when the haunted creature dies if still in exile, does NOT
+# trigger if the haunting card left exile first (Pull from Eternity), and does NOT trigger if the haunted
+# creature leaves the battlefield without dying (exiled).
+scenario a-real-haunt-creature-exiles-and-triggers-only-while-in-exile
+cites 702.55a 702.55c
+source cr-rule 702.55c
+seats 4
+format commander
+tag keyword oracle multiplayer
+def "Card H1" oracle a731f5bc-892c-4857-9590-4fa31c1caf00
+def "Card H2" oracle c171065f-7947-4161-a481-1ea2d3ce8422
+def "Destroy Spell" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Pull Back" oracle 2903bd66-6948-445b-a18a-12e2ce1a86c3
+def "Exile Creature" oracle b1544f21-7e98-461b-aed5-e748b0168c52
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card H1" as @h1
+card p1 battlefield "Card H1" as @h2
+card p1 battlefield "Card H2" as @h3
+card p2 battlefield "Bear" as @b1
+card p3 battlefield "Bear" as @b2
+card p4 battlefield "Bear" as @b3
+card p1 hand "Destroy Spell" as @m1
+card p1 hand "Destroy Spell" as @m2
+card p1 hand "Destroy Spell" as @m3
+card p1 hand "Destroy Spell" as @m4
+card p1 hand "Destroy Spell" as @m5
+card p1 hand "Pull Back" as @pull
+card p1 hand "Exile Creature" as @stp
+mana p1 {1}{B}{B}{1}{B}{B}{1}{B}{B}{1}{B}{B}{1}{B}{B}{W}{W}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+# 1) @h1 dies -> haunts @b1 -> @b1 dies -> triggers while @h1 is in exile -> p2 loses 2, p1 gains 2!
+p1 cast @m1 target @h1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @h1 exile
+
+[actions]
+p1 cast @m2 target @b1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+life p1 42
+
+[actions]
+# 2) @h2 dies -> haunts @b2 -> Pull Back moves @h2 out of exile -> @b2 dies -> does NOT trigger (CR 702.55c)!
+p1 cast @m3 target @h2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @h2 exile
+
+[actions]
+p1 cast @pull target @h2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @h2 graveyard
+
+[actions]
+p1 cast @m4 target @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b2 graveyard
+decision p1 priority
+# Still 38 / 42 (no trigger fired!).
+life p2 38
+life p1 42
+
+[actions]
+# 3) @h3 dies -> haunts @b3 -> @b3 is exiled (leaves without dying) -> does NOT trigger (0 tokens)!
+p1 cast @m5 target @h3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @stp target @b3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @h3 exile
+zone @b3 exile
+tokens p1 0

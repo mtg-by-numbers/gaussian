@@ -1,0 +1,45 @@
+# CR 603.2, 118.12. Its controller does not pay for the ability of the equipment with Oracle id bd56225e: the ability
+# of the creature it is attached to is not copied and resolves once.
+scenario a-real-equipment-is-not-paid-and-copies-no-ability
+cites 603.2
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger activate copy stack oracle multiplayer
+def "Card R" oracle bd56225e-8c80-4328-9ca0-0fff4969573d
+def "Card P" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+
+[setup]
+card p1 battlefield "Card P" as @p
+card p1 battlefield "Card R" attached @p as @r
+mana p1 {1}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @p target p2
+[expect]
+events TriggerPend 1
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+life p2 39
+stack 0

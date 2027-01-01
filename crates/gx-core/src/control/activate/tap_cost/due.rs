@@ -36,7 +36,7 @@ impl TapCost {
         while listed != 0 {
             let i = listed.trailing_zeros() as u8;
             listed &= listed - 1;
-            if let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, slot, i)
+            if let Some((ab, _)) = plain::ability_in(cx, at, slot, i)
                 && !self.due_beside(cx, seat, (slot, at, i, &ab), bar, how)?
             {
                 out &= !(1u64 << i);

@@ -1,0 +1,35 @@
+# p1's real creature (Oracle id 7baffe00-78a4-4675-9c74-29eb3882bd01) in p1's graveyard asks at each end step
+# whether an enchantment was put into that graveyard from the battlefield this turn. p2's
+# enchantment goes to p2's: nothing triggers. In p2's turn one of p1's does.
+scenario a-real-card-returns-from-the-graveyard-once-an-enchantment-died
+cites 603.4
+source cr-rule 603.4
+seats 2
+format duel
+tag history oracle
+def "Card A" oracle 7baffe00-78a4-4675-9c74-29eb3882bd01
+def "Card B" oracle ff5502d2-37f5-4ad5-bee2-3a03ec973268
+
+[setup]
+card p1 graveyard "Card A" as @it
+card p1 battlefield "Card B" as @mine
+card p2 battlefield "Card B" as @theirs
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @theirs
+p1 pass-to p1 end
+
+[expect]
+stack 0
+
+[actions]
+p1 pass-to p2 main1
+p1 op DESTROY @mine
+p2 pass-to p2 end
+
+[expect]
+stack 1

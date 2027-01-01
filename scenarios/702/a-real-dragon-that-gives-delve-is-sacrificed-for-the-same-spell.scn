@@ -1,0 +1,38 @@
+# Spells of p1 have delve while the dragon is there. A spell for {1}{B} asks for a creature too, and the dragon is the only
+# one. The card in the graveyard is exiled for the {1} first, and the dragon is sacrificed then (CR 601.2h, 702.66a).
+scenario a-real-dragon-that-gives-delve-is-sacrificed-for-the-same-spell
+cites 702.66a
+source cr-rule 702.66a
+seats 4
+format commander
+tag cast cost delve oracle multiplayer
+def "Stand-in Dragon" oracle f6cf359a-91cb-4b3c-8837-be53e4ed9c93
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Rites" oracle 17c7878f-891f-40a6-80a7-47fcc7b8e29b
+
+[setup]
+card p1 battlefield "Stand-in Dragon" as @d
+card p1 graveyard "Stand-in Bear" as @g
+card p1 hand "Stand-in Rites" as @c
+mana p1 {B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable @c
+
+[actions]
+p1 cast @c
+p1 delve
+p1 choose @g
+p1 choose @d
+
+[expect]
+zone @c stack
+zone @g exile
+zone @d graveyard
+pool p1 0

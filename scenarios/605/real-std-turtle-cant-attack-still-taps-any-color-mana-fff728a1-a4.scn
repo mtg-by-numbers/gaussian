@@ -1,0 +1,94 @@
+# Four seats. CR 605.3a: a real 3/6 reach vigilance legendary Cat Turtle
+# (Oracle id fff728a1-56f5-4e97-91e2-19aba5772909) cannot attack or block
+# without three Lesson cards in its controller's graveyard, yet its tap mana
+# ability adding any color still functions without using the stack. Summoning
+# sick on entry it cannot tap; on the next turn it cannot attack with zero
+# Lessons in graveyard, then taps for red while p2's Bolt is on the stack so
+# p1 Bolts p2's Bear before p2's Bolt resolves.
+scenario real-std-turtle-cant-attack-still-taps-any-color-mana-fff728a1-a4
+cites 605.3a
+source cr-rule 605.3a
+seats 4
+format commander
+tag oracle mana-ability any-color summoning-sickness stack multiplayer
+def "Stand-in Turtle" oracle fff728a1-56f5-4e97-91e2-19aba5772909
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Stand-in Turtle" as @turt
+card p1 hand "Stand-in Bolt" as @p1lt
+card p2 battlefield "Stand-in Bear" as @foe
+card p2 battlefield "Stand-in Mountain" as @mtn
+card p2 hand "Stand-in Bolt" as @p2lt
+mana p1 {1}{G}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @turt
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 43
+not-offered activate @turt 3
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 main1
+p1 pass
+p2 activate @mtn ability 0
+p2 cast @p2lt
+p2 choose target p3
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @turt 3
+
+[actions]
+p1 activate @turt ability 3
+
+[expect]
+tapped @turt
+pool p1 1
+count p1 stack 0
+
+[actions]
+p1 cast @p1lt
+p1 choose target @foe
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @foe graveyard
+life p3 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37

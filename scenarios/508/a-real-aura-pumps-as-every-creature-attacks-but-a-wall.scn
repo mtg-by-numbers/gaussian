@@ -1,0 +1,47 @@
+# Four seats. Every creature of p1 attacks but a Wall, which an Aura (90e8fb2c) does not ask for: the enchanted creature gets
+# +2/+0 for the two attackers, and has trample. A creature of p2 that stays out is no matter.
+scenario a-real-aura-pumps-as-every-creature-attacks-but-a-wall
+cites 508.3a
+source cr-rule 508.3a
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Rage" oracle 90e8fb2c-6473-42c3-92f4-f46a744920fa
+def "Card Wall" oracle a55202a9-bddb-40df-b93f-06678ae1e0ea
+
+[setup]
+card p1 battlefield "Card Bear" as @w
+card p1 battlefield "Card Bear" as @v
+card p1 battlefield "Card Rage" attached @w as @e
+card p1 battlefield "Card Wall" as @d
+card p2 battlefield "Card Bear" as @o
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @w p2
+p1 attack @v p3
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+power @w 4
+power @v 2
+has-keyword @w trample

@@ -1,0 +1,33 @@
+# Four seats. The same ability with p3 at 41: an opponent has more life than the attacked p2 (CR
+# 508.3a, 603.4). The one trigger is that of "whenever a creature attacks one of your opponents".
+scenario a-real-commander-that-attacks-a-poorer-opponent-does-not-trigger
+cites 508.3a
+source cr-rule 508.3a
+seats 4
+format commander
+tag combat attack trigger oracle multiplayer
+def "Old Past" oracle aceac269-5100-428a-a4a3-bac57031e30b
+def "Old Frog" oracle 014d0bcd-b80f-4c43-8f00-f4c31e8f3370
+def "Grave Mage" oracle 7264d3b3-fd46-4ea3-a85d-f0b068c331ad
+
+[setup]
+card p1 battlefield "Old Past"
+card p1 battlefield "Grave Mage"
+commander p1 "Old Frog" battlefield as @cmd
+life p3 41
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @cmd p2
+
+[expect]
+events TriggerPend 1

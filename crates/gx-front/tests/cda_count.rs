@@ -217,6 +217,33 @@ fn a_hand_size_base_size_lowers() {
 }
 
 #[test]
+fn a_size_by_an_amount_of_players_lowers_and_another_players_refuses() {
+    // CR 604.3a, 119.1, 402.1: your life total, 20 less the greatest one, the fullest hand among
+    // your opponents.
+    let life = |who: &str| {
+        format!(r#"{{"kind":"PlayerNumber","args":{{"number":"Life","player":{{"kind":"{who}"}}}}}}"#)
+    };
+    let among = |agg: &str, number: &str, players: &str| {
+        format!(
+            r#"{{"kind":"AmongPlayers","args":{{"aggregation":"{agg}","number":"{number}","players":{players}}}}}"#
+        )
+    };
+    let all = r#"{"kind":"All"}"#;
+    let opponents = r#"{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}"#;
+    let less = |x: &str| {
+        format!(r#"{{"kind":"Subtract","args":[{{"kind":"Constant","args":20}},{x}]}}"#)
+    };
+    let lowers = |size: &str| lower::lower(&face("Variable", STAR_0, &[cda_static(size)])).is_ok();
+    assert!(lowers(&life("AbilityController")));
+    assert!(!lowers(&life("ActivePlayer")));
+    assert!(lowers(&less(&among("Maximum", "Life", all))));
+    assert!(!lowers(&less(&among("Minimum", "Life", all))));
+    assert!(!lowers(&among("Maximum", "Life", all)));
+    assert!(lowers(&among("Maximum", "CardsInHand", opponents)));
+    assert!(!lowers(&among("Maximum", "CardsInHand", all)));
+}
+
+#[test]
 fn a_sum_of_two_counts_is_carried_as_an_expression() {
     // CR 107.1a: two counts add. The front end carries the sum; the compiler
     // refuses it (`engine:cda count`), so the card still refuses there.

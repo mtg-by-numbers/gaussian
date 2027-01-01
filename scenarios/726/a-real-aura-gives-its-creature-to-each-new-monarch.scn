@@ -1,0 +1,57 @@
+# c0128941: p3 is the monarch and controls the creature of p2 that the Aura of p1 is on. The crown moves to p4 in their
+# turn: they control it at once, new to it, so it can not attack this turn (CR 302.6).
+scenario a-real-aura-gives-its-creature-to-each-new-monarch
+cites 726.5 302.6
+source cr-rule 726.5
+seats 4
+format commander
+tag control oracle multiplayer
+def "Card A" oracle c0128941-240a-4ca1-9816-b32f47523fdb
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+monarch p3
+card p2 battlefield "Card B" as @x
+card p1 battlefield "Card A" attached @x as @a
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p4 upkeep
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+[expect]
+controller @x p3
+[actions]
+p4 op DESIGNATE p4 monarch 1
+p4 pass
+[expect]
+controller @x p4
+attached @a @x
+controller @a p1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+[expect]
+decision p4 priority
+not-offered attack @x p2
+[actions]
+p4 pass-to p1 upkeep
+[expect]
+life p2 40
+life p3 40
+controller @x p4

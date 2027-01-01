@@ -25,6 +25,20 @@ macro_rules! items {
         fn has_cant_move(&self) -> bool {
             true
         }
+        /// Whether some replacement may say that an object can't enter the battlefield
+        /// ([`ReplDef::cant_enter`](crate::repl_index::ReplDef::cant_enter), CR 614.17d). When false, a land play asks
+        /// nothing before it is offered. It counts what [`Self::has_cant_move`] counts, and is checked like it.
+        /// True by default: a program that doesn't know is only slower.
+        fn has_cant_enter(&self) -> bool {
+            true
+        }
+        /// Whether some replacement is of all the cards of one instruction to draw
+        /// ([`qual::DRAWS`](gx_prog::repl::qual::DRAWS), CR 121.2a). When false, a draw asks nothing before its first
+        /// card. It counts what [`Self::has_cant_move`] counts, and is checked like it. By default, any replacement:
+        /// a program that doesn't know is only slower.
+        fn has_whole_draws(&self) -> bool {
+            self.has_repl_defs() || self.has_repl_routines()
+        }
         /// Whether any card of the program grants graveyard-land dredge
         /// (`GRANT_GRAVEYARD_LAND`, CR 702.52a): `repl_index` skips graveyard-grant
         /// scans when false. Defaults to [`Self::has_repl_defs`].

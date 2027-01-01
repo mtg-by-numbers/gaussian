@@ -1,0 +1,54 @@
+# Four seats. A real Aura on an artifact or creature gives it, as long as it is a creature, +1/+1 for each creature and
+# each Vehicle its controller controls (Oracle id 7ddd84d2; CR 208.3, 613.4c). A crewed Vehicle is both and counts once; one that is
+# not crewed counts too, another artifact and what an opponent controls do not. A permanent that is no creature has no
+# power to change, so the condition shows only as the Vehicle is crewed. The Aura then moves to a bear with a +1/+1 counter.
+scenario a-real-size-counts-creatures-and-vehicles-while-its-host-is-a-creature
+cites 613.4c
+source cr-rule 613.4c
+seats 4
+format commander
+tag static count vehicle aura oracle multiplayer
+def "Stand-in Frame" oracle 7ddd84d2-1a6d-43f5-a42d-3c66eee5f7e5
+def "Stand-in Boat" oracle 88b18901-50cd-461c-b1bc-be900210be8e
+def "Relic Stone" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Boat" as @boat
+card p1 battlefield "Stand-in Boat" as @idle
+card p1 battlefield "Stand-in Frame" attached @boat as @frame
+card p1 battlefield "Moss Bear" as @a counter +1/+1 1
+card p1 battlefield "Moss Bear" as @b
+card p1 battlefield "Relic Stone"
+card p2 battlefield "Moss Bear" as @theirs
+card p2 battlefield "Stand-in Boat"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+[actions]
+p1 activate @boat ability 0
+p1 choose @a @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @boat creature
+stats @boat 6 14
+
+[actions]
+p1 op DESTROY @idle
+
+[expect]
+stats @boat 5 13
+
+[actions]
+p1 op ATTACH_TO @frame @a
+
+[expect]
+stats @boat 2 10
+stats @a 6 6

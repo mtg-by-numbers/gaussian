@@ -1,0 +1,74 @@
+# CR 700.4, 603.6c, 111.7. Oracle id b2aa052c gets two +1/+1 counters as another creature of its controller leaves
+# without dying. A token of p1's is destroyed: it was put into a graveyard, so it died, and nothing triggers. A
+# creature of p1's goes back to its owner's hand: that one left without dying. One of p2's does the same and is not
+# p1's.
+scenario a-real-token-that-dies-has-not-left-without-dying
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag trigger token dies oracle multiplayer
+def "Card A" oracle b2aa052c-08b7-4334-9ea7-e78da57ff9ea
+def "Card B" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Card C" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Card A" as @kree
+card p1 battlefield "Bear" as @tok token
+card p1 battlefield "Bear" as @mine
+card p2 battlefield "Bear" as @theirs
+card p1 hand "Card B" as @kill
+card p1 hand "Card C" as @b1
+card p1 hand "Card C" as @b2
+mana p1 {1}{B}{B}{U}{U}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @kill target @tok
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0
+events TriggerPend 0
+stats @kree 2 3
+
+[actions]
+p1 cast @b1 target @theirs
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @theirs hand
+events TriggerPend 0
+
+[actions]
+p1 cast @b2 target @mine
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @mine hand
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @kree +1/+1 2
+stats @kree 4 5

@@ -1,0 +1,97 @@
+# Four seats. Tests three rulings of 3ceb23f5 (2025-04-04):
+# 1. Nonlethal damage marked on an indestructible Dragon becomes lethal once the enchantment leaves
+#    the battlefield that same turn.
+# 2. With no Dragons controlled, the upkeep trigger puts no counters and does not win.
+# 3. A multicoloured Dragon may be chosen for more than one of its colours and receive multiple
+#    +1/+1 counters, but five counters placed across only four distinct Dragons do not win.
+scenario a-real-enchantment-counts-distinct-dragons-across-colours
+cites 122.1a
+source cr-rule 122.1a
+seats 4
+format commander
+tag counters trigger static sba oracle multiplayer
+def "Wyrm Hall" oracle 3ceb23f5-abb1-4569-a1e4-1eed9a9babcf
+def "Frost Wyrm" oracle 27d7f737-59a4-4948-9b2e-599ae848e054
+def "Black Wyrm" oracle cf631c93-b7fb-4e4f-b405-3778c15b1117
+def "Red Wyrm" oracle 711eea87-0fa3-46e0-a42b-fa5a86455f04
+def "Green Wyrm" oracle a9e59ee4-02a6-498c-82f0-f4f2ff334d65
+def "Small Wyrm" oracle 705a1985-ed39-4a4b-812e-a677170b596e
+def "Flame Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Break Spell" oracle bdb3ca68-ec1f-4e16-81cc-d23f8f52c728
+
+[setup]
+card p1 battlefield "Wyrm Hall" as @hall1
+card p1 hand "Wyrm Hall" as @hall2
+card p1 hand "Frost Wyrm" as @wu
+card p1 hand "Black Wyrm" as @b
+card p1 hand "Red Wyrm" as @r
+card p1 hand "Green Wyrm" as @g
+card p1 battlefield "Small Wyrm" as @whelp
+card p2 hand "Flame Bolt" as @bolt
+card p2 hand "Break Spell" as @break
+mana p1 {W}{U}{B}{R}{G}
+mana p2 {1}{G}{R}
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @bolt target @whelp
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @whelp battlefield
+
+[actions]
+p1 pass
+p2 cast @break target @hall1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @hall1 graveyard
+zone @whelp graveyard
+
+[actions]
+p1 cast @hall2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+
+[actions]
+p1 pass-to p1 main1
+p1 op MOVE @wu battlefield
+p1 op MOVE @b battlefield
+p1 op MOVE @r battlefield
+p1 op MOVE @g battlefield
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @wu +1/+1 2
+power @wu 7
+counter @b +1/+1 1
+counter @r +1/+1 1
+counter @g +1/+1 1
+decision p1 priority

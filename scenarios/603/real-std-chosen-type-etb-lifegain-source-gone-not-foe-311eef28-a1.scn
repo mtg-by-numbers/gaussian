@@ -1,0 +1,97 @@
+# CR 603.3, 113.7a: a real {1} artifact (Oracle id
+# 311eef28-21e9-44fa-96df-d281f0a9ba34) triggers whenever a permanent p1
+# controls of the chosen type enters to gain 1 life. After choosing Elf, p2
+# casting an Elf on p2's turn does not trigger it; p1 casting an Elf triggers
+# it and p2 destroying the artifact in response does not stop the life gain.
+# Four seats.
+scenario real-std-chosen-type-etb-lifegain-source-gone-not-foe-311eef28-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger enters creature-type lifegain source-gone
+def "Stand-in Relic" oracle 311eef28-21e9-44fa-96df-d281f0a9ba34
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Stand-in Disench" oracle a7e97fa9-4b72-4548-b854-5be5f18a6f1a
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 hand "Stand-in Relic" as @art
+card p1 hand "Stand-in Elf" as @elf1
+card p1 battlefield "Stand-in Wood" as @w1
+card p1 battlefield "Stand-in Wood" as @w2
+card p2 hand "Stand-in Elf" as @elf2
+card p2 hand "Stand-in Disench" as @dis
+card p2 battlefield "Stand-in Wood" as @p2w
+card p2 battlefield "Stand-in Plain" as @p2p1
+card p2 battlefield "Stand-in Plain" as @p2p2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w1
+p1 cast @art
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Elf
+
+[expect]
+zone @art battlefield
+chosen-type @art Elf
+
+[actions]
+p1 pass-to p2 main1
+p2 activate @p2w
+p2 cast @elf2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @elf2 battlefield
+count p1 stack 0
+life p1 40
+
+[actions]
+p2 pass-to p1 main1
+p1 activate @w2
+p1 cast @elf1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @elf1 battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 activate @p2p1
+p2 activate @p2p2
+p2 cast @dis target @art
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @art graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 41

@@ -27,7 +27,7 @@ use gx_state::store::ObjRef;
 use gx_state::zone;
 
 use super::super::{Ctx, FrameRef, GameStore, StepError};
-use super::affordable;
+use super::{Afford, affordable};
 
 /// Synthetic cost-ability key of foretell's special action, from the engine
 /// mark registry.
@@ -104,7 +104,7 @@ pub(super) fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
-    pot: &mut Option<crate::mana::Supply>,
+    pot: &mut Option<Afford>,
 ) -> Result<bool, StepError> {
     let (card, ok) = {
         let r = cx.g.regions();
@@ -119,7 +119,7 @@ pub(super) fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if !ok || cx.env.derive.prog.foretell_cost(card).is_none() {
         return Ok(false);
     }
-    affordable(cx, seat, (slot, TWO), pot)
+    affordable(cx, (seat, COST_KEY_FORETELL), (slot, TWO, &[]), pot)
 }
 
 /// Foretells the card in `slot` for `seat`: pays {2} and exiles it face down

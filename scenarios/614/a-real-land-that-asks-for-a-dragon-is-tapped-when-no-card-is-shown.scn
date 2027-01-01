@@ -1,0 +1,44 @@
+# The land is tapped as it enters, but for a Dragon shown from the hand or one its player controls. Here
+# they have none and show nothing (CR 614.12a, 701.20a).
+scenario a-real-land-that-asks-for-a-dragon-is-tapped-when-no-card-is-shown
+cites 614.12a
+source cr-rule 614.12a
+seats 4
+format commander
+tag entry choice pay oracle multiplayer
+def "Dragon Hall" oracle 169a26d2-7bc9-4403-9c92-98d4bd5ca4f3
+def "Dragon" oracle 711eea87-0fa3-46e0-a42b-fa5a86455f04
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Dragon Hall" as @v
+card p1 hand "Dragon" as @a
+card p1 hand "Bear" as @b
+card p2 battlefield "Dragon" as @other
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @v
+
+[expect]
+decision p1 choose
+offered choose @a
+not-offered choose @b
+not-offered choose @other
+offered choose done
+
+[actions]
+p1 choose done
+p1 choose 3
+
+[expect]
+decision p1 priority main1
+zone @v battlefield
+tapped @v
+not-known @a p2
+zone @a hand

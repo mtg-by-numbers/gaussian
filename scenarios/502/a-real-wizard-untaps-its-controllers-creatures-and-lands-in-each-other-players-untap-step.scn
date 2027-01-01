@@ -1,0 +1,36 @@
+# CR 502.3: a real creature (Oracle id 372351fd-58f7-4cb8-8644-5fbc94ccb145) untaps all creatures and lands its
+# controller controls during each other player's untap step. In p2's untap step p1's creature and land
+# untap; p1's artifact that is neither, and p3's land, stay tapped.
+scenario a-real-wizard-untaps-its-controllers-creatures-and-lands-in-each-other-players-untap-step
+cites 502.3
+source cr-rule 502.3
+seats 4
+format commander
+tag turn untap oracle multiplayer
+def "Stand-in Waker" oracle 372351fd-58f7-4cb8-8644-5fbc94ccb145
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Myr" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Relic" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear tapped
+card p1 battlefield "Stand-in Wood" as @land tapped
+card p1 battlefield "Stand-in Relic" as @relic tapped
+card p1 battlefield "Stand-in Waker" as @self
+card p3 battlefield "Stand-in Wood" as @theirs tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 end
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+untapped @bear
+untapped @land
+tapped @relic
+tapped @theirs

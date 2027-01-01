@@ -8,6 +8,7 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
         match p {
             CostPart::Mana(_)
             | CostPart::ManaChosenX(_)
+            | CostPart::GetCounters { .. }
             | CostPart::Blight(_)
             | CostPart::ManaAnyNumberOfTimes(_)
             | CostPart::Tap
@@ -22,32 +23,36 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
             | CostPart::CollectEvidence(_) => {}
             // CR 118.3: counters on the source name no target.
             CostPart::PutCountersOnSource { .. } => {}
-            CostPart::Sacrifice { set, .. } | CostPart::SacrificeX { set } | CostPart::SacrificeAll { set } => obj_set(set, seen),
+            CostPart::Announced { part, .. } | CostPart::Together { part, .. } => cost(&Cost { parts: vec![(**part).clone()] }, seen),
+            CostPart::Sacrifice { set, .. }
+            | CostPart::SacrificeAll { set } => obj_set(set, seen),
             CostPart::Discard { filter: f, .. }
-            | CostPart::DiscardX { filter: f }
-            | CostPart::RemoveCountersFrom { filter: f, .. } => filter(f, seen),
-            CostPart::PayLife(v) | CostPart::ManaCounted { x: v, .. } => value(v, seen),
-            CostPart::RemoveCounters { from, .. } => obj_ref(*from, seen),
-            CostPart::ManaCostOf(r) => obj_ref(*r, seen),
+            | CostPart::Helped { by: f, .. }
+            | CostPart::RemoveCountersFrom { filter: f, .. }
+            | CostPart::PutCountersOn { filter: f, .. } => filter(f, seen),
+            CostPart::PayLife(v)
+            | CostPart::PayEnergyValue(v)
+            | CostPart::ManaCounted { x: v, .. } => value(v, seen),
+            CostPart::RemoveCounters { from, .. } => obj_set(from, seen),
+            CostPart::ManaCostOf(r) | CostPart::Unattach(r) => obj_ref(*r, seen),
             CostPart::TapUntapped { set, .. }
             | CostPart::TapPower { set, .. }
-            | CostPart::TapX { set }
-            | CostPart::ExileX { set }
+            | CostPart::UntapTapped { set, .. }
+            | CostPart::MoveAll { set, .. }
             | CostPart::Move { set, .. } => {
                 obj_set(set, seen);
             }
-            CostPart::ReduceGenericEach { filter: f, .. }
-            | CostPart::ReduceGenericIf {
-                opponent_controls: (_, f),
-                ..
-            } => filter(f, seen),
-            CostPart::Loyalty(_) | CostPart::LoyaltyX => {}
+            CostPart::ManaChange { by, .. } => value(by, seen),
+            CostPart::Loyalty(_)
+            | CostPart::LoyaltyX
+            | CostPart::LeastX(_)
+            | CostPart::XOf(_) => {}
             CostPart::OneOf(v) => {
                 for x in v {
                     cost(x, seen);
                 }
             }
-            CostPart::Behold(f) => filter(f, seen),
+            CostPart::Behold(f, _) | CostPart::RevealCards { filter: f, .. } => filter(f, seen),
         }
     }
 }
@@ -85,7 +90,7 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             player_ref(z.owner, seen);
             z.filters.iter().for_each(|f| filter(f, seen));
         }
-        Library::Shuffle(p) => player_set(p, seen),
+        Library::Shuffle(p) | Library::ShuffleIfSearched(p) => player_set(p, seen),
         Library::Put {
             from, controller, ..
         } => {
@@ -111,8 +116,12 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             player_ref(*player, seen);
             filter(f, seen);
         }
-        Library::RevealFound(_) | Library::Hideaway { .. } | Library::RevealTop { .. } => {}
-        Library::RevealMatching { player, filter: f, count } => {
+        Library::RevealFound(_) | Library::Hideaway { .. } => {}
+        Library::RevealMatching {
+            player,
+            filter: f,
+            count,
+        } => {
             player_ref(*player, seen);
             filter(f, seen);
             value(count, seen);
@@ -121,8 +130,10 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             player_set(players, seen);
             value(n, seen);
         }
-        Library::RevealAtRandom { player } => player_ref(*player, seen),
-        Library::RevealPiles { player, .. } | Library::RevealPilesChosen { player, .. } => player_ref(*player, seen),
+        Library::RevealAtRandom { player, n, .. } => {
+            player_ref(*player, seen);
+            value(n, seen);
+        }
         Library::PutAttacking {
             from,
             controller,
@@ -139,17 +150,14 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             }
             at.iter().for_each(|p| player_ref(*p, seen));
         }
-        Library::ExilePlayable { player, n, .. }
-        | Library::ExileTop { player, n }
+        Library::ExileTop { player, n }
         | Library::ExileTopFaceDown { player, n } => {
             player_ref(*player, seen);
             value(n, seen);
         }
-        Library::ExileHeld {
-            owner, n, player, ..
-        } => {
+        Library::ExilePlayable { owner, n, play, .. } => {
             player_ref(*owner, seen);
-            player_ref(*player, seen);
+            player_ref(play.player, seen);
             value(n, seen);
         }
         Library::LookArrange {
@@ -170,8 +178,11 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
         }
         Library::ExileUntil { player, stop, .. } => {
             player_ref(*player, seen);
-            if let gx_ir::library::ExileStop::Found(f) = stop {
+            if let gx_ir::library::ExileStop::Found(f) | gx_ir::library::ExileStop::FoundMany(f, _) = stop {
                 filter(f, seen);
+            }
+            if let gx_ir::library::ExileStop::FoundMany(_, n) = stop {
+                value(n, seen);
             }
         }
         Library::RevealUntilRest {
@@ -199,10 +210,6 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             filter(pick, seen);
         }
         Library::PutFoundOnTop(_) | Library::SplitFound { .. } => {}
-        Library::SeparateSet(s) => {
-            obj_set(&s.set, seen);
-            s.chooser.iter().for_each(|p| player_ref(*p, seen));
-        }
         Library::MayPlayUntil { card, .. } => super::obj_ref(*card, seen),
         Library::MayPlayLinked { .. } => {}
     }

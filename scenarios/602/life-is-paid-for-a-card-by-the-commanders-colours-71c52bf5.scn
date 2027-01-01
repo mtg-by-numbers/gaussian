@@ -1,0 +1,30 @@
+scenario life-is-paid-for-a-card-by-the-commanders-colours-71c52bf5
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 71c52bf5-2a5d-488e-8b15-7ef290e4b77d
+def "Card B" oracle c46d6f42-5e50-4c0d-8908-360337285f83
+
+[setup]
+card p1 battlefield "Card A" as @a
+commander p1 "Card B" as @k
+mana p1 {C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+count p1 hand 1
+life p1 39
+tapped @a

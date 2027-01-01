@@ -11,15 +11,16 @@
 
 use gx_prog::combat::Kind;
 use gx_prog::filter::{self as pf, Filter, FilterCx};
-use gx_state::event::emit::{Regions, ce_scope};
+use gx_state::event::emit::{Regions, ce_scope, dur};
 use gx_state::store::d06_layers::CeRecord;
+use gx_state::store::d11_copy_faces::Patch;
 use gx_state::store::{self, ObjRef};
 use gx_state::zone;
 use gx_view::ce::part::{Op, Part, Rel};
 use gx_view::chars;
 use gx_view::derive::{Program, View};
 
-use super::{Active, in_scope, passes_in, source_row};
+use super::{Active, in_scope, passes_in, source_rows};
 use crate::control::combat::require::{GOAD, in_set};
 
 /// Seats a goad can name.
@@ -61,7 +62,7 @@ impl Active {
 /// the caller knows that no permanent says "is goaded".
 pub(in crate::control::combat) fn goads<B: ?Sized>(
     r: &Regions<'_, B>,
-    (v, prog): (&View<'_>, &dyn Program),
+    (v, prog, patches): (&View<'_>, &dyn Program, &[Patch]),
     (obj, who): (ObjRef, u8),
     statics: bool,
 ) -> Goads {
@@ -73,7 +74,10 @@ pub(in crate::control::combat) fn goads<B: ?Sized>(
             .get(k / 32)
             .is_some_and(|w| w & (1 << (k % 32)) != 0);
         let live = rec.scope == ce_scope::NONE;
-        if free || (rec.scope != me && !live && !in_set(r.locked, rec.scope, slot)) {
+        if free
+            || dur::asleep(rec.dur_kind)
+            || (rec.scope != me && !live && !in_set(r.locked, rec.scope, slot))
+        {
             continue;
         }
         // Engine point (CR 701.15b, 508.1d): the wrong engine reads a goad only off a record of
@@ -95,7 +99,7 @@ pub(in crate::control::combat) fn goads<B: ?Sized>(
         }
     }
     if statics && prog.has_combat_checks() {
-        static_goads(r, (v, prog), (obj, who), &mut p);
+        static_goads(r, (v, prog, patches), (obj, who), &mut p);
     }
     p
 }
@@ -134,33 +138,32 @@ fn live_goad<B: ?Sized>(
 #[inline(never)]
 fn static_goads<B: ?Sized>(
     r: &Regions<'_, B>,
-    (v, prog): (&View<'_>, &dyn Program),
+    (v, prog, patches): (&View<'_>, &dyn Program, &[Patch]),
     (obj, who): (ObjRef, u8),
     p: &mut Goads,
 ) {
     let copies = chars::copies(v.ce_orders);
     for &si in zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n)) {
-        let Some((row, list)) = source_row(prog, v, copies, r.slots, si) else {
-            continue;
-        };
-        for c in list.iter().filter(|c| c.kind == Kind::GoadedBySource) {
-            let at = (row.slot, row.attached, row.ctl);
-            if !in_scope(c.scope, at, (obj.slot, who))
-                || !(c.who.is_any()
-                    || passes_in(r, (v, prog), &c.who, obj, &read_by(r, row.ctl, Some(si))))
-            {
-                continue;
-            }
-            // Engine point (CR 701.15b): the wrong engine names the controller of
-            // the object the source is attached to as the goader, not the source's.
-            let goader = if gx_state::mutant::on("static-goad-avoids-host-controller") {
-                row.host_ctl
-            } else {
-                row.ctl
-            };
-            // Engine point (CR 701.15d): the wrong engine counts each static again.
-            if p.by(goader) == 0 || gx_state::mutant::on("static-goad-counts-twice") {
-                p.add(goader, 1);
+        for (row, list) in source_rows(prog, v, (copies, patches), r.slots, si) {
+            for c in list.iter().filter(|c| c.kind == Kind::GoadedBySource) {
+                let at = (row.slot, row.attached, row.ctl);
+                if !in_scope(c.scope, at, (obj.slot, who))
+                    || !(c.who.is_any()
+                        || passes_in(r, (v, prog), &c.who, obj, &read_by(r, row.ctl, Some(si))))
+                {
+                    continue;
+                }
+                // Engine point (CR 701.15b): the wrong engine names the controller of
+                // the object the source is attached to as the goader, not the source's.
+                let goader = if gx_state::mutant::on("static-goad-avoids-host-controller") {
+                    row.host_ctl
+                } else {
+                    row.ctl
+                };
+                // Engine point (CR 701.15d): the wrong engine counts each static again.
+                if p.by(goader) == 0 || gx_state::mutant::on("static-goad-counts-twice") {
+                    p.add(goader, 1);
+                }
             }
         }
     }
@@ -187,7 +190,7 @@ pub(crate) fn fill_goaded<B: ?Sized>(
     c: &mut pf::Candidate,
     f: &Filter,
     r: &Regions<'_, B>,
-    (v, prog): (&View<'_>, &dyn Program),
+    (v, prog, patches): (&View<'_>, &dyn Program, &[Patch]),
     si: usize,
 ) {
     if !f.reads_goaded() {
@@ -200,7 +203,7 @@ pub(crate) fn fill_goaded<B: ?Sized>(
         slot: si as u16,
         incarnation: s.incarnation,
     };
-    let any = goads(r, (v, prog), (obj, e.controller()), true).total > 0;
+    let any = goads(r, (v, prog, patches), (obj, e.controller()), true).total > 0;
     // Engine points (CR 701.15b): every creature is goaded, or none is.
     if (any || gx_state::mutant::on("every-creature-reads-as-goaded"))
         && !gx_state::mutant::on("goaded-reads-as-no")

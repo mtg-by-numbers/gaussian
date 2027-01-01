@@ -2,7 +2,8 @@
 //! CR 603.10a, 603.10c, 608.2h).
 
 use gx_state::event::emit::{
-    TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, pend as pbit, pending_to_bytes,
+    TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, lki_from_bytes, lki_to_bytes, pend as pbit,
+    pending_to_bytes,
 };
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::ObjRef;
@@ -110,13 +111,72 @@ pub(super) fn lki_image<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     if let Some(src) = v.chars.get(at..at + ChEntry::SIZE) {
         rec.chars_copy.copy_from_slice(src);
     }
-    crate::act::lki::canon_chars(&mut rec.chars_copy, kicks);
+    crate::act::lki::canon_chars(&mut rec.chars_copy, u32::from(kicks));
     // The controller as the object last existed (CR 603.10a, 608.2h): the
     // pre-batch `chars` entry's, not the owner the move reset it to (F14).
     if let Some(ch) = chars::get(&v, si) {
         rec.set_controller(ch.controller());
     }
     gx_state::event::emit::lki_to_bytes(&rec)
+}
+
+/// The image and the facts word of `obj`, which is gone: as this batch found it in zone `from`, or as the
+/// ability that resolves keeps it when it left before, as a source of damage sacrificed for a cost did
+/// (CR 113.7a, 608.2h). Only this batch's own move leads to what the object became (CR 400.7e): of one that
+/// left before, the card is a new object that the trigger does not find (CR 400.7).
+pub(super) fn gone_image<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    (obj, from): (u32, u8),
+    before: Before<'_>,
+) -> ([u8; Lki::SIZE], u64) {
+    let now = (before.1.iter()).any(|ev| ev.event_kind() == Some(K::ZoneMove) && ev.a == obj);
+    // Engine point (CR 400.7): wrong, the card it became is moved in its place.
+    let lost = !now && slot_of(g, obj).is_none() && !gx_state::mutant::on("gone-source-is-found");
+    // Engine point (CR 608.2h): wrong, it is what is in its place by now.
+    let now = now || gx_state::mutant::on("gone-damage-source-is-the-card");
+    let (mut l, facts) = match crate::act::lki::held_row(g, obj).filter(|_| !now) {
+        Some(held) => held,
+        None => (
+            lki_from_bytes(&lki_image(g, d, obj, from, before)),
+            facts_before(g, obj, before),
+        ),
+    };
+    if lost {
+        l.new_ref = ObjRef::NONE.to_u32();
+    }
+    (lki_to_bytes(&l), facts)
+}
+
+/// The image and the facts word of `p`'s source, when it has left: as the batch found it, or for a
+/// delayed trigger as its record keeps it (CR 603.7d, 608.2h). `None` for a source that is there, or
+/// one nothing remembers.
+pub(super) fn left_source<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    p: &Pending,
+    before: Before<'_>,
+) -> Option<([u8; Lki::SIZE], u64)> {
+    if p.source == 0 || slot_of(g, p.source).is_some() {
+        return None;
+    }
+    kept_image(g, d, p, before)
+}
+
+/// [`left_source`] of a source that is gone.
+#[inline(never)]
+fn kept_image<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    p: &Pending,
+    before: Before<'_>,
+) -> Option<([u8; Lki::SIZE], u64)> {
+    if p.ability & ABILITY_RECORD != 0 {
+        return super::held::kept_source(g, p);
+    }
+    let bf = zone::battlefield(g.regions().n);
+    let facts = facts_before(g, p.source, before);
+    Some((lki_image(g, d, p.source, bf, before), facts))
 }
 
 /// Copies an `Lki` image and, when it has one, its facts word into `w` at
@@ -183,10 +243,7 @@ pub(super) fn stage<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
             return s;
         }
     }
-    if p.ability & ABILITY_RECORD == 0 && moved(g, p.source) {
-        let bf = zone::battlefield(g.regions().n);
-        let facts = facts_before(g, p.source, before);
-        let img = lki_image(g, d, p.source, bf, before);
+    if let Some((img, facts)) = left_source(g, d, p, before) {
         s.cause |= pbit::SOURCE_LKI;
         let bit = put_image(&mut s.w, at, img, facts, pbit::SOURCE_FACTS);
         s.cause |= bit;

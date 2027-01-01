@@ -1,0 +1,56 @@
+# An Aura of p2 on a creature of p1 (Oracle id 10495c22-2456-4b93-afa9-0c3c53075efe): it can't attack unless p1 pays {1} for each card in the hand of p2, two
+# here; the four cards of p1 don't count (CR 508.1h). The creature with the Aura of p3, who has no card, attacks for {0}.
+scenario a-real-aura-s-cost-to-attack-counts-the-hand-of-its-controller
+cites 508.1h 508.1i
+source cr-rule 508.1h
+seats 4
+format commander
+tag oracle combat cost multiplayer
+def "Heavy Thoughts" oracle 10495c22-2456-4b93-afa9-0c3c53075efe
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Stone" oracle 376ee366-e082-402f-b4db-6592fcfcacd2
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @a
+card p1 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Heavy Thoughts" as @x attached @a
+card p3 battlefield "Heavy Thoughts" as @y attached @b
+card p1 hand "Filler Card" x 4
+card p2 hand "Filler Card" x 2
+card p1 battlefield "Green Stone" as @s1
+card p1 battlefield "Green Stone" as @s2
+card p1 battlefield "Green Stone" as @s3
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+done-offered
+offered attack @a p3
+
+[actions]
+p1 attack @a p3
+p1 attack @b p2
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 activate @s1
+p1 activate @s2
+p1 choose done
+
+[expect]
+attacking @a
+attacking @b
+untapped @s3
+pool p1 0

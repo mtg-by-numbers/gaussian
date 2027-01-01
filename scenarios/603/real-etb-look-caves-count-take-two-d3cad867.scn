@@ -1,0 +1,60 @@
+# CR 603.3: a real {5}{U} 4/4 creature (Oracle id
+# d3cad867-142c-4e9d-bcd8-0e7ed1fd2f77) looks at the top X cards of its
+# controller's library on entry (X = Caves controlled plus Cave cards in their
+# graveyard), puts two into hand, and puts the rest on the bottom in a random
+# order. With 2 Caves on the battlefield and 1 Cave in the graveyard (X = 3),
+# the top 3 cards are offered (4th card is not), 2 move to hand, and the 3rd
+# returns to the library.
+scenario real-etb-look-caves-count-take-two-d3cad867
+cites 603.3
+source cr-rule 603.3
+seats 2
+format duel
+tag oracle trigger look caves graveyard hand
+def "Stand-in Dino" oracle d3cad867-142c-4e9d-bcd8-0e7ed1fd2f77
+def "Stand-in Cave" oracle e19d5071-4ea1-4883-b067-a21e553f96e0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Elk" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+def "Stand-in Giant" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Stand-in Dino" as @dino
+card p1 battlefield "Stand-in Cave" as @c1
+card p1 battlefield "Stand-in Cave" as @c2
+card p1 graveyard "Stand-in Cave" as @c_gy
+card p1 library "Stand-in Bear" as @t1
+card p1 library "Stand-in Elk" as @t2
+card p1 library "Stand-in Giant" as @t3
+card p1 library "Stand-in Bolt" as @t4
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+mana p1 {5}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @dino
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @dino battlefield
+decision p1 choose
+offered choose @t1
+offered choose @t2
+offered choose @t3
+not-offered choose @t4
+
+[actions]
+p1 choose @t1
+p1 choose @t3
+
+[expect]
+zone @t1 hand
+zone @t3 hand
+zone @t2 library
+zone @t4 library
+count p1 hand 2

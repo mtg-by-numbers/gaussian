@@ -39,6 +39,10 @@ group! {
     /// A typecycling ability draws a card instead of searching, as plain
     /// cycling does (wrong, CR 702.29e).
     TypecyclingDraws,
+    /// The card that gives cards in a hand cycling has it in a hand itself (wrong, CR 113.10, 702.29a).
+    GivenCyclingIsTheGiversToo,
+    /// To discard a card for a cycling cost it was given is not to cycle it (wrong, CR 702.29c).
+    GivenCyclingIsAPlainDiscard,
     /// Bushido lowers only its "blocks" trigger, so a bushido creature that
     /// becomes blocked does not grow (wrong, CR 702.45a).
     BushidoBlocksOnly,
@@ -139,6 +143,9 @@ group! {
     /// Freerunning drops its combat-damage condition, offering the alternative
     /// cost unconditionally (wrong, CR 702.173a).
     FreerunningConditionDropped,
+    /// Prowl drops its combat-damage condition, offering the alternative cost
+    /// unconditionally (wrong, CR 702.76a).
+    ProwlConditionDropped,
     /// Printed annihilator N is not compiled into an attack trigger (wrong,
     /// CR 702.86a).
     AnnihilatorNotCompiled,
@@ -157,6 +164,8 @@ group! {
     /// Max speed static condition compiles as unconditional, applying below
     /// speed 4 (wrong, CR 702.178a, 702.179e).
     MaxSpeedStaticGateDropped,
+    /// A static with "during your turn" applies in every turn but its controller's (wrong, CR 611.3a).
+    TurnStaticGateTurned,
     /// Max speed triggered ability drops its max-speed gate, triggering below
     /// speed 4 (wrong, CR 702.178a, 702.179e).
     MaxSpeedTriggerGateDropped,
@@ -182,6 +191,14 @@ group! {
     /// The embalm and eternalize token keeps the card's mana cost (wrong,
     /// CR 702.128a, 702.129a, 707.9b).
     EmbalmCostKept,
+    /// The embalm that an effect gives a graveyard card, at its own mana cost, costs no mana (wrong, CR 702.128a).
+    GrantedEmbalmCostFree,
+    /// The written flashback that a static gives graveyard cards costs no mana (wrong, CR 702.34a, 118.9).
+    GrantedFlashbackCostFree,
+    /// Every card of the hand has the warp that a static gives some of them (wrong, CR 113.10).
+    GrantedWarpOfAnyCard,
+    /// A land with mayhem has no mayhem (wrong, CR 702.187c).
+    MayhemLandDropped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenario that
@@ -280,6 +297,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::TypecyclingDraws,
         &["702.29e"],
         &["a-real-basic-landcycling-card-searches-for-a-basic-land"],
+    ),
+    (
+        M::GivenCyclingIsTheGiversToo,
+        &["702.29a"],
+        &["a-real-land-card-in-the-hand-is-cycled-for-the-cost-it-was-given"],
+    ),
+    (
+        M::GivenCyclingIsAPlainDiscard,
+        &["702.29c"],
+        &["a-real-card-cycled-by-a-given-ability-is-heard-as-cycled"],
     ),
     (
         M::BushidoBlocksOnly,
@@ -398,8 +425,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::EmbalmAnyTime,
-        &["702.129a"],
-        &["an-eternalize-ability-is-not-offered-at-instant-speed"],
+        &["702.129a", "702.128a"],
+        &[
+            "an-eternalize-ability-is-not-offered-at-instant-speed",
+            "a-real-wrapping-gives-embalm-only-as-a-sorcery-until-the-turn-ends",
+        ],
     ),
     (
         M::EmbalmNoExile,
@@ -415,6 +445,29 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::EternalizeSizeKept,
         &["702.129a", "707.9b"],
         &["a-real-eternalized-card-makes-a-black-four-four-zombie-copy"],
+    ),
+    (
+        M::GrantedFlashbackCostFree,
+        &["702.34a"],
+        &["a-real-lotus-gives-instant-and-sorcery-cards-flashback-and-lessons-one-for-one"],
+    ),
+    (
+        M::GrantedWarpOfAnyCard,
+        &["702.185a"],
+        &["a-real-pilot-gives-artifact-and-red-creature-cards-in-hand-warp"],
+    ),
+    (
+        M::MayhemLandDropped,
+        &["702.187c"],
+        &["a-real-land-with-mayhem-is-played-from-the-graveyard-the-turn-it-is-discarded"],
+    ),
+    (
+        M::GrantedEmbalmCostFree,
+        &["702.128a"],
+        &[
+            "a-real-wrapping-gives-a-dead-creature-embalm-at-its-own-cost",
+            "a-real-wrapping-gives-embalm-that-no-one-can-answer-once-paid-and-that-goes-with-the-card",
+        ],
     ),
     (
         M::EmbalmCostKept,
@@ -470,6 +523,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::ProwlConditionDropped,
+        &["702.76a"],
+        &["a-real-prowl-creature-enables-from-changeling-and-draws-when-paid"],
+    ),
+    (
         M::AnnihilatorNotCompiled,
         &["702.86", "702.86a"],
         &[
@@ -501,6 +559,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-start-your-engines-permanent-reaches-max-speed-for-static-and-trigger",
             "a-real-max-speed-activates-on-battlefield-and-from-graveyard",
+        ],
+    ),
+    (
+        M::TurnStaticGateTurned,
+        &["611.3a"],
+        &[
+            "a-real-ruler-is-destroyed-in-another-players-turn",
+            "a-real-ruler-is-not-destroyed-in-its-controllers-turn",
         ],
     ),
     (
@@ -552,6 +618,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BackgroundKindDropped, "gx-compile::layout::identity"),
     (M::GiftToCaster, "gx-front::lower::filter"),
     (M::TypecyclingDraws, "gx-front::lower::cycling"),
+    (M::GivenCyclingIsTheGiversToo, "gx-compile::cycling"),
+    (M::GivenCyclingIsAPlainDiscard, "gx-compile::cycling"),
     (M::BushidoBlocksOnly, "gx-front::lower::mech::kw3::bushido"),
     (M::BushidoOneShort, "gx-front::lower::mech::kw3::bushido"),
     (M::BecomesBlockedEveryAttacker, "gx-compile::layout::blocked"),
@@ -592,12 +660,17 @@ pub const HOMES: &[(M, &str)] = &[
         M::FreerunningConditionDropped,
         "gx-front::lower::mech::kw2::freerunning",
     ),
+    (
+        M::ProwlConditionDropped,
+        "gx-front::lower::mech::kw2::freerunning",
+    ),
     (M::AnnihilatorNotCompiled, "gx-compile::mech::annihilator"),
     (M::AnnihilatorCountOne, "gx-compile::mech::annihilator"),
     (M::AnnihilatorGrantDropped, "gx-compile::layout::granted"),
     (M::RetraceNotCompiled, "gx-compile::casting"),
     (M::StartEnginesNotCompiled, "gx-compile::mech"),
     (M::MaxSpeedStaticGateDropped, "gx-compile::statics"),
+    (M::TurnStaticGateTurned, "gx-compile::statics"),
     (M::MaxSpeedTriggerGateDropped, "gx-front::lower::statics"),
     (M::MaxSpeedActivationGateDropped, "gx-front::lower::statics"),
     (M::BoastAttackGateDropped, "gx-front::lower::ability"),
@@ -606,6 +679,13 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EmbalmColourKept, "gx-front::lower::mech::kw3::embalm"),
     (M::EternalizeSizeKept, "gx-front::lower::mech::kw3::embalm"),
     (M::EmbalmCostKept, "gx-front::lower::mech::kw3::embalm"),
+    (M::GrantedEmbalmCostFree, "gx-compile::cycling"),
+    (M::GrantedFlashbackCostFree, "gx-compile::layout::granted"),
+    (
+        M::GrantedWarpOfAnyCard,
+        "gx-front::lower::player_rule::permit",
+    ),
+    (M::MayhemLandDropped, "gx-compile::casting::yard"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -622,6 +702,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::BackgroundKindDropped => "background-kind-dropped",
         M::GiftToCaster => "gift-to-caster",
         M::TypecyclingDraws => "typecycling-draws",
+        M::GivenCyclingIsTheGiversToo => "given-cycling-is-the-givers-too",
+        M::GivenCyclingIsAPlainDiscard => "given-cycling-is-a-plain-discard",
         M::BushidoBlocksOnly => "bushido-blocks-only",
         M::BushidoOneShort => "bushido-one-short",
         M::BecomesBlockedEveryAttacker => "becomes-blocked-every-attacker",
@@ -656,12 +738,14 @@ pub const fn toggle(m: M) -> &'static str {
         M::NinjutsuNotAttacking => "ninjutsu-not-attacking",
         M::NinjutsuFromGraveyard => "ninjutsu-works-from-graveyard",
         M::FreerunningConditionDropped => "freerunning-condition-dropped",
+        M::ProwlConditionDropped => "prowl-condition-dropped",
         M::AnnihilatorNotCompiled => "annihilator-not-compiled",
         M::AnnihilatorCountOne => "annihilator-count-one",
         M::AnnihilatorGrantDropped => "annihilator-grant-dropped",
         M::RetraceNotCompiled => "retrace-not-compiled",
         M::StartEnginesNotCompiled => "start-engines-not-compiled",
         M::MaxSpeedStaticGateDropped => "max-speed-static-gate-dropped",
+        M::TurnStaticGateTurned => "turn-static-gate-turned",
         M::MaxSpeedTriggerGateDropped => "max-speed-trigger-gate-dropped",
         M::MaxSpeedActivationGateDropped => "max-speed-activation-gate-dropped",
         M::BoastAttackGateDropped => "boast-attack-gate-dropped",
@@ -670,5 +754,9 @@ pub const fn toggle(m: M) -> &'static str {
         M::EmbalmColourKept => "embalm-colour-kept",
         M::EternalizeSizeKept => "eternalize-size-kept",
         M::EmbalmCostKept => "embalm-cost-kept",
+        M::GrantedEmbalmCostFree => "granted-embalm-cost-free",
+        M::GrantedFlashbackCostFree => "granted-flashback-cost-free",
+        M::GrantedWarpOfAnyCard => "granted-warp-of-any-card",
+        M::MayhemLandDropped => "mayhem-land-dropped",
     }
 }

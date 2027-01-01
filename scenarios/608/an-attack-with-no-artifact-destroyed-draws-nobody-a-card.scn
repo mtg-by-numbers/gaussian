@@ -1,0 +1,39 @@
+# Four seats. A real creature (Oracle id 998daf11-c0ed-4801-b013-d8b3136f16d1) attacks p3 and may destroy
+# an artifact of p2. p1 chooses no target, so nothing is destroyed and nobody draws.
+scenario an-attack-with-no-artifact-destroyed-draws-nobody-a-card
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle multiplayer
+def "The Cutter" oracle 998daf11-c0ed-4801-b013-d8b3136f16d1
+def "Tin Relic" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "The Cutter" as @c
+card p2 battlefield "Tin Relic" as @r
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+p1 attack @c p3
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @r battlefield
+count p2 hand 0

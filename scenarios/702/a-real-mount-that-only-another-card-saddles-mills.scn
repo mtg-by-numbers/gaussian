@@ -1,0 +1,54 @@
+# Four seats. A real enchantment (Oracle id 3fa2d51c-d549-4287-ac3b-76bc72bcd8bc) saddles a real Mount (Oracle id
+# 24bc7bd5-f262-45a2-8e94-377fef2ba5d5) as combat begins, without the saddle ability. It becomes saddled for the
+# first time in the turn all the same (CR 702.171b). A creature that is no Mount of that text does nothing.
+scenario a-real-mount-that-only-another-card-saddles-mills
+cites 702.171b
+source cr-rule 702.171b
+seats 4
+format commander
+tag keyword trigger target oracle multiplayer
+def "Digging Mount" oracle 24bc7bd5-f262-45a2-8e94-377fef2ba5d5
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Yard" oracle 3fa2d51c-d549-4287-ac3b-76bc72bcd8bc
+
+[setup]
+card p1 battlefield "Digging Mount" as @m
+card p1 battlefield "Ash Bear" as @w
+card p1 battlefield "Ash Bear" as @z
+card p1 graveyard "Ash Bear" as @y
+card p2 graveyard "Ash Bear" as @y2
+card p1 library "Ash Bear" as @l1
+card p1 library "Filler Card" as @l2
+card p1 library "Ash Bear" as @l3
+card p1 library "Ash Bear" as @l4
+card p1 battlefield "Stand-in Yard" as @e
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l2 graveyard
+stats @m 4 5

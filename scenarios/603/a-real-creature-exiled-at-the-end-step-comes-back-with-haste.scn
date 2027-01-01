@@ -1,0 +1,68 @@
+# A creature exiled at its player's end step comes back at the beginning of their next upkeep and gains haste
+# (Oracle id 6c3df703-e96a-4ee4-b449-b8e1e3460bd3; CR 603.7c, 400.7j): the permanent that the return made can attack
+# in that turn. It enters again, so an opponent loses 2 life.
+scenario a-real-creature-exiled-at-the-end-step-comes-back-with-haste
+cites 603.7c 400.7j
+source cr-rule 603.7c
+seats 3
+format commander
+tag delayed return haste oracle multiplayer
+def "Stand-in Councillor" oracle 6c3df703-e96a-4ee4-b449-b8e1e3460bd3
+
+[setup]
+card p1 battlefield "Stand-in Councillor" as @o
+turn p1 main2
+priority p1
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p1 choose yes
+
+[expect]
+zone @o exile
+
+[actions]
+p1 pass-to p1 upkeep
+
+[expect]
+zone @o exile
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @o battlefield
+controller @o p1
+stack 1
+
+[actions]
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+life p2 38
+offered attack @o p2
+life p1 42
+decision p1 attackers

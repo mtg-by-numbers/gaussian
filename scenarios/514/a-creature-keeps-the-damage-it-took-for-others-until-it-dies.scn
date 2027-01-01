@@ -1,0 +1,80 @@
+# Damage to p1 and to another creature of p1 is dealt to Card A (Oracle id e6873252) instead (CR 614.9), and what is marked on it isn't
+# removed as the turn is cleaned up (CR 514.2); that of another creature is. The next turn's damage comes on top. When it dies it is
+# exiled and p1 has ten tapped tokens.
+scenario a-creature-keeps-the-damage-it-took-for-others-until-it-dies
+cites 514.2
+source cr-rule 514.2
+seats 2
+format duel
+tag damage cleanup redirect static oracle
+def "Card A" oracle e6873252-653a-47a8-99b7-b2ef70aa1f7f
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Pinger" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Bear" as @bear
+card p2 battlefield "Pinger" as @p1
+card p2 battlefield "Pinger" as @p2
+card p2 battlefield "Hill" as @hill
+card p1 battlefield "Pinger" as @mine
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 activate @p1 target p1
+p2 pass
+p1 pass
+p2 activate @p2 target @bear
+p2 pass
+p1 activate @mine target @hill
+p1 pass
+p2 pass
+
+[expect]
+damage @hill 1
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+life p1 20
+damage @bear 0
+damage @a 2
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 main1
+
+[expect]
+damage @a 2
+damage @hill 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 activate @p1 target p1
+p2 pass
+p1 pass
+
+[expect]
+damage @a 3
+
+[actions]
+p1 op DESTROY @a
+p2 pass
+p1 pass
+
+[expect]
+zone @a exile
+count p1 battlefield 12

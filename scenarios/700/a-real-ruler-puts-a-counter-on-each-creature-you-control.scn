@@ -1,0 +1,64 @@
+# Four seats. The same payment with the second mode: a counter on each creature of p1, none on the creature of p2.
+scenario a-real-ruler-puts-a-counter-on-each-creature-you-control
+cites 700.2b
+source cr-rule 700.2b
+seats 4
+format commander
+tag trigger tap modal reflexive oracle multiplayer
+def "Stand-in Ruler" oracle 1733c71b-fd28-48dd-8a3d-41afd4b22f0e
+def "Stand-in Tapper" oracle 546f037b-aea8-4c7a-9b66-373f1be0bac6
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Stand-in Ruler" as @r
+card p1 battlefield "Stand-in Tapper" as @taps
+card p1 battlefield "Bear" as @mine
+card p2 battlefield "Bear" as @a
+mana p1 {W}{W}{W}{W}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @taps target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+offered mode 0
+offered mode 1
+offered mode 2
+
+[actions]
+p1 choose 1
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0 creature
+counter @mine +1/+1 1
+counter @r +1/+1 1
+counter @a +1/+1 0
+count p1 hand 0

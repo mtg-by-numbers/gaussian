@@ -1,0 +1,105 @@
+# The commander creature its controller owns has +3/+3, flying, deathtouch, a ward that costs 3 life and an upkeep trigger that has its
+# controller sacrifice a creature (Oracle id bdc2a72a-f1c0-4e67-8e86-1121a4000537); the bear has none of it. The opponent's spell
+# is countered when the 3 life isn't paid and resolves when it is.
+scenario a-real-background-gives-its-owners-commander-a-ward-that-costs-life
+cites 113.10a
+source cr-rule 113.10a
+seats 4
+format commander
+tag keyword multiplayer oracle ward life commander
+def "Stand-in Hound" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Cruel Past" oracle bdc2a72a-f1c0-4e67-8e86-1121a4000537
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+commander p1 "Stand-in Hound" battlefield as @cmd
+card p1 battlefield "Cruel Past" as @past
+card p1 battlefield "Moss Bear" as @bear tapped
+card p2 hand "Spark" as @s1
+card p2 hand "Spark" as @s2
+mana p2 {R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @cmd 5
+has-keyword @cmd flying
+has-keyword @cmd deathtouch
+not-keyword @bear flying
+power @bear 2
+
+[actions]
+p1 pass
+p2 cast @s1 target @cmd
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 0
+
+[expect]
+life p2 40
+zone @s1 graveyard
+
+[actions]
+p1 pass
+p2 cast @s2 target @cmd
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 1
+
+[expect]
+life p2 37
+count p2 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+p2 pass-to p3 upkeep
+p3 pass-to p4 upkeep
+p4 pass-to p1 upkeep
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @bear
+
+[expect]
+zone @bear graveyard
+zone @cmd battlefield

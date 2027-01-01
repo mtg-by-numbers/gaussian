@@ -1,0 +1,39 @@
+# With 1 life the 2 life cannot be paid, so the card in the graveyard is not offered, though there are the mana and an
+# artifact to give up.
+scenario a-real-scarecrow-in-a-graveyard-is-not-cast-with-one-life
+cites 118.3
+source cr-rule 118.3
+seats 2
+format duel
+tag cast cost graveyard oracle
+def "Stand-in Scarecrow" oracle 730d02c7-2f8a-47d3-99f0-e4ada7f6255c
+def "Stand-in Lens" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+
+[setup]
+life p1 1
+life p2 2
+card p1 graveyard "Stand-in Scarecrow" as @c
+card p1 battlefield "Stand-in Lens" as @a
+mana p1 {B}{3}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @c yard-cost
+
+[actions]
+p1 op GAIN_LIFE p1 1
+
+[expect]
+castable-as @c yard-cost
+
+[actions]
+p1 cast @c as yard-cost
+p1 choose @a
+
+[expect]
+zone @c stack
+zone @a graveyard
+life p1 0

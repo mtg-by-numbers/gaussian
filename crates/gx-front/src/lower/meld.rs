@@ -56,6 +56,18 @@ pub fn meld(a: &Value) -> Result<Effect, Refusal> {
     })
 }
 
+/// Whether `v` holds an `Operation::Meld`, the instruction that melds a pair (CR 701.42a).
+pub fn instructs(v: &Value) -> bool {
+    match v {
+        Value::Arr(xs) => xs.iter().any(instructs),
+        Value::Obj(kv) => {
+            v.get("kind").and_then(Value::str) == Some("Meld")
+                || kv.iter().any(|(_, x)| instructs(x))
+        }
+        _ => false,
+    }
+}
+
 /// Whether `v` holds an `ObjectFilter::Name` of a name other than `partner`'s
 /// (any, when there is no partner).
 pub fn foreign_name(v: &Value, partner: Option<&str>) -> bool {

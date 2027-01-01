@@ -1,0 +1,26 @@
+scenario other-permanents-are-given-a-mana-ability-fd230ab5
+cites 605.3a
+source cr-rule 605.3a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle fd230ab5-874e-4827-9b5c-6d39d079cee6
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @b
+
+[expect]
+tapped @b
+pool p1 1
+not-offered activate @a

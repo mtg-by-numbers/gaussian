@@ -1,0 +1,77 @@
+# CR 120.3, 603.4, 608.2h: the damage of every player's sources counts, of this turn alone, and it is still known when the creature has left. Two and two
+# from two players are four; three that kill it are three; two in one turn and two in the next are two; four that were dealt to another of its name are not its own.
+scenario a-real-creature-that-dies-draws-if-four-damage-was-dealt-to-it-by-two-players
+cites 120.3 603.4
+source cr-rule 120.3
+seats 4
+format commander
+tag damage trigger dies oracle multiplayer
+def "Counted" oracle d99b44bc-375a-4cf1-9148-ef6fe615cb10
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Counted" as @both
+card p1 battlefield "Counted" as @three
+card p1 battlefield "Counted" as @old
+card p1 battlefield "Counted" as @four
+card p2 battlefield "Bear" as @src2
+card p3 battlefield "Bear" as @src3
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p2 op DEAL_DAMAGE @src2 @both 2
+p2 op DEAL_DAMAGE @src2 @old 2
+p3 op DEAL_DAMAGE @src3 @both 2
+
+[expect]
+decision p1 priority
+zone @both graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 3
+
+[actions]
+p3 op DEAL_DAMAGE @src3 @three 3
+
+[expect]
+decision p1 priority
+zone @three graveyard
+count p1 stack 0
+
+[actions]
+p2 op DEAL_DAMAGE @src2 @four 4
+
+[expect]
+decision p1 priority
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p3 op DEAL_DAMAGE @src3 @old 2
+p3 op DESTROY @old
+
+[expect]
+zone @old graveyard
+count p1 stack 0

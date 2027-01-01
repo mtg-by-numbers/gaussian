@@ -87,20 +87,48 @@ fn and_does_not_ask() {
     assert_eq!(heads(&c), [GRAVEYARD | HAND | LIBRARY | PUBLIC]);
 }
 
-/// "All cards", another player's zones, and a test with no search before it refuse by name.
+/// You search another player's zones with their seat in the op; every card of a name in the public
+/// graveyard is found with no choice (CR 701.23a, 701.23b, 400.2).
+#[test]
+fn another_players_zones_and_every_card() {
+    const OTHER: u32 = 1 << 16;
+    let theirs = SearchZones {
+        owner: PlayerRef::ActivePlayer,
+        max: u8::MAX,
+        ..zones(false, true, true)
+    };
+    let c = compiled(theirs.clone());
+    assert_eq!(heads(&c), [GRAVEYARD | HAND | LIBRARY | OTHER]);
+    assert_eq!(count(&c, Opcode::ForEachObj), 0);
+    let c = compiled(SearchZones {
+        every: true,
+        ..theirs
+    });
+    assert_eq!(heads(&c), [HAND | LIBRARY | OTHER]);
+    assert_eq!(count(&c, Opcode::ForEachObj), 1);
+    assert_eq!(count(&c, Opcode::SetAdd), 1);
+}
+
+/// A question about another player's library or beside "all cards", another player who searches a
+/// library not their own, and a test with no search before it refuse by name.
 #[test]
 fn the_forms_it_leaves_refuse_by_name() {
     let no = |b: Body| compile(&b, &Subtypes::default()).unwrap_err();
     let every = SearchZones {
         every: true,
-        ..zones(false, true, true)
+        ..zones(true, true, true)
     };
-    assert_eq!(no(body(every)), "engine:search for every card");
+    assert_eq!(no(body(every)), "engine:search of zones asked");
     let other = SearchZones {
-        owner: PlayerRef::Target(0),
+        owner: PlayerRef::ActivePlayer,
+        ..zones(true, true, true)
+    };
+    assert_eq!(no(body(other)), "engine:search of zones asked");
+    let stranger = SearchZones {
+        searcher: PlayerRef::ActivePlayer,
         ..zones(false, true, true)
     };
-    assert_eq!(no(body(other)), "engine:search another library");
+    assert_eq!(no(body(stranger)), "engine:search another library");
     let mut alone = body(zones(true, true, false));
     alone.effects.remove(0);
     assert_eq!(no(alone), "compile:library searched without search");

@@ -1,0 +1,44 @@
+# A real sorcery (Oracle id 2c3e6377), board 1 of 1, played on its own text and rulings.
+scenario a-real-sorcery-2c3e6377-1
+cites 608.1
+source cr-rule 608.1
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle 2c3e6377-d09c-46b6-8a83-ada4a2930b14
+def "Stand-in B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in C" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 hand "Card Under Test" as @e
+card p1 hand "Stand-in B" as @f
+card p3 hand "Stand-in C" as @l
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e mode 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+p2 choose yes
+p3 choose yes
+p4 choose no
+
+[expect]
+count p1 hand 1
+count p2 hand 5
+count p3 hand 5
+count p4 hand 0
+zone @l graveyard
+decision p1 priority

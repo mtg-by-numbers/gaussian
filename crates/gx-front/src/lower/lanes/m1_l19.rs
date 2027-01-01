@@ -13,9 +13,8 @@
 //! | `Result { phase: After }` in a spree mode's `Spell` | the same, per mode (`branch`, asked by `lower::spree`) | 702.172a, 608.2c |
 //! | `AuraAfterEnchantedLeft { aura: Source, host: EventSubject }` | `ObjRef::SourceBecame` | 400.7, 603.10a, 704.5m |
 //! | `EventDestination`, or `Query { index: 0, InZone(One(EventDestination), z) }`, in a trigger of the source's own move to a graveyard or exile `z` | `ObjRef::SourceBecame` | 400.7e, 603.6, 603.10a |
-//! | the same, in a trigger of another object's move from the battlefield to `z` | `ObjRef::EventDestination` | 400.7e, 603.6c, 603.10a |
-//! | `One(` the same `)`, in a trigger of a move to `z` from a library or from anywhere | `ObjSet::EventGroup`: that trigger does not look back, so its object is the card in `z` | 603.6c, 603.10 |
-//! | `Move { destination: Library { position: FromTop(Constant n) } }`, `n` from 2 to 128 | `Effect::Move(_, Destination::LibraryFromTop(n))` | 401.7 |
+//! | the same, in a trigger of another object's move from the battlefield to `z`, or of its sacrifice | `ObjRef::EventDestination` | 400.7e, 603.6c, 603.10a, 701.21a |
+//! | `One(` the same `)`, in a trigger of a move to `z` from a library or from anywhere | `ObjSet::EventGroup`: that trigger does not look back, so its object is the card in `z`; without the `One`, `ObjRef::EventSubject` | 603.6c, 603.10 |
 //!
 //! The release names the moving instruction by its `result` id; the IR names
 //! the target the move named. The `ability` hook resolves every id of a spell,
@@ -51,37 +50,20 @@
 //! changed, or it was a copy; CR 400.7, 608.2h), so one from any other zone
 //! keeps the refusal `shape:result before`.
 //!
-//! "Put it into its owner's library `n`th from the top" (the `effect` hook):
-//! a `Move` whose destination is the library at `FromTop` of a constant `n`
-//! from 2 to 128, arriving plain in the default order, lowers to
-//! `Destination::LibraryFromTop(n)` (CR 401.7: a library of fewer than `n`
-//! cards takes it on the bottom). Any other position keeps the shared
-//! refusal `shape:library position`.
-//!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use super::m1_thisway::{Swap, body_map_with, own_ins, with};
+use super::m1_thisway::{Swap, body_map_with, modal_map, own_ins, with};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::ability as lower_ability;
-use crate::lower::{args, empty, filter, kind, shape};
+use crate::lower::{args, kind, shape};
 use gx_ir::ability::Ability;
-use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{ObjRef, ObjSet};
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[
-    "ObjectRef::Result",
-    "ObjectPhase::After",
-    "ObjectRef::AuraAfterEnchantedLeft",
-];
-
-/// This lane's hooks: each set hook is asked before the shared lowering,
-/// and its `None` leaves today's lowering and refusal.
+/// This lane's hooks: each set hook is asked before the shared lowering, and its `None` leaves today's lowering
+/// and refusal. [`ability`] is asked by name, before a word of targets is spread (`xrun::hook`).
 pub const HOOKS: Hooks = Hooks {
-    ability: Some(ability),
     triggered: Some(triggered),
-    effect: Some(effect),
     obj_ref: Some(obj_ref),
     set: Some(set),
     ..Hooks::NONE
@@ -89,6 +71,12 @@ pub const HOOKS: Hooks = Hooks {
 
 /// The member a resolved `Result` carries: the target its move named.
 const BECAME: &str = "became";
+
+/// The target whose move made the object that the marked node `v` names, and the result of that move.
+pub(super) fn became(v: &Value) -> Option<(u8, &Value)> {
+    let i = v.get(BECAME)?.int()?;
+    Some((u8::try_from(i).ok()?, args(v).get("result")?))
+}
 
 /// The member a `Before` `Result` of a move from a graveyard to a hand carries:
 /// the target moved.
@@ -119,12 +107,15 @@ fn set(v: &Value) -> Answer<ObjSet> {
 
 /// An ability whose body reads what an earlier move made: lowered from a copy
 /// whose `Result` nodes carry the target; `None` for any other.
-fn ability(a: &Value) -> Answer<Ability> {
+pub(in crate::lower) fn ability(a: &Value) -> Answer<Ability> {
     let to = self_leaves(a);
     if !refers(a, to) {
         return None;
     }
-    match body_map_with(&targets_marked(a), &|i, _| walk(i, &mut Seen::new(), to)) {
+    let of = targets_marked(a);
+    // Each mode of a modal ability is a body of its own (CR 700.2).
+    let own = body_map_with(&of, &|i, _| walk(i, &mut Seen::new(), to));
+    match own.and_then(|own| own.map_or_else(|| modal_map(&of, rewrite), |new| Ok(Some(new)))) {
         Ok(Some(copy)) => {
             let since = crate::fields::mark();
             let lowered = lower_ability(&copy);
@@ -178,30 +169,6 @@ pub(in crate::lower) fn branch(spell: &Value) -> Swap<Value> {
     body_map_with(&targets_marked(spell), &|i, _| rewrite(i))
 }
 
-/// A `Move` into its owner's library `n`th from the top (CR 401.7); `None`
-/// keeps the shared lowering and its refusal for every other operation.
-fn effect(op: &str, a: &Value) -> Answer<Effect> {
-    if op != "Move" || !empty(a.get("qualifiers")) {
-        return None;
-    }
-    let n = from_top(a.get("destination")?)?;
-    let set = filter::set(a.get("objects").unwrap_or(&Value::Null));
-    Some(set.map(|s| Effect::Move(s, Destination::LibraryFromTop(n))))
-}
-
-/// `n` of a plain library destination `FromTop(Constant n)`, `n` from 2 to
-/// 128 (`gx-compile`'s `MOVE` position code holds `n - 1` in seven bits).
-fn from_top(d: &Value) -> Option<u8> {
-    let lib = d.get("Library")?;
-    let arr = lib.get("arrival").unwrap_or(&Value::Null);
-    let plain = empty(arr.get("counters")) && empty(arr.get("states"));
-    let order = lib.get("order").and_then(Value::str) == Some("DestinationDefault");
-    let n = lib.get("position")?.get("FromTop")?;
-    let n = (kind(n) == Some("Constant")).then(|| args(n).int())??;
-    let n = u8::try_from(n).ok().filter(|n| (2..=128).contains(n))?;
-    (plain && order).then_some(n)
-}
-
 /// An `ObjectRef` that names the object a move made.
 fn obj_ref(v: &Value) -> Answer<ObjRef> {
     match kind(v) {
@@ -218,9 +185,24 @@ fn obj_ref(v: &Value) -> Answer<ObjRef> {
                 ObjRef::EventDestination
             }))
         }
+        // CR 603.10: that trigger looks at the card where it is now.
+        Some("Query" | "EventDestination") if v.get(ARRIVED).is_some() => {
+            Some(Ok(ObjRef::EventSubject))
+        }
         Some("AuraAfterEnchantedLeft") => Some(aura(args(v))),
         _ => None,
     }
+}
+
+/// The node of the card that the source of an ability became as the cost was paid, [`ObjRef::SourceBecame`]
+/// (CR 400.7j).
+pub(super) fn source_moved() -> Value {
+    let member = |k: &str, v: Value| (k.to_owned(), v);
+    Value::Obj(vec![
+        member("kind", Value::Str("Result".into())),
+        member("args", Value::Obj(vec![member("phase", Value::Str("After".into()))])),
+        member(OF_SOURCE, Value::Bool(true)),
+    ])
 }
 
 /// The object a resolved `Result` node names.
@@ -370,21 +352,33 @@ pub(in crate::lower) fn is_self_object(who: &Value) -> bool {
 /// subject was a permanent, or from a library or anywhere, where the trigger
 /// looks at the card after the move (603.6c).
 ///
-/// A sacrifice of the source is its own move to its owner's graveyard (CR
-/// 701.21a); one of another object is not read here.
+/// A sacrifice moves a permanent from the battlefield to its owner's graveyard (CR 701.21a), the
+/// source or another one.
 fn moved_to(ev: &Value) -> Leaves {
+    if let Some(c) = ev.get("Caused").and_then(|c| c.get("event")) {
+        return moved_to(c);
+    }
+    if let Some(f) = ev.get("Filtered").and_then(|f| f.get("event")) {
+        return moved_to(f);
+    }
     if let Some(p) = ev.get("Player") {
         let sacrificed = p.get("event").and_then(Value::str) == Some("Sacrifices");
-        return (sacrificed && p.get("objects").is_some_and(is_self_object))
-            .then_some(Moved { zone: "Graveyard", key: OF_SOURCE });
+        let own = p.get("objects").is_some_and(is_self_object);
+        let key = if own { OF_SOURCE } else { OF_EVENT };
+        return sacrificed.then_some(Moved { zone: "Graveyard", key });
     }
-    let z = ev.get("ZoneChange")?;
+    // "From anywhere other than the battlefield" is a card's move (CR 603.6c).
+    let elsewhere = ev.get("ZoneChangeFromElsewhere");
+    let z = elsewhere.or_else(|| ev.get("ZoneChange"))?;
     let who = z.get("objects").unwrap_or(&Value::Null);
-    let key = match z.get("from").and_then(Value::str) {
+    // From anywhere is a null; an origin of another form is not read.
+    let from = z.get("from").filter(|f| !f.is_null());
+    let key = match from.map(Value::str) {
+        Some(None) => return None,
         _ if is_self_object(who) => OF_SOURCE,
-        Some("Battlefield") => OF_EVENT,
-        None | Some("Library") => ARRIVED,
-        Some(_) => return None,
+        Some(Some("Battlefield")) => OF_EVENT,
+        None | Some(Some("Library")) => ARRIVED,
+        Some(Some(_)) => return None,
     };
     let zone = match z.get("to").and_then(Value::str)? {
         "Graveyard" => "Graveyard",
@@ -415,7 +409,7 @@ const EXILED_TOP: u8 = 3;
 /// A return of the source, or of the object an event moved, to the battlefield.
 const RETURN: u8 = 4;
 /// A one-object choice of a permanent that a later instruction reads
-/// (`super::pick_read`, CR 608.2c, 608.2d).
+/// (`crate::lower::picks`, CR 608.2c, 608.2d).
 const PICKED_ONE: u8 = 5;
 /// A face-up exile of the source, or of the card its own event made.
 const SELF: u8 = 6;
@@ -463,6 +457,8 @@ fn walk(ins: &[Value], seen: &mut Seen, to: Leaves) -> Swap<Vec<Value>> {
         }
         if let Some((id, slot, hand)) = moved_target(inst) {
             seen.push((id, slot, u8::from(hand)));
+        } else if let Some((id, slot)) = super::m1_l19_made::moved_back(inst, |r| moved_by(seen, r)) {
+            seen.push((id, slot, MOVE));
         } else if let Some(moves) = paid_moves(inst, seen, &paid)? {
             paid.push(moves);
         } else if let Some((id, slot, _)) = super::m1_l19_fold::optional_moved(inst).filter(|_| super::m1_l19_fold::left_outside()) {
@@ -476,7 +472,7 @@ fn walk(ins: &[Value], seen: &mut Seen, to: Leaves) -> Swap<Vec<Value>> {
             let n = seen.iter().filter(|e| e.2 == RETURN).count();
             seen.push((id, u8::try_from(n).map_err(|_| shape("result after"))?, RETURN));
         } else if let Some(id) = super::m1_l19_made::amass_result(inst)
-            .or_else(|| super::pick_read::is_pick(ins, j))
+            .or_else(|| crate::lower::picks::is_pick(ins, j))
         {
             let n = seen.iter().filter(|e| e.2 == PICKED_ONE).count();
             seen.push((id, u8::try_from(n).map_err(|_| shape("result after"))?, PICKED_ONE));
@@ -525,6 +521,11 @@ fn mark(v: &Value, seen: &Seen, to: Leaves) -> Swap<Value> {
         }
         _ => Ok(None),
     }
+}
+
+/// The target the earlier move of result `r` put where a later instruction finds it.
+fn moved_by(seen: &Seen, r: i64) -> Option<u8> {
+    seen.iter().rev().find(|e| e.0 == r).filter(|e| e.2 == MOVE).map(|e| e.1)
 }
 
 /// The marked copy of a `Result` node `v` that reads the first object of an
@@ -746,7 +747,7 @@ fn paid_moves(inst: &Value, seen: &Seen, paid: &[(i64, Seen)]) -> Result<Option<
             .and_then(|pa| pa.get("body"))
             .and_then(|b| b.get("instructions"))
             .and_then(Value::arr)
-        && let Some(id) = super::pick_read::pick_id(one)
+        && let Some(id) = crate::lower::picks::pick_id(one)
     {
         let prior = seen.iter().filter(|e| e.2 == PICKED_ONE).count()
             + paid

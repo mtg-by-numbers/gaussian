@@ -151,8 +151,9 @@ fn a_replaced_list_of_one_kind_of_subtype_lowers() {
     }
 }
 
-/// A second list of types, a list of artifact types, a mana cost removed, a computed size, an ability
-/// that is no plain keyword and a second exception of one kind refuse by kind.
+/// A second list of types, a list of artifact types, a computed size, an ability
+/// that is no plain keyword and a second exception of one kind refuse by kind; removing the
+/// mana cost is read (CR 707.9b).
 #[test]
 fn the_other_exceptions_refuse_by_their_kind() {
     let cases = [
@@ -163,7 +164,6 @@ fn the_other_exceptions_refuse_by_their_kind() {
         (r#"[{"args":{"card_types":["Artifact"],"subtypes":["Food"]},"kind":"SetTypes"}]"#, "SetTypes"),
         (r#"[{"args":["Elf"],"kind":"SetTypes"}]"#, "SetTypes"),
         (r#"[{"args":7,"kind":"SetName"}]"#, "SetName"),
-        (r#"[{"kind":"RemoveManaCost"}]"#, "RemoveManaCost"),
         (
             r#"[{"args":{"power":{"args":{"kind":"Count"},"kind":"Computed"},"toughness":
             {"args":1,"kind":"Constant"}},"kind":"SetPowerToughness"}]"#,
@@ -178,6 +178,13 @@ fn the_other_exceptions_refuse_by_their_kind() {
     for (list, k) in cases {
         assert_eq!(one(list), Err(format!("CopyException::{k}")), "{list}");
     }
+    assert_eq!(
+        one(r#"[{"kind":"RemoveManaCost"}]"#),
+        Ok(CopyExcept {
+            no_mana_cost: true,
+            ..CopyExcept::default()
+        })
+    );
     // An ability is read where a granted one is, and refused by its name.
     let ward = r#"[{"args":[{"args":{"kind":"Ward"},"kind":"Keyword"}],"kind":"AddAbilities"}]"#;
     assert_eq!(one(ward), Err("Change::GrantAbility".to_owned()));

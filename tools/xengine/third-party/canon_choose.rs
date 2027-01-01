@@ -796,6 +796,8 @@ impl Canon {
     /// One target of a copy whose controller may choose new ones (CR 707.10c), as gaussian asks it: the targets it may
     /// have, the one it has among them, and the purpose the copy's. Partner B lists the others, and no answer keeps the one
     /// it has; where that one is gone, and so illegal, keeping it is a `DONE`. `None` for what is no copy.
+    /// Delegates target encoding to `target_rec` (so it carries `#7878`'s stack-ability `x` once `target_rec` encodes
+    /// `Target::Ability` on the quarantine box; `stands` below also only checks `Target::Object` today).
     pub(crate) fn new_target(&mut self, game: &Game, me: PlayerId, candidates: &[Target], was: &Retargeting) -> Option<Answer> {
         let spell = was.copy? == StackKind::Spell;
         self.follow(game);

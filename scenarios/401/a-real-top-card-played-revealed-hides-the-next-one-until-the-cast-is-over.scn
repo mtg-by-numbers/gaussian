@@ -1,0 +1,92 @@
+# p1 plays with the top card of their library revealed and may play it. All four seats see the card.
+# While it is being cast (a target is still to be chosen) the next card is not seen; once the cast is
+# over all four seats see that one (CR 401.5).
+scenario a-real-top-card-played-revealed-hides-the-next-one-until-the-cast-is-over
+cites 401.5
+source cr-rule 401.5
+seats 4
+format commander
+tag library visibility static multiplayer oracle
+def "Stand-in Sight" oracle 93a0e938-b916-47ec-9803-369e885e253c
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Wood" as @m1
+card p1 battlefield "Stand-in Sight" as @src
+card p1 library "Stand-in Bolt" as @one
+card p1 library "Stand-in Wood" as @two
+card p1 library "Stand-in Bear" as @three
+card p2 library "Stand-in Bear" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m1
+
+[expect]
+known @one p1
+known @one p2
+known @one p3
+known @one p4
+not-known @two p1
+not-known @two p2
+not-known @two p3
+not-known @two p4
+not-known @theirs p1
+not-known @theirs p2
+not-known @theirs p3
+not-known @theirs p4
+castable-as @one top
+
+[actions]
+p1 cast @one as top
+
+[expect]
+decision p1 choose
+zone @one stack
+not-known @two p1
+not-known @two p2
+not-known @two p3
+not-known @two p4
+
+[actions]
+p1 choose target p2
+
+[expect]
+count p1 stack 1
+known @two p1
+known @two p2
+known @two p3
+known @two p4
+not-known @three p1
+not-known @three p2
+not-known @three p3
+not-known @three p4
+not-playable @two
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+playable @two
+
+[actions]
+p1 play @two
+
+[expect]
+zone @two battlefield
+known @three p1
+known @three p2
+known @three p3
+known @three p4

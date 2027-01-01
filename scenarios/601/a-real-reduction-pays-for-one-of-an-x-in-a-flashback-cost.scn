@@ -1,0 +1,37 @@
+# A permanent (Oracle id f2fcef65) makes every spell cost {1} less. p1 casts a sorcery (Oracle id ee9f0b29)
+# for its flashback cost of {X}{R}{R}{R} with X = 1 and pays three red mana: X is still 1 (CR 118.9d,
+# 601.2f).
+scenario a-real-reduction-pays-for-one-of-an-x-in-a-flashback-cost
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag oracle cost multiplayer
+def "Fire Call" oracle ee9f0b29-8a54-4cb8-8e2c-7bd67c2184ba
+def "Ease Orb" oracle f2fcef65-4873-4b1f-a257-b8648097c990
+
+[setup]
+card p1 graveyard "Fire Call" as @s
+card p3 battlefield "Ease Orb"
+mana p1 {R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s as flashback x 1 target p3
+
+[expect]
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 39

@@ -1,6 +1,6 @@
 //! The decoded actions of a decision ([`Options`]).
 
-use gx_core::legal::{class, code};
+use gx_core::legal::{LIST, arg_of, class, code};
 
 use super::{Act, Named, Operand, SeatView};
 
@@ -16,9 +16,17 @@ pub struct Options<'v, 'a> {
 
 impl Options<'_, '_> {
     /// Whether this decision appends a [`Named::NameRange`] option record for
-    /// the format-legal card-name universe (CR 201.4, D-AP7).
+    /// the format-legal card-name universe (CR 201.4, D-AP7): when every name is offered. A choice
+    /// restricted to some names ("a nonland card name", CR 201.4a) leaves codes out of the run, and
+    /// has one row a code.
     fn has_name_range(&self) -> bool {
-        self.operand == Operand::Name && self.name_count > 0
+        let all = self.names.len() + self.name_count as usize;
+        let n = self.codes.len();
+        // The codes ascend, so the last one says whether one before it is missing.
+        self.operand == Operand::Name
+            && self.name_count > 0
+            && n >= all.min(LIST)
+            && (self.codes.last()).is_none_or(|&c| arg_of(c) as usize + 1 == n)
     }
 
     /// The `(first, count)` range record appended for a `kind::NAME` universe

@@ -1,0 +1,51 @@
+# p1's real sorcery (Oracle id 3b00068d-ad07-417c-bbb3-5f980615fb06): each player loses half their
+# life, discards half the cards in their hand, then sacrifices half their creatures, rounded up. p2's
+# two cards of three are still in the hand while p3 is asked, and p1, with no card, is not asked
+# (CR 101.4, 608.2e).
+scenario half-a-hand-is-discarded-after-every-player-has-chosen
+cites 101.4
+source cr-rule 101.4
+seats 3
+format duel
+tag choice oracle multiplayer
+def "Asker" oracle 3b00068d-ad07-417c-bbb3-5f980615fb06
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Asker" as @x
+card p2 hand "Plain Bear" as @a2
+card p2 hand "Plain Bear" as @b2
+card p2 hand "Plain Bear" as @c2
+card p3 hand "Plain Bear" as @a3
+card p3 hand "Plain Bear" as @b3
+life p2 21
+mana p1 {3}{B}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p2 choose @a2
+p2 choose @b2
+
+[expect]
+life p2 10
+zone @a2 hand
+zone @b2 hand
+
+[actions]
+p3 choose @b3
+
+[expect]
+decision p1 priority main1
+zone @a2 graveyard
+zone @b2 graveyard
+zone @c2 hand
+zone @a3 hand
+zone @b3 graveyard

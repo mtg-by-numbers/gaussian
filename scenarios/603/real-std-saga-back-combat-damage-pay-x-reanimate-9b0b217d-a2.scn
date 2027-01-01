@@ -1,0 +1,122 @@
+# Four seats. CR 603.3 (rulings 2025-10-02): a real transforming Saga (Oracle
+# id 9b0b217d-cc9d-4187-89cb-f13160ed2983) transforms on chapter III into a
+# 5/5 menace creature with firebending 3 that triggers on dealing combat damage
+# to a player to optionally pay {X}; when paid, a reflexive trigger returns any
+# number of target creature cards with total mana value X or less from that
+# player's graveyard onto the battlefield under its controller's control. After
+# transforming and attacking p2 (adding {R}{R}{R} from firebending), paying X=3
+# returns both a mana-value-2 and a mana-value-1 creature from p2's graveyard
+# under p1's control while refusing a mana-value-4 creature.
+scenario real-std-saga-back-combat-damage-pay-x-reanimate-9b0b217d-a2
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer saga transform trigger combat-damage reflexive
+def "Stand-in Saga" oracle 9b0b217d-cc9d-4187-89cb-f13160ed2983
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Croc" oracle 028fa430-722d-45aa-b415-3f84076091a9
+
+[setup]
+card p1 battlefield "Stand-in Saga" as @saga counter lore 2
+card p2 graveyard "Stand-in Elf" as @gy_mv1
+card p2 graveyard "Stand-in Bear" as @gy_mv2
+card p2 graveyard "Stand-in Croc" as @gy_mv4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 draw
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @saga lore 3
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @saga 5
+toughness @saga 5
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @saga p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 35
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 4
+
+[expect]
+pool p1 0
+offered target @gy_mv1
+offered target @gy_mv2
+not-offered target @gy_mv4
+
+[actions]
+p1 choose target @gy_mv1
+p1 choose target @gy_mv2
+
+[expect]
+stack 1
+zone @gy_mv1 graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @gy_mv1 battlefield
+zone @gy_mv2 battlefield
+controller @gy_mv1 p1
+controller @gy_mv2 p1
+zone @gy_mv4 graveyard

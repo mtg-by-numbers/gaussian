@@ -1,0 +1,61 @@
+# Four seats. A counterspell whose victim keeps its spell card gives a free cast of a
+# noncreature spell from the hand: of a creature card with an Adventure only the Adventure may
+# be cast, and a creature card not at all.
+scenario a-real-free-cast-of-a-noncreature-spell-is-of-the-adventure
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag cast free adventure oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Knight" oracle 10c0f814-e302-49ff-aded-1b8d8424fd60
+def "Stand-in Offer" oracle 9ac20f38-adc4-40a9-95c9-bbdc689b928b
+
+[setup]
+card p1 hand "Stand-in Offer" as @c
+card p2 hand "Stand-in Bolt" as @x
+card p1 hand "Stand-in Knight" as @k
+card p1 hand "Stand-in Bear" as @b
+mana p1 {R}{R}
+mana p2 {R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @x target p3
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose 0
+
+[expect]
+offered choose @k
+not-offered choose @b
+
+[actions]
+p1 choose @k
+
+[expect]
+zone @k stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @k exile
+life p1 39
+count p1 hand 2

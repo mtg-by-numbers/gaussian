@@ -1,0 +1,87 @@
+# Four seats. CR 603.3 (rulings 2025-11-17): a real {2}{U} transforming
+# legendary planeswalker (Oracle id a0c956dc-d7de-4f11-b76f-7537fbee1731)
+# triggers at the beginning of its controller's first main phase to optionally
+# pay {G} and transform. On p1's first main phase, paying {G} transforms it to
+# its back face where its -3 loyalty ability creates two 3/3 green Elk creature
+# tokens. On p2's first main phase, declining leaves p2's copy on its front
+# face.
+scenario real-std-main1-pay-green-transform-walker-a0c956dc-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger main-phase transform planeswalker
+def "Stand-in Liege" oracle a0c956dc-d7de-4f11-b76f-7537fbee1731
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Liege" as @pw1 counter loyalty 3
+card p1 battlefield "Stand-in Wood" as @g1
+card p2 battlefield "Stand-in Liege" as @pw2 counter loyalty 3
+card p2 battlefield "Stand-in Wood" as @g2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 draw
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 activate @g1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+offered activate @pw1 1
+
+[actions]
+p1 activate @pw1 ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @pw1 graveyard
+token @elk1 "3/3 Elk"
+token @elk2 "3/3 Elk"
+tokens p1 2 creature
+
+[actions]
+p1 pass-to p2 draw
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 1
+
+[actions]
+p2 activate @g2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose no
+
+[expect]
+not-offered activate @pw2 2
+offered activate @pw2 0

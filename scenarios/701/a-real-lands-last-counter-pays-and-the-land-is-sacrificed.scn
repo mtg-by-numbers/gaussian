@@ -1,0 +1,57 @@
+# Four seats. A real land (Oracle id c8e0a1a5-8188-4677-9d8a-a18eb593343a) taps for {R}{R} by removing a depletion
+# counter; with none left it is sacrificed as that mana ability resolves (CR 605.3b, 701.21a). With its last counter it
+# still pays a two-mana red creature, the mana stays in the pool, nothing uses the stack, and the land is gone.
+# One with two counters enters tapped with them (CR 614.1c), and stays while one is left.
+scenario a-real-lands-last-counter-pays-and-the-land-is-sacrificed
+cites 701.21a
+source cr-rule 701.21a
+seats 4
+format commander
+tag mana counters oracle multiplayer
+def "Spent Spire" oracle c8e0a1a5-8188-4677-9d8a-a18eb593343a
+def "Pair Shaman" oracle 50608184-90d3-43d2-a221-deb186c78323
+
+[setup]
+card p1 battlefield "Spent Spire" as @spire counter depletion 1
+card p1 battlefield "Spent Spire" as @full counter depletion 2
+card p1 hand "Spent Spire" as @new
+card p1 hand "Pair Shaman" as @sham
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @new
+
+[expect]
+tapped @new
+counter @new depletion 2
+castable @sham
+
+[actions]
+p1 activate @spire
+
+[expect]
+zone @spire graveyard
+pool p1 2
+count p1 stack 0
+castable @sham
+
+[actions]
+p1 cast @sham
+
+[expect]
+zone @sham stack
+pool p1 0
+
+[actions]
+p1 activate @full
+
+[expect]
+zone @full battlefield
+tapped @full
+counter @full depletion 1
+pool p1 2

@@ -1,0 +1,50 @@
+# The controller of the enchanted creature casts no creature spell, and casts others (ruling of 2008-04-01); the aura's controller is
+# free. Once another player has the creature the rule is about that player (CR 109.4, 613.1b).
+scenario a-real-aura-keeps-the-controller-of-its-creature-from-casting-creature-spells
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag oracle multiplayer static aura cast
+def "Plain Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Hot Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Hot Chain" oracle 947bd180-ee95-4db4-b5d9-432428018eb8
+
+[setup]
+card p1 battlefield "Plain Ox" as @o
+card p1 hand "Plain Bear" as @c1
+card p1 hand "Hot Spark" as @x1
+card p2 battlefield "Plain Ox" as @v
+card p1 hand "Hot Chain" as @a
+mana p1 {G}{G}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a target @v
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+castable @c1
+
+[actions]
+p1 op EXCHANGE_CONTROL @o @v
+
+[expect]
+not-castable @c1
+castable @x1
+
+[actions]
+p1 op DESTROY @a
+
+[expect]
+castable @c1

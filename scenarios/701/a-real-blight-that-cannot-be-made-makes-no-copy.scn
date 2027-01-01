@@ -1,0 +1,39 @@
+# r54-grub-melira-take
+scenario a-real-blight-that-cannot-be-made-makes-no-copy
+cites 701.68b
+source cr-rule 701.68b
+seats 4
+format commander
+tag oracle trigger multiplayer
+def "Stand-in 180286e4" oracle 180286e4-67fa-44d5-9e90-4a4e99c016a7
+def "Stand-in a6f72f15" oracle a6f72f15-d103-49fb-a808-054b278d00a8
+
+[setup]
+card p1 battlefield "Stand-in 180286e4" as @g
+card p1 battlefield "Stand-in a6f72f15" as @m
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+[actions]
+p1 op SET_FACE @g 0 0
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @g p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority
+count p1 stack 0
+tokens p1 0
+counter @m -1/-1 0
+counter @g -1/-1 0

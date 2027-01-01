@@ -1,0 +1,52 @@
+# Four seats. One creature is as large as the fullest hand among its controller's opponents (Oracle id 18f34bfd), one
+# 5/5 gets -1/-1 for each card in all their hands (783f059f). p2 holds three cards, p3 one, p4 none, and p1's own
+# four count for neither (CR 402.1, 102.3): 3/3 and 1/1. Both follow a draw and a discard at once, and a player who
+# leaves the game is no opponent any more (CR 800.4a). A +1/+1 counter adds one to the second's size (CR 613.4c).
+scenario a-real-size-counts-the-cards-in-the-opponents-hands
+cites 613.4c
+source cr-rule 613.4c
+seats 4
+format commander
+tag layers oracle multiplayer
+def "Spirit" oracle 18f34bfd-7675-49df-91ea-695c510cd3c3
+def "Demon" oracle 783f059f-90d0-4148-898b-9e694b22ac0a
+
+[setup]
+card p1 battlefield "Spirit" as @s
+card p1 battlefield "Demon" as @d counter +1/+1 1
+card p1 hand "Filler Card" x 4
+card p2 hand "Filler Card" as @x
+card p2 hand "Filler Card" x 2
+card p3 hand "Filler Card" x 1
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[expect]
+stats @s 3 3
+stats @d 2 2
+
+[actions]
+p1 op MOVE @x graveyard
+
+[expect]
+stats @s 2 2
+stats @d 3 3
+
+[actions]
+p1 op DRAW p1 1
+p1 op DRAW p3 2
+
+[expect]
+stats @s 3 3
+stats @d 1 1
+
+[actions]
+p3 concede
+
+[expect]
+stats @s 2 2
+stats @d 4 4

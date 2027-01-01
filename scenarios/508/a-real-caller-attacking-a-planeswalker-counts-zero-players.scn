@@ -1,0 +1,54 @@
+# CR 508.6, 508.1b, 702.121a. dc25bdde attacks a planeswalker alone (ruling of 2016-08-23): both melee and the
+# return ability trigger, zero players were attacked, so only a mana-value 0 creature card can be targeted and
+# melee gives +0/+0.
+scenario a-real-caller-attacking-a-planeswalker-counts-zero-players
+cites 508.6
+source cr-rule 508.6
+seats 4
+format commander
+tag combat trigger oracle multiplayer graveyard
+def "Grave Caller" oracle dc25bdde-1c73-4c61-99d8-b772aae278cd
+def "Zero Construct" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Plain Ox" oracle 19b4cf0b-e1e4-4e50-80bc-673bc6ef8bb8
+def "Mind Sage" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 battlefield "Grave Caller" as @c
+card p1 graveyard "Zero Construct" as @zero
+card p1 graveyard "Plain Ox" as @one
+card p2 battlefield "Mind Sage" as @pw counter loyalty 5
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1 number 5
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c @pw
+p1 order 0
+
+[expect]
+offered target @zero
+not-offered target @one
+
+[actions]
+p1 choose target @zero
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @zero battlefield
+zone @one graveyard
+stats @c 1 2

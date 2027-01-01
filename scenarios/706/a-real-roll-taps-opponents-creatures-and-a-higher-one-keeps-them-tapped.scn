@@ -1,0 +1,96 @@
+# CR 706.3, 611.1: 56fd0752 rolls a twenty-sided die. A 5 taps the creatures of p1's opponents, which untap in
+# their next untap steps. A 15 taps them and they stay tapped through that step.
+scenario a-real-roll-taps-opponents-creatures-and-a-higher-one-keeps-them-tapped
+cites 706.3 611.1
+source cr-rule 706.3
+seats 4
+format commander
+tag oracle die tap untap multiplayer
+def "Card A" oracle 56fd0752-9fb0-4c05-90e5-c3b268b57c6f
+def "Card E" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card I" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+tape die 20 5
+tape die 20 15
+card p1 hand "Card A" as @s1
+card p1 hand "Card A" as @s2
+card p1 battlefield "Card I" x 5
+card p1 battlefield "Card E" as @mine
+card p2 battlefield "Card E" as @p2b
+card p3 battlefield "Card E" as @p3b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+# Roll 5 (1-9): taps @p2b and @p3b, leaves @mine untapped.
+p1 cast @s1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+untapped @mine
+tapped @p2b
+tapped @p3b
+
+[actions]
+# Advance to p2 main1 -> @p2b UNTAPS on p2's untap step.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+untapped @p2b
+tapped @p3b
+
+[actions]
+# Advance back to p1 main1 and cast @s2 with roll 15 (10-19): taps and freezes.
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p3 main1
+p3 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack done
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 cast @s2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+untapped @mine
+tapped @p2b
+tapped @p3b
+
+[actions]
+# Advance to p2 main1 -> @p2b STAYS TAPPED (doesn't untap).
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+tapped @p2b

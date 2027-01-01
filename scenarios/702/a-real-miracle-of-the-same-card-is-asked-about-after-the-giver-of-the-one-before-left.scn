@@ -1,0 +1,54 @@
+# Two permanents that are the same card, both under p1's control, each give a card in p1's hand miracle. While p1 is asked about the
+# one that p2 owns, p2 leaves the game with it (CR 800.4a): the other's is another ability (CR 113.2c), and p1 is asked about it.
+scenario a-real-miracle-of-the-same-card-is-asked-about-after-the-giver-of-the-one-before-left
+cites 702.94a 113.2c
+source cr-rule 702.94a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Old Teller" oracle 61a41cf1-60cc-45ba-aa98-493c14e87d9d
+def "Stand-in Two" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+def "Stand-in Bell" oracle fc8032e9-c83a-4cf9-92e1-b1d2d9642695
+def "Two Kings" oracle 7c9c3060-ca9d-4868-84c6-2a95b0fa8885
+def "Grey Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Bell" as @b
+card p1 battlefield "Two Kings"
+card p2 battlefield "Old Teller" as @h
+card p1 battlefield "Old Teller" as @g
+card p1 battlefield "Grey Bear" as @x
+card p1 library "Stand-in Two" as @m
+mana p1 {W}{W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op EXCHANGE_CONTROL @h @x
+p1 activate @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p2 concede
+p1 choose 0
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+stack 1
+decision p1 priority main1

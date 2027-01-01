@@ -14,7 +14,7 @@ use gx_state::store::n4::{Derived as Dv, N, Store as St};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{Face, Filter, Op, Part, Program, Static, layer, static_cond, zone_bit};
 use gx_view::chars;
-use gx_view::derive::Buffer;
+use gx_view::derive::{Buffer, Source};
 
 const SRC_CARD: u16 = 1;
 const ONE_STATIC: [Static; 1] = [Static {
@@ -113,17 +113,24 @@ const fn expected_negatable(code: u8) -> bool {
         code,
         sc::CITYS_BLESSING
             | sc::CONTROLS_AT_LEAST
+            | sc::COUNTER_KINDS_AMONG
             | sc::LIFE_AT_LEAST
             | sc::HAS_DESIGNATION
+            | sc::DUNGEONS_DONE
             | sc::LIFE_OVER_START
             | sc::DURING_YOUR_TURN
+            | sc::DURING_STEP
             | sc::YARD_AT_LEAST
             | sc::TURN_HISTORY
             | sc::SOURCE_MATCHES
             | sc::YARD_TYPES_AT_LEAST
             | sc::HAND_AT_LEAST
+            | sc::EXILE_AT_LEAST
+            | sc::LIBRARY_AT_LEAST
+            | sc::UNSPENT_AT_LEAST
             | sc::YARD_SUBTYPE_AT_LEAST
             | sc::DEVOTION_AT_LEAST
+            | sc::COLOURS_AMONG
     )
 }
 
@@ -178,4 +185,48 @@ fn every_walk_code_is_decided_in_scope() {
             );
         }
     }
+}
+
+/// What a permanent that enters is asked (CR 614.12): the answer of `chars::entered::holds` for a
+/// creature of seat 0 in slot 0, on a board with nothing else.
+fn asked_as_it_enters(code: u8, arg: (u16, u8)) -> Option<bool> {
+    let mut st = Box::new(St::EMPTY);
+    let mut dv = Box::new(Dv::ZERO);
+    let mut sc = Box::new(Scratch::ZERO);
+    let prog = OneGate { code, arg };
+    chars::pull(&*st, &mut *dv, &prog, &mut *sc).expect("chars");
+    st.header.seat_fields[0] = 2;
+    let mut entry = chars::as_on_battlefield(chars::value_entry(&prog, u32::from(SRC_CARD)));
+    entry.set_controller(0);
+    let it = chars::entered::Entered {
+        obj: 1 << 16,
+        entry,
+        commander: false,
+        facts: 0,
+        counters: &|_| 0,
+    };
+    chars::entered::holds(&st.facts(), &prog, &dv.view(), &it, (SRC_CARD, 0, 0))
+}
+
+/// No kind of condition falls through as a permanent enters: the table says of each code whether it
+/// can be asked, `gx-compile` refuses the others, and each that can be asked has an answer, which
+/// its negation turns round.
+#[test]
+fn every_code_a_permanent_is_asked_as_it_enters_is_answered() {
+    for code in 0..=u8::MAX {
+        let g = static_cond::gate(code);
+        let plain = asked_as_it_enters(code, (0, 1));
+        assert_eq!(plain.is_some(), g.enters, "code {code}: {plain:?}");
+        if g.enters && g.negatable {
+            let turned = asked_as_it_enters(code, (0, 1 | static_cond::NOT));
+            assert_eq!(turned, plain.map(|x| !x), "the negation of code {code}");
+        }
+    }
+}
+
+/// It does not count itself (CR 614.12): what decides how it enters is considered before it is there.
+#[test]
+fn a_permanent_that_enters_does_not_count_itself() {
+    let got = asked_as_it_enters(static_cond::CONTROLS_AT_LEAST, (types::CREATURE, 1));
+    assert_eq!(got, Some(false), "no creature is on the battlefield");
 }

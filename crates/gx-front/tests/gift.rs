@@ -9,8 +9,8 @@ gx_alloc::install!();
 use gx_front::json;
 use gx_front::lower;
 use gx_front::ogram::FaceRec;
-use gx_ir::ability::{Ability, TriggerEvent};
-use gx_ir::effect::{Effect, TargetBase, TargetKind};
+use gx_ir::ability::{Ability, PlayerDeed, TriggerEvent};
+use gx_ir::effect::{Effect, KeywordAct, TargetBase, TargetKind};
 use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::keyword::Keyword;
@@ -128,6 +128,14 @@ fn creature_json() -> String {
     .to_owned()
 }
 
+/// The record that their player gave the gift, after its instructions (CR 702.174c).
+fn gift_given() -> Effect {
+    Effect::KeywordAct(Box::new(KeywordAct::Did(
+        PlayerRef::You,
+        PlayerDeed::GivesGift,
+    )))
+}
+
 fn gift_draw() -> Effect {
     Effect::Draw(PlayerSet::One(PlayerRef::GiftedPlayer), Value::Fixed(1))
 }
@@ -164,7 +172,7 @@ fn an_instant_lowers_the_gift_first_and_marks_the_promised_target() {
         panic!("first effect is not an If: {:?}", b.effects);
     };
     assert_eq!(cond, &Cond::GiftPromised);
-    assert_eq!(then, &vec![gift_draw()]);
+    assert_eq!(then, &vec![gift_draw(), gift_given()]);
     assert!(otherwise.is_empty());
     let Effect::If { cond, .. } = &b.effects[1] else {
         panic!("second effect is not an If: {:?}", b.effects);
@@ -195,7 +203,7 @@ fn a_permanent_lowers_the_gift_to_an_enters_trigger_beside_its_own() {
         objects: gx_ir::filter::Filter::SameObject(ObjRef::Source),
     };
     assert!(triggers.iter().all(|(e, _)| **e == enters));
-    let (gift, own) = if matches!(triggers[0].1.effects.last(), Some(Effect::Draw(..))) {
+    let (gift, own) = if triggers[0].1.effects.contains(&gift_draw()) {
         (triggers[0], triggers[1])
     } else {
         (triggers[1], triggers[0])
@@ -204,7 +212,7 @@ fn a_permanent_lowers_the_gift_to_an_enters_trigger_beside_its_own() {
         gift.1.effects.first(),
         Some(&Effect::Intervening(Cond::GiftPromised))
     );
-    assert_eq!(gift.1.effects.last(), Some(&gift_draw()));
+    assert_eq!(gift.1.effects[1..], [gift_draw(), gift_given()]);
     assert_eq!(
         own.1.effects.first(),
         Some(&Effect::Intervening(Cond::GiftPromised))

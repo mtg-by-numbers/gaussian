@@ -1,0 +1,46 @@
+# Four seats. The opponents discard two cards each, and p1 draws one for every opponent whose
+# discards were not two nonland cards (CR 608.2h). p2 discards two creature cards; p3 a creature
+# card and a land card; p4 has no card in hand: p1 draws two.
+scenario a-real-card-is-drawn-for-each-opponent-who-did-not-discard-two-nonland-cards
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag activate loyalty discard draw oracle multiplayer players
+def "Curse Lord" oracle 4a6972fe-348a-4a19-a1d0-bdf8f1f9c792
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Curse Lord" as @w counter loyalty 4
+card p2 hand "Moss Bear" as @a
+card p2 hand "Moss Bear" as @b
+card p3 hand "Moss Bear" as @c
+card p3 hand "Green Wood" as @d
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @a
+p2 choose @b
+p3 choose @c
+p3 choose @d
+
+[expect]
+decision p1 priority main1
+counter @w loyalty 1
+zone @a graveyard
+zone @b graveyard
+zone @c graveyard
+zone @d graveyard
+count p1 hand 2
+count p1 library 6

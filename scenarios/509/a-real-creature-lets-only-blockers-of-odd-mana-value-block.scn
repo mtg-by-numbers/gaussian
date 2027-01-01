@@ -1,0 +1,51 @@
+# Oracle id 70ac902e-1eb5-4f83-a5a6-00ac89cfe50f: the opponents of its controller can't block with creatures of even mana value (CR 509.1b). On the
+# battlefield X is 0 (CR 202.3e), so a creature whose whole cost is X can't block either. The controller's own can.
+scenario a-real-creature-lets-only-blockers-of-odd-mana-value-block
+cites 509.1b
+source cr-rule 509.1b
+seats 2
+format duel
+tag static oracle combat block
+def "Stand-in Winnower" oracle 70ac902e-1eb5-4f83-a5a6-00ac89cfe50f
+def "Stand-in Goblin" oracle 30997b43-fc13-41d3-8064-1ccc2cb6fd2b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Endless" oracle 7a51780a-fa28-4ee0-94c7-4330800ca9cb
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Stand-in Winnower" as @w
+card p1 battlefield "Stand-in Giant" as @a
+card p2 battlefield "Stand-in Goblin" as @odd
+card p2 battlefield "Stand-in Bear" as @even
+card p2 battlefield "Stand-in Endless" as @x counter +1/+1 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @odd @a
+not-offered block @even @a
+not-offered block @x @a
+
+[actions]
+p2 block @odd @a
+p1 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack @even p1
+p2 attack done
+p2 pass
+p1 pass
+
+[expect]
+offered block @w @even
+decision p1 blockers blockers

@@ -55,56 +55,6 @@ fn my_creatures() -> ObjSet {
     }
 }
 
-#[test]
-fn arith_registers_its_kinds() {
-    for k in [
-        "Expr::Multiply",
-        "Expr::Add",
-        "Expr::Subtract",
-        "Expr::Divide",
-        "Rounding::Down",
-        "Rounding::Up",
-        "Expr::Aggregate",
-        "Aggregation::Maximum",
-        "Aggregation::Sum",
-        "Expr::CountPlayers",
-        "PlayerSet::OpponentsAttackedBy",
-        "Expr::PlayerNumber",
-        "PlayerNumber::Life",
-        "PlayerNumber::CommanderColorIdentity",
-        "Operation::BindValue",
-        "Expr::BoundValue",
-        "Expr::ObjectProperty",
-        "Information::CurrentOrLastKnown",
-        "ObjectSet::CostObjects",
-        "CostObjectView::Inputs",
-        "PaymentRef::Activation",
-        "PaymentRef::Casting",
-        "ObjectPhase::Before",
-        "Expr::TimesKicked",
-        "Aggregation::Minimum",
-        "Expr::ManaSpent",
-        "SpentManaAggregation::Count",
-        "SpentManaAggregation::DistinctColors",
-        "SpentManaAggregation::MaximumPerColor",
-        "Expr::CountDistinct",
-        "DistinctProperty::Powers",
-        "DistinctProperty::BasicLandTypes",
-        "DistinctProperty::CardTypes",
-        "DistinctProperty::Colors",
-        "Expr::PartySize",
-        "Expr::ConvokeCount",
-        "Expr::TimesResolvedThisTurn",
-        "Expr::AmongPlayers",
-        "DistinctProperty::ManaValues",
-        "DistinctProperty::CreatureTypes",
-        "Expr::LargestSharedGroup",
-    ] {
-        assert!(arith::KINDS.contains(&k), "{k}");
-    }
-    assert_eq!(arith::KINDS.len(), 43);
-}
-
 /// CR 107.1: "twice X", a sum, a difference, nested.
 #[test]
 fn a_product_a_sum_and_a_difference_lower() {
@@ -233,7 +183,7 @@ fn a_life_total_lowers() {
         lower(&n("Life", r#"{"kind":"Bound","args":0}"#)),
         Ok(ex(Expr::Life(PlayerRef::Bound(0))))
     );
-    assert_eq!(refusal(lower(&n("Speed", YOU))), "Expr::PlayerNumber");
+    assert_eq!(lower(&n("Speed", YOU)), Ok(ex(Expr::Speed(PlayerRef::You))));
 }
 
 /// Four levels lower; a fifth refuses `shape:expression depth`.

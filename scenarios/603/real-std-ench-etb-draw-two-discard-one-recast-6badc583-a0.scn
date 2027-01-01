@@ -1,0 +1,83 @@
+# Four seats. CR 603.3: a real {1}{U} enchantment (Oracle id
+# 6badc583-fabb-4d63-b70c-e7380acafc23) triggers on entry to draw two cards and
+# discard one, and bounces itself to hand when a Dragon its controller controls
+# enters. Casting it draws two and discards one; casting a Dragon returns it to
+# hand, and recasting it triggers the draw-two discard-one ability a second
+# time.
+scenario real-std-ench-etb-draw-two-discard-one-recast-6badc583-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger etb draw discard bounce multiplayer
+def "Stand-in Storm" oracle 6badc583-fabb-4d63-b70c-e7380acafc23
+def "Stand-in Dragon" oracle 52ec472e-a745-4e25-b9a7-8e1eb8873594
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Storm" as @st
+card p1 hand "Stand-in Dragon" as @drg
+mana p1 {4}{U}{U}{R}{R}
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Stand-in Bear" as @d2
+card p1 library "Stand-in Bear" as @d3
+card p1 library "Stand-in Bear" as @d4
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @st
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @d1
+
+[expect]
+zone @d1 graveyard
+zone @d2 hand
+count p1 hand 2
+
+[actions]
+p1 cast @drg
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @st hand
+
+[actions]
+p1 cast @st
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @d3
+
+[expect]
+zone @d3 graveyard
+zone @d4 hand
+count p1 hand 2

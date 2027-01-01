@@ -1,0 +1,50 @@
+# A real sorcery (Oracle id 186bfdac), board 1 of 2, played on its own text and rulings.
+scenario a-real-sorcery-186bfdac-1
+cites 608.1
+source cr-rule 608.1
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle 186bfdac-ce9c-476f-89b6-ef467487fca5
+def "Stand-in B" oracle ec49dfcf-d16d-4621-af4b-4a6f09043221
+def "Stand-in C" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in D" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 hand "Card Under Test" as @e
+card p1 battlefield "Stand-in B" as @r
+card p1 battlefield "Stand-in C" as @f
+card p1 battlefield "Stand-in D" as @g
+card p2 battlefield "Stand-in B" as @o
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered choose @o
+
+[actions]
+p1 choose @r
+p1 choose @f
+p1 choose done
+
+[expect]
+count p1 hand 2
+zone @r graveyard
+zone @f graveyard
+zone @g battlefield
+decision p1 priority

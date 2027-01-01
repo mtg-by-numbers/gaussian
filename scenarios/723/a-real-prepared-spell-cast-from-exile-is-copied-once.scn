@@ -1,0 +1,76 @@
+# Casting a prepared spell (Oracle id a17e414c) triggers a copy with optional new targets once
+# (CR 723.3d); a creature without a prepare spell does not become prepared, an ordinary spell does
+# not trigger the copy, and the spell copy put on the stack is not cast so it does not retrigger.
+scenario a-real-prepared-spell-cast-from-exile-is-copied-once
+cites 723.3d
+source cr-rule 723.3d
+seats 4
+format commander
+tag designation oracle cast multiplayer
+def "Ravenous Book" oracle a17e414c-8de0-47fd-bcbc-540c7fec7642
+def "Hungry Eater" oracle 02125db4-4507-467a-ac0c-406de2c7d533
+def "Small Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Ravenous Book" as @book
+card p2 battlefield "Ravenous Book" as @p2book
+card p1 battlefield "Hungry Eater" as @eater
+card p1 battlefield "Small Bear" as @bear
+card p1 hand "Red Bolt" as @bolt
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {W}{U}{B}{R}{G}{R}{B}{G}{W}{U}
+turn p1 main1
+priority p1
+
+[actions]
+# Activate prepare-all ability: @eater becomes prepared, @bear does not
+p1 activate @book
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+prepared @eater
+not-prepared @bear
+
+[actions]
+# Ordinary spell from hand does not trigger the copy
+p1 cast @bolt target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+
+[actions]
+# Casting the prepared spell triggers a copy once; p1 chooses @bear as the new target
+p1 cast @eater as prepared target @eater
+[expect]
+stack 2
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-prepared @eater
+counter @eater +1/+1 1
+counter @bear +1/+1 1
+life p1 42

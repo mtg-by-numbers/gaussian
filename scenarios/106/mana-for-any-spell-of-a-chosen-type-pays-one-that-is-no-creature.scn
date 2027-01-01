@@ -1,0 +1,40 @@
+# The land chose Faerie. Its black mana casts an instant of that type and no creature of another.
+scenario mana-for-any-spell-of-a-chosen-type-pays-one-that-is-no-creature
+cites 106.6
+source cr-rule 106.6
+seats 4
+format commander
+tag mana cast oracle multiplayer
+def "Stand-in Village" oracle 5715ed43-395c-4877-99a7-8e28e7bf9dce
+def "Stand-in Fae Spell" oracle 071733a2-6dc6-4b6e-8ed6-a130d14657fd
+def "Stand-in Mouse" oracle 36924990-8e3a-434e-bcd1-f03603cb350d
+def "Stand-in Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+
+[setup]
+card p1 hand "Stand-in Village" as @v
+card p1 hand "Stand-in Fae Spell" as @k
+card p1 hand "Stand-in Mouse" as @m
+card p1 battlefield "Stand-in Elf" as @e
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @v
+p1 choose Faerie
+p1 activate @v ability 3
+
+[expect]
+pool p1 1
+castable @k
+not-castable @m
+
+[actions]
+p1 cast @k target @e
+
+[expect]
+pool p1 0
+zone @k stack

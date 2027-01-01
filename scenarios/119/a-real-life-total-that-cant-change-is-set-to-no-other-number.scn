@@ -1,0 +1,78 @@
+# The life total of p1 can't change (Oracle id bcd2f70c). An ability of p2 that sets it to 10 does
+# nothing (CR 119.8), a spell of p1 that sets it to the starting life total of 40 does nothing while
+# it is 30 (CR 119.7), an exchange with p2 changes neither, and one that sets that of every player
+# to the lowest changes all but theirs.
+scenario a-real-life-total-that-cant-change-is-set-to-no-other-number
+cites 119.7 119.8
+source cr-rule 119.7
+seats 4
+format commander
+tag player keyword prohibition oracle multiplayer
+def "Stand-in Golem" oracle bcd2f70c-36c2-44b2-9d4b-1000e9bb62b6
+def "Stand-in Exchange" oracle b48befc5-a9f2-4a64-a16d-c883b034ea9c
+def "Stand-in Sphinx" oracle 1d86ae29-4705-4bbc-8922-9b4e031df5b1
+def "Stand-in Reset" oracle b5e0aa12-920d-4700-a287-5ca24933abb1
+def "Stand-in Level" oracle 24b8177f-5697-4465-9305-cb84307972ae
+
+[setup]
+card p1 battlefield "Stand-in Golem" as @golem
+card p1 battlefield "Stand-in Exchange" as @swap
+card p1 hand "Stand-in Reset" as @reset
+card p1 hand "Stand-in Level" as @level
+card p2 hand "Stand-in Sphinx" as @sphinx
+life p1 30
+life p3 25
+mana p1 {1}{W}{W}{5}{B}{B}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @reset
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @reset graveyard
+life p1 30
+
+[actions]
+p1 pass
+p2 op MOVE @sphinx battlefield
+p2 choose p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 30
+
+[actions]
+p1 activate @swap ability 0 target p1 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 30
+life p2 40
+
+[actions]
+p1 cast @level
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 30
+life p2 25
+life p3 25
+life p4 25

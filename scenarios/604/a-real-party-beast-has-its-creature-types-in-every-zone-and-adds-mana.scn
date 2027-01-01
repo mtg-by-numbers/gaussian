@@ -1,0 +1,152 @@
+# Four seats. 782c47c5-b108-415c-9b70-a033ac52956f has four extra creature types by a
+# characteristic-defining ability (CR 604.3, 604.3a, 205.3m): on the battlefield, in a
+# hand, in a graveyard, in a library, and on the stack (ruling 2020-09-25). Restricted
+# party mana (41fbf835) pays to cast it from hand, its own mana ability produces any
+# colour, losing all abilities in layer 6 (98799336) takes its mana ability while its
+# layer-4 creature types stay (CR 613.1d, 613.1f), copying it (42226b87) copies those
+# types (CR 707.2), and becoming a copy of a Bear (8d24e181) loses them (CR 613.2a).
+scenario a-real-party-beast-has-its-creature-types-in-every-zone-and-adds-mana
+cites 604.3a
+source cr-rule 604.3a
+seats 4
+format commander
+tag cda subtype mana copy oracle
+def "Pack Beast" oracle 782c47c5-b108-415c-9b70-a033ac52956f
+def "Party Camp" oracle 41fbf835-baee-4530-9155-e2c1b9045567
+def "Blank Slate" oracle 98799336-a61e-4e35-ac30-51edb81301f6
+def "Mirror" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+def "Copy Wave" oracle 8d24e181-74c1-4913-a18a-59378ec7d9e7
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Blue Land" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Pack Beast" as @bf
+card p1 hand "Pack Beast" as @hand
+card p1 graveyard "Pack Beast" as @gy
+card p1 library "Pack Beast" as @lib
+card p1 battlefield "Party Camp" as @camp1
+card p1 battlefield "Party Camp" as @camp2
+card p1 battlefield "Blue Land" as @l1
+card p1 battlefield "Blue Land" as @l2
+card p1 battlefield "Blue Land" as @l3
+card p1 battlefield "Blue Land" as @l4
+card p1 battlefield "Blue Land" as @l5
+card p1 battlefield "Blue Land" as @l6
+card p1 battlefield "Blue Land" as @l7
+card p1 battlefield "Blue Land" as @l8
+card p1 battlefield "Blue Land" as @l9
+card p1 battlefield "Blue Land" as @l10
+card p1 battlefield "Blue Land" as @l11
+card p1 battlefield "Blue Land" as @l12
+card p1 battlefield "Blue Land" as @l13
+card p1 hand "Blank Slate" as @blank
+card p1 hand "Mirror" as @clone
+card p1 hand "Copy Wave" as @wave
+card p2 battlefield "Moss Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+subtype @bf Beast
+subtype @bf Cleric
+subtype @bf Rogue
+subtype @bf Warrior
+subtype @bf Wizard
+subtype @hand Cleric
+subtype @hand Rogue
+subtype @hand Warrior
+subtype @hand Wizard
+subtype @gy Cleric
+subtype @gy Wizard
+subtype @lib Rogue
+subtype @lib Warrior
+
+[actions]
+p1 activate @camp1 ability 2
+p1 activate @camp2 ability 2
+
+[expect]
+castable @hand
+
+[actions]
+p1 cast @hand
+
+[expect]
+zone @hand stack
+subtype @hand Cleric
+subtype @hand Wizard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hand battlefield
+subtype @hand Cleric
+
+[actions]
+p1 activate @l1
+p1 activate @l2
+p1 activate @bf ability 2
+
+[expect]
+pool p1 1
+
+[actions]
+p1 activate @l3
+p1 cast @blank target @bf
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+subtype @bf Beast
+subtype @bf Cleric
+subtype @bf Rogue
+subtype @bf Warrior
+subtype @bf Wizard
+not-offered activate @bf
+
+[actions]
+p1 activate @l4
+p1 activate @l5
+p1 activate @l6
+p1 activate @l7
+p1 cast @clone
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @bf
+
+[expect]
+subtype @clone Beast
+subtype @clone Cleric
+subtype @clone Rogue
+subtype @clone Warrior
+subtype @clone Wizard
+
+[actions]
+p1 activate @l8
+p1 activate @l9
+p1 activate @l10
+p1 activate @l11
+p1 activate @l12
+p1 activate @l13
+p1 cast @wave target @bf target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+subtype @bf Bear
+not-subtype @bf Cleric
+not-subtype @bf Wizard

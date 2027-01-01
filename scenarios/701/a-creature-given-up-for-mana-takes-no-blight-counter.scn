@@ -1,0 +1,30 @@
+# The only creature p1 controls is given up for the {B} that the spell costs: no creature is left to blight (CR 701.68a).
+# With a second creature, one gives the mana and the other gets the counter.
+scenario a-creature-given-up-for-mana-takes-no-blight-counter
+cites 701.68a 118.3
+source cr-rule 701.68a
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Stand-in Blight" oracle eda16b31-33db-4ad2-901a-80fbe6273733
+def "Stand-in Pet" oracle e05c6c80-a91a-45e0-b991-0014fd5a6472
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Blight" as @s
+card p1 battlefield "Stand-in Pet" as @pet
+card p2 battlefield "Stand-in Bear" as @t
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+
+[expect]
+offered target @t
+not-offered mode 1
+decision p1 choose

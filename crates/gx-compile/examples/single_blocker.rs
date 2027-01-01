@@ -100,6 +100,7 @@ fn main() {
     let st = gx_compile::filter::Subtypes::default();
     let (mut compiled, mut deck_compiled) = (0, 0);
     for l in &run.cards {
+        st.next_judged();
         let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
         let levels: Vec<gx_compile::class::ClassBar> = l
             .levels

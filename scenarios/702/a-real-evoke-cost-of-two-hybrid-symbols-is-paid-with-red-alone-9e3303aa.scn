@@ -1,0 +1,71 @@
+# p1 has {R}{R} alone and casts a creature (Oracle id 9e3303aa) for its evoke cost of two hybrid symbols,
+# both paid with that colour. Two mana of it were spent, so its trigger for the colour gives p1's creatures
+# +1/+1 and haste; the other colour's does nothing, and the creature is sacrificed (CR 702.74a, 107.4e).
+scenario a-real-evoke-cost-of-two-hybrid-symbols-is-paid-with-red-alone-9e3303aa
+cites 702.74a 107.4e
+source cr-rule 702.74a
+seats 4
+format commander
+tag oracle cost multiplayer
+def "Twin Dawn" oracle 9e3303aa-2484-4832-86ac-f5ae290d02f1
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Twin Dawn" as @s
+card p1 battlefield "Moss Bear" as @own
+card p2 battlefield "Moss Bear" as @their
+mana p1 {R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @s
+
+[actions]
+p1 cast @s
+p1 choose 0
+p1 choose 0
+
+[expect]
+zone @s stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s battlefield
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+zone @s graveyard
+stats @own 3 3
+has-keyword @own haste
+stats @their 2 2
+tokens p1 0

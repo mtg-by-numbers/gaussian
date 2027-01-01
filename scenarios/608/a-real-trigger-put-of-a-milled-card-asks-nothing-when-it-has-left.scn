@@ -1,0 +1,69 @@
+# Four seats. CR 608.2d, 400.7: the trigger of oracle id df8e0d1b that puts one of the creature cards milled
+# into its controller's graveyard onto the battlefield resolves after an opponent has exiled that card
+# (oracle id 4ef583ab). No member is left, so nothing is asked and nothing is moved.
+scenario a-real-trigger-put-of-a-milled-card-asks-nothing-when-it-has-left
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle trigger multiplayer
+def "Stand-in Reaver" oracle df8e0d1b-b47c-4807-9c9b-84dcec835254
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Yard Vacuum" oracle 4ef583ab-e0a0-4e4b-bd65-af766038b1fd
+
+[setup]
+card p1 hand "Stand-in Reaver" as @c
+mana p1 {6}{B}{G}
+card p1 library "Moss Bear" as @l1
+card p1 library "Filler Card" as @l2
+card p1 library "Filler Card" as @l3
+card p1 library "Filler Card" x 6
+card p2 battlefield "Yard Vacuum" as @v
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c battlefield
+zone @l1 graveyard
+zone @l2 graveyard
+zone @l3 graveyard
+stack 1
+new-object @l1
+
+[actions]
+p1 pass
+p2 activate @v target @l1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @l1 exile
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @l1 exile
+count p1 battlefield 1
+count p1 graveyard 2

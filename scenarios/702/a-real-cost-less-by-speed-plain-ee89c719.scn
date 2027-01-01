@@ -1,0 +1,40 @@
+# CR 702.179a, 702.179f, 601.2f: a permanent with start your engines! sets the
+# controller's speed to 1; a noncreature spell costs {X} less, X the speed.
+scenario a-real-cost-less-by-speed-plain-ee89c719
+cites 702.179a 702.179f 601.2f
+source cr-rule 702.179a
+seats 4
+format commander
+tag oracle cost reduce speed multiplayer
+def "Stand-in ee89c719" oracle ee89c719-5ae8-4316-bfd0-cfe3684b5859
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Study" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+
+[setup]
+card p1 battlefield "Stand-in ee89c719" as @samut
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 hand "Stand-in Study" as @study
+mana p1 {1}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 priority main1
+power @bear 3
+castable @study
+
+[actions]
+p1 cast @study
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @study graveyard
+pool p1 0
+power @bear 3

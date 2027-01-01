@@ -18,13 +18,13 @@ pub const OBJECT_SUBTYPE_CELLS: usize = 8;
 /// An object's subtype ids, empty cells 0.
 pub type ObjectSubtypes = [u16; OBJECT_SUBTYPE_CELLS];
 
-/// A face's subtype cells as an object's: the four first, the rest empty.
+/// A face's subtype cells as an object's: its own first, the rest empty.
 pub const fn object_subtypes(face: Subtypes) -> ObjectSubtypes {
-    let [a, b, c, d] = face;
-    [a, b, c, d, 0, 0, 0, 0]
+    let [a, b, c, d, e, f] = face;
+    [a, b, c, d, e, f, 0, 0]
 }
 
-const _: () = assert!(SUBTYPE_CELLS == 4 && OBJECT_SUBTYPE_CELLS == 8);
+const _: () = assert!(SUBTYPE_CELLS == 6 && OBJECT_SUBTYPE_CELLS == 8);
 
 impl Filter {
     /// The run an atom `value` names; empty for a value that names none.

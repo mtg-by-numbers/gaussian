@@ -24,6 +24,7 @@
 //! test per listing); else one pass over the pool's used rows.
 
 use gx_prog::spell::{Pips, Spell};
+use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -106,6 +107,23 @@ pub(super) fn foretold<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let mut w = SlotWalk::empty();
     slots(cx, seat, &mut w);
     holds(w, slot)
+}
+
+/// Whether the spell `o` was a foretold card before it was cast (CR 702.143c): the mark names the card
+/// as it was in exile, one zone change ago, and stays until the turn's sweep.
+pub(in crate::control::cast) fn was<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef) -> bool {
+    // Engine point (CR 702.143c): wrong, a spell forgets that its card was foretold.
+    if !crate::marks::any_mark(g, FORETOLD) || gx_state::mutant::on("foretold-is-forgotten") {
+        return false;
+    }
+    let r = g.regions();
+    used_rows(r.links_free, r.links.len())
+        .filter_map(|i| r.links.get(i))
+        .any(|l| {
+            let card = ObjRef::from_u32(l.owner);
+            let spell = zone::next_incarnation(card.incarnation);
+            l.link == FORETOLD && card.slot == o.slot && spell == o.incarnation
+        })
 }
 
 /// Whether `walk` holds `slot`.

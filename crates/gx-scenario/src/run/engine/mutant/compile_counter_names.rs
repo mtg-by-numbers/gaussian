@@ -11,6 +11,8 @@ group! {
     /// A finality counter is put as a shield counter: the creature survives and is not
     /// exiled (wrong, CR 122.1h).
     FinalityCounterIsShield,
+    /// Two counter names that few cards use are one kind in a program that has both (wrong, CR 122.1).
+    RareCountersShareOnePlace,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -34,12 +36,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-returned-creature-with-a-finality-counter-is-exiled-and-does-not-die",
         ],
     ),
+    (
+        M::RareCountersShareOnePlace,
+        &["122.6"],
+        &["two-rare-counter-names-in-one-game-are-two-kinds"],
+    ),
 ];
 
 /// The module each wrong lowering breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::ShieldCounterIsPlain, "gx-compile::routine::counter"),
     (M::FinalityCounterIsShield, "gx-compile::routine::counter"),
+    (M::RareCountersShareOnePlace, "gx-compile::filter::subtypes"),
 ];
 
 /// The toggle name a wrong lowering turns on in `gx_compile::toggle`.
@@ -47,5 +55,6 @@ pub const fn toggle(m: M) -> &'static str {
     match m {
         M::ShieldCounterIsPlain => "shield-counter-is-plain",
         M::FinalityCounterIsShield => "finality-counter-is-shield",
+        M::RareCountersShareOnePlace => "rare-counters-share-one-place",
     }
 }

@@ -1,0 +1,50 @@
+# Four seats. A real instant (Oracle id 73648693-c67f-454b-83e2-1d1787437a2a) turns "one or more target creatures" black. The first of
+# the three chosen is destroyed in response; the other two change all the same (CR 608.2b), they
+# lose the colour they had (CR 105.3), and are green again on the next turn (CR 514.2).
+scenario one-or-more-target-creatures-change-colour-and-one-that-left-does-not
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag oracle target multiplayer
+def "Black Tune" oracle 73648693-c67f-454b-83e2-1d1787437a2a
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Black Tune" as @t
+mana p1 {B}
+card p4 battlefield "Moss Bear" as @m
+card p2 battlefield "Moss Bear" as @a
+card p3 battlefield "Moss Bear" as @c
+card p4 battlefield "Moss Bear" as @d
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @t
+p1 choose target @a
+p1 choose target @c
+p1 choose target @m
+p1 choose done
+p1 op DESTROY @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+colour @c B
+colour @m B
+colour @d G
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+colour @c G
+colour @m G

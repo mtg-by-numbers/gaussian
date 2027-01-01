@@ -1,0 +1,63 @@
+# Four seats. A real sorcery (Oracle id 151c867f-cc77-42de-9ae5-5fd2233ccdab) chooses up to one target creature card in each
+# player's graveyard: one of p1's own, then one of p2, then no other of p2 but one of p3. Those chosen enter under p1's control.
+scenario one-target-card-of-each-graveyard-is-chosen-at-most
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag oracle target multiplayer
+def "The Rite" oracle 151c867f-cc77-42de-9ae5-5fd2233ccdab
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dusk Stinger" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 hand "The Rite" as @t
+mana p1 {B}{B}{B}{C}{C}{C}{C}{C}{C}{C}{C}
+card p1 graveyard "Moss Bear" as @m
+card p2 graveyard "Moss Bear" as @a
+card p2 graveyard "Dusk Stinger" as @b
+card p3 graveyard "Dusk Stinger" as @c
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @t
+
+[expect]
+decision p1 choose
+offered target @m
+offered choose done
+
+[actions]
+p1 choose target @m
+
+[expect]
+decision p1 choose
+offered target @a
+offered target @b
+
+[actions]
+p1 choose target @a
+
+[expect]
+decision p1 choose
+not-offered target @b
+offered target @c
+
+[actions]
+p1 choose target @c
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m battlefield
+controller @a p1
+controller @c p1
+zone @b graveyard

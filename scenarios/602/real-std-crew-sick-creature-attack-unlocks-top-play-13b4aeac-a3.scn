@@ -1,0 +1,73 @@
+# CR 602.2b, 302.6, 702.122a: a real {3}{U} 3/5 flying Vehicle (Oracle id
+# 13b4aeac-4530-4e09-a547-548b4884bb2f) has Crew 1 and lets its controller play
+# the top card of their library if it attacked this turn. Tapping a summoning-
+# sick 1/1 creature crews it into a 3/5 flyer; attacking p2 unlocks casting a
+# creature directly from the top of p1's library in main2. Four seats.
+scenario real-std-crew-sick-creature-attack-unlocks-top-play-13b4aeac-a3
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle multiplayer activated vehicle crew top-library
+def "Stand-in Whale" oracle 13b4aeac-4530-4e09-a547-548b4884bb2f
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Whale" as @whale
+card p1 battlefield "Stand-in Elf" as @pilot sick
+card p1 battlefield "Stand-in Wood" as @w1
+card p1 library "Stand-in Elf" as @top
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+zone @top library
+offered activate @whale 0
+
+[actions]
+p1 activate @whale ability 0
+p1 choose @pilot
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @pilot
+power @whale 3
+toughness @whale 5
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @whale p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main2
+
+[expect]
+life p2 37
+
+[actions]
+p1 cast @top as top pay @w1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @top battlefield

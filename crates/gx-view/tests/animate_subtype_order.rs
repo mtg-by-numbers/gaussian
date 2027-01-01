@@ -119,6 +119,7 @@ fn map_op(op: COp) -> (u8, Op, u64, i16, i16) {
         COp::SetTypes(m) => (layer::L4, Op::SetTypes, u64::from(m), 0, 0),
         COp::AddSubtypes(a) => (layer::L4, Op::AddSubtypes, a, 0, 0),
         COp::SetCreatureTypes(a) => (layer::L4, Op::SetCreatureSubtypes, a, 0, 0),
+        COp::ClearLandTypes => (layer::L4, Op::ClearLandSubtypes, 0, 0, 0),
         COp::SetColors(m) => (layer::L5, Op::SetColors, u64::from(m), 0, 0),
         COp::AddKeywords(k) => (layer::L6, Op::AddKeywords, k, 0, 0),
         COp::SetPt { p, t } => (layer::L7B, Op::SetPt, 0, p, t),

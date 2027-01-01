@@ -1,0 +1,43 @@
+# CR 303.4a, 502.3, 603.2: a real {2}{U} Aura (Oracle id
+# f0691d46-5bf4-4617-8a0a-19d17afb7219) enchants a creature, taps it on entry,
+# and keeps it tapped through its controller's untap step.
+scenario real-aura-tap-and-freeze-f0691d46
+cites 303.4a
+source cr-rule 303.4a
+seats 2
+format duel
+tag oracle aura trigger untap
+def "Stand-in Lock" oracle f0691d46-5bf4-4617-8a0a-19d17afb7219
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Lock" as @aura
+card p2 battlefield "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {2}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @aura target @bear
+p1 pass
+p2 pass
+
+[expect]
+attached @aura @bear
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+tapped @bear
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+tapped @bear
+attached @aura @bear

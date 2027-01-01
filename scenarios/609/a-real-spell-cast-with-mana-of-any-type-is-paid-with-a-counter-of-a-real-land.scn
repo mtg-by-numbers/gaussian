@@ -1,0 +1,47 @@
+# An effect lets a red spell be cast with mana of any type as it resolves: a storage counter of a land that makes {U} pays for it (CR 609.4b, 608.2g, 605.3a).
+scenario a-real-spell-cast-with-mana-of-any-type-is-paid-with-a-counter-of-a-real-land
+cites 609.4b 608.2g 605.3a
+source cr-rule 609.4b
+seats 4
+format commander
+tag mana cost oracle multiplayer
+def "Stand-in Mage" oracle 821e8648-222c-4b33-a8bd-e8bfff7dcd9e
+def "Stand-in Cove" oracle f7dda04a-c9c6-4952-9bbc-87e3c7480347
+def "Stand-in Strike" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Stand-in Mage" as @q
+card p2 graveyard "Stand-in Strike" as @b
+mana p1 {U}{2}
+card p1 battlefield "Stand-in Cove" as @l counter storage 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @q
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+p1 choose target p2
+p1 activate @l ability 1
+p1 choose 1
+
+[expect]
+zone @b stack
+counter @l storage 2

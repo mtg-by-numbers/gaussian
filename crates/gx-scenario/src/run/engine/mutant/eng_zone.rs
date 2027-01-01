@@ -47,6 +47,9 @@ group! {
     /// A scaled payment pays its cost once, whatever the count (wrong, CR
     /// 702.24a).
     PayScaleIgnored,
+    /// A scaled non-mana cost leg takes at most one object or life, whatever
+    /// the count (wrong, CR 702.24a, 118.3).
+    ScaledCostLegTakesOne,
     /// `GET` of a departed object's controller reads nothing, so a gone
     /// permanent's explore reveals no card (wrong, CR 701.44c).
     LkiControllerUnread,
@@ -66,6 +69,9 @@ group! {
     /// `COUNT_DISTINCT` of names counts the named objects, not their
     /// different names (wrong, CR 201.2).
     DistinctNamesCountsObjects,
+    /// A count of different names keeps the object it asks first, also one of two names that
+    /// shares each with another object (wrong, CR 201.2b).
+    TwoNamesCountInOrder,
     /// `COUNT_DISTINCT` of the permanents "other than" the source counts the
     /// source's own kinds too (wrong, CR 608.2h).
     DistinctCountsTheSource,
@@ -104,6 +110,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ReboundMayAsksYesNo, "rebound-may-asks-yes-no"),
     (M::LeftBattlefieldUntallied, "left-battlefield-untallied"),
     (M::PayScaleIgnored, "pay-scale-ignored"),
+    (M::ScaledCostLegTakesOne, "scaled-cost-leg-takes-one"),
     (M::LkiControllerUnread, "lki-controller-unread"),
     (M::ColourCountOne, "colour-count-one"),
     (M::DistinctCountsObjects, "distinct-counts-objects"),
@@ -112,6 +119,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::DistinctNamesCountsObjects,
         "distinct-names-counts-objects",
     ),
+    (M::TwoNamesCountInOrder, "two-names-count-in-order"),
     (M::DistinctCountsTheSource, "distinct-counts-the-source"),
     (
         M::DistinctSetIsTheBattlefield,
@@ -177,7 +185,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::SpellShieldsDropped,
         &["400.7b", "609.7a"],
-        &["a-chosen-source-prevention-shield-carries-to-the-permanent"],
+        &[
+            "a-chosen-source-prevention-shield-carries-to-the-permanent",
+            "a-real-chosen-creature-spell-is-the-source-as-the-permanent-it-becomes",
+        ],
     ),
     (
         M::ReboundIgnoresCastZone,
@@ -224,6 +235,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::ScaledCostLegTakesOne,
+        &["702.24a"],
+        &[
+            "a-real-sphinx-cumulative-upkeep-discards-per-age-counter-and-draws-on-death",
+            "a-real-construct-cumulative-upkeep-sacrifices-creatures-per-age-counter",
+            "a-real-kraken-cumulative-upkeep-sacrifices-lands-per-age-counter",
+        ],
+    ),
+    (
         M::LkiControllerUnread,
         &["701.44c"],
         &["a-real-explore-by-a-gone-permanent-still-reveals"],
@@ -246,7 +266,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::DistinctCountsObjects,
         &["608.2h"],
-        &["a-real-spell-draws-for-each-different-mana-value-among-permanents"],
+        &[
+            "a-real-spell-draws-for-each-different-mana-value-among-permanents",
+            "a-real-attack-trigger-counts-the-kinds-of-counters-among-your-permanents",
+        ],
+    ),
+    (
+        M::DistinctCountsObjects,
+        &["701.34a"],
+        &["a-real-creature-proliferates-once-for-each-planeswalker-type-of-its-controller"],
     ),
     (
         M::LargestGroupSkipsChangelings,
@@ -262,6 +290,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::DistinctNamesCountsObjects,
         &["107.1"],
         &["the-different-names-among-a-group-count-once-each"],
+    ),
+    (
+        M::TwoNamesCountInOrder,
+        &["201.2a"],
+        &["a-count-of-different-names-does-not-depend-on-the-order-of-two-names"],
     ),
     (
         M::DistinctCountsTheSource,
@@ -318,12 +351,14 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ReboundCastPaysManaCost, "gx-core::trigger::rebound"),
     (M::ReboundMayAsksYesNo, "gx-core::trigger::rebound"),
     (M::PayScaleIgnored, "gx-core::exec::pay"),
+    (M::ScaledCostLegTakesOne, "gx-core::exec::pay"),
     (M::LkiControllerUnread, "gx-core::exec::each"),
     (M::LeftBattlefieldUntallied, "gx-core::act::tally"),
     (M::ColourCountOne, "gx-core::exec::each"),
     (M::DistinctCountsObjects, "gx-core::exec::query"),
     (M::DistinctReadsPrintedPower, "gx-core::exec::query"),
     (M::DistinctNamesCountsObjects, "gx-core::exec::query"),
+    (M::TwoNamesCountInOrder, "gx-view::chars::values"),
     (M::DistinctCountsTheSource, "gx-core::exec::query"),
     (M::DistinctSetIsTheBattlefield, "gx-core::exec::query"),
     (M::LargestGroupSkipsChangelings, "gx-view::chars::values"),

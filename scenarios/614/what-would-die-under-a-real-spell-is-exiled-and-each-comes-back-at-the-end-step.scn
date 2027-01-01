@@ -1,0 +1,96 @@
+# Until end of turn p1's permanents that would be put into a graveyard are exiled, and each has a trigger of its own that returns it as the end
+# step begins (cddccc2a; CR 614.6, 603.7c). Three die at once: p1's two creatures, and p2's which p1 controls, that comes back under p2. p2's own creature just dies.
+scenario what-would-die-under-a-real-spell-is-exiled-and-each-comes-back-at-the-end-step
+cites 614.6 603.7c
+source cr-rule 614.6
+seats 4
+format commander
+tag replace exile oracle multiplayer
+def "Held Fate" oracle cddccc2a-a76e-48b3-b4dd-dfeab89e1619
+def "Clean Slate" oracle d057289d-5e28-43d5-8ff3-4a1bc723477d
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Fast Goblin" oracle 29f22168-21aa-4ca9-ab72-b09396a12c76
+def "Borrowed Beast" oracle 060e7187-0c7d-4022-9a1f-36a6f75314ca
+def "White Land" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p1 battlefield "Moss Bear" as @a
+card p1 battlefield "Small Elf" as @b
+card p2 battlefield "Fast Goblin" as @g
+card p2 battlefield "Moss Bear" as @z
+card p1 battlefield "White Land" x 8
+mana p1 {R}{2}
+card p1 hand "Held Fate" as @f
+card p1 hand "Clean Slate" as @w
+card p1 hand "Borrowed Beast" as @take
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @take target @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a exile
+zone @b exile
+zone @g exile
+zone @z graveyard
+stack 0
+
+[actions]
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 order 1
+
+[expect]
+stack 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+zone @b battlefield
+zone @g battlefield
+controller @g p2
+controller @a p1
+zone @z graveyard

@@ -1,0 +1,35 @@
+# Four seats. A real land (Oracle id 32438050-5ae7-4c19-bcaf-5a07a673e0e0) is sacrificed for a 1/1 token that
+# saddles Mounts as though its power were 2 greater: only with the token can saddle 3 be paid (CR 702.171a).
+scenario a-real-token-of-a-land-saddles-a-mount-alone
+cites 702.171a
+source cr-rule 702.171a
+seats 4
+format commander
+tag multiplayer oracle activate cost
+def "Stand-in Gryph" oracle 376cbc85-2941-4d97-b031-bffff86550e7
+def "Stand-in Hub" oracle 32438050-5ae7-4c19-bcaf-5a07a673e0e0
+
+[setup]
+card p1 battlefield "Stand-in Gryph" as @x
+card p1 battlefield "Stand-in Hub" as @h
+mana p1 {1}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @x
+
+[actions]
+p1 activate @h ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @h graveyard
+offered activate @x

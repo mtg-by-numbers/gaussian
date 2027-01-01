@@ -1,0 +1,48 @@
+# A prototyped permanent has other values but the name of its card (CR 719.3b), so it has the same
+# name as the card cast as usual (CR 201.2a). p1 casts a real card (Oracle id
+# 19f344ee-031d-4346-9553-c5d32b02df43) prototyped beside another of it; a real instant (Oracle id
+# ef100544-3e6d-4661-a1d1-8b02e58c059c) that returns a permanent and all of its name returns both.
+# Four seats.
+scenario a-real-prototyped-permanent-has-the-name-of-its-card
+cites 201.2a
+source cr-rule 201.2a
+seats 4
+format commander
+tag name faces oracle multiplayer
+def "Pale Colossus" oracle 19f344ee-031d-4346-9553-c5d32b02df43
+def "Tide Pull" oracle ef100544-3e6d-4661-a1d1-8b02e58c059c
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{R}{R}{R}{R}{40}
+card p1 hand "Pale Colossus" as @x
+card p1 battlefield "Pale Colossus" as @y
+card p1 hand "Tide Pull" as @t
+card p1 library "Filler Card" x 14
+card p2 library "Filler Card" x 14
+card p3 library "Filler Card" x 14
+card p4 library "Filler Card" x 14
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x face 1 as prototype
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @x 3
+
+[actions]
+p1 cast @t target @y
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @y hand
+zone @x hand
+decision p1 priority

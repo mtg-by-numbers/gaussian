@@ -1,0 +1,55 @@
+# A real enchantment (Oracle id f52759f9) gives the commander creature its controller owns an ability: {1} and
+# another creature or an artifact for 1 damage. The commander itself and a land cannot be given up.
+scenario a-real-background-makes-the-commander-throw-things
+cites 613.1f 602.2b
+source cr-rule 613.1f
+seats 4
+format commander
+tag grant activate cost commander damage target oracle
+def "Stand-in Hound" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Stand-in Source" oracle f52759f9-7aa5-4493-8fe3-7be9ec340dde
+def "Stand-in Ingot" oracle bd9e416a-89b3-4912-be9b-49fce6a93dc9
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+commander p1 "Stand-in Hound" battlefield as @cmd
+card p1 battlefield "Stand-in Source" as @x
+card p1 battlefield "Stand-in Ingot" as @i
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Blue Isle" as @l
+mana p1 {C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @cmd 0
+not-offered activate @b
+
+[actions]
+p1 activate @cmd ability 0 target p3
+
+[expect]
+offered choose @i
+offered choose @b
+not-offered choose @cmd
+not-offered choose @l
+
+[actions]
+p1 choose @i
+
+[expect]
+zone @i graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 39

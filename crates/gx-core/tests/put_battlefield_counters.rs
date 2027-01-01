@@ -31,14 +31,14 @@ type Dv = n4::Derived;
 const ZERO: u16 = 601;
 const RELIC: u16 = 602;
 const GRANT: u16 = 603;
-const GRANT_ONE: [Grant; 1] = [Grant { types_any: CREATURE, subtype: 0, counter: counter::PLUS_ONE, n: 1, per_types: 0, per_subtype: 0, flags: 0 }];
+const GRANT_ONE: [Grant; 1] = [Grant { types_any: CREATURE, subtype: 0, counter: counter::PLUS_ONE, n: 1, per_types: 0, per_subtype: 0, flags: 0, ..Grant::NONE }];
 
 struct Book;
 impl Program for Book {
     fn face(&self, card: u16, _: u8) -> Face {
         Face { types: if card == RELIC { ARTIFACT } else { CREATURE }, name: u32::from(card), ..Face::default() }
     }
-    fn subtypes(&self, _: u16, _: u8) -> Subtypes { [0; 4] }
+    fn subtypes(&self, _: u16, _: u8) -> Subtypes { [0; gx_prog::filter::SUBTYPE_CELLS] }
     fn has_entry_grants(&self) -> bool { true }
     fn entry_grants(&self, card: u16, _: u8) -> &[Grant] { if card == GRANT { &GRANT_ONE } else { &[] } }
 }
@@ -99,7 +99,7 @@ fn controller_override_keyword_named_x_and_source() {
     w.put(0, bf, GRANT);
     let opp = w.put(1, zone::graveyard(1), ZERO);
     let fi = gx_ir::effect::KEYWORD_COUNTERS.iter().position(|&k| k == "Flying").unwrap() as u8;
-    let fid = ids::of(Counter::Keyword(fi)).unwrap();
+    let fid = ids::of(Counter::Keyword(fi), &CompileSubtypes::default()).unwrap();
     let c = comp(vec![gy_t()], ObjSet::One(IrObjRef::Target(0)), PlayerRef::You, false, Counter::Keyword(fi), Value::Fixed(1));
     let log = w.run(&c, Context::seats(0, 0), Some(opp));
     let sl = w.g.facts().slots[usize::from(opp.slot)];
@@ -156,8 +156,7 @@ fn already_on_battlefield_gets_no_counters_and_bad_operands_error() {
 }
 
 /// CR 701.10e, 122.1, 608.2f: `ADD_COUNTERS` with `EACH_KIND_COUNTER` gives each kind
-/// the object holds its own number times the count, none to a kind it lacks; a
-/// player operand is refused.
+/// the object, or the player, holds its own number times the count, none to a kind it lacks.
 #[test]
 fn every_kind_is_doubled_by_its_own_number() {
     let mut w = World::new();
@@ -176,13 +175,15 @@ fn every_kind_is_doubled_by_its_own_number() {
     assert_eq!((w.cnt(o.slot, a), w.cnt(o.slot, b), w.cnt(o.slot, ids::LORE)), (6, 4, 0));
     run(&mut w, format!("ADD_COUNTERS r0, #{EACH_KIND_COUNTER}, #2\nRET")).unwrap();
     assert_eq!((w.cnt(o.slot, a), w.cnt(o.slot, b)), (18, 12));
-    let e = run(&mut w, format!("ADD_COUNTERS ctx.controller, #{EACH_KIND_COUNTER}, #1\nRET")).unwrap_err();
-    assert_eq!(e, ExecError::Operand { pc: 0, op: Opcode::AddCounters });
+    // A player who has none gets none.
+    let was = *w.g;
+    run(&mut w, format!("ADD_COUNTERS ctx.controller, #{EACH_KIND_COUNTER}, #1\nRET")).unwrap();
+    assert!(*w.g == was, "nothing to double");
 }
 
 /// CR 122.1: `REMOVE_COUNTERS` with `EACH_KIND_COUNTER` takes every counter of
-/// every kind the object holds off, none from a kind it lacks; a player operand
-/// is refused, and without the flag id 0 is still an operand error.
+/// every kind the object, or the player, holds off, none from a kind it lacks; without the flag
+/// id 0 is still an operand error.
 #[test]
 fn every_kind_is_removed_by_its_own_number() {
     let mut w = World::new();
@@ -202,6 +203,8 @@ fn every_kind_is_removed_by_its_own_number() {
     run(&mut w, format!("REMOVE_COUNTERS r0, #{EACH_KIND_COUNTER}, #1\nRET")).unwrap();
     let e = run(&mut w, "REMOVE_COUNTERS r0, #0, #1\nRET".into()).unwrap_err();
     assert_eq!(e, ExecError::Operand { pc: 0, op: Opcode::RemoveCounters });
-    let e = run(&mut w, format!("REMOVE_COUNTERS ctx.controller, #{EACH_KIND_COUNTER}, #1\nRET")).unwrap_err();
-    assert_eq!(e, ExecError::Operand { pc: 0, op: Opcode::RemoveCounters });
+    // A player loses what they have, and here has none (CR 609.3).
+    let was = *w.g;
+    run(&mut w, format!("REMOVE_COUNTERS ctx.controller, #{EACH_KIND_COUNTER}, #1\nRET")).unwrap();
+    assert!(*w.g == was, "nothing to lose");
 }

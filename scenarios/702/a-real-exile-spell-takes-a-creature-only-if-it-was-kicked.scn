@@ -1,0 +1,60 @@
+# Two seats. A real kicker instant names an artifact or enchantment, and when it was kicked any
+# nonland permanent instead (CR 702.33g). Kicked, it has one target, from the wider set;
+# not kicked, the creature is not offered.
+scenario a-real-exile-spell-takes-a-creature-only-if-it-was-kicked
+cites 702.33g
+source cr-rule 702.33g
+seats 2
+format duel
+tag oracle kicker target
+def "Card A" oracle 610af0f7-b5e3-43fb-9d02-7c59bd99034c
+def "Card B" oracle 394fae8f-3757-4e08-b97c-5d7c451f4e72
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @kicked
+card p1 hand "Card A" as @plain
+card p2 battlefield "Card B" as @gear
+card p2 battlefield "Bear" as @bear
+card p2 battlefield "Stand-in Forest" as @land
+mana p1 {G}{G}{B}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @kicked kick 1
+
+[expect]
+decision p1 choose
+offered target @gear
+offered target @bear
+not-offered target @land
+
+[actions]
+p1 choose target @bear
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority
+zone @bear exile
+
+[actions]
+p1 cast @plain
+
+[expect]
+decision p1 choose
+offered target @gear
+not-offered target @land
+
+[actions]
+p1 choose target @gear
+p1 pass
+p2 pass
+
+[expect]
+zone @gear exile
+zone @land battlefield

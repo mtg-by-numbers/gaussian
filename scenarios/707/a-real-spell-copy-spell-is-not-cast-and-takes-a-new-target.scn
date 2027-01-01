@@ -58,7 +58,7 @@ zone @echo stack
 decision p1 choose
 
 [actions]
-p1 choose 3
+p1 choose p4
 
 [expect]
 life p3 40

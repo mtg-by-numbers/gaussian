@@ -1,0 +1,76 @@
+# Four seats. The ability of a real creature (Oracle id 9ac46f46-3099-4ad9-ae58-bf25d7270e87): each
+# opponent chooses two cards in their graveyard and exiles the rest. The second seat has three, the
+# third four, the fourth one, which it keeps; the ability's controller's graveyard is untouched. The
+# cards the first of them left are exiled too, not only those the last one left.
+scenario each-opponent-keeps-two-graveyard-cards-and-exiles-the-rest
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag oracle choice multiplayer graveyard activate
+def "Tomb Prowler" oracle 9ac46f46-3099-4ad9-ae58-bf25d7270e87
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dull Relic" oracle 004584f8-fd89-4a3e-9782-c117dbe1532b
+
+[setup]
+card p1 battlefield "Tomb Prowler" as @t
+card p1 graveyard "Moss Bear" as @o1
+card p1 graveyard "Moss Bear" as @o2
+card p1 graveyard "Moss Bear" as @o3
+card p2 graveyard "Moss Bear" as @a1
+card p2 graveyard "Dull Relic" as @a2
+card p2 graveyard "Moss Bear" as @a3
+card p3 graveyard "Moss Bear" as @b1
+card p3 graveyard "Moss Bear" as @b2
+card p3 graveyard "Dull Relic" as @b3
+card p3 graveyard "Dull Relic" as @b4
+card p4 graveyard "Moss Bear" as @c1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+not-offered choose @o1
+not-offered choose @b1
+
+[actions]
+p2 choose @a2
+p2 choose @a3
+
+[expect]
+decision p3 choose
+zone @a1 graveyard
+
+[actions]
+p3 choose @b1
+p3 choose @b4
+
+[expect]
+decision p4 choose
+
+[actions]
+p4 choose @c1
+
+[expect]
+zone @a1 exile
+zone @a2 graveyard
+zone @a3 graveyard
+zone @b1 graveyard
+zone @b2 exile
+zone @b3 exile
+zone @b4 graveyard
+zone @c1 graveyard
+zone @o1 graveyard
+zone @o3 graveyard
+zone @t exile

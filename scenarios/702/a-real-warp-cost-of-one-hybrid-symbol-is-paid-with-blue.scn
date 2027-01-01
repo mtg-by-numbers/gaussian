@@ -1,0 +1,53 @@
+# p1 has one blue mana and casts a creature (Oracle id 522e8db5) for its warp cost of one hybrid symbol. It
+# is exiled at the beginning of the next end step (CR 702.185a, 107.4e).
+scenario a-real-warp-cost-of-one-hybrid-symbol-is-paid-with-blue
+cites 702.185a 107.4e
+source cr-rule 702.185a
+seats 4
+format commander
+tag oracle cost multiplayer
+def "Rift Envoy" oracle 522e8db5-857e-492f-afed-d60cd2ce3dcd
+
+[setup]
+card p1 hand "Rift Envoy" as @s
+mana p1 {U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @s
+
+[actions]
+p1 cast @s
+p1 choose 0
+
+[expect]
+zone @s stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s battlefield
+
+[actions]
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s exile

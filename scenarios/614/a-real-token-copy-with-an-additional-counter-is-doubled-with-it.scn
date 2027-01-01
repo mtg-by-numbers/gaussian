@@ -1,0 +1,37 @@
+# Both of the doubled copies enter with the additional counter (CR 614.1a, 122.6, 707.2).
+scenario a-real-token-copy-with-an-additional-counter-is-doubled-with-it
+cites 614.1a
+source cr-rule 614.1a
+seats 4
+format commander
+tag oracle tokens counters
+def "Copy Lake" oracle 3b577179-10d0-43f1-ac17-9dd2d12c965d
+def "Big Guard" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+def "Token Doubler" oracle 7246d45b-2185-4cdd-981b-5419b7d52bce
+
+[setup]
+card p1 battlefield "Copy Lake" as @lake
+card p1 battlefield "Big Guard" as @guard
+card p1 battlefield "Token Doubler" as @twice
+await-copy @made @guard
+await-copy @more @guard
+mana p1 {G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{U}{U}{U}{U}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @lake ability 1 target @guard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2 creature
+stats @made 3 11
+stats @more 3 11
+stats @guard 2 10

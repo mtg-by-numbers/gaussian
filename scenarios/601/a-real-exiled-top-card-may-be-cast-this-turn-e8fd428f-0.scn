@@ -1,0 +1,45 @@
+# CR 601.3b: the effect exiles from the top of the library and lets its controller cast what it exiled.
+# A card still in the library is not offered.
+scenario a-real-exiled-top-card-may-be-cast-this-turn-e8fd428f-0
+cites 601.3b
+source cr-rule 601.3b
+seats 2
+format duel
+tag oracle cast graveyard
+def "Card A" oracle e8fd428f-7521-4e6a-86b7-835f20ee3c5c
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle e740ce2f-2134-473c-afa1-1b6d2d1e38ef
+def "Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @c
+card p1 battlefield "Land" as @f1
+card p1 battlefield "Land" as @f2
+card p1 library "Card B" as @t1
+card p1 library "Card B" as @t2
+card p1 library "Card B" as @t3
+mana p1 {W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @c 0
+
+[actions]
+p1 activate @c ability 0
+p1 pass
+p2 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @c p2
+p1 pass
+p2 pass
+p1 pass-to p1 main2
+
+[expect]
+castable-impulse @t1
+not-castable-impulse @t2
+not-castable-impulse @t3

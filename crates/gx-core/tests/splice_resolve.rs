@@ -12,13 +12,14 @@ use gx_prog::casting::{Casting, flag as cflag};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Spell, Target, Timing};
-use gx_state::event::{EmitStore, Event, EventKind as K, designation as des, mana};
+use gx_state::event::{EmitDerived, EmitStore, Event, EventKind as K, designation as des, facet, mana};
 use gx_state::journal::{FullLog, FullLogError, FullMark, Full};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
-use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::ce::part::features::Features;
+use gx_view::ce::part::{Face, Part, Program, Static, layout, split};
 use gx_view::derive::PullCx;
 
 type St = n4::Store;
@@ -69,15 +70,26 @@ struct Book {
     texts: [Text; 3],
     splices: [Option<Casting>; 3],
     arcane: bool,
+    /// The halves of card 1, a split card with fuse; its fused spell is then `texts[0]`.
+    halves: Option<[Text; 2]>,
 }
 
 impl Program for Book {
-    fn face(&self, _: u16, _: u8) -> Face {
-        let types = if self.splices.iter().any(Option::is_some) { 1 << 6 } else { 0 };
+    fn face(&self, card: u16, _: u8) -> Face {
+        let types = if card != 9 && self.splices.iter().any(Option::is_some) { 1 << 6 } else { 0 };
         Face { power: 1, toughness: 1, types, ..Face::default() }
     }
-    fn subtypes(&self, card: u16, _: u8) -> [u16; 4] {
-        if self.arcane && card == 1 { [7, 0, 0, 0] } else { [0; 4] }
+    fn subtypes(&self, card: u16, _: u8) -> gx_prog::filter::Subtypes {
+        if self.arcane && card == 1 { [7, 0, 0, 0, 0, 0] } else { [0; gx_prog::filter::SUBTYPE_CELLS] }
+    }
+    fn features(&self) -> Features {
+        Features { faces: self.halves.is_some(), ..Features::NONE }
+    }
+    fn layout(&self, card: u16) -> u8 {
+        if self.halves.is_some() && card == 1 { layout::SPLIT } else { layout::NORMAL }
+    }
+    fn split_flags(&self, _: u16) -> u8 {
+        split::FUSE
     }
     fn has_casting(&self) -> bool {
         self.splices.iter().any(Option::is_some)
@@ -94,12 +106,16 @@ impl Program for Book {
     fn part(&self, _: u16, _: u8) -> Option<Part> {
         None
     }
-    fn spell(&self, card: u16, _: u8) -> Option<Spell<'_>> {
+    fn spell(&self, card: u16, face: u8) -> Option<Spell<'_>> {
+        if let (Some(h), 1, 1 | 2) = (&self.halves, card, face) {
+            return h.get(usize::from(face) - 1).map(Text::spell);
+        }
         let t = self.texts.get(usize::from(card).checked_sub(1)?)?;
         Some(if card == 1 { Spell { targets: self.cast, ..t.spell() } } else { t.spell() })
     }
     fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
-        self.texts.iter().find(|t| t.routine == r).map(Text::spell)
+        let halves = self.halves.iter().flatten();
+        self.texts.iter().chain(halves).find(|t| t.routine == r).map(Text::spell)
     }
 }
 
@@ -281,7 +297,7 @@ static P1: [Target; 1] = [PLAYER];
 
 fn book(cast: &'static [Target], specs: [&'static [Target]; 3], src: [&str; 3]) -> Book {
     let t = |i: usize| Text::new(src[i], specs[i], 7 + i as u16);
-    Book { cast, texts: [t(0), t(1), t(2)], splices: [None; 3], arcane: false }
+    Book { cast, texts: [t(0), t(1), t(2)], splices: [None; 3], arcane: false, halves: None }
 }
 
 /// CR 702.47b, 612.10: the main text runs, then each spliced text in the
@@ -450,5 +466,85 @@ fn cast_path_filters_by_quality_targets_and_cost() {
         let dx = wx.until_cast();
         prep_hand(&mut wx, dx.seat, &[2], extra);
         assert_eq!(decision(wx.apply(&dx, 1)).topic, Topic::Target);
+    }
+}
+
+/// Casts card 1 fused, with cards 2 and 3 spliced onto it in that order by the cast path, where the
+/// text `gone` (0 the left half, 1 the right half, 2 and 3 the spliced cards) targets a permanent
+/// that is no legal target as the spell resolves, for it has left or, when it `stays`, for it has
+/// another type; text `i` else targets seat `i`; the text `exiles` first exiles the spell itself.
+/// Returns the life lost, in order.
+fn fused(gone: Option<usize>, stays: bool, exiles: Option<usize>) -> Vec<(u8, u32)> {
+    const TYPED: Target = Target { types: 1 << 6, ..PERMANENT };
+    static GONE: [Target; 1] = [TYPED];
+    let text = |i: usize| {
+        let spec = if gone == Some(i) { &GONE } else { &P1 };
+        let own = if exiles == Some(i) { "EXILE ctx.self\n" } else { "" };
+        let does = if gone == Some(i) { "DESTROY r0" } else { &format!("LOSE_LIFE r0, #{}", i + 1) };
+        Text::new(&format!("{own}{does}\nRET"), spec, 20 + i as u16)
+    };
+    let both: &'static [Target] = match gone {
+        Some(0) => &[TYPED, PLAYER],
+        Some(1) => &[PLAYER, TYPED],
+        _ => &[PLAYER; 2],
+    };
+    let mut w = World::new(Book {
+        cast: both,
+        texts: [Text::new("RET", both, 7), text(2), text(3)],
+        splices: [None, Some(splice_rec(7, 0, 1)), Some(splice_rec(7, 0, 1))],
+        arcane: true,
+        halves: Some([text(0), text(1)]),
+    });
+    let perm = gone.map(|_| w.put(None, zone::battlefield(4)));
+    let d = w.until_cast();
+    prep_hand(&mut w, d.seat, &[2, 3], 2);
+    // The first card's casts: its left half, its right half, both fused.
+    let mut o = decision(w.apply(&d, 3));
+    for _ in 0..3 {
+        assert_eq!(o.topic, Topic::Hand, "a fused spell is offered the splice, then their order");
+        o = decision(w.apply(&o, 0));
+    }
+    for i in 0..4 {
+        assert_eq!(o.topic, Topic::Target);
+        o = decision(w.apply(&o, if gone == Some(i) { 0 } else { i as u16 }));
+    }
+    assert_eq!((o.kind, w.stack_len(), w.marks()), (DecisionKind::Priority, 1, 2));
+    if let Some(p) = perm {
+        if stays {
+            w.g.slots[usize::from(p.slot)].card = 9;
+            let mut dr = EmitDerived::regions(&mut *w.d);
+            dr.set_dirty_slot(usize::from(p.slot), facet::CHARS_BASE);
+            dr.bump(facet::CHARS_BASE);
+        } else {
+            w.put(Some(p), zone::graveyard(3));
+        }
+    }
+    w.resolve(o);
+    if let Some(p) = perm.filter(|_| stays) {
+        let s = &w.g.slots[usize::from(p.slot)];
+        let left = s.zone != zone::battlefield(4) || s.incarnation != p.incarnation;
+        assert!(!left, "an illegal target is not destroyed: gone {gone:?}, exiles {exiles:?}");
+    }
+    let left = {
+        let r = w.g.regions();
+        gx_core::marks::used_rows(r.links_free, r.links.len()).count()
+    };
+    assert_eq!(left, 0, "no row of a later text stays");
+    w.log.0
+}
+
+/// CR 702.47a, 702.47b, 702.102b, 702.102d, 608.2b, 608.2m: a fused spell takes splices, each text
+/// with its own target. The left half, the right half and the spliced texts run in that order; one
+/// whose target is illegal does nothing and takes nothing from the others, whichever it is; and a
+/// text that exiles the spell leaves the later ones to do, with their targets.
+#[test]
+fn a_fused_spell_runs_both_halves_and_then_each_spliced_text_on_its_own_target() {
+    let options = [None, Some(0), Some(1), Some(2), Some(3)];
+    for (gone, exiles) in options.iter().flat_map(|&g| options.map(|e| (g, e))) {
+        let want: Vec<(u8, u32)> =
+            (0..4u8).filter(|&i| gone != Some(usize::from(i))).map(|i| (i, u32::from(i) + 1)).collect();
+        for stays in [false, true] {
+            assert_eq!(fused(gone, stays, exiles), want, "gone {gone:?}, stays {stays}, exiles {exiles:?}");
+        }
     }
 }

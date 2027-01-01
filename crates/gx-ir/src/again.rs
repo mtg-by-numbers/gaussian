@@ -8,15 +8,20 @@ use crate::filter::Filter;
 use crate::statics::StaticCond;
 
 /// "A triggered ability of [sources] triggers an additional time", for the
-/// event `cause` names when it names one (CR 603.2d).
+/// events `causes` names when it names any (CR 603.2d).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TriggersAgain {
-    /// The event the extra trigger needs; `None`: any trigger of the sources.
-    pub cause: Option<TriggerEvent>,
+    /// The events the extra trigger needs one of, no two of them one occurrence; none: any trigger of the
+    /// sources.
+    pub causes: Vec<TriggerEvent>,
     /// What the triggering ability's source must be, its controller included.
     pub sources: Filter,
+    /// The ability does not trigger at all for that event (CR 603.2, 101.2) instead of once more.
+    pub never: bool,
     /// "As long as ...": the extra trigger happens only while the
     /// condition holds for the permanent that makes it (CR 603.2d, 611.3a);
     /// `None`: always.
     pub condition: Option<StaticCond>,
+    /// Granted to the permanent this permanent is attached to (CR 603.2d, 613.1f).
+    pub granted: bool,
 }

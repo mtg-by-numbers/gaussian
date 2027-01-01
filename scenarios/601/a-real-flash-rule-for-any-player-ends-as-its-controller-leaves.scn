@@ -1,0 +1,35 @@
+# "Any player may cast creature and enchantment spells as though they had flash" (CR 601.3e): in p2's
+# upkeep p2 and p1 may both cast a creature card because of p1's enchantment, and a sorcery card may
+# not be cast. p1 leaves the game, their enchantment with them (CR 800.4a), and p2 may not any more.
+scenario a-real-flash-rule-for-any-player-ends-as-its-controller-leaves
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag cast timing static multiplayer oracle
+def "Stand-in Charm" oracle 2241ef7d-3e9d-44ee-88ac-e8ad6fb2444e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Sage" oracle d9722ec3-aa5e-4c69-8ff0-cef1b1839fa4
+
+[setup]
+card p1 battlefield "Stand-in Charm" as @src
+card p2 hand "Stand-in Bear" as @bear
+card p2 hand "Stand-in Sage" as @sage
+mana p2 {1}{1}{1}{1}{G}{G}{U}{U}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 upkeep
+priority p2
+
+[expect]
+castable @bear
+not-castable @sage
+
+[actions]
+p1 concede
+
+[expect]
+decision p2 priority upkeep
+not-castable @bear

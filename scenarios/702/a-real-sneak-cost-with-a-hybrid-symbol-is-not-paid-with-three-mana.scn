@@ -1,0 +1,39 @@
+# p1 has an unblocked attacker and three white mana: the sneak cost of a creature (Oracle id 306652a8),
+# three generic mana and a hybrid symbol, takes four (CR 702.190a, 601.2h).
+scenario a-real-sneak-cost-with-a-hybrid-symbol-is-not-paid-with-three-mana
+cites 702.190a 107.4e
+source cr-rule 702.190a
+seats 4
+format commander
+tag oracle cost multiplayer
+def "Night Step" oracle 306652a8-9a9c-4b33-96d7-b59234d148e9
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 hand "Night Step" as @s
+card p1 battlefield "Moss Bear" as @scout
+card p1 battlefield "White Field" as @l1
+card p1 battlefield "White Field" as @l2
+card p1 battlefield "White Field" as @l3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @scout p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered cast @s

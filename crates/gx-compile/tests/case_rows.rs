@@ -129,13 +129,14 @@ fn compile_case_gates_the_to_solve_trigger_and_the_solved_abilities() {
             trigger_gate: vec![GATE_NONE, GATE_TO_SOLVE, GATE_SOLVED],
             ability_solved: vec![true],
             rule_solved: Vec::new(),
+            repl_solved: Vec::new(),
             solve_trigger: Some(1),
         }
     );
 }
 
 #[test]
-fn a_solved_keyword_spell_casting_or_replacement_refuses() {
+fn a_solved_keyword_spell_or_cost_change_refuses() {
     let st = Subtypes::default();
     let bar = CaseBar {
         to_solve: 0,
@@ -144,7 +145,17 @@ fn a_solved_keyword_spell_casting_or_replacement_refuses() {
     for bad in [
         Ability::Keyword(Keyword::Flash),
         Ability::Spell(gain_body(1)),
-        Ability::CantBeCountered,
+        Ability::CantBeCountered(None),
+        Ability::CostMod(Box::new(gx_ir::costred::CostMod {
+            of: gx_ir::costred::Priced::Spells,
+            who: gx_ir::costred::Who::You,
+            spells: Filter::Type(CardType::Creature),
+            pips: vec![(None, 1)],
+            increase: false,
+            scale: gx_ir::costred::Scale::Fixed,
+            coloured_only: false,
+            cond: None,
+        })),
     ] {
         let card = case_card(vec![to_solve(), bad]);
         assert_eq!(
@@ -210,4 +221,26 @@ fn a_solved_rule_about_the_player_is_marked() {
     let (row, gates) = compile_case(&card, bar, &Subtypes::default()).expect("compiles");
     assert_eq!(row.player_rules.len(), 2);
     assert_eq!(gates.rule_solved, [false, true]);
+}
+
+/// CR 720.3c: a solved replacement says so, beside one that always works.
+#[test]
+fn a_solved_replacement_is_marked() {
+    use gx_ir::put_counters::{CounterChange, PutCounters, Putter};
+    let more = Ability::Replacement(gx_ir::ability::Repl::PutCounters(Box::new(PutCounters {
+        kind: None,
+        objects: Some(Filter::Type(CardType::Creature)),
+        players: None,
+        by_effect: false,
+        by: Putter::You,
+        change: CounterChange::Plus(1),
+    })));
+    let bar = CaseBar {
+        to_solve: 1,
+        solved_first: 2,
+    };
+    let card = case_card(vec![more.clone(), to_solve(), more]);
+    let (row, gates) = compile_case(&card, bar, &Subtypes::default()).expect("compiles");
+    assert_eq!(row.repl.len(), 2);
+    assert_eq!(gates.repl_solved, [false, true]);
 }

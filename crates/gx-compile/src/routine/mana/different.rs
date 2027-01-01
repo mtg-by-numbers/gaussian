@@ -64,8 +64,9 @@ fn pick(
     let high = 5 - left;
     if high > low {
         t.lines.push(format!(
-            "CHOOSE_VALUE r{d}, #{}, ctx.controller",
-            gx_prog::op::OPTION_BASE + u16::from(high - low + 1)
+            "CHOOSE_VALUE r{d}, #{}, {}",
+            gx_prog::op::OPTION_BASE + u16::from(high - low + 1),
+            t.mana_seat()
         ));
     }
     for ty in low..=high {
@@ -80,7 +81,8 @@ fn pick(
             _ => ty,
         };
         t.lines.push(format!(
-            "ADD_MANA ctx.controller, k@F{}",
+            "ADD_MANA {}, k@F{}",
+            t.mana_seat(),
             base + usize::from(unit)
         ));
         if left > 1 {

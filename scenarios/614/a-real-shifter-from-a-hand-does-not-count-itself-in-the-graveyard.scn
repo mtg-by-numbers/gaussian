@@ -1,0 +1,30 @@
+# It is every creature type while two creature cards are in the graveyard of its controller. It comes from a hand and
+# there is one, so it enters as no Human and gets the counter (CR 614.12, 611.3a).
+scenario a-real-shifter-from-a-hand-does-not-count-itself-in-the-graveyard
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag counters entry oracle multiplayer
+engine-only "the permanent is put onto the battlefield by an op: how it enters is the fact, and casting it adds nothing"
+def "Other Giver" oracle fa4afcf7-9cf7-4f67-95b9-1f7fe66bf332
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Yard Shifter" oracle 33b1379f-b329-42cd-92ed-4811d44ed8dd
+
+[setup]
+card p1 battlefield "Other Giver" as @g
+card p1 graveyard "Plain Bear" as @a
+card p1 hand "Yard Shifter" as @x
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @x battlefield
+
+[expect]
+counter @x +1/+1 1
+not-subtype @x Human

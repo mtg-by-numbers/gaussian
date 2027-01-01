@@ -1,0 +1,50 @@
+# Four seats. A real creature, 2/2, has all Equipment on the battlefield attached to it as it
+# enters: one of its controller, one on a creature of p2 and one of p3 on nothing. No
+# Equipment changes its controller.
+scenario a-real-creature-takes-every-equipment-there-is-and-no-control-changes
+cites 701.3
+source cr-rule 701.3
+seats 4
+format commander
+tag attach trigger oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Blade" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Stand-in Hauler" oracle cf01312d-305a-4587-8f54-03ee471bdf8c
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 hand "Stand-in Hauler" as @c
+card p1 battlefield "Stand-in Blade" as @e
+card p2 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Blade" as @f attached @b
+card p3 battlefield "Stand-in Blade" as @g
+card p3 battlefield "Stand-in Ring" as @r
+mana p1 {4}
+mana p1 {R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @e @c
+attached @f @c
+attached @g @c
+stats @c 8 2
+stats @b 2 2
+controller @f p2
+controller @g p3
+unattached @r

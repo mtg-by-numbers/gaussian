@@ -1,0 +1,47 @@
+# aad05e4e-28cf-4dfe-bf5b-277a50d183ba is merged with a card that goes under it. It has mutated (CR 702.140d), so a creature of an opponent
+# gets -2/-2 until end of turn, and that of the card under it triggers too (702.140e).
+scenario a-real-creature-without-mutate-weakens-another-as-it-mutates
+cites 702.140d 702.140e
+source cr-rule 702.140d
+seats 4
+format commander
+tag faces oracle
+def "Dread Snake" oracle aad05e4e-28cf-4dfe-bf5b-277a50d183ba
+def "Dawn Horn" oracle 9c13f77a-800c-4fb6-b54a-89a96e12d279
+def "Moss Boar" oracle 2bdd82e7-cbbf-4f12-bcb7-b276df021351
+
+[setup]
+card p1 battlefield "Dread Snake" as @b
+card p2 battlefield "Moss Boar" as @c
+card p1 hand "Dawn Horn" as @u
+mana p1 {3}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @u face 1 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 order 0
+p1 choose @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c graveyard
+stats @b 1 1
+life p1 44
+stack 0

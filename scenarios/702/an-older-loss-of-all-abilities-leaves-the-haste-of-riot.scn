@@ -1,0 +1,33 @@
+# An enchantment that takes all abilities from creatures is phased out while a creature with riot enters with haste.
+# When it phases in it has its old timestamp: the haste, an effect of its own and no ability of the creature, is newer and
+# stays (CR 613.7, 702.136a, 702.26d).
+scenario an-older-loss-of-all-abilities-leaves-the-haste-of-riot
+cites 702.136a
+source cr-rule 702.136a
+seats 2
+format duel
+tag replace entry counter oracle
+def "Stand-in Silence" oracle c1cbbda0-e02b-4b9c-8669-ea87ca629520
+def "Goblin" oracle 1003304f-af01-4235-af82-6ef901bd00bf
+
+[setup]
+card p1 battlefield "Stand-in Silence" as @silence
+card p1 hand "Goblin" as @g
+mana p1 {R}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PHASE_OUT @silence
+p1 cast @g
+p1 pass
+p2 pass
+p1 choose 1
+p1 op PHASE_IN @silence
+
+[expect]
+phased-in @silence
+has-keyword @g haste
+counter @g +1/+1 0

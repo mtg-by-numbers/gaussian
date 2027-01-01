@@ -5,7 +5,7 @@
 //! ("Facts word and seat facts"). The registry is [`crate::facts`].
 
 use super::*;
-use crate::facts::{self as reg, At, CARRY_MASK, COPY_MASK};
+use crate::facts::{self as reg, At, CARRY_MASK};
 use crate::journal::region::{FACTS, SEAT_FACTS};
 
 impl<B: MarkOps> Regions<'_, B> {
@@ -19,7 +19,7 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// The save half of a copy's facts carry (CR 707.10, D-ARCH1): the word
-    /// the copy takes from stack object `src`, [`COPY_MASK`] (the alternative
+    /// the copy takes from stack object `src`, [`reg::copied`] (the alternative
     /// cost id, the option flags, the referenced seat: the choices made
     /// casting it; and the defending player it names), with the copy slot's own word journalled first. `None`
     /// when the copy would take the zero word, nearly every copy.
@@ -41,7 +41,7 @@ impl<B: MarkOps> Regions<'_, B> {
         w: u64,
         ev: u16,
     ) -> Result<Option<u64>, EmitError> {
-        let w = w & COPY_MASK;
+        let w = reg::copied(w);
         if w == 0 {
             return Ok(None);
         }
@@ -148,6 +148,7 @@ impl<B: MarkOps> Regions<'_, B> {
         &mut self,
         si: usize,
         ft: (u8, u8),
+        ev_c: u32,
         ev: u16,
     ) -> Result<Option<u64>, EmitError> {
         // CR 403.4: an entry once a turn is under way sets `ENTERED_THIS_TURN`.
@@ -155,7 +156,15 @@ impl<B: MarkOps> Regions<'_, B> {
         let entered = ft.1 == bf && ft.0 != bf && self.turn_plan.turn_no != 0;
         let enter = u64::from(entered) << reg::ENTERED_THIS_TURN.shift;
         match self.facts.get(si) {
-            Some(&old) if old | enter != 0 => self.facts_move_cold(si, old, ft, enter, ev),
+            Some(&old) if old | enter != 0 => {
+                let other = ft.0 == zone::stack(self.n)
+                    && ft.1 == bf
+                    && zone::under(ev_c).is_some_and(|seat| {
+                        usize::from(seat) < self.n
+                            && self.slots.get(si).is_some_and(|s| s.controller() != seat)
+                    });
+                self.facts_move_cold(si, old, ft, enter, other, ev)
+            }
             _ => Ok(None),
         }
     }
@@ -168,6 +177,7 @@ impl<B: MarkOps> Regions<'_, B> {
         old: u64,
         (from, to): (u8, u8),
         enter: u64,
+        cast_by_other: bool,
         ev: u16,
     ) -> Result<Option<u64>, EmitError> {
         let carries = from == zone::stack(self.n) && to == zone::battlefield(self.n);
@@ -181,7 +191,18 @@ impl<B: MarkOps> Regions<'_, B> {
         };
         // CR 400.7, 608.3: what happens to the spell is not said of the permanent it becomes.
         let keep = keep & !reg::INTO_EXILE.mask();
-        let new = (if carries { old & keep } else { 0 }) | enter | door | monstrous_kept(old);
+        // Engine point (CR 601.2a, 603.4): wrong, a spell cast by another player reads as cast by its controller.
+        let other = if carries
+            && old & reg::ZONE.mask() != 0
+            && cast_by_other
+            && !crate::mutant::on("cast-by-other-ignored")
+        {
+            reg::CAST_BY_OTHER.mask()
+        } else {
+            0
+        };
+        let new =
+            (if carries { old & keep } else { 0 }) | enter | door | other | monstrous_kept(old);
         if new == old {
             return Ok(None);
         }
@@ -223,7 +244,7 @@ impl<B: MarkOps> Regions<'_, B> {
 
 /// Rollback of one `FACTS` record (marks' restore): a slot's facts word, or
 /// bytes of a seat's facts record. Sets `DESIGNATION` dirty on the slot or seat
-/// (`SEAT_COUNTERS` for experience counters).
+/// (`SEAT_COUNTERS` for a kind of counter).
 pub(super) fn restore<B>(
     r: &mut Regions<'_, B>,
     d: &mut DerivedRegions<'_>,
@@ -242,9 +263,9 @@ pub(super) fn restore<B>(
         };
         dst.copy_from_slice(p);
         *rec = reg::seat_facts_from_bytes(&img);
-        // Experience counters are written as counters (CR 122.1).
-        let counted =
-            reg::seat_entry(reg::id::EXPERIENCE).is_some_and(|e| usize::from(e.offset) == off);
+        // Some facts are counters (CR 122.1).
+        let at = |id| reg::seat_entry(id).is_some_and(|e| usize::from(e.offset) == off);
+        let counted = at(reg::id::EXPERIENCE) || at(reg::id::TICKETS);
         d.set_dirty_seat(
             s,
             if counted {

@@ -1,0 +1,55 @@
+# Four seats. CR 613.1d, 608.1 (ruling 2025-10-02): a real {1}{R} 2/2
+# legendary Soldier (Oracle id 94c64d41-d756-42b6-b0e7-0a351d64a68c) has an
+# activated ability costing {7} that puts a conqueror counter on it, turning
+# all nonbasic lands into Mountains. Activating it pays {7} and waits on the
+# stack until all four seats pass; on resolution the conqueror counter turns
+# p2's nonbasic Town into a Mountain (losing Town) while leaving p1's basic
+# Island unchanged.
+scenario real-std-soldier-conqueror-counter-mountains-94c64d41-a2
+cites 608.1
+source cr-rule 608.1
+seats 4
+format commander
+tag oracle standard multiplayer activated counter land-type layer
+def "Stand-in Soldier" oracle 94c64d41-d756-42b6-b0e7-0a351d64a68c
+def "Stand-in Town" oracle 13fbd525-c9ee-4bd6-b269-94fb264024b6
+def "Stand-in Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Soldier" as @sol
+card p1 battlefield "Stand-in Shore" as @basic_u
+card p2 battlefield "Stand-in Town" as @nonbasic
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {7}
+turn p1 main1
+priority p1
+
+[expect]
+subtype @nonbasic Town
+not-subtype @nonbasic Mountain
+offered activate @sol 0
+
+[actions]
+p1 activate @sol ability 0
+
+[expect]
+stack 1
+pool p1 0
+counter @sol conqueror 0
+subtype @nonbasic Town
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @sol conqueror 1
+subtype @nonbasic Mountain
+not-subtype @nonbasic Town
+subtype @basic_u Island
+not-subtype @basic_u Mountain

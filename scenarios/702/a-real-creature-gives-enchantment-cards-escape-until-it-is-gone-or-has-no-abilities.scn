@@ -1,0 +1,65 @@
+# Each enchantment card in the graveyard has escape from a creature, and no other card (CR 702.138a, 113.10). It is
+# asked as the cast begins: a spell cast so stays on the stack and resolves though the creature then dies
+# (CR 601.2a, 611.3a). A second creature loses its abilities, and with them what it gives (CR 613.1f).
+scenario a-real-creature-gives-enchantment-cards-escape-until-it-is-gone-or-has-no-abilities
+cites 702.138a 611.3a
+source cr-rule 702.138a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Lock Warden" oracle 37dc566e-a91a-448c-9967-b178a93ffb62
+def "Leaf Annex" oracle 0030578c-afaf-4072-a62b-2510bdceb64a
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Quick End" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Bog Hex" oracle 74c4c1e2-c50d-4c8f-889a-0d5674dc6d67
+
+[setup]
+autopay
+card p1 battlefield "Lock Warden" as @giver
+card p1 graveyard "Leaf Annex" as @a
+card p1 graveyard "Leaf Annex" as @b
+card p1 graveyard "Plain Cub" as @no
+card p1 graveyard "Filler Card" as @y1
+card p1 graveyard "Filler Card" as @y2
+card p1 graveyard "Filler Card" as @y3
+card p2 hand "Quick End" as @k
+mana p1 {G}{G}{G}
+mana p2 {B}{B}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @a given-escape
+castable-as @b given-escape
+not-castable-as @no given-escape
+
+[actions]
+p1 cast @a as given-escape x 1
+p1 choose @y1
+p1 choose @y2
+p1 choose @y3
+p1 pass
+p2 cast @k target @giver
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @giver graveyard
+zone @a stack
+not-castable-as @b given-escape
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+pool p1 0

@@ -1,0 +1,72 @@
+# CR 608.2h, 707.10. The ability of the artifact with Oracle id bbf9494c is countered after the ability it would copy:
+# nothing is copied, and the next ability its controller activates is copied as ever.
+scenario a-real-trigger-that-would-copy-a-countered-ability-is-countered-too
+cites 707.10 608.2h
+source cr-rule 707.10
+seats 4
+format commander
+tag trigger activate copy stack oracle multiplayer
+def "Card A" oracle bbf9494c-c4bb-4d36-98fe-8387846b342e
+def "Card P" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Card C" oracle b8fe20ee-d52d-4494-acf4-202808a2a22d
+def "Card T" oracle b3b00911-ece7-4484-bc36-f211ce72b6cc
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card P" as @p
+card p1 battlefield "Card P" as @q
+card p2 hand "Card T" as @t
+await-ability @hear @a
+card p2 hand "Card C" as @c
+mana p2 {1}{U}{U}
+await-ability @one @p
+mana p1 {4}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @p target p3
+p1 pass
+p2 cast @c target @one
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 cast @t target @hear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+stack 0
+life p3 40
+
+[actions]
+p1 activate @q target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose target p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+life p4 39
+life p3 39
+stack 0

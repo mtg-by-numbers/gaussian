@@ -1,0 +1,78 @@
+# A real {2}{B}{B} instant (Oracle id e0bea449-7601-48ee-a522-f1bbe6905f6d) may be cast for {0} in place of its
+# mana cost if an opponent had three or more cards put into their graveyard from anywhere this turn (CR 118.9):
+# two of one and one of another do not do, nor do the caster's own three; from the hand, the library and the
+# battlefield they count alike. It exiles the graveyard of one player, its caster's too.
+scenario a-trap-costs-nothing-once-three-cards-went-to-one-opponents-graveyard
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost reduce oracle
+def "Card A" oracle e0bea449-7601-48ee-a522-f1bbe6905f6d
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 hand "Card A" as @spell
+card p1 hand "Card A" as @spell2
+card p1 hand "Bear" as @o1
+card p1 hand "Bear" as @o2
+card p1 hand "Bear" as @o3
+card p2 hand "Bear" as @t1
+card p2 battlefield "Bear" as @t2
+card p2 library "Bear" as @t3
+card p2 graveyard "Bear" as @t0
+card p3 hand "Bear" as @u1
+card p1 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @o1 graveyard
+p1 op MOVE @o2 graveyard
+p1 op MOVE @o3 graveyard
+p1 op MOVE @t1 graveyard
+p1 op MOVE @t2 graveyard
+p1 op MOVE @u1 graveyard
+
+[expect]
+not-castable @spell
+
+[actions]
+p1 op MOVE @t3 graveyard
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @t0 exile
+zone @t1 exile
+zone @t2 exile
+zone @t3 exile
+zone @u1 graveyard
+zone @o1 graveyard
+
+[actions]
+p1 op ADD_MANA p1 139776
+p1 op ADD_MANA p1 140544
+p1 cast @spell2
+p1 choose 0
+p1 choose target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+zone @o1 exile
+zone @o3 exile
+zone @u1 graveyard

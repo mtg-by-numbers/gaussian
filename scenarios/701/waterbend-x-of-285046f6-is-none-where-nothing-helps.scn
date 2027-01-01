@@ -1,0 +1,29 @@
+# With the mana of its mana cost alone X is 0: nothing else is paid, and no {X} of a mana cost is there.
+scenario waterbend-x-of-285046f6-is-none-where-nothing-helps
+cites 701.67a
+source cr-rule 701.67a
+seats 4
+format commander
+tag cost activate oracle multiplayer
+def "Card Spell" oracle 285046f6-b3c4-4eb7-8712-9dffebabc762
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card Spell" as @s
+card p1 battlefield "Stand-in Bear" as @b tapped
+mana p1 {U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+
+[expect]
+decision p1 choose
+offered choose 0
+not-offered choose 1

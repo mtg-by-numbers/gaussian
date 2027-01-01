@@ -1,0 +1,49 @@
+# Four seats. As long as p1 controls five enchantments, each other non-Aura one they control is a creature as big as its
+# mana value (Oracle id 922d603e, CR 604.1, 613.4b). Four and one of p2's are not five. The fifth to enter makes a 6/6 and
+# two 4/4s, and one with a +1/+1 counter is 5/5; p2's is no creature. When one leaves they are none again.
+scenario a-real-static-makes-five-enchantments-creatures-as-big-as-their-mana-value
+cites 613.4c
+source cr-rule 613.4c
+seats 4
+format commander
+tag layers count oracle multiplayer
+engine-only "a static size is read from the state alone: a cast would only put the same objects where they are"
+def "Stand-in Choir" oracle 922d603e-6623-4455-b91f-fad76f94045a
+def "Stand-in Echo" oracle 03fb26b1-6d9c-455b-9b2f-a052a9222db7
+def "Stand-in Wake" oracle 51092634-308e-4779-aa51-182715dbc734
+
+[setup]
+card p1 battlefield "Stand-in Choir" as @f
+card p1 battlefield "Stand-in Echo" as @r
+card p1 battlefield "Stand-in Wake" as @m
+card p1 battlefield "Stand-in Wake" as @k counter +1/+1 1
+card p2 battlefield "Stand-in Wake" as @o
+card p1 hand "Stand-in Wake" as @h
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[expect]
+not-type @r creature
+not-type @m creature
+
+[actions]
+p1 op MOVE @h battlefield
+
+[expect]
+stats @r 6 6
+stats @m 4 4
+stats @k 5 5
+stats @h 4 4
+not-type @f creature
+not-type @o creature
+
+[actions]
+p1 op DESTROY @h
+
+[expect]
+not-type @r creature
+not-type @k creature

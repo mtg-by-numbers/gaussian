@@ -41,6 +41,9 @@ pub mod flag {
     /// In a [`NEW_TARGETS`] frame: the target has to become another one (CR 115.7a). The bit
     /// is [`FLASH_FOR`]'s, which such a frame never reads.
     pub const MUST_CHANGE: u8 = FLASH_FOR;
+    /// In a [`NEW_TARGETS`] frame: a pick of its run word took another target than it had (CR 115.7d, 115.7e). The
+    /// bit is [`ALT_ASKED`]'s, which only the stages before 601.2c read and write; such a frame starts at 601.2c.
+    pub const TARGET_CHANGED: u8 = ALT_ASKED;
     /// The gift was asked (CR 601.2b): the answer is on the stack object's
     /// facts word (D-ARCH1), never asked again.
     pub const GIFT_ASKED: u8 = 64;
@@ -64,7 +67,7 @@ pub fn begin_resolving<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     card: ObjRef,
     free: bool,
 ) -> Result<(), StepError> {
-    begin_resolving_face(cx, seat, card, free, 0, 0)
+    begin_resolving_face(cx, seat, card, (free, false), 0, 0)
 }
 
 /// Casts `card` as `face` in `mode` during a resolution (CR 608.2g, 709.3,
@@ -73,11 +76,11 @@ pub fn begin_resolving_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     card: ObjRef,
-    free: bool,
+    (free, any_type): (bool, bool),
     face: u8,
     mode: u8,
 ) -> Result<(), StepError> {
-    begin_resolving_face(cx, seat, card, free, face, mode)
+    begin_resolving_face(cx, seat, card, (free, any_type), face, mode)
 }
 
 /// Whether `seat` can legally and affordably cast `card` as `(face, mode)`
@@ -92,7 +95,6 @@ pub(crate) fn face_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
 ) -> Result<bool, StepError> {
     use crate::exec::cast_flag;
     use gx_prog::spell::Timing;
-    use gx_state::event::emit::cast_as;
     use gx_state::zone::status;
     use gx_view::ce::part::layout;
 
@@ -102,9 +104,7 @@ pub(crate) fn face_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         return Ok(false);
     }
     if flags & cast_flag::MADNESS != 0 {
-        return Ok(
-            mode == cast_as::NORMAL && super::origin::madness::payable(cx, seat, card.slot, face)?
-        );
+        return super::origin::madness::payable(cx, seat, card.slot, (face, mode));
     }
     let prog = cx.env.derive.prog;
     let Some(slot) = cx.g.regions().slots.get(usize::from(card.slot)).copied() else {
@@ -125,10 +125,8 @@ pub(crate) fn face_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     let Some(mut spell) = super::faces::spell_at(cx.g, prog, card.slot, face) else {
         return Ok(false);
     };
-    let printed = prog.face(slot.card, face);
-    // CR 305.9, 118.6a: an uncastable type, or a face with no mana cost when
-    // not cast without paying its mana cost, cannot be cast.
-    if printed.types & super::UNCASTABLE != 0 || (!free && printed.no_cost) {
+    // CR 305.9: a card of an uncastable type cannot be cast.
+    if prog.face(slot.card, face).types & super::UNCASTABLE != 0 {
         return Ok(false);
     }
     // CR 608.2g: timing restrictions are ignored during resolution.
@@ -142,13 +140,21 @@ pub(crate) fn face_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     // CR 101.2, 601.3: "can't" beats the instruction to cast it.
     let from =
         crate::target::code_of(slot.zone, cx.g.regions().n).unwrap_or(crate::exec::zone_code::HAND);
-    super::ban::casting(
+    let any_type = !free && flags & cast_flag::ANY_TYPE != 0;
+    let leave = super::Spend::of(any_type, false);
+    let was = core::mem::replace(&mut cx.env.spend_for, leave);
+    let said = super::ban::casting(
         cx,
         seat,
-        (slot.card, face, mode, from),
+        (card.slot, slot.card, face, mode, from),
         spell.x != 0,
-        |cx| super::origin::testable(cx, seat, (card.slot, slot.card), &spell, !free, face),
-    )
+        |cx| {
+            let at = (card.slot, slot.card);
+            super::origin::testable(cx, seat, at, &spell, !free, face)
+        },
+    );
+    cx.env.spend_for = was;
+    said
 }
 
 /// Casts `card` transformed during a resolution (CR 310.12b, 712.8a, 608.2g):
@@ -179,7 +185,7 @@ pub fn begin_resolving_transformed<
     if !ok {
         return Ok(());
     }
-    begin_resolving_face(cx, seat, card, free, 1, cast_as::TRANSFORMED)
+    begin_resolving_face(cx, seat, card, (free, false), 1, cast_as::TRANSFORMED)
 }
 
 /// Casts `card` as `face` during the resolution of its madness trigger,
@@ -187,7 +193,8 @@ pub fn begin_resolving_transformed<
 /// 118.9; 608.2g: no timing test). The cast-as mode [`super::origin::MADNESS`]
 /// makes stage `TOTAL` lock that cost (`origin::base`). A card whose cost, with
 /// its targets, cannot be paid is not cast (05 "no dead end"), and the
-/// trigger then puts it into its owner's graveyard.
+/// trigger then puts it into its owner's graveyard. So is a card cast for the cost that an effect names
+/// ([`Env::cost_for`](super::super::Env::cost_for)), which `begin::open` writes into the frame.
 pub fn begin_resolving_madness<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -196,15 +203,19 @@ pub fn begin_resolving_madness<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     mode: u8,
 ) -> Result<(), StepError> {
     use gx_state::event::emit::cast_as;
-    if mode != cast_as::NORMAL
-        || gx_state::store::resolve(cx.g.regions().slots, card).is_none()
+    if gx_state::store::resolve(cx.g.regions().slots, card).is_none()
         || crate::control::priority::split_second(cx)
-        || !super::origin::madness::payable(cx, seat, card.slot, face)?
+        || !super::origin::madness::payable(cx, seat, card.slot, (face, mode))?
     {
         return Ok(());
     }
     let mut r = begin::prepare(cx, seat, super::faces::arg(card.slot, face, mode))?;
-    r.cast_as = super::origin::MADNESS;
+    // A half or an inset keeps its own mode, and the frame says what it is cast for.
+    match cx.env.cost_for {
+        Some(_) => {}
+        None if mode == cast_as::NORMAL => r.cast_as = super::origin::MADNESS,
+        None => r.price |= super::price::MIRACLE,
+    }
     begin::open(cx, r)
 }
 
@@ -212,15 +223,12 @@ fn begin_resolving_face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     card: ObjRef,
-    free: bool,
+    (free, any_type): (bool, bool),
     face: u8,
     mode: u8,
 ) -> Result<(), StepError> {
-    let flags = if free {
-        crate::exec::cast_flag::FREE
-    } else {
-        0
-    };
+    let flags = (u16::from(free) * crate::exec::cast_flag::FREE)
+        | (u16::from(any_type) * crate::exec::cast_flag::ANY_TYPE);
     if !face_payable(cx, seat, card, flags, (face, mode))? {
         return Ok(());
     }
@@ -229,6 +237,12 @@ fn begin_resolving_face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let mut r = begin::prepare(cx, seat, super::faces::arg(card.slot, face, mode))?;
     if free {
         r.flags = flag::FREE;
+    } else if any_type {
+        if mode == gx_state::event::emit::cast_as::NORMAL {
+            r.cast_as = super::origin::exile_permit::HELD_CAST_AS;
+        } else {
+            r.price |= super::price::ANY_TYPE;
+        }
     }
     begin::open(cx, r)
 }
@@ -388,23 +402,28 @@ pub(super) fn kept_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     at: usize,
     o: ObjRef,
     i: usize,
-) -> Option<u32> {
+) -> Result<Option<u32>, StepError> {
     if !renews_targets(cx, at)
         || must_change(cx, at)
         || gx_state::mutant::on("copy-target-must-change")
     {
-        return None;
+        return Ok(None);
     }
-    let v = *super::targets_of(cx.g, o, i + 1).get(i)?;
-    if v == crate::exec::UNCHOSEN || super::shared::has_to_change(cx, o, i) {
-        return None;
+    let v = super::targets_of(cx.g, o, i + 1).get(i).copied();
+    let Some(v) = v.filter(|&v| v != crate::exec::UNCHOSEN) else {
+        return Ok(None);
+    };
+    // Whether it has to change reads what the targets are (CR 115.7d).
+    cx.pull(gx_view::derive::ViewId::Chars)?;
+    if super::shared::has_to_change(cx, o, i) {
+        return Ok(None);
     }
     let seats = cx.seats() as u32;
-    Some(if v < seats {
+    Ok(Some(if v < seats {
         v
     } else {
         super::SLOT_BASE + u32::from(ObjRef::from_u32(v).slot)
-    })
+    }))
 }
 
 /// The target decision's candidates for target `i` of `o` (CR 601.2c): the
@@ -424,7 +443,7 @@ pub(super) fn list_keeping<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         joint::filter_word(specs, i).filter(|_| !super::candidates::total::has_cap(cx, o.slot, i));
     // CR 115.3, 115.7: the one it has is not offered again once the copy has
     // chosen it for an earlier target of the same word.
-    let mut keep = kept_answer(cx, at, o, i);
+    let mut keep = kept_answer(cx, at, o, i)?;
     if keep.is_some() && !gx_state::mutant::on("copy-kept-target-may-repeat") {
         // Engine point (CR 115.3, 707.10c): a place of a filter-form word may keep the
         // target an earlier place of its word now names.
@@ -512,7 +531,7 @@ fn place_must_keep<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let ts = super::targets_of(cx.g, o, hi);
     let mut codes = [None; 8];
     for (c, &v) in codes.iter_mut().zip(&ts).take(hi) {
-        *c = listed_as(cx, v);
+        *c = super::code_of(cx.g, v);
     }
     let earlier = ts.get(lo..i).unwrap_or(&[]);
     let (mut displaced, mut held) = (0usize, [None; 8]);
@@ -534,20 +553,6 @@ fn place_must_keep<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         true
     })?;
     Ok(!legal && displaced >= spare)
-}
-
-/// The code a candidate list gives target value `v`: a seat as it is, an object while its
-/// slot still holds it (CR 400.7: one that left is a new object).
-fn listed_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    v: u32,
-) -> Option<u32> {
-    if v < cx.seats() as u32 {
-        return Some(v);
-    }
-    let r = ObjRef::from_u32(v);
-    let s = cx.g.regions().slots.get(usize::from(r.slot))?;
-    (s.incarnation == r.incarnation).then_some(super::SLOT_BASE + u32::from(r.slot))
 }
 
 /// Whether `DONE` at target `i` of the stack object in `slot` is already an
@@ -617,7 +622,7 @@ pub(super) fn done_keeps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     o: ObjRef,
     i: usize,
 ) -> Result<bool, StepError> {
-    let Some(kept) = kept_answer(cx, at, o, i) else {
+    let Some(kept) = kept_answer(cx, at, o, i)? else {
         return Ok(false);
     };
     if !keeps_by_done_taken(cx, o.slot, i) {
@@ -667,7 +672,7 @@ pub(super) fn nothing_to_choose<J: Journal, L: FullLog + ?Sized, G: GameStore, C
         return Ok(false);
     }
     let i = cx.read(at + super::CURSOR, 1) as usize;
-    let Some(kept) = kept_answer(cx, at, o, i) else {
+    let Some(kept) = kept_answer(cx, at, o, i)? else {
         return Ok(false);
     };
     let mut codes = [0u32; 2];
@@ -694,7 +699,9 @@ pub(super) fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if stale || renews_targets(cx, at) && copys_new_targets(cx, o) {
         return new_targets_chosen(cx, f).map(Some);
     }
-    if !super::modes::targets_legal(cx, o, spell)? {
+    // CR 608.2b: each target was legal as it was chosen, and only a departure (CR 800.4a) changes one in
+    // the middle of the cast. That is seen as the spell resolves, as of an activated ability.
+    if !super::modes::targets_legal(cx, o, spell)? && !super::super::leave::gone_since(cx, at) {
         return super::abandon(cx, f).map(Some);
     }
     if cx.read(at + FLAGS, 1) as u8 & flag::NEW_TARGETS != 0 {
@@ -745,7 +752,7 @@ pub(super) fn new_targets_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     Ok(Flow::Continue)
 }
 
-/// The distinct objects the spell `o` targets now and did not when mark `h`
+/// The distinct objects and players the spell `o` targets now and did not when mark `h`
 /// opened, before its new targets were chosen (CR 115.7), and how many: an
 /// object that stays a target, at the same place or another, does not become
 /// one. The old targets are the mark's own records, so no state holds them.
@@ -776,8 +783,7 @@ fn newly_aimed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let old = r.mb.word_at_mark(h, pool::TARGETS, j);
             old.filter(|_| !(late && j < i)).unwrap_or_else(|| now(j)) == v
         };
-        if v >= crate::exec::SEAT_LIMIT
-            && (kept_again || !(first..first + count).any(had))
+        if (kept_again || !(first..first + count).any(had))
             && !new.get(..n).unwrap_or(&[]).contains(&v)
             && let Some(dst) = new.get_mut(n)
         {

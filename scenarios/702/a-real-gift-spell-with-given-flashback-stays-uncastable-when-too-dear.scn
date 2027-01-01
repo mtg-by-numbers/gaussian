@@ -1,0 +1,28 @@
+# 03e356ae has flashback for its own cost of {4}{U} here (be2b3954), and {2} less with its promised
+# target (e233cb5b): {1}{U} pays for neither way.
+scenario a-real-gift-spell-with-given-flashback-stays-uncastable-when-too-dear
+cites 702.174m
+source cr-rule 702.174m
+seats 4
+format commander
+tag static cast targets oracle multiplayer
+def "Ink Fighter" oracle e233cb5b-7237-4271-8157-9179cc897b6c
+def "Deep Read" oracle 03e356ae-f1e8-4730-8d2b-b9e2f32db915
+def "Night Library" oracle be2b3954-e4d7-438c-a549-252bd7f4a9bd
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Ink Fighter" as @k
+card p1 battlefield "Night Library" as @lib
+card p1 graveyard "Deep Read" as @v
+card p2 battlefield "Moss Bear" as @b
+mana p1 {1}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @v given-flashback

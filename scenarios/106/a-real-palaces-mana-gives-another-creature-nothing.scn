@@ -1,0 +1,46 @@
+# The mana of aa6723a2-75da-49f5-a1ba-cbfa82c55301 pays for a creature spell that is no commander:
+# no additional counter, though p1's commander was cast from the command zone before (CR 106.6,
+# 903.3).
+scenario a-real-palaces-mana-gives-another-creature-nothing
+cites 106.6
+source cr-rule 106.6
+seats 4
+format commander
+tag cast mana commander oracle multiplayer
+def "Stand-in Palace" oracle aa6723a2-75da-49f5-a1ba-cbfa82c55301
+def "Stand-in Hound" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Stand-in Lion" oracle 60ba93eb-39e6-4af2-9c66-cd38f72daff2
+
+[setup]
+commander p1 "Stand-in Hound" as @c
+card p1 battlefield "Stand-in Palace" as @b
+card p1 hand "Stand-in Lion" as @l
+mana p1 {W}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c +1/+1 0
+
+[actions]
+p1 activate @b ability 1
+p1 cast @l
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l battlefield
+counter @l +1/+1 0

@@ -1,0 +1,35 @@
+# A real creature (Oracle id 6d7f3139) draws a card for {1} and two +1/+1 counters. It has no more, so it dies, and its ability
+# is on the stack still (CR 118.3, 113.7a).
+scenario a-real-creature-that-gives-its-last-counters-for-a-cost-still-draws
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag activate cost counters oracle
+def "Stand-in Advisor" oracle 6d7f3139-9776-43bb-ae12-12ed4f5c3a51
+
+[setup]
+card p1 battlefield "Stand-in Advisor" as @s counter +1/+1 2
+mana p1 {U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @s 0
+
+[actions]
+p1 activate @s ability 0
+p1 choose @s
+p1 choose @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+zone @s graveyard

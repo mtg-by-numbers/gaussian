@@ -1966,6 +1966,173 @@
     "tried": 39
    },
    "parity": null
+  },
+  {
+   "bench": {
+    "against": "3dbe90d5e2d9",
+    "baseline": "3dbe90d5e2d9",
+    "drift_pct": {
+     "blob@4": 0.0,
+     "cast_resolve@4": 0.0,
+     "cmdr_mix@4": 0.0,
+     "cmdr_tokens@4": 0.0,
+     "derive_dirty1@4": 0.0,
+     "derive_dirty1@8": 0.0,
+     "fork@4": 0.0,
+     "legal@4": 0.0,
+     "legal@8": 0.0,
+     "real_cmdr_game@4": 0.0,
+     "real_cmdr_whole@4": 0.0,
+     "replace_choice@4": 0.0,
+     "search_mark@4": 0.0,
+     "search_mark@8": 0.0,
+     "search_redeal_cmdr@4": 0.0,
+     "search_sim_cmdr_d32_fork@4": 0.0,
+     "search_sim_cmdr_d32_mark@4": 0.0,
+     "search_sim_cmdr_d48_fork@4": 0.0,
+     "search_sim_cmdr_d48_mark@4": 0.0,
+     "search_sim_cmdr_d8_fork@4": 0.0,
+     "search_sim_cmdr_d8_mark@4": 0.0,
+     "search_tree_cmdr_s100@4": 0.0,
+     "search_tree_cmdr_s100_held8@4": 0.0,
+     "search_tree_cmdr_s100_opp0@4": 0.0,
+     "search_tree_cmdr_s100_skip@4": 0.0,
+     "search_tree_cmdr_s400@4": 0.0,
+     "search_tree_cmdr_s64@4": 0.0,
+     "transition@4": 0.0,
+     "transition@8": 0.0,
+     "trigger_wipe@4": 0.0,
+     "undo_1@4": 0.0
+    },
+    "rows": {
+     "blob@4": 2282630.0,
+     "cast_resolve@4": 202134.2,
+     "cmdr_mix@4": 196187286.0,
+     "cmdr_tokens@4": 197676196.0,
+     "derive_dirty1@4": 1033.5,
+     "derive_dirty1@8": 1051.5,
+     "fork@4": 50869.0,
+     "legal@4": 719.0,
+     "legal@8": 740.0,
+     "real_cmdr_game@4": 15692.7,
+     "real_cmdr_whole@4": 102486749.8,
+     "replace_choice@4": 8788.0,
+     "search_mark@4": 15722.8,
+     "search_mark@8": 16967.4,
+     "search_redeal_cmdr@4": 199234.5,
+     "search_sim_cmdr_d32_fork@4": 751355.8,
+     "search_sim_cmdr_d32_mark@4": 875304.0,
+     "search_sim_cmdr_d48_fork@4": 1087678.6,
+     "search_sim_cmdr_d48_mark@4": 1290099.7,
+     "search_sim_cmdr_d8_fork@4": 274005.6,
+     "search_sim_cmdr_d8_mark@4": 277542.8,
+     "search_tree_cmdr_s100@4": 33385471.6,
+     "search_tree_cmdr_s100_held8@4": 28295494.3,
+     "search_tree_cmdr_s100_opp0@4": 88396239.1,
+     "search_tree_cmdr_s100_skip@4": 44067042.6,
+     "search_tree_cmdr_s400@4": 151269764.8,
+     "search_tree_cmdr_s64@4": 20322047.2,
+     "transition@4": 5584.8,
+     "transition@8": 4181.5,
+     "trigger_wipe@4": 634984.2,
+     "undo_1@4": 940.0
+    },
+    "tolerance_pct": 2.0
+   },
+   "census": {
+    "cards": 32731,
+    "checked": 9064,
+    "compiled": 29715
+   },
+   "commit": "83b6cba17254edc69dcee601cd1d42359d11dc0d",
+   "date": "2026-12-30T00:51:27-07:00",
+   "four_seat": {
+    "deccap": 0,
+    "games": 1600,
+    "stalled": 0
+   },
+   "ledger": {
+    "deferred": 297,
+    "edge": 1602,
+    "fixture": 339,
+    "ids": 3330,
+    "na": 463,
+    "not_impl": 436,
+    "partial": 112,
+    "proven": 2022,
+    "sections": {
+     "1": {
+      "deferred": 16,
+      "na": 86,
+      "not_impl": 52,
+      "partial": 24,
+      "proven": 352
+     },
+     "2": {
+      "deferred": 1,
+      "na": 58,
+      "not_impl": 9,
+      "partial": 3,
+      "proven": 63
+     },
+     "3": {
+      "deferred": 1,
+      "na": 59,
+      "not_impl": 12,
+      "partial": 4,
+      "proven": 104
+     },
+     "4": {
+      "deferred": 6,
+      "na": 21,
+      "not_impl": 7,
+      "partial": 4,
+      "proven": 49
+     },
+     "5": {
+      "deferred": 2,
+      "na": 20,
+      "not_impl": 2,
+      "partial": 9,
+      "proven": 132
+     },
+     "6": {
+      "deferred": 0,
+      "na": 26,
+      "not_impl": 40,
+      "partial": 15,
+      "proven": 255
+     },
+     "7": {
+      "deferred": 33,
+      "na": 178,
+      "not_impl": 310,
+      "partial": 52,
+      "proven": 1004
+     },
+     "8": {
+      "deferred": 145,
+      "na": 8,
+      "not_impl": 2,
+      "partial": 1,
+      "proven": 27
+     },
+     "9": {
+      "deferred": 93,
+      "na": 7,
+      "not_impl": 2,
+      "partial": 0,
+      "proven": 36
+     }
+    },
+    "shared": 24,
+    "weak": 81
+   },
+   "mutants": {
+    "killed": 5,
+    "tried": 5
+   },
+   "parity": null
   }
  ],
  "schema": 1

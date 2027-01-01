@@ -1,0 +1,84 @@
+# Four seats. CR 603.3: a real {3}{W} Equipment (Oracle id
+# 9cc52afb-9788-46f6-9f9b-347513f8a64f) triggers on entering to create a 2/2
+# red Dwarf creature token and attach itself to that token, granting +1/+2. On
+# the first copy, the Dwarf token enters and is equipped as a 3/4. On a second
+# copy, when p2 destroys the Equipment in response to the ETB trigger, the
+# trigger still creates an unequipped 2/2 red Dwarf creature token.
+scenario real-std-etb-equipment-dwarf-token-attach-9cc52afb-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger etb equipment dwarf-token source-gone
+def "Stand-in Axe" oracle 9cc52afb-9788-46f6-9f9b-347513f8a64f
+def "Stand-in Shatter" oracle 84d32e68-72b9-432d-a023-7bc6a26b8ad0
+
+[setup]
+card p1 hand "Stand-in Axe" as @eq1
+card p1 hand "Stand-in Axe" as @eq2
+card p2 hand "Stand-in Shatter" as @shatter
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {6}{W}{W}
+mana p2 {1}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @eq1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @eq1 battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @dw1 "Dwarf"
+attached @eq1 @dw1
+power @dw1 3
+toughness @dw1 4
+
+[actions]
+p1 cast @eq2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @eq2 battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 cast @shatter target @eq2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @eq2 graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @dw2 "2/2 Dwarf"
+power @dw2 2
+toughness @dw2 2

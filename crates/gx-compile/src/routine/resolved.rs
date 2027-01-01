@@ -79,6 +79,21 @@ pub(super) fn prologue(b: &Body, t: &mut Text<'_>) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// `Expr::TimesActivated` as an operand (CR 602.2, 602.5b): how often the ability on the stack was
+/// activated this turn. The cost of the ability counts it (`layout::abilities`), so nothing but the
+/// body of an activated ability can ask.
+pub(super) fn activated(t: &mut Text<'_>) -> Result<String, Refusal> {
+    if !t.activated {
+        return Err("engine:activations outside an activated ability".into());
+    }
+    let r = t.reg()?;
+    t.lines.push(format!(
+        "GET r{r}, ctx.self, #{}",
+        gx_prog::filter::prop::ACTIVATED_THIS_TURN
+    ));
+    Ok(format!("r{r}"))
+}
+
 /// The register holding the count (`Expr::TimesResolved` as an operand).
 pub(super) fn read(t: &Text<'_>) -> Result<String, Refusal> {
     t.resolved

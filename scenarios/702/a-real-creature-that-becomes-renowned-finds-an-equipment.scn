@@ -1,0 +1,52 @@
+# Four seats. A creature (1f101363-c7d1-405a-b3a9-e93b46928dbf) deals combat damage to p2 and becomes renowned: its player
+# may find an Equipment.
+scenario a-real-creature-that-becomes-renowned-finds-an-equipment
+cites 702.112b
+source cr-rule 702.112b
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Armed" oracle 1f101363-c7d1-405a-b3a9-e93b46928dbf
+def "Card Gear" oracle 25143290-2dd5-4def-a857-a1db6d3ed2eb
+
+[setup]
+card p1 battlefield "Card Armed" as @c
+card p1 library "Card Gear" as @k
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat number 3
+priority p1
+tape shuffle p1 12 11 10 9 8 7 6 5 4 3 2 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @k
+
+[expect]
+renowned @c
+counter @c +1/+1 1
+stack 0
+zone @k hand

@@ -1,0 +1,31 @@
+# -7: no instant or sorcery among the ten; no choice and no copies.
+scenario a-real-walker-exiles-ten-cards-with-no-spell-to-copy
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag oracle activate copy
+def "Stand-in 68e12748" oracle 68e12748-9a7b-4e99-a6de-be097a269342
+def "Stand-in 4457ed35" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in 5748ebf1" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Stand-in 14c8f55d" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+[setup]
+life p2 40
+card p1 battlefield "Stand-in 68e12748" as @ch counter loyalty 7
+card p2 battlefield "Stand-in 14c8f55d" as @g
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+[actions]
+p1 activate @ch ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority
+count p1 exile 10
+zone @ch graveyard

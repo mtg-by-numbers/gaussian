@@ -10,7 +10,7 @@ use gx_front::ir::ability::Ability;
 use gx_front::ir::effect::{Body, Destination, Effect, Players, Target, TargetKind};
 use gx_front::ir::filter::{CardType, Filter, ObjRef, ObjSet, Zone};
 use gx_front::json::{Value, parse};
-use gx_front::lower::{ability, counter, families};
+use gx_front::lower::{ability};
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -29,18 +29,6 @@ fn counter_op(dest_json: &str, dest_when_json: &str) -> Value {
 }
 
 const GRAVEYARD_DEST: &str = r#"{"OwnersGraveyard":{"counters":[],"states":[]}}"#;
-
-#[test]
-fn counter_registers_its_kinds() {
-    assert!(counter::KINDS.contains(&"Operation::Counter"));
-    assert!(counter::KINDS.contains(&"ObjectKind::Spell"));
-    let f = families::ALL
-        .iter()
-        .find(|f| f.name == "counter")
-        .expect("the counter family is registered");
-    assert_eq!(f.kinds, counter::KINDS);
-    assert_eq!(f.version, counter::VERSION);
-}
 
 /// CR 701.6a, 115.1: the three stack spell target shapes (`Any`,
 /// `Not(CardType Creature)`, `AnyOf([CardType Creature, CardType Planeswalker])`)
@@ -137,10 +125,22 @@ fn a_counter_destination_lowers_and_a_conditional_one_refuses() {
         Some("shape:counter destination")
     );
 
-    let conditional = counter_op(GRAVEYARD_DEST, r#"{"kind":"Always"}"#);
+    let conditional = counter_op(
+        r#"{"Exile":{"visibility":"FaceUp","counters":[],"states":[]}}"#,
+        r#"{"kind":"CardType","args":"Creature"}"#,
+    );
     assert_eq!(
-        ability::effect(&conditional).err().as_deref(),
-        Some("shape:counter destination")
+        ability::effect(&conditional),
+        Ok(Effect::CounterWhen {
+            on: ObjSet::One(ObjRef::Target(0)),
+            to: Destination::Exile,
+            when: Box::new(Filter::Type(gx_ir::filter::CardType::Creature)),
+        })
+    );
+    let unknown_when = counter_op(GRAVEYARD_DEST, r#"{"kind":"Always"}"#);
+    assert_eq!(
+        ability::effect(&unknown_when).err().as_deref(),
+        Some("ObjectFilter::Always")
     );
 
     let with_counters = counter_op(

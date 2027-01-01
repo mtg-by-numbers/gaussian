@@ -1,0 +1,25 @@
+# The roll to visit is a 4 and an effect adds 2 to it: a 6 is lit up on the Attraction, so it is visited.
+scenario a-real-roll-to-visit-has-its-result-changed
+cites 703.4g 701.52a
+source cr-rule 703.4g
+seats 4
+format commander
+tag attraction oracle multiplayer
+def "Stand-in Ride" oracle 2155f3d8-c876-42bc-b546-a476425a4133
+
+[setup]
+card p1 battlefield "Stand-in Ride" as @a
+card p1 battlefield "Stub Die Plus Two" as @p
+tape die 6 4
+turn p1 upkeep
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+stack 1

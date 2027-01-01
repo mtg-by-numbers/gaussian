@@ -21,6 +21,8 @@ group! {
     /// A cost modifier that counts the caster's permanents of a type (granted affinity, CR
     /// 702.41a) counts every player's (wrong, CR 601.2f).
     GrantedAffinityCountsEveryController,
+    /// A spell cast from another player's hand was cast from "your hand" (wrong, CR 109.5, 402.1).
+    CastFromAnyHandIsYours,
     /// A static granting convoke or improvise is ignored (wrong, CR 702.51a).
     GrantedTapPayIgnored,
     /// A static granting convoke or improvise ignores its spell filter (wrong, CR 702.51a).
@@ -28,6 +30,8 @@ group! {
     /// A static granting convoke or improvise reaches every player's spells, not only its
     /// controller's (wrong, CR 702.51a, 613.1f).
     GrantedTapPayAnyController,
+    /// A static granting delve is ignored (wrong, CR 702.66a).
+    GrantedDelveIgnored,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -43,9 +47,11 @@ pub const POINTS: &[(M, &str)] = &[
         M::GrantedAffinityCountsEveryController,
         "granted-affinity-counts-every-controller",
     ),
+    (M::CastFromAnyHandIsYours, "cast-from-any-hand-is-yours"),
     (M::GrantedTapPayIgnored, "granted-tap-pay-ignored"),
     (M::GrantedTapPayAnySpell, "granted-tap-pay-any-spell"),
     (M::GrantedTapPayAnyController, "granted-tap-pay-any-controller"),
+    (M::GrantedDelveIgnored, "granted-delve-ignored"),
 ];
 
 /// No mutation here is rule-wide: it applies to its scoped scenarios.
@@ -53,6 +59,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 const TAP_PAY_STEMS: &[&str] = &[
     "artifact-spells-you-cast-have-convoke-taps-creatures-for-artifacts-only",
+    "a-real-creature-grants-convoke-to-noncreature-spells-cast-from-exile",
 ];
 
 const IMPROVISE_STEMS: &[&str] = &[
@@ -68,9 +75,38 @@ const OPPONENT_STEM: &[&str] = &["an-opponents-artifact-spell-gets-no-convoke-fr
 /// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
+        M::CastFromAnyHandIsYours,
+        &["603.4"],
+        &[
+            "a-real-creature-cast-from-an-opponents-hand-gives-no-mana",
+            "a-real-creature-cast-from-an-opponents-hand-destroys-nothing",
+        ],
+    ),
+    (
+        M::CastFromAnyHandIsYours,
+        &["402.1"],
+        &["a-real-creature-cast-from-an-opponents-hand-has-its-caster-lose"],
+    ),
+    (
+        M::CastFromAnyHandIsYours,
+        &["614.1c"],
+        &["a-real-creature-cast-from-an-opponents-hand-enters-with-its-counters"],
+    ),
+    (
+        M::CastFromAnyHandIsYours,
+        &["702.88a"],
+        &["a-real-rebound-spell-cast-from-an-opponents-hand-is-not-exiled"],
+    ),
+    (
+        M::CastFromAnyHandIsYours,
+        &["101.2"],
+        &["a-real-ban-on-casts-from-outside-the-hand-covers-the-hand-of-another"],
+    ),
+    (
         M::CastZoneOfEventIgnored,
         &["601.2a"],
         &[
+            "a-real-god-gives-rebound-to-its-players-instants-from-their-hand-alone",
             "a-real-cast-from-exile-trigger-hears-only-the-spell-cast-from-exile",
             "a-real-draw-on-a-cast-from-your-graveyard-hears-only-that-cast",
             "a-real-cast-from-hand-trigger-hears-hand-and-ignores-graveyard",
@@ -112,6 +148,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::GrantedTapPayIgnored, &["702.126c"], IMPROVISE_STEMS),
     (M::GrantedTapPayAnySpell, &["702.126c"], IMPROVISE_STEMS),
     (M::GrantedTapPayAnyController, &["702.126c"], IMPROVISE_OPPONENT_STEM),
+    (
+        M::GrantedDelveIgnored,
+        &["702.66a"],
+        &["a-real-dragon-grants-delve-to-your-spells-and-drains-mana-value"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -123,6 +164,7 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::EventCastNegationIgnored, "gx-core::trigger::cond"),
     (M::CastFromOfCostIgnored, "gx-core::control::cast::costmods"),
+    (M::CastFromAnyHandIsYours, "gx-state::facts"),
     (
         M::GrantedAffinityCountsEveryController,
         "gx-core::control::cast::costmods",
@@ -139,6 +181,7 @@ pub const HOMES: &[(M, &str)] = &[
         M::GrantedTapPayAnyController,
         "gx-core::control::cast::convoke::grant",
     ),
+    (M::GrantedDelveIgnored, "gx-core::control::cast::costmods"),
 ];
 
 /// The wrong-lowering toggle of a variant (none: an engine point).

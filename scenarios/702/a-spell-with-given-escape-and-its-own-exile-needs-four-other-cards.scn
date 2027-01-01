@@ -1,0 +1,30 @@
+# The same with three others: one card would have to pay for two parts (CR 118.3, 118.8).
+# The giver gives it to cards of one creature type, and another effect gives creature cards each type (CR 205.3m).
+scenario a-spell-with-given-escape-and-its-own-exile-needs-four-other-cards
+cites 702.138a 118.3
+source cr-rule 702.138a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Long Walk" oracle a4b37d16-95b3-4143-a0b2-ad9f2aba91f8
+def "All Shapes" oracle 9b2cdbed-c733-409b-b0e4-2c8960c25111
+def "Sewn Wing" oracle 10fd868f-45b3-4e2f-89d9-5c0b8a92f9fe
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Long Walk" back-face
+card p1 battlefield "All Shapes"
+card p1 graveyard "Sewn Wing" as @a
+card p1 graveyard "Plain Cub" as @c
+card p1 graveyard "Filler Card" as @y1
+card p1 graveyard "Filler Card" as @y2
+mana p1 {U}{U}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @a given-escape

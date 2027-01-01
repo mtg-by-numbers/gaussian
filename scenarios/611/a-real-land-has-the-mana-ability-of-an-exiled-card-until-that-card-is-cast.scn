@@ -1,0 +1,76 @@
+# p1 exiles two cards from hand as a cost (Oracle ids 4421ab7d-6d9b-4edd-b5a0-53a8ed84da6f and
+# 84ac3096-098a-477a-8907-fc30ac15f00f): the same land gains the mana ability of each until that card is
+# cast from exile. The second one's own mana helps to cast it. As it becomes cast, before it resolves,
+# the land loses what that card gave and keeps the ability of the other card (CR 611.2a), which p1 may
+# still cast, and which ends as that one becomes cast.
+scenario a-real-land-has-the-mana-ability-of-an-exiled-card-until-that-card-is-cast
+cites 611.2a
+source cr-rule 611.2a
+seats 4
+format commander
+tag exile cast mana layers oracle multiplayer
+def "Stand-in Doom" oracle 4421ab7d-6d9b-4edd-b5a0-53a8ed84da6f
+def "Stand-in Bandit" oracle 84ac3096-098a-477a-8907-fc30ac15f00f
+def "Green Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Doom" as @doom
+card p1 hand "Stand-in Bandit" as @band
+card p1 battlefield "Green Grove" as @land
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+mana p1 {19}{R}{G}
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-impulse @band
+
+[actions]
+p1 activate @doom target @land
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @band target @land
+
+[expect]
+zone @doom exile
+zone @band exile
+offered activate @land 1
+not-offered activate @land 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @land 1
+offered activate @land 2
+castable-impulse @doom
+
+[actions]
+p1 activate @land ability 2
+p1 cast @band as impulse
+p1 op UNTAP @land
+
+[expect]
+zone @band stack
+offered activate @land 1
+not-offered activate @land 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @doom as impulse
+
+[expect]
+zone @doom stack
+untapped @land
+not-offered activate @land 1

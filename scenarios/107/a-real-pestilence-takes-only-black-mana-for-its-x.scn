@@ -1,0 +1,63 @@
+# Only {B} may be spent on the {X} of 104095ed-55e3-408e-bf70-4fe06bb16d2f: with {B}{B}{B}{R}{C}
+# an X of 1 takes one {B}, and then X is at most 2 (CR 107.3a, 106.6, 602.2b).
+scenario a-real-pestilence-takes-only-black-mana-for-its-x
+cites 107.3a
+source cr-rule 107.3a
+seats 4
+format duel
+tag activate mana oracle
+def "Stand-in Beast" oracle 104095ed-55e3-408e-bf70-4fe06bb16d2f
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Beast" as @b
+card p2 battlefield "Stand-in Bear" as @bear
+mana p1 {B}{B}{B}{R}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @b ability 0 x 1
+
+[expect]
+pool p1 4
+
+[actions]
+p1 activate @b ability 0
+
+[expect]
+offered amount 0
+offered amount 2
+not-offered amount 3
+
+[actions]
+p1 choose 2
+
+[expect]
+pool p1 2
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear graveyard
+life p1 18
+life p4 18
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 17
+life p4 17

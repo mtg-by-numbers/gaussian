@@ -24,6 +24,7 @@ fn static_reads_by_kind() {
     let st = gx_compile::filter::Subtypes::default();
     let mut by = BTreeMap::<String, Vec<String>>::new();
     for l in run.cards.iter() {
+        st.next_judged();
         let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
         let levels: Vec<gx_compile::class::ClassBar> = l
             .levels
@@ -50,10 +51,6 @@ fn static_reads_by_kind() {
     println!("static reads: {got:?}");
     assert_eq!(
         got,
-        [
-            ("engine:static host matches reads characteristic", 3),
-            ("engine:static host matches reads status", 4),
-            ("engine:static source matches reads characteristic", 3),
-        ]
+        [("engine:static source matches reads characteristic", 1)]
     );
 }

@@ -44,7 +44,7 @@ impl Program for Prog {
         }
     }
     fn subtypes(&self, card: u16, _face: u8) -> gx_prog::filter::Subtypes {
-        [if card == BEAR { 11 } else { 12 }, 0, 0, 0]
+        [if card == BEAR { 11 } else { 12 }, 0, 0, 0, 0, 0]
     }
     fn subtype_types(&self, _id: u16) -> u16 {
         types::CREATURE

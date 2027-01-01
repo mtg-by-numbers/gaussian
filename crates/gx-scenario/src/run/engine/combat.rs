@@ -71,9 +71,11 @@ macro_rules! on_game {
     };
 }
 
-/// The face nibbles of a face-down cast from a graveyard: by a rule for one spell
-/// of each type, by a once-each-turn rule (`top_permit::down`, CR 708.4, 601.3).
-pub(super) const YARD_DOWN: [u8; 2] = [7, 8];
+/// The face nibbles of a face-down cast from a graveyard: by a permission of the card's own or one
+/// that names it, by a rule for one spell of each type (its creature spell), by a once-each-turn rule,
+/// and by the second for a type that an effect gives the spell (`top_permit::down`, CR 702.37c, 708.4,
+/// 601.3, 205.2a).
+pub(super) const YARD_DOWN: [u8; 7] = [0, 7, 8, 9, 10, 12, 13];
 
 impl CoreEngine {
     /// The live slot a handle currently names, if on any zone with its bound incarnation.
@@ -93,16 +95,20 @@ impl CoreEngine {
         on_game!(self, g => Some(g.rule_choice_pending()), None)
     }
 
-    /// Whether the open replacement choice offers one whose source is `handle` (CR 616.1).
-    pub fn offers_replacement_of(&mut self, handle: &str) -> Option<Result<bool, Refusal>> {
-        on_game!(self, g => Some(g.offers_replacement_of(handle)), None)
+    /// The number of the effect on offer whose source is `handle`, at an open replacement choice (CR 616.1).
+    pub fn replacement_of(&mut self, handle: &str) -> Option<Result<Option<u32>, Refusal>> {
+        on_game!(self, g => Some(g.replacement_of(handle)), None)
     }
 
     /// Whether `handle` is offered as a bandmate at the pending band choice (CR 508.1e).
     pub fn band_offered(&mut self, handle: &str) -> bool {
         on_game!(
             self,
-            g => g.band_pair(handle).is_some_and(|[c, _]| matches!(g.listed(c), Ok(true))),
+            g => {
+                // Another question lists its choices with the same small numbers.
+                matches!(g.pending_kind(), Ok(Some((FrameKind::DeclareAttackers, cb::attack::pc::BAND))))
+                    && g.band_pair(handle).is_some_and(|[c, _]| matches!(g.listed(c), Ok(true)))
+            },
             false
         )
     }
@@ -135,13 +141,14 @@ impl<G: Layout> Game<G> {
         }))
     }
 
-    fn offers_replacement_of(&mut self, handle: &str) -> Result<bool, Refusal> {
+    fn replacement_of(&mut self, handle: &str) -> Result<Option<u32>, Refusal> {
         let topic = gx_core::control::Topic::Replacement;
         let Some(dec) = self.pending()?.filter(|d| d.topic == topic) else {
-            return Ok(false);
+            return Ok(None);
         };
         let slot = self.chosen_slot(handle);
-        Ok(slot.is_some_and(|slot| self.replacement_code(&dec, slot).is_ok()))
+        let code = slot.and_then(|slot| self.replacement_code(&dec, slot).ok());
+        Ok(code.map(gx_core::legal::arg_of))
     }
 
     /// The action code an `attack` or `block` names.
@@ -224,15 +231,19 @@ impl<G: Layout> Game<G> {
                 Some([c, c])
             }
             (Verb::Cast, [Arg::Handle(h), Arg::Int(mode)]) => {
-                let slot = self.slot_of(h).ok()? as u16;
+                let slot = self.slot_of_card(h).ok()? as u16;
                 let face = u8::try_from(*mode >> 8).ok()?;
                 let mode = (*mode & 0xff) as u8;
                 let c = |f| code(class::CAST, gx_core::control::cast::operand(slot, f, mode));
                 // CR 708.4: from a graveyard the face nibble names the rule used.
-                Some(match self.yard_down(slot, face, mode) {
-                    true => YARD_DOWN.map(c),
-                    false => [c(face); 2],
-                })
+                let by = self
+                    .yard_down(slot, face, mode)
+                    .then_some(YARD_DOWN)
+                    .and_then(|all| {
+                        all.into_iter()
+                            .find(|&f| self.listed(c(f)).unwrap_or(false))
+                    });
+                Some([c(by.unwrap_or(face)); 2])
             }
             (Verb::Activate, [Arg::Handle(h), Arg::Int(i)]) => {
                 // A permanent that entered during the game (played, cast,
@@ -262,11 +273,19 @@ impl<G: Layout> Game<G> {
             // An object choice candidate: `CHOOSE | slot` for a library search (701.23a),
             // `CHOOSE | OBJECT_BASE + slot` for all object choices (#642 option A).
             [Arg::Word(w), Arg::Handle(h)] if w == "choose" => {
+                let slot = self.chosen_slot(h)?;
+                // A question of what is attacked numbers its defenders (CR 508.4), as the action
+                // `choose @h` reads it; one that is not on the list is never listed.
+                match self.defender_code(slot) {
+                    Ok(Some(c)) => return Some([c, c]),
+                    Err(_) => return Some([code(class::CHOOSE, u32::from(u16::MAX)); 2]),
+                    Ok(None) => {}
+                }
                 let base = match self.pending().ok().flatten().map(|d| d.topic) {
                     Some(Topic::Library) => 0,
                     _ => OBJECT_BASE,
                 };
-                code(class::CHOOSE, base + self.chosen_slot(h)? as u32)
+                code(class::CHOOSE, base + slot as u32)
             }
             // A seat candidate of a mixed or seat choice (701.34a, 310.12a).
             [Arg::Word(w), Arg::Seat(s)] if w == "choose" => self.offered_player(s.0)?,
@@ -544,6 +563,9 @@ fn combat_power<G: Layout>(cx: &mut GameCx<'_, '_, G>, u: &cb::Unit) -> u32 {
     }
     let rule = cx.env.derive.prog.has_rules()
         && chars::toughness_damage(&cx.d.view(), usize::from(u.obj.slot));
+    if u.power < 0 && !rule && cb::damage::as_positive(cx, u) {
+        return u32::from(u.power.unsigned_abs());
+    }
     chars::combat_damage(i32::from(u.power), i32::from(u.toughness), rule)
 }
 

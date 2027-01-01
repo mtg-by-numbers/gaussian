@@ -18,6 +18,8 @@
 //!   LKI references released; a dropped state trigger clears `on_stack`.
 //! - `DelayedAdd`: `a` is the payload offset of the staged 12-word delayed
 //!   record; the lowest free delayed row takes it (CR 603.7).
+//!   With `cause` bit [`delayed_add::SOURCE`] no record is made: the record in row `c` takes the
+//!   staged image as the last-known row of its source (CR 603.7d, 608.2h).
 //! - `DelayedEnd`: `c` is the delayed row, which must be in use (CR 603.7b, 603.7c).
 //!
 //! Journal: whole prior rows and free words go to [`region::PENDING`]
@@ -50,6 +52,15 @@ pub mod pend {
     pub const GROUP_FACTS: u8 = 128;
 }
 
+/// `DelayedAdd.cause` bits.
+pub mod delayed_add {
+    /// No new record: delayed record `c` takes the 36-word LKI image that is staged as its
+    /// source's, as the source leaves (CR 603.7d, 608.2h).
+    pub const SOURCE: u8 = 1;
+    /// The image is followed by its facts word, 4 u16 words (D-ARCH1).
+    pub const FACTS: u8 = 2;
+}
+
 /// `PendingLki.cause` bits.
 pub mod pending_lki {
     /// The image is followed by its facts word, 4 u16 words (D-ARCH1).
@@ -57,6 +68,11 @@ pub mod pending_lki {
     /// An ability of the source that waits reads what it is attacking: the row keeps it
     /// (CR 608.2h; `spill::attacking`).
     pub const ATTACKED: u8 = 2;
+    /// Some ability of the game asks what blocked its source: the row keeps what blocked this one
+    /// (CR 608.2h; `spill::attached`).
+    pub const FOUGHT: u8 = 4;
+    /// Some ability of the game counts stickers: the row keeps those of this object (CR 123.4, 608.2h).
+    pub const STICKERS: u8 = 8;
 }
 
 /// `TriggerPut.cause` values.
@@ -148,6 +164,7 @@ pub fn pending_to_bytes(p: &Pending) -> [u8; Pending::SIZE] {
 }
 
 /// A pending record from its 24 spec bytes.
+#[inline(always)] // As a call it cost 1,944 instructions a step of `trigger_wipe`.
 pub fn pending_from_bytes(b: &[u8]) -> Pending {
     let mut r = R { b, at: 0 };
     Pending {
@@ -175,8 +192,15 @@ pub fn delayed_to_bytes(p: &Delayed) -> [u8; Delayed::SIZE] {
     w.put(&p.subject_filter.to_le_bytes());
     w.put(&p.named_lki.to_le_bytes());
     w.put(&p.expires.to_le_bytes());
-    w.put(&[p.kind, p.qualifier, p.controller, p.flags, p.player]);
-    w.put(&p.reserve);
+    w.put(&[
+        p.kind,
+        p.qualifier,
+        p.controller,
+        p.flags,
+        p.player,
+        p.reserve,
+    ]);
+    w.put(&p.number.to_le_bytes());
     b
 }
 
@@ -195,7 +219,8 @@ pub fn delayed_from_bytes(b: &[u8]) -> Delayed {
         controller: r.u8(),
         flags: r.u8(),
         player: r.u8(),
-        reserve: [r.u8(), r.u8(), r.u8()],
+        reserve: r.u8(),
+        number: r.u16(),
     }
 }
 
@@ -230,6 +255,7 @@ pub fn lki_to_bytes(l: &Lki) -> [u8; Lki::SIZE] {
 }
 
 /// An LKI record from its 72 spec bytes.
+#[inline(always)] // As a call it cost 4,464 instructions a step of `trigger_wipe`.
 pub fn lki_from_bytes(b: &[u8]) -> Lki {
     let mut r = R { b, at: 0 };
     Lki {
@@ -372,7 +398,7 @@ fn lowest_free_but(words: &[u32], rows: usize, skip: Option<usize>) -> Option<us
 /// A trigger mark to write: its row, and whether it takes a free row.
 pub(super) type MarkPlan = Option<(usize, bool)>;
 
-mod full;
+pub(super) mod full;
 use full::{delayed_full, hold_full, lki_full, pend_full, trig_full, word_full};
 
 mod bytes;
@@ -395,13 +421,15 @@ pub use group::{
     ability_tag_word, decode_group, encode_group, lone_choice_at, lone_group_word, members_of,
 };
 pub use group_lki::group_lki_cause;
+pub use lki::{image_renewed, phased_image};
 pub(super) use restore::restore;
 pub use source_lki::{HOST_ROW, ability_host_row, ability_source_host, source_lki_cause};
 pub use spill::{
-    KeptCells, MAX_ATTACHED, MAX_BLOCKING, MAX_SPELL_WORDS, SpellImage, attacked_kept_unread,
-    chain_head, combat_attacked, combat_blocked_by, lki_row_attached, lki_row_attacked,
-    lki_row_attacked_retarget, lki_row_blocking, lki_row_cells, lki_row_counter, lki_row_facts,
-    lki_row_objects_retarget, lki_row_spell, lki_row_spell_retarget,
+    AbilityImage, FIGHTS, KeptCells, MAX_ATTACHED, MAX_BLOCKING, MAX_SPELL_WORDS, SpellImage,
+    attacked_kept_unread, chain_head, combat_attacked, combat_blocked_by, lki_awaits,
+    lki_row_ability, lki_row_attached, lki_row_attacked, lki_row_attacked_retarget,
+    lki_row_blocked_by, lki_row_blocking, lki_row_cells, lki_row_counter, lki_row_facts,
+    lki_row_objects_retarget, lki_row_spell, lki_row_spell_retarget, lki_row_stickers,
 };
 pub(in crate::event::emit) use spill::{Spills, kept_row, kept_tail};
 pub(super) use sweep::Sweep;
@@ -409,15 +437,15 @@ pub(super) use sweep::Sweep;
 // ---------------------------------------------------------------- folds
 
 impl<B: MarkOps> Regions<'_, B> {
-    fn save_row<const REG: u8>(
+    fn save_row<const REG: u8, const N: usize>(
         &mut self,
         t: u16,
         off: usize,
-        b: &[u8],
+        b: &[u8; N],
         ev: u16,
     ) -> Result<(), EmitError> {
         if self.mb.is_open() {
-            self.save::<REG>(t, off, b, ev)?;
+            self.save_image::<REG, N>(t, off, b, ev)?;
         }
         Ok(())
     }
@@ -433,7 +461,7 @@ impl<B: MarkOps> Regions<'_, B> {
             _ => self.trig_free.get(word),
         };
         let w = *w.ok_or(word_full())?;
-        self.save_row::<REG>(t, 4 * word, &w.to_le_bytes(), ev)
+        self.save_row::<REG, _>(t, 4 * word, &w.to_le_bytes(), ev)
     }
 
     /// Sets free bit `i` of table `t` in region `reg` (see [`Self::free_word`]).
@@ -466,15 +494,22 @@ impl<B: MarkOps> Regions<'_, B> {
         let rows = self.lki.len();
         // The old reference first (its four bytes, read without decoding the
         // image): one compare rejects almost every row before the whole
-        // record is compared.
+        // record is compared. A plain walk of the words, not `used_rows`: whether the calls
+        // of that iterator are inlined moved `trigger_wipe` by 3%.
         let old = image_old(img);
-        let shared = used_rows(self.lki_free, rows).find(|&i| {
-            self.lki.get(i).is_some_and(|l| {
-                l.old == old && l.refs < u8::MAX - 1 && image_eq(l, &lki_from_bytes(img))
-            })
-        });
-        if let Some(i) = shared {
-            return Some((i, false));
+        for (w, &free) in self.lki_free.iter().enumerate() {
+            let mut used = !free;
+            while used != 0 {
+                let i = 32 * w + used.trailing_zeros() as usize;
+                used &= used - 1;
+                // The bits past the last row name none.
+                let Some(l) = self.lki.get(i) else {
+                    break;
+                };
+                if l.old == old && l.refs < u8::MAX - 1 && image_eq(l, &lki_from_bytes(img)) {
+                    return Some((i, false));
+                }
+            }
         }
         lowest_free_but(self.lki_free, rows, skip).map(|i| (i, true))
     }
@@ -516,7 +551,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if take {
             self.free_word::<{ region::PENDING }>(target::MARKS_FREE, row / 32, ev)?;
         }
-        self.save_row::<{ region::PENDING }>(
+        self.save_row::<{ region::PENDING }, _>(
             target::MARKS,
             TrigMark::SIZE * row,
             &mark_to_bytes(&prior),
@@ -562,7 +597,7 @@ impl<B: MarkOps> Regions<'_, B> {
             .map(pending_to_bytes)
             .ok_or(pend_full())?;
         let off = Pending::SIZE * row;
-        self.save_row::<{ region::PENDING }>(target::PENDING, off, &prior, batch)?;
+        self.save_row::<{ region::PENDING }, _>(target::PENDING, off, &prior, batch)?;
         self.free_word::<{ region::PENDING }>(target::PENDING_FREE, row / 32, batch)
     }
 
@@ -680,6 +715,9 @@ impl<B: MarkOps> Regions<'_, B> {
         ev: &Event,
         payload: &[u16],
     ) -> Result<(ObjRef, Touched), EmitError> {
+        if ev.cause & delayed_add::SOURCE != 0 {
+            return self.fold_delayed_source(ev, payload);
+        }
         let bad = EmitError::BadOperand(K::DelayedAdd);
         let words = payload.get(ev.a as usize..).ok_or(bad)?;
         let b = words_to_bytes::<{ Delayed::SIZE }>(words).ok_or(bad)?;
@@ -708,7 +746,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 Some((k, l))
             }
         };
-        self.save_row::<{ region::PENDING }>(
+        self.save_row::<{ region::PENDING }, _>(
             target::DELAYED,
             Delayed::SIZE * row,
             &prior,
@@ -716,7 +754,7 @@ impl<B: MarkOps> Regions<'_, B> {
         )?;
         self.free_word::<{ region::PENDING }>(target::DELAYED_FREE, row / 32, ev.batch)?;
         if let Some((k, l)) = named {
-            self.save_row::<{ region::LKI }>(
+            self.save_row::<{ region::LKI }, _>(
                 target::LKI,
                 Lki::SIZE * k,
                 &lki_to_bytes(&l),
@@ -741,7 +779,7 @@ impl<B: MarkOps> Regions<'_, B> {
             return Err(bad);
         }
         let rec = self.delayed.get(row).copied().ok_or(bad)?;
-        self.save_row::<{ region::PENDING }>(
+        self.save_row::<{ region::PENDING }, _>(
             target::DELAYED,
             Delayed::SIZE * row,
             &delayed_to_bytes(&rec),

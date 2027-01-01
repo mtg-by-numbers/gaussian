@@ -1,0 +1,95 @@
+# Two players each have a pair (663ef3c9, dccf9497), and one spell exchanges the two soulbond
+# creatures. Another player gained control of one of each pair: both pairs are over, and all four
+# creatures are as printed.
+scenario a-pair-ends-as-its-two-creatures-change-hands-together
+cites 702.95e 702.95b
+source cr-rule 702.95e
+seats 4
+format commander
+tag oracle multiplayer static control
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Bond Sage" oracle 663ef3c9-f897-4875-b029-82ee6672db00
+def "Mind Trade" oracle 68227969-39cf-42cf-b3b8-cf8a04647d7e
+def "Bond Wolf" oracle dccf9497-cc7b-42df-9b46-f5ffea0c7474
+def "Bond Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Bond Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Bond Sage" as @s1
+card p1 hand "Moss Bear" as @a1
+mana p1 {1}{G}
+card p2 battlefield "Bond Wolf" as @s2
+card p2 hand "Moss Bear" as @a2
+card p2 hand "Mind Trade" as @w
+card p2 battlefield "Bond Forest" as @z21
+card p2 battlefield "Bond Forest" as @z22
+card p2 battlefield "Bond Island" as @z23
+card p2 battlefield "Bond Island" as @z24
+card p2 battlefield "Bond Island" as @z25
+card p2 battlefield "Bond Island" as @z26
+card p2 battlefield "Bond Island" as @z27
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 activate @z21
+p2 activate @z22
+p2 cast @a2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose yes
+
+[expect]
+stats @s1 3 3
+stats @a1 3 3
+stats @s2 8 8
+stats @a2 6 6
+
+[actions]
+p2 activate @z23
+p2 activate @z24
+p2 activate @z25
+p2 activate @z26
+p2 activate @z27
+p2 cast @w target @s1 target @s2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @s1 p2
+controller @s2 p1
+stats @s1 2 2
+stats @a1 2 2
+stats @s2 4 4
+stats @a2 2 2

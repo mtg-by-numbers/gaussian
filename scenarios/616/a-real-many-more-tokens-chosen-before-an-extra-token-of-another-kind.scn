@@ -4,7 +4,7 @@
 # 9573c85a-e574-4b4e-aae0-2165c45fd27e), which meets only the Food, are both left, and their
 # controller orders them. Creatures first: three more, and the Map last.
 scenario a-real-many-more-tokens-chosen-before-an-extra-token-of-another-kind
-cites 616.1
+cites 616.1 616.1f
 source cr-rule 616.1
 seats 2
 format duel

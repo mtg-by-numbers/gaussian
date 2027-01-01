@@ -1,0 +1,39 @@
+# Four seats (CR 601.3, 702.185a): a real {B}{B} creature (Oracle id
+# 3c307122-bc18-41f1-87d5-ae6b3ca9b8b9) with Warp {B}, Pay 2 life may be cast from its
+# owner's graveyard using its warp ability alone. Even with {B}{B} available, casting it
+# from the graveyard pays its warp cost ({B} and 2 life) and exiles it at the beginning
+# of the next end step; on a later turn p1 may cast it from exile for its mana cost.
+scenario a-real-creature-casts-from-graveyard-using-warp-and-returns-from-exile
+cites 702.185a
+source cr-rule 702.185a
+seats 4
+format commander
+tag cast graveyard warp exile oracle multiplayer
+def "Time Warlock" oracle 3c307122-bc18-41f1-87d5-ae6b3ca9b8b9
+def "Plain Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+turn p1 main2
+card p1 graveyard "Time Warlock" as @culler
+card p1 library "Plain Field" x 5
+card p2 library "Plain Field" x 5
+card p3 library "Plain Field" x 5
+card p4 library "Plain Field" x 5
+mana p1 {B}{B}
+autopay
+
+[actions]
+p1 cast @culler as yard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 38
+zone @culler exile

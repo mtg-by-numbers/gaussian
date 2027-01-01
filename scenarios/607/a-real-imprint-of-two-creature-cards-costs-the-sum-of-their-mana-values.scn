@@ -1,0 +1,66 @@
+# CR 607.3, 607.2a, 107.3c: the enter trigger of an imprint artifact is copied, so it exiles creature
+# cards of mana value 2 and 4. X is their sum: the ability costs 6 and makes a token of each.
+scenario a-real-imprint-of-two-creature-cards-costs-the-sum-of-their-mana-values
+cites 607.3 607.2a
+source cr-rule 607.3
+seats 4
+format commander
+tag oracle multiplayer linked exile imprint
+def "Stand-in Foundry" oracle 47068c31-d07d-473c-aa89-6de8625f74df
+def "Stand-in Echoer" oracle cf751552-156f-4f81-ac94-9814dce099f9
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 hand "Stand-in Foundry" as @f
+card p1 battlefield "Stand-in Echoer" as @echo1
+card p1 hand "Stand-in Bear" as @bear
+card p1 hand "Stand-in Giant" as @giant
+await-ability @imprint @f
+mana p1 {4}{4}{4}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @echo1
+p1 choose target @imprint
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @giant
+
+[expect]
+zone @bear exile
+zone @giant exile
+offered activate @f
+
+[actions]
+p1 activate @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @f
+pool p1 0
+count p1 battlefield 4

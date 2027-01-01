@@ -1,0 +1,59 @@
+# p2 flips a coin with 68c4f86f and wins. 502849a6 of p1 hears "a player" and draws; 68c4f86f of p3 hears
+# "you" and makes nothing; that of p2 makes two Treasure tokens.
+scenario a-real-card-draws-for-a-flip-won-by-any-player-and-another-hears-only-its-own
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag coin trigger oracle multiplayer
+def "Card A" oracle 502849a6-8e65-40f3-b348-a41c4f939768
+def "Card B" oracle 68c4f86f-ff12-44a6-8f18-f2ee9753b2cd
+def "Card C" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Card D" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @w
+card p2 battlefield "Card B" as @s
+card p3 battlefield "Card B" as @n
+card p2 battlefield "Card C" as @m
+card p2 battlefield "Card D" as @b
+tape coin heads
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 activate @m
+p2 activate @s
+p2 choose @b
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+events Chance 1
+zone @b graveyard
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+count p1 hand 1
+tokens p2 2 artifact
+tokens p3 0
+tokens p1 0
+count p2 hand 0

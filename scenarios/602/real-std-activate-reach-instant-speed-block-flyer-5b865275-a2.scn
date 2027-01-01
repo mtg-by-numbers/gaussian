@@ -1,0 +1,69 @@
+# Four seats. CR 602.1c: a real {1}{G} 1/1 deathtouch Frog Spirit (Oracle id
+# 5b865275-4114-44d0-9832-ae5d3b4efba4) pays {2} to gain reach until end of
+# turn. When p2 attacks with a 1/1 flying creature, p1 activates the reach
+# ability during declare attackers on p2's turn, enabling the Frog to block the
+# flyer and destroy it with deathtouch while a second Frog without reach cannot
+# block it.
+scenario real-std-activate-reach-instant-speed-block-flyer-5b865275-a2
+cites 602.1c
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle activated reach flying combat deathtouch multiplayer
+def "Stand-in Frog" oracle 5b865275-4114-44d0-9832-ae5d3b4efba4
+def "Stand-in Thopter" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Frog" as @f1
+card p1 battlefield "Stand-in Frog" as @f2
+card p1 battlefield "Stand-in Wood" as @g1
+card p1 battlefield "Stand-in Wood" as @g2
+card p2 battlefield "Stand-in Thopter" as @flyer
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @flyer p1
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @f1 5
+
+[actions]
+p1 activate @g1 ability 0
+p1 activate @g2 ability 0
+p1 activate @f1 ability 5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+has-keyword @f1 reach
+decision p1 blockers blockers
+offered block @f1 @flyer
+not-offered block @f2 @flyer
+
+[actions]
+p1 block @f1 @flyer
+p2 pass-to p2 main2
+
+[expect]
+zone @flyer graveyard
+zone @f1 battlefield
+life p1 40

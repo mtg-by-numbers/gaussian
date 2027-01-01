@@ -1,0 +1,61 @@
+# Four seats. CR 603.3, 709.5 (rulings 2024-09-20): a real white split Room
+# enchantment (Oracle id f7574379-d10e-4bbf-b0b1-13feee753d8b) has a left door
+# creating a 1/1 Glimmer enchantment creature token when unlocked and a right
+# door putting +1/+1 counters on up to two creatures when unlocked. Cast as its
+# right door first, no Glimmer token is created; unlocking the left door as a
+# special action then triggers Face 0 to create the 1/1 Glimmer token.
+scenario real-std-room-unlock-left-door-glimmer-token-f7574379-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger room unlock token multiplayer
+def "Stand-in Room" oracle f7574379-d10e-4bbf-b0b1-13feee753d8b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Room" as @room
+card p1 battlefield "Stand-in Bear" as @ally
+card p2 battlefield "Stand-in Bear" as @foe
+mana p1 {3}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @room face 2 as half
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @ally
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @ally +1/+1 1
+count p1 battlefield 2
+
+[actions]
+p1 play @room unlock-left
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @glim "1/1 Glimmer"
+power @glim 1
+toughness @glim 1
+count p1 battlefield 3

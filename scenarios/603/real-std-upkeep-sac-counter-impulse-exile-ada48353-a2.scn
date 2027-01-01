@@ -1,0 +1,127 @@
+# Four seats. CR 603.3 (rulings 2024-11-08): a real {2}{R}{R} 3/3 menace
+# Goblin (Oracle id ada48353-4c86-44d6-83a5-e7e3c703b948) triggers at the
+# beginning of its controller's upkeep to optionally sacrifice another creature
+# to put a +1/+1 counter on itself and exile the top card of library to play
+# this turn; even if it leaves the battlefield in response, sacrificing still
+# exiles and grants play permission. On p1's upkeep, sacrificing an ally grows
+# it to 4/4 and exiles a burn spell p1 casts; on p2's upkeep, p1 destroys p2's
+# copy in response and p2 still sacrifices an ally to exile and cast a burn
+# spell.
+scenario real-std-upkeep-sac-counter-impulse-exile-ada48353-a2
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger upkeep sacrifice impulse source-gone
+def "Stand-in Dweller" oracle ada48353-4c86-44d6-83a5-e7e3c703b948
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Dweller" as @g1
+card p1 battlefield "Stand-in Bear" as @p1_ally
+card p1 battlefield "Stand-in Peak" as @p1_r1
+card p1 battlefield "Stand-in Peak" as @p1_r2
+card p1 hand "Stand-in Bolt" as @p1_kill
+card p1 library "Stand-in Bolt" as @p1_ex
+card p1 library "Filler Card" x 7
+card p2 battlefield "Stand-in Dweller" as @g2
+card p2 battlefield "Stand-in Bear" as @p2_ally
+card p2 battlefield "Stand-in Peak" as @p2_r1
+card p2 library "Stand-in Bolt" as @p2_ex
+card p2 library "Filler Card" x 7
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 untap
+priority p1
+
+[actions]
+p1 pass-to p1 upkeep
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @p1_ally
+not-offered choose @g1
+offered choose done
+
+[actions]
+p1 choose @p1_ally
+
+[expect]
+zone @p1_ally graveyard
+counter @g1 +1/+1 1
+power @g1 4
+toughness @g1 4
+zone @p1_ex exile
+castable-impulse @p1_ex
+
+[actions]
+p1 activate @p1_r1
+p1 cast @p1_ex as impulse target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @p1_r2
+p1 cast @p1_kill target @g2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g2 graveyard
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose @p2_ally
+
+[expect]
+zone @p2_ally graveyard
+zone @p2_ex exile
+castable-impulse @p2_ex
+
+[actions]
+p2 activate @p2_r1
+p2 cast @p2_ex as impulse target p4
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p4 37

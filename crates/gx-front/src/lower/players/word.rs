@@ -5,7 +5,7 @@
 //! |---|---|---|
 //! | the word's places | `Effect::KeepPlayer(Target(j))` for each, first in the body: the players still legal are kept once | 608.2b, 608.2c |
 //! | a draw, a mill, a gain or loss of life with `players` the word | a loop that acts for the kept players (`super::by_each`) | 608.2h |
-//! | a discard with `players` the word, a move of the word's graveyards, `ForEachPlayer` over the word | `ForEachPlayer(All, If(Kept(me), ..))` | 101.4 |
+//! | a discard or a sacrifice with `players` the word, a move of the word's graveyards, `ForEachPlayer` over the word | `ForEachPlayer(All, If(Kept(me), ..))` | 101.4 |
 //!
 //! A body whose word is read by [`plain`] instructions only keeps the union of one arm a place.
 //!
@@ -13,7 +13,7 @@
 
 use super::raw;
 use crate::json::Value;
-use crate::lower::lanes::m1_t4;
+use crate::lower::total_word;
 use crate::lower::{Refusal, ability};
 use gx_ir::effect::Effect;
 use gx_ir::filter::PlayerRef;
@@ -42,7 +42,7 @@ fn with(v: &Value, key: &str, val: Value) -> Value {
 
 /// The target places of the word `v` is, spread by the target lane.
 fn places(v: &Value) -> Option<Vec<u8>> {
-    raw(v, m1_t4::MARK).filter(|_| kind(v) == Some("Union"))?;
+    raw(v, total_word::MARK).filter(|_| kind(v) == Some("Union"))?;
     let Value::Arr(arms) = raw(v, "args")? else {
         return None;
     };
@@ -126,10 +126,13 @@ fn by_kept(x: &Value, r: &Read<'_>, set: &Value) -> Option<Value> {
             let a = with(a, "body", when(who, raw(a, "body")?.clone()));
             Some(node("ForEachPlayer", with(&a, "players", all)))
         }
-        // Each picks their own cards, then all are discarded: a fixed number only.
+        // Each picks their own cards, then all are discarded: a number no discard changes.
         Read::Acts(op, a) if kind(op) == Some("Discard") => {
-            constant(a).then(|| each(super::swap(x, set, &one)))
+            let fixed = constant(a) || raw(a, "amount").is_some_and(super::still);
+            fixed.then(|| each(super::swap(x, set, &one)))
         }
+        // Each picks among their own permanents, then all go.
+        Read::Acts(op, _) if kind(op) == Some("Sacrifice") => Some(each(super::swap(x, set, &one))),
         Read::Acts(..) => {
             let kept = obj(vec![
                 ("binding", Value::Int(0)),
@@ -139,6 +142,22 @@ fn by_kept(x: &Value, r: &Read<'_>, set: &Value) -> Option<Value> {
         }
         Read::Moves => Some(each(super::swap(x, set, &one))),
     }
+}
+
+/// How many leading `KeepPlayer` effects [`body`] will prepend for `ins` (0 when [`body`] does not apply).
+pub(in crate::lower) fn lead(ins: &[Value]) -> usize {
+    let reads: Vec<_> = ins.iter().map(read).collect();
+    let mut some = reads.iter().flatten();
+    let Some((_, word)) = some.next() else {
+        return 0;
+    };
+    let Some(word) = places(word) else { return 0 };
+    let same = some.all(|(_, w)| places(w).as_ref() == Some(&word));
+    let lowers = reads.iter().flatten().all(|(r, _)| plain(r));
+    if !same || word.first() != Some(&0) || (lowers && word.len() <= 4) {
+        return 0;
+    }
+    word.len()
 }
 
 /// The body `ins` whose one word of target players does what a union of its places does not

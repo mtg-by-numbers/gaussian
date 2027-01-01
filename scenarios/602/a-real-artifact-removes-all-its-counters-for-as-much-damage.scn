@@ -1,0 +1,37 @@
+# A real artifact (Oracle id b3998d9c) removes all three charge counters and deals that much damage to a creature.
+# No one announces the number of "all counters": it is what the source has as the cost is paid (CR 122.8, 601.2h), and the
+# effect reads it (CR 608.2h).
+scenario a-real-artifact-removes-all-its-counters-for-as-much-damage
+cites 602.2b 608.2h
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost counter x oracle multiplayer
+def "Stand-in Device A" oracle b3998d9c-56b1-486c-818c-a6882e999d54
+def "Stand-in Brute" oracle 9cda6cb8-c254-413a-babd-0e24e7b89cc4
+
+[setup]
+card p1 battlefield "Stand-in Device A" as @s counter charge 3
+card p2 battlefield "Stand-in Brute" as @t counter +1/+1 5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{1}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s target @t
+
+[expect]
+counter @s charge 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @t 3

@@ -7,7 +7,7 @@ use gx_front::ir::effect::{Effect, KeywordAct};
 use gx_front::ir::filter::PlayerRef;
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability::effects_of;
-use gx_front::lower::{self};
+use gx_front::lower;
 use gx_front::ogram::{self, Release};
 
 fn keyword(action: &str, actor: &str) -> Value {

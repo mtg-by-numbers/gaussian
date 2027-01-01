@@ -13,6 +13,8 @@ use gx_prog::filter::{Clause, Filter, sig};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Spell, Timing};
+use gx_state::event::emit::face_change;
+use gx_state::event::emit::pile::{MERGE_OVER, pack_comp};
 use gx_state::event::{Event, EventKind as K, mana};
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
@@ -32,6 +34,7 @@ const BEAR: u16 = 2;
 const UMBRA: u16 = 3;
 const RIDER: u16 = 4;
 const TOKEN: u16 = 5;
+const PLAIN: u16 = 6;
 const BATTLEFIELD: u128 = 1 << 2;
 const DECK: [u16; 20] = [SWEEP; 20];
 
@@ -125,7 +128,7 @@ impl Program for Book {
                 name,
                 ..Face::default()
             },
-            RIDER | stub::DIE_TO_EXILE => Face { types: ENCHANTMENT, name, ..Face::default() },
+            RIDER | PLAIN | stub::DIE_TO_EXILE => Face { types: ENCHANTMENT, name, ..Face::default() },
             _ => Face::default(),
         }
     }
@@ -335,6 +338,37 @@ fn move_set_destroy_exile_rider_counts_creature_not_token() {
     assert_eq!(tokens, 1);
     assert_eq!(gained, 1, "only the exiled creature counts, not the token");
     assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 702.140e, 614.1a, 111.1: a merged permanent shows the card on top and has the ability of
+/// the card under it, so it creates the token that card names, not one of the top card's.
+#[test]
+fn a_merged_permanent_creates_the_token_of_the_component_that_says_so() {
+    for over in [false, true] {
+        let mut w = World::new(CREATURE);
+        let armed = gx_alloc::check::arm();
+        let d = w.until_cast();
+        let opp = ((d.seat as usize + 1) % 4) as u8;
+        let bear = w.put_bf(300, BEAR, opp);
+        // The rider on top, or under a card with no ability.
+        let (first, then) = if over { (PLAIN, RIDER) } else { (RIDER, PLAIN) };
+        let host = w.put_bf(301, first, d.seat);
+        w.with(|cx| {
+            let b = cx.batch().unwrap();
+            let ev = Event::new(K::SetFace, b)
+                .with_a(host.to_u32())
+                .with_c(MERGE_OVER)
+                .with_b(pack_comp(then, 0, 0, 0))
+                .with_cause(face_change::MERGE);
+            cx.emit_with(&ev, &[]).unwrap();
+        });
+        w.cast_and_resolve(d);
+        assert_eq!(w.zone_of(bear), zone::exile(4));
+        let bf = zone::battlefield(4);
+        let tokens = w.g.slots.iter().filter(|s| s.zone == bf && s.card == TOKEN).count();
+        assert_eq!(tokens, 1, "the rider is on top: {over}");
+        assert_eq!(armed.disarm(), 0);
+    }
 }
 
 /// CR 702.89b: when the original `MOVE_SET` set includes both creature and

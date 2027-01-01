@@ -44,6 +44,12 @@ p3 pass
 p4 pass
 
 [expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
 count p1 stack 3
 
 [actions]

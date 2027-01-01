@@ -48,7 +48,7 @@ pub(in crate::control) fn field(k: u8) -> Option<How> {
 /// Whether a cost part of kind `k` takes objects that a mana ability could take or need too (CR 118.3,
 /// 601.2g).
 pub(in crate::control) fn takes(k: u8) -> bool {
-    how(k).is_some() || field(k).is_some()
+    how(k).is_some() || field(k).is_some() || stays_put(k) || part::of(k).joint()
 }
 
 impl Asked {

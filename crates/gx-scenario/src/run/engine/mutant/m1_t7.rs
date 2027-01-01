@@ -48,7 +48,7 @@ pub const HOMES: &[(M, &str)] = &[
 ];
 
 /// One live this-turn cast permission: the card it marks and the seat it
-/// names.
+/// value.
 type Permit = (u32, u16);
 
 /// The snapshot and hook plan of one of this group's wrong engines
@@ -61,13 +61,13 @@ pub(super) const fn plan(m: M) -> super::HookPlan {
     }
 }
 
-/// Every live `CAST_THIS_TURN` row, as its card and seat.
+/// Every live `PLAY_PERMIT` row, as its card and seat.
 fn permits<G: Layout>(g: &mut Game<G>) -> Vec<Permit> {
     let mut out = Vec::new();
     let r = g.g.regions();
     for i in gx_core::marks::used_rows(r.links_free, r.links.len()) {
         if let Some(rec) = r.links.get(i)
-            && rec.link == gx_core::marks::link::CAST_THIS_TURN
+            && rec.link == gx_core::marks::link::PLAY_PERMIT
         {
             out.push((rec.owner, rec.value));
         }
@@ -75,11 +75,11 @@ fn permits<G: Layout>(g: &mut Game<G>) -> Vec<Permit> {
     out
 }
 
-/// Writes (or rewrites) the `CAST_THIS_TURN` row of `owner`, holding `value`.
+/// Writes (or rewrites) the `PLAY_PERMIT` row of `owner`, holding `value`.
 fn mark<G: Layout>(g: &mut Game<G>, (owner, value): Permit) {
     let r = g.g.regions();
     let same = |rec: &LinkedAbilityRecord| {
-        rec.owner == owner && rec.link == gx_core::marks::link::CAST_THIS_TURN
+        rec.owner == owner && rec.link == gx_core::marks::link::PLAY_PERMIT
     };
     let found = (0..r.links.len()).find(|&i| {
         !free(r.links_free, i) && r.links.get(i).is_some_and(same)
@@ -88,7 +88,7 @@ fn mark<G: Layout>(g: &mut Game<G>, (owner, value): Permit) {
     let Some(row) = row else { return };
     r.links[row] = LinkedAbilityRecord {
         owner,
-        link: gx_core::marks::link::CAST_THIS_TURN,
+        link: gx_core::marks::link::PLAY_PERMIT,
         value,
     };
     if let Some(w) = r.links_free.get_mut(row / 32) {

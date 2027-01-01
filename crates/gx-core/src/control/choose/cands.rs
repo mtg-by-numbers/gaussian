@@ -7,7 +7,7 @@ use gx_state::event::EmitStore;
 use gx_state::zone::{self, status};
 
 use super::{SET, chosen, damage, flow, library, modal, name, object, option, pay, player, set};
-use super::{byte, kind, mixed, slots};
+use super::{byte, kind, mixed, rule, slots};
 use gx_view::chars;
 use gx_view::derive::View;
 
@@ -47,7 +47,7 @@ fn candidate<G: EmitStore>(g: &mut G, v: &View<'_>, k: u8, seat: u8, i: usize) -
         return false;
     };
     match k {
-        kind::HAND => s.zone == zone::hand(seat as usize),
+        kind::HAND => s.zone == zone::hand(seat as usize) && !zone::no_card(s, r.n),
         kind::PERMANENT => {
             s.zone == zone::battlefield(r.n)
                 && s.status & status::PHASED_OUT == 0
@@ -111,9 +111,9 @@ pub(super) fn marked<G: EmitStore>(
     i: usize,
 ) -> bool {
     if k == kind::LIBRARY {
-        library::member(g, at, seat, i)
+        library::member(g, v, at, seat, i)
     } else if k == kind::SET {
-        set::member(g, at, i)
+        set::member(g, at, i) && rule::fits(g, v, at, i)
     } else {
         object::member(g, v, at, seat, i)
     }
@@ -143,14 +143,28 @@ pub(super) fn answers(k: u8) -> bool {
 
 /// Whether the seat has anything left to choose.
 pub(super) fn any_left<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, k: u8, seat: u8) -> bool {
-    if k == kind::OPTION {
-        return option::any_left(g, at);
-    }
+    // An answer is no object; whether one is left is `choose::answers_left`'s to say.
     if answers(k) {
         return true;
     }
     if framed(k) {
         return (0..slots(g)).any(|i| open_marked(g, v, at, k, seat, i)) || mixed::seat_left(g, at);
     }
+    if k == kind::HAND {
+        return hand_left(g, v, at, seat);
+    }
     (0..slots(g)).any(|i| open(g, v, at, k, seat, i))
+}
+
+/// [`any_left`] of a choice from the seat's hand: only its cards are looked at.
+fn hand_left<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, seat: u8) -> bool {
+    for j in 0.. {
+        let r = g.regions();
+        let hand = zone::segment(r.order, r.zones, r.index, zone::hand(usize::from(seat)));
+        let Some(&i) = hand.get(j) else { break };
+        if open(g, v, at, kind::HAND, seat, usize::from(i)) {
+            return true;
+        }
+    }
+    false
 }

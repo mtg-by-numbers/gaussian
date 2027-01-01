@@ -42,7 +42,6 @@
 use core::mem::offset_of;
 
 use gx_prog::spell::{Ability, leg};
-use gx_state::event::EmitStore;
 use gx_state::event::emit::open_mark_logged;
 use gx_state::journal::{FullLog, Journal, MarkHandle};
 use gx_state::rng::ChanceSource;
@@ -51,7 +50,7 @@ use gx_state::store::d04_control_stack::FrameHeader;
 use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_state::zone::{self, status};
 
-use super::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError};
+use super::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError, player_rules};
 use crate::legal::Sink;
 use gx_view::act_sets;
 use gx_view::chars::{self, ch_flag};
@@ -67,7 +66,7 @@ mod divide;
 pub(crate) use costs::could as could_board;
 mod filter;
 pub(super) mod flex;
-mod hand;
+pub(super) mod hand;
 mod identity;
 mod listing;
 mod mana_trigger;
@@ -79,22 +78,25 @@ mod potential;
 pub(super) mod question;
 pub(in crate::control) mod question_listed;
 mod room;
+pub(in crate::control) use costs::forbidden;
 pub(in crate::control) use room::left_out;
 pub mod rows;
 mod sacrifice;
 mod source_cost;
 mod stages;
 mod tap_cost;
-mod targets;
+pub(in crate::control) mod targets;
 pub(crate) mod unit_pick;
 mod walk;
-mod xcost;
+pub(in crate::control) mod xcost;
 
 pub(in crate::control) use afford::Afford;
 pub(crate) use bar::try_frame_bar;
 pub use bar::{Bar, barred, frame_bar};
 pub(in crate::control) use bar::{owed, pays_tapped};
 pub use consts::{flag, stage};
+pub(crate) use costs::activated_this_turn;
+pub(in crate::control) use costs::counters::kinds as counter_kinds;
 pub use costs::{OBJECT_MARKS, Progress, clear_turn_marks, progress};
 pub(super) use costs::{power, several};
 pub(crate) use hand::any as hand_or_yard;
@@ -102,7 +104,10 @@ pub use listing::{any_mana, any_mana_bar, list, list_paying, list_paying_bar};
 pub(in crate::control) use listing::{each_mana, pays_by, try_list_with};
 pub(crate) use listing::{try_any_mana_bar, try_list_paying_bar};
 pub(in crate::control) use mana_trigger::unseen as trigger_unseen;
-pub(crate) use mana_trigger::{hears, paying_mana_ability, tapped_source, top_activate_flags};
+pub(crate) use mana_trigger::{
+    ManaSource, hears, mana_source, mana_sources, paying_mana_ability, tapped_source,
+    top_activate_flags,
+};
 pub(in crate::control) use pay::{own_way, pay_with, refused};
 pub(in crate::control) use plain::Memo as PlainMemo;
 pub use potential::Left;
@@ -128,13 +133,18 @@ pub use potential::{
 pub(crate) use sacrifice::judged::{next as judged_next, pays as judged_pays};
 pub use sacrifice::list_paying_for;
 pub(crate) use sacrifice::losing::{Eats, Listed, all as all_eats, one as one_eats};
+pub(in crate::control) use sacrifice::losing::{same_printed, under_way};
 pub(crate) use sacrifice::{try_list_paying_for_tap_pay, try_lists};
 pub(crate) use tap_cost::{TapCost, needs as needs_source};
+pub(in crate::control) use targets::stack_obj;
 pub use unit_pick::{Said, told};
 pub(in crate::control) use walk::any_mana_ability;
 pub(in crate::control) use walk::cost_mana;
 pub(crate) use walk::{controlled, each, every_mana_mask, mana_mask, try_controlled};
 use walk::{walk, walk_lazy};
+pub(crate) use xcost::of_cost_paid as x_of_cost_paid;
+pub(crate) use xcost::of_turn_up as x_of_turn_up;
+pub(in crate::control) use xcost::said as x_said;
 
 const H: usize = FrameHeader::SIZE;
 pub(in crate::control) const OBJ: usize = offset_of!(CastFrame, obj);
@@ -155,6 +165,8 @@ const ASKED: usize = ANSWER + 1;
 const HEARD: usize = ANSWER + 2;
 /// Byte 3 of the same word, in the [`stage::FOR_MANA`] stage: how many of the
 /// "tapped for mana" rows that heard the tap have run (CR 106.12a, 605.4a).
+/// Until the effect has run, what the source answered to `Program::mana_sources` when it was last looked
+/// at (`mana::spent::answers`, CR 106.3, 113.7a): one byte for the two, never at once.
 const ROW: usize = ANSWER + 3;
 const PART: usize = offset_of!(CastFrame, part);
 const MARK: usize = offset_of!(CastFrame, mark);
@@ -169,6 +181,64 @@ pub const MAX_ABILITIES: u8 = act_sets::MAX_ABILITIES;
 /// Ops a mana ability's routine may hold: its suspended pc is one byte.
 pub const MAX_MANA_OPS: usize = 255;
 
+/// Whether the activator of `ab` announces an X (CR 107.3a, 107.3k, 602.2b):
+/// a `{X}` in its cost, a `-X` loyalty cost, X permanents tapped or sacrificed,
+/// or a cost leg whose filter reads X.
+#[must_use]
+pub fn announces_x(ab: &Ability<'_>) -> bool {
+    xcost::announces(ab)
+}
+
+/// Whether the activation frame `f` still has to ask its activator for X (CR 107.3a,
+/// 602.2b): true at its announce stage before any hybrid symbol is asked.
+pub fn asks_x<
+    J: gx_state::journal::Journal,
+    L: gx_state::journal::FullLog + ?Sized,
+    G: GameStore,
+    C: gx_state::rng::ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: super::FrameRef,
+) -> bool {
+    frame_ability(cx, f).is_some_and(|ab| xcost::pending(cx, f, &ab))
+}
+
+/// The colours, as mana type numbers 1 to 6 (CR 106.1), that the mana unit ask of
+/// the activation frame `f` offers in its option order; `None` at any other carry.
+pub fn unit_colours<
+    J: gx_state::journal::Journal,
+    L: gx_state::journal::FullLog + ?Sized,
+    G: GameStore,
+    C: gx_state::rng::ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: super::FrameRef,
+) -> Option<([u8; 6], usize)> {
+    let (_, words, n) = unit_pick::words(cx, f)?;
+    let mut out = [0u8; 6];
+    for (to, &w) in out.iter_mut().zip(words.iter()) {
+        *to = gx_state::event::mana::ty(gx_state::event::mana::key_of(w));
+    }
+    Some((out, n))
+}
+
+/// The number X a text-defined activation cost comes to for `ab` of the object
+/// in `slot`, activated by `seat` (CR 107.3c, 602.2b), when `ab` has such a
+/// cost; `None` when no cost leg counts one.
+pub fn text_x<
+    J: gx_state::journal::Journal,
+    L: gx_state::journal::FullLog + ?Sized,
+    G: GameStore,
+    C: gx_state::rng::ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    ab: &Ability<'_>,
+) -> Result<Option<u32>, StepError> {
+    costs::reduce::text_x(cx, seat, slot, ab)
+}
+
 /// The action operand of ability `i` of the permanent in `slot`: the slot
 /// in bits 8 to 23, the index in bits 0 to 7, so slot order then index
 /// order is ascending (canonical order).
@@ -182,8 +252,10 @@ pub const fn split(arg: u32) -> (u16, u8) {
 }
 
 /// Ability `i` of the permanent in `slot` (`act_sets::ability_at`): the face's, or past
-/// them a granted one (CR 708.2a, 707.2, 712.6d, 113.10a). The caller has pulled `chars`.
-pub(crate) fn ability_of<'p, G: EmitStore, D: Buffer + ?Sized>(
+/// them a granted one (CR 708.2a, 707.2, 712.6d, 113.10a), with what other objects change in its cost for the
+/// controller of its source ([`costs::reduce::price`]); for one that any player may activate the asker says who.
+/// The caller has pulled `chars`.
+pub(crate) fn ability_of<'p, G: GameStore, D: Buffer + ?Sized>(
     g: &mut G,
     d: &D,
     prog: &'p dyn gx_view::derive::Program,
@@ -191,7 +263,37 @@ pub(crate) fn ability_of<'p, G: EmitStore, D: Buffer + ?Sized>(
     i: u8,
 ) -> Option<Ability<'p>> {
     let face = plain::face_of(g, d, prog, slot);
-    act_sets::ability_at(prog, &d.view(), face, slot.into(), i)
+    let ab = act_sets::ability_at(prog, &d.view(), face, slot.into(), i)?;
+    if ab.priced() == 0 {
+        return Some(ab);
+    }
+    Some(for_controller(g, d, prog, slot, ab))
+}
+
+/// `ab` of the object in `slot` with what other objects change in its cost for the controller of its source
+/// ([`costs::reduce::price`]); as it is where any player may activate it.
+#[cold]
+#[inline(never)]
+fn for_controller<'p, G: GameStore, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn gx_view::derive::Program,
+    slot: u16,
+    ab: Ability<'p>,
+) -> Ability<'p> {
+    let v = d.view();
+    let r = g.regions_ref();
+    let seat = r.slots.get(usize::from(slot)).and_then(|s| {
+        if s.zone == zone::battlefield(r.n) {
+            chars::controller_at(&v, slot.into())
+        } else {
+            Some(s.owner())
+        }
+    });
+    match seat {
+        Some(seat) if !ab.any_player => costs::reduce::price(g, &v, prog, (seat, slot), ab),
+        _ => ab,
+    }
 }
 
 /// Words in a slot bitset at the largest layout.
@@ -229,13 +331,14 @@ fn try_may_activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         }))
 }
 
-/// The hiding of a card a hand ability showed (CR 702.49b), as the ability
-/// leaves the stack: [`hand::conceal_mask`].
+/// The row that hides the card a hand ability showed (CR 702.49b), as the ability
+/// `leaving` leaves the stack beside the rows `staged`: [`hand::conceal`].
 pub(crate) fn hand_conceal<G: gx_state::event::EmitStore>(
     g: &mut G,
-    src: ObjRef,
-) -> Option<(ObjRef, u32)> {
-    hand::conceal_mask(g, src)
+    leaving: ObjRef,
+    staged: &[gx_state::event::Event],
+) -> Option<gx_state::event::Event> {
+    hand::conceal(g, leaving, staged)
 }
 
 /// The set bits of `set`, ascending.
@@ -326,6 +429,9 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if paying && (!ab.mana || costs::needs_priority(ab)) {
         return Ok(false);
     }
+    if ab.priced() & gx_prog::spell::priced::OPEN != 0 {
+        return ready_priced(cx, (seat, slot, at), ab, paying, af);
+    }
     if !class::ready(cx, seat, slot, ab.effect.routine) {
         return Ok(false);
     }
@@ -348,7 +454,7 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     // CR 118.6: a cost that is the source's mana cost, and it has none.
-    if !source_cost::payable(cx.g, cx.env.derive.prog, slot, ab) {
+    if !source_cost::payable(cx, slot, ab) {
         return Ok(false);
     }
     if ab.tap && !pay::can_tap(cx, slot) {
@@ -363,7 +469,12 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     if (ab.effect.timing != gx_prog::spell::Timing::Instant || !ab.effect.targets.is_empty())
-        && !targets::ready(cx, seat, slot, ab)
+        && !{
+            cx.env.asker = costs::asker(cx, slot, ab);
+            let ready = targets::ready(cx, seat, slot, ab);
+            cx.env.asker = 0;
+            ready
+        }
     {
         return Ok(false);
     }
@@ -375,7 +486,36 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     {
         return Ok(false);
     }
+    // CR 101.2, 602.5: a rule against activating it.
+    let prog = cx.env.derive.prog;
+    if player_rules::may_ban(prog)
+        && player_rules::unusable(prog, cx.g, &cx.d.view(), (seat, usize::from(slot)), ab)
+    {
+        return Ok(false);
+    }
+    // CR 613.1f: an effect that lasts took this very ability from the object.
+    if super::special::end_effect::any(prog, cx.g)
+        && super::special::end_effect::lost(cx.g, slot, ab.effect.routine)
+    {
+        return Ok(false);
+    }
     pays_all(cx, (seat, slot, at), ab, paying, af)
+}
+
+/// [`try_ready_in`] of an ability whose cost other objects may change: that is counted first, and leaves nothing
+/// open ([`costs::reduce::known`]).
+#[cold]
+#[inline(never)]
+fn ready_priced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot, at): (u8, u16, u8),
+    ab: &Ability<'_>,
+    paying: bool,
+    af: &mut Afford,
+) -> Result<bool, StepError> {
+    let known = costs::reduce::known(cx, (seat, slot), ab)?;
+    let ab = known.as_ref().unwrap_or(ab);
+    try_ready_in(cx, seat, slot, ab, paying, af, at)
 }
 
 /// Whether every part of the cost of `ab` can be paid, its mana last (CR 602.2b, 118.3): the end of
@@ -388,12 +528,40 @@ fn pays_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     paying: bool,
     af: &mut Afford,
 ) -> Result<bool, StepError> {
+    // CR 113.10, 201.5a: a part that takes the object that gave the ability asks which one that is, for each
+    // ability anew: one may be asked about while another one's payment is tried.
+    if !ab.costs.is_empty() && gx_prog::spell::takes_giver(ab.costs) {
+        return costs::with_giver(cx, slot, ab, |cx| {
+            Ok(cx.cost_giver != 0 && pays_parts(cx, (seat, slot, at), ab, paying, af)?)
+        });
+    }
+    pays_parts(cx, (seat, slot, at), ab, paying, af)
+}
+
+/// [`pays_all`], with the object that gave the ability known where a part takes it.
+#[inline]
+fn pays_parts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot, at): (u8, u16, u8),
+    ab: &Ability<'_>,
+    paying: bool,
+    af: &mut Afford,
+) -> Result<bool, StepError> {
+    // CR 107.3a, 602.2b: "X can't be 0", so its cost with that X is the least there is to pay.
+    let from = if ab.costs.is_empty() {
+        0
+    } else {
+        xcost::least(ab)
+    };
+    if from > 0 && !xcost::pays_least(cx, (seat, slot, at), ab, from, af)? {
+        return Ok(false);
+    }
     // CR 602.2b, 118.3: every other cost part can be paid.
     let paid = match ab.costs {
         [] => true,
         // A crew cost alone (CR 702.122a): one walk serves the whole listing.
         [l] if l.kind == leg::TAP_POWER => costs::crew_payable(cx, (seat, slot), l, &mut af.crew),
-        _ => costs::payable_at(cx, seat, slot, ab, at),
+        _ => costs::payable(cx, seat, slot, ab),
     };
     if !paid {
         // CR 601.2g: what is wanting may be there once the mana is made.
@@ -401,13 +569,40 @@ fn pays_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             && costs::payable_later(cx, (seat, slot, at), ab)?
             && super::question::offered::activation(cx, seat, (slot, at - 1)) == Some(true));
     }
+    if !mana_pays(cx, (seat, slot, at), ab, paying, af)? {
+        return Ok(false);
+    }
+    if paying || !stages::ends_a_freedom(cx, ab) {
+        return Ok(true);
+    }
+    // CR 702.177b: it is begun before its mana is made, so what makes the mana is asked as it is then.
+    super::real::within(cx, |cx| {
+        let b = cx.batch()?;
+        stages::exhaust_tally(cx, (b, seat), ab)?;
+        mana_pays(cx, (seat, slot, at), ab, paying, &mut Afford::new())
+    })
+}
+
+/// Whether the mana cost of `ab` can be paid (CR 602.2b, 601.2g).
+#[inline]
+fn mana_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot, at): (u8, u16, u8),
+    ab: &Ability<'_>,
+    paying: bool,
+    af: &mut Afford,
+) -> Result<bool, StepError> {
     // CR 602.2b, 118.13: some payment of its hybrid and Phyrexian symbols.
     if flex::any(ab) {
-        return Ok(if flex::pays(cx, seat, slot, ab, af)? {
+        return Ok(if flex::pays(cx, seat, slot, (ab, false), af)? {
             !afford::counted_twice(cx, (seat, slot, at), ab, af)
         } else {
             at != 0 && afford::judged(cx, (seat, slot, at - 1), ab, af)
         });
+    }
+    if ab.cost == [0; 8] && !ab.mana && costs::reduce::moves(ab) {
+        let admit = crate::control::admit::listing(cx, seat, slot, Some(ab))?;
+        return afford::pays_with_admit(cx, seat, slot, ab, af, admit);
     }
     afford::pays_in(cx, (seat, slot, at), ab, paying, af)
 }
@@ -426,8 +621,21 @@ pub(super) fn frame_ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C
     if let Some(ab) = act_sets::basic_ability_by_routine(routine) {
         return Some(ab);
     }
-    let ab = cx.env.derive.prog.ability_by_routine(routine)?;
-    Some(source_cost::in_frame(cx, f, ab))
+    let prog = cx.env.derive.prog;
+    let ab = prog.ability_by_routine(routine)?;
+    let ab = source_cost::in_frame(cx, f, ab);
+    if ab.priced() == 0 || cx.pull(ViewId::Chars).is_err() {
+        return Some(ab);
+    }
+    let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+    let src = ObjRef::from_u32(cx.read(f.at as usize + OBJ, 4) as u32);
+    Some(costs::reduce::price(
+        cx.g,
+        &cx.d.view(),
+        prog,
+        (seat, src.slot),
+        ab,
+    ))
 }
 
 /// An `Activate` frame's decision list: a target (stage 2) or an object
@@ -597,8 +805,12 @@ pub struct Ready {
     parts: bool,
     /// A step of a plan ([`flag::PLANNED`]).
     planned: bool,
+    /// The stage a mana ability starts at: that of its X, if it has one (CR 107.3a, 602.2b).
+    first: u16,
     /// A mana ability whose source carries the Snow supertype (CR 205.4g).
     source_snow: bool,
+    /// What a mana ability's source answers to `Program::mana_sources` ([`ROW`]).
+    source_from: u8,
 }
 
 /// [`begin`]'s checks, writing nothing: every refusal of [`begin`] that is
@@ -635,7 +847,8 @@ fn prepare_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !try_ready_in(cx, seat, slot, asked, false, &mut Afford::new(), at)? {
         return Err(StepError::OutOfRange);
     }
-    let grant = costs::grant_key(cx, slot, &ab, at);
+    let grant = costs::grant_key(cx, slot, &ab);
+    costs::told(cx, (slot, at), &ab, grant)?;
     let inc =
         cx.g.regions()
             .slots
@@ -657,8 +870,52 @@ fn prepare_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         mana: ab.mana,
         parts: !ab.costs.is_empty() || afford::fed::begins(cx, (seat, slot), &ab)?,
         source_snow,
+        source_from: source_answers(cx, ab.mana, slot),
+        first: if ab.mana
+            && xcost::announces(&ab)
+            && !gx_state::mutant::on("mana-ability-x-not-announced")
+        {
+            stage::ANNOUNCE
+        } else {
+            stage::TOTAL
+        },
         planned: false,
     })
+}
+
+/// What the source in `slot` of a mana ability answers to `Program::mana_sources`; `cx` has pulled `chars`.
+fn source_answers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &Ctx<'_, '_, J, L, G, C>,
+    mana: bool,
+    slot: u16,
+) -> u8 {
+    if !mana {
+        return 0;
+    }
+    crate::mana::spent::answers_of(cx.env.derive.prog, &*cx.d, slot)
+}
+
+/// Notes in the frame at `at` what the source of its mana ability, in `slot`, is as the costs begin or go on (CR
+/// 107.4h, 106.3, 113.7a): the last look before a cost takes it away counts. `cx` has pulled `chars`.
+fn note_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    slot: u16,
+) -> Result<(), StepError> {
+    let fl = cx.read(at + FLAGS, 1) as u8;
+    let snow = if crate::mana::slot_is_snow(&*cx.d, slot) {
+        flag::SOURCE_SNOW
+    } else {
+        0
+    };
+    if fl & flag::SOURCE_SNOW != snow {
+        cx.set(at + FLAGS, 1, u64::from((fl & !flag::SOURCE_SNOW) | snow))?;
+    }
+    let from = source_answers(cx, true, slot);
+    if cx.read(at + ROW, 1) as u8 != from {
+        cx.set(at + ROW, 1, u64::from(from))?;
+    }
+    Ok(())
 }
 
 /// [`begin`]'s writes: the frame (a mana ability's with no mark, or with one that
@@ -670,16 +927,17 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     let mut body = r.body;
     let snow = if r.source_snow { flag::SOURCE_SNOW } else { 0 };
+    put(&mut body, ROW - H, &[r.source_from]);
     if r.mana && (!r.parts || room::late(cx)) {
         let planned = if r.planned { flag::PLANNED } else { 0 };
         put(&mut body, FLAGS - H, &[flag::NO_STACK | snow | planned]);
-        cx.push(FrameKind::Activate, stage::TOTAL, &body)?;
+        cx.push(FrameKind::Activate, r.first, &body)?;
         return Ok(());
     }
     let h = open_mark_logged::<J, L, G>(cx.g, cx.log).map_err(StepError::Stall)?;
     put(&mut body, MARK - H, &h.0.to_le_bytes());
     let (fl, pc) = if r.mana {
-        (flag::NO_STACK | flag::MARKED | snow, stage::TOTAL)
+        (flag::NO_STACK | flag::MARKED | snow, r.first)
     } else {
         (0, stage::PROPOSE)
     };
@@ -737,7 +995,7 @@ fn abandon<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(Flow::Continue);
     }
     let h = MarkHandle(cx.read(f.at as usize + MARK, 4) as u32);
-    crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
+    super::leave::back_to(cx, h)?;
     // A mark taken after the announcement ([`room::mark`]) leaves the frame.
     if no_stack && cx.top().is_some_and(|t| t.at == f.at) {
         cx.pop()?;
@@ -795,6 +1053,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             // with none to `TOTAL`.
             let first = modes::first_stage(&ab);
             if n == 0 && !costs::records_x(&ab) && first != stage::MODE {
+                targets::keep_for_triggers(cx, at, o)?;
                 let next = if first == stage::ANNOUNCE {
                     first
                 } else {
@@ -823,9 +1082,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         stage::TARGETS if targets::pending(cx, f)? && targets::pass_empty(cx, f, &ab)? => {
             Ok(Flow::Continue)
         }
-        stage::TARGETS if targets::pending(cx, f)? => {
-            targets::asked(cx, f, seat).map(super::cast::ask)
-        }
+        stage::TARGETS if targets::pending(cx, f)? => targets::asked(cx, f, (seat, &ab)),
         stage::TARGETS => divide::after_targets(cx, f, &ab).map(|()| Flow::Continue),
         stage::DIVIDE => divide::step(cx, f, seat, &ab),
         stage::TOTAL => stages::total(cx, f, seat, src.slot, &ab),
@@ -837,15 +1094,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             // `env.stalls == 0` (D5).
             cx.pull(ViewId::Chars)?;
             if no_stack && live {
-                let fl = cx.read(at + FLAGS, 1) as u8;
-                let snow = if crate::mana::slot_is_snow(&*cx.d, src.slot) {
-                    flag::SOURCE_SNOW
-                } else {
-                    0
-                };
-                if fl & flag::SOURCE_SNOW != snow {
-                    cx.set(at + FLAGS, 1, u64::from((fl & !flag::SOURCE_SNOW) | snow))?;
-                }
+                note_source(cx, at, src.slot)?;
             }
             match xcost::at_costs(cx, f, &ab, move |cx, ab| costs::run(cx, f, src, ab))? {
                 costs::Paid::Done => cx.set_pc(f.at, stage::COMMIT).map(|()| Flow::Continue),

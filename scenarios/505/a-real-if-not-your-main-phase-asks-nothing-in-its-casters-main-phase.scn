@@ -1,0 +1,42 @@
+# A real instant (Oracle id f852bc33-e2f8-43be-9e6e-7badd1f894ef) returns a creature card. Its last sentence
+# asks whether it is not its caster's main phase (CR 505.1, 109.5): it is, and no counter is put on it.
+scenario a-real-if-not-your-main-phase-asks-nothing-in-its-casters-main-phase
+cites 505.1
+source cr-rule 505.1
+seats 2
+format duel
+tag turn oracle
+def "Stand-in Return" oracle f852bc33-e2f8-43be-9e6e-7badd1f894ef
+def "Stand-in Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Black Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Red Peak" as @m1
+card p1 battlefield "Red Peak" as @m2
+card p1 battlefield "Red Peak" as @m3
+card p1 battlefield "Red Peak" as @m4
+card p1 hand "Stand-in Return" as @s
+card p1 graveyard "Stand-in Hound" as @g
+turn p1 end-combat number 3
+priority p1
+card p1 battlefield "Black Mire" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+
+[actions]
+p1 pass
+p2 pass
+p1 activate @m1
+p1 activate @m2
+p1 activate @m3
+p1 activate @m4
+p1 activate @b
+p1 cast @s target @g
+p1 pass
+p2 pass
+
+[expect]
+zone @g battlefield
+counter @g -1/-1 0
+decision p1 priority main2

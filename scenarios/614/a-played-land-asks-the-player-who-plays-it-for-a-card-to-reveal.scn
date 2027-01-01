@@ -42,7 +42,7 @@ p1 play @land
 decision p1 choose
 
 [actions]
-p1 choose 0
+p1 choose @shore
 
 [expect]
 zone @land battlefield

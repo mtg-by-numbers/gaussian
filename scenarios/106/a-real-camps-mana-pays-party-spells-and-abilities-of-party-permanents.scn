@@ -1,0 +1,58 @@
+# Two real lands 41fbf835-baee-4530-9155-e2c1b9045567 tap for {C}, or for one mana of any colour
+# spent only on a spell or an ability of four creature types. Its {R} pays a {R} Warrior spell and
+# the {R} ability of a Warrior on the battlefield, not a {R} Goblin that is none of the four nor
+# the {R} ability of a Kavu. Its {B} does not pay the {3}{B} ability of a Rogue card in a
+# graveyard: that is no permanent (CR 106.6, ruling of 2020-09-25).
+scenario a-real-camps-mana-pays-party-spells-and-abilities-of-party-permanents
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Camp" oracle 41fbf835-baee-4530-9155-e2c1b9045567
+def "Stand-in Brigade" oracle 10bc98b0-3fdc-46d1-8d3b-6d160e9dd62f
+def "Stand-in Raiders" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+def "Stand-in Kavu" oracle 01565f61-a3c8-42ca-99f3-07cfc64034a2
+def "Stand-in Accomplice" oracle 16616aa2-5490-4fab-9de4-f37ca8c8be08
+
+[setup]
+card p1 battlefield "Stand-in Camp" as @c1
+card p1 battlefield "Stand-in Camp" as @c2
+card p1 battlefield "Stand-in Brigade" as @warrior
+card p1 battlefield "Stand-in Kavu" as @kavu
+card p1 graveyard "Stand-in Accomplice" as @rogue
+card p1 hand "Stand-in Brigade" as @spell
+card p1 hand "Stand-in Raiders" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {3}
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+offered activate @warrior
+not-castable @other
+not-offered activate @kavu
+not-offered activate @rogue
+
+[actions]
+p1 activate @c1 ability 4
+p1 activate @c2 ability 3
+
+[expect]
+pool p1 5
+castable @spell
+offered activate @warrior
+not-castable @other
+not-offered activate @kavu
+not-offered activate @rogue
+
+[actions]
+p1 activate @warrior
+
+[expect]
+count p1 stack 1
+pool p1 4

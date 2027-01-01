@@ -14,6 +14,12 @@
 //! target land card from your graveyard to your hand" (`AllOf([Card,
 //! AnyOf(..)])` over the graveyards): the cards that are one of the named
 //! objects, a target that left the graveyard being no member either.
+//!
+//! "Destroy any of those that are Walls", "one of those cards with mana value 4 or less": a set
+//! that names targets beside another test ([`tested`]) is gathered from the target registers and
+//! its members are tested. A scan of the zone would find a target that is no longer legal too
+//! (CR 608.2b), so any other scan that finds "it", one of two or more targets, is refused by
+//! name ([`only_legal`]).
 
 use gx_ir::effect::{Effect, KeywordAct};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerSet, Zone};
@@ -73,6 +79,92 @@ fn target_union(s: &ObjSet) -> Option<Vec<ObjRef>> {
         _ => None,
     });
     refs.collect::<Option<Vec<_>>>().filter(|r| r.len() > 1)
+}
+
+/// The targets `f` says an object is one of.
+fn one_of(f: &Filter) -> Option<Vec<ObjRef>> {
+    match f {
+        Filter::SameObject(o @ ObjRef::Target(_)) => Some(vec![*o]),
+        Filter::AnyOf(v) if !v.is_empty() => {
+            let each: Option<Vec<_>> = v.iter().map(one_of).collect();
+            each.map(|v| v.concat())
+        }
+        _ => None,
+    }
+}
+
+/// The targets that make `f` hold for them ("or it"), added to `out`.
+fn says_targets(f: &Filter, not: bool, out: &mut Vec<u8>) {
+    match f {
+        Filter::SameObject(ObjRef::Target(i)) if !not => out.push(*i),
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().for_each(|x| says_targets(x, not, out)),
+        Filter::Not(x) => says_targets(x, !not, out),
+        _ => {}
+    }
+}
+
+/// How many targets are chosen together with target `i`, itself one: those of its mode in a body
+/// of which one mode is chosen (CR 700.2c), else every target of the body.
+fn chosen_with(i: u8, t: &Text<'_>) -> usize {
+    let [Effect::Modal(x)] = t.effects else {
+        return t.targets.len();
+    };
+    let starts = x.modes.iter().map(|m| usize::from(m.0));
+    let at = usize::from(i);
+    let next = starts.clone().filter(|&s| s > at).min();
+    let first = starts.filter(|&s| s <= at).max();
+    next.unwrap_or(t.targets.len()) - first.unwrap_or(0)
+}
+
+/// Refuses a scan of a zone for "it" of a target that may be illegal while the body goes on, as
+/// another target is legal: the scan compares with what was chosen, legal or not. A body whose
+/// only target is illegal does not resolve (CR 608.2b).
+pub(super) fn only_legal(f: &Filter, t: &Text<'_>) -> Result<(), Refusal> {
+    let mut named = Vec::new();
+    says_targets(f, false, &mut named);
+    // Scoped wrong compile (CR 608.2b): the scan finds a target that is no longer legal too.
+    if named.iter().any(|&i| chosen_with(i, t) > 1)
+        && !crate::toggle::on("illegal-target-in-the-set")
+    {
+        return Err("engine:filter one of the targets".into());
+    }
+    Ok(())
+}
+
+/// The parts of `f` that all have to hold.
+fn parts(f: &Filter) -> Vec<&Filter> {
+    match f {
+        Filter::AllOf(v) => v.iter().flat_map(parts).collect(),
+        f => vec![f],
+    }
+}
+
+/// The targets a zone's filter `f` names and the test they still have to pass; `None` when it
+/// names none.
+pub(super) fn of_targets(f: &Filter) -> Option<(Vec<ObjRef>, Filter)> {
+    let all = parts(f);
+    let at = all.iter().position(|x| one_of(x).is_some())?;
+    let refs = one_of(all[at])?;
+    let rest = all.iter().enumerate().filter(|(i, _)| *i != at);
+    Some((
+        refs,
+        Filter::AllOf(rest.map(|(_, x)| (*x).clone()).collect()),
+    ))
+}
+
+/// The targets among which the members of `s` are, and the test each has to pass where it is now
+/// (CR 608.2b, 608.2c). A set of one player's zone is not one: no test here says whose it is.
+pub(super) fn tested(s: &ObjSet) -> Option<(Vec<ObjRef>, Filter)> {
+    let ObjSet::Zone {
+        zone,
+        players: None | Some(PlayerSet::All),
+        filter,
+    } = s
+    else {
+        return None;
+    };
+    let (refs, rest) = of_targets(filter)?;
+    Some((refs, Filter::AllOf(vec![Filter::Zone(*zone), rest])))
 }
 
 /// The named members of `s` (`members` or `target_union`).
@@ -192,7 +284,7 @@ fn same_word(targets: &[gx_ir::effect::Target], lo: u8, hi: u8) -> bool {
 
 fn needs_target_copy(t: &Text<'_>, oref: ObjRef) -> bool {
     matches!(oref, ObjRef::Target(_))
-        && (u16::from(t.next) < gx_prog::op::REGS
+        && (t.next < t.limit
             || t.batch_zone_skip
                 .iter()
                 .any(|&other| other != oref && !targets_distinct(t.targets, oref, other)))

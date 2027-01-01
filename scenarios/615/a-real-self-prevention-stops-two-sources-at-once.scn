@@ -1,0 +1,58 @@
+# Four seats. A real permanent (Oracle id 869c9bc4-2b21-40c3-8b1c-c83269c856d0)
+# prevents all damage that would be dealt to itself (CR 615.1, 615.5). A real
+# spell lets it block any number of creatures (CR 509.1a); two attackers of
+# p1 deal their combat damage to it at the same time, from two sources, and
+# all 4 is prevented: the 2/2 stays on the battlefield with 0 damage marked.
+scenario a-real-self-prevention-stops-two-sources-at-once
+cites 615.1 615.5 509.1a
+source cr-rule 615.1
+seats 4
+format commander
+tag damage prevent combat oracle multiplayer
+def "Stand-in Shield" oracle 869c9bc4-2b21-40c3-8b1c-c83269c856d0
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Wide Stand" oracle 5bd1348c-51cc-4426-b995-8bb6d4a5bd2e
+def "White Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Field Hound" as @one
+card p1 battlefield "Field Hound" as @two
+card p2 battlefield "Stand-in Shield" as @shield
+card p2 battlefield "White Meadow" as @w1
+card p2 hand "Wide Stand" as @stand
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @one p2
+p1 attack @two p2
+p1 pass
+p2 cast @stand target @shield pay @w1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @shield @one
+p2 block @shield @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose 0
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 40
+zone @shield battlefield
+damage @shield 0

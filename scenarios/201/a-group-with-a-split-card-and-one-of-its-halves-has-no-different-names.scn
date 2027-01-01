@@ -1,0 +1,51 @@
+# A group has different names only if no two of its objects have a name in common (CR 201.2b).
+# A Room whose two halves show has two names (CR 709.4a), and another enchantment has the name of
+# its left half: the spell gains nothing. Once that enchantment is gone the Room and a third
+# enchantment have no name in common, and the spell gains 1 life.
+scenario a-group-with-a-split-card-and-one-of-its-halves-has-no-different-names
+cites 201.2b
+source cr-rule 201.2b
+seats 4
+format commander
+tag names query faces multiplayer
+def "Name Census" instant cost {U} filter "enchantment" does "NAMES_DISTINCT r3, #0; GAIN_LIFE ctx.controller, r3; RET"
+def "Gate Hall" enchantment cost {R}{U}{U} half "Gate Left" half "Gate Right" layout room
+def "Gate Left" enchantment cost {R}
+def "Gate Right" enchantment cost {U}{U}
+def "Still Pond" enchantment cost {U}
+
+[setup]
+life p1 40
+card p1 hand "Name Census" as @one
+card p1 hand "Name Census" as @two
+card p2 battlefield "Gate Hall" as @hall
+card p3 battlefield "Gate Left" as @left
+card p3 battlefield "Still Pond" as @pond
+mana p1 {U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+
+[actions]
+p1 op EXILE @left
+p1 cast @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 41

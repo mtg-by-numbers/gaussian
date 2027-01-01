@@ -1,0 +1,42 @@
+# Oracle ids 63e6c80a-a7c7-4c98-b760-271c36425dd1 and b7d2feda-1a0e-4b62-be6d-a8dec7d8ea31. Both belong to p1; the creature that wears the second changes hands. The
+# "you" is the controller of the Equipment, so the first asks for a creature p1 controls and finds none, while the
+# second still sees the first on p1's own and gives p2's creature all (CR 109.5).
+scenario a-real-equipment-asks-its-own-controller-for-the-creature-that-wears-the-other
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format duel
+tag static oracle equipment name control
+def "Stand-in Gown" oracle 63e6c80a-a7c7-4c98-b760-271c36425dd1
+def "Stand-in Finery" oracle b7d2feda-1a0e-4b62-be6d-a8dec7d8ea31
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Theft" oracle 9d08af23-9f4a-4097-9abc-3b17475ab744
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @a
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Gown" attached @a
+card p1 battlefield "Stand-in Finery" attached @b
+card p2 hand "Stand-in Theft" as @t
+mana p2 {R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[expect]
+toughness @a 4
+toughness @b 4
+
+[actions]
+p2 cast @t target @b
+p2 pass
+p1 pass
+
+[expect]
+controller @b p2
+toughness @a 2
+not-keyword @a first-strike
+power @b 4
+toughness @b 4
+has-keyword @b deathtouch

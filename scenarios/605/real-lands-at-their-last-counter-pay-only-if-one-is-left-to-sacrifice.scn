@@ -1,0 +1,57 @@
+# Four seats. Real lands of any colour that hold one counter each: a spell for five that also costs a land takes six of
+# them (CR 601.2g, 601.2h, 605.3b). Five are not enough, though they make the mana.
+scenario real-lands-at-their-last-counter-pay-only-if-one-is-left-to-sacrifice
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format commander
+tag cast mana costs counters oracle multiplayer
+def "Dull Orb" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+def "Gem Pit" oracle 0c828f10-4775-492f-9224-1e2814ad2cad
+def "Deep Till" oracle 705509e9-a034-4a5a-9c65-66f58748b8a2
+
+[setup]
+card p1 battlefield "Dull Orb" as @t
+card p1 battlefield "Dull Orb" as @u
+card p1 battlefield "Gem Pit" as @m0 counter mining 1
+card p1 battlefield "Gem Pit" as @m1 counter mining 1
+card p1 battlefield "Gem Pit" as @m2 counter mining 1
+card p1 battlefield "Gem Pit" as @m3 counter mining 1
+card p1 battlefield "Gem Pit" as @m4 counter mining 1
+card p1 battlefield "Gem Pit" as @m5 counter mining 1
+card p1 hand "Deep Till" as @h
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @h
+
+[actions]
+p1 activate @m0 ability 4
+
+[expect]
+zone @m0 graveyard
+offered cast @h
+
+[actions]
+p1 cast @h
+p1 activate @m1 ability 4
+p1 activate @m2 ability 4
+p1 activate @m3 ability 4
+p1 activate @m4 ability 4
+
+[expect]
+not-offered activate @m5 4
+
+[actions]
+p1 choose done
+p1 choose @m5
+
+[expect]
+zone @m1 graveyard
+zone @m5 graveyard
+stack 1

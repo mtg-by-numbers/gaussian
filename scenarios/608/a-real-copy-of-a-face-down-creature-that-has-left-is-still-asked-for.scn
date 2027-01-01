@@ -1,0 +1,54 @@
+# The top card of p1's library is manifested and destroyed before the trigger of 08528c5e resolves. Its controller may
+# still have 08528c5e, a 0/1, become a copy of it as it last existed (CR 608.2d, 608.2h): a 2/2 with no flying, whatever
+# the card was, for its face-down values are what is copied (CR 707.2).
+scenario a-real-copy-of-a-face-down-creature-that-has-left-is-still-asked-for
+cites 608.2d 608.2h
+source cr-rule 608.2d
+seats 4
+format commander
+tag oracle trigger choice copy
+def "Plain Echo" oracle 08528c5e-9a01-42a4-a00b-c1ec5eaae64d
+def "Sky Beast" oracle 7422f43d-0c1e-42cb-864d-1c63f2ec533a
+def "Veiled Omen" oracle 0f5b79ca-9f80-420b-a6c5-bb2a9a95c7e7
+
+[setup]
+card p1 battlefield "Plain Echo" as @x
+card p1 hand "Veiled Omen" as @o
+card p1 library "Sky Beast" as @a
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @o
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+power @a 2
+
+[actions]
+p1 op DESTROY @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+power @x 2
+toughness @x 2
+not-keyword @x flying

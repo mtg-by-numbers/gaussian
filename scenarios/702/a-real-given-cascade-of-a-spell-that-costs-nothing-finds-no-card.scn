@@ -1,0 +1,62 @@
+# Four seats. A creature gives the next noncreature spell of its controller cascade (Oracle id
+# 8a446307-d9ff-4854-90e6-9cdff5b77aa6), and that spell has mana value 0. No card has a lesser mana value: the whole library is
+# exiled, nothing is cast, and the cards go back in a random order (CR 702.85a). The spell itself resolves next.
+scenario a-real-given-cascade-of-a-spell-that-costs-nothing-finds-no-card
+cites 702.85a
+source cr-rule 702.85a
+seats 4
+format commander
+tag keyword multiplayer oracle trigger library
+def "Dark Preacher" oracle 8a446307-d9ff-4854-90e6-9cdff5b77aa6
+def "Free Pot" oracle e4a6c421-bef1-4360-a2dc-ae9c61d86b2f
+def "Moss Plot" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Dark Preacher" as @giver
+card p1 hand "Free Pot" as @pot
+card p1 library "Moss Bear" as @one
+card p1 library "Free Pot" as @two
+card p1 library "Moss Plot" as @three
+mana p1 {3}
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+tape pick 3 1
+tape pick 2 1
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @giver ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @pot
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+count p1 stack 1
+zone @pot stack
+count p1 exile 0
+library p1 @two @three @one
+tape-empty
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @pot battlefield

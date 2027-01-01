@@ -1,0 +1,51 @@
+# p1's real enchantment (Oracle id ec73863f-417b-45d7-a6b7-97a69ce0196a) triggers in combat only
+# while p1 controls every creature of greatest power. p1's creature is at -7 and p2's at -2: p2
+# controls the greatest, below 0 as it is (CR 107.1b), and nothing triggers. A life total may be set
+# below 0 too.
+scenario a-real-trigger-knows-an-opponents-greatest-power-below-zero
+cites 107.1b 603.4
+source cr-rule 107.1b
+seats 2
+format duel
+tag trigger intervening-if power oracle
+def "Card A" oracle ec73863f-417b-45d7-a6b7-97a69ce0196a
+def "Card B" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card C" oracle 252330b1-67cf-4d9e-a413-917ba61e731f
+
+[setup]
+card p1 battlefield "Card A" as @it
+card p1 battlefield "Card B" as @mine
+card p2 battlefield "Card B" as @x
+card p1 hand "Card C" as @s1
+card p1 hand "Card C" as @s2
+card p1 hand "Card C" as @s3
+mana p1 {G}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s1 target @mine
+p1 pass
+p2 pass
+p1 cast @s2 target @mine
+p1 pass
+p2 pass
+p1 cast @s3 target @x
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+power @mine -7
+power @x -2
+events TriggerPend 0
+stack 0
+
+[actions]
+p1 op SET_LIFE p2 -2
+
+[expect]
+life p2 -2

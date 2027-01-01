@@ -71,7 +71,7 @@ doc comment names its page.
 | | `casting` | ways to cast a spell other than the printed one (CR 601.2b, 601.2f, 118.9, 702.34a) as the face's casting rows | `compile` |
 | | `cda` | type, colour, size and ability changes (CR 604.3, 613.1d, 613.1e, 613.1f, 613.4a, 613.4b) as layer parts | `compile` |
 | | `cmdr` | a commander's colour identity in program rows (CR 903.4, 903.4f) | `compile` |
-| | `costred` | static abilities that change what spells cost (CR 601.2f, 118.7) as the face's cost modifier rows (`gx_prog::costmod::CostMod`) | `compile` |
+| | `costred` | static abilities that change what spells and activated abilities cost (CR 601.2f, 602.2b, 118.7) as the face's cost modifier rows (`gx_prog::costmod::CostMod`) | `compile` |
 | | `count` | the `arg` of a counted P/T part (CR 604.3, 613.4a, 613.4c, 107.1a): the card types, relation, zone bits and subtype a counted size or pump reads | `compile` |
 | | `cycling` | abilities that work from a zone other than the battlefield (CR 702.29) as the face's ability rows | `compile` |
 | | `discard` | discarding as a trigger event (CR 701.9, 603.2) as the face's trigger rows | `compile` |
@@ -89,16 +89,19 @@ doc comment names its page.
 | | `walk` | every effect of a body, the nested ones included | `compile` |
 | | `link` | doc comment only: a table's program is linked once in `gx-bench::real_cmdr::link` (pool, deck lists, legality word, `RealBook::of`) | `compile` |
 | `gx-prog` | `op` | the op set and its 8-byte encoding | `op` |
+| | `cant_have` | the keywords an effect can stop an object from having or gaining (CR 113.11) and their one-byte code | `table` |
 | | `copy` | compiled copy-exception templates (`CopyExcept`, `CREATE_TOKEN_COPY_EXCEPT` operand packing; CR 707.9b) | `table` |
 | | `card`, `table` | card definitions, deck facts, static tables (types, subtypes, counters, colours, names) | `table` |
 | | `chosen` | the one table of the values an object keeps because they were chosen (CR 607.2, 614.12): link id, question and candidates, which values are a choice; shared by `gx-view` and `gx-core` | `table` |
 | | `count` | **planned** (D28): the one bit table of a count's `arg` and `ext` words, shared by `gx-view` and `gx-compile` | `table` |
 | | `filter` | filter records, clauses and read-sets | `filter` |
 | | `format` | format rows (one per format; Free-for-All and two-player are columns), the legality word, deck checks (a known card, commander count, fit and pairing, deck and sideboard size, copies, legality and bans, colour identity; CR 100.2a, 903.3 to 903.5, 903.12) | `table`, `check` |
+| | `mana_only` | the program's table of what restricted mana may be spent on (CR 106.6): a filter of spells, a filter of sources of abilities, other costs; class `64 + k` is row `k` ([05](05-cast-resolve.md)) | `table` |
 | | `part` | what each kind of cost part is: one line per kind, which makes its number and its entry ([05](05-cast-resolve.md#cost-parts)) | `table` |
-| | `player_rule` | a face's rules whose subject is a player (CR 402.2, 305.2, 601.3e, 702.11c): the kinds, the per-face rows `Program::player_rules` reads, and the spells a `FLASH_FOR` or `CANT_CAST` row covers | `filter` |
+| | `player_rule` | a face's rules whose subject is a player (CR 402.2, 305.2, 601.3e, 702.11c), or spells and permanents that a rule of the game passes over (CR 701.6a, 704.5j): the kinds, whom a rule binds (`whom`: its controller, each player or each opponent), the per-face rows `Program::player_rules` reads, and the spells a `FLASH_FOR` or `CANT_CAST` row covers | `filter` |
 | | `repl` | the one code table of replacement and prevention entries (CR 614.1, 615.1, 616.1): `class`, `flags`, `qual`, `filter`, `program`, `routine` and their sub-codes, shared by `gx-view` and `gx-compile` | `table` |
-| | `static_cond` | the one table of static ability condition codes (`gate`; CR 611.3a): zone masks, wake bits, build vs layer-walk timing, index packing, negation, and combat tap reads, shared by `gx-compile`, `gx-view` and `gx-core` | `table` |
+| | `static_cond` | the one table of static ability condition codes (`gate`; CR 611.3a): facets and zones read, wake bits, build vs layer-walk timing, index packing, negation, and combat tap reads, shared by `gx-compile`, `gx-view` and `gx-core` | `table` |
+| | `touch` | what a condition, a filter or a count looks at and what a step of a payment changes, in the same words (store facets and zones), read off the row of each kind ([05](05-cast-resolve.md#the-judge); CR 601.2g, 611.3a) | `static_cond`, `filter`, `spell` |
 | | `cond_tree` | one tree of "and", "or", "not" and "some player" over conditions the caller knows by number (CR 608.2c, 611.3a), of a fixed size and depth; names no condition code. Static conditions hang on it (`static_cond::COMPOUND`); see [06-layers.md](06-layers.md) "Static conditions" | `table` |
 | `gx-state` | `store` | store and `derived` layouts, facets, slots, ObjRef, store records and pools | `table` |
 | | `free_scan` | word-at-a-time free-bitmap scan for slot allocation | `table` |
@@ -120,15 +123,19 @@ doc comment names its page.
 | | `control::special` | special actions: turning a face-down creature card face up (CR 116.2b, 708.7) | `frame` |
 | | `control::cast`, `control::activate` | `Cast`, `Activate` (CR 601, 602, 605) | `frame` |
 | | `control::resolve` | `Resolve` (CR 608) | `frame` |
+| | `control::cause` | the spell or ability that causes what happens now, read of the control stack ([08](08-triggers.md#what-causes-an-event)) | `check` |
 | | `control::choose` | `Choose`: every player choice inside a frame | `frame`, `decision` |
 | | `control::trigger` | `TriggerOrder`: putting triggers on the stack (CR 603.3) | `frame` |
 | | `control::sba` | `Sba`: the state-based action loop (CR 704) | `frame`, `check` |
 | | `control::ascend` | Ascend on a permanent: seat check and pre-trigger grant (CR 702.131b, 702.131d) | `check` |
+| | `control::links` | The link of an exiled card to what exiled it ends: its row is freed (CR 607.2a, 400.7) | `check` |
+| | `control::pairs` | A pair of creatures ends: its link row is freed (CR 702.95e, 702.26f) | `check` |
+| | `control::last_attacks` | As a turn ends, marks each creature with the players in whose last turn it attacked (CR 508.1, 500.1) | `keep` |
 | | `control::replace` | `Replace`: CR 616.1 order and choices, and the entry stage that asks "as this enters, choose ..." (CR 614.1c, 614.12) | `frame`, `decision` |
 | | `control::combat` | `DeclareAttackers`, `DeclareBlockers`, `CombatDamage` (CR 506 to 511) | `frame` |
 | | `control::combat::solver` | requirement maximum and extendability tests | `check` |
 | | `control::combat::map` | proposed, not built: the attack and block maps with their facts, and the reason a pair or `DONE` is withheld ([27](27-decision-api.md)) | `check`, `decision` |
-| | `control::player_rules` | the player rules a seat has now (CR 402.2, 305.2, 601.3e, 702.11c): one battlefield walk per read, behind the program's flag | `check` |
+| | `control::player_rules` | the player rules a seat has now (CR 402.2, 305.2, 601.3e, 702.11c): one battlefield walk per read, behind the program's flag; other players' permanents only in a program with a rule that binds more than its controller (`rare::WIDE_RULE`) | `check` |
 | | `control::monitor` | the rules monitors: what every reachable position must satisfy, checked by one hook after every `step` and `apply` of an armed thread; test builds only ([00-invariants](00-invariants.md#rules-monitors)) | `check` |
 | | `control::subgame` | `Subgame`: a game inside a game (CR 728.6, 730, [15](15-everything-in.md)) | `frame` |
 | | `control::rad` | the rad counters' inherent triggered ability and the rows it stages (CR 122.1i, 729.1) | `event` |

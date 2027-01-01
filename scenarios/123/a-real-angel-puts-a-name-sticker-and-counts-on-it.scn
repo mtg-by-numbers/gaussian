@@ -1,0 +1,81 @@
+# Only a name sticker is asked for as the creature enters. The other one's ability has the creature with a name
+# sticker for a target, not the one with an art sticker.
+scenario a-real-angel-puts-a-name-sticker-and-counts-on-it
+cites 123.4 123.6
+source cr-rule 123.4
+seats 4
+format commander
+tag sticker oracle multiplayer
+def "Stand-in Sheet" oracle eb980d94-2860-4fe5-85e0-2757985721f1
+def "Stand-in Wall" oracle 41b05346-8531-4086-96a5-e973aff150cb
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Angel" oracle 01efde9a-a20d-4972-b17f-c2d9eb024b0b
+
+[setup]
+card p1 command "Stand-in Sheet" as @s
+card p1 battlefield "Stand-in Wall" as @w
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Bear" as @c
+card p1 battlefield "Stand-in Angel" as @a
+card p1 hand "Stand-in Angel" as @n
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}{G}{9}{9}
+tickets p1 6
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 activate @w ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @c
+p1 choose 4
+p1 cast @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @b
+
+[expect]
+offered choose 0
+offered choose 1
+offered choose 2
+not-offered choose 3
+not-offered choose 6
+not-offered choose 8
+decision p1 choose
+
+[actions]
+p1 choose 1
+p1 choose 0
+p1 activate @a
+
+[expect]
+offered target @b
+not-offered target @c
+decision p1 choose
+
+[actions]
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @b +1/+1 1
+stats @b 3 3
+stickers @c 1
+stickers @b 1

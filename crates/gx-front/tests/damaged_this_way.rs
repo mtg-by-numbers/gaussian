@@ -2,9 +2,8 @@
 //! CR 120.3, 608.2c).
 //!
 //! The release writes the read as `DamagedBy(r)`, `r` the `result` id of the spell's
-//! `DealDamage`. A spell with that one damage instruction lowers it to
-//! `WasDealtDamageBy(Source)`; a spell with a second damage instruction, or an
-//! ability that is not a spell, names no card.
+//! `DealDamage`: it lowers to the objects that instruction dealt damage to,
+//! `ObjSet::MovedWhere(k, ..)`, whichever of several it is.
 
 gx_alloc::install!();
 
@@ -30,7 +29,7 @@ fn instant(instructions: &[&str]) -> String {
 /// The census verdict of `instructions` as an instant, `None` with no release.
 fn judge(instructions: &[&str]) -> Option<Result<lower::Lowered, Vec<String>>> {
     let Some(dir) = ogram::default_dir() else {
-        println!("dmgby: SKIP: {}", ogram::ABSENT);
+        println!("damaged this way: SKIP: {}", ogram::ABSENT);
         return None;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
@@ -50,23 +49,58 @@ fn judge(instructions: &[&str]) -> Option<Result<lower::Lowered, Vec<String>>> {
     Some(lower::judge(&schema, &rec))
 }
 
-/// CR 120.3, 608.2c: the creatures the spell's one damage instruction hurt.
+/// The pump's set is what the damage instruction it names hurt, that is effect `k` (CR 120.3, 608.2c).
+fn pumps(l: &lower::Lowered, k: u8) -> bool {
+    let shown = format!("{:?}", l.card.abilities[0]);
+    shown.contains(&format!("MovedWhere({k}, AllOf([Zone(Battlefield)"))
+}
+
 #[test]
-fn damaged_this_way_lowers_to_the_spells_own_damage() {
+fn damaged_this_way_lowers_to_what_the_damage_instruction_hurt() {
     let Some(r) = judge(&[HIT, PUMP]) else {
         return;
     };
     let l = r.expect("the damage and its pump lower");
-    let shown = format!("{:?}", l.card.abilities[0]);
-    assert!(shown.contains("WasDealtDamageBy(Source)"), "{shown}");
+    assert!(pumps(&l, 0), "{l:?}");
 }
 
-/// CR 120.3: with a second damage instruction the set is not the spell's one.
+/// Of two damage instructions the one the text names is read, the first or the second.
 #[test]
-fn a_second_damage_instruction_refuses() {
-    let Some(r) = judge(&[HIT, HIT, PUMP]) else {
+fn of_two_damage_instructions_the_named_one_is_read() {
+    let second = HIT.replace(r#""result":0"#, r#""result":1"#);
+    let later = PUMP.replace(r#""args":0,"kind":"DamagedBy""#, r#""args":1,"kind":"DamagedBy""#);
+    assert_ne!((second.as_str(), later.as_str()), (HIT, PUMP));
+    for (pump, k) in [(PUMP, 0), (later.as_str(), 1)] {
+        let Some(r) = judge(&[HIT, &second, pump]) else {
+            return;
+        };
+        let l = r.expect("both damage instructions and the pump lower");
+        assert!(pumps(&l, k), "{l:?}");
+    }
+}
+
+/// "If a creature is dealt damage this way, tap it": the release names the target, which redirected damage
+/// was not dealt to (CR 614.9), so the ability is refused.
+#[test]
+fn an_arm_that_acts_on_the_target_instead_of_what_was_hurt_is_refused() {
+    let one = r#"{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"}"#;
+    let hit = HIT.replace(
+        r#"{"args":0,"kind":"Targets"}"#,
+        &format!(r#"{{"args":{one},"kind":"Objects"}}"#),
+    );
+    assert_ne!(hit, HIT);
+    let tap = format!(
+        r#"{{"args":{{"operation":{{"args":{{"objects":{one},"tapped":true}},"kind":"SetTapped"}},"result":4294967295}},"kind":"Effect"}}"#
+    );
+    let asks = format!(
+        r#"{{"args":{{"condition":{{"args":{{"left":{{"args":{{"args":{{"filter":{{"args":[{{"args":"Creature","kind":"CardType"}},{{"args":0,"kind":"DamagedBy"}}],"kind":"AllOf"}},"kind":"Permanent","scope":{{"Shared":"Battlefield"}}}},"kind":"Zone"}},"kind":"CountObjects"}},"test":{{"Compare":{{"comparison":"Greater","value":{{"args":0,"kind":"Constant"}}}}}}}},"kind":"Compare"}},"otherwise":{{"instructions":[]}},"then":{{"instructions":[{tap}]}}}},"kind":"If"}}"#
+    );
+    let Some(r) = judge(&[&hit, &asks]) else {
         return;
     };
-    let why = r.expect_err("two damage instructions name no card");
-    assert!(why.iter().any(|w| w == "shape:damaged this way"), "{why:?}");
+    let why = r.expect_err("the arm names the target");
+    assert!(
+        why.iter().any(|w| w.contains("target of damage this way")),
+        "{why:?}"
+    );
 }

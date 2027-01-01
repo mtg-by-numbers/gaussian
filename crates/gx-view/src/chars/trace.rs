@@ -18,6 +18,7 @@
 use crate::ce;
 use crate::ce::part::Op;
 use crate::derive::{self, Buffer, DeriveError, Program, Refresh, Source, Work};
+use gx_state::facts::chars_spill_kind;
 use gx_state::store::d06_layers::ChEntry;
 
 /// One layer-6 entry the walk applied.
@@ -36,6 +37,12 @@ pub struct L6Step {
     pub ts: u32,
     /// The object that made it (CR 113.10): the static's source, or the effect's.
     pub src: u32,
+    /// For one of "all activated abilities of" a set of cards, the card it is of (CR 607.5); else 0.
+    pub of: u32,
+    /// Whether it is an ability the object has of its own, of a lower component of a merged permanent
+    /// (CR 702.140e): it is listed with what is given, and what it was used for is counted as a printed
+    /// ability's.
+    pub own: bool,
 }
 
 /// What a trace reads off the walk.
@@ -51,6 +58,24 @@ pub(super) fn note_base(walk: &[ChEntry], target: usize, out: &mut Option<(i16, 
     *out = walk.get(target).map(|x| (x.power, x.toughness));
 }
 
+/// What a walk that commits nothing takes one slot for, in place of what it is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Would {
+    /// The permanent, turned face up (CR 702.37e, 702.168d, 708.8).
+    FaceUp,
+    /// The spell its card would be on the stack, with X at 0 (CR 601.3e).
+    Spell {
+        /// The seat that would cast it, its controller (CR 601.2a).
+        by: u8,
+        /// The face that would be up (CR 709.3a, 712.8c, 715.3a).
+        face: u8,
+        /// The face-down profile, for one cast face down (CR 708.4).
+        down: Option<u8>,
+    },
+    /// The card where it is, turned face down with this profile (CR 702.37c, 601.3e).
+    FaceDown(u8),
+}
+
 impl L6Step {
     /// The step of the ability `routine` that `op` gives, of the object `src`.
     pub(super) fn given(op: Op, routine: u16, reaches: bool, (src, ts): (u32, u32)) -> Self {
@@ -60,6 +85,8 @@ impl L6Step {
             reaches,
             ts,
             src,
+            of: 0,
+            own: false,
         }
     }
 
@@ -71,6 +98,8 @@ impl L6Step {
             reaches,
             ts,
             src,
+            of: 0,
+            own: false,
         }
     }
 }
@@ -78,13 +107,13 @@ impl L6Step {
 /// Runs the walk a from-zero refresh runs over the work buffers without
 /// committing: no `chars` byte, no dirty bit and no generation moves. The full
 /// seed puts every slot below `derived`'s mark in R, so nothing the walk reads
-/// is a committed entry of a slot the seed left alone. With `face_up`, that
-/// slot is re-seeded without `status::FACE_DOWN` (CR 702.37e, 702.168d, 708.8).
+/// is a committed entry of a slot the seed left alone. With `would`, that
+/// slot is seeded again as what it would be ([`Would`]).
 #[cold]
 #[inline(never)]
 fn probe_walk<'a>(
     r: &'a mut Refresh<'_, '_, '_>,
-    face_up: Option<usize>,
+    would: Option<(usize, Would)>,
     visit: Option<Visit<'a>>,
 ) -> Result<(), DeriveError> {
     let hi = r.parts.dr.high();
@@ -104,11 +133,11 @@ fn probe_walk<'a>(
         }
     }
     super::seed_walk(r, n_entries, r_words, hi);
-    if let Some(si) = face_up
+    if let Some((si, would)) = would
         && let Some(x) = r.work.walk.get_mut(si)
     {
         let sizes = super::base::sizes_live(r.facts, r.prog);
-        super::base::write_base_face_up(r.facts, r.prog, si, sizes, x);
+        super::base::write_base_would(r.facts, r.prog, (si, would), sizes, x);
     }
     if n_entries != 0 {
         r.work.started.fill(0);
@@ -177,6 +206,97 @@ where
     P: Program,
     W: Work + ?Sized,
 {
+    would_be(g, d, (p, w), (target, Would::FaceUp), |r| {
+        r.work.walk.get(target).copied()
+    })
+    .map(Option::flatten)
+}
+
+/// The characteristics the card in slot `target` would have as the spell `spell` ([`Would::Spell`]), after
+/// every continuous effect that would apply to it on the stack (CR 601.3e, 611.3a, 613.1): whether
+/// it may be cast, and what for, is asked of the spell it would be. A spell already on the stack is
+/// itself. `None` when no live effect
+/// reaches a zone off the battlefield, and the spell is what its face says.
+pub fn as_spell<G, D, P, W>(
+    g: &G,
+    d: &mut D,
+    p: &P,
+    w: &mut W,
+    (target, spell): (usize, Would),
+) -> Result<Option<ChEntry>, DeriveError>
+where
+    G: Source + ?Sized,
+    D: Buffer + ?Sized,
+    P: Program,
+    W: Work + ?Sized,
+{
+    use gx_prog::side::{ZONE_SCOPE, flag};
+    if p.side_flags() & flag(ZONE_SCOPE) == 0 {
+        return Ok(None);
+    }
+    super::pull(g, d, p, w)?;
+    let prog: &dyn Program = p;
+    let named = |e: gx_state::store::d06_layers::CeEntry| {
+        super::scope::reaches_zones(ce::scope_filter(prog, &e))
+    };
+    // Engine point (CR 601.3e): wrong, the card is asked about as it is printed.
+    if !ce::entries(&d.view()).any(named) || gx_state::mutant::on("would-be-spell-reads-printed") {
+        return Ok(None);
+    }
+    // Once it is on the stack it is what its entry says.
+    let now = super::get(&d.view(), target).filter(super::was_spell);
+    if now.is_some() {
+        return Ok(now);
+    }
+    would_be(g, d, (p, w), (target, spell), |r| {
+        r.work.walk.get(target).copied()
+    })
+    .map(Option::flatten)
+}
+
+/// Whether the card in slot `target` would have, turned face down with `profile` where it is, a static ability
+/// that `is` one asked about, given by an effect that would apply to it then (CR 702.37c, 601.3e, 613.1f):
+/// what reaches a 2/2 creature card with no name and no subtypes, and not what reaches the card's own face.
+///
+/// It commits nothing, as [`face_up`].
+#[cold]
+pub fn face_down_given<G, D, P, W>(
+    g: &G,
+    d: &mut D,
+    p: &P,
+    w: &mut W,
+    (target, profile): (usize, u8),
+    is: impl Fn(u16) -> bool,
+) -> Result<bool, DeriveError>
+where
+    G: Source + ?Sized,
+    D: Buffer + ?Sized,
+    P: Program,
+    W: Work + ?Sized,
+{
+    let given = would_be(g, d, (p, w), (target, Would::FaceDown(profile)), |r| {
+        super::granted::recorded(r.work.grants, target)
+            .any(|(k, routine)| k == chars_spill_kind::GRANTED_TRIGGER && is(routine))
+    })?;
+    Ok(given == Some(true))
+}
+
+/// What `read` finds after the walk with slot `target` as [`Would`] says, after every continuous effect that
+/// would apply to it across layers 1 to 7. `None` for a slot past `derived`'s mark.
+#[cold]
+fn would_be<G, D, P, W, T>(
+    g: &G,
+    d: &mut D,
+    (p, w): (&P, &mut W),
+    (target, would): (usize, Would),
+    read: impl FnOnce(&Refresh<'_, '_, '_>) -> T,
+) -> Result<Option<T>, DeriveError>
+where
+    G: Source + ?Sized,
+    D: Buffer + ?Sized,
+    P: Program,
+    W: Work + ?Sized,
+{
     super::pull(g, d, p, w)?;
     let facts = g.facts();
     let mut parts = d.parts();
@@ -194,8 +314,8 @@ where
         take_seat: 0,
         take_slot: 0,
     };
-    probe_walk(&mut r, Some(target), None)?;
-    Ok(r.work.walk.get(target).copied())
+    probe_walk(&mut r, Some((target, would)), None)?;
+    Ok(Some(read(&r)))
 }
 
 /// The base power and toughness of slot `target` (CR 208.4b): what it has after

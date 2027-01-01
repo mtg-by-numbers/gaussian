@@ -1,0 +1,85 @@
+# CR 702.26d, 603.2. A creature that got a counter phases out and is back as its controller's next turn begins: the
+# counter stayed, and the next one is the first of that turn for the creature with Oracle id 45392882.
+scenario a-real-creature-that-phased-out-hears-its-first-counter-of-the-next-turn
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag trigger counters oracle multiplayer
+def "Card A" oracle 45392882-e4b9-4c74-a10f-985c2b4e2be9
+def "Card B" oracle 8e04a5e0-e22c-430b-a39a-c9f38e16ea86
+def "Card C" oracle 504f21e8-82ac-4433-b5e9-640989480f58
+def "Card F" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Card A" as @a tapped
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Card F" as @f
+card p1 hand "Card B" as @x
+card p1 hand "Card C" as @c1
+card p1 hand "Card C" as @c2
+mana p1 {1}{W}{W}{G}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @c1 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 2
+phased-out @b
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+[expect]
+events TriggerPend 2
+counter @b +1/+1 2
+
+[actions]
+p1 activate @f
+p1 cast @c2 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 3
+counter @b +1/+1 4

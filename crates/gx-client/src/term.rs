@@ -304,7 +304,10 @@ impl Client {
         let act = o.get("act").and_then(Value::str).unwrap_or("?");
         let mut s = match act {
             "done" => "done (finish)".to_string(),
-            "play_land" => "play land".to_string(),
+            "play_land" => match int(o, "permit") {
+                1.. => format!("play land (permission {})", int(o, "permit") + 1),
+                _ => "play land".to_string(),
+            },
             "turn_face_up" => "turn face up".to_string(),
             "suspend" => "suspend".to_string(),
             "foretell" => "foretell".to_string(),

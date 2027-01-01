@@ -21,6 +21,9 @@ pub struct Entries {
     any_sizes: bool,
     grants: Vec<Vec<Grant>>,
     any_grants: bool,
+    any_yard_grants: bool,
+    turned: Vec<Entry>,
+    any_turned: bool,
 }
 
 /// Whether some entry of the table lists sizes to choose from (CR 208.2b).
@@ -31,17 +34,34 @@ fn lists_sizes(by_card: &[Entry]) -> bool {
 impl Entries {
     /// The entries of `rows` (card id = index + 1).
     pub fn of(rows: &[Row]) -> Self {
-        let by_card: Vec<Entry> = rows.iter().map(|r| r.enter.entry()).collect();
+        let mut by_card: Vec<Entry> = rows.iter().map(|r| r.enter.entry()).collect();
+        for (card, e) in (1u16..).zip(&mut by_card) {
+            if let Some(w) = &mut e.with {
+                w.routine = card;
+            }
+        }
         let any = by_card.iter().any(Entry::any);
         let any_sizes = lists_sizes(&by_card);
-        let grants: Vec<Vec<Grant>> = rows.iter().map(|r| r.enter.grants.clone()).collect();
+        let mut grants: Vec<Vec<Grant>> = rows.iter().map(|r| r.enter.grants.clone()).collect();
+        for (card, list) in (1u16..).zip(&mut grants) {
+            let made = list.iter_mut().filter_map(|g| g.becomes.as_mut());
+            made.for_each(|(routine, _)| *routine = card);
+        }
         let any_grants = grants.iter().any(|g| !g.is_empty());
+        let any_yard_grants = rows.iter().any(|r| {
+            !r.enter.grants.is_empty() && r.statics.iter().any(|st| st.yard && st.parts.is_empty())
+        });
+        let turned: Vec<Entry> = rows.iter().map(|r| r.enter.turned()).collect();
+        let any_turned = turned.iter().any(Entry::any);
         Self {
+            turned,
+            any_turned,
             by_card,
             any,
             any_sizes,
             grants,
             any_grants,
+            any_yard_grants,
         }
     }
 
@@ -64,6 +84,20 @@ impl Entries {
             .unwrap_or(Entry::NONE)
     }
 
+    /// Whether some card says what happens as it is turned face up (`Program::has_turn_entries`).
+    pub fn any_turned(&self) -> bool {
+        self.any_turned
+    }
+
+    /// What happens as card id `card` is turned face up (`Program::turn_entry`; CR 708.11).
+    pub fn turned_of_card(&self, card: u16) -> Entry {
+        usize::from(card)
+            .checked_sub(1)
+            .and_then(|k| self.turned.get(k))
+            .copied()
+            .unwrap_or(Entry::NONE)
+    }
+
     /// The day and night keyword byte of card id `card`'s entry
     /// (`Program::entry_bound`), read in place: no copy of the row.
     pub fn bound_of_card(&self, card: u16) -> u8 {
@@ -76,6 +110,12 @@ impl Entries {
     /// Whether some card has an entry grant (`Program::has_entry_grants`).
     pub fn any_grants(&self) -> bool {
         self.any_grants
+    }
+
+    /// Whether some card has a graveyard-scoped entry grant
+    /// (`Program::has_yard_entry_grants`; CR 113.6b, 614.1c).
+    pub fn any_yard_grants(&self) -> bool {
+        self.any_yard_grants
     }
 
     /// The entry grants of card id `card` (`Program::entry_grants`).
@@ -117,6 +157,9 @@ mod tests {
             any_sizes: false,
             grants: vec![Vec::new(); 2],
             any_grants: false,
+            any_yard_grants: false,
+            turned: vec![Entry::NONE; 2],
+            any_turned: false,
         };
         for card in 0..=4 {
             assert_eq!(

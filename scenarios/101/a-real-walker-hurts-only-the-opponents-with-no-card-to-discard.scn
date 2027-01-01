@@ -1,0 +1,48 @@
+# Four seats. Each player discards a card, and each opponent who can't loses 3 life (CR 608.2c). The
+# controller has no card and loses nothing; one opponent has none and loses 3; the one with a single
+# card and the one who picks from two discard and lose nothing. All of them choose before a card moves
+# (CR 101.4).
+scenario a-real-walker-hurts-only-the-opponents-with-no-card-to-discard
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag discard planeswalker life oracle multiplayer
+def "Stand-in Walker" oracle e0df8e2a-96d2-4e4d-b065-aa2e162abbfe
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @w counter loyalty 4
+card p3 hand "Stand-in Bear" as @three
+card p4 hand "Stand-in Bear" as @four
+card p4 hand "Stand-in Growth" as @kept
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @three hand
+
+[actions]
+p3 choose @three
+p4 choose @four
+
+[expect]
+zone @three graveyard
+zone @four graveyard
+zone @kept hand
+life p1 40
+life p2 37
+life p3 40
+life p4 40

@@ -5,9 +5,10 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Packed rows".
 
+use gx_prog::spell::GENERIC;
 use gx_state::event::mana;
 
-use super::fit::There;
+use super::fit::{HELPED, There, serves};
 use super::unit::{Bill, KINDS, TOTAL, at, bits, group, mask_of};
 use super::{Ask, Pos, Search};
 use crate::payment::step::May;
@@ -57,6 +58,8 @@ pub struct Plan {
     pub help: u64,
     /// What each part of the play's own cost takes.
     pub own: [Set; OWN],
+    /// What pays its part that asks for a total ([`super::super::table::Play::sum`]).
+    pub sum: Set,
     /// The cards of the graveyard that pay generic pips.
     pub delve: Set,
 }
@@ -84,6 +87,7 @@ impl Plan {
         m: 0,
         help: 0,
         own: [0; OWN],
+        sum: 0,
         delve: 0,
     };
 
@@ -206,6 +210,7 @@ impl Path {
             field: 0,
             hand: 0,
             yard: 0,
+            again: 0,
             life: 0,
             pool: [0; mana::CELLS],
             spent: [0; PLAIN],
@@ -310,11 +315,14 @@ impl Search<'_, '_> {
         let (end, s) = (&self.end, &path.last);
         let mut there = There::EMPTY;
         for k in 0..KINDS {
-            let wants = (self.kinds.reach(k as u8) & TOTAL) as u16;
+            let wants = serves((self.kinds.reach(k as u8) & TOTAL) as u16);
             there.push(wants, at(&path.units, k));
         }
-        there.push(1 << gx_prog::spell::GENERIC, end.delve(s));
-        for (_, wants) in end.tappers(s) {
+        out.sum = end.sum(s, there).unwrap_or(0);
+        let sum = out.sum;
+        let tappers = || end.tappers_beside(s, sum);
+        there.push(serves(1 << GENERIC), end.delve(s, sum));
+        for (_, wants) in tappers() {
             there.push(wants, 1);
         }
         let mut cards = 0;
@@ -322,26 +330,26 @@ impl Search<'_, '_> {
             if i < KINDS {
                 let paid = Paid {
                     depth: path.n,
-                    group: g as u8,
+                    group: if g == HELPED { GENERIC } else { g } as u8,
                     kind: i as u8,
                     n,
                 };
                 fits &= self.draw(ask, out, &mut left, (&self.bills.get(0), paid));
             } else if let Some(i) = i.checked_sub(KINDS + 1) {
-                let x = end.tappers(s).nth(i).map_or(0, |t| t.0);
+                let x = tappers().nth(i).map_or(0, |t| t.0);
                 match g.checked_sub(8).and_then(|p| out.own.get_mut(p)) {
                     Some(o) => *o |= 1 << x,
                     None => out.help |= self.helper(s, x, g),
                 }
             } else {
-                cards = n;
+                cards += n;
             }
         });
-        let gone = end.leave(s).pick(ask.play.delve);
+        let gone = end.picks(s, sum, cards);
         for (o, p) in out.own.iter_mut().zip(gone) {
             *o |= p;
         }
-        let taken = gone.iter().fold(0, |a, p| a | p);
+        let taken = gone.iter().fold(sum, |a, p| a | p);
         let free = ask.play.delve & s.yard & !taken;
         out.delve = bits(free.into())
             .take(cards.into())

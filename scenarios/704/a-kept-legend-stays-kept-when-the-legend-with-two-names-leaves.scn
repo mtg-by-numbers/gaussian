@@ -1,0 +1,44 @@
+# Four seats. A legend with two names shares one with two legends and the other with a third. p1 has
+# chosen among the first three when the owner of the two-named legend leaves the game. The two that
+# are left have one name each: the answer p1 gave stands, the other goes before anyone gets priority,
+# and p1 is asked nothing more (CR 704.5j, 704.3, 800.4a).
+scenario a-kept-legend-stays-kept-when-the-legend-with-two-names-leaves
+cites 704.5j
+source cr-rule 704.5j
+seats 4
+format commander
+tag sba multiplayer legend
+def "Alpha Gate" legendary enchantment cost {R}
+def "Beta Gate" legendary enchantment cost {U}
+def "Hall AB" legendary enchantment cost {R}{U} half "Alpha Gate" half "Beta Gate" layout room
+
+[setup]
+card p3 battlefield "Hall AB" controller p1 as @h
+card p1 battlefield "Alpha Gate" as @a1
+card p1 battlefield "Alpha Gate" as @a2
+card p1 battlefield "Beta Gate" as @b1
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+
+[actions]
+p1 choose @a1
+
+[expect]
+decision p1 choose
+offered choose @h
+offered choose @b1
+not-offered choose @a1
+not-offered choose @a2
+
+[actions]
+p3 concede
+
+[expect]
+decision p1 priority
+zone @a1 battlefield
+zone @b1 battlefield
+zone @a2 graveyard

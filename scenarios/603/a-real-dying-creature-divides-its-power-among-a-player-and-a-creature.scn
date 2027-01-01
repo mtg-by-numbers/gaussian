@@ -1,0 +1,54 @@
+# A creature with power 6 dies (Oracle id b8600894, one +1/+1 counter). Its trigger divides 6 damage among p3 and a creature of
+# p2 as it is put on the stack: 4 and 2 (CR 603.3d, 601.2d, 115.4, 608.2h).
+scenario a-real-dying-creature-divides-its-power-among-a-player-and-a-creature
+cites 603.3d
+source cr-rule 603.3d
+seats 4
+format commander
+tag oracle target multiplayer damage trigger
+def "Big Wurm" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+def "Stand-in Siege" oracle b8600894-3229-420e-9464-d92cf0a7d0fc
+
+[setup]
+card p1 battlefield "Stand-in Siege" as @x counter +1/+1 1
+card p2 battlefield "Big Wurm" as @w
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @x graveyard
+
+[expect]
+decision p1 choose
+offered choose p3
+offered target @w
+offered choose done
+
+[actions]
+p1 choose target p3
+p1 choose target @w
+p1 choose done
+
+[expect]
+offered mode 5
+not-offered mode 6
+not-offered mode 0
+
+[actions]
+p1 choose 4
+p1 choose 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+life p2 40
+life p3 36
+life p4 40
+damage @w 2

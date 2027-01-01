@@ -9,16 +9,17 @@ gx_alloc::install!();
 use gx_compile::filter::Subtypes;
 use gx_compile::layout;
 use gx_compile::routine::compile;
+use gx_ir::enter::{Changed, Entering};
 use gx_ir::ability::{Ability, DamageClass, Limits, RedirectTo, Repl};
 use gx_ir::arith::{Expr, History};
 use gx_ir::card::Card;
 use gx_ir::change::Change;
 use gx_ir::continuous::{Continuous, Duration};
 use gx_ir::cost::{Cost, CostPart};
-use gx_ir::effect::{Body, Counter, Destination, Effect, Recipient};
+use gx_ir::effect::{Body, Counter, Destination, Effect, GrantUntil, PlayTerms, Recipient};
 use gx_ir::filter::{CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation};
 use gx_ir::flow::Cond;
-use gx_ir::library::{Dest, Library, PlayUntil, Rest, Take};
+use gx_ir::library::{Dest, Library, Rest, Take};
 use gx_ir::shield::PreventToObject;
 use gx_ir::statics::{Scope, StaticAbility};
 use gx_ir::value::Value;
@@ -89,10 +90,10 @@ fn paid_with(part: CostPart) -> Ability {
 #[test]
 fn exile_playable_compiles() {
     let got = refusal(lib(Library::ExilePlayable {
-        player: PlayerRef::You,
+        owner: PlayerRef::You,
         n: Value::Fixed(1),
         choose_one: false,
-        until: PlayUntil::ThisTurn,
+        play: PlayTerms::plain(PlayerRef::You, GrantUntil::EndOfTurn),
     }));
     assert_eq!(got, None);
 }
@@ -225,11 +226,13 @@ fn active_player_is_compiles() {
 
 // --- lanes combat, fight, loyalty, created, delayed: the effects.
 
-/// `Effect::AddCombatAfterThis` (CR 500.8, 506.1): built by the combat lane
+/// `Effect::AddCombat` (CR 500.8, 506.1): built by the combat lane
 /// (`ADD_COMBAT`).
 #[test]
 fn add_combat_after_this_compiles() {
-    assert_eq!(refusal(Effect::AddCombatAfterThis), None);
+    for then_main in [false, true] {
+        assert_eq!(refusal(Effect::AddCombat { then_main }), None);
+    }
 }
 
 /// `Effect::Fight` (CR 701.14a): built by the fight lane (`FIGHT_EACH`).
@@ -317,20 +320,27 @@ fn loyalty_x_cost_compiles() {
     assert_eq!(face(paid_with(CostPart::LoyaltyX)), None);
 }
 
-/// `CostPart::OneOf` (CR 118.8).
+/// `CostPart::OneOf` (CR 601.2b, 602.2b): an ability for each way to pay the cost.
 #[test]
-fn one_of_cost_refuses() {
-    let got = face(paid_with(CostPart::OneOf(vec![Cost {
-        parts: vec![CostPart::Tap],
-    }])));
-    assert_eq!(got, want("engine:m1p addcost not built"));
+fn one_of_cost_is_an_ability_for_each_way() {
+    let way = |part| Cost { parts: vec![part] };
+    let card = Card {
+        abilities: vec![paid_with(CostPart::OneOf(vec![
+            way(CostPart::Tap),
+            way(CostPart::PayLife(Value::Fixed(2))),
+        ]))],
+        ..Card::default()
+    };
+    let row = layout::compile(&card, &Subtypes::default()).expect("compiles");
+    let ways: Vec<_> = row.abilities.iter().map(|a| (a.tap, a.legs.len())).collect();
+    assert_eq!(ways, [(true, 0), (false, 1)]);
 }
 
 /// `CostPart::Behold` (CR 701.4a, 702.57b): the behold leg an activation pays
 /// (`gx-core` `activate::costs`), which forecast's reveal uses.
 #[test]
 fn behold_cost_compiles() {
-    assert_eq!(face(paid_with(CostPart::Behold(Filter::Any))), None);
+    assert_eq!(face(paid_with(CostPart::Behold(Filter::Any, 1))), None);
 }
 
 // --- lanes kw, combat: the keywords.
@@ -493,9 +503,9 @@ fn enters_tapped_compiles() {
         Filter::Type(CardType::Creature),
         Filter::Controller(Relation::Opponent),
     ]);
-    assert_eq!(repl(Repl::EntersTapped(opponents)), None);
-    assert_eq!(repl(Repl::EntersTapped(Filter::Type(CardType::Creature))), None);
-    let got = repl(Repl::EntersTapped(Filter::Token));
+    assert_eq!(repl(Changed::plain(opponents, Entering::Tapped)), None);
+    assert_eq!(repl(Changed::plain(Filter::Type(CardType::Creature), Entering::Tapped)), None);
+    let got = repl(Changed::plain(Filter::Token, Entering::Tapped));
     assert_eq!(got, want("engine:zonerepl entering filter reads"));
 }
 
@@ -512,7 +522,7 @@ fn to_graveyard_instead_compiles() {
         Filter::Any,
         Filter::Not(Box::new(Filter::Token)),
     ]);
-    let instead = |objects: Filter, to| Repl::ToGraveyardInstead { objects, to };
+    let instead = |objects: Filter, to| Repl::ToGraveyardInstead { objects, to, uncycled: false };
     assert_eq!(repl(instead(spells.clone(), Destination::Exile)), None);
     assert_eq!(
         repl(instead(spells, Destination::Hand)),

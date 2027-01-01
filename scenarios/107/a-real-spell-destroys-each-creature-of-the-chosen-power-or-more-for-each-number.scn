@@ -1,0 +1,182 @@
+# Oracle id 744b7e93-c893-4770-a3bb-6a45b7f8e4f7: cast eleven times, each number from 0 to 10 is chosen once, the highest first; each time the
+# creature whose power is that number goes and the next smaller one stays. A power of -1 is less than 0.
+scenario a-real-spell-destroys-each-creature-of-the-chosen-power-or-more-for-each-number
+cites 107.1
+source cr-rule 107.1
+seats 4
+format commander
+tag oracle choice destroy
+def "Card A" oracle 744b7e93-c893-4770-a3bb-6a45b7f8e4f7
+def "Wall" oracle 08e6c786-d553-4c23-9137-cfad84146739
+
+[setup]
+card p1 hand "Card A" as @s0
+card p1 hand "Card A" as @s1
+card p1 hand "Card A" as @s2
+card p1 hand "Card A" as @s3
+card p1 hand "Card A" as @s4
+card p1 hand "Card A" as @s5
+card p1 hand "Card A" as @s6
+card p1 hand "Card A" as @s7
+card p1 hand "Card A" as @s8
+card p1 hand "Card A" as @s9
+card p1 hand "Card A" as @s10
+card p1 battlefield "Wall" as @c0
+card p2 battlefield "Wall" as @c1 counter +1/+1 1
+card p3 battlefield "Wall" as @c2 counter +1/+1 2
+card p4 battlefield "Wall" as @c3 counter +1/+1 3
+card p1 battlefield "Wall" as @c4 counter +1/+1 4
+card p2 battlefield "Wall" as @c5 counter +1/+1 5
+card p3 battlefield "Wall" as @c6 counter +1/+1 6
+card p4 battlefield "Wall" as @c7 counter +1/+1 7
+card p1 battlefield "Wall" as @c8 counter +1/+1 8
+card p2 battlefield "Wall" as @c9 counter +1/+1 9
+card p3 battlefield "Wall" as @c10 counter +1/+1 10
+card p2 battlefield "Wall" as @less counter -1/-1 1
+mana p1 {33}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s10
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 10
+not-offered mode 11
+
+[actions]
+p1 choose 10
+
+[expect]
+zone @c10 graveyard
+zone @c9 battlefield
+
+[actions]
+p1 cast @s9
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 9
+
+[expect]
+zone @c9 graveyard
+zone @c8 battlefield
+
+[actions]
+p1 cast @s8
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 8
+
+[expect]
+zone @c8 graveyard
+zone @c7 battlefield
+
+[actions]
+p1 cast @s7
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 7
+
+[expect]
+zone @c7 graveyard
+zone @c6 battlefield
+
+[actions]
+p1 cast @s6
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 6
+
+[expect]
+zone @c6 graveyard
+zone @c5 battlefield
+
+[actions]
+p1 cast @s5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 5
+
+[expect]
+zone @c5 graveyard
+zone @c4 battlefield
+
+[actions]
+p1 cast @s4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 4
+
+[expect]
+zone @c4 graveyard
+zone @c3 battlefield
+
+[actions]
+p1 cast @s3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 3
+
+[expect]
+zone @c3 graveyard
+zone @c2 battlefield
+
+[actions]
+p1 cast @s2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 2
+
+[expect]
+zone @c2 graveyard
+zone @c1 battlefield
+
+[actions]
+p1 cast @s1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+zone @c1 graveyard
+zone @c0 battlefield
+
+[actions]
+p1 cast @s0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+zone @c0 graveyard
+zone @less battlefield

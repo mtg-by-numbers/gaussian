@@ -20,9 +20,11 @@ files! {
     canon = "canon.rs",
     canon_facts = "canon_facts.rs",
     codec = "codec.rs",
+    delayed_number = "delayed_number.rs",
     diff = "diff.rs",
     diff_fields = "diff_fields.rs",
     diff_sections = "diff_sections.rs",
+    face_down_numbers = "face_down_numbers.rs",
     fnv_zero_runs = "fnv_zero_runs.rs",
     fx_blob = "fx_blob.rs",
     r#gen = "gen.rs",
@@ -31,4 +33,6 @@ files! {
     lone_group = "lone_group.rs",
     older_save = "older_save.rs",
     pending_sparse = "pending_sparse.rs",
+    public_incarnation = "public_incarnation.rs",
+    redact_hidden = "redact_hidden.rs",
 }

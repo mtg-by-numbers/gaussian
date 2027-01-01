@@ -1,0 +1,45 @@
+# Four seats. p1 leaves at the colour its sorcery asks for, and p2 leaves at the same question. p3 chooses (CR 800.4g, 800.4h): the
+# green creature goes back and the white one stays.
+scenario a-colour-is-chosen-by-the-third-player-once-the-first-two-left
+cites 800.4g
+source cr-rule 800.4g
+seats 4
+format commander
+tag oracle multiplayer leave choice
+def "Tide" oracle 54748cb1-d92a-4212-ad76-417ee79b5ef1
+def "White One" oracle 60ba93eb-39e6-4af2-9c66-cd38f72daff2
+def "Green One" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Tide" as @x
+mana p1 {U}{3}
+card p4 battlefield "White One" as @w
+card p3 battlefield "Green One" as @g
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 concede
+p2 concede
+
+[expect]
+lost p1
+lost p2
+decision p3 choose
+
+[actions]
+p3 choose 4
+
+[expect]
+zone @g hand
+zone @w battlefield
+stack 0

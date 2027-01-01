@@ -31,6 +31,7 @@ impl<G: Layout> Game<G> {
             &mut Env<'_, ScenarioTape>,
         ) -> Result<R, StepError>,
     ) -> Result<R, Refusal> {
+        self.tape.unmet();
         let armed = gx_alloc::check::arm();
         // Only `control::game`'s deal and mulligans read a shuffle of any
         // seat; afterwards a shuffle is its asker's (F23).
@@ -56,8 +57,31 @@ impl<G: Layout> Game<G> {
         }
         r.map_err(|e| match e {
             StepError::Unbuilt(k) => not_impl(format!("the {k:?} frame needs gx-core::control")),
-            other => refused(format!("{other:?}")),
+            other => refused(self.tape.unmet().unwrap_or_else(|| format!("{other:?}"))),
         })
+    }
+
+    /// Binds each handle to a card of its seat: a seat may hold a card another holds, or two of one
+    /// card, and each handle has its own.
+    fn bind_dealt(&mut self, handles: Vec<(String, u16, u8)>) -> Result<(), Refusal> {
+        for (h, card, owner) in handles {
+            let r = self.g.regions();
+            let slot = (0..r.slots.len())
+                .find(|&i| {
+                    let s = &r.slots[i];
+                    !zone::bit(r.free, i)
+                        && s.card == card
+                        && s.owner() == owner
+                        && !self.handles.values().any(|b| usize::from(b.obj.slot) == i)
+                })
+                .ok_or_else(|| refused("handle card not created"))?;
+            let obj = ObjRef {
+                slot: slot as u16,
+                incarnation: r.slots[slot].incarnation,
+            };
+            self.handles.insert(h, Bound { obj, card });
+        }
+        Ok(())
     }
 
     /// `start game` (16, CR 103): every `card pN library` line is that seat's
@@ -98,7 +122,7 @@ impl<G: Layout> Game<G> {
                             .ok_or_else(|| at(st.line)(refused("seat past the game")))?
                             .push(id);
                         if let (0, Some(h)) = (i, handle) {
-                            handles.push((h.clone(), id));
+                            handles.push((h.clone(), id, owner.0));
                         }
                     }
                 }
@@ -121,7 +145,7 @@ impl<G: Layout> Game<G> {
                         .ok_or_else(|| at(st.line)(refused("seat past the game")))?
                         .push(id);
                     if let Some(h) = handle {
-                        handles.push((h.clone(), id));
+                        handles.push((h.clone(), id, owner.0));
                         self.cmdr_handles.push(h.clone());
                     }
                 }
@@ -166,17 +190,7 @@ impl<G: Layout> Game<G> {
             });
         self.tape.deal_next = None;
         dealt.map_err(at(0))?;
-        for (h, card) in handles {
-            let r = self.g.regions();
-            let slot = (0..r.slots.len())
-                .find(|&i| !zone::bit(r.free, i) && r.slots[i].card == card)
-                .ok_or_else(|| at(0)(refused("handle card not created")))?;
-            let obj = ObjRef {
-                slot: slot as u16,
-                incarnation: r.slots[slot].incarnation,
-            };
-            self.handles.insert(h, Bound { obj, card });
-        }
+        self.bind_dealt(handles).map_err(at(0))?;
         self.mutate_deal(sc).map_err(at(0))?;
         self.ext_dealt().map_err(at(0))
     }
@@ -223,7 +237,8 @@ impl<G: Layout> Game<G> {
                     let slot = self
                         .chosen_slot(h)
                         .ok_or_else(|| refused(format!("@{h} is gone")))?;
-                    code(class::CHOOSE, OBJECT_BASE + slot as u32)
+                    let of_list = self.defender_code(slot)?;
+                    of_list.unwrap_or(code(class::CHOOSE, OBJECT_BASE + slot as u32))
                 }
                 Some(Arg::Name(name)) if a.args.len() == 1 => {
                     if self.name_choice_pending()?.is_none() {
@@ -240,14 +255,19 @@ impl<G: Layout> Game<G> {
                         .ok_or_else(|| refused(format!("choose {name:?}: not choosable")))?;
                     code(class::CHOOSE, idx)
                 }
-                Some(Arg::Int(i)) => code(class::CHOOSE, u32::try_from(*i).unwrap_or(u32::MAX)),
+                Some(Arg::Int(i)) => self.number_code(u32::try_from(*i).unwrap_or(u32::MAX))?,
                 // `choose Goblin` / `choose U`: the answer to an entering
                 // permanent's "as this enters, choose ..." (CR 614.1c, 614.12).
                 Some(Arg::Word(w)) if self.entry_choice_pending()?.is_some() => {
                     self.entry_choice_code(w)?
                 }
-                Some(Arg::Word(w)) if w == "yes" => code(class::CHOOSE, 1),
-                Some(Arg::Word(w)) if w == "no" => code(class::CHOOSE, 0),
+                // `choose shield`: a kind among the counters on something (CR 608.2d).
+                Some(Arg::Word(w)) if self.counter_kind_code(w)?.is_some() => {
+                    self.counter_kind_code(w)?.unwrap_or_default()
+                }
+                Some(Arg::Word(w)) if w == "yes" || w == "no" => {
+                    self.number_code(u32::from(w == "yes"))?
+                }
                 Some(Arg::Word(w)) if w == "done" => code(class::DONE, 0),
                 Some(Arg::Word(w)) if w == "abandon" => {
                     code(class::DONE, gx_core::control::cast::ABANDON)
@@ -316,10 +336,10 @@ impl<G: Layout> Game<G> {
         let in_window = self.activation_window();
         while let Some(ans) = answers.next() {
             n += self.before_answer(a, ans.kind, in_window)?;
-            let r = if ans.want == super::verbs::DONE_IF_OPEN {
-                self.done_if_open(a, ans.alt)
-            } else {
-                self.answer(a, ans)
+            let r = match ans.want {
+                super::verbs::DONE_IF_OPEN => self.done_if_open(a, ans.alt),
+                super::verbs::DONE_OF_LIST => self.done_of_list(a),
+                _ => self.answer(a, ans),
             };
             if r.is_err() {
                 self.tape.asker = None;
@@ -394,6 +414,19 @@ impl<G: Layout> Game<G> {
             && dec.topic == ctl::Topic::Target
             && self.legal_codes(&dec)?.contains(&code(class::DONE, 0));
         if open {
+            self.answer(a, Answer::done())
+        } else {
+            Ok(0)
+        }
+    }
+
+    /// Closes the list whose picks were just made; nothing when it ended by itself, so that the
+    /// question open now is another's or has no pick yet (CR 608.2d).
+    fn done_of_list(&mut self, a: &Action) -> Result<u32, Refusal> {
+        let asks = self.pending()?.is_some_and(|dec| {
+            dec.answerer == a.seat.0 && self.choose_frame_bounds(&dec).is_some_and(|b| b.2 != 0)
+        });
+        if asks {
             self.answer(a, Answer::done())
         } else {
             Ok(0)
@@ -771,7 +804,10 @@ fn entry_of_source<G: Layout>(
         .map_err(|_| StepError::BadFrame(f.at))?;
     while let Some(i) = repl_index::first(&m) {
         repl_index::remove(&mut m, i);
-        if usize::from(ObjRef::from_u32(idx.entry(i).source).slot) == slot {
+        // The effect of a spell or ability that is over names whom it shields, a seat or an object: a seat is no slot.
+        let source = idx.entry(i).source;
+        if source >= gx_core::exec::SEAT_LIMIT && usize::from(ObjRef::from_u32(source).slot) == slot
+        {
             return Ok(Some(i));
         }
     }

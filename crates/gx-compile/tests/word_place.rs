@@ -38,6 +38,8 @@ fn another(k: u8) -> Filter {
 fn compiled(targets: Vec<Target>) -> layout::Row {
     let n = targets.len() as u8;
     let card = Card {
+        lights: 0,
+        stickers: None,
         types: vec![CardType::Sorcery],
         supertypes: Vec::new(),
         subtypes: Vec::new(),

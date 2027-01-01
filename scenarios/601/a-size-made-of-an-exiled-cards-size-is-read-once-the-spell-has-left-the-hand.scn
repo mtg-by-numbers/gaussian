@@ -1,0 +1,67 @@
+# A real card costs {1} less to cast for each creature its caster controls with power 4 or greater (Oracle id
+# f8536726-993b-4100-918c-e3c7177d4c65), and each noncreature spell costs {1} more (aaf825b0-af0f-47a0-8b00-85f0614cef5d).
+# The only large creature adds the power of a creature card it exiled to its own 3
+# (ec9c35f2-6a68-45e7-a86e-9f5af9fe28fc), and that card, another player's, has the most cards that an opponent of its
+# owner holds as its power (18f34bfd-7675-49df-91ea-695c510cd3c3): those of the caster. The spell is on the stack before its
+# total cost is determined (CR 601.2a, 601.2f): with it alone in the hand the power is 3 then, and one blue mana is not
+# enough. With one card more it is.
+scenario a-size-made-of-an-exiled-cards-size-is-read-once-the-spell-has-left-the-hand
+cites 601.2a 601.2f
+source cr-rule 601.2a
+seats 4
+format commander
+tag cast cost reduce oracle
+def "Counter" oracle f8536726-993b-4100-918c-e3c7177d4c65
+def "Tax" oracle aaf825b0-af0f-47a0-8b00-85f0614cef5d
+def "Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+def "Free" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Size" oracle 18f34bfd-7675-49df-91ea-695c510cd3c3
+def "Copycat" oracle ec9c35f2-6a68-45e7-a86e-9f5af9fe28fc
+
+[setup]
+card p1 hand "Counter" as @a
+card p1 library "Copycat" as @size
+card p1 library "Wurm" as @more
+card p1 library "Filler Card" x 5
+card p2 battlefield "Size" as @gone
+card p2 hand "Free" as @spell
+card p3 battlefield "Tax"
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {U}
+turn p2 main1
+priority p2
+
+[actions]
+p1 op MOVE @size battlefield
+p1 choose @gone
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose yes
+p2 cast @spell
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @gone exile
+stats @size 4 4
+not-castable @a
+
+[actions]
+p1 op MOVE @more hand
+
+[expect]
+stats @size 5 5
+castable @a
+
+[actions]
+p1 cast @a
+p1 choose 0
+p1 choose @spell
+
+[expect]
+pool p1 0

@@ -1,0 +1,26 @@
+# With a second land the first may be sacrificed for two mana, and the second for the permission.
+scenario a-real-second-land-pays-for-the-permission-of-a-card-for-two
+cites 118.3 601.2g
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Stand-in Ship" oracle 8a83ecee-092b-456c-803f-a9aaa17c4da9
+def "Stand-in Vein" oracle 616d6013-24f4-4999-9bf3-5b0764e52fa6
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Myr" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+
+[setup]
+card p1 battlefield "Stand-in Ship" as @src counter charge 8
+card p1 battlefield "Stand-in Vein" as @l1
+card p1 battlefield "Stand-in Forest" as @l2
+card p1 graveyard "Stand-in Myr" as @a
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @a grave-limited

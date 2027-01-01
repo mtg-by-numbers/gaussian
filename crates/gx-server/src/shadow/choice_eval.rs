@@ -296,8 +296,11 @@ impl Ctx<'_> {
         let dr = |o: &Op| Opcode::from_u8(o.opcode) == Some(Opcode::Draw);
         let hit = |on| match cls {
             0 => matches!(on, Die | Leave | ToGraveyard),
-            1 => matches!(on, Leave | LeaveToExile),
-            2 => matches!(on, Leave | LeaveToHand),
+            1 => matches!(on, Leave | LeaveAlive | ToExile(_)),
+            2 => matches!(
+                on,
+                Leave | LeaveAlive | LeaveToHand | LeaveToCommand | ToHand(_)
+            ),
             _ => matches!(on, Discard | ToGraveyard),
         };
         let ts = (0..MAX_TRIGGERS).map_while(|i| self.2.prog.trigger(card, 0, i));

@@ -6,14 +6,16 @@
 //! The cost moved the object, so the effect may find what the cost moved
 //! (CR 400.7j), and the quantity it names is the power the object had as it
 //! was sacrificed: layer 7's power, counters and pumps included (CR 608.2h,
-//! 613.4c), and 0 when that is negative (CR 107.1b).
+//! 613.4c), and below 0 when that is (CR 107.1b: a comparison uses it as it is, an effect that does
+//! something so many times takes it as 0).
 //!
 //! It is written onto the activation's own stack object as its announced X,
 //! the `cast_x` the `StackWord` pool `stack_word::X` writes (CR 107.3a),
 //! which `resolve` reads into `ctx.x`, exactly as a cast spell's
 //! announcement is. A mana ability never becomes a stack object (CR 605.3b),
 //! so it has none to write: the X goes on the activation frame's cost plan
-//! `x` instead, which the frame's effect reads into `ctx.x` (CR 107.3a). The
+//! `x` instead, 0 for a number below it since the mana added is so many (CR 107.1b), which the
+//! frame's effect reads into `ctx.x` (CR 107.3a). The
 //! stack-object write is a cost event like the move after it, so it is under
 //! the activation's undo mark: a rolled-back activation leaves no X behind.
 //! The frame write needs no undo record: a rolled-back activation pops the
@@ -43,9 +45,9 @@ use gx_state::event::EventKind as K;
 use gx_state::event::emit::stack_word;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
-use gx_view::derive::{Buffer, ViewId};
+use gx_view::derive::ViewId;
 
-use super::super::super::cast::{paid_cost, paid_object};
+use super::super::super::cast::{cost_link, paid_cost, paid_object};
 use super::super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::super::{X_AT, targets};
 
@@ -66,8 +68,7 @@ fn records(k: u8) -> Option<u8> {
 /// Writes the power (or the toughness or mana value a leg of kind `k`
 /// records, [`records`]) of the object in slot `si`, as it is sacrificed, as
 /// the ability's X (CR 400.7j, 107.3a) — onto its stack object, or onto the
-/// frame for a mana ability, which has none (CR 605.3b); a negative number
-/// is 0 (CR 107.1b).
+/// frame for a mana ability, which has none (CR 605.3b).
 pub(super) fn record<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -114,6 +115,16 @@ pub(super) fn record_paid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         return Ok(());
     }
     if p == gx_prog::spell_legs::MATCHES {
+        // The tests take X, so a number read beside them is the second one.
+        let of = |r: &&Leg| {
+            r.kind == RECORD_PAID
+                && r.n >> 8 == u16::from(l.kind)
+                && r.n & u16::from(gx_prog::spell_legs::SECOND) != 0
+        };
+        if let Some(r) = ab.costs.iter().find(of) {
+            let p = (r.n & 0x7F) as u8;
+            write_second(cx, f, si, (l.kind, p))?;
+        }
         return write_tests(cx, f, ab, l, si);
     }
     if p & gx_prog::spell_legs::OBJECT != 0 {
@@ -161,12 +172,13 @@ fn write_tests<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if gx_state::mutant::on("paid-tests-always-hold") {
         x = 3;
     }
-    write_x(cx, f, si, x)
+    write_x(cx, f, si, x as i16)
 }
 
 /// Once leg `l` is paid: writes what the payment made of the object in `si`
 /// for a [`RECORD_PAID`] leg that names it (`BECAME`, CR 400.7j, 608.2k). An
-/// effect finds it only in a public zone, so any other leaves the word 0.
+/// effect finds it only in a public zone, so any other leaves the word 0. The materials of a craft
+/// ability are linked to what they craft (CR 702.167c).
 pub(super) fn record_became<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -174,6 +186,10 @@ pub(super) fn record_became<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     l: &Leg,
     si: usize,
 ) -> Result<(), StepError> {
+    if gx_prog::spell_legs::crafts(l.kind) {
+        let src = cx.read(usize::from(f.at) + super::super::OBJ, 4) as u32;
+        cost_link::crafted(cx, src, si)?;
+    }
     let want = u16::from(l.kind) << 8 | u16::from(gx_prog::spell_legs::BECAME);
     let named = ab
         .costs
@@ -220,32 +236,23 @@ fn write_second<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let b = cx.batch()?;
     let ev = Event::new(K::StackWord, b)
         .with_a(o.to_u32())
-        .with_b(u32::from(x))
+        .with_b(i32::from(x).cast_unsigned())
         .with_c(stack_word::c(stack_word::CHOICES, 0, 1));
     cx.emit_with(&ev, &[])?;
     Ok(())
 }
 
 /// The characteristic `p` (a `prop` code) of the object in `si`, as it is
-/// now: layer 7's number, 0 when negative (CR 107.1b, 608.2h).
+/// now, with its sign ([`paid_cost::number`]).
 fn number<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     si: usize,
     p: u8,
-) -> Result<u16, StepError> {
-    use gx_prog::filter::prop;
+) -> Result<i16, StepError> {
     // The cost stage pulled `chars` before the leg ran; a miss is no object,
     // which reads 0 (CR 208.5).
     cx.pull(ViewId::Chars)?;
-    let v = cx.d.view();
-    let n = match p {
-        prop::TOUGHNESS => gx_view::chars::toughness(&v, si).unwrap_or(0),
-        prop::MANA_VALUE => gx_view::chars::get(&v, si).map_or(0, |e| {
-            i16::try_from(u32::from(e.mana_value)).unwrap_or(i16::MAX)
-        }),
-        _ => gx_view::chars::power(&v, si).unwrap_or(0),
-    };
-    Ok(u16::try_from(n.max(0)).unwrap_or(0))
+    Ok(paid_cost::number(cx, si, p))
 }
 
 /// `p`, or the other of power and toughness under the wrong engine.
@@ -343,19 +350,19 @@ fn write_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     si: usize,
-    x: u16,
+    x: i16,
 ) -> Result<(), StepError> {
     let o = targets::stack_obj(cx, f);
     // A mana ability runs its effect in its own frame and never pushes a
     // stack object (CR 605.3b), so the frame's cost plan `x` carries the
     // value to the effect instead (CR 107.3a).
     if o == gx_state::store::ObjRef::NONE {
-        return cx.set(f.at as usize + X_AT, 2, u64::from(x));
+        return cx.set(f.at as usize + X_AT, 2, x.max(0) as u64);
     }
     let b = cx.batch()?;
     let ev = Event::new(K::StackWord, b)
         .with_a(o.to_u32())
-        .with_b(u32::from(x))
+        .with_b(u32::from(paid_cost::x_word(x)))
         .with_c(stack_word::c(stack_word::X, 0, 1));
     cx.emit_with(&ev, &[])?;
     paid_object::write(cx, o, si)

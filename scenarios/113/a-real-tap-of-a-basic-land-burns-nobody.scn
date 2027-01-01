@@ -1,0 +1,43 @@
+# A basic land is not heard, another land is.
+scenario a-real-tap-of-a-basic-land-burns-nobody
+cites 113.3c
+source cr-rule 113.3c
+seats 4
+format commander
+tag trigger mana oracle
+def "Hot Wilds" oracle 21b8192e-46a2-4a6a-abd5-3a074efa30a9
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Spent Land" oracle 616d6013-24f4-4999-9bf3-5b0764e52fa6
+
+[setup]
+card p1 battlefield "Hot Wilds"
+card p2 battlefield "Stand-in Forest" as @f
+card p2 battlefield "Spent Land" as @i
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 activate @f
+
+[expect]
+stack 0
+
+[actions]
+p2 activate @i ability 0
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p2 39
+life p1 40

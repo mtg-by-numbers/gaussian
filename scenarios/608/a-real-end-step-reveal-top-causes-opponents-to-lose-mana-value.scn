@@ -1,0 +1,42 @@
+# Four seats. p1 controls a real enchantment (Oracle id dc1711cf-c62b-436b-ba35-56bef8ef14d0).
+# At p1's end step, p1 reveals the top card of p1's library (mana value 4): every seat
+# sees it, each opponent loses 4 life, and p1's life stays unchanged (CR 608.2h, 701.20a).
+scenario a-real-end-step-reveal-top-causes-opponents-to-lose-mana-value
+cites 608.2h 701.20a
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger reveal life oracle multiplayer
+def "Dark Revelation" oracle dc1711cf-c62b-436b-ba35-56bef8ef14d0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Dark Revelation" as @ench
+card p1 library "Hill Brute" as @top
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+known @top p1
+known @top p2
+known @top p3
+known @top p4
+life p1 40
+life p2 36
+life p3 36
+life p4 36

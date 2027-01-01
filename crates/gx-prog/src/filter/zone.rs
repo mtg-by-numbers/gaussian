@@ -28,4 +28,24 @@ impl Filter {
                 .take(usize::from(self.n))
                 .all(|c| c.mask & c.want & z != 0)
     }
+
+    /// Whether only a spell can pass: every clause asks for one (CR 112.1).
+    pub fn only_spells(&self) -> bool {
+        let spell = 1_u128 << (sig::STATUS + super::status::SPELL);
+        let used = self.clauses.iter().take(usize::from(self.n));
+        self.n != 0 && used.into_iter().all(|c| c.mask & c.want & spell != 0)
+    }
+
+    /// Whether an object in the zone with one-hot bit `bit` can pass: some clause wants that bit or
+    /// asks for no zone. A filter with no clause lets every zone through.
+    pub fn admits_zone(&self, bit: u8) -> bool {
+        let z = u128::from(bit) << sig::ZONE;
+        let field = 0xff_u128 << sig::ZONE;
+        self.n == 0
+            || self
+                .clauses
+                .iter()
+                .take(usize::from(self.n))
+                .any(|c| c.want & c.mask & field & !z == 0 && (c.mask & z == 0 || c.want & z != 0))
+    }
 }

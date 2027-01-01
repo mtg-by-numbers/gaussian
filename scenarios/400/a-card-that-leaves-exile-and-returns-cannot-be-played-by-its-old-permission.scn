@@ -1,0 +1,77 @@
+# Four seats. A card hidden in exile may be played only while that same object
+# stays exiled (CR 400.7, 406.3). Once played and exiled again from the
+# battlefield it is a new face-up object with no play permission; an ordinary
+# card in hand stays castable as the control.
+scenario a-card-that-leaves-exile-and-returns-cannot-be-played-by-its-old-permission
+cites 400.7
+source cr-rule 400.7
+seats 4
+format commander
+tag oracle exile cast permission multiplayer
+def "Stand-in Lord" oracle 18e856b5-aab7-4802-8cec-1d44dd95d9f7
+def "Stand-in Plow" oracle b1544f21-7e98-461b-aed5-e748b0168c52
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Mite" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+
+[setup]
+autopay
+card p1 hand "Stand-in Lord" as @lord
+card p1 hand "Stand-in Plow" as @plow
+card p1 hand "Stand-in Mite" as @control
+mana p1 {9}{B}{B}{B}{G}{G}{G}{G}{W}
+card p1 library "Stand-in Bear" as @found
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+tape shuffle p1 1 2 3 4 5 6
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 priority main1
+castable @lord
+castable @control
+
+[actions]
+p1 cast @lord
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @found
+
+[expect]
+zone @lord battlefield
+zone @found exile
+face-down @found
+castable-impulse @found
+
+[actions]
+p1 cast @found as impulse
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @found battlefield
+
+[actions]
+p1 cast @plow target @found
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @found exile
+face-up @found
+not-castable-impulse @found
+not-castable-as @found held-any
+decision p1 priority main1
+castable @control

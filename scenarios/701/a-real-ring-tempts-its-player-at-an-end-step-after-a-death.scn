@@ -1,0 +1,63 @@
+# Four seats. A real creature (Oracle id 6b974499-bf1c-4e5b-a72c-c72220f4e591) has the Ring tempt its
+# controller at the beginning of their end step if a creature died under their control this turn (CR 603.4).
+# p1's own creature is destroyed by a real spell (938b4e2c-88d9-4637-bc00-e228920c9a78) in their main phase,
+# and at the end step p1 chooses a Ring-bearer (CR 701.54a).
+scenario a-real-ring-tempts-its-player-at-an-end-step-after-a-death
+cites 701.54a
+source cr-rule 701.54a
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card A" oracle 6b974499-bf1c-4e5b-a72c-c72220f4e591
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card K" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @b
+card p1 hand "Card K" as @k
+mana p1 {1}{B}{B}
+card p1 library "Filler Card" as @l11
+card p1 library "Filler Card" as @l12
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @k target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b graveyard
+decision p1 choose
+offered choose @a
+
+[actions]
+p1 choose @a
+
+[expect]
+ring-bearer @a
+decision p1 choose
+
+[actions]
+p1 choose p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority end

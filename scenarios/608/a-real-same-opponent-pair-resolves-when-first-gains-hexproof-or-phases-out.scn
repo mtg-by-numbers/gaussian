@@ -1,0 +1,104 @@
+# CR 608.2b, 702.26b. 4ef07e5a targets two creatures controlled by the same opponent.
+# 1) First target gains hexproof in response: illegal, still on battlefield; second target is legal,
+#    its controller must choose it, and it takes 5 damage.
+# 2) First target phases out in response: illegal; second target is legal and takes 5 damage.
+# 3) Second target gains hexproof in response: first target is legal and takes 5 damage.
+scenario a-real-same-opponent-pair-resolves-when-first-gains-hexproof-or-phases-out
+cites 608.2h
+source cr-rule 608.2b
+seats 4
+format commander
+tag oracle target hexproof phasing multiplayer
+def "Stand-in 4ef07e5a" oracle 4ef07e5a-3dc3-41dd-a3a9-e8812b4d40d3
+def "Stand-in 14c8f55d" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Veil" oracle 694cb93a-bcc5-44b0-a76c-19ae4a4e5e0f
+def "Stand-in 504d5c29" oracle 504d5c29-7c37-4c31-8549-2a49eeef74c8
+
+[setup]
+autopay
+card p1 hand "Stand-in 4ef07e5a" as @s1
+card p1 hand "Stand-in 4ef07e5a" as @s2
+card p1 hand "Stand-in 4ef07e5a" as @s3
+mana p1 {R}{R}{R}
+card p2 battlefield "Stand-in 14c8f55d" as @c1
+card p2 battlefield "Stand-in 14c8f55d" as @c2
+card p2 battlefield "Stand-in 14c8f55d" as @c3
+card p2 battlefield "Stand-in 14c8f55d" as @c4
+card p2 battlefield "Stand-in 14c8f55d" as @c5
+card p2 battlefield "Stand-in 14c8f55d" as @c6
+card p2 hand "Stand-in Veil" as @h1
+card p2 hand "Stand-in Veil" as @h2
+card p2 hand "Stand-in 504d5c29" as @ph
+mana p2 {U}{U}{U}{U}{G}{G}{4}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1 number 5
+priority p1
+
+# 1) First target @c1 gains hexproof in response: p2 must choose legal @c2, @c2 takes 5 damage.
+[actions]
+p1 cast @s1 target @c1 target @c2
+p1 pass
+p2 cast @h1 target @c1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p2 choose
+[actions]
+p2 choose @c2
+
+[expect]
+zone @c1 battlefield
+zone @c2 graveyard
+
+# 2) First target @c3 phases out in response: p2 must choose legal @c4, @c4 takes 5 damage.
+[actions]
+p1 cast @s2 target @c3 target @c4
+p1 pass
+p2 cast @ph target @c3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p2 choose
+[actions]
+p2 choose @c4
+
+[expect]
+phased-out @c3
+zone @c4 graveyard
+
+# 3) Second target @c6 gains hexproof in response: p2 must choose legal @c5, @c5 takes 5 damage.
+[actions]
+p1 cast @s3 target @c5 target @c6
+p1 pass
+p2 cast @h2 target @c6
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p2 choose
+[actions]
+p2 choose @c5
+
+[expect]
+zone @c5 graveyard
+zone @c6 battlefield

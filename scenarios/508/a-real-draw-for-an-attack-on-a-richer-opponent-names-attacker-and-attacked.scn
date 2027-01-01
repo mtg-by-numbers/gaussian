@@ -1,0 +1,46 @@
+# Four seats. p1's permanent hears an attack on an opponent of p1 who is richer than another one of
+# them (CR 508.3e): the attacker draws, and p1 puts two +1/+1 counters on a creature. p2 attacks p3,
+# who has 41, and p4, who has 40, no more than another: one trigger; p2 draws, p1 puts the counters.
+scenario a-real-draw-for-an-attack-on-a-richer-opponent-names-attacker-and-attacked
+cites 508.3e
+source cr-rule 508.3e
+seats 4
+format commander
+tag combat attack trigger oracle multiplayer
+def "Feather Sage" oracle d11e627b-8a48-411d-a261-2c9a02a758ba
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Feather Sage" as @sage
+card p2 battlefield "Field Hound" as @a
+card p2 battlefield "Field Hound" as @b
+life p3 41
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat number 3
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a p3
+p2 attack @b p4
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose @sage
+
+[expect]
+count p2 hand 1
+count p1 hand 0
+counter @sage +1/+1 2

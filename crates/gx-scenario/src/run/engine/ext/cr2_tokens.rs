@@ -14,13 +14,16 @@ use crate::run::Refusal;
 use gx_prog::op::Opcode;
 use gx_state::store::{ObjRef, d01_store_identity_zones::Slot};
 use gx_state::zone::{self, status};
-use gx_view::ce::part::Program;
+use gx_view::ce::part::{Program, copy_val};
 use gx_view::derive::Buffer;
 
 /// The incarnation of an `await` handle until its token exists: 0 is never
 /// live (CR 400.7), and `follow` answers nothing for it: its slot field is an
 /// order among the waiting handles, never a place to look for the card.
 pub(in crate::run::engine) const AWAITED: u16 = 0;
+
+/// In the slot of a handle that waits: it waits for a copy of a spell, on the stack (CR 707.10).
+const AWAITED_SPELL: u16 = 1 << 15;
 
 fn check(ok: bool, got: String) -> Observed {
     if ok {
@@ -81,28 +84,59 @@ pub(in crate::run::engine) fn rebind<G: Layout>(g: &mut Game<G>) {
         })
         .map(|b| usize::from(b.obj.slot))
         .collect();
-    for (_, h, card) in waiting {
+    for (order, h, card) in waiting {
         let found = {
             // An emblem is no token (CR 114.1) but is made as one is, in the command zone;
             // a melded permanent replaces its halves' slots with the combined card (CR 713).
             let command = zone::command(g.n());
             let r = g.g.regions();
-            let made = |s: &Slot| s.status & status::TOKEN != 0 || s.zone == command || s.pile != 0;
-            (0..r.slots.len()).find(|&i| {
-                !zone::bit(r.free, i)
-                    && !claimed.contains(&i)
-                    && r.slots.get(i).is_some_and(|s| s.card == card && made(s))
-            })
+            // A copy of a card stands in the zone of that card until it is cast (CR 707.12); a copy of a spell
+            // is asked for by a word of its own.
+            let spell = order & AWAITED_SPELL != 0;
+            let copied =
+                |s: &Slot| s.status & status::COPY != 0 && (s.zone == zone::stack(r.n)) == spell;
+            let made = |s: &Slot| {
+                let token = s.status & status::TOKEN != 0 || s.zone == command || s.pile != 0;
+                (token && !spell) || copied(s)
+            };
+            // A copy of a face-down object has a profile for its face and names no card (CR 708.2).
+            let nameless = |s: &Slot| s.card == 0 && s.face & copy_val::PROFILE != 0;
+            let of = |is: &dyn Fn(&Slot) -> bool| {
+                (0..r.slots.len()).find(|&i| {
+                    !zone::bit(r.free, i)
+                        && !claimed.contains(&i)
+                        && r.slots.get(i).is_some_and(|s| is(s) && made(s))
+                })
+            };
+            of(&|s| s.card == card).or_else(|| of(&nameless))
         };
         let Some(si) = found else { continue };
         claimed.push(si);
-        let inc = g.g.regions().slots[si].incarnation;
+        let (inc, card) = {
+            let s = &g.g.regions().slots[si];
+            (s.incarnation, s.card)
+        };
         if let Some(b) = g.handles.get_mut(&h) {
+            b.card = card;
             b.obj = ObjRef {
                 slot: si as u16,
                 incarnation: inc,
             };
         }
+    }
+}
+
+/// Every reference the source's card has had from the one bound (`was`) to the one it has `now`,
+/// the spell it was on the stack between them among them (a trigger of casting it, CR 603.2,
+/// 400.7). A move keeps the slot and raises its incarnation; a handle found in another slot (a
+/// shuffle) or one that waits for a token has only the two.
+fn had_by(was: Option<ObjRef>, now: Option<ObjRef>) -> Vec<u32> {
+    let at = |slot, incarnation| ObjRef { slot, incarnation }.to_u32();
+    match (was, now) {
+        (Some(a), Some(b)) if a.slot == b.slot && a.incarnation != AWAITED => {
+            (a.incarnation..=b.incarnation).map(|i| at(a.slot, i)).collect()
+        }
+        _ => [was, now].iter().flatten().map(|o| o.to_u32()).collect(),
     }
 }
 
@@ -112,15 +146,12 @@ fn bind_ability<G: Layout>(g: &mut Game<G>, h: &str) -> bool {
     let Some(src) = g.awaited_abilities.get(h).cloned() else {
         return false;
     };
-    let was = g.bound(&src).map_or(0, |b| b.obj.to_u32());
-    let now = g.follow(&src).map_or(0, |si| {
-        let incarnation = g.g.regions().slots[si].incarnation;
-        ObjRef {
-            slot: si as u16,
-            incarnation,
-        }
-        .to_u32()
+    let was = g.bound(&src).map(|b| b.obj);
+    let now = g.follow(&src).map(|si| ObjRef {
+        slot: si as u16,
+        incarnation: g.g.regions().slots[si].incarnation,
     });
+    let had = had_by(was, now);
     let named: Vec<ObjRef> = g.handles.values().map(|b| b.obj).collect();
     let r = g.g.regions();
     let found = zone::segment(r.order, r.zones, r.index, zone::stack(r.n))
@@ -133,7 +164,7 @@ fn bind_ability<G: Layout>(g: &mut Game<G>, h: &str) -> bool {
                     incarnation: s.incarnation,
                 };
                 s.stack_source != 0
-                    && [was, now].contains(&s.stack_source)
+                    && had.contains(&s.stack_source)
                     && !named.contains(&own)
             })
         })
@@ -318,6 +349,16 @@ pub(in crate::run::engine) fn setup<G: Layout>(g: &mut Game<G>, f: &ExtFact) -> 
                 .ok_or_else(|| refused(format!("await-copy: @{orig} unbound")))?
                 .card;
             await_card(g, h, card);
+            Ok(())
+        }
+        ("await-spell-copy", [Arg::Handle(h), Arg::Handle(orig)]) => {
+            let card = (g.handles.get(orig))
+                .ok_or_else(|| refused(format!("await-spell-copy: @{orig} unbound")))?
+                .card;
+            await_card(g, h, card);
+            if let Some(b) = g.handles.get_mut(h) {
+                b.obj.slot |= AWAITED_SPELL;
+            }
             Ok(())
         }
         ("await-ability", [Arg::Handle(h), Arg::Handle(src)]) => {

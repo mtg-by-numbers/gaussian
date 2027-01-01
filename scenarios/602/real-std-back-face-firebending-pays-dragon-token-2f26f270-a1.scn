@@ -1,0 +1,58 @@
+# CR 602.1c: a real transforming Avatar (back face of Oracle id
+# 2f26f270-26d9-46d3-957f-19f52d51eb03) has Firebending 4 and activates for {8}
+# to create a 4/4 red Dragon token with flying and Firebending 4. Attacking p2
+# adds {R}{R}{R}{R} lasting until end of combat; combining it with {4} from
+# lands activates {8} during combat to create the 4/4 flying Dragon token. Four
+# seats.
+scenario real-std-back-face-firebending-pays-dragon-token-2f26f270-a1
+cites 602.1c
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle multiplayer activated transform token dragon
+def "Stand-in Avatar" oracle 2f26f270-26d9-46d3-957f-19f52d51eb03
+def "Stand-in Crag" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Avatar" as @av back-face
+card p1 battlefield "Stand-in Crag" as @m1
+card p1 battlefield "Stand-in Crag" as @m2
+card p1 battlefield "Stand-in Crag" as @m3
+card p1 battlefield "Stand-in Crag" as @m4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @av p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 4
+offered activate @av 0
+
+[actions]
+p1 activate @m1
+p1 activate @m2
+p1 activate @m3
+p1 activate @m4
+p1 activate @av ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+token @drag "4/4 Dragon"
+has-keyword @drag flying

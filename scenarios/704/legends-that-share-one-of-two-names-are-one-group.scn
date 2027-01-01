@@ -1,0 +1,47 @@
+# The legend rule takes two legends with a name in common (CR 704.5j, 201.2a). A Room whose halves
+# both show has two names (CR 709.4a), and another legend has the name of its left half: p1 keeps
+# one. p2 has a legend with each half's name; those two have no name in common, so both stay.
+# Four seats.
+scenario legends-that-share-one-of-two-names-are-one-group
+cites 704.5j
+source cr-rule 704.5j
+seats 4
+format commander
+tag sba legend name faces multiplayer
+def "Gate Hall" legendary enchantment cost {R}{U}{U} half "Gate Left" half "Gate Right" layout room
+def "Gate Left" legendary enchantment cost {R}
+def "Gate Right" legendary enchantment cost {U}{U}
+
+[setup]
+card p1 battlefield "Gate Hall" as @hall
+card p1 hand "Gate Left" as @left
+card p2 battlefield "Gate Left" as @other
+card p2 battlefield "Gate Right" as @right
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @left
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @hall
+offered choose @left
+
+[actions]
+p1 choose @left
+
+[expect]
+zone @left battlefield
+zone @hall graveyard
+zone @other battlefield
+zone @right battlefield

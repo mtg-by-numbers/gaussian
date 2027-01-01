@@ -1,0 +1,59 @@
+# Four seats. CR 605.3b, 117.1d (rulings 2024-04-12): a real {2}{G}{W} 4/5
+# legendary Elf Scout (Oracle id 95b20721-1af9-4f3f-a39b-7cd1d4ce0b20) has a
+# mana ability tapping to choose a color and add one mana of that color for
+# each different power among creatures its controller controls. With itself
+# (power 4), two 2/2 creatures (power 2 counted once), and a 1/1 (power 1) —
+# while p2 controls a 3/3 (not counted) — tapping it adds exactly 3 mana of
+# the chosen color without using the stack.
+scenario real-std-scout-distinct-powers-mana-95b20721-a2
+cites 605.3b 117.1d
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle standard multiplayer mana-ability creature distinct-powers
+def "Stand-in Scout" oracle 95b20721-1af9-4f3f-a39b-7cd1d4ce0b20
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Stand-in Centaur" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+
+[setup]
+card p1 battlefield "Stand-in Scout" as @scout
+card p1 battlefield "Stand-in Bear" as @b1
+card p1 battlefield "Stand-in Bear" as @b2
+card p1 battlefield "Stand-in Elf" as @e1
+card p2 battlefield "Stand-in Centaur" as @foe_3
+card p1 hand "Stand-in Centaur" as @hand_3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @scout 4
+
+[actions]
+p1 activate @scout ability 4
+
+[expect]
+tapped @scout
+count p1 stack 0
+pool p1 3
+castable @hand_3
+not-offered activate @scout 4
+
+[actions]
+p1 cast @hand_3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hand_3 battlefield
+pool p1 0

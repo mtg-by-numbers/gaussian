@@ -61,9 +61,9 @@ impl Program for Prog {
 
     fn subtypes(&self, card: u16, _face: u8) -> gx_prog::filter::Subtypes {
         if card == ROLE_ID {
-            [ROLE_SUBTYPE, 0, 0, 0]
+            [ROLE_SUBTYPE, 0, 0, 0, 0, 0]
         } else {
-            [0; 4]
+            [0; gx_prog::filter::SUBTYPE_CELLS]
         }
     }
 

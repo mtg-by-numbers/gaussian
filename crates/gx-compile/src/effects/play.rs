@@ -1,37 +1,100 @@
 //! `gx-compile::effects::play`: "you may play/cast a card of a set" (CR 608.2g, 608.2d, 118.9).
 
 use super::{
-    CAST_ANY, CAST_FACE_FILTER, CAST_FREE, CAST_INSTANT_FACE, CAST_INTO_EXILE, CAST_MAY, CAST_ONE,
-    CAST_PERMANENT_FACE, CAST_SORCERY_FACE, emit_skips, filter_ref, patch_skips, set_filter,
+    CAST_ANY, CAST_ANY_TYPE, CAST_BY, CAST_EXILE_FILTER, CAST_FACE_FILTER, CAST_FREE,
+    CAST_INSTANT_FACE, CAST_INTO_EXILE, CAST_MAY, CAST_ONE, CAST_PERMANENT_FACE, CAST_PLAY,
+    CAST_SORCERY_FACE, filter_ref,
 };
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text};
-use gx_ir::filter::{CardType, Filter, ObjSet, Prop, SharedProp};
+use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, Prop, SharedProp, Zone};
+use gx_ir::play::PlayCards;
 use gx_ir::value::{Cmp, Value};
 
 /// What a cast of "a spell" asks of the face being cast, and what is left to ask of
 /// the card (CR 601.3e, 715.3a, 709.3a).
-pub(crate) struct Asked<'a> {
+struct Asked<'a> {
     /// The kind of face, as `CAST`'s flags.
-    pub kind: u16,
+    kind: u16,
     /// The most mana value the spell may have ("a spell with mana value 3 or less").
-    pub cap: Option<&'a Value>,
+    cap: Option<&'a Value>,
     /// A test of the face that neither of these says.
-    pub face: Option<Filter>,
+    face: Option<Filter>,
     /// The test of the card.
-    pub card: Filter,
+    card: Filter,
 }
 
-/// The last two operands of `CAST` for what `x` asks of the face, computed before the op.
-pub(crate) fn face_operands(
+/// The last two operands of `CAST` for what `x` asks of the face, computed before the op. `exiled` is the test
+/// of the spells it exiles, whose words stand behind those of the filter of the face.
+fn face_operands(
     x: &Asked<'_>,
+    exiled: Option<&Filter>,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(u16, String), Refusal> {
+    if let Some(f) = exiled {
+        if x.cap.is_some() {
+            return Err("engine:play cards set".into());
+        }
+        let face = filter_ref(c, x.face.as_ref().unwrap_or(&Filter::Any), t)?;
+        filter_ref(c, f, t)?;
+        return Ok((x.kind | CAST_FACE_FILTER | CAST_EXILE_FILTER, face));
+    }
     match &x.face {
         Some(f) => Ok((CAST_FACE_FILTER, filter_ref(c, f, t)?)),
         None => Ok((x.kind, face_cap(x.cap, c, t)?)),
     }
+}
+
+/// What the filter `f` of the cards of `x` asks: of the spell to cast ([`spell_asked`]), or, of cards
+/// that are copied first, of the card alone (CR 707.12).
+fn asked_of<'a>(x: &PlayCards, f: &'a Filter) -> Asked<'a> {
+    if x.copies.is_none() {
+        return spell_asked(f);
+    }
+    Asked {
+        kind: 0,
+        cap: None,
+        face: None,
+        card: f.clone(),
+    }
+}
+
+/// Puts the copies that `x` casts in the place of the cards of set register `reg` (CR 707.12).
+pub(crate) fn copy_cards(
+    x: &PlayCards,
+    reg: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let Some(n) = &x.copies else {
+        return Ok(());
+    };
+    let n = crate::routine::amount(n, c, t)?;
+    t.lines
+        .push(format!("COPY_CARD s{reg}, {n}, ctx.controller"));
+    Ok(())
+}
+
+/// [`gx_ir::effect::KeywordAct::CastKeptCard`]: a copy, made in exile, of the card whose number the
+/// trigger's row carries, which its controller may cast without paying its mana cost (CR 702.192a,
+/// 707.12). A copy that is not cast ceases to exist (CR 704.5e).
+pub(crate) fn cast_kept_card(t: &mut Text<'_>) -> Result<(), Refusal> {
+    let s = crate::routine::sacrifice::free_set(t, "cast kept card")?;
+    t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
+    t.lines
+        .push(format!("COPY_OF_CARD s{s}, ctx.event_n, ctx.controller"));
+    // Wrong compile (scenario mutant, CR 702.192a): the copy has to be paid for.
+    let free = if crate::toggle::on("paradigm-copy-is-paid-for") {
+        0
+    } else {
+        CAST_FREE
+    };
+    t.lines.push(format!(
+        "CAST s{s}, #{}, #65535",
+        free | CAST_MAY | CAST_ONE
+    ));
+    Ok(())
 }
 
 /// Splits the test `f` of a spell. "An instant or sorcery spell with mana value 3 or
@@ -39,20 +102,26 @@ pub(crate) fn face_operands(
 /// Adventure is one passes; "a creature spell" is not cast as that Adventure. Beside
 /// a test of another kind the card itself has to pass the type too, by the face it
 /// shows.
-pub(crate) fn spell_asked(f: &Filter) -> Asked<'_> {
+fn spell_asked(f: &Filter) -> Asked<'_> {
     let mut all = Vec::new();
     conjuncts(f, &mut all);
     all.retain(|x| **x != Filter::Card);
-    // "A spell that shares a card type with it", "with mana value equal to / less than ...".
-    if all.iter().any(|x| only_face(x)) && all.iter().all(|x| only_face(x) || of_types(x)) {
+    // Where the card is says nothing of the spell.
+    let zone = all.iter().position(|x| matches!(x, Filter::Zone(_)));
+    let zone = zone.map(|i| all.remove(i));
+    let capped = |x: &&Filter| matches!(x, Filter::Compare(Prop::ManaValue, Cmp::Le, _));
+    // "A spell that shares a card type with it", "with mana value equal to / less than ...", "a
+    // noncreature spell", "a creature or sorcery spell".
+    if all.iter().any(|x| only_face(x))
+        && all.iter().all(|x| only_face(x) || of_types(x) || capped(x))
+    {
         return Asked {
             kind: 0,
             cap: None,
             face: Some(Filter::AllOf(all.into_iter().cloned().collect())),
-            card: Filter::Card,
+            card: zone.cloned().unwrap_or(Filter::Card),
         };
     }
-    let capped = |x: &&Filter| matches!(x, Filter::Compare(Prop::ManaValue, Cmp::Le, _));
     let mut cap = None;
     if all.iter().filter(|x| capped(x)).count() == 1 {
         let at = all.iter().position(capped);
@@ -61,11 +130,16 @@ pub(crate) fn spell_asked(f: &Filter) -> Asked<'_> {
         }
     }
     let mut kind = all.iter().fold(0, |m, x| m | spell_types(x));
-    if kind != 0 && all.iter().all(|x| spell_types(x) != 0) {
+    // Wrong compile (scenario mutant, CR 601.3e): the card is asked.
+    let of_card = crate::toggle::on("cast-type-asked-of-the-card");
+    if of_card {
+        kind = 0;
+    } else if kind != 0 && all.iter().all(|x| spell_types(x) != 0) {
         all.clear();
     } else if kind == 0 && all.iter().any(|x| is_permanent(x)) {
         kind = CAST_PERMANENT_FACE;
     }
+    all.extend(zone);
     let card = match all.as_slice() {
         [] => Filter::Card,
         [one] => (*one).clone(),
@@ -79,13 +153,34 @@ pub(crate) fn spell_asked(f: &Filter) -> Asked<'_> {
     }
 }
 
-/// A test of the spell that `CAST`'s flags and cap do not say.
+/// A test of the spell that `CAST`'s flags and cap do not say: a list of types of both kinds, a
+/// type the spell may not have, or a subtype is asked of the face being cast, not of the front face its card
+/// shows (CR 601.3e, 709.3a, 712.8c). "Nonland" says nothing of a spell.
 fn only_face(f: &Filter) -> bool {
-    matches!(
-        f,
+    match f {
         Filter::SharesWith(SharedProp::CardTypes, _)
-            | Filter::Compare(Prop::ManaValue, Cmp::Eq | Cmp::Lt, _)
-    )
+        | Filter::Compare(Prop::ManaValue, Cmp::Eq | Cmp::Lt, _) => true,
+        // CR 709.3a, 716.3a: "mana value 1 or 2" is that of the half or the Adventure too.
+        Filter::AnyOf(v) if !v.is_empty() && v.iter().all(of_value) => true,
+        Filter::Not(n) if matches!(**n, Filter::Type(CardType::Land)) => false,
+        // Wrong compile (scenario mutant, CR 601.3e): the card is asked.
+        _ => printed(f) && !of_types(f) && !crate::toggle::on("cast-type-asked-of-the-card"),
+    }
+}
+
+/// A test of the mana value alone.
+fn of_value(f: &Filter) -> bool {
+    matches!(f, Filter::Compare(Prop::ManaValue, ..))
+}
+
+/// A test of the printed card types and subtypes alone.
+fn printed(f: &Filter) -> bool {
+    match f {
+        Filter::Type(_) | Filter::Subtype(_) => true,
+        Filter::Not(n) => printed(n),
+        Filter::AnyOf(v) | Filter::AllOf(v) => v.iter().all(printed),
+        _ => false,
+    }
 }
 
 /// A card type, or one of several.
@@ -94,7 +189,7 @@ fn of_types(f: &Filter) -> bool {
 }
 
 /// The tests that all have to hold for `f` to hold.
-fn conjuncts<'a>(f: &'a Filter, out: &mut Vec<&'a Filter>) {
+pub(crate) fn conjuncts<'a>(f: &'a Filter, out: &mut Vec<&'a Filter>) {
     match f {
         Filter::AllOf(v) => v.iter().for_each(|x| conjuncts(x, out)),
         _ => out.push(f),
@@ -145,72 +240,206 @@ fn face_cap(v: Option<&Value>, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
 }
 
 /// The flags of `CAST` that `x` itself says, and `CAST_MAY` when `may`.
-pub(crate) fn asked_flags(x: &gx_ir::play::PlayCards, may: bool) -> u16 {
+fn flags(x: &PlayCards, may: bool) -> u16 {
     (u16::from(x.free) * CAST_FREE)
         | (u16::from(may) * CAST_MAY)
-        | (u16::from(x.into_exile) * CAST_INTO_EXILE)
+        // Wrong compile (scenario mutant, CR 305.2): "play" is read as "cast", and no land is offered.
+        | (u16::from(x.plays && !crate::toggle::on("play-one-of-them-casts")) * CAST_PLAY)
+        | (u16::from(x.into_exile.is_some()) * CAST_INTO_EXILE)
+        | (u16::from(x.any_mana_type) * CAST_ANY_TYPE)
 }
 
-/// Emits an [`gx_ir::play::PlayCards`] effect (CR 608.2g, 608.2d, 118.9):
-/// fills `s0` from the plain zone set with `FOR_EACH_OBJ` + `SET_ADD s0`, then
-/// emits `CAST s0, #flags, cap` (the most mana value, `#65535` for any): `CAST_FREE` when `free`, `CAST_ONE` (one
-/// card, its caster's choice) or, for a count of any number (`u8::MAX`, CR
-/// 107.1c), `CAST_ANY` with its pick list in `s1`, and `CAST_MAY` when `may`
-/// (a `May`'s one step).
+/// The test of the spells that the cast `x` exiles, where it is not all of them.
+pub(crate) fn exiles_some(x: &PlayCards) -> Option<&Filter> {
+    // Wrong compile (scenario mutant, CR 614.1a): every spell cast this way is exiled.
+    let all = crate::toggle::on("cast-exiles-every-spell");
+    x.into_exile.as_ref().filter(|f| **f != Filter::Any && !all)
+}
+
+/// [`flags`] of a cast of one card the text names, which has no test of the spells it exiles.
+pub(crate) fn asked_flags(x: &PlayCards, may: bool) -> Result<u16, Refusal> {
+    match exiles_some(x) {
+        Some(_) => Err("engine:play cards set".into()),
+        None if x.plays => Err("engine:play cards action".into()),
+        None => Ok(flags(x, may)),
+    }
+}
+
+/// The flag and operand `c` of a `CAST` of `x` whose cap or filter is `cap`: the player the text
+/// names casts and is asked in the controller's place (CR 608.2d, 608.2g). `c` holds one of the two.
+/// Without `may` they cast "if able", and a cost they refuse to make mana for leaves the card uncast
+/// (CR 118.3c): not built for another player. Or `c` is the permission whose cost is paid rather than the mana
+/// cost (CR 118.9), of the one card its controller casts.
+pub(crate) fn cast_by(
+    x: &PlayCards,
+    may: bool,
+    cap: String,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(u16, String), Refusal> {
+    if let Some(cost) = &x.instead {
+        if x.by != PlayerRef::You || x.free || x.any_mana_type || x.count != 1 || cap != NO_CAP {
+            return Err("engine:play cards for another cost".into());
+        }
+        let row = gx_prog::side::Permit {
+            price: gx_prog::side::price::COST,
+            cost: crate::casting::record_of(cost, t.st)?,
+            ..gx_prog::side::Permit::PLAIN
+        };
+        let i = crate::routine::cast_permit::made(row, c)?;
+        return Ok((super::CAST_FOR_COST, format!("#{i}")));
+    }
+    if x.by == PlayerRef::You {
+        return Ok((0, cap));
+    }
+    if !may {
+        return Err("engine:forced cast of another player".into());
+    }
+    if cap != NO_CAP || x.copies.is_some() {
+        return Err("engine:play cards actor".into());
+    }
+    Ok((CAST_BY, crate::routine::player(&x.by, t)?))
+}
+
+/// `CAST`'s `c` operand with no cap.
+pub(crate) const NO_CAP: &str = "#65535";
+
+/// Emits a [`gx_ir::play::PlayCards`] of the cards of a zone, of those exiled with the source or of
+/// the top of a library (CR 608.2g, 607.2a): [`cast_among`] of the cards that pass.
 pub(crate) fn play_cards(
-    x: &gx_ir::play::PlayCards,
+    x: &PlayCards,
     may: bool,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let any = x.count == u8::MAX;
-    if x.count != 1 && !any {
-        return Err("engine:play cards count".into());
+    let linked = crate::routine::linked::picked(&x.set);
+    let both;
+    let f = match (&linked, &x.set) {
+        (Some((_, rest)), _) => rest,
+        (None, ObjSet::Zone { filter, .. }) => filter,
+        (None, ObjSet::Top(top)) => match &x.spell_filter {
+            None => &top.filter,
+            Some(f) if top.filter == Filter::Any => f,
+            Some(f) => {
+                both = Filter::AllOf(vec![top.filter.clone(), f.clone()]);
+                &both
+            }
+        },
+        (None, ObjSet::Without(..) | ObjSet::Held) => {
+            x.spell_filter.as_ref().unwrap_or(&Filter::Any)
+        }
+        (None, ObjSet::EventGroupWhere(f)) if matches!(**f, Filter::Zone(Zone::Graveyard)) => {
+            x.spell_filter.as_ref().unwrap_or(&Filter::Any)
+        }
+        _ => return Err("engine:play cards set".into()),
+    };
+    cast_among(x, may, f, c, t, |card, reg, c, t| {
+        if let ObjSet::Without(all, those) = &x.set {
+            return crate::routine::each_obj::without_into(all, those, reg, c, t);
+        }
+        if let ObjSet::EventGroupWhere(zone_f) = &x.set {
+            return collect_event_group_where(zone_f, reg, c, t);
+        }
+        let mut set = x.set.clone();
+        if let ObjSet::Zone { filter, .. } = &mut set {
+            *filter = match linked {
+                Some((link, _)) => match card {
+                    Filter::Any | Filter::Card => Filter::ExiledWith { link },
+                    _ => Filter::AllOf(vec![Filter::ExiledWith { link }, card.clone()]),
+                },
+                None => card.clone(),
+            };
+        }
+        crate::routine::mill_this_way::collect_into(&set, reg, c, t)
+    })
+}
+
+/// Collects each member of the resolving trigger's event group that satisfies `f`
+/// (e.g. `Filter::Zone(Zone::Graveyard)` for a discarded card still in a graveyard,
+/// CR 701.9a, 400.7) into set register `reg`.
+fn collect_event_group_where(
+    f: &Filter,
+    reg: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    // Wrong compile (scenario mutant, CR 701.9a): ignores the zone check, so a
+    // discarded card replaced to exile is still offered to be cast.
+    if crate::toggle::on("discard-cast-ignores-graveyard") {
+        return crate::routine::mill_this_way::collect_into(&ObjSet::EventGroup, reg, c, t);
     }
-    // `CAST_ANY`'s pick list is `s1`: an earlier line's `s1` would be lost.
-    let names_s1 = |l: &String| {
-        l.split(|ch: char| !ch.is_ascii_alphanumeric())
-            .any(|w| w == "s1")
-    };
-    if any && t.lines.iter().any(names_s1) {
-        return Err("engine:play cards beside a set register".into());
-    }
-    let ObjSet::Zone {
-        zone,
-        players,
-        filter,
-    } = &x.set
-    else {
-        return Err("engine:play cards set".into());
-    };
-    let asked = spell_asked(filter);
-    let (kind, cap) = face_operands(&asked, c, t)?;
-    let set = ObjSet::Zone {
-        zone: *zone,
-        players: *players,
-        filter: asked.card,
-    };
-    let (fl, excluded) = set_filter(&set).map_err(|_| "engine:play cards set".to_owned())?;
-    let f = filter_ref(c, &fl, t)?;
-    let r = t.reg()?;
-    t.lines.push("SET_OP s0, s0, #0".into());
+    let mark = t.next;
+    let group = crate::routine::event_group_filter_ref(c);
+    let flt = filter_ref(c, f, t)?;
+    let (o, yes) = (t.reg()?, t.reg()?);
     let head = t.lines.len();
     t.lines.push(String::new());
-    let skips = emit_skips(t, r, &excluded)?;
-    t.lines.push(format!("SET_ADD s0, r{r}, #0"));
-    let nx = t.lines.len();
+    t.lines.push(format!("TEST r{yes}, {flt}, r{o}"));
+    let skip = t.lines.len();
+    t.lines.push(String::new());
+    t.lines.push(format!("SET_ADD s{reg}, r{o}, #0"));
+    let next = t.lines.len();
     t.lines.push(format!("NEXT #{head}"));
     let end = t.lines.len();
     if let Some(l) = t.lines.get_mut(head) {
-        *l = format!("FOR_EACH_OBJ r{r}, {f}, #{end}");
+        *l = format!("FOR_EACH_OBJ r{o}, {group}, #{end}");
     }
-    patch_skips(&mut t.lines, &skips, nx);
-    let count = if any { CAST_ANY } else { CAST_ONE };
-    let flags = asked_flags(x, may) | count | kind;
-    if any {
-        // Names `s1` so the routine's `regs` byte counts it (`effects::sets`).
-        t.lines.push("SET_OP s1, s1, #0".into());
+    if let Some(l) = t.lines.get_mut(skip) {
+        *l = format!("JUMP_IF_NOT r{yes}, #{next}");
     }
-    t.lines.push(format!("CAST s0, #{flags}, {cap}"));
+    t.release(mark, c);
+    Ok(())
+}
+
+/// The cast of one or more of the cards `gather` puts into a set register, given the test of the
+/// card in `f` and the register: `CAST sN, #flags, cap` (the most mana value, `#65535` for any) with
+/// `CAST_FREE` when `free`, `CAST_ONE` (one card, its caster's choice; "up to two" is asked twice)
+/// or, for any number (`u8::MAX`, CR 107.1c), `CAST_ANY` with its pick list in the register after,
+/// and `CAST_MAY` when `may`.
+pub(crate) fn cast_among(
+    x: &PlayCards,
+    may: bool,
+    f: &Filter,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+    gather: impl Fn(&Filter, u8, &mut Compiled, &mut Text<'_>) -> Result<(), Refusal>,
+) -> Result<(), Refusal> {
+    use crate::routine::sacrifice::{free_pair, free_set};
+    let any = x.count == u8::MAX;
+    // Two casts out of one lot of copies would copy the cards twice.
+    if x.count == 0 || x.count > 4 && !any || x.count != 1 && !any && x.copies.is_some() {
+        return Err("engine:play cards count".into());
+    }
+    let pick = if any {
+        free_pair(t, "play cards")?
+    } else {
+        free_set(t, "play cards")?
+    };
+    let asked = asked_of(x, f);
+    let (kind, cap) = face_operands(&asked, exiles_some(x), c, t)?;
+    if kind != 0 && x.instead.is_some() {
+        return Err("engine:play cards for another cost".into());
+    }
+    let (by, cap) = cast_by(x, may, cap, c, t)?;
+    // Scoped wrong compile (CR 702.60a): at most one of the cards is cast.
+    let (count, times) = if any && crate::toggle::on("ripple-casts-one") {
+        (CAST_ONE, 1)
+    } else if any {
+        (CAST_ANY, 1)
+    } else {
+        (CAST_ONE, x.count)
+    };
+    let flags = flags(x, may) | count | kind | by;
+    // `CAST_ONE` empties the register, so each is asked of what is still there.
+    for _ in 0..times {
+        t.lines.push(format!("SET_OP s{pick}, s{pick}, #0"));
+        gather(&asked.card, pick, c, t)?;
+        copy_cards(x, pick, c, t)?;
+        if any {
+            // Names the pick list, so the routine's set count holds it.
+            t.lines.push(format!("SET_OP s{0}, s{0}, #0", pick + 1));
+        }
+        t.lines.push(format!("CAST s{pick}, #{flags}, {cap}"));
+    }
     Ok(())
 }

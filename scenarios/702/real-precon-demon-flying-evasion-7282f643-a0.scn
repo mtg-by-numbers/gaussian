@@ -1,0 +1,51 @@
+# CR 702.9b: a real 6/6 Demon with flying (Oracle id
+# 7282f643-191b-41be-9f6f-82360c915d6d) attacks p2 in a four-seat game; p2's
+# ground blocker is not offered while p2's flying blocker is, and when p2
+# declines to block, p2 takes 6 combat damage.
+scenario real-precon-demon-flying-evasion-7282f643-a0
+cites 702.9b
+source cr-rule 702.9b
+seats 4
+format commander
+tag oracle multiplayer combat flying
+def "Stand-in Demon" oracle 7282f643-191b-41be-9f6f-82360c915d6d
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Flyer" oracle 10736ea3-6253-44c3-8a1e-3b9a7f38f3cf
+
+[setup]
+card p1 battlefield "Stand-in Demon" as @demon
+card p2 battlefield "Stand-in Bear" as @ground
+card p2 battlefield "Stand-in Flyer" as @flyer
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @demon p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers
+not-offered block @ground @demon
+offered block @flyer @demon
+has-keyword @demon flying
+
+[actions]
+p2 block done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 34

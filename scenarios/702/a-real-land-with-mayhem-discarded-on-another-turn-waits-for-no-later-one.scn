@@ -1,0 +1,32 @@
+# A land with mayhem (Oracle id f432eb6a-f1bf-4ce7-b915-1488dccb4bb9) is played only in a main phase of its owner's
+# turn (CR 702.187c, 305.1, 505.6b), and only in the turn it was discarded: discarded as another player's turn goes,
+# it can't be played then, nor in its owner's next turn.
+scenario a-real-land-with-mayhem-discarded-on-another-turn-waits-for-no-later-one
+cites 702.187c
+source cr-rule 702.187c
+seats 4
+format commander
+tag cast land oracle multiplayer
+def "Works" oracle f432eb6a-f1bf-4ce7-b915-1488dccb4bb9
+
+[setup]
+card p1 hand "Works" as @thrown
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p1
+
+[actions]
+p1 op DISCARD p1 1 0
+
+[expect]
+zone @thrown graveyard
+not-playable @thrown
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+not-playable @thrown

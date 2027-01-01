@@ -1,0 +1,78 @@
+# Four seats. CR 603.3, 603.5, 510.3a (ruling 2020-04-17): a real {2}{U}{U}
+# enchantment (Oracle id 11bf211c-95a3-4e7f-bd08-13f979d54e73) triggers once for
+# each creature its controller controls that deals combat damage to a player,
+# allowing one optional card draw per trigger regardless of damage amount. A 3/3
+# and two 2/2 creatures hit three different opponents unblocked, producing three
+# triggers; accepting two and declining the third draws exactly two cards.
+scenario real-precon-combat-damage-may-draw-per-creature-11bf211c-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger combat-damage optional draw multiplayer
+def "Stand-in Mission" oracle 11bf211c-95a3-4e7f-bd08-13f979d54e73
+def "Stand-in Centaur" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Mission" as @mission
+card p1 battlefield "Stand-in Centaur" as @big
+card p1 battlefield "Stand-in Bear" as @b1
+card p1 battlefield "Stand-in Bear" as @b2
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Stand-in Bear" as @d2
+card p1 library "Stand-in Bear" as @d3
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @big p2
+p1 attack @b1 p3
+p1 attack @b2 p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 order 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+
+[expect]
+life p2 37
+life p3 38
+life p4 38
+zone @d1 hand
+zone @d2 hand
+zone @d3 library
+count p1 hand 2

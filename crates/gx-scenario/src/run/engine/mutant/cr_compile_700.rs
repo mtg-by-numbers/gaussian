@@ -49,6 +49,8 @@ group! {
     /// "A creature died under your control this turn" reads every seat's
     /// creature deaths (wrong, CR 700.4).
     CreatureDiedAnyControl,
+    /// A later mode's "that creature" is the one that an earlier mode chose (wrong, CR 700.2, 608.2c).
+    ModeNamesTheObjectBefore,
     /// "An opponent chooses one" lowers with the controller as the chooser,
     /// so the caster is asked for the mode (wrong, CR 700.2e).
     ModesByOtherForgotten,
@@ -58,6 +60,11 @@ group! {
     /// A target that "was activated this turn" asks for no permanent to be
     /// marked as an ability goes on the stack, so none ever is (wrong, CR 700.10).
     ActivatedMarkForgotten,
+    /// Whether a mode was chosen is read from the target of the mode beside it (CR 700.2c).
+    ModeToldByAnotherTarget,
+    /// A discarded card cast from the graveyard skips the graveyard check, so a
+    /// card replaced to exile is still offered (wrong, CR 701.9c).
+    DiscardCastIgnoresGraveyard,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -119,14 +126,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::KeywordCountersPlain,
-        &["601.2c"],
-        &["a-real-spell-puts-a-flying-counter-on-its-target"],
+        &["601.2c", "122.1b"],
+        &[
+            "a-real-spell-puts-a-flying-counter-on-its-target",
+            "a-real-token-gets-the-keyword-counter-its-controller-picks",
+        ],
     ),
     (M::CreatureLeftAnyPermanent, &["701.8a"], &["a-real-lesson-counts-only-a-creature-you-controlled-leaving"]),
     (
         M::CreatureDiedAnyControl,
         &["603.4"],
         &["an-end-step-trigger-reads-only-a-creature-that-died-under-your-control"],
+    ),
+    (
+        M::ModeNamesTheObjectBefore,
+        &["700.2"],
+        &["a-real-spell-takes-a-creature-and-then-copies-one-for-each-other"],
     ),
     (
         M::ModesByOtherForgotten,
@@ -142,6 +157,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::ActivatedMarkForgotten,
         &["700.10"],
         &["a-real-instant-reaches-only-a-planeswalker-that-was-activated"],
+    ),
+    (
+        M::ModeToldByAnotherTarget,
+        &["700.2c"],
+        &["a-real-spell-of-eight-targets-does-only-the-modes-chosen"],
+    ),
+    (
+        M::DiscardCastIgnoresGraveyard,
+        &["701.9c"],
+        &["a-real-wizard-cannot-cast-a-discarded-card-replaced-to-exile"],
     ),
 ];
 
@@ -160,9 +185,12 @@ pub const HOMES: &[(M, &str)] = &[
     (M::KeywordCountersPlain, "gx-compile::routine::counter"),
     (M::CreatureLeftAnyPermanent, "gx-front::lower::history"),
     (M::CreatureDiedAnyControl, "gx-front::lower::history"),
+    (M::ModeNamesTheObjectBefore, "gx-compile::routine::modal"),
     (M::ModesByOtherForgotten, "gx-front::lower::modal"),
     (M::DilemmaCapForgotten, "gx-compile::layout::trigger"),
     (M::ActivatedMarkForgotten, "gx-compile::layout"),
+    (M::ModeToldByAnotherTarget, "gx-compile::routine::modal"),
+    (M::DiscardCastIgnoresGraveyard, "gx-compile::effects::play"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -181,8 +209,11 @@ pub const fn toggle(m: M) -> &'static str {
         M::KeywordCountersPlain => "keyword-counters-plain",
         M::CreatureLeftAnyPermanent => "creature-left-any-permanent",
         M::CreatureDiedAnyControl => "creature-died-under-any-control",
+        M::ModeNamesTheObjectBefore => "mode-names-the-objects-of-the-one-before",
         M::ModesByOtherForgotten => "modes-by-other-forgotten",
         M::DilemmaCapForgotten => "dilemma-cap-forgotten",
         M::ActivatedMarkForgotten => "activated-mark-forgotten",
+        M::ModeToldByAnotherTarget => "mode-told-by-another-target",
+        M::DiscardCastIgnoresGraveyard => "discard-cast-ignores-graveyard",
     }
 }

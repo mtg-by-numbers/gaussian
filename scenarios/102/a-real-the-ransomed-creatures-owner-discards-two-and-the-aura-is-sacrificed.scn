@@ -1,0 +1,46 @@
+# Oracle id f4ae18b5-2cf1-4720-8237-40a0c7b040ae: the aura takes the creature; an opponent of the aura ends it and its controller draws.
+scenario a-real-the-ransomed-creatures-owner-discards-two-and-the-aura-is-sacrificed
+cites 102.3
+source cr-rule 102.3
+seats 2
+format duel
+tag activate oracle
+def "Card R" oracle f4ae18b5-2cf1-4720-8237-40a0c7b040ae
+def "Card B" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Card P" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p1 battlefield "Card B" as @bear
+card p2 battlefield "Card R" attached @bear as @r
+card p1 hand "Card P" as @s1
+card p1 hand "Card P" as @s2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @r 0
+controller @bear p2
+
+[actions]
+p1 activate @r ability 0
+p1 choose @s1
+p1 choose @s2
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @r graveyard
+zone @s1 graveyard
+zone @s2 graveyard
+count p2 hand 2
+count p1 hand 0
+controller @bear p1
+

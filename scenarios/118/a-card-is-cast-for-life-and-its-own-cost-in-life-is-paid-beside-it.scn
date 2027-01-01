@@ -1,0 +1,49 @@
+# A card may be cast for life equal to its mana value, 5, as an ability resolves, and it costs 3 life besides (CR 118.8,
+# 118.9d): with 9 life both are paid and 1 is left.
+scenario a-card-is-cast-for-life-and-its-own-cost-in-life-is-paid-beside-it
+cites 118.9
+source cr-rule 118.9
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Hunger Stand-in" oracle 12b859f8-36f3-43cd-b537-6e07857b247e
+def "Raze Stand-in" oracle a9e33138-e1c0-4b69-b868-1ce8493c073d
+def "Flat Stand-in" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p2 battlefield "Flat Stand-in" as @f
+life p1 9
+card p1 battlefield "Hunger Stand-in" as @a
+card p2 library "Flat Stand-in" as @land
+card p2 library "Raze Stand-in" as @raze
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass-to p1 damage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @land exile
+zone @raze exile
+decision p1 choose
+
+[actions]
+p1 choose @raze
+p1 choose target @a
+p1 choose target @f
+
+[expect]
+zone @raze stack
+life p1 1

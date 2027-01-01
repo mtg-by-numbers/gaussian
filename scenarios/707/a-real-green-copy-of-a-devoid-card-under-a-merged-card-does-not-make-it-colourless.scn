@@ -1,0 +1,46 @@
+# 142b2f24-49f6-4ef8-9731-9ae2e513f796 makes a token that is a copy of a card with devoid, but green. A copy whose exception says its colours does not have
+# the ability that defines them (CR 707.9d), so a blue card merged over that token is blue.
+scenario a-real-green-copy-of-a-devoid-card-under-a-merged-card-does-not-make-it-colourless
+cites 707.9d
+source cr-rule 707.9d
+seats 4
+format commander
+tag faces oracle
+def "Frog Echo" oracle 142b2f24-49f6-4ef8-9731-9ae2e513f796
+def "Ash Drone" oracle 047e09c0-cbd9-45ba-9729-bf35ebe24e69
+def "Tide Lurker" oracle 0b718d21-6873-4613-ad15-660d30527fcd
+
+[setup]
+card p1 battlefield "Ash Drone" as @b
+card p1 hand "Frog Echo" as @c
+card p1 hand "Tide Lurker" as @u
+mana p1 {G}{G}{U}{U}{U}{9}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @t "1/1"
+stats @t 1 1
+colour @t G
+
+[actions]
+p1 cast @u face 1 target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+colour @t U

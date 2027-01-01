@@ -1,0 +1,87 @@
+# CR 603.12, 608.2b (ruling 2023-11-10): a real {2}{W} 3/2 Vampire (Oracle id
+# 07a8ca73-9890-4c87-8b39-fd9eaea5ef45) triggers on entry to optionally
+# sacrifice another creature or artifact; when you do, a reflexive trigger puts
+# a +1/+1 counter on each of up to two target creatures. It cannot sacrifice
+# itself; sacrificing an artifact puts the reflexive trigger on stack targeting
+# two creatures, and destroying one in response still gives the other a counter.
+# Four seats.
+scenario real-std-etb-reflexive-sac-artifact-partial-fizzle-07a8ca73-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger reflexive sacrifice counters
+def "Stand-in Vampire" oracle 07a8ca73-9890-4c87-8b39-fd9eaea5ef45
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 hand "Stand-in Vampire" as @vamp
+card p1 battlefield "Stand-in Ring" as @ring
+card p1 battlefield "Stand-in Bear" as @ally
+card p2 hand "Stand-in Doom" as @kill
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{W}
+mana p2 {1}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @vamp
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @ring
+offered choose @ally
+not-offered choose @vamp
+offered choose done
+
+[actions]
+p1 choose @ring
+
+[expect]
+zone @ring graveyard
+decision p1 choose
+
+[actions]
+p1 choose @vamp
+p1 choose @ally
+
+[expect]
+count p1 stack 1
+decision p1 priority
+
+[actions]
+p1 pass
+p2 cast @kill target @ally
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @ally graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @vamp +1/+1 1
+power @vamp 4
+toughness @vamp 3

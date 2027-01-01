@@ -1,0 +1,58 @@
+# Any player may activate the ability of this enchantment (Oracle id 9e6e1ea6-4682-4056-b70e-fe45d0c9fdee), and the ability is
+# that player's. The chosen player (Oracle id 112322ad-8f66-4cd4-98a1-f425d61a69ce), the second one, cannot aim it at the creature
+# although the third player controls the enchantment (CR 702.16k); the fourth player can.
+scenario a-real-protection-from-a-player-stops-their-ability-of-another-players-permanent
+cites 702.16k
+source cr-rule 702.16k
+seats 4
+format commander
+tag keyword protection player multiplayer oracle choice activate
+def "Tide Rogue" oracle 112322ad-8f66-4cd4-98a1-f425d61a69ce
+def "Open Shrine" oracle 9e6e1ea6-4682-4056-b70e-fe45d0c9fdee
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Tide Rogue" as @n
+card p3 battlefield "Open Shrine" as @s
+card p4 battlefield "Moss Bear" as @bear
+mana p1 {1}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @n
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p2
+p1 pass
+p2 op ADD_MANA p2 73984
+p2 op ADD_MANA p2 73984
+p2 activate @s
+
+[expect]
+offered target @bear
+not-offered target @n
+
+[actions]
+p2 choose target @bear
+p2 pass
+p3 pass
+p4 op ADD_MANA p4 73984
+p4 op ADD_MANA p4 73984
+p4 activate @s
+
+[expect]
+offered target @bear
+offered target @n
+
+[actions]
+p4 choose target @n
+
+[expect]
+decision p4 priority

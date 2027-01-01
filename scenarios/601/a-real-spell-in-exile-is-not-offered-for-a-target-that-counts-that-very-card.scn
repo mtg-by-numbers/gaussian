@@ -1,0 +1,56 @@
+# 00e94b75 is exiled from the top of p1's library and may be played this turn (3231ce2e, which then leaves). Its
+# target must have power 3 or more. 99d8c5f9 is as strong as p1 has cards in exile: 3 now, 2 once the card is on the
+# stack (CR 601.2a), where its target is chosen (CR 601.2c). So it can't be cast.
+# With two creatures there that stay as large, it can be cast at the one it names.
+scenario a-real-spell-in-exile-is-not-offered-for-a-target-that-counts-that-very-card
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag cast targeting oracle multiplayer
+def "Tall Slayer" oracle 00e94b75-ad31-4e1f-b3be-eed7cd3e4d76
+def "Void Reader" oracle 99d8c5f9-ad8f-450e-9a7c-51a4c0ca5043
+def "Top Lender" oracle 3231ce2e-d4f8-44fc-872d-aeafa59aed4b
+def "Five Elemental" oracle a152674f-be29-40ab-8dd9-376fd4eb3bb8
+
+[setup]
+card p4 hand "Five Elemental" as @big
+card p4 hand "Five Elemental" as @other
+card p1 battlefield "Top Lender" as @t
+card p1 battlefield "Void Reader" as @m
+card p1 exile "Filler Card" x 2
+card p1 library "Tall Slayer" as @s
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_MANA p1 204800
+p1 activate @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op MOVE @t hand
+p1 op ADD_MANA p1 204800
+
+[expect]
+zone @s exile
+power @m 3
+not-castable-impulse @s
+
+[actions]
+p1 op MOVE @big battlefield
+p1 op MOVE @other battlefield
+p1 cast @s as impulse target @big
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @big graveyard
+zone @other battlefield

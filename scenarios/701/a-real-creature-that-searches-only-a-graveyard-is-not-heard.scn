@@ -1,0 +1,47 @@
+# Four seats. The same creature of p1, and p1 searches the graveyard alone: no library is searched, so the
+# creature of p2 (08b13e1f-27ca-40a8-b5ed-88ac933d24bf) hears nothing.
+scenario a-real-creature-that-searches-only-a-graveyard-is-not-heard
+cites 701.24a
+source cr-rule 701.24a
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Seeker" oracle 60043b87-6008-4cfa-9d8f-6ee6e3f70766
+def "Card Oghma" oracle 08b13e1f-27ca-40a8-b5ed-88ac933d24bf
+def "Card Idol" oracle 09aeea91-b1dc-443f-a509-4758f052c0a7
+
+[setup]
+card p1 hand "Card Seeker" as @seeker
+card p2 battlefield "Card Oghma" as @c
+card p1 graveyard "Card Idol" as @yard
+card p1 library "Card Idol" as @found
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+tape shuffle p1 5 4 3 2 1
+mana p1 {3}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @seeker
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+p1 choose @yard
+
+[expect]
+decision p1 priority main1
+not-known @found p1
+zone @yard hand
+stack 0
+life p2 40
+count p2 hand 0
+events Shuffle 0

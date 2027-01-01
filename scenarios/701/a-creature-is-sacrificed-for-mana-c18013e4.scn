@@ -1,0 +1,25 @@
+scenario a-creature-is-sacrificed-for-mana-c18013e4
+cites 701.21
+source cr-rule 701.21
+seats 4
+format commander
+tag oracle
+def "Card A" oracle c18013e4-0b99-44e3-a2b2-027ace68723a
+def "Card B" oracle b24d95fa-3cf7-495e-9082-11f8db151906
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a
+p1 choose @a
+
+[expect]
+zone @a graveyard
+pool p1 1

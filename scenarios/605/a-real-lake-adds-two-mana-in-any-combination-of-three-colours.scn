@@ -1,0 +1,44 @@
+# b3a81bb1-cbd5-41a0-8dd4-faea06593f84 adds two mana in any combination of blue, black and red (CR
+# 106.1): two of one, or one each of two. Before it is tapped a spell of any two of them can be
+# cast with it, one that is white can't.
+scenario a-real-lake-adds-two-mana-in-any-combination-of-three-colours
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Lake" oracle b3a81bb1-cbd5-41a0-8dd4-faea06593f84
+def "Stand-in Wings" oracle 126844f5-3a95-48cb-80f2-d7e4b0005350
+def "Stand-in Priest" oracle 0a8c1002-e237-42d8-b152-aefecab283d0
+def "Stand-in Feeder" oracle 0767fb65-a621-494b-97a4-f23a4c8b4bec
+def "Stand-in Azure" oracle 08d02fdb-4b3f-4f55-b5fc-6bb4d2a14b1f
+
+[setup]
+card p1 battlefield "Stand-in Lake" as @l
+card p1 hand "Stand-in Wings" as @a
+card p1 hand "Stand-in Priest" as @b
+card p1 hand "Stand-in Feeder" as @c
+card p1 hand "Stand-in Azure" as @d
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @a
+offered cast @b
+offered cast @c
+not-offered cast @d
+offered activate @l 0
+offered activate @l 5
+
+[actions]
+p1 activate @l ability 4
+
+[expect]
+pool p1 2
+offered cast @b
+not-offered cast @a
+not-offered cast @c

@@ -1,0 +1,61 @@
+# Three seats. Each opponent exiles the top two cards of their library, and this turn the controller of
+# the ability may play those cards without paying their mana costs (CR 406.1, 118.9). A creature card of
+# each opponent is cast with no mana, the first and the second of the cards exiled; the controller's own
+# library and the third card of each opponent's stay as they are.
+scenario a-real-walker-lets-the-top-two-cards-of-each-opponent-be-played-for-nothing
+cites 406.1
+source cr-rule 406.1
+seats 3
+format commander
+tag exile library cast free multiplayer planeswalker oracle
+def "Stand-in Walker" oracle 9a3d148c-e1bb-4e7a-a588-00a24041ebf7
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @w counter loyalty 6
+card p1 library "Stand-in Bear" as @own
+card p1 library "Stand-in Bear" x 3
+card p2 library "Stand-in Bear" as @a1
+card p2 library "Stand-in Forest" as @a2
+card p2 library "Stand-in Bear" as @a3
+card p2 library "Stand-in Bear" x 3
+card p3 library "Stand-in Forest" as @b1
+card p3 library "Stand-in Bear" as @b2
+card p3 library "Stand-in Bear" as @b3
+card p3 library "Stand-in Bear" x 3
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 1
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @own library
+zone @a1 exile
+zone @a2 exile
+zone @a3 library
+zone @b1 exile
+zone @b2 exile
+zone @b3 library
+castable-as @a1 plotted
+castable-as @b2 plotted
+
+[actions]
+p1 cast @a1 as plotted
+p1 pass
+p2 pass
+p3 pass
+p1 cast @b2 as plotted
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @a1 battlefield
+controller @a1 p1
+zone @b2 battlefield
+controller @b2 p1

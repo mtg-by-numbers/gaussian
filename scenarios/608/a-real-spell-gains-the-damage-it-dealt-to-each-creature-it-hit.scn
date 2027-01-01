@@ -1,0 +1,50 @@
+# Oracle id 6473eac1-6786-47dd-8124-9f1c4b790ddf with X = 3 deals 3 damage to a creature and to each other one that shares a colour with
+# it. One of the three is dealt none (Oracle id a6933789), one has less toughness than that: 6 life (CR 608.2h, 120.3, 615.6).
+scenario a-real-spell-gains-the-damage-it-dealt-to-each-creature-it-hit
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag damage life prevent oracle multiplayer
+def "Bright Fire" oracle 6473eac1-6786-47dd-8124-9f1c4b790ddf
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+def "Quiet Ward" oracle a6933789-bb4f-4d45-975e-402b8e0b0e68
+def "Tame Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Small Shade" oracle bca13a12-6723-4a5e-8f1b-21646a8b3e7e
+
+[setup]
+card p1 hand "Bright Fire" as @fire
+mana p1 {3}{R}{R}{W}{W}
+card p2 battlefield "Grey Howler" as @hit
+card p3 battlefield "Grey Howler" as @safe
+card p4 battlefield "Small Shade" as @small
+card p4 battlefield "Tame Bear" as @green
+card p3 hand "Quiet Ward" as @ward
+mana p3 {W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @fire x 3 target @hit
+p1 pass
+p2 pass
+p3 cast @ward target @safe
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @hit 3
+damage @safe 0
+zone @small graveyard
+damage @green 0
+life p1 46

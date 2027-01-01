@@ -446,9 +446,19 @@ impl ShadowCatalog {
                 commanders: Vec::new(),
             })
             .collect();
-        let linked = (!lists.is_empty())
-            .then(|| link::link(pool, &lists).ok())
-            .flatten();
+        // A deck that does not link leaves the search with no program: it says so once a game, on
+        // standard error, for standard output holds the answers of `gx-sbagent`.
+        let link = |lists: &Vec<link::List>| {
+            link::link(pool, lists)
+                .inspect_err(|e| {
+                    let why = &e.by_reason;
+                    eprintln!(
+                        "gx-server: the shadow search is off, its decks do not link: {why:?}"
+                    );
+                })
+                .ok()
+        };
+        let linked = Some(&lists).filter(|l| !l.is_empty()).and_then(link);
         let Some(linked) = linked else {
             return (Arc::new(NoProgram), 0, BTreeMap::new(), Vec::new());
         };
@@ -876,7 +886,15 @@ pub(super) fn stack_ability_routine(
     let leaves = |on: On| {
         matches!(
             on,
-            On::Die | On::Leave | On::LeaveToExile | On::LeaveToHand | On::ToGraveyard
+            On::Die
+                | On::Leave
+                | On::LeaveAlive
+                | On::ToExile(_)
+                | On::LeaveToHand
+                | On::LeaveToCommand
+                | On::ToHand(_)
+                | On::ToLibrary(_)
+                | On::ToGraveyard
         )
     };
     let by_zone: Vec<_> = trigs

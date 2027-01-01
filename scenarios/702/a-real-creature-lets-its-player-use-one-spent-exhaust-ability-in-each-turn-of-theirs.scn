@@ -1,0 +1,177 @@
+# During the turn of its controller, a real creature (Oracle id 4b62f9fe) lets them activate exhaust abilities as though
+# they hadn't been, as long as they have begun no exhaust ability this turn (CR 702.177a, 702.177b). In the first turn
+# the exhaust ability of another creature (Oracle id 594132ac) is used as any is, and it is spent then: the rule speaks
+# of no second one. In the turn of the opponent nothing is given back. In the next turn of the player both spent
+# abilities are there again, until one of them is begun: the other is gone while it is still on the stack. A second
+# creature with the same rule gives no second use, and its own ability, never used, is there whatever was used. The
+# spent ability of the opponent's creature is there for nobody, in neither turn.
+scenario a-real-creature-lets-its-player-use-one-spent-exhaust-ability-in-each-turn-of-theirs
+cites 702.177a 702.177b
+source cr-rule 702.177b
+seats 4
+format commander
+tag keyword activate oracle multiplayer
+def "Red Flat" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Green Flat" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Elf" oracle 4b62f9fe-e3f4-4a21-aa6b-4dbd411d0c44
+def "Stand-in Goblin" oracle 594132ac-32a7-41d5-b7f0-3692bbed7f6f
+
+[setup]
+card p1 battlefield "Stand-in Elf" as @e
+card p1 battlefield "Stand-in Elf" as @f
+card p1 battlefield "Stand-in Goblin" as @g
+card p2 battlefield "Stand-in Goblin" as @h
+card p1 battlefield "Red Flat" as @r1
+card p1 battlefield "Red Flat" as @r2
+card p1 battlefield "Red Flat" as @r3
+card p1 battlefield "Red Flat" as @r4
+card p1 battlefield "Green Flat" as @w1
+card p1 battlefield "Green Flat" as @w2
+card p1 battlefield "Green Flat" x 2
+card p2 battlefield "Red Flat" as @q1
+card p2 battlefield "Red Flat" as @q2
+card p2 battlefield "Red Flat" as @q3
+card p2 battlefield "Red Flat" as @q4
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @r1
+p1 activate @r2
+p1 activate @r3
+p1 activate @r4
+p1 activate @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @g +1/+1 2
+not-offered activate @g
+offered activate @e
+
+[actions]
+p1 activate @w1
+p1 activate @w2
+p1 activate @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @e +1/+1 1
+not-offered activate @g
+not-offered activate @e
+offered activate @f
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 activate @q1
+p2 activate @q2
+p2 activate @q3
+p2 activate @q4
+p2 activate @h
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered activate @g
+not-offered activate @e
+offered activate @f
+
+[actions]
+p1 pass
+
+[expect]
+counter @h +1/+1 2
+not-offered activate @h
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+offered activate @g
+offered activate @e
+offered activate @f
+not-offered activate @h
+
+[actions]
+p1 activate @r1
+p1 activate @r2
+p1 activate @r3
+p1 activate @r4
+p1 activate @g
+
+[expect]
+count p1 stack 1
+not-offered activate @g
+not-offered activate @e
+offered activate @f
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @g +1/+1 4
+not-offered activate @g
+not-offered activate @e
+offered activate @f
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+not-offered activate @h
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 activate @w1
+p1 activate @w2
+p1 activate @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @e +1/+1 2
+not-offered activate @e
+not-offered activate @g

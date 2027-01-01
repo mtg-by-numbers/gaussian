@@ -1,0 +1,57 @@
+# CR 608.2h: The real creature (Oracle id a3b39590) draws a card for each Aura its controller
+# controlled that was attached to a creature that died. All of them are destroyed at the same
+# time, the Aura too: it looks back to just before, when the Aura was attached. Both creatures with Auras are heard.
+scenario a-real-trigger-counts-auras-that-left-with-the-creature
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger dies aura board wipe oracle multiplayer
+def "Stand-in Eidolon" oracle a3b39590-34b7-4fd0-877f-748e6df30e88
+def "Stand-in Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Hound" oracle 0e6fe04f-b20d-4df9-a7ac-edebc3bcc9be
+def "Stand-in Wipe" oracle 15fc4e74-300e-4c2d-8ed7-004553b2f7c2
+def "Stand-in Mantle" oracle 1c482b20-b423-48ef-b162-53960d43b4f7
+
+[setup]
+card p1 battlefield "Stand-in Eidolon" as @n
+card p1 battlefield "Stand-in Cub" as @c
+card p2 battlefield "Stand-in Hound" as @h
+card p1 battlefield "Stand-in Mantle" attached @c as @x
+card p1 battlefield "Stand-in Mantle" attached @h as @y
+card p1 battlefield "Stand-in Mantle" attached @h as @z
+card p1 hand "Stand-in Wipe" as @k
+card p1 graveyard "Stand-in Mantle" as @q
+mana p1 {C}{C}{C}{C}{C}{C}{W}{W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+
+[expect]
+zone @n graveyard
+zone @x graveyard
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 3

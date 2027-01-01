@@ -43,8 +43,7 @@ const COMMAND: u8 = 4;
 /// alone (CR 113.6b, 903.6): a permanent lists none of these.
 const COMMAND_ALONE: u8 = 5;
 
-/// `Program::trigger_zone` of a trigger that works from exile (CR 113.6b): a
-/// suspend card's only, so `Program::has_suspend` gates the walk.
+/// `Program::trigger_zone` of a trigger that works from exile (CR 113.6b).
 const EXILE: u8 = 6;
 
 /// Where a source sits for listing: the battlefield, an owner's graveyard,
@@ -103,8 +102,7 @@ struct Build<'b> {
     yard: bool,
     /// `Program::has_command_triggers`, read once per build.
     command: bool,
-    /// `Program::has_suspend` or `Program::has_graveyard_triggers` (an
-    /// [`own_discard`] row), read once per build: exile may list (CR 113.6b).
+    /// [`super::hear::lists_exile`], read once per build: exile may list (CR 113.6b).
     exile: bool,
     /// Engine point (CR 113.6b): a command-zone trigger is listed from a graveyard too.
     anywhere: bool,
@@ -246,6 +244,9 @@ fn add_trigger(
     let (mut e, zq) = program_entry(t, src);
     if prog.trigger_batch(t.effect.routine) {
         e.flags |= flags::BATCH;
+    }
+    if prog.once_ever(t.effect.routine) {
+        e.flags |= flags::ONCE;
     }
     if e.flags & flags::ONCE_EACH_TURN != 0 {
         let ts13 = match grant {
@@ -520,6 +521,8 @@ pub(super) fn force_look_back(t: &gx_prog::spell::Trigger<'_>) -> bool {
 pub(super) fn drop_look_back(t: &gx_prog::spell::Trigger<'_>) -> bool {
     use gx_prog::spell::On;
     (t.on == On::PhasesOut && gx_state::mutant::on("phases-out-no-look-back"))
+        || (matches!(t.on, On::ToHand(_)) && gx_state::mutant::on("to-hand-no-look-back"))
+        || (t.on == On::LeaveToCommand && gx_state::mutant::on("leave-to-command-no-look-back"))
         || (t.on == On::ControlChange
             && t.seat & gx_prog::spell::seat::TO_MASK == gx_prog::spell::seat::TO_YOU)
 }
@@ -846,7 +849,7 @@ fn new_build<'b>(buf: &'b mut [u8], lay: Layout, prog: &dyn Program) -> Build<'b
         state: 0,
         yard: prog.has_graveyard_triggers(),
         command,
-        exile: prog.has_suspend() || prog.has_graveyard_triggers(),
+        exile: super::hear::lists_exile(prog),
         anywhere: command && gx_state::mutant::on("command-zone-trigger-listed-everywhere"),
     }
 }
@@ -903,7 +906,7 @@ fn add_slot(
     }
     // The face whose abilities it has: a copy's copiable values (CR
     // 707.2, 613.2a), a transformed permanent's back (712.6d).
-    let mut faces = crate::chars::ability_faces(prog, (copies, facts.piles), slot, ch, si);
+    let mut faces = crate::chars::ability_faces(prog, (copies, facts.patches), slot, ch, si);
     if shown {
         faces.show(slot.card, slot.face);
     }

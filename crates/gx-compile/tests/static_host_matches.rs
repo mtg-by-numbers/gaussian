@@ -60,19 +60,20 @@ fn a_host_test_on_a_type_change_refuses() {
     );
 }
 
-/// CR 613.4, 110.5: power and status are not final in layer 6, so a host test
-/// that reads them refuses.
+/// CR 613.4: power is not final in layer 6, so a host test that reads it refuses. Its status is what
+/// it is before any layer (CR 110.5), and the view walks again as it moves.
 #[test]
-fn a_host_test_reading_power_or_status_refuses() {
+fn a_host_test_reads_a_status_and_refuses_a_power() {
     let power = Filter::Compare(Prop::Power, Cmp::Ge, Value::Fixed(4));
     assert_eq!(
         compile(pump(), power).err().as_deref(),
         Some("engine:static host matches reads characteristic")
     );
-    assert_eq!(
-        compile(pump(), Filter::Tapped).err().as_deref(),
-        Some("engine:static host matches reads status")
-    );
+    for status in [Filter::Tapped, Filter::Attacking, Filter::Blocking] {
+        let r = compile(pump(), status).expect("compiles");
+        assert_eq!(r.cond, cond::HOST_MATCHES);
+        assert_ne!(r.cond_filter.expect("the filter rides on the row").self_reads, 0);
+    }
 }
 
 /// CR 611.3a, 120.3: a test of the host's this-turn history compiles, and the
@@ -84,14 +85,16 @@ fn a_host_history_test_compiles_with_its_filter() {
     assert!(r.cond_filter.expect("the filter rides on the row").reads_turn_history());
 }
 
-/// CR 105.2, 611.3a: the walk does not count the colours of all permanents, so a test against the
-/// most common one refuses, negated or inside a list too, instead of never holding.
+/// CR 105.2, 611.3a: a filter does not count the colours of permanents, so a test against the most common one
+/// inside a list, or against those of your creatures, refuses instead of never holding. Alone, the most
+/// common one is a row of its own (`static_not`).
 #[test]
-fn a_host_test_against_the_most_common_colour_refuses() {
+fn a_host_test_against_counted_colours_in_a_filter_refuses() {
     let shared = || Filter::SharesColourAmong(ColourAmong::MostCommonPermanents);
+    let yours = || Filter::SharesColourAmong(ColourAmong::YourCreatures);
     for f in [
-        shared(),
-        Filter::Not(Box::new(shared())),
+        yours(),
+        Filter::Not(Box::new(yours())),
         Filter::AllOf(vec![Filter::Type(CardType::Creature), shared()]),
     ] {
         assert_eq!(
@@ -101,10 +104,10 @@ fn a_host_test_against_the_most_common_colour_refuses() {
     }
 }
 
-/// CR 800.4i: what an opponent who left did this turn still counts, and the walk asks only the
-/// players still in the game, so "an opponent was dealt damage this turn" refuses by name.
+/// "An opponent was dealt damage this turn" is one row, which counts an opponent who left (CR 800.4i);
+/// "an opponent has so much life" is a tree.
 #[test]
-fn a_turn_history_of_some_opponent_refuses() {
+fn a_turn_history_of_some_opponent_is_one_row() {
     let some = |c| {
         let s = StaticAbility {
             scope: Scope::This,
@@ -116,13 +119,9 @@ fn a_turn_history_of_some_opponent_refuses() {
         };
         row(&s, &Subtypes::default(), &mut Vec::new())
     };
-    assert_eq!(
-        some(StaticCond::TurnHistory(History::DamageTaken, 1)).err().as_deref(),
-        Some("engine:static tree player history")
-    );
-    // A tree the walk could decide, which the payment check does not know yet (#7770).
-    assert_eq!(
-        some(StaticCond::LifeAtLeast(10)).err().as_deref(),
-        Some("engine:static condition beside a payment")
-    );
+    let r = some(StaticCond::TurnHistory(History::DamageTaken, 1)).expect("compiles");
+    assert_eq!((r.cond, r.arg.1), (cond::TURN_HISTORY, 1 | cond::NOT));
+    // No payment takes the life of another player than the one who pays (CR 119.4).
+    let r = some(StaticCond::LifeAtLeast(10)).expect("compiles");
+    assert!(r.cond == cond::COMPOUND && r.cond_tree.is_some());
 }

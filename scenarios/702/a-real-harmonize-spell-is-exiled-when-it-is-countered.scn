@@ -1,0 +1,37 @@
+# Four seats. Countered, the spell cast with harmonize is exiled, not put into the graveyard. The creature stays tapped.
+scenario a-real-harmonize-spell-is-exiled-when-it-is-countered
+cites 702.180a
+source cr-rule 702.180a
+seats 4
+format commander
+tag keyword graveyard cost oracle multiplayer
+def "Draw Stand" oracle c5da5c31-0cf1-4393-8701-eda7880ecebc
+def "Five Stand" oracle 0d3d0da2-73fe-4f8a-b13c-23981eb7e2ee
+def "Cs Stand" oracle cc187110-1148-4090-bbb8-e205694a39f5
+
+[setup]
+card p1 graveyard "Draw Stand" as @s
+card p1 battlefield "Five Stand" as @c
+card p2 hand "Cs Stand" as @k
+mana p1 {U}
+mana p2 {U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s as harmonize
+p1 choose @c
+p1 pass
+p2 cast @k target @s
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @s exile
+tapped @c

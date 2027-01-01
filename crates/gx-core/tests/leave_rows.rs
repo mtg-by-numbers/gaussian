@@ -317,6 +317,39 @@ fn departure_rows_of_a_split_departure() {
     assert_eq!(got, EXPECT_C, "rows (count, batches, digest)");
 }
 
+/// CR 708.9 (#7906): the move that ends a card its owner had face down names the card, on the
+/// battlefield and on the stack; so does a foretold card's (CR 702.143f). A face-up creature's, a token's and
+/// a hidden card's do not, and another player's
+/// face-down card, which the leaver controls, is exiled and known to all.
+#[test]
+fn a_departure_names_what_its_owner_had_face_down() {
+    let mut w = W::new(11);
+    let down = w.create(1, 1);
+    let spell = w.create_in(zone::stack(n4::N), 1, 1, 0);
+    let up = w.create(1, 1);
+    let hand = w.create_in(zone::hand(1), 1, 1, 0);
+    let exile = zone::exile(n4::N);
+    let [foretold, kept] = [0; 2].map(|_| w.create_in(exile, 1, 1, 0));
+    let mark = u32::from(gx_core::marks::link::FORETOLD) | 1 << 16;
+    w.em(Event::new(K::LinkSet, 0).with_a(foretold.to_u32()).with_b(mark));
+    let token = w.create_in(zone::battlefield(n4::N), 1, 1, 1);
+    let lent = w.create(3, 1);
+    for o in [down, spell, lent, foretold, kept, token] {
+        w.em(Event::new(K::TurnFaceDown, 0).with_a(o.to_u32()));
+    }
+    let from = w.log.n;
+    w.concede(1);
+    let b = |o: ObjRef| {
+        let gone = |e: &&Event| e.event_kind() == Some(K::ZoneMove) && e.a == o.to_u32();
+        w.log.ev[from..w.log.n].iter().find(gone).expect("a move").b
+    };
+    assert_eq!((b(down), b(spell)), (u32::from(BEAR), u32::from(BEAR)));
+    assert_eq!((b(foretold), b(kept)), (u32::from(BEAR), 0), "CR 702.143f, 406.3");
+    assert_eq!((b(up), b(hand), b(token)), (0, 0, 0), "a token has no card to show");
+    let s = &w.g.slots[usize::from(lent.slot)];
+    assert_eq!((s.zone, s.known), (zone::exile(n4::N), 0b1111));
+}
+
 const EXPECT_A: (usize, usize, u64) = (20, 3, 15_082_699_979_223_790_034);
 const EXPECT_B: (usize, usize, u64) = (23, 4, 10_065_039_943_200_301_401);
 const EXPECT_C: (usize, usize, u64) = (393, 4, 6_392_476_996_050_327_409);

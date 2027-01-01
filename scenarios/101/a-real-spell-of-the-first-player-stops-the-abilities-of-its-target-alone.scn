@@ -1,0 +1,45 @@
+# CR 101.2, 109.5, 611.2a. p1's instant stops p2's abilities for the turn: p1, who controls it, and p3 can still activate theirs.
+scenario a-real-spell-of-the-first-player-stops-the-abilities-of-its-target-alone
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag oracle multiplayer
+def "Card 0" oracle 6300de53-6e71-4f0e-87e1-b0acd25c59a8
+def "Card 1" oracle 5e961d15-5972-4e4b-9385-1cd7cd7c6bbe
+
+[setup]
+card p1 hand "Card 0" as @s
+mana p1 {1}{W}
+card p1 battlefield "Card 1" as @t1
+card p2 battlefield "Card 1" as @t2
+card p3 battlefield "Card 1" as @t3
+card p4 battlefield "Card 1" as @t4
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @t1
+
+[actions]
+p1 pass
+
+[expect]
+not-offered activate @t2
+
+[actions]
+p2 pass
+
+[expect]
+offered activate @t3

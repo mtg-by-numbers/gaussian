@@ -5,12 +5,12 @@
 //! the card may be cast from its owner's graveyard for [`Casting::pips`], or
 //! for its own mana cost with [`flag::PRINTED`], and is exiled when it
 //! leaves the stack; or a permission to cast it from its owner's graveyard
-//! at its own mana cost while its controller controls a permanent with a
-//! subtype (CR 601.3, 113.6), [`Casting::yard_subtype`].
+//! at its own mana cost (CR 601.3, 113.6), [`Casting::yard_own`], while the
+//! condition beside the record holds.
 //!
 //! Design: [05-cast-resolve.md](../../../docs/hld/05-cast-resolve.md#algorithms); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use crate::spell::{Leg, Pips};
+use crate::spell::{FlexPip, Leg, Pips, Spell};
 
 /// The flag bits of `MAY_PLAY` that give a card in exile something it keeps while it is there,
 /// instead of a permission for the turn.
@@ -19,7 +19,43 @@ pub mod exiled_gains {
     pub const SUSPEND: u16 = 8;
     /// Its owner plotted it this turn (CR 702.170d).
     pub const PLOTTED: u16 = 16;
+    /// It became foretold this turn (CR 702.143d).
+    pub const FORETOLD: u16 = 32;
 }
+
+/// The face of the place of a cost that a permission names (`Program::permit`): its card is the permission's row.
+pub const OF_PERMIT: u8 = 15;
+
+/// The face of the place of a cost that belongs to an ability an effect gives a player: its card is the ability
+/// (`Program::granted_static`).
+pub const OF_GIVEN: u8 = 14;
+
+/// The place of the `n`-th cost beside a spell's own that the permissions in `permits` and the faces of `cards` give
+/// ([`Casting::added`]), and those of the abilities in `given` that effects give players, each with the number of its
+/// ability: those of the permissions first, each card's in the order of its faces, and the abilities' last. The place is
+/// the card, the face and which of its given costs it is.
+pub fn added_at<'a>(
+    n: u8,
+    permits: impl Iterator<Item = &'a crate::side::Permit>,
+    cards: impl Iterator<Item = u16>,
+    records: impl Fn(u16, u8) -> &'a [Casting],
+    given: impl Iterator<Item = (u16, &'a Casting)>,
+) -> Option<(u16, u8, u8)> {
+    let rows = (0u16..).zip(permits).filter(|(_, p)| p.cost.added());
+    let rows = rows.map(|(i, _)| (i, OF_PERMIT, 0));
+    let faces = cards.flat_map(|c| (0..FACES).map(move |f| (c, f)));
+    let all = faces.flat_map(|(c, f)| {
+        let given = records(c, f).iter().filter(|r| r.given());
+        let nth = (0u8..).zip(given).filter(|(_, r)| r.added());
+        nth.map(move |(i, _)| (c, f, i))
+    });
+    let given = given.filter(|(_, c)| c.added());
+    let given = given.map(|(i, _)| (i, OF_GIVEN, 0));
+    rows.chain(all).chain(given).nth(n.into())
+}
+
+/// The faces of a card.
+const FACES: u8 = 3;
 
 /// Bits of [`Casting::flags`].
 pub mod flag {
@@ -69,18 +105,15 @@ pub mod flag {
     /// not permanents (CR 601.2f, 118.7a: "for each instant and sorcery card in
     /// your graveyard"); the card cast is on the stack by then (CR 601.2a).
     pub const FROM_YARD: u32 = 2048;
-    /// With [`PER_TYPE`]: a condition, not a count (CR 601.2f, 118.7): the
-    /// reduction [`super::Casting::pips`] applies once while the count is at
-    /// least [`super::Casting::at_least`] ("costs {1} less if you control a
-    /// Wizard"). With [`ALTERNATIVE`] instead: the alternative cost may be paid
-    /// only while that count reaches `at_least` (CR 118.9: "if there are
-    /// thirteen or more creatures on the battlefield").
-    pub const AT_LEAST: u32 = 4096;
-    /// A required additional cost the caster pays one way of two, chosen as
-    /// the spell is announced (CR 601.2b, 118.8): the
-    /// [`super::Casting::alt`] leg, or the mana [`super::Casting::pips`]
-    /// added to the total ("sacrifice a creature or pay {3}{B}"). Never read
-    /// as [`ADDITIONAL`], whose pips are always added.
+    /// One way to pay a required additional cost that is paid one way of
+    /// several, chosen as the spell is announced (CR 601.2b, 118.8): the mana
+    /// [`super::Casting::pips`] added to the total and the
+    /// [`super::Casting::alt`] leg ("sacrifice a creature or pay {3}{B}" is
+    /// two records, each with one of them). The records stand in printed
+    /// order. Never read as [`ADDITIONAL`], whose pips are always added.
+    /// With [`REDUCE`]: a way that makes the spell cost its pips less
+    /// ([`super::Casting::cut`]). With [`MULTI`] too, one record is every way: the
+    /// leg paid any number of times, the pips less for each ([`super::Casting::often`]).
     pub const CHOICE: u32 = 8192;
     /// With [`REDUCE`]: the reduction [`super::Casting::pips`] applies only
     /// while the spell's target 0 passes [`super::Casting::alt`]'s filter
@@ -91,25 +124,13 @@ pub mod flag {
     /// spell's total cost; each card exiled this way pays for `{1}` of its
     /// generic mana cost (CR 702.66a).
     pub const DELVE: u32 = 65536;
-    /// With [`AT_LEAST`] on an [`ALTERNATIVE`] record (CR 702.137a spectacle,
-    /// 118.9): the condition reads a this-turn tally (`gx_prog::spell::tally`
-    /// id in [`super::Casting::subtype`], with
-    /// [`crate::spell::tally::ANY_OPPONENT`] for some opponent still in the
-    /// game, CR 102.2, 800.4a) instead of counting permanents; the alternative
-    /// cost is offered only while that tally reaches [`super::Casting::at_least`].
+    /// With [`REDUCE`] (CR 601.2f, 118.7a): the reduction counts a this-turn tally
+    /// (`gx_prog::spell::tally` id in [`super::Casting::subtype`]) instead of permanents.
     pub const TALLY: u32 = 131072;
     /// CR 702.81a: retrace — its owner may cast this card from their graveyard
     /// by discarding a land card as an additional cost to cast it; it is not
     /// exiled when it leaves the stack.
     pub const RETRACE: u32 = 262144;
-    /// With [`AT_LEAST`] on a [`REDUCE`] or [`ALTERNATIVE`] record (CR 122.1f,
-    /// 601.2f, 118.7, 118.9): the condition reads a seat counter
-    /// (`gx_state::event::counter` id in [`super::Casting::subtype`], with
-    /// [`crate::spell::tally::ANY_OPPONENT`] for some living opponent, CR
-    /// 102.2, 800.4a) instead of counting permanents; the reduction or
-    /// alternative cost applies while that count reaches
-    /// [`super::Casting::at_least`].
-    pub const SEAT_COUNTER: u32 = 524288;
     /// CR 702.42a: entwine — optional additional cost on a modal spell (always
     /// paired with [`KICK`]); paying it chooses all modes of the spell instead
     /// of its normal mode count (CR 118.8, 601.2b).
@@ -128,26 +149,20 @@ pub mod flag {
     /// leg (`alt`), like escape's but without the escaped mark (CR 601.3,
     /// 118.9): the spell stays on the normal path off the stack.
     pub const YARD_COST: u32 = 16777216;
-    /// Cast only during [`super::Casting::at_least`]'s combat window (CR 506.8).
+    /// The cost in [`super::Casting::pips`] and [`super::Casting::alt`] is one this face gives to other spells
+    /// (CR 118.9, `player_rule::names_cost`), never a way to cast the card itself. With [`PRINTED`] it is paid
+    /// beside their own cost (CR 118.8).
+    pub const GIVEN: u32 = 4096;
+    /// With [`GIVEN`]: the life of [`super::Casting::alt`], or with no such leg the generic mana, is the mana value
+    /// of the spell cast (CR 119.4, 202.3).
+    pub const MANA_VALUE: u32 = 524_288;
+    /// Cast only during [`super::Casting::window`]'s combat window (CR 506.8).
     pub const COMBAT_WINDOW: u32 = 33_554_432;
     /// With [`REDUCE`] (CR 601.2f, 118.7a): the reduction counts a value of
     /// the caster instead of permanents. [`super::Casting::subtype`] names
     /// it: 0, the size of the caster's party (CR 700.8); else the colours
     /// (WUBRG bits 0 to 4) the caster's devotion is counted to (CR 700.5).
     pub const VALUE: u32 = 67_108_864;
-    /// With [`REDUCE`] and [`AT_LEAST`]: this record's condition is conjoined
-    /// with the next casting reduction record's condition (CR 601.2f, 118.7);
-    /// its own `pips` are zero and the final record of the chain applies its
-    /// reduction only when every chained condition holds.
-    pub const AND_NEXT: u32 = 134_217_728;
-    /// With [`PER_TYPE`] or [`ALTERNATIVE`] and [`AT_LEAST`]: count the
-    /// matching cards in the caster's own hand, never the card being cast
-    /// (CR 601.2a, 601.2b, 601.2f: "no land cards in hand").
-    pub const FROM_HAND: u32 = 268_435_456;
-    /// With [`AT_LEAST`]: invert the threshold test so the condition holds
-    /// while the count is at most [`super::Casting::at_least`] (`<= 0` for
-    /// "no <type> cards in hand", CR 118.9, 601.2b, 601.2f).
-    pub const AT_MOST: u32 = 536_870_912;
     /// A required additional cost paid once for each chosen target past
     /// [`super::Casting::beyond`] (CR 601.2c, 601.2f, 118.9d):
     /// [`super::Casting::pips`] holds the increase per extra target.
@@ -187,8 +202,21 @@ pub mod combat_window {
     pub const MAIN: u8 = 11;
     /// The first combat phase of the turn (CR 506.1, 500.8).
     pub const FIRST_COMBAT: u8 = 12;
-    /// With a step id in the low four bits: only in that step (CR 500.1).
+    /// "Only before attackers are declared", of the first combat phase (CR 506.8a, 506.8d, 506.8e).
+    pub const BEFORE_ATTACKERS: u8 = 13;
+    /// "Only before combat", of the first combat phase (CR 506.8d, 506.8e).
+    pub const BEFORE_COMBAT: u8 = 14;
+    /// "Only after combat", of the first combat phase (CR 506.8d).
+    pub const AFTER_COMBAT: u8 = 15;
+    /// With a step id in the low four bits (`0..=11`): only in that step (CR 500.1).
     pub const STEP: u8 = 0x10;
+    /// "Only before combat or during combat before blockers are declared" (CR 506.8b, 506.8c, 506.8e).
+    /// Uses an unused value past `STEP | 11`.
+    pub const BEFORE_COMBAT_OR_BEFORE_BLOCKERS: u8 = 0x1C;
+    /// "If it's the first end step of the turn" (CR 513.1, 500.8).
+    pub const FIRST_END_STEP: u8 = 0x1D;
+    /// "During extra turns" (CR 500.7).
+    pub const EXTRA_TURN: u8 = 0x1E;
     /// Added to any code, or alone: only in the seat's own turns (CR 102.1).
     pub const YOURS: u8 = 0x20;
     /// Added to any code, or alone: only in another seat's turns (CR 102.1).
@@ -197,12 +225,6 @@ pub mod combat_window {
     /// (`crate::spell::leg::COMBAT_WINDOW`).
     pub const MASK: u8 = 0x7F;
 }
-
-/// The seat-counter id (low byte of [`Casting::subtype`], with
-/// [`crate::spell::tally::ANY_OPPONENT`] set) of a [`flag::REDUCE`] and
-/// [`flag::SEAT_COUNTER`] record with no [`flag::AT_LEAST`] that counts the
-/// caster's opponents still in the game, not a counter (CR 702.125a-b).
-pub const LIVING_OPPONENTS: u16 = 0xFF;
 
 /// The rider on a face's one alternative cost (`Program::alt_rider`): what a
 /// permanent its spell, cast for that cost, became has and does (CR 702.109a,
@@ -229,6 +251,66 @@ pub mod rider {
     /// whatever the spell's timing, and the permanent enters tapped and attacking what the
     /// creature returned for it attacked (CR 702.190a-b).
     pub const SNEAK: u8 = 5;
+    /// On the face's [`super::flag::FLASH_FOR`] record, no alternative cost: a spell cast when only that permission let
+    /// it be cast becomes a permanent that its controller sacrifices at the beginning of the next cleanup step (CR
+    /// 601.3, 603.7).
+    pub const OWN_FLASH: u8 = 6;
+}
+
+/// Which alternative cost a spell was cast for: the value of `facts::ALT` (CR 118.9, 601.2b), 0
+/// for none. A question for one of them is answered by that one alone.
+pub mod alt {
+    /// One that no keyword names, or whose keyword nothing asks for.
+    pub const PLAIN: u8 = 1;
+    /// Evoke (CR 702.74a).
+    pub const EVOKE: u8 = 2;
+    /// Impending (CR 702.176a).
+    pub const IMPENDING: u8 = 3;
+    /// Dash (CR 702.109a).
+    pub const DASH: u8 = 4;
+    /// Blitz (CR 702.152a).
+    pub const BLITZ: u8 = 5;
+    /// Warp (CR 702.185a).
+    pub const WARP: u8 = 6;
+    /// Sneak (CR 702.190a).
+    pub const SNEAK: u8 = 7;
+    /// Spectacle (CR 702.137a).
+    pub const SPECTACLE: u8 = 8;
+    /// Surge (CR 702.117a).
+    pub const SURGE: u8 = 9;
+    /// Freerunning (CR 702.173a).
+    pub const FREERUNNING: u8 = 10;
+    /// WebSlinging (CR 702.188a).
+    pub const WEB_SLINGING: u8 = 11;
+    /// Overload (CR 702.96a).
+    pub const OVERLOAD: u8 = 12;
+    /// Cleave (CR 702.148a), and awaken's branch (CR 702.113a).
+    pub const CLEAVE: u8 = 13;
+    /// Escape (CR 702.138a).
+    pub const ESCAPE: u8 = 14;
+    /// Mayhem (CR 702.187a).
+    pub const MAYHEM: u8 = 15;
+    /// Foretell: the card was a foretold one, whatever was paid to cast it (CR 702.143c). No face has
+    /// foretell and another alternative cost.
+    pub const FORETELL: u8 = 16;
+    /// It was cast from its owner's graveyard by its own permission, for its mana cost ([`super::Casting::yard_own`],
+    /// CR 601.3): no alternative cost, so no face has this and one.
+    pub const OWN_YARD: u8 = 17;
+    /// Prowl (CR 702.76a).
+    pub const PROWL: u8 = 18;
+    /// Madness (CR 702.35a), the last value the field holds.
+    pub const MADNESS: u8 = 31;
+
+    /// The cost the rider `r` ([`super::rider`]) stands on, 0 for a rider of no alternative cost.
+    pub const fn of_rider(r: u8) -> u8 {
+        match r {
+            super::rider::DASH => DASH,
+            super::rider::BLITZ => BLITZ,
+            super::rider::WARP => WARP,
+            super::rider::SNEAK => SNEAK,
+            _ => 0,
+        }
+    }
 }
 
 /// Bit layout of a spell's kick flags in `CostPlan.addl` and `Slot.cast_flags`
@@ -236,6 +318,10 @@ pub mod rider {
 pub mod kick {
     /// Mask of the ten kick bits (0..=9).
     pub const MASK: u16 = 0x03FF;
+    /// On a face whose one optional cost has a number beside it (`Program::cast_extra`), the bit of the second
+    /// cost, which such a face never has: that number was not 0 as the spell became cast (CR 601.2i). A copy
+    /// of the spell wasn't cast and doesn't have it (CR 707.10).
+    pub const NOTED: u16 = 1 << 1;
     /// Bit mask for kicker cost `i` (0 or 1).
     pub const fn bit(i: usize) -> u16 {
         if i < 2 { 1 << i } else { 0 }
@@ -272,10 +358,12 @@ pub struct Casting {
     /// Subtype id (1-based; 0 for none) matched when [`flag::PER_TYPE`] is set
     /// and [`Self::per_types`] is 0 (affinity for a subtype, CR 702.41a, 205.3).
     pub subtype: u16,
-    /// A graveyard cast permission at the card's own mana cost, held while
-    /// its owner controls a permanent with the program subtype id
-    /// `yard_subtype - 1` (CR 601.3, 113.6); 0 for none.
-    pub yard_subtype: u16,
+    /// A graveyard cast permission at the card's own mana cost, held while the
+    /// condition beside the record does (`Program::cast_extra`; CR 601.3, 113.6).
+    pub yard_own: bool,
+    /// The same permission from exile (CR 601.3, 113.6): [`crate::side::EXILE_OWN`] says that some
+    /// card has it.
+    pub exile_own: bool,
     /// The alternative cost's non-mana parts, `kind` from `spell::leg`
     /// (`TAP_UNTAPPED`), `n` the count, `filter` the set (CR 601.2b, 118.9);
     /// kind 0 when the record is no alternative cost. A [`flag::KICK`] record
@@ -286,9 +374,8 @@ pub struct Casting {
     /// Not cast during the caster's own turns before their `min_turns`-th (CR
     /// 601.3, 117.1a, 109.5), reading the seat's turns-begun count; 0 when there is no turn bound.
     pub min_turns: u8,
-    /// With [`flag::AT_LEAST`], the least count for which the reduction
-    /// applies (1 to 255); 0 otherwise.
-    pub at_least: u8,
+    /// With [`flag::COMBAT_WINDOW`], the window's code ([`combat_window`]); 0 otherwise.
+    pub window: u8,
     /// Target index mask of unpaid-alternative-only targets on this face's
     /// spell (bit `i` for target `i`, CR 118.9, 601.2c, 702.96a, 702.148a):
     /// chosen only when this alternative cost is not paid; 0 when none.
@@ -299,8 +386,45 @@ pub struct Casting {
     pub paid_targets: u8,
     /// With [`flag::PER_TARGET`], the number of chosen targets excluded before
     /// the per-target additional cost applies (`1` for "for each target beyond
-    /// the first", `0` for "for each target"; CR 601.2c, 601.2f).
+    /// the first", `0` for "for each target"; CR 601.2c, 601.2f). Of a [`flag::ALTERNATIVE`] record,
+    /// which has no such cost, the keyword of the cost ([`alt`]), 0 for none ([`Self::alt_cost`]).
     pub beyond: u8,
+    /// How many `{X}` the cost in [`Self::pips`] has besides (CR 107.3a).
+    pub x: u8,
+    /// Its hybrid and Phyrexian symbols (CR 107.4e, 107.4f).
+    pub symbols: Symbols,
+}
+
+/// The hybrid and Phyrexian symbols of a casting record's cost, in the order they are written.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Symbols {
+    n: u8,
+    all: [FlexPip; Self::MAX],
+}
+
+impl Symbols {
+    /// The most that one record holds.
+    pub const MAX: usize = 4;
+    /// None.
+    pub const NONE: Self = Self {
+        n: 0,
+        all: [FlexPip::hybrid(0, 0); Self::MAX],
+    };
+
+    /// `symbols`; `None` when they are more than [`Self::MAX`].
+    #[must_use]
+    pub fn of(symbols: &[FlexPip]) -> Option<Self> {
+        let mut out = Self::NONE;
+        out.all.get_mut(..symbols.len())?.copy_from_slice(symbols);
+        out.n = symbols.len() as u8;
+        Some(out)
+    }
+
+    /// The symbols.
+    #[must_use]
+    pub fn all(&self) -> &[FlexPip] {
+        self.all.get(..usize::from(self.n)).unwrap_or(&[])
+    }
 }
 
 impl Default for Casting {
@@ -309,6 +433,10 @@ impl Default for Casting {
     }
 }
 
+/// The most cards that an escape a card was given may exile: the cast keeps the number in three bits beside
+/// two other ways.
+pub const GIVEN_ESCAPE_MOST: u16 = 5;
+
 impl Casting {
     /// A record that changes nothing.
     pub const NONE: Casting = Casting {
@@ -316,17 +444,20 @@ impl Casting {
         pips: [0; 8],
         per_types: 0,
         subtype: 0,
-        yard_subtype: 0,
+        yard_own: false,
+        exile_own: false,
         alt: Leg {
             kind: 0,
             n: 0,
             filter: crate::filter::Filter::ANY,
         },
         min_turns: 0,
-        at_least: 0,
+        window: 0,
         unpaid_targets: 0,
         paid_targets: 0,
         beyond: 0,
+        x: 0,
+        symbols: Symbols::NONE,
     };
 
     /// Whether the record says nothing itself: "cast this only if", whose condition stands
@@ -340,15 +471,59 @@ impl Casting {
     /// keyword with the same way to cast: beam me up (CR 702.196a). A flashback
     /// record names no subtype, so its own is 0.
     pub const BEAM_ME_UP: u16 = 1;
+    /// The `subtype` of a [`flag::FLASHBACK`] record that is harmonize (CR 702.180a).
+    pub const HARMONIZE: u16 = 2;
+    /// The `subtype` of a record with no flag that is miracle a card is given, for [`Self::pips`] (CR 702.94a).
+    pub const MIRACLE: u16 = 3;
+    /// The `subtype` of a record with no flag that is More Than Meets the Eye (CR 702.162a).
+    pub const CONVERTED: u16 = 4;
     /// The `subtype` of a [`flag::YARD_COST`] record that is mayhem (CR 702.187b).
     pub const MAYHEM: u16 = 1;
     /// The `subtype` of a [`flag::YARD_COST`] record that is disturb (CR 702.146a).
     pub const DISTURB: u16 = 2;
+    /// The `subtype` of a [`flag::YARD_COST`] record that is no way to cast the card, but the second part, that is no
+    /// mana, of the cost of the record before it (CR 118.8, 601.2h).
+    pub const BESIDE: u16 = 3;
+    /// The `subtype` of a [`Self::yard_own`] record that is for the card's mutate cost alone (CR 702.140a).
+    pub const MUTATE: u16 = 1;
+    /// The `subtype` of a [`Self::yard_own`] record that is for the card's blitz or warp cost alone (CR 702.152a, 702.185a).
+    pub const ALT_ONLY: u16 = 2;
+
+    /// Which alternative cost ([`alt`]) this record is, 0 for a record of none. An alternative
+    /// cost's `beyond` names its keyword; one a rider stands on is named by that
+    /// ([`alt::of_rider`]).
+    pub const fn alt_cost(&self) -> u8 {
+        if self.escape() {
+            alt::ESCAPE
+        } else if self.mayhem() {
+            alt::MAYHEM
+        } else if !self.alternative() {
+            0
+        } else if self.beyond != 0 {
+            self.beyond
+        } else {
+            alt::PLAIN
+        }
+    }
 
     /// Whether this record is of the keyword flashback itself (CR 702.34a), for a
     /// filter that asks for the keyword and not for the way to cast.
     pub const fn flashback_keyword(&self) -> bool {
-        self.flashback() && self.subtype != Self::BEAM_ME_UP
+        self.flashback() && self.subtype != Self::BEAM_ME_UP && !self.harmonize()
+    }
+
+    /// Whether this is a harmonize permission: flashback's way to cast, cheaper by the power of one
+    /// creature tapped for it (CR 702.180a).
+    #[inline]
+    pub const fn harmonize(&self) -> bool {
+        self.flashback() && self.subtype == Self::HARMONIZE
+    }
+
+    /// Whether this is miracle a card is given: no way to cast it from where it is, but the cost its trigger
+    /// offers (CR 702.94a).
+    #[inline]
+    pub const fn miracle(&self) -> bool {
+        self.flags == 0 && self.subtype == Self::MIRACLE
     }
 
     /// Whether this record is a jump-start permission (CR 702.133a).
@@ -374,10 +549,24 @@ impl Casting {
         self.yard_cost() && self.subtype == Self::DISTURB
     }
 
+    /// Whether this is More Than Meets the Eye: the card may be cast converted (back face up)
+    /// for [`Self::pips`] rather than its mana cost (CR 702.162a).
+    #[inline]
+    pub const fn more_than_meets_the_eye(&self) -> bool {
+        self.flags == 0 && self.subtype == Self::CONVERTED
+    }
+
     /// Whether this record is a graveyard cast for a cost of mana and one
     /// other part (CR 601.3, 118.9).
     pub const fn yard_cost(&self) -> bool {
         self.flags & flag::YARD_COST != 0
+    }
+
+    /// Whether this is the second part, that is no mana, of what the graveyard cast of its face costs
+    /// ([`Self::BESIDE`]).
+    #[inline]
+    pub const fn beside(&self) -> bool {
+        self.yard_cost() && self.subtype == Self::BESIDE
     }
 
     /// Whether this is a mayhem permission, which holds only for a card its owner discarded
@@ -398,15 +587,81 @@ impl Casting {
     }
 
     /// Whether this record is a permission to cast the card from its owner's
-    /// graveyard at its own cost while its controller controls a permanent
-    /// with subtype `yard_subtype - 1` (CR 601.3, 113.6).
+    /// graveyard at its own cost (CR 601.3, 113.6).
     pub const fn yard(&self) -> bool {
-        self.yard_subtype != 0
+        self.yard_own && self.subtype == 0
+    }
+
+    /// Whether this is a permission to cast the card from its owner's graveyard for its mutate cost
+    /// alone (CR 601.3, 702.140a).
+    pub const fn yard_mutate(&self) -> bool {
+        self.yard_own && self.subtype == Self::MUTATE
+    }
+
+    /// Whether this is a permission to cast the card from its owner's graveyard for its blitz or
+    /// warp alternative cost alone (CR 601.3, 702.152a, 702.185a).
+    pub const fn yard_alt(&self) -> bool {
+        self.yard_own && self.subtype == Self::ALT_ONLY
+    }
+
+    /// Whether this is a way to cast the card from its owner's graveyard, whatever its cost.
+    pub const fn cast_from_yard(&self) -> bool {
+        self.flashback() || self.yard_own || self.retrace() || self.jump_start() || self.legged()
     }
 
     /// Whether this record is a reduction of the spell's own cost.
     pub const fn reduces(&self) -> bool {
-        self.flags & flag::REDUCE != 0
+        self.flags & flag::REDUCE != 0 && !self.choice()
+    }
+
+    /// Whether this is the way of a cost choice that pays an optional cost and makes the spell cost less for it
+    /// ("costs {2} less if it's bargained", CR 118.8b, 601.2f): the bit of an optional cost says that it was paid.
+    pub const fn cheaper(&self) -> bool {
+        self.flags & flag::REDUCE != 0 && self.choice()
+    }
+
+    /// Whether this is an optional cost that is paid any number of times and makes the spell cost less each time.
+    pub const fn often(&self) -> bool {
+        self.cheaper() && self.flags & flag::MULTI != 0
+    }
+
+    /// The [`Self::often`] cost paid `n` times, as the way of a cost choice that takes so many objects.
+    #[must_use]
+    pub fn times(&self, n: u8) -> Self {
+        let mut one = *self;
+        one.flags &= !flag::MULTI;
+        one.pips = one.pips.map(|p| p.saturating_mul(n));
+        one.alt = if n == 0 {
+            Self::NONE.alt
+        } else {
+            Leg {
+                n: n.into(),
+                ..self.alt
+            }
+        };
+        one
+    }
+
+    /// What the optional cost takes off the total of a spell whose word of optional costs is `bits`.
+    pub fn taken_off(&self, bits: u16) -> Pips {
+        if self.often() {
+            return self.times(kick::multi_count(bits)).pips;
+        }
+        if bits & kick::bit(0) != 0 {
+            self.cut()
+        } else {
+            [0; 8]
+        }
+    }
+
+    /// The mana that the way `self` of a cost choice adds to the total (CR 118.8).
+    pub const fn more(&self) -> Pips {
+        if self.cheaper() { [0; 8] } else { self.pips }
+    }
+
+    /// The mana that the way `self` of a cost choice takes off the total ([`Self::cheaper`]).
+    pub const fn cut(&self) -> Pips {
+        if self.cheaper() { self.pips } else { [0; 8] }
     }
 
     /// Whether this record reduces cost per matching permanent its caster controls (CR 702.41a).
@@ -424,18 +679,6 @@ impl Casting {
         self.flags & flag::FROM_YARD != 0
     }
 
-    /// Whether a record's count reads cards in the caster's own hand
-    /// ([`flag::FROM_HAND`], CR 601.2a, 601.2b, 601.2f).
-    pub const fn from_hand(&self) -> bool {
-        self.flags & flag::FROM_HAND != 0
-    }
-
-    /// Whether an [`flag::AT_LEAST`] condition tests `count <= at_least`
-    /// instead of `count >= at_least` ([`flag::AT_MOST`]).
-    pub const fn at_most(&self) -> bool {
-        self.flags & flag::AT_MOST != 0
-    }
-
     /// Whether this record reduces cost per point of total power of matching
     /// permanents its caster controls (CR 601.2f, 118.7a).
     pub const fn per_power(&self) -> bool {
@@ -448,20 +691,7 @@ impl Casting {
         self.flags & (flag::PER_TYPE | flag::PER_POWER) != 0
     }
 
-    /// Whether a [`flag::PER_TYPE`] record is a condition on its count
-    /// ([`flag::AT_LEAST`]).
-    pub const fn at_least(&self) -> bool {
-        self.flags & flag::AT_LEAST != 0
-    }
-
-    /// Whether this record's condition gates the next reduction record in a
-    /// conjunction chain ([`flag::AND_NEXT`], CR 601.2f, 118.7).
-    pub const fn and_next(&self) -> bool {
-        self.flags & flag::AND_NEXT != 0
-    }
-
-    /// Whether an [`flag::AT_LEAST`] condition reads a this-turn tally
-    /// ([`flag::TALLY`]) instead of counting permanents (CR 702.137a).
+    /// Whether a [`flag::REDUCE`] record counts a this-turn tally ([`flag::TALLY`]).
     pub const fn tally(&self) -> bool {
         self.flags & flag::TALLY != 0
     }
@@ -487,23 +717,12 @@ impl Casting {
         }
     }
 
-    /// Whether an [`flag::AT_LEAST`] condition reads a seat counter
-    /// ([`flag::SEAT_COUNTER`]) instead of counting permanents (CR 122.1f).
-    pub const fn seat_counter(&self) -> bool {
-        self.flags & flag::SEAT_COUNTER != 0
-    }
-
-    /// Whether a counted reduction ([`flag::PER_TYPE`], not an alternative cost),
-    /// or the [`flag::AT_LEAST`] condition of an alternative cost with no leg of
-    /// its own, counts the battlefield objects that pass `alt.filter`, with the caster
-    /// as "you", instead of a type mask or a subtype (CR 601.2f, 118.7a):
+    /// Whether a counted reduction ([`flag::PER_TYPE`]) counts the battlefield objects that pass
+    /// `alt.filter`, with the caster as "you", instead of a type mask or a subtype (CR 601.2f, 118.7a):
     /// both are 0 and the filter is set. The filter decides the controller.
     pub fn filtered(&self) -> bool {
-        // An alternative cost of mana alone (kind 0) leaves the filter free.
-        (self.per_type() && !self.alternative()
-            || self.alternative() && self.at_least() && self.alt.kind == 0)
+        self.per_type()
             && !self.from_yard()
-            && !self.from_hand()
             && self.per_types == 0
             && self.subtype == 0
             && !self.alt.filter.is_any()
@@ -516,12 +735,12 @@ impl Casting {
 
     /// Whether this record is a multikicker cost (CR 702.33c).
     pub const fn multikicker(&self) -> bool {
-        self.flags & flag::MULTI != 0
+        self.flags & flag::MULTI != 0 && !self.choice()
     }
 
     /// Whether this record is either a kicker or multikicker cost (CR 702.33).
     pub const fn is_kick(&self) -> bool {
-        self.flags & (flag::KICK | flag::MULTI) != 0
+        self.flags & (flag::KICK | flag::MULTI) != 0 && !self.choice()
     }
 
     /// Whether this record is an entwine optional additional cost (CR 702.42a).
@@ -554,8 +773,35 @@ impl Casting {
         self.flags & flag::ALTERNATIVE != 0
     }
 
-    /// Whether this record is a required additional cost paid one way of
-    /// two ([`flag::CHOICE`], CR 601.2b, 118.8).
+    /// The keyword ([`alt`]) of a [`Self::given`] cost: a spell cast for it was cast for that keyword's cost, with its
+    /// riders (CR 702.185a). 0 for a given cost that no keyword names.
+    pub const fn given_keyword(&self) -> u8 {
+        if self.given() && !self.flashback() {
+            self.beyond
+        } else {
+            0
+        }
+    }
+
+    /// Whether this record is a cost the face gives to other spells ([`flag::GIVEN`], CR 118.9).
+    pub const fn given(&self) -> bool {
+        self.flags & flag::GIVEN != 0
+    }
+
+    /// Whether this [`Self::given`] cost is paid beside the spell's own, not rather than its mana cost: with
+    /// [`flag::PRINTED`] (CR 118.8, 118.9).
+    pub const fn added(&self) -> bool {
+        self.given() && self.flags & flag::PRINTED != 0
+    }
+
+    /// Whether the life of this record's leg, or with no leg its generic mana, is the mana value of the spell cast,
+    /// and the record holds 0 for it ([`flag::MANA_VALUE`], CR 119.4, 202.3).
+    pub const fn of_mana_value(&self) -> bool {
+        self.flags & flag::MANA_VALUE != 0
+    }
+
+    /// Whether this record is one way of a required additional cost that is
+    /// paid one way of several ([`flag::CHOICE`], CR 601.2b, 118.8).
     pub const fn choice(&self) -> bool {
         self.flags & flag::CHOICE != 0
     }
@@ -588,7 +834,7 @@ impl Casting {
     /// CR 506.8), 0 when none.
     pub const fn combat_window(&self) -> u8 {
         if self.flags & flag::COMBAT_WINDOW != 0 {
-            self.at_least
+            self.window
         } else {
             combat_window::NONE
         }
@@ -607,6 +853,21 @@ impl Casting {
             printed
         } else {
             self.pips
+        }
+    }
+
+    /// `spell` at the cost of this record: its mana and its `{X}` (CR 107.3a, 107.3b, 118.9).
+    #[must_use]
+    pub fn price<'a>(&self, spell: Spell<'a>) -> Spell<'a> {
+        let x = if self.flags & flag::PRINTED != 0 {
+            spell.x
+        } else {
+            self.x
+        };
+        Spell {
+            cost: self.cost(spell.cost),
+            x,
+            ..spell
         }
     }
 

@@ -1,0 +1,83 @@
+# The first card drawn in the turn is shown to every player and, a creature card, has its player draw. The card of that draw is the
+# second of the turn (CR 121.2): nobody else sees it, though it is a creature card too. Another player's first card stays hidden. In that
+# player's turn the first card is shown again, and the ability draws though that card has left the hand (CR 608.2h).
+scenario a-real-creature-card-drawn-first-in-a-turn-is-shown-and-draws-a-card
+cites 607.2d
+source cr-rule 607.2d
+seats 4
+format commander
+tag oracle multiplayer draw reveal trigger
+def "Green Tutor" oracle dddda9a2-dc59-446d-bfc4-3240d12a3654
+def "Shared Bell" oracle fc8032e9-c83a-4cf9-92e1-b1d2d9642695
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Green Tutor" as @e
+card p2 battlefield "Shared Bell" as @b
+card p1 library "Plain Bear" as @c1
+card p1 library "Plain Bear" as @c2
+card p1 library "Plain Bear" as @c3
+card p1 library "Plain Bear" as @c4
+card p2 library "Plain Bear" as @o
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c1 hand
+known @c1 p2
+known @c1 p4
+stack 1
+zone @c2 library
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c2 hand
+not-known @c2 p2
+stack 0
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+zone @o hand
+not-known @o p1
+stack 0
+
+[actions]
+p2 activate @b
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+known @c3 p2
+stack 1
+
+[actions]
+p2 op MOVE @c3 graveyard
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @c3 graveyard
+zone @c4 hand
+not-known @c4 p2
+stack 0

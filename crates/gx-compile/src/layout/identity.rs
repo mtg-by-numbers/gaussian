@@ -21,20 +21,25 @@ fn subtype_lands(subtypes: &[String]) -> u8 {
         .fold(0, |m, (i, _)| m | 1 << i)
 }
 
+/// Whether land `c` prints a `{T}: Add` ability of its own that is the same as the one a basic land type of it gives
+/// (CR 305.6). Only the type's goes when the permanent loses the type, and `gx-view::act_sets::printed_lost` knows it
+/// by its shape alone, so the two could not be told apart (#7867).
+pub(super) fn prints_type_mana(c: &Card) -> bool {
+    let lands = u8::from(c.is(gx_ir::filter::CardType::Land)) * land_types(c);
+    let given = |bit: u8| {
+        c.abilities
+            .iter()
+            .filter(|a| super::colours::intrinsic(a, bit))
+            .count()
+    };
+    (0..5)
+        .map(|i| lands & 1 << i)
+        .any(|bit| bit != 0 && given(bit) > 1)
+}
+
 /// The WUBRG bits of a mana cost's coloured symbols (fixed pips + side-list).
 pub(super) fn cost_colours(m: &gx_ir::cost::ManaCost) -> u8 {
     super::colours::cost_mask(m)
-}
-
-/// The types a rider production prints: its symbols, or for one mana of the
-/// commander's identity (which prints none, CR 903.4) every colour when `choices`.
-fn spent_types(x: &gx_ir::mana::ManaWhenSpent, choices: bool) -> Vec<gx_ir::effect::Mana> {
-    use gx_ir::effect::Mana;
-    match (x.identity, choices) {
-        (false, _) => x.mana.iter().map(|(m, _)| *m).collect(),
-        (true, true) => vec![Mana::W, Mana::U, Mana::B, Mana::R, Mana::G],
-        (true, false) => Vec::new(),
-    }
 }
 
 /// The mana colours a face's abilities and spell effect could add, WUBRG bits, past its
@@ -101,21 +106,27 @@ fn granted_produced(changes: &[gx_ir::change::Change]) -> u8 {
     })
 }
 
-/// Whether `e` is a choice of any one colour of mana (CR 106.1): five lists, each one production,
-/// in the order W U B R G.
-fn any_one_colour(e: &gx_ir::effect::Effect) -> bool {
+/// How many effects are nested in `e` when it is a choice of any one colour of mana (CR 106.1):
+/// five lists in the order W U B R G, each with one production. What else a list does with its
+/// colour, such as ask who pays to stop it, prints no other symbol of its own.
+fn any_one_colour(e: &gx_ir::effect::Effect) -> Option<usize> {
     use gx_ir::effect::{Effect, Mana};
     let Effect::ChooseAmong(lists) = e else {
-        return false;
+        return None;
     };
-    let of = |l: &[Effect]| match l {
-        [Effect::AddMana(v)] => v.first().map(|(m, _)| *m),
-        [Effect::AddManaCounted { mana, .. }] => Some(*mana),
-        [Effect::AddManaMore(x)] => x.mana.first().map(|(m, _)| *m),
+    let of = |e: &Effect| match e {
+        Effect::AddMana(v) => v.first().map(|(m, _)| *m),
+        Effect::AddManaCounted { mana, .. } => Some(*mana),
+        Effect::AddManaMore(x) => x.mana.first().map(|(m, _)| *m),
         _ => None,
     };
-    let made = lists.iter().map(|l| of(l));
-    made.eq([Mana::W, Mana::U, Mana::B, Mana::R, Mana::G].map(Some))
+    let nested: Vec<_> = lists.iter().map(|l| crate::walk::all(l)).collect();
+    let made = nested.iter().map(|l| {
+        let mut made = l.iter().filter_map(|e| of(e));
+        made.next().filter(|_| made.next().is_none())
+    });
+    let all = [Mana::W, Mana::U, Mana::B, Mana::R, Mana::G].map(Some);
+    made.eq(all).then(|| nested.iter().map(Vec::len).sum())
 }
 
 /// [`abilities_produced`] of the token `face`. The symbols of a token that a rule defines stand in
@@ -136,9 +147,9 @@ fn body_produced(body: &gx_ir::effect::Body, choices: bool) -> u8 {
     let mut all = crate::walk::all(&body.effects).into_iter();
     while let Some(e) = all.next() {
         // CR 903.4: "choose a color, add that much mana of that color" prints no symbol. Its lists
-        // are the next five effects of the walk.
-        if !choices && any_one_colour(e) {
-            all.nth(4);
+        // are what the walk gives next.
+        if !choices && let Some(nested) = any_one_colour(e) {
+            all.by_ref().take(nested).for_each(drop);
             continue;
         }
         let types: Vec<Mana> = match e {
@@ -153,16 +164,16 @@ fn body_produced(body: &gx_ir::effect::Body, choices: bool) -> u8 {
             // 106.6, 903.4): "{T}: add {W}, spend only on Angel
             // spells" puts W in its commander's identity.
             Effect::AddManaMore(x) => x.mana.iter().map(|(m, _)| *m).collect(),
-            Effect::AddManaRider(x) => x.mana.iter().map(|(m, _)| *m).collect(),
-            Effect::AddManaWhenSpent(x) => spent_types(x, choices),
             Effect::AddManaCounted { mana, .. } => vec![*mana],
             // Prints no symbol (CR 903.4): any colour, as a choice of every colour.
-            Effect::AddManaDifferent(_) | Effect::AddManaDifferentMore(_) if choices => {
+            Effect::AddManaDifferent(_)
+            | Effect::AddManaDifferentMore(_)
+            | Effect::AddManaEachColour(_)
+                if choices =>
+            {
                 vec![Mana::W, Mana::U, Mana::B, Mana::R, Mana::G]
             }
-            Effect::CreateTokens(t)
-            | Effect::CreateTokensTapped(t)
-            | Effect::CreateTokensSized(t, ..) => {
+            Effect::CreateTokens(t) | Effect::CreateTokensSized(t, ..) => {
                 out |= token_produced(&t.face, choices);
                 continue;
             }
@@ -295,8 +306,17 @@ pub fn kinds_of(c: &Card) -> gx_prog::card::Kinds {
     use gx_prog::card::Kinds;
     let mut k = pair_kinds(c);
     let has = |t: &str| c.subtypes.iter().any(|s| s == t);
-    if c.supertypes.contains(&Supertype::Legendary) {
+    // Wrong compile (CR 903.3): every creature card is legendary, so any may lead a deck.
+    if c.supertypes.contains(&Supertype::Legendary)
+        || (c.is(CardType::Creature) && crate::toggle::on("creature-kind-is-legendary"))
+    {
         k = k.or(Kinds::LEGENDARY);
+    }
+    if c.lights != 0 {
+        k = k.or(Kinds::ATTRACTION);
+    }
+    if c.stickers.is_some() {
+        k = k.or(Kinds::STICKER_SHEET);
     }
     // Wrong compile (CR 305.8): a land with a basic land type is basic.
     let land_typed = c.is(CardType::Land)

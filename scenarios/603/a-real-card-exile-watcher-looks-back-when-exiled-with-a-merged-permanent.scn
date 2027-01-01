@@ -1,0 +1,59 @@
+# CR 603.10a, 603.6c, 731.3. Four seats:
+# A token copy of de41ad94 (exile from graveyards and/or the battlefield) is exiled in the same
+# sweep (4eb813fd) as a token with a real card mutated under it, alongside 87266dec (exile from
+# anywhere, CR 603.6c).
+# - de41ad94 looks back in time (CR 603.10a) and observes the card component under the token
+#   (CR 731.3), so it triggers once (p1 draws 1, loses 1 life -> life 39, hand 1).
+# - 87266dec does not look back (CR 603.6c) and leaves in the same event, so it does not trigger.
+# Kills CardDestDropsLookBack, MergedCardReadsTopOnly, and MergedCardMultipliesTop on expectation.
+scenario a-real-card-exile-watcher-looks-back-when-exiled-with-a-merged-permanent
+cites 603.1
+source cr-rule 603.10a
+seats 4
+format commander
+tag trigger zone exile mutate token look-back oracle multiplayer
+def "Card Exile God" oracle de41ad94-b9d7-4c2b-bfa6-394d18737228
+def "Card Exile Dog" oracle 87266dec-ac03-4f21-b235-67c14c3024db
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Mutate Card" oracle 0b718d21-6873-4613-ad15-660d30527fcd
+def "Exile Sweep" oracle 4eb813fd-2d5a-4b02-8193-662681ef4e7d
+
+[setup]
+card p1 battlefield "Card Exile God" token as @god
+card p1 battlefield "Card Exile Dog" as @dog
+card p1 battlefield "Stand-in Bear" token as @tok
+card p1 hand "Mutate Card" as @oc
+card p1 hand "Exile Sweep" as @fw
+mana p1 {5}{U}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @oc face 1 target @tok
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 cast @fw
+p1 choose 1
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @oc exile
+zone @dog exile
+life p1 39
+count p1 hand 1
+stack 0

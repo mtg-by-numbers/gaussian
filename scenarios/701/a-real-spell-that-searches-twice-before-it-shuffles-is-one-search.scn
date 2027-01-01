@@ -1,0 +1,52 @@
+# Four seats. A sorcery of p2 (b184d12d-41d8-4a74-99b1-8c7fced212f8) searches their library for a basic land, searches it
+# once more for a named card, and shuffles then: they searched only once, and p1's creature
+# (08b13e1f-27ca-40a8-b5ed-88ac933d24bf) triggers once.
+scenario a-real-spell-that-searches-twice-before-it-shuffles-is-one-search
+cites 701.23h
+source cr-rule 701.23h
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Call" oracle b184d12d-41d8-4a74-99b1-8c7fced212f8
+def "Card Mage" oracle 5e2aff26-c9f0-4e4b-bc5e-b2cb46e04293
+def "Card Oghma" oracle 08b13e1f-27ca-40a8-b5ed-88ac933d24bf
+def "Card Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card Oghma" as @c
+card p2 hand "Card Call" as @s
+card p2 graveyard "Card Mage" as @m
+card p2 library "Card Wood" as @k
+mana p2 {3}{G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p2
+tape shuffle p2 12 11 10 9 8 7 6 5 4 3 2 1
+
+[actions]
+p2 cast @s
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose @k
+p2 choose @m
+
+[expect]
+stack 1
+zone @k battlefield
+zone @m hand
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0
+life p1 41
+count p1 hand 1

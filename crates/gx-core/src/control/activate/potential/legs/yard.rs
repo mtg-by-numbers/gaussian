@@ -30,6 +30,7 @@ use gx_view::repl_index::{self, filter, routine};
 use super::super::{Ctx, GameStore, StepError};
 use super::{Pools, Skip, claim_leg};
 use crate::control::activate::bar::{self, Lost};
+use crate::control::activate::question::after;
 use crate::control::activate::{costs, each, mana_mask, plain, try_ready};
 use crate::control::question;
 use crate::exec::zone_code;
@@ -155,10 +156,10 @@ pub(crate) fn to_come<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         while want != 0 {
             let i = want.trailing_zeros() as u8;
             want &= want - 1;
-            let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, slot, i) else {
+            let Some((ab, _)) = plain::ability_in(cx, at, slot, i) else {
                 break;
             };
-            let sacs = ab.costs.iter().any(|l| l.kind == leg::SACRIFICE_SELF);
+            let sacs = after::sacrifices(cx, slot, &ab);
             if sacs && ab.cost == [0; 8] && try_ready(cx, seat, slot, &ab, true)? {
                 n += 1;
                 break;
@@ -193,13 +194,12 @@ pub(crate) fn buries<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         while want != 0 && !any {
             let i = want.trailing_zeros() as u8;
             want &= want - 1;
-            let ab = plain::ability_in(&*cx.d, prog, at, slot, i);
-            let leaves = |l: &Leg| {
-                l.kind == leg::SACRIFICE_SELF && card
-                    || l.kind == spell_legs::FORAGE
-                    || question::how(l.kind) == Some(How::Leave)
-            };
-            any |= ab.is_some_and(|(ab, _)| ab.costs.iter().any(leaves));
+            let ab = plain::ability_in(cx, at, slot, i);
+            let leaves =
+                |l: &Leg| l.kind == spell_legs::FORAGE || question::how(l.kind) == Some(How::Leave);
+            any |= ab.is_some_and(|(ab, _)| {
+                ab.costs.iter().any(leaves) || card && after::sacrifices(cx, slot, &ab)
+            });
         }
         Ok(!any)
     })?;

@@ -163,7 +163,13 @@ impl World {
     fn tokens(&mut self, w: &Who, n: &Num, t: &Token) -> Option<()> {
         let n = self.non_zero(self.num(n)?);
         (n <= 8 && t.size.is_none_or(|(_, h)| h > 0)).then_some(())?;
+        let spent = t
+            .subtypes
+            .iter()
+            .any(|x| ["Treasure", "Gold", "Food", "Clue", "Lander"].contains(&x.as_str()));
         for s in self.turn_order(w)? {
+            // Only the player with the board's priority can be asked about the token's ability.
+            (!spent || (s == self.you && !t.tapped)).then_some(())?;
             for _ in 0..n {
                 let i = self.new_token(Facts::token(t), s);
                 self.things[i].tapped = t.tapped;
@@ -178,6 +184,7 @@ impl World {
         x.token = true;
         self.things.push(x);
         self.more.made.push((self.things.len() - 1, 0));
+        self.more.born.push(self.things.len() - 1);
         self.things.len() - 1
     }
 
@@ -223,13 +230,14 @@ impl World {
                 Some(())
             }
             Place::Field(tapped, own) => {
+                let tapped = *tapped || self.things[i].card.enters_tapped;
                 let types = &self.things[i].card.types;
                 (!types.is_empty() && types.iter().all(|k| k != "Instant" && k != "Sorcery"))
                     .then_some(())?;
                 self.put(i, Zone::Field)?;
                 let ctl = if *own { self.things[i].owner } else { self.you };
                 self.more.non_eot_ce |= ctl != self.things[i].owner;
-                (self.things[i].tapped, self.things[i].ctl) = (*tapped, ctl);
+                (self.things[i].tapped, self.things[i].ctl) = (tapped, ctl);
                 Some(())
             }
         }
@@ -241,6 +249,21 @@ impl World {
             self.unclaim("until-end-of-turn");
         } else {
             self.more.non_eot_ce = true;
+        }
+    }
+
+    /// "You may remove a counter" from what has no such counter: the choice is impossible, so
+    /// nothing is asked (CR 101.3, 608.2d).
+    fn nothing_to_remove(&self, ops: &[Op]) -> bool {
+        match ops {
+            [Op::Noted(_, inner)] => self.nothing_to_remove(inner),
+            [Op::Take(s, k, _)] => self.sel(s).is_some_and(|v| {
+                v.iter().all(|i| {
+                    let held = &self.things[*i].counters;
+                    !held.iter().any(|c| k.as_ref().is_none_or(|k| c.0 == *k))
+                })
+            }),
+            _ => false,
         }
     }
 
@@ -280,6 +303,9 @@ impl World {
                 self.asks
                     .push(Prompt::Either(vec![yes, a.clone()], vec![a]));
             }
+            return Some(());
+        }
+        if self.nothing_to_remove(ops) {
             return Some(());
         }
         self.push_ask(yes);

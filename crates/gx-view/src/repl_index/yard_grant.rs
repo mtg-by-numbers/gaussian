@@ -90,7 +90,7 @@ pub fn has_grant_def(
         return false;
     }
     if build::visible(p, f, ch, si, sl) {
-        return build::piled_defs(p, (cp, f.piles), sl, ch, si).any(is_grant);
+        return build::piled_defs(p, (cp, f.patches), sl, ch, si).any(is_grant);
     }
     outlives_source()
         && off_bf_ok(ch, si, sl)
@@ -107,7 +107,7 @@ fn collect_slot(
 ) {
     if build::visible(p, f, ch, si, sl) {
         let mut ctl = None;
-        for d in build::piled_defs(p, (cp, f.piles), sl, ch, si).filter(|d| is_grant(d)) {
+        for d in build::piled_defs(p, (cp, f.patches), sl, ch, si).filter(|d| is_grant(d)) {
             let c = *ctl.get_or_insert_with(|| {
                 if sl.zone == bf {
                     crate::chars::entry_at(ch, si).controller()

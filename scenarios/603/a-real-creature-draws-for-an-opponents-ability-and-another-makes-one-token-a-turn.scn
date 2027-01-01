@@ -1,0 +1,102 @@
+# CR 603.2, 603.2h. The creature with Oracle id 48e8ae59 lets its controller draw as an opponent activates an ability of
+# a creature or land; the one with Oracle id 6eb5193b makes a token for the first ability of a permanent that an
+# opponent activates each turn. An artifact is a permanent and neither a creature nor a land. A card that p2 cycles from
+# their hand is no permanent.
+scenario a-real-creature-draws-for-an-opponents-ability-and-another-makes-one-token-a-turn
+cites 603.2
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger activate oracle multiplayer
+def "Card A" oracle 48e8ae59-a234-498e-9dae-bac8d1424ea5
+def "Card B" oracle 6eb5193b-5ef0-4261-acdc-958e161c8118
+def "Card G" oracle 7efd5d62-6da2-428a-98e3-5b842f668656
+def "Card P" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Card X" oracle c7c7bffa-442d-4ba5-b778-ad394c192f27
+def "Card C" oracle 52fa7e9b-36d9-409c-8981-6f8dfd8bb031
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @b
+card p2 battlefield "Card G" as @g
+card p2 battlefield "Card P" as @p
+card p2 battlefield "Card X" as @x
+card p2 hand "Card C" as @c
+mana p2 {B}{3}
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p2 activate @c discard @c
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+events TriggerPend 1
+stack 0
+
+[actions]
+p2 activate @x x 0
+[expect]
+events TriggerPend 2
+stack 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+events TriggerPend 2
+count p1 battlefield 3
+stack 0
+
+[actions]
+p2 activate @g target p3
+[expect]
+events TriggerPend 3
+stack 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose yes
+[expect]
+events TriggerPend 3
+count p1 hand 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 activate @p target p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose no
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+events TriggerPend 4
+count p1 hand 1
+count p1 battlefield 3
+life p3 38

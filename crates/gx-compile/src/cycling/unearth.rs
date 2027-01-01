@@ -95,6 +95,17 @@ pub fn table(st: &Subtypes) -> Result<effects::Table, Refusal> {
     )
 }
 
+/// Unearth that a static gives to cards of a graveyard (CR 702.84a, 113.6b, 613.1f): the printed
+/// row, its zone marked [`GRANTED`](super::GRANTED), so the granting card works no such ability itself.
+pub(crate) fn granted(
+    m: &ManaCost,
+    st: &Subtypes,
+) -> Result<(AbilityRow, effects::Table), Refusal> {
+    let (mut row, table) = ability(m, st)?;
+    row.zone |= super::GRANTED;
+    Ok((row, table))
+}
+
 /// The unearth ability row for cost `m` and its effect table.
 fn ability(m: &ManaCost, st: &Subtypes) -> Result<(AbilityRow, effects::Table), Refusal> {
     if m.x > 0 {
@@ -130,6 +141,7 @@ fn ability(m: &ManaCost, st: &Subtypes) -> Result<(AbilityRow, effects::Table), 
         legs,
         zone: super::GRAVEYARD,
         zero_mana: *m == ManaCost::default(),
+        sort: 0,
         ..AbilityRow::default()
     };
     Ok((row, haste))

@@ -1,0 +1,60 @@
+# Four seats. The size of the creature of Oracle id c6dfc91f is 20 minus the greatest life total among all players,
+# its controller too (CR 119.1). With 7, 12, 9 and 5 life it is 8/8. The player with 12 leaves the game and is no
+# player any more (CR 800.4a): 11/11. Its controller gains 5 life and has the greatest total: 8/8. A second copy in
+# a hand has a size as well, below 0 once a player has more than 20 life (CR 107.1b, 604.3); the first one dies.
+# A +1/+1 counter on it adds one to each size here (CR 613.4c).
+scenario a-real-size-is-twenty-less-the-greatest-life-total
+cites 613.4c
+source cr-rule 613.4c
+seats 4
+format commander
+tag cda oracle multiplayer
+def "Scourge" oracle c6dfc91f-bfac-40c2-99e5-0cec981f7f1f
+def "Healing Rite" oracle 1f493e26-a556-4ca0-bb44-5408800ccf82
+
+[setup]
+life p1 7
+life p2 12
+life p3 9
+life p4 5
+card p1 battlefield "Scourge" as @s counter +1/+1 1
+card p1 hand "Scourge" as @l
+card p1 hand "Healing Rite" as @h
+mana p1 {W}{1}
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[expect]
+stats @s 9 9
+power @l 8
+
+[actions]
+p2 concede
+
+[expect]
+stats @s 12 12
+
+[actions]
+p1 cast @h
+p1 choose p1
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 12
+stats @s 9 9
+power @l 8
+
+[actions]
+p1 op GAIN_LIFE p3 14
+p1 pass
+
+[expect]
+life p3 23
+power @l -3
+zone @s graveyard

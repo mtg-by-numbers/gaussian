@@ -1,0 +1,49 @@
+# An attacker with a counter makes an attacking token of its own size at that time, which is sacrificed at end of
+# combat (CR 508.4, 508.4a). Four seats.
+scenario a-real-attack-makes-an-attacking-token-of-the-attackers-size
+cites 508.4
+source cr-rule 508.4
+seats 4
+format commander
+tag oracle multiplayer
+def "Card A" oracle eab4241d-a0d8-4914-85a4-56bc4ff718f2
+
+[setup]
+card p1 battlefield "Card A" as @m counter +1/+1 1
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+await @new "Construct"
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @m p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose p2
+
+[expect]
+tokens p1 1 creature
+attacking @new
+power @new 4
+toughness @new 5
+decision p1 priority
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+tokens p1 0

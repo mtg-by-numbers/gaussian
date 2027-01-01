@@ -1,0 +1,96 @@
+# A real artifact (Oracle id bb039957-9e88-48cf-b41c-38d42eb87251) collects evidence 3, exactly.
+# Each opponent in turn order chooses to discard a card, to sacrifice a creature or to do neither
+# and lose 3 life (ruling 2024-02-02); then all of it happens. The activator gives nothing.
+scenario a-real-artifact-collects-evidence-and-each-opponent-gives-something-or-loses-life
+cites 701.59a
+source cr-rule 701.59a
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Evidence Stand-in" oracle bb039957-9e88-48cf-b41c-38d42eb87251
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Evidence Stand-in" as @orb
+card p1 battlefield "Ash Bear" as @mine
+card p1 graveyard "Ash Bear" as @two
+card p1 graveyard "Small Elf" as @one
+card p2 hand "Ash Bear" as @h2
+card p2 battlefield "Ash Bear" as @c2
+card p3 hand "Ash Bear" as @h3
+card p3 battlefield "Ash Bear" as @c3
+card p4 hand "Ash Bear" as @h4
+card p4 battlefield "Ash Bear" as @c4
+mana p1 {B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @orb 0
+
+[actions]
+p1 activate @orb ability 0
+p1 choose @two
+
+[expect]
+not-offered choose done
+
+[actions]
+p1 choose @one
+
+[expect]
+tapped @orb
+count p1 graveyard 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose @h2
+offered choose done
+
+[actions]
+p2 choose @h2
+
+[expect]
+zone @h2 hand
+decision p3 choose
+
+[actions]
+p3 choose done
+
+[expect]
+offered choose @c3
+
+[actions]
+p3 choose @c3
+
+[expect]
+zone @c3 battlefield
+decision p4 choose
+
+[actions]
+p4 choose done
+p4 choose done
+
+[expect]
+zone @h2 graveyard
+zone @c2 battlefield
+zone @h3 hand
+zone @c3 graveyard
+zone @h4 hand
+zone @c4 battlefield
+zone @mine battlefield
+life p1 40
+life p2 40
+life p3 40
+life p4 37

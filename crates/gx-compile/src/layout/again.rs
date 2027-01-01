@@ -10,7 +10,7 @@
 //! The cause is one of the zone changes the engine tests (an object enters,
 //! dies or leaves the battlefield), an attack, a draw, a gain or loss of life,
 //! damage, a permanent turned face up, a spell cast (not one that names a
-//! target) or a step beginning. Any other cause refuses by name.
+//! target) or copied, or a step beginning. Any other cause refuses by name.
 //!
 //! Design: [08-triggers.md](../../../../docs/hld/08-triggers.md) ("Observe").
 
@@ -32,23 +32,41 @@ use crate::filter::{self, Refusal, Site, Subtypes};
 const MAX_ROWS: usize = 8;
 
 /// Compiles `x` into `rows`.
-pub(super) fn row(x: &TriggersAgain, st: &Subtypes, rows: &mut Vec<Again>) -> Result<(), Refusal> {
-    if rows.len() >= MAX_ROWS {
-        return Err("engine:extra trigger count".into());
+pub(crate) fn row(x: &TriggersAgain, st: &Subtypes, rows: &mut Vec<Again>) -> Result<(), Refusal> {
+    let sources = match &x.sources {
+        // CR 603.2: "abilities" are those of objects in every zone, delayed ones too.
+        gx_ir::filter::Filter::Any if x.never => gx_prog::filter::Filter::ANY,
+        f => compile(f, st)?,
+    };
+    let causes = (x.causes.iter())
+        .map(|ev| cause(ev, st))
+        .collect::<Result<Vec<_>, _>>()?;
+    // CR 101.2: only entering and dying are read as what stops an ability.
+    if x.never && !matches!(causes.as_slice(), [c] if matches!(c.on, On::Enter | On::Die)) {
+        return Err("engine:event that causes no trigger".into());
     }
-    let sources = compile(&x.sources, st)?;
-    let cause = x.cause.as_ref().map(|ev| cause(ev, st)).transpose()?;
     let (when, seat) = match x.condition.as_ref() {
         // CR 702.195b, 611.3a: the controller's designation, no test of the permanent.
         Some(StaticCond::EnduringStory) => (None, Some(crate::statics::STORY as u8)),
         c => (c.map(|c| condition(c, st)).transpose()?, None),
     };
-    rows.push(Again {
+    let one = |cause| Again {
         sources,
         cause,
         when,
         seat,
-    });
+        word: None,
+        never: x.never,
+        granted: x.granted,
+    };
+    if causes.is_empty() {
+        rows.push(one(None));
+    }
+    // One row for each event: an occurrence is one of them alone, so it counts once (CR 603.2d).
+    rows.extend(causes.into_iter().map(|c| one(Some(c))));
+    if rows.len() > MAX_ROWS {
+        return Err("engine:extra trigger count".into());
+    }
     Ok(())
 }
 
@@ -73,6 +91,14 @@ fn compile(f: &gx_ir::filter::Filter, st: &Subtypes) -> Result<gx_prog::filter::
     // CR 702.33d: the row's event may be about a permanent.
     if g.reads_paid_option() {
         return Err(filter::KICKED_SITE.into());
+    }
+    // CR 603.2d: nor what a spell targets.
+    if g.reads_targets_of_stack() {
+        return Err(filter::TARGETS_SITE.into());
+    }
+    // CR 109.3, 205.3m: nor what it has in common with another object.
+    if g.reads_source_ref() || g.shared_sets().next().is_some() {
+        return Err("engine:filter shares with".into());
     }
     // CR 508.1b, 701.15b: the row's test fills no combat fact.
     if g.reads_combat_defender() {
@@ -99,7 +125,7 @@ fn compile_cause(
 }
 
 /// The event `ev` names as a cause row: a zone change, an attack, a draw, a
-/// life gain or loss, damage, a turn face up, a cast or a step.
+/// life gain or loss, damage, a turn face up, a cast, a copy or a step.
 fn cause(ev: &TriggerEvent, st: &Subtypes) -> Result<Cause, Refusal> {
     let plain = matches!(
         ev,
@@ -114,12 +140,13 @@ fn cause(ev: &TriggerEvent, st: &Subtypes) -> Result<Cause, Refusal> {
             | TriggerEvent::Damage(_)
             | TriggerEvent::TurnedFaceUp(_)
             | TriggerEvent::Cast { .. }
+            | TriggerEvent::Copies { .. }
             | TriggerEvent::Step { .. }
     );
     if !plain {
         return Err("engine:extra trigger cause".into());
     }
-    let (on, seat, objects) = event_parts(ev, false)?;
+    let (on, seat, objects) = event_parts(ev, false, st)?;
     let known = matches!(
         on,
         On::Enter
@@ -132,6 +159,7 @@ fn cause(ev: &TriggerEvent, st: &Subtypes) -> Result<Cause, Refusal> {
             | On::Damage
             | On::TurnedFaceUp
             | On::Cast
+            | On::CopiesSpell
             | On::Step(_)
     );
     if !known {

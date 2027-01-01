@@ -1,0 +1,82 @@
+# While this Sliver (Oracle id d1678eed-a335-454c-9fa1-749317500a36) is on the battlefield, each Sliver creature card in its
+# controller's graveyard has unearth {2} (CR 702.84a): the other Sliver card does, the bear card and the Sliver card in another
+# player's graveyard do not. The Sliver comes back with haste for exactly two mana, the giver dies, and the unearthed Sliver
+# is still exiled when it would die (ruling of 2019-06-14). With the giver gone the last Sliver card has no unearth, and the
+# giver has its own.
+scenario a-real-sliver-gives-sliver-cards-in-its-controllers-graveyard-unearth
+cites 702.84a 113.6b
+source cr-rule 702.84a
+seats 4
+format commander
+tag keyword multiplayer oracle unearth zone
+def "Grave Sliver" oracle d1678eed-a335-454c-9fa1-749317500a36
+def "Plain Sliver" oracle 06e0459f-d691-4470-884a-27c09b6612d2
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Doom Word" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Grave Sliver" as @giver
+card p1 graveyard "Plain Sliver" as @one
+card p1 graveyard "Plain Sliver" as @two
+card p1 graveyard "Moss Bear" as @bear
+card p2 graveyard "Plain Sliver" as @theirs
+card p2 hand "Doom Word" as @d1
+card p2 hand "Doom Word" as @d2
+mana p1 {G}{G}{G}
+mana p2 {B}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @one
+offered activate @two
+not-offered activate @bear
+
+[actions]
+p1 activate @one
+p1 pass
+p2 cast @d1 target @giver
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @giver graveyard
+zone @one graveyard
+not-offered activate @two
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @one battlefield
+has-keyword @one haste
+pool p1 1
+not-offered activate @two
+new-object @giver
+
+[actions]
+p1 op ADD_MANA p1 74496
+
+[expect]
+offered activate @giver
+not-offered activate @two
+
+[actions]
+p1 pass
+p2 cast @d2 target @one
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @one exile

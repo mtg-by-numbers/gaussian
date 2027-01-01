@@ -1,0 +1,36 @@
+# When it enters its controller looks at target opponent's hand and may choose a nonland card; if they do, that player
+# exiles it, then draws (Oracle id 31c7453e; CR 118.12, 608.2c).
+scenario a-real-vampire-exiles-the-chosen-card-and-its-owner-draws
+cites 118.12
+source cr-rule 118.12
+seats 2
+format duel
+tag choice trigger oracle
+def "Stand-in Thief" oracle 31c7453e-33b8-4eb6-abac-28cdb35fb993
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Free Kobold" oracle 61023b48-0433-4993-9534-308c08cef07e
+
+[setup]
+card p1 hand "Stand-in Thief" as @x
+card p2 hand "Field Hound" as @one
+card p2 hand "Free Kobold" as @two
+mana p1 {B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p1 choose yes
+p1 choose @one
+
+[expect]
+zone @one exile
+zone @two hand
+count p2 hand 2

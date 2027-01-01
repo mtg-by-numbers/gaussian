@@ -1,0 +1,89 @@
+# Two creatures (Oracle id 8d6ce07f-b21b-42eb-a3d6-df810664e2be), which the legend rule spares here, attack
+# together, and each puts a creature card from the library onto the battlefield attacking. Two delayed
+# triggers wait at once. One of the two creatures left and came back and stays; the other one goes to its
+# owner's hand (CR 603.7c, 511.2).
+scenario a-real-pair-of-creatures-put-attacking-waits-for-two-returns-at-end-of-combat
+cites 603.7c 511.2
+source cr-rule 603.7c
+seats 3
+format commander
+tag delayed attack library hand oracle multiplayer
+def "Card A" oracle 8d6ce07f-b21b-42eb-a3d6-df810664e2be
+def "Elder Bear" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+def "Five Bear" oracle a13b02c2-7ec1-4032-99cc-c76fe512914e
+def "Two Names" oracle 7c9c3060-ca9d-4868-84c6-2a95b0fa8885
+
+[setup]
+card p1 battlefield "Two Names" as @g
+card p1 battlefield "Card A" as @s
+card p1 battlefield "Card A" as @t
+card p1 library "Five Bear" as @a
+card p1 library "Elder Bear" as @b
+tape pick 5 0
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+tape pick 5 0
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p1 attack @s p2
+p1 attack @t p2
+p1 choose ordered-ordinals 1 2
+p1 pass
+p2 pass
+p3 pass
+p1 choose @a
+p1 choose p3
+p1 pass
+p2 pass
+p3 pass
+p1 choose @b
+p1 choose p3
+
+[expect]
+zone @a battlefield
+zone @b battlefield
+
+[actions]
+p1 op MOVE @b exile
+p1 op MOVE @b battlefield
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 choose ordered-ordinals 1 2
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @a hand
+zone @b battlefield
+zone @s battlefield
+zone @t battlefield
+stack 0

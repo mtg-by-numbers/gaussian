@@ -1,0 +1,81 @@
+# A chapter lets its player choose one of their creatures, and until their next turn it is dealt the damage that would be
+# dealt to any creature they control (Oracle id d748bad4-dd4c-4553-9fcc-e462260f6ff3; CR 614.9, 611.2a), one that came
+# later too; damage to the player and to others' creatures stays where it is.
+scenario a-real-saga-has-one-creature-take-the-damage-of-its-players-creatures
+cites 614.9
+source cr-rule 614.9
+seats 3
+format commander
+tag redirect damage duration saga oracle multiplayer
+def "Stand-in Saga" oracle d748bad4-dd4c-4553-9fcc-e462260f6ff3
+def "Stand-in Giant" oracle 745be03c-69dc-4239-a5e7-38587b56eac0
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 hand "Stand-in Saga" as @s
+card p1 battlefield "Stand-in Giant" as @g
+card p1 battlefield "Stand-in Bear" as @b
+card p1 hand "Stand-in Bear" as @late
+card p2 battlefield "Stand-in Bear" as @theirs
+card p2 hand "Stand-in Bolt" as @z1
+card p2 hand "Stand-in Bolt" as @z2
+card p2 hand "Stand-in Bolt" as @z3
+card p2 hand "Stand-in Bolt" as @z4
+mana p1 {W}{B}{1}
+mana p2 {R}{R}{R}
+card p1 battlefield "Stand-in Mountain" as @m1
+card p1 battlefield "Stand-in Mountain" as @m2
+card p3 battlefield "Stand-in Mountain" as @m3
+card p3 battlefield "Stand-in Mountain" as @m4
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+offered choose @g
+offered choose @b
+not-offered choose @theirs
+
+[actions]
+p1 choose @g
+p1 op MOVE @late battlefield
+p1 pass
+p2 cast @z1 target @late
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+zone @late battlefield
+damage @late 0
+damage @g 3
+
+[actions]
+p1 pass
+p2 cast @z2 target @theirs
+p2 pass
+p3 pass
+p1 pass
+p1 pass
+p2 cast @z3 target p1
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+zone @theirs graveyard
+life p1 37
+damage @g 3

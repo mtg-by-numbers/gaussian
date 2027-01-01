@@ -1,0 +1,65 @@
+# Cast bestowed (CR 702.103b) the card of Oracle id d549abd0 is an Aura: every creature able to block the
+# enchanted creature does so (CR 509.1c), and none has to block another attacker. The host is 3/3.
+scenario a-real-bestowed-aura-has-its-host-blocked-by-all
+cites 509.1c 702.103b
+source cr-rule 509.1c
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Stand-in Quarry" oracle d549abd0-fea5-417f-93f9-255cb87ec989
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Ogre" oracle 83c8a3a6-2e1a-4e26-8847-6d066f42d906
+
+[setup]
+card p1 hand "Stand-in Quarry" as @quarry
+card p1 battlefield "Stand-in Bear" as @host
+card p1 battlefield "Stand-in Ogre" as @other
+card p2 battlefield "Stand-in Bear" as @one
+card p2 battlefield "Stand-in Ogre" as @two
+mana p1 {5}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @quarry face 1 target @host
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @quarry @host
+not-type @quarry creature
+stats @host 3 3
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @host p2
+p1 attack @other p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers
+done-not-offered
+offered block @one @host
+not-offered block @one @other
+not-offered block @two @other
+
+[actions]
+p2 block @one @host
+p2 block @two @host
+
+[expect]
+blocking @one
+blocking @two

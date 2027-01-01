@@ -1,0 +1,63 @@
+# CR 603.3 (ruling 2025-02-07): a real {4}{R} */5 Goblin (Oracle id
+# 0eb1d539-6301-46b0-903e-487eda34253f) has power equal to the greatest mana
+# value among artifacts its controller controls and triggers on entry or attack
+# to target an artifact card in p1's graveyard, optionally sacrifice an
+# artifact, and return the chosen card. Swapping a MV-1 artifact for a MV-7
+# Equipment updates its CDA power from 1 to 7; p2's graveyard is not offered.
+# Four seats.
+scenario real-std-etb-swap-artifact-updates-cda-power-0eb1d539-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger enters graveyard sacrifice
+def "Stand-in Goblin" oracle 0eb1d539-6301-46b0-903e-487eda34253f
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in Sword" oracle 0dc4bf39-67d6-44e5-8993-dd18b20cfdee
+
+[setup]
+card p1 hand "Stand-in Goblin" as @gob
+card p1 battlefield "Stand-in Ring" as @ring
+card p1 graveyard "Stand-in Sword" as @sword
+card p2 graveyard "Stand-in Sword" as @p2_sword
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @gob
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @gob 1
+decision p1 choose
+offered choose @sword
+not-offered choose @p2_sword
+
+[actions]
+p1 choose @sword
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @ring
+offered choose done
+
+[actions]
+p1 choose @ring
+
+[expect]
+zone @ring graveyard
+zone @sword battlefield
+power @gob 7
+toughness @gob 5

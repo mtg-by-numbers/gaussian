@@ -1,0 +1,23 @@
+# A real creature (Oracle id 8f06fcc9) with no +1/+1 counter cannot remove one or more (CR 118.3, 602.2b), so its ability
+# is not offered.
+scenario a-real-ability-of-one-or-more-counters-needs-a-counter
+cites 602.2b 118.3
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost counter x oracle multiplayer
+def "Stand-in Device A" oracle 8f06fcc9-9018-4c55-af63-c44350a6cfeb
+def "Stand-in Device B" oracle 48e3f6dd-68ab-420a-ad4d-fe7ee39486d3
+
+[setup]
+card p1 battlefield "Stand-in Device A" as @s
+card p2 battlefield "Stand-in Device B" as @w
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @s

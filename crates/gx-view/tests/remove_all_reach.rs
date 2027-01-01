@@ -5,7 +5,8 @@
 //! `chars` equals a refresh from zero, and a library slot nothing reaches is
 //! never walked. The board holds what a removal reaches through: a lord, a
 //! static that works from the graveyard, a characteristic-defining ability
-//! that works in every zone (604.3), and a static whose own layer-4 change
+//! that works in every zone (604.3), a static that reaches the cards of its
+//! controller's graveyard, and a static whose own layer-4 change
 //! has started before its source loses its abilities (613.6).
 
 gx_alloc::install!();
@@ -18,6 +19,7 @@ use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::d06_layers::{CeRecord, ChEntry};
 use gx_state::store::n4::{Derived as Dv, N, S, Store as St};
+use gx_prog::filter as pf;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, attach, layer, zone_bit};
 use gx_view::chars;
@@ -39,6 +41,10 @@ const HUSH: u16 = 6;
 const MUZZLE: u16 = 7;
 /// Artifacts lose all abilities.
 const HUSH_ARTIFACTS: u16 = 8;
+/// Creature cards in your graveyard have flying.
+const YARD_LORD: u16 = 9;
+/// Creature cards in your graveyard are artifacts too.
+const YARD_TYPE: u16 = 10;
 /// Resolved effects: the objects in scope lose all abilities, get +3/+3, or
 /// become artifacts too.
 const ROUTINE_HUSH_ONE: u16 = 100;
@@ -86,8 +92,32 @@ const S_SELF_TYPE: [Static; 1] = st1(5, 0);
 const S_HUSH: [Static; 1] = st1(6, 0);
 const S_MUZZLE: [Static; 1] = st1(7, 0);
 const S_HUSH_ARTIFACTS: [Static; 1] = st1(8, 0);
+const S_YARD_LORD: [Static; 1] = st1(9, 0);
+const S_YARD_TYPE: [Static; 1] = st1(10, 0);
 
-struct Prog;
+/// "In a graveyard": the scope filter that names its zone (CR 611.3a).
+fn in_a_graveyard() -> pf::Filter {
+    let mut f = pf::Filter::ANY;
+    f.clauses[0] = pf::Clause {
+        mask: 0xff << pf::sig::ZONE,
+        want: u128::from(zone_bit::GRAVEYARD) << pf::sig::ZONE,
+        patch: pf::patch::NONE,
+    };
+    f.n = 1;
+    f.with_reads()
+}
+
+struct Prog {
+    in_a_graveyard: pf::Filter,
+}
+
+impl Prog {
+    fn new() -> Self {
+        Self {
+            in_a_graveyard: in_a_graveyard(),
+        }
+    }
+}
 
 impl Program for Prog {
     fn face(&self, card: u16, _face: u8) -> Face {
@@ -120,8 +150,22 @@ impl Program for Prog {
             HUSH => &S_HUSH,
             MUZZLE => &S_MUZZLE,
             HUSH_ARTIFACTS => &S_HUSH_ARTIFACTS,
+            YARD_LORD => &S_YARD_LORD,
+            YARD_TYPE => &S_YARD_TYPE,
             _ => &[],
         }
+    }
+
+    fn has_part_filters(&self) -> bool {
+        true
+    }
+
+    fn side_flags(&self) -> u32 {
+        gx_prog::side::flag(gx_prog::side::ZONE_SCOPE)
+    }
+
+    fn part_filter(&self, routine: u16, _part: u8) -> Option<&pf::Filter> {
+        matches!(routine, 9 | 10).then_some(&self.in_a_graveyard)
     }
 
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
@@ -163,6 +207,8 @@ impl Program for Prog {
                     ..CREATURES
                 },
             ),
+            9 => part(layer::L6, Op::AddKeywords, chars::kw::FLYING, (0, 0), false, YOURS),
+            10 => part(layer::L4, Op::AddTypes, u64::from(ARTIFACT), (0, 0), false, YOURS),
             ROUTINE_HUSH_ONE => part(layer::L6, Op::RemoveAll, 0, (0, 0), false, CREATURES),
             ROUTINE_PUMP => part(layer::L7C, Op::ModPt, 0, (3, 3), false, CREATURES),
             ROUTINE_ARTIFACT => part(
@@ -285,8 +331,10 @@ fn a_live_removal_walks_what_entries_reach_and_matches_a_rebuild() {
     let mut g = Box::new(St::EMPTY);
     let mut d = Box::new(Dv::ZERO);
     let mut full = Box::new(Dv::ZERO);
+    let prog = Prog::new();
     let mut x = Box::new(Scratch::ZERO);
     let (mut narrowed, mut walked_all, mut checked) = (0usize, 0usize, 0usize);
+    let mut given = 0usize;
     let armed = gx_alloc::check::arm();
     for game in 0..24 {
         *g = St::EMPTY;
@@ -309,7 +357,8 @@ fn a_live_removal_walks_what_entries_reach_and_matches_a_rebuild() {
                 3 => LORD,
                 4 => STAR,
                 5 => YARD,
-                _ => [PLAIN, LORD, SELF_TYPE, STAR][rng.below(4) as usize],
+                8 => YARD_TYPE,
+                _ => [PLAIN, LORD, SELF_TYPE, STAR, YARD_LORD][rng.below(5) as usize],
             };
             let seat = rng.below(2) as u8;
             let to = match si {
@@ -321,14 +370,14 @@ fn a_live_removal_walks_what_entries_reach_and_matches_a_rebuild() {
         }
         let quiet = 14;
         create_in(&mut g, &mut d, quiet, PLAIN, 0, zone::library(0));
-        derive::pull(&*g, &mut *d, &Prog, &mut *x, ViewId::Chars).expect("first pull");
+        derive::pull(&*g, &mut *d, &prog, &mut *x, ViewId::Chars).expect("first pull");
         let mut records = 0;
         for _ in 0..40 {
             step(&mut rng, &mut g, &mut d, (quiet, &mut records));
-            derive::pull(&*g, &mut *d, &Prog, &mut *x, ViewId::Ce).expect("ce");
+            derive::pull(&*g, &mut *d, &prog, &mut *x, ViewId::Ce).expect("ce");
             let live = gx_view::ce::has_remove_all(&d.view());
             let wide = d.ce_orders[2] & 2 != 0;
-            let pull = derive::pull(&*g, &mut *d, &Prog, &mut *x, ViewId::Chars).expect("chars");
+            let pull = derive::pull(&*g, &mut *d, &prog, &mut *x, ViewId::Chars).expect("chars");
             // R is every slot (a source whose controller or abilities may
             // have moved, `widen_reach`), or leaves the library slot out.
             if let Pull::Refreshed { entries, .. } = pull
@@ -341,15 +390,20 @@ fn a_live_removal_walks_what_entries_reach_and_matches_a_rebuild() {
                 walked_all += usize::from(n > quiet);
             }
             *full = Dv::ZERO;
-            derive::pull(&*g, &mut *full, &Prog, &mut *x, ViewId::Chars).expect("rebuild");
+            derive::pull(&*g, &mut *full, &prog, &mut *x, ViewId::Chars).expect("rebuild");
             for si in 0..S {
                 assert_eq!(entry(&d, si), entry(&full, si), "game {game} slot {si}");
             }
             checked += 1;
+            given += (0..quiet)
+                .filter(|&si| (0..N).any(|p| g.slots[si].zone == zone::graveyard(p)))
+                .filter(|&si| chars::keywords(&entry(&d, si)) & chars::kw::FLYING != 0)
+                .count();
         }
     }
     assert_eq!(armed.disarm(), 0);
     assert!(checked == 24 * 40);
+    assert!(given > 50, "graveyard cards given flying: {given}");
     println!("under a live removal: {narrowed} narrow refreshes, {walked_all} of every slot");
     assert!(
         narrowed > 200,
@@ -365,6 +419,7 @@ fn a_live_removal_walks_what_entries_reach_and_matches_a_rebuild() {
 /// the bonus from every creature of its side.
 #[test]
 fn a_resolved_effect_under_a_removal_walks_no_library() {
+    let prog = Prog::new();
     let mut x = Box::new(Scratch::ZERO);
     for removal in [PLAIN, HUSH_ARTIFACTS] {
         let mut g = Box::new(St::EMPTY);
@@ -378,10 +433,10 @@ fn a_resolved_effect_under_a_removal_walks_no_library() {
             create_in(&mut g, &mut d, si, PLAIN, 0, zone::library(0));
         }
         let mut look = |g: &St, d: &mut Dv, what: &str| {
-            derive::pull(g, d, &Prog, &mut *x, ViewId::Ce).expect(what);
-            let pull = derive::pull(g, d, &Prog, &mut *x, ViewId::Chars).expect(what);
+            derive::pull(g, d, &prog, &mut *x, ViewId::Ce).expect(what);
+            let pull = derive::pull(g, d, &prog, &mut *x, ViewId::Chars).expect(what);
             let mut full = Box::new(Dv::ZERO);
-            derive::pull(g, &mut *full, &Prog, &mut *x, ViewId::Chars).expect("rebuild");
+            derive::pull(g, &mut *full, &prog, &mut *x, ViewId::Chars).expect("rebuild");
             for si in 0..S {
                 assert_eq!(entry(d, si), entry(&full, si), "{what}: slot {si}");
             }

@@ -1,0 +1,39 @@
+# p1's creature becomes tapped as it attacks. Until end of turn counters put on a permanent of p1
+# are one more of each kind (CR 122.6, 614.1a); those on p2's are not.
+scenario a-real-creature-adds-one-of-each-kind-of-counter-for-the-turn
+cites 614.1a 122.6
+source cr-rule 614.1a
+seats 2
+format duel
+tag replacement counters combat oracle
+def "Drum Officer" oracle 10af9cd9-1700-48f9-97e1-61e239536fef
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Drum Officer" as @drum
+card p1 battlefield "Plain Bear" as @bear
+card p2 battlefield "Plain Bear" as @other
+card p1 library "Plain Bear" x 12
+card p2 library "Plain Bear" x 12
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @bear +1/+1 1
+
+[expect]
+counter @bear +1/+1 1
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @drum p2
+p1 attack done
+p1 pass
+p2 pass
+p1 op ADD_COUNTERS @bear +1/+1 2
+p1 op ADD_COUNTERS @other +1/+1 2
+
+[expect]
+counter @bear +1/+1 4
+counter @other +1/+1 2

@@ -38,9 +38,9 @@ use slot::{
     SourceKind, flex_unit_of, has_legged_free, lost_ab, source, source_tracked, source_with_want,
 };
 pub(crate) use word::yield_of;
-pub(super) use word::{chosen_ty, yield_chosen, yield_raw};
+pub(super) use word::{chosen_ty, others_mana, own_ops, settled, word_of, yield_chosen, yield_raw};
 
-pub(super) use branch::{counted_without, least_branched, others_end, resolved};
+pub(super) use branch::{counted_without, least_branched, others_end, picked, resolved};
 pub(crate) use branch::{counted_yield, fold_end};
 use branch::{
     has_branch, is_flow_op, merge_branched, merge_counted, one_unit_branched, steady_count,
@@ -124,7 +124,9 @@ pub(super) fn single_add(ab: &Ability<'_>, src: (u16, bool)) -> SingleAdd {
 /// Whether `ab` is counted by the potential: no mana cost and only cost legs
 /// the potential models (CR 118.3, 119.4, 122.6, 406.2, 601.2g, 605.1a).
 pub(super) fn free(ab: &Ability<'_>) -> bool {
-    ab.cost == [0; 8] && ab.costs.iter().all(|l| legs::is_free_leg(l.kind))
+    let legs = ab.cost == [0; 8] && ab.costs.iter().all(|l| legs::is_free_leg(l.kind));
+    // Units picked one after the other, as many as are counted then, are left to the search.
+    legs && !each::counts(ab)
 }
 
 /// Adds every guaranteed constant `ADD_MANA` of `ab` to `cells` (exact sum for
@@ -306,7 +308,7 @@ impl SlotPot {
                     let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
                         break;
                     };
-                    if lost_ab(lost, slot, &ab)
+                    if lost_ab(cx, lost, slot, &ab)
                         || !coupled::free_or_mark(&ab, &mut saw)
                         || !try_ready(cx, seat, slot, &ab, true)?
                     {
@@ -745,14 +747,14 @@ fn nonflex_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             cells::PlainLookup::Word(w) => w,
             cells::PlainLookup::Skip => continue,
             lookup => {
-                let Some((ab, own)) = super::plain::ability_in(&*cx.d, prog, at, slot, i) else {
+                let Some((ab, own)) = super::plain::ability_in(cx, at, slot, i) else {
                     break;
                 };
                 let w = matches!(lookup, cells::PlainLookup::Miss)
                     .then(|| cells::plain_word(prog, &ab).filter(|_| own))
                     .flatten();
                 let Some(w) = w else {
-                    if lost_ab(lost, slot, &ab)
+                    if lost_ab(cx, lost, slot, &ab)
                         || !coupled::free_or_mark(&ab, &mut saw)
                         || !try_ready(cx, seat, slot, &ab, true)?
                     {

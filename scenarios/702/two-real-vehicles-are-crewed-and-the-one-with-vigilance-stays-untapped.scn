@@ -1,0 +1,62 @@
+# Four seats. A real Vehicle with crew 1 and vigilance (Oracle id 49d149d6-de94-48cf-974b-6bb4a37ce77c) and
+# one with crew 2 (8e7ac64d-42c3-4e3b-9a20-9f09ee9d8a7a) are crewed by two real creatures
+# (14c8f55d-d177-4c25-a931-ebeb9e6062a0) and attack p2 (CR 702.122a): only the second is tapped by it (CR
+# 702.20b).
+scenario two-real-vehicles-are-crewed-and-the-one-with-vigilance-stays-untapped
+cites 702.20b
+source cr-rule 702.20b
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card A" oracle 49d149d6-de94-48cf-974b-6bb4a37ce77c
+def "Card B" oracle 8e7ac64d-42c3-4e3b-9a20-9f09ee9d8a7a
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @b
+card p1 battlefield "Card C" as @c
+card p1 battlefield "Card C" as @d
+card p1 library "Filler Card" as @l11
+card p1 library "Filler Card" as @l12
+card p1 library "Filler Card" as @l13
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a ability 0
+p1 choose @c
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @b ability 1
+p1 choose @d
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @c
+tapped @d
+has-type @a creature
+has-type @b creature
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p2
+
+[expect]
+untapped @a
+tapped @b

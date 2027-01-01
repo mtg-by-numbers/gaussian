@@ -77,6 +77,9 @@ impl Program for Book {
     fn spell(&self, card: u16, _: u8) -> Option<Spell<'_>> {
         (card != FIELD).then(|| self.spell_of())
     }
+    fn links_cards(&self) -> bool {
+        true
+    }
     fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
         (r == ROUTINE).then(|| self.spell_of())
     }
@@ -228,6 +231,16 @@ fn put_card(w: &mut World, slot: u32, card: u16, seat: u8) -> ObjRef {
     o
 }
 
+/// Moves `o` to zone `to`.
+fn away(w: &mut World, o: ObjRef, to: u8) -> ObjRef {
+    w.with(|cx| {
+        let b = cx.batch().unwrap();
+        let to = pack_dest(to, Pos::Bottom);
+        let ev = Event::zone_move(b, o.to_u32(), to, Cause::Effect);
+        cx.emit_with(&ev, &[]).unwrap()
+    })
+}
+
 /// Answers every decision (entry 0) until the stack is empty again.
 fn resolve_all(w: &mut World, p: Decision) -> Decision {
     let (mut d, mut n) = (p, 0);
@@ -242,9 +255,9 @@ fn resolve_all(w: &mut World, p: Decision) -> Decision {
 }
 
 /// CR 607.2a: `LINK` records the card each `EXILE` made, `LINKED_SET` reads
-/// back only the cards this source exiled that are still in exile, and a row
-/// whose card left exile is freed in the same batch. A row of another source
-/// under the same link is neither collected nor freed. Armed: zero
+/// back only the cards this source exiled that are still in exile. A row of
+/// another source under the same link is neither collected nor freed. Once the
+/// spell is gone nothing reads its rows, and both are freed (CR 400.7). Armed: zero
 /// allocations.
 #[test]
 fn linked_set_reads_this_sources_exiles_and_frees_dead_rows() {
@@ -264,9 +277,10 @@ RET";
     let a = put_card(&mut w, 300, 1, 0);
     let b = put_card(&mut w, 301, 1, 0);
     // A row of another source under the same link: `LINK`'s orientation, so
-    // its owner is the card it exiled and its value tags that source — here a
+    // its owner is the card it exiled and its value tags that source, a
     // card that stays an object, so it is a live row of theirs.
     let theirs = put_card(&mut w, 302, 1, 1);
+    let theirs = away(&mut w, theirs, zone::exile(4));
     let their_source = put_card(&mut w, 303, 1, 1);
     // The tag `LINK` writes: the slot and the low four incarnation bits.
     let tag = |o: ObjRef| (o.slot & 0x0FFF) | ((o.incarnation & 0x000F) << 12);
@@ -288,12 +302,7 @@ RET";
         "still there"
     );
     let rows = w.used_rows();
-    assert_eq!(
-        rows.len(),
-        before + 1,
-        "the dead row of the card that left exile was freed; the other \
-         source's row and this source's live row stay"
-    );
+    assert_eq!(rows.len(), before, "both rows of the spell were freed");
     assert!(
         rows.iter().any(|r| r.owner == theirs.to_u32()),
         "another source's row under the same link is left alone"
@@ -301,11 +310,78 @@ RET";
     assert_eq!(allocs, 0);
 }
 
-/// CR 607.2a, 400.7: 40 exile-and-return cycles leave one row, not 40 — each
-/// cycle's card is a new object, so the prior cycle's row is dead and the
-/// reader frees it. Armed: zero allocations.
+/// CR 113.7a, 400.7, 607.2a, 603.7d: a row of an exiler that left stays while something that waits has
+/// that exiler as its source, here a delayed trigger, and its card is in exile. Then it is freed.
 #[test]
-fn forty_exile_cycles_leave_one_row() {
+fn a_link_of_a_gone_exiler_ends_with_the_last_ability_that_can_read_it() {
+    let mut w = World::new(Book::new("LINKED_SET s0, #0\nRET"));
+    let [by, held, freed] = [300, 301, 302].map(|s| put_card(&mut w, s, FIELD, 1));
+    let [held, freed] = [held, freed].map(|o| away(&mut w, o, zone::exile(4)));
+    let tag = (by.slot & 0x0FFF) | ((by.incarnation & 0x000F) << 12);
+    w.write_row(held.to_u32(), 0, tag);
+    w.write_row(freed.to_u32(), 0, tag);
+    away(&mut w, by, zone::graveyard(1));
+    away(&mut w, freed, zone::graveyard(1));
+    // A record that no event of this test fires.
+    w.g.delayed[0].source = by.to_u32();
+    w.g.delayed[0].expires = 0xFFFF;
+    w.g.delayed_free[0] &= !1;
+    let owners = |w: &World| w.used_rows().iter().map(|r| r.owner).collect::<Vec<_>>();
+    let d = w.until_cast();
+    assert_eq!(owners(&w), [held.to_u32()]);
+    w.g.delayed_free[0] |= 1;
+    let p = decision(w.apply(&d, 1));
+    let armed = gx_alloc::check::arm();
+    let _ = resolve_all(&mut w, p);
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(owners(&w), []);
+}
+
+/// CR 607.2a: more exiles than the pool has rows, each of a source and a card that both left since and
+/// no reader ever ran: the next link takes a dead row, and the one card still in exile keeps its own.
+#[test]
+fn a_long_game_does_not_fill_the_pool_with_links_of_gone_exilers() {
+    let mut w = World::new(Book::new("RET"));
+    let rows = w.g.links.len() as u32;
+    let go = |w: &mut World, o: u32, to: u8, cause: Cause| {
+        w.with(|cx| {
+            let b = cx.batch().unwrap();
+            let ev = Event::zone_move(b, o, pack_dest(to, Pos::Bottom), cause).with_b(u32::from(FIELD));
+            cx.emit_with(&ev, &[]).unwrap().to_u32()
+        })
+    };
+    let link = |w: &mut World, card: u32, by: u32| {
+        w.with(|cx| {
+            let b = cx.batch().unwrap();
+            let tag = gx_state::event::emit::link_tag(by);
+            let ev = Event::new(K::LinkSet, b).with_a(card).with_b(u32::from(tag) << 16);
+            cx.emit_with(&ev, &[]).unwrap();
+        });
+    };
+    let (exile, field) = (zone::exile(4), zone::battlefield(4));
+    let kept = go(&mut w, 300, exile, Cause::Create);
+    let mut by = go(&mut w, 301, field, Cause::Create);
+    let mut card = go(&mut w, 302, exile, Cause::Create);
+    link(&mut w, kept, by);
+    let armed = gx_alloc::check::arm();
+    for _ in 0..2 * rows {
+        link(&mut w, card, by);
+        for o in [&mut by, &mut card] {
+            *o = go(&mut w, *o, zone::graveyard(0), Cause::Effect);
+        }
+        by = go(&mut w, by, field, Cause::Effect);
+        card = go(&mut w, card, exile, Cause::Effect);
+    }
+    assert_eq!(armed.disarm(), 0);
+    let used = gx_core::marks::used_rows(&w.g.links_free, w.g.links.len());
+    assert_eq!(used.count(), rows as usize);
+    assert!(w.used_rows().iter().any(|r| r.owner == kept));
+}
+
+/// CR 607.2a, 400.7: 40 exile-and-return cycles leave no row: each cycle's card is
+/// a new object by then. Armed: zero allocations.
+#[test]
+fn forty_exile_cycles_leave_no_row() {
     let mut text = String::from("LOAD r1, k0\n");
     for _ in 0..40 {
         text.push_str("EXILE r1\nLINK r1, #0\nLINKED_SET s0, #0\nMOVE r1, #3, #0\n");
@@ -321,8 +397,8 @@ fn forty_exile_cycles_leave_one_row() {
     let allocs = armed.disarm();
     assert_eq!(
         w.used_rows().len(),
-        1,
-        "each cycle's dead row was freed, the last one's card is in a graveyard"
+        0,
+        "each cycle's dead row was freed"
     );
     assert_eq!(allocs, 0);
 }
@@ -365,6 +441,7 @@ RET";
     let mut w = World::new(Book::new(text));
     let a = put_card(&mut w, 300, 1, 0);
     let theirs = put_card(&mut w, 302, 1, 1);
+    let theirs = away(&mut w, theirs, zone::exile(4));
     let their_source = put_card(&mut w, 303, 1, 1);
     let tag = |o: ObjRef| (o.slot & 0x0FFF) | ((o.incarnation & 0x000F) << 12);
     for _ in 0..filler {
@@ -381,8 +458,8 @@ RET";
     assert_eq!(allocs, 0);
     assert_eq!(
         w.used_rows().len(),
-        filler + 1,
-        "no row of the other source was freed"
+        filler,
+        "the spell's own row was freed, and no other"
     );
     w.life(caster) == life - 1
 }

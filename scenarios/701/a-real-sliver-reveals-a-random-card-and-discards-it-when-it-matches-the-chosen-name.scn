@@ -1,0 +1,43 @@
+# Four seats. A real creature (Oracle id d09b57c5-255b-41a5-959b-90d0fdc9752c)
+# grants a tap ability that names a card, has target opponent reveal one card at
+# random from their hand, and makes them discard it when it matches the chosen
+# name; unrevealed cards in that hand stay hidden (CR 701.20a, 701.9a).
+scenario a-real-sliver-reveals-a-random-card-and-discards-it-when-it-matches-the-chosen-name
+cites 701.20b 701.9a
+source cr-rule 701.20a
+seats 4
+format commander
+tag multiplayer oracle reveal hand activate discard random name
+def "Stand-in Sliver" oracle d09b57c5-255b-41a5-959b-90d0fdc9752c
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Sliver" as @sliv
+card p1 hand "Stand-in Forest" as @own
+card p2 hand "Stand-in Bear" as @h1
+card p2 hand "Stand-in Forest" as @h2
+tape pick 2 0
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @sliv target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose "Stand-in Bear"
+
+[expect]
+decision p1 priority main1
+zone @h1 graveyard
+zone @h2 hand
+zone @own hand
+not-known @h2 p1
+not-known @h2 p4
+tape-empty

@@ -13,6 +13,7 @@ use gx_view::derive::{Buffer, Source, ViewId};
 /// permanents, damages or changes a step does not, and pays one test), and
 /// [`gx_view::repl_index::may_hear`] holds none of their kinds. `false`
 /// means only "ask the index".
+#[inline(always)]
 pub(super) fn unlistened<G: Source + ?Sized, D: Buffer + ?Sized>(
     g: &G,
     d: &mut D,

@@ -1,0 +1,48 @@
+# A land of p1 is enchanted. An Aura (Oracle id 4627691c) comes to it that lets no other Aura
+# enchant the land: the older one is on an illegal object and goes to its owner's graveyard (CR
+# 303.4c, 704.5m). An Aura spell may still target the land (CR 303.4a) and goes to the graveyard as
+# well.
+scenario a-real-land-that-cant-be-enchanted-by-others-sheds-the-aura-it-had
+cites 704.5m 101.2
+source cr-rule 704.5m
+seats 4
+format commander
+tag attach prohibition oracle multiplayer
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Seal" oracle 4627691c-4ed4-4add-9cc3-2e019be2f9fd
+def "Stand-in Growth" oracle 09381494-393d-4ddf-b79f-7c0ae5dce912
+
+[setup]
+card p1 battlefield "Stand-in Forest" as @forest
+card p1 battlefield "Stand-in Growth" as @old attached @forest
+card p1 hand "Stand-in Seal" as @seal
+card p1 hand "Stand-in Growth" as @new
+mana p1 {W}{W}{G}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @seal target @forest
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @old graveyard
+attached @seal @forest
+
+[actions]
+p1 cast @new target @forest
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @new graveyard
+attached @seal @forest

@@ -1,0 +1,52 @@
+# Four seats. CR 605.3b, 117.1d: a real {1}{U} 1/3 Merfolk Wizard (Oracle id
+# 95630a83-3699-4340-b3e5-17e81db1b82f) has a mana ability tapping to add {U}
+# that can be spent only to cast an instant or sorcery spell. A summoning-sick
+# copy cannot activate it; an untapped non-sick copy under p1 taps without
+# using the stack to add {U} so a {U} instant becomes castable while a {U}
+# creature stays uncastable, and casting the instant spends the mana.
+scenario real-std-wizard-instant-sorcery-only-blue-mana-95630a83-a0
+cites 605.3b 117.1d
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle standard multiplayer mana-ability restricted instant-sorcery
+def "Stand-in Wizard" oracle 95630a83-3699-4340-b3e5-17e81db1b82f
+def "Stand-in Cantrip" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Stand-in Sleuth" oracle 87ccb151-a948-4e5a-878b-0d46c921a2b7
+
+[setup]
+card p1 battlefield "Stand-in Wizard" as @w1
+card p1 battlefield "Stand-in Wizard" as @w_sick sick
+card p1 hand "Stand-in Cantrip" as @inst
+card p1 hand "Stand-in Sleuth" as @crea
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @w1 0
+not-offered activate @w_sick 0
+
+[actions]
+p1 activate @w1 ability 0
+
+[expect]
+tapped @w1
+count p1 stack 0
+pool p1 1
+castable @inst
+not-castable @crea
+not-offered activate @w1 0
+
+[actions]
+p1 cast @inst
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0

@@ -1,0 +1,68 @@
+# Beside the Tomb (a051dee0) a card of p1 that is discarded for its own cycling goes to the graveyard (CR 702.29a), and may be cast from there before
+# the ability resolves; as it resolves it is exiled (CR 614.1a). One with cycling that p1 discards for another cost is exiled, one without
+# cycling is not, nor one that p2 discards.
+scenario a-real-tomb-exiles-a-card-with-cycling-that-is-discarded-and-not-one-that-is-cycled
+cites 702.29a 614.1a
+source cr-rule 702.29a
+seats 4
+format commander
+tag replace exile cycling oracle multiplayer
+def "Dry Tomb" oracle a051dee0-60c8-4f58-84cb-55460c097115
+def "Tap Song" oracle 11b21086-0779-4d16-8a56-252c6bee9bed
+def "Lean Dog" oracle 115dabbd-1a09-4641-a428-92fcbfd82ae9
+def "Turning Cleric" oracle 13e2a2c3-5ab5-4de4-96ca-5f9c72137000
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+card p1 battlefield "Dry Tomb" as @t
+card p1 battlefield "Lean Dog" as @dog
+card p2 battlefield "Lean Dog" as @theirs
+card p1 hand "Tap Song" as @a
+card p1 hand "Turning Cleric" as @b
+card p1 hand "Moss Bear" as @c
+card p2 hand "Turning Cleric" as @d
+mana p1 {W}{W}{1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 activate @a discard @a
+
+[expect]
+zone @a graveyard
+stack 1
+castable-as @a grave-limited
+
+[actions]
+p1 cast @a as grave-limited target @theirs
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a exile
+tapped @theirs
+stack 1
+
+[actions]
+p1 activate @dog discard @b
+p1 activate @dog discard @c
+
+[expect]
+zone @b exile
+zone @c graveyard
+not-castable-as @c grave-limited
+
+[actions]
+p1 pass
+p2 activate @theirs discard @d
+
+[expect]
+zone @d graveyard

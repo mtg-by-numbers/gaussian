@@ -1,0 +1,38 @@
+# An effect returns an artifact card, a creature with a +1/+1 counter. The card may enter as a copy of an
+# artifact, and that is chosen before anything else is asked of the entry (CR 616.1c): as a copy of an artifact
+# creature it enters as a creature and gets the counter (CR 614.12).
+scenario a-returned-artifact-that-enters-as-a-copy-of-a-creature-gets-the-counter
+cites 616.1c 614.12 707.5
+source cr-rule 616.1c
+seats 2
+format duel
+tag replace entry counter oracle
+def "Stand-in Rescue" oracle e43e8c00-f1e7-49d2-bb27-f1c16d85cc22
+def "Steel" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Stand-in Mimic" oracle 6c85271c-c711-49b0-a72e-9e576c33714d
+
+[setup]
+card p1 battlefield "Steel" as @steel
+card p1 graveyard "Stand-in Mimic" as @mimic
+card p1 hand "Stand-in Rescue" as @a
+mana p1 {W}{1}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a target @mimic
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @steel
+
+[expect]
+zone @mimic battlefield
+has-type @mimic creature
+counter @mimic +1/+1 1

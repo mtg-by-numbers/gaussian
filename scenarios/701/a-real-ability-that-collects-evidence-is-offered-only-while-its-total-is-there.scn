@@ -1,0 +1,67 @@
+# To collect evidence N is to exile cards with total mana value N or greater, and a player who
+# can't exile that much can't choose to. A real creature (Oracle id
+# 0953772c-9374-4616-9c04-5838aaf626c9) has an ability that collects evidence 2 and one that
+# collects evidence 4. With a total of 3, one below, the second is not offered. The first is paid
+# with 1 and then 2, above its number; the creature becomes a 4/4 Detective with vigilance.
+scenario a-real-ability-that-collects-evidence-is-offered-only-while-its-total-is-there
+cites 701.59a 701.59b
+source cr-rule 701.59a
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Evidence Stand-in" oracle 0953772c-9374-4616-9c04-5838aaf626c9
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Evidence Stand-in" as @hero
+card p1 graveyard "Ash Bear" as @two
+card p1 graveyard "Small Elf" as @one
+mana p1 {W}{W}{W}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @hero 0
+not-offered activate @hero 1
+
+[actions]
+p1 activate @hero ability 0
+
+[expect]
+decision p1 choose
+offered choose @one
+offered choose @two
+not-offered choose done
+
+[actions]
+p1 choose @one
+
+[expect]
+not-offered choose done
+
+[actions]
+p1 choose @two
+
+[expect]
+zone @one exile
+zone @two exile
+count p1 stack 1
+stats @hero 2 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @hero 4 4
+subtype @hero Detective
+has-keyword @hero vigilance
+not-offered activate @hero 0
+not-offered activate @hero 1

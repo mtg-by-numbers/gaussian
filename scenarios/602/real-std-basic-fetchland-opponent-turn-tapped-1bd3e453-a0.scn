@@ -1,0 +1,64 @@
+# CR 602.2b: a real fetchland (Oracle id 1bd3e453-aa21-4ee6-95c2-d6d920ee8e7a)
+# taps and sacrifices itself to search p1's library for a basic land card, put
+# it onto the battlefield tapped, and shuffle. Activated on p2's turn, it is
+# sacrificed immediately as a cost, offers only the basic land (not a nonbasic
+# land or creature), and puts it onto the battlefield tapped. Four seats.
+scenario real-std-basic-fetchland-opponent-turn-tapped-1bd3e453-a0
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle multiplayer activated sacrifice search land tapped
+def "Stand-in Expanse" oracle 1bd3e453-aa21-4ee6-95c2-d6d920ee8e7a
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Citadel" oracle 8dc067bf-f78f-4ac4-b6e7-b305c42cf0bc
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10
+card p1 battlefield "Stand-in Expanse" as @fetch
+card p1 library "Stand-in Wood" as @basic
+card p1 library "Stand-in Citadel" as @nonbasic
+card p1 library "Stand-in Bear" as @cr
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @fetch 0
+
+[actions]
+p1 activate @fetch ability 0
+
+[expect]
+zone @fetch graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @basic
+not-offered choose @nonbasic
+not-offered choose @cr
+offered choose done
+
+[actions]
+p1 choose @basic
+
+[expect]
+zone @basic battlefield
+tapped @basic
+zone @nonbasic library

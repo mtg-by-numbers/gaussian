@@ -8,7 +8,10 @@
 
 gx_alloc::install!();
 
-use gx_bench::real::{FAR, NEAR, TRIGGERS, statics, trigger_routine, trigger_split};
+use gx_bench::real::{
+    FAR, FAR_ABILITIES, NEAR, TRIGGERS, ability_routine, ability_split, statics, trigger_routine,
+    trigger_split,
+};
 use gx_core::trigger::keyword::{
     ENGINE_BASE, EXALTED_PUMP, FLANKING_DEBUFF, WARD_BASE, WARD_LIFE_BASE, is_keyword_trigger,
 };
@@ -73,7 +76,7 @@ fn the_program_windows_stay_below_the_reserved_region() {
         last_card < statics_base,
         "the last card id {last_card:#06x} reaches the statics' window at {statics_base:#06x}"
     );
-    // `statics::END` is the abilities' base and `TRIGGERS` the triggers'.
+    // `statics::END` is the base of a card's abilities past eight, `TRIGGERS` the triggers'.
     let windows = [
         ("statics", statics::BASE),
         ("abilities", statics::END),
@@ -86,6 +89,27 @@ fn the_program_windows_stay_below_the_reserved_region() {
             base + WINDOW
         );
     }
+}
+
+/// The first eight ability ids of every card are at `0x2C00`, the ninth to twelfth below them, and `ability_split`
+/// inverts `ability_routine` over the whole id space, apart from the statics and the triggers (CR 602.1).
+#[test]
+fn ability_ids_are_distinct_and_invertible() {
+    let mut seen = std::collections::BTreeSet::new();
+    let max = gx_prog::spell::MAX_ABILITIES;
+    for card in 1..=CARDS {
+        for i in 0..max {
+            let r = ability_routine(card, i).expect("fits");
+            assert!((FAR_ABILITIES..TRIGGERS).contains(&r), "card {card} ability {i}: {r:#06x}");
+            assert_eq!(i < NEAR, r >= 0x2C00, "card {card} ability {i}: {r:#06x}");
+            assert_eq!(ability_split(r), Some((card, i)));
+            assert_eq!(trigger_split(r), None);
+            assert!(seen.insert(r), "routine {r:#06x} named twice");
+        }
+    }
+    assert_eq!(ability_routine(1, max), None);
+    assert_eq!(ability_split(statics::END - 1), None);
+    assert_eq!(ability_split(TRIGGERS), None);
 }
 
 /// The first eight ids of every card are where they were before the window

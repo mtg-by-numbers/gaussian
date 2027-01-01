@@ -17,6 +17,9 @@ group! {
     /// as the card that left the library, an object that no longer exists, so
     /// the test of "it" fails (wrong, CR 400.7, 608.2c).
     FoundReadIsTheOldObject,
+    /// The card a search put into a graveyard is read only there, so one that was exiled instead is
+    /// no card for the instructions after it (wrong, CR 400.7j, 614.6).
+    FoundReadOnlyInTheGraveyard,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -41,6 +44,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.23"],
         &["a-real-search-that-finds-a-sorcery-puts-a-counter-on-its-creature"],
     ),
+    (
+        M::FoundReadOnlyInTheGraveyard,
+        &["400.7j"],
+        &[
+            "a-real-dragon-becomes-the-found-card-that-was-exiled-instead",
+            "a-real-dragon-becomes-its-commander-that-was-exiled-instead",
+            "a-real-search-reads-the-sorcery-that-was-exiled-instead",
+        ],
+    ),
 ];
 
 /// The module each wrong lowering breaks.
@@ -48,6 +60,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SearchResultTakesFirstSearch, "gx-front::lower::library"),
     (M::FoundReadIsEmpty, "gx-compile::routine::library"),
     (M::FoundReadIsTheOldObject, "gx-compile::routine::library"),
+    (M::FoundReadOnlyInTheGraveyard, "gx-compile::routine::library"),
 ];
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -56,5 +69,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::SearchResultTakesFirstSearch => "search-result-takes-first-search",
         M::FoundReadIsEmpty => "found-read-is-empty",
         M::FoundReadIsTheOldObject => "found-read-is-the-old-object",
+        M::FoundReadOnlyInTheGraveyard => "found-read-only-in-the-graveyard",
     }
 }

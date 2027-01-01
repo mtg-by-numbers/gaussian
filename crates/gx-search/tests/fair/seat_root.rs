@@ -19,7 +19,7 @@
 use super::roots::{self, Dv, Fixture, N, St};
 use super::world::{self, Snapshot};
 use gx_blob::StoreCodec;
-use gx_blob::redact::{N4, redact};
+use gx_blob::redact::{N4, cover};
 use gx_search::determinise::{Redeal, world_seed};
 use gx_search::seat::root::{Fenced, Lists, SeatRoot};
 use gx_state::event::emit::{CHOOSE_KIND, MAX_SETS, RESOLVE_KIND, choose_pick, frame, set_tail};
@@ -209,14 +209,31 @@ fn against_redact(fx: &mut Fixture) -> u32 {
             {
                 continue;
             }
-            redact(&N4, &blob[..end], d, &mut seat_blob).expect("redact");
-            back.decode(&seat_blob[..end]).expect("decode");
+            cover(&N4, &blob[..end], d, &mut seat_blob).expect("redact");
+            back.decode_view(&seat_blob[..end]).expect("decode");
             let mut slots = s.store().slots;
+            let mut facts = s.store().facts;
+            let mut order = s.store().order;
+            let mut lki = s.store().lki;
             seat_view::redact_slots(&mut slots, d, N);
+            // The search plays on from its root, so it keeps what a seat blob zeroes.
+            let (mut frames, mut control) = (s.store().frames, s.store().control);
+            seat_view::redact_counts(&mut frames, &mut control, d);
+            seat_view::redact_drawn(&mut frames, &mut control, d);
+            seat_view::redact_rows(&mut frames, &mut control, &slots, d, N);
+            seat_view::redact_hidden(
+                &mut slots,
+                &mut facts,
+                &mut order,
+                &s.store().zones,
+                &mut lki,
+                d,
+                N,
+            );
             let l = &r.label;
             assert!(slots == back.slots, "{l} d={d}: slots differ from redact's");
             assert!(s.store().links == back.links, "{l} d={d}: links differ");
-            assert!(s.store().frames == back.frames, "{l} d={d}: frames differ");
+            assert!(frames == back.frames, "{l} d={d}: frames differ");
             let rows = s.store().combatants == back.combatants;
             assert!(rows, "{l} d={d}: combatants differ");
             cases += 1;

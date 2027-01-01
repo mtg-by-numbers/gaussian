@@ -1,0 +1,38 @@
+# A real creature (Oracle id bbed284c-987a-4765-b3a8-4f18a228ad0e) hears one activation, not two,
+# when an Elemental is both tapped and sacrificed for its mana.
+scenario a-real-warrior-grows-once-for-an-elemental-tapped-and-sacrificed
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format commander
+tag trigger activated mana oracle multiplayer
+def "Evidence Stand-in" oracle bbed284c-987a-4765-b3a8-4f18a228ad0e
+def "Quick Elemental" oracle 68ac061a-e4a3-46df-9169-62f6a8481584
+
+[setup]
+card p1 battlefield "Evidence Stand-in" as @w
+card p1 battlefield "Quick Elemental" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @b ability 0
+
+[expect]
+zone @b graveyard
+pool p1 2
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @w 3 4
+count p1 stack 0

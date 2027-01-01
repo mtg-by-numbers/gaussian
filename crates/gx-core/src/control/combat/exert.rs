@@ -96,10 +96,13 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let (Some((obj, u)), active) = (attacker(cx, i), Active::collect(cx)) else {
         return Ok(());
     };
-    let Some(trig) = active.may_exert(&u) else {
+    let Some((trig, at)) = active.may_exert(&u) else {
         return Ok(());
     };
-    let w = u32::from(link::EXERT_ATTACK) | (u32::from(0x8000u16 | u16::from(trig)) << 16);
+    // CR 607.2h: the component that says it is the one whose linked ability triggers.
+    let nth = component_of(cx, usize::from(u.obj.slot), at);
+    let val = 0x8000u16 | nth << 8 | u16::from(trig);
+    let w = u32::from(link::EXERT_ATTACK) | (u32::from(val) << 16);
     let b = cx.batch()?;
     cx.emit_with(&Event::new(K::LinkSet, b).with_a(obj).with_b(w), &[])?;
     Ok(())
@@ -108,17 +111,38 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 fn linked_routine<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     obj: u32,
-    trig_idx: u8,
+    val: u16,
 ) -> Option<u16> {
+    let trig_idx = ((val & 0xFF) as u8).checked_sub(1)?;
     let o = ObjRef::from_u32(obj);
     let si = usize::from(o.slot);
     let (prog, v) = (cx.env.derive.prog, cx.d.view());
-    let s = cx.g.regions().slots.get(si)?;
+    let r = cx.g.regions();
+    let patches = &*r.patches;
+    let s = r.slots.get(si)?;
     if s.incarnation != o.incarnation || s.status & status::PHASED_OUT != 0 {
         return None;
     }
-    let (card, face) = chars::ability_face(prog, chars::copies(v.ce_orders), s, v.chars, si)?;
+    let copies = chars::copies(v.ce_orders);
+    let mut faces = chars::ability_faces(prog, (copies, patches), s, v.chars, si);
+    let (card, face) = faces.nth(usize::from(val >> 8 & 0xF))?;
     prog.trigger(card, face, trig_idx).map(|t| t.effect.routine)
+}
+
+/// Which component of the permanent in slot `si` the face `at` is, 0 for the top (CR 702.140e).
+fn component_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    si: usize,
+    at: (u16, u8),
+) -> u16 {
+    let (prog, v) = (cx.env.derive.prog, cx.d.view());
+    let r = cx.g.regions();
+    let patches = &*r.patches;
+    let copies = chars::copies(v.ce_orders);
+    let nth = r.slots.get(si).and_then(|s| {
+        chars::ability_faces(prog, (copies, patches), s, v.chars, si).position(|f| f == at)
+    });
+    nth.unwrap_or(0) as u16
 }
 
 /// Applies recorded attack exert costs, stages `Act(EXERTED)`, and pends linked
@@ -147,9 +171,7 @@ pub(super) fn apply_and_pend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
             // pends the linked trigger when another attacker exerted.
             if every
                 && let Some(val) = any_val
-                && let Some(ability) = ((val & 0xFF) as u8)
-                    .checked_sub(1)
-                    .and_then(|idx| linked_routine(cx, obj, idx))
+                && let Some(ability) = linked_routine(cx, obj, val)
             {
                 let b = cx.batch()?;
                 crate::trigger::door::pend_row::<J, L, G>(
@@ -161,9 +183,7 @@ pub(super) fn apply_and_pend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
             }
             continue;
         };
-        let routine = ((val & 0xFF) as u8)
-            .checked_sub(1)
-            .and_then(|idx| linked_routine(cx, obj, idx));
+        let routine = linked_routine(cx, obj, val);
         let b = cx.batch()?;
         cx.emit_with(&Event::new(K::LinkClear, b).with_c(row_idx as u32), &[])?;
         // Engine point (CR 701.43d): skip applying the exert untap lock.

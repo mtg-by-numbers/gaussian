@@ -1,0 +1,50 @@
+# Four seats. The same real sorcery (Oracle id 933afaa3-3b23-454c-9465-8f2ba9652b4f) rolls a 20:
+# each opponent sacrifices a creature with the greatest power among those that player controls
+# (CR 706.3, 109.5). The second player has two of power 6 and one of 2, and is offered the two; the
+# third has only one of power 2, which is the greatest of theirs; the fourth has none.
+scenario a-real-roll-of-twenty-takes-a-creature-with-each-opponents-greatest-power
+cites 706.3 101.4
+source cr-rule 706.3
+seats 4
+format commander
+tag dice tape sacrifice decision multiplayer oracle
+def "Grim Wager" oracle 933afaa3-3b23-454c-9465-8f2ba9652b4f
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Great Worm" oracle 67419470-3418-466f-b3c1-4ded1d0ee34b
+
+[setup]
+card p1 hand "Grim Wager" as @x
+card p1 battlefield "Great Worm" as @own
+card p2 battlefield "Moss Bear" as @two
+card p2 battlefield "Great Worm" as @w1
+card p2 battlefield "Great Worm" as @w2
+card p3 battlefield "Moss Bear" as @three
+mana p1 {1}{B}
+tape die 20 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose @w1
+offered choose @w2
+not-offered choose @two
+
+[actions]
+p2 choose @w2
+p3 choose @three
+
+[expect]
+zone @w2 graveyard
+zone @w1 battlefield
+zone @two battlefield
+zone @three graveyard
+zone @own battlefield
+decision p1 priority main1

@@ -46,9 +46,10 @@ pub(crate) fn any(prog: &dyn Program) -> bool {
     prog.side_flags() & side::flag(side::PICK_RULES) != 0
 }
 
-/// Target `i` of `effect`, the spell or ability `o`, where an opponent chooses it.
+/// Target `i` of `effect`, the spell or ability `o`, where an opponent chooses it. One chosen at
+/// random is nobody's ([`super::super::trigger::chooser::draw`]).
 pub(crate) fn place(prog: &dyn Program, effect: &Spell<'_>, o: ObjRef, i: usize) -> Option<Place> {
-    rule(prog, (effect.routine, i))?;
+    rule(prog, (effect.routine, i)).filter(|&k| k != gx_prog::side::chooser::AT_RANDOM)?;
     let theirs = effect.targets.get(i)?.filter.reads_named_opponent();
     Some(Place { o, theirs })
 }
@@ -93,6 +94,10 @@ pub(crate) fn asked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     ctl: u8,
 ) -> Result<u8, StepError> {
     let Some(s) = who(cx, at, ctl) else {
+        // CR 800.4g: the one named has left. Their name goes too, or "they control" would still be theirs.
+        if named(cx.g, usize::from(at.o.slot)).is_some() {
+            keep(cx, at.o, None)?;
+        }
         return Ok(ctl);
     };
     if at.theirs && s != ctl && named(cx.g, usize::from(at.o.slot)) != Some(s) {

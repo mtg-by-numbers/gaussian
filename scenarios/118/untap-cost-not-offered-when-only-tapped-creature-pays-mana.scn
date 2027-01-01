@@ -1,0 +1,24 @@
+# A cost untaps a creature, and the one tapped creature is the only source of its mana.
+scenario untap-cost-not-offered-when-only-tapped-creature-pays-mana
+cites 118.3 601.2h
+source cr-rule 118.3
+seats 4
+format commander
+tag payment oracle multiplayer
+def "Test Untapper" oracle 36a9de4c-8073-475d-8679-e50844eef09e
+def "Sac Maker" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Bear A" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Test Untapper" as @u
+card p1 battlefield "Sac Maker"
+card p1 battlefield "Bear A" tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @u 0

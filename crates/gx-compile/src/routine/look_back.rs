@@ -13,9 +13,13 @@
 //! | `Count(MovedWhere(k, f))`, `Sum` or `Most` of a mill's or discard's `Moved(k)`, an instruction that can move cards between | the ops of `mill_this_way::count` or `fold`, right after effect `k`'s `MOVE_SET`; the read is their register | 608.2i |
 //! | `Count(Moved(k))`, the size of the set a move, or a reveal, left (CR 701.20b), an instruction that can move cards between | `COUNT_SET` right after effect `k`; the read is its register | 608.2i, 400.7 |
 //! | `Count(MovedWhere(k, f))` of what a reveal left, `f` testing that the card is in the library | the ops at the read: a card put elsewhere since is not there (CR 701.20b) | 608.2c |
+//! | any of these of the one top card of a library that was revealed | the ops at the read: once cast or moved it is another object | 400.7, 608.2c |
 //! | the same with nothing between that moves cards | the ops at the read, unchanged | 608.2c |
 //! | `Count(MovedWhere(k, f))` of the one permanent target `i` effect `k` moves, `f` testing more than a zone and not "card" | `TEST rR, #f, ri` right before the `MOVE_SET` (`f` without its zone); `COUNT_SET rN, sK, #0` and `MUL rR, rR, rN` right after it; the read is `rR` | 109.2, 608.2i, 614.1a |
-//! | the same of several permanents | refuses `compile:this way set` unless the front end lowered it to `MovedBefore` | 109.2 |
+//! | the same, `f` only subtypes | refuses `compile:this way set`: the release doesn't say whether the permanent or the card is meant | 111.6, 400.7 |
+//! | the same of the permanents a sacrifice moves | `LOAD rN, #0`; `FOR_EACH_IN rO, sK, #end`; `TEST rT, #f, rO`; `ADD rN, rN, rT`; `NEXT` right before the `MOVE_SET`; the read is `rN` | 109.2, 608.2h, 701.21a |
+//! | the same of the one permanent a player picks and moves | the loop of the row above before the `MOVE_SET`, the `COUNT_SET` and `MUL` of the target's row after it | 109.2, 608.2h |
+//! | the same of several permanents another move takes | refuses `compile:this way set` unless the front end lowered it to `MovedBefore` | 109.2 |
 //! | the same reads of a step done for each player ([`mover`]), whose cards moved as one batch | as above, right after that batch | 101.4, 608.2h |
 //! | an instruction that acts on `Moved(k)` or `MovedWhere(k, f)` | its loop over the set as it runs: a card that moved on is not found | 608.2i, 400.7j |
 //!
@@ -31,7 +35,7 @@ use super::targets::{self, Seen};
 use super::{Compiled, Text, amount, filter_ref, results};
 use crate::filter::Refusal;
 use gx_ir::arith::Expr;
-use gx_ir::effect::{Effect, TargetBase, TargetKind};
+use gx_ir::effect::{Effect, Target, TargetBase, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
 use gx_ir::library::Library;
 use gx_ir::value::Value;
@@ -52,9 +56,31 @@ fn looks_at(v: &Value) -> Option<(u8, bool)> {
 /// Whether effect `e` reveals cards that stay where they are as the set a later read names
 /// (CR 701.20b): the set still lists them as the objects they were, so a card moved later is
 /// no longer found there, and its size too is taken right after the reveal.
-fn reveals(e: &Effect) -> bool {
-    matches!(e, Effect::Library(l) if matches!(**l, Library::RevealMatching { .. }
-        | Library::RevealTops { .. } | Library::RevealAtRandom { .. }))
+pub(super) fn reveals(e: &Effect) -> bool {
+    match e {
+        Effect::Library(l) => matches!(
+            **l,
+            Library::RevealMatching { .. }
+                | Library::RevealTops { .. }
+                | Library::RevealAtRandom { .. }
+        ),
+        Effect::ForEachPlayer(x) => matches!(
+            &x.body[..],
+            [Effect::If { cond: gx_ir::flow::Cond::Kept(p), then, otherwise }]
+                if otherwise.is_empty()
+                    && matches!(
+                        &then[..],
+                        [Effect::Library(l)] if matches!(&**l, Library::RevealTops { players: gx_ir::filter::PlayerSet::One(q), .. } if q == p)
+                    )
+        ),
+        _ => false,
+    }
+}
+
+/// Whether effect `e` reveals the one top card of a library: a later "it" is that card, and asks what it
+/// is only while it is still the object that was revealed (CR 400.7, 608.2c).
+fn one_card(e: &Effect) -> bool {
+    matches!(e, Effect::Library(l) if super::reveal_set::is_top_card(l))
 }
 
 /// The instruction of `e` that moves the cards: `e` itself, or the one a step done for each
@@ -92,13 +118,14 @@ fn leaves(e: &Effect) -> bool {
             Effect::Discard(_)
                 | Effect::Mill(..)
                 | Effect::Move(..)
+                | Effect::ChooseMove { .. }
                 | Effect::Destroy(_)
                 | Effect::DestroyNoRegen(_)
                 | Effect::Sacrifice { .. }
                 | Effect::SacrificeN { .. }
         )
         || matches!(e, Effect::Library(l) if matches!(**l, Library::ExileTop { .. } | Library::ExileTopFaceDown { .. }))
-        || reveals(e)
+        || (reveals(e) && (!one_card(e) || crate::toggle::on("shown-in-library-read-early")))
 }
 
 /// Whether the moving effect `e` ([`leaves`]) moves permanents only.
@@ -106,8 +133,9 @@ fn moves_permanents(e: &Effect, t: &Text<'_>) -> bool {
     let e = mover(e);
     super::sacrifice::counted_pick(e).is_some()
         || match e {
-            Effect::Move(s, _) => permanents(s, t),
-            Effect::Destroy(_)
+            Effect::Move(s, _) => permanents(s, t.targets),
+            Effect::ChooseMove { .. }
+            | Effect::Destroy(_)
             | Effect::DestroyNoRegen(_)
             | Effect::Sacrifice { .. }
             | Effect::SacrificeN { .. } => true,
@@ -138,14 +166,13 @@ fn moves(e: &Effect) -> bool {
             | Effect::AddCounters { .. }
             | Effect::RemoveCounters(..)
             | Effect::CreateTokens(_)
-            | Effect::CreateTokensTapped(_)
             | Effect::Continuous(_)
             | Effect::Tap(_)
             | Effect::Untap(_)
             | Effect::Reveal(_)
     );
     let library = matches!(e, Effect::Library(l)
-        if matches!(**l, Library::Shuffle(_) | Library::RevealTop { .. } | Library::RevealFound(_)));
+        if matches!(**l, Library::Shuffle(_) | Library::RevealFound(_)));
     !still && !library && !reveals(e)
 }
 
@@ -182,6 +209,17 @@ fn permanent_test(v: &Value, k: usize) -> Option<Filter> {
     Some(Filter::AllOf(tests))
 }
 
+/// Whether the count `v` tests subtypes and names no zone.
+fn subtypes_alone(v: &Value) -> bool {
+    let mut tests = Vec::new();
+    if let Value::Count(s) = v
+        && let Some(f) = results::read(s).and_then(|r| r.filter)
+    {
+        flatten(f, &mut tests);
+    }
+    !tests.is_empty() && tests.iter().all(|x| matches!(x, Filter::Subtype(_)))
+}
+
 /// The conjuncts of `f`.
 fn flatten(f: &Filter, out: &mut Vec<Filter>) {
     match f {
@@ -191,9 +229,9 @@ fn flatten(f: &Filter, out: &mut Vec<Filter>) {
 }
 
 /// Whether target `i` is a permanent.
-pub(super) fn permanent_target(i: u8, t: &Text<'_>) -> bool {
+fn permanent_target(i: u8, targets: &[Target]) -> bool {
     const HERE: TargetBase = TargetBase::Object(Zone::Battlefield);
-    t.targets.get(usize::from(i)).is_some_and(|x| {
+    targets.get(usize::from(i)).is_some_and(|x| {
         matches!(
             x.kind,
             TargetKind::Object(Zone::Battlefield)
@@ -208,12 +246,12 @@ pub(super) fn permanent_target(i: u8, t: &Text<'_>) -> bool {
 }
 
 /// Whether every object of `s` is a permanent.
-fn permanents(s: &ObjSet, t: &Text<'_>) -> bool {
+pub(super) fn permanents(s: &ObjSet, targets: &[Target]) -> bool {
     match s {
-        ObjSet::One(ObjRef::Target(i)) => permanent_target(*i, t),
+        ObjSet::One(ObjRef::Target(i)) => permanent_target(*i, targets),
         ObjSet::Zone { zone, .. } => *zone == Zone::Battlefield,
-        ObjSet::Union(v) => v.iter().all(|x| permanents(x, t)),
-        ObjSet::ChosenUpTo(x) => permanents(&x.set, t),
+        ObjSet::Union(v) => v.iter().all(|x| permanents(x, targets)),
+        ObjSet::ChosenUpTo(x) => permanents(&x.set, targets),
         _ => false,
     }
 }
@@ -237,17 +275,73 @@ pub(super) fn before(
     let ObjSet::One(ObjRef::Target(i)) = s else {
         return Ok(Vec::new());
     };
-    if tests_the_card() || !permanent_target(*i, t) {
+    if tests_the_card() || !permanent_target(*i, t.targets) {
         return Ok(Vec::new());
     }
     let mut out = Vec::new();
     for v in t.this_way.reads_back.clone() {
         if let Some(f) = permanent_test(&v, t.this_way.at) {
+            // A subtype with no zone may be asked of the permanent or of the card it became (CR 109.2,
+            // 111.6, 400.7): the release writes both the same.
+            if subtypes_alone(&v) {
+                return Err(results::THIS_WAY.into());
+            }
             let f = filter_ref(c, &f, t)?;
             let r = t.reg()?;
             t.lines.push(format!("TEST r{r}, {f}, r{i}"));
             out.push((v, r));
         }
+    }
+    Ok(out)
+}
+
+/// Right before the sacrifice of set register `s` by the effect being compiled: counts, for each
+/// later read that describes the permanents ([`permanent_test`]), those that pass its test as
+/// they last existed on the battlefield (CR 109.2, 608.2h). A permanent a replacement sent
+/// elsewhere was sacrificed all the same (CR 701.21a), so nothing is asked after the move.
+pub(super) fn sacrificed(s: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let counts = picked(s, c, t)?;
+    t.this_way.kept.extend(counts);
+    Ok(())
+}
+
+/// Right before the move of the permanents in set register `s` by the effect being compiled: the
+/// counts [`sacrificed`] keeps, for the caller to keep. Of one permanent that a move takes they go
+/// to [`arrived`].
+pub(super) fn picked(
+    s: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<Vec<(Value, u8)>, Refusal> {
+    let mut out = Vec::new();
+    if tests_the_card() {
+        return Ok(out);
+    }
+    for v in t.this_way.reads_back.clone() {
+        let Some((k, _)) = looks_at(&v) else {
+            continue;
+        };
+        let k = usize::from(k);
+        let (Some(skips), Some(f)) = (t.this_way.moving(k, &t.lines), permanent_test(&v, k)) else {
+            continue;
+        };
+        let n = super::results::count_reg(skips, t)?;
+        t.lines.push(format!("LOAD r{n}, #0"));
+        let mark = t.next;
+        let f = filter_ref(c, &f, t)?;
+        let (o, r) = (t.reg()?, t.reg()?);
+        let head = t.pc();
+        t.lines.push(String::new());
+        t.lines.push(format!("TEST r{r}, {f}, r{o}"));
+        t.lines.push(format!("ADD r{n}, r{n}, r{r}"));
+        t.lines.push(format!("NEXT #{head}"));
+        let end = t.pc();
+        if let Some(l) = t.lines.get_mut(head) {
+            *l = format!("FOR_EACH_IN r{o}, s{s}, #{end}");
+        }
+        c.regs = c.regs.max(t.next);
+        t.next = mark;
+        out.push((v, n));
     }
     Ok(out)
 }
@@ -272,12 +366,31 @@ fn asks_if_there(e: &Effect, v: &Value) -> bool {
     let (true, Value::Count(s)) = (reveals(e), v) else {
         return false;
     };
+    !crate::toggle::on("shown-in-library-read-early")
+        && results::read(s).is_some_and(|r| in_zone(&r, Zone::Library))
+}
+
+/// Whether the moved cards `r` are tested for being in `zone`.
+fn in_zone(r: &results::Read<'_>, zone: Zone) -> bool {
     let mut tests = Vec::new();
-    if let Some(f) = results::read(s).and_then(|r| r.filter) {
+    if let Some(f) = r.filter {
         flatten(f, &mut tests);
     }
-    !crate::toggle::on("shown-in-library-read-early")
-        && tests.contains(&Filter::Zone(Zone::Library))
+    tests.contains(&Filter::Zone(zone))
+}
+
+/// Whether a later read asks for the spells the effect being compiled cast (CR 601.2a). The effects of
+/// one branch share an index, so a read of the cards themselves names the instruction that moved them.
+pub(super) fn casts_read(t: &Text<'_>) -> bool {
+    let of = |s: &ObjSet| {
+        results::read(s)
+            .is_some_and(|r| usize::from(r.k) == t.this_way.at && in_zone(&r, Zone::Stack))
+    };
+    t.this_way.reads_back.iter().any(|v| match v {
+        Value::Count(s) => of(s),
+        Value::Expr(e) => matches!(&**e, Expr::Sum(_, s) | Expr::Most(_, s) if of(s)),
+        _ => false,
+    })
 }
 
 /// Wrong compile (scenario mutant, CR 608.2i): the size `v` of a set is read as its instruction
@@ -285,6 +398,11 @@ fn asks_if_there(e: &Effect, v: &Value) -> bool {
 fn size_read_late(v: &Value) -> bool {
     crate::toggle::on("shown-count-read-late")
         && matches!(v, Value::Count(s) if results::plain(s).is_some())
+}
+
+/// Whether a property fold over effect `k` can be captured right after `e` (milled or revealed).
+fn fold_early(k: u8, e: &Effect, t: &Text<'_>) -> bool {
+    results::facts(k, t) & results::fact::MILLED != 0 || reveals(e)
 }
 
 /// Right after effect `i` of `list`: compiles each read of its moved cards that a later
@@ -319,16 +437,18 @@ pub(super) fn keep(
         if !late || size_read_late(&v) || asks_if_there(e, &v) {
             continue;
         }
-        // A read by player is made for one seat at a time, so no register here holds it. In
-        // the loop's own pass it comes before that seat's cards move on.
-        if matches!(e, Effect::ForEachPlayer(_)) && format!("{v:?}").contains("Bound(") {
-            if moved_first(list.get(i + 1..).unwrap_or(&[]), &format!("{v:?}")) {
-                return Err("engine:loop read after later moves".into());
-            }
+        // A property of a permanent is read as it last existed (`sacrifice::capture`).
+        if usize::from(k) != i || (property && !fold_early(k, e, t)) {
             continue;
         }
-        // A property of a permanent is read as it last existed (`sacrifice::capture`).
-        if usize::from(k) != i || (property && results::facts(k, t) & results::fact::MILLED == 0) {
+        // A read by player is made for one seat at a time, so no register here holds it. In
+        // the loop's own pass it comes before that seat's cards move on.
+        if format!("{v:?}").contains("Bound(") {
+            if matches!(e, Effect::ForEachPlayer(_))
+                && moved_first(list.get(i + 1..).unwrap_or(&[]), &format!("{v:?}"))
+            {
+                return Err("engine:loop read after later moves".into());
+            }
             continue;
         }
         let r = amount(&v, c, t)?;

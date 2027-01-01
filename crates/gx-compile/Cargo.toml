@@ -15,7 +15,7 @@ gx-prog = { path = "../gx-prog" }
 
 [dev-dependencies]
 gx-alloc = { path = "../gx-alloc" }
-gx-front = { path = "../gx-front" }
+gx-front = { path = "../gx-front", features = ["toggles"] }
 
 [lints]
 workspace = true

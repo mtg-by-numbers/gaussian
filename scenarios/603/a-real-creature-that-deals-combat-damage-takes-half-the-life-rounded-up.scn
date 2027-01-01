@@ -1,0 +1,46 @@
+# CR 603.1, 119.3, 120.3a, 107.1a. The creature with Oracle id 6662968e costs a player it hits in combat half of the life
+# left to that player, the odd point included. p2 has 23, takes 2 and has 21, and loses 11.
+scenario a-real-creature-that-deals-combat-damage-takes-half-the-life-rounded-up
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag damage life oracle multiplayer
+def "Card A" oracle 6662968e-ca9e-454c-be44-24ad10e43d3e
+
+[setup]
+life p2 23
+card p1 battlefield "Card A" as @hope
+turn p1 begin-combat
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hope p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 21
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 10

@@ -1,0 +1,57 @@
+# CR 601.2c, 107.3a. 327c5ca2 exiles X target cards from a single graveyard: X is bounded by the largest
+# graveyard (3, not 5 across two graveyards), and at X = 3 a card from a two-card graveyard is not offered.
+scenario a-real-x-exile-from-one-graveyard-bounds-x-and-bars-small-yards
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag oracle graveyard
+def "Grave Feast" oracle 327c5ca2-4eeb-49cb-84fb-f6a4b06b24bc
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Grave Feast" as @f
+mana p1 {5}{B}
+card p1 graveyard "Plain Cub" as @a1
+card p1 graveyard "Plain Cub" as @a2
+card p1 graveyard "Plain Cub" as @a3
+card p2 graveyard "Plain Cub" as @b1
+card p2 graveyard "Plain Cub" as @b2
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1 number 5
+priority p1
+
+[actions]
+p1 cast @f
+
+[expect]
+decision p1 choose
+offered choose 3
+not-offered choose 4
+
+[actions]
+p1 choose 3
+
+[expect]
+decision p1 choose
+offered target @a1
+not-offered target @b1
+
+[actions]
+p1 choose target @a1
+p1 choose target @a2
+p1 choose target @a3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a1 exile
+zone @a2 exile
+zone @a3 exile
+zone @b1 graveyard
+zone @b2 graveyard

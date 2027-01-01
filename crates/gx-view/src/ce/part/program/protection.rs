@@ -67,14 +67,41 @@ macro_rules! items {
         fn granted_protection_filter(&self, _id: u8) -> Option<&gx_prog::filter::Filter> {
             None
         }
+        /// The Auras that protection grant `id` does not remove (`gx_prog::filter::keeps`,
+        /// CR 702.16n). None by default.
+        fn granted_protection_keeps(&self, _id: u8) -> u8 {
+            gx_prog::filter::keeps::NONE
+        }
         /// The granted static ability whose parts routine `routine` serves
         /// (`Op::GrantStatic`; CR 113.10, 613.1f): part count and optional
         /// condition. `None` by default.
         fn granted_static(&self, _routine: u16) -> Option<GrantedStatic<'_>> {
             None
         }
-        /// Whether some [`granted_static`](Self::granted_static) bars casting (CR 101.2, 611.2a).
+        /// Whether some [`granted_static`](Self::granted_static) says that something can't be done
+        /// ([`gx_prog::player_rule::bans`]; CR 101.2, 611.2a).
         fn gives_cast_ban(&self) -> bool {
+            false
+        }
+        /// Whether some [`granted_static`](Self::granted_static) says that a player can't play lands, search
+        /// libraries or become the monarch (CR 101.2, 305.2, 701.23a, 726.2), or that the legend rule doesn't
+        /// apply to some permanents (CR 704.5j).
+        fn gives_wide_rule(&self) -> bool {
+            false
+        }
+        /// Whether some effect says that a permanent can't be the target of something
+        /// ([`gx_prog::combat::Kind::CantBeTargeted`]; CR 115.1, 611.2a).
+        fn effects_bar_targets(&self) -> bool {
+            false
+        }
+        /// Whether some [`granted_static`](Self::granted_static) gives a replacement effect (CR 113.10, 614.1a).
+        fn gives_replacement(&self) -> bool {
+            false
+        }
+        /// Whether an effect lets a player cast spells for a cost of its own (CR 118.9): some
+        /// [`granted_static`](Self::granted_static) names one ([`gx_prog::player_rule::gives_cost`]), or some permission
+        /// ([`gx_prog::side::price::COST`]).
+        fn gives_spell_cost(&self) -> bool {
             false
         }
     };

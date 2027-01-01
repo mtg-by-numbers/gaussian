@@ -1,0 +1,36 @@
+# Whoever taps the land gets the mana: p1 has {G}{G} of one land, and the player who controls the enchantment none.
+scenario a-real-enchantment-of-another-player-adds-for-whoever-taps
+cites 106.12
+source cr-rule 106.12
+seats 4
+format commander
+tag mana cast oracle multiplayer
+def "Stand-in Flare" oracle 01cb56d7-f859-46fd-b6c9-40d2c4965b69
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Beast" oracle df7f697e-6886-4897-a024-61ae225c1b34
+def "Stand-in Pair" oracle 5314e57b-107c-4478-9cdb-51d1732f9468
+
+[setup]
+card p2 battlefield "Stand-in Flare" as @src
+card p1 battlefield "Stand-in Wood" as @l
+card p1 hand "Stand-in Beast" as @a
+card p1 hand "Stand-in Pair" as @b
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+castable @a
+not-castable @b
+
+[actions]
+p1 activate @l
+
+[expect]
+tapped @l
+pool p1 2
+pool p2 0
+castable @a

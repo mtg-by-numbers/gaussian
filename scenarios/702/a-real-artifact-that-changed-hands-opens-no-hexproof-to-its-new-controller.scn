@@ -1,0 +1,49 @@
+# CR 702.11b, 109.5, 611.2a. p1's artifact let p1 target hexproof creatures this turn, then p2 gains control of the artifact. What the
+# ability said is about p1, so p2 can't target p3's hexproof creature, only the other one.
+scenario a-real-artifact-that-changed-hands-opens-no-hexproof-to-its-new-controller
+cites 702.11b
+source cr-rule 702.11b
+seats 4
+format commander
+tag oracle multiplayer
+def "Card 0" oracle 93695c16-c441-492d-af12-b57df9739846
+def "Card 1" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card 2" oracle 385c1208-bfea-44e2-b236-4f38bc90db9f
+def "Card 3" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card 4" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+
+[setup]
+card p1 battlefield "Card 0" as @v
+card p2 battlefield "Card 1" as @x
+mana p1 {1}
+card p3 battlefield "Card 2" as @s
+card p3 battlefield "Card 3" as @q
+card p2 hand "Card 4" as @u
+mana p2 {U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @v ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 op EXCHANGE_CONTROL @v @x
+p1 pass
+p2 cast @u
+
+[expect]
+not-offered target @s
+
+[expect]
+offered target @q
+
+[expect]
+decision p2 choose

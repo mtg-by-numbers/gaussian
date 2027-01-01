@@ -1,0 +1,66 @@
+# Four seats. When another Dinosaur its controller has enters, a real 3/2 may make its base power equal to that
+# creature's until end of turn (Oracle id 2d785e3e): with a +1/+1 counter it goes from 4/3 to 5/3 beside a 4/2, the
+# toughness kept. A declined offer changes nothing, and the next turn it is 4/3 again.
+scenario a-real-may-makes-its-base-power-that-of-the-dinosaur-that-entered
+cites 613.4c
+source cr-rule 613.4c
+seats 4
+format commander
+tag trigger count oracle multiplayer
+def "Stand-in Raptor" oracle 2d785e3e-8e19-4eea-b09f-9a30c792dba1
+def "Plain Raptor" oracle 2da32ec3-f42f-4edc-b5b3-e5f39fcf370c
+
+[setup]
+card p1 battlefield "Stand-in Raptor" as @b counter +1/+1 1
+card p1 hand "Plain Raptor" as @d
+card p1 hand "Plain Raptor" as @e
+mana p1 {G}{G}{4}
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+
+[expect]
+stats @b 4 3
+
+[actions]
+p1 cast @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+stats @b 5 3
+stats @d 4 2
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+stats @b 4 3

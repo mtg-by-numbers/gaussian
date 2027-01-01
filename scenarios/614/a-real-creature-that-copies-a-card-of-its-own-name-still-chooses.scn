@@ -1,0 +1,43 @@
+# The one that enters may copy another card like itself. That card asks once more what to copy, and with nothing chosen it is
+# the 0/0 it says it is and dies (CR 614.12a, 707.5, 704.5f).
+scenario a-real-creature-that-copies-a-card-of-its-own-name-still-chooses
+cites 614.12a
+source cr-rule 614.12a
+seats 4
+format commander
+tag copy entry oracle multiplayer
+def "Echo" oracle 895527a6-e3b2-454d-a3be-c0036630ec73
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Raise" oracle 2c04371a-af69-4e42-8cda-096cf8312b5e
+
+[setup]
+card p1 graveyard "Echo" as @e
+card p2 graveyard "Echo" as @other
+card p3 graveyard "Bear" as @bear
+card p1 hand "Raise" as @r
+mana p1 {3}{B}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @r target @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @other
+
+[expect]
+offered choose @bear
+not-offered choose @other
+
+[actions]
+p1 choose @bear
+
+[expect]
+stats @e 2 2
+zone @bear graveyard

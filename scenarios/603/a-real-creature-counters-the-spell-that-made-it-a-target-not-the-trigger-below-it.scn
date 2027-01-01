@@ -1,0 +1,43 @@
+# Two creatures each say: whenever this becomes the target of a spell or ability for the first time each turn,
+# counter that spell or ability. One spell targets both. The first trigger to resolve counters the spell, not
+# the other trigger, which lies right below it (CR 603.2); the other then finds no spell and does nothing.
+scenario a-real-creature-counters-the-spell-that-made-it-a-target-not-the-trigger-below-it
+cites 603.2
+source cr-rule 603.2
+seats 2
+format duel
+tag trigger target stack oracle
+def "Stand-in Watcher" oracle 0a661f7a-5d56-4d73-bab7-22bfc5cef22e
+def "Stand-in Strike" oracle 08122109-6287-4d78-9242-2da8a25022b0
+
+[setup]
+card p1 battlefield "Stand-in Watcher" as @w1
+card p1 battlefield "Stand-in Watcher" as @w2
+card p2 hand "Stand-in Strike" as @s
+mana p2 {1}{B}
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+
+[actions]
+p2 cast @s mode 0 mode 1
+p2 choose target @w1
+p2 choose target @w2
+p1 choose ordered-ordinals 1 2
+p2 pass
+p1 pass
+
+[expect]
+zone @s graveyard
+count p1 stack 1
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+count p1 stack 0
+counter @w1 +1/+1 0
+counter @w2 +1/+1 0
+zone @w1 battlefield

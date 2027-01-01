@@ -1,0 +1,63 @@
+# Mutate (CR 702.140c, 702.140d): the number of times a creature has mutated counts the spells
+# merged with it, not the card it entered as: one after the first, two after the second.
+# The second time the first card, now under, says what it says again: twice two life.
+scenario a-real-creature-that-mutated-twice-counts-both-times
+cites 702.140c
+source cr-rule 702.140c
+seats 4
+format commander
+tag faces cast oracle
+def "Marsh Dread" oracle 46bfdcec-7cdc-413e-aa77-ed98b64f147b
+def "Moss Bear" oracle 2bdd82e7-cbbf-4f12-bcb7-b276df021351
+
+[setup]
+card p1 hand "Marsh Dread" as @n
+card p1 hand "Marsh Dread" as @m
+card p1 battlefield "Moss Bear" as @b
+mana p1 {4}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @n face 1 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 41
+life p2 39
+stack 0
+
+[actions]
+p1 cast @m face 1 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 45
+life p2 35
+stats @b 3 3
+stack 0

@@ -81,6 +81,7 @@ const UNCASTABLE_OFFSETS: [u8; 3] = [0, 2, 4];
 const TWO_MODES: ModePick = ModePick {
     min: 2,
     max: 2,
+    by: gx_prog::spell::PickBy::Choice,
     surcharge: [0; 8],
     budget: 0,
 };
@@ -125,6 +126,8 @@ fn encode_filter(f: &Filter) -> Vec<u32> {
 
 struct Book {
     ret: [Op; 2],
+    /// Reads the share of each target: a target of a modal spell whose share no line reads has none.
+    div_duo: [Op; 4],
     shell_cast: [Casting; 2],
     cmdr_mod: [CostMod; 1],
     pillar_mod: [CostMod; 1],
@@ -134,10 +137,17 @@ impl Book {
     fn new() -> Self {
         let mut ret = [Op::ZERO; 2];
         assemble("RET", &mut ret).unwrap();
+        let mut div_duo = [Op::ZERO; 4];
+        assemble(
+            "TARGET_SHARE r0, #0\nTARGET_SHARE r1, #1\nRET",
+            &mut div_duo,
+        )
+        .unwrap();
         let mut convoke_pips = [0u8; 8];
         convoke_pips[GENERIC] = 1;
         Self {
             ret,
+            div_duo,
             // Both self-reduction ({2} less) and convoke (tap creatures for generic).
             shell_cast: [
                 Casting {
@@ -201,7 +211,7 @@ impl Book {
                 cost: [0; 8],
                 targets: &DIV_DUO_TARGETS,
                 timing: Timing::Instant,
-                ops: &self.ret,
+                ops: &self.div_duo,
                 regs: 2,
                 routine: routine_of(card),
                 modes: 2,

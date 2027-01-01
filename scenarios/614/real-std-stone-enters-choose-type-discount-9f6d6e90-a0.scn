@@ -1,0 +1,76 @@
+# Four seats. CR 614.1c (rulings 2025-11-17): a real {4} artifact (Oracle id
+# 9f6d6e90-7462-46e5-bf2f-725b4badc394) chooses a creature type as it enters,
+# reduces spells of that type by {1}, and looks at the top card of its
+# controller's library on enter and upkeep. Choosing Merfolk as it enters lets
+# the ETB trigger put a Merfolk from top of library into hand and reduces a
+# {1}{U} Merfolk's cost to {U} (castable with {U}) while a {1}{G} Bear still
+# costs {1}{G}.
+scenario real-std-stone-enters-choose-type-discount-9f6d6e90-a0
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag oracle standard multiplayer replacement choose-type cost-reduction
+def "Stand-in Stone" oracle 9f6d6e90-7462-46e5-bf2f-725b4badc394
+def "Stand-in Merfolk" oracle 0bb1c704-47f1-4d0c-8158-cfcd0b5e4d06
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Stone" as @stone
+card p1 hand "Stand-in Merfolk" as @hand_m
+card p1 hand "Stand-in Bear" as @bear
+card p1 library "Stand-in Merfolk" as @top_m
+card p1 library "Filler Card" x 7
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @stone
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose Merfolk
+
+[expect]
+zone @stone battlefield
+chosen-type @stone Merfolk
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @top_m
+
+[actions]
+p1 choose @top_m
+
+[expect]
+zone @top_m hand
+castable @hand_m
+not-castable @bear
+
+[actions]
+p1 cast @hand_m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hand_m battlefield
+pool p1 0

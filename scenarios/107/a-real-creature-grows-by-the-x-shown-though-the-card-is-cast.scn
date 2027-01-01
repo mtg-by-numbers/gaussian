@@ -1,0 +1,45 @@
+# 46c128d5-92b7-4132-a865-4db299879579 shows one green card for X as 1, which its player then casts while
+# the ability is on the stack. The card is shown no more, and X stays 1 (ruling of 2006-07-15): 2/2, 3 more
+# and 1 more.
+scenario a-real-creature-grows-by-the-x-shown-though-the-card-is-cast
+cites 107.3 608.2h
+source cr-rule 107.3
+seats 4
+format duel
+tag activate x cost oracle multiplayer
+def "Stand-in Seer" oracle 46c128d5-92b7-4132-a865-4db299879579
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Seer" as @m
+card p1 hand "Stand-in Growth" as @g
+card p1 battlefield "Stand-in Bear" as @t
+mana p1 {C}{G}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m ability 0 x 1 target @t
+p1 choose @g
+p1 cast @g target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @t 5 5
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @t 6 6

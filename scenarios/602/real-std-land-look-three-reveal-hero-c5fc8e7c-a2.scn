@@ -1,0 +1,65 @@
+# Four seats. CR 602.2, 602.2b: a real land (Oracle id
+# c5fc8e7c-a87e-4586-a13c-d30e0a3aafbf) has an activated ability costing {4},
+# {T} to look at the top three cards, optionally put a Hero card into hand, and
+# put the rest on the bottom in any order. Activated on an opponent's turn, it
+# uses the stack, offers only the Hero card among the top three, and leaves the
+# fourth card on top.
+scenario real-std-land-look-three-reveal-hero-c5fc8e7c-a2
+cites 602.1c
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle activated look-top hero multiplayer
+def "Stand-in Land" oracle c5fc8e7c-a87e-4586-a13c-d30e0a3aafbf
+def "Stand-in Hero" oracle c867a778-97ef-4872-b890-b088b96a1281
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Dwarf" oracle 0a1a0911-dcd5-4a2f-8deb-abb5b273b0fb
+
+[setup]
+card p1 battlefield "Stand-in Land" as @land
+mana p1 {4}
+card p1 library "Stand-in Bear" as @c1
+card p1 library "Stand-in Hero" as @hero
+card p1 library "Stand-in Dwarf" as @c3
+card p1 library "Stand-in Bear" as @c4
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @land ability 6
+
+[expect]
+tapped @land
+pool p1 0
+count p1 stack 1
+zone @hero library
+not-offered activate @land 6
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @hero
+not-offered choose @c1
+not-offered choose @c3
+
+[actions]
+p1 choose @hero
+p1 choose @c1
+
+[expect]
+zone @hero hand
+zone @c1 library
+zone @c3 library
+library p1 @c4

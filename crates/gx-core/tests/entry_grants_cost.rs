@@ -38,6 +38,7 @@ const FONT_GRANTS: [Grant; 1] = [Grant {
     per_types: 0,
     per_subtype: SUB_ANGEL,
     flags: 0,
+    ..Grant::NONE
 }];
 
 /// A program that has grant cards (and optionally own entries); `reads` counts
@@ -65,8 +66,8 @@ impl Program for Book {
     }
     fn subtypes(&self, card: u16, _face: u8) -> Subtypes {
         match card {
-            FONT_SERAPH | DAWN_ANGEL => [SUB_ANGEL, 0, 0, 0],
-            _ => [0; 4],
+            FONT_SERAPH | DAWN_ANGEL => [SUB_ANGEL, 0, 0, 0, 0, 0],
+            _ => [0; gx_prog::filter::SUBTYPE_CELLS],
         }
     }
     fn has_entries(&self) -> bool {

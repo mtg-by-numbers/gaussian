@@ -13,6 +13,10 @@ fn until_return_ids_are_the_engine_ones() {
         until::ROUTINE_HAND,
         gx_core::marks::routine::UNTIL_RETURN_HAND
     );
+    assert_eq!(
+        until::ROUTINE_TAPPED,
+        gx_core::marks::routine::UNTIL_PHASE_IN_TAPPED
+    );
     assert_eq!(until::SELF, gx_view::trig_index::filter::SELF);
     // CR 603.7b: once; the record hears a zone move of its source.
     assert_eq!(

@@ -47,6 +47,11 @@ group! {
     /// A player given a permanent they control until end of turn gets no second
     /// effect, so it goes back when the turn ends (wrong, CR 611.2a, 613.7a).
     GainedAgainByItsControllerIsNothing,
+    /// An act that can't be done is offered, or counts as done (wrong, CR 118.3, 118.12, 608.2d).
+    ActAlwaysPossible,
+    /// Of two exiled cards an act puts into graveyards, or two cards it puts on a library's bottom, only one is
+    /// put (wrong, CR 118.3, 608.2c).
+    PayByDoingExiledPutsOne,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -74,6 +79,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-may-put-a-stun-counter-declined-puts-none",
             "a-real-may-choose-a-colour-declined-gives-nothing",
             "a-real-may-choose-a-colour-of-another-seat-asks-only-its-controller",
+            "a-real-golem-sleeps-on-when-its-price-was-refused",
+            "a-real-opponent-who-draws-nothing-lets-the-spirit-grow",
+            "a-real-processor-that-declines-makes-nobody-discard",
         ],
     ),
     (
@@ -95,20 +103,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-target-opponent-may-have-you-draw-no-loses-life",
             "a-real-may-pick-a-milled-land-declined-gets-a-counter",
             "a-real-target-opponent-may-have-you-create-tokens-no-puts-counters-on-it",
+            "a-real-opponent-who-draws-nothing-lets-the-spirit-grow",
+            "a-real-permanent-tapped-in-response-cannot-be-tapped-for-the-price",
         ],
     ),
     (
         M::PayByDoingPickElseNever,
-        &["118.12", "608.2d"],
+        &["118.12", "608.2d", "118.12a"],
         &[
             "a-real-may-pick-a-milled-land-declined-gets-a-counter",
             "a-real-may-pick-with-no-land-milled-asks-nothing-and-gets-a-counter",
+            "a-real-creature-is-sacrificed-when-no-card-is-put-on-the-bottom",
+            "a-real-creature-is-sacrificed-with-no-card-to-put-on-the-bottom",
         ],
     ),
     (
         M::PayByDoingPickElseAlways,
-        &["118.12"],
-        &["a-real-may-pick-a-milled-land-puts-it-in-hand-and-no-counter"],
+        &["118.12", "118.12a"],
+        &["a-real-may-pick-a-milled-land-puts-it-in-hand-and-no-counter",
+            "a-real-creature-stays-for-a-card-put-on-the-bottom-of-the-library",
+        ],
     ),
     (
         M::PayByDoingAsksController,
@@ -118,6 +132,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-counter-unless-its-controller-discards-their-hand-yes-discards-and-keeps-it",
             "a-real-target-opponent-may-have-you-create-tokens-no-puts-counters-on-it",
             "a-real-target-opponent-may-have-you-create-tokens-yes-makes-two-and-no-counters",
+            "a-real-opponent-draws-four-or-the-spirit-grows",
+            "a-real-wizard-taxes-the-player-who-drew-one-more",
         ],
     ),
     (
@@ -167,6 +183,29 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::GainedAgainByItsControllerIsNothing,
         &["613.1b"],
         &["a-player-given-what-they-hold-until-end-of-turn-keeps-it"],
+    ),
+    (
+        M::ActAlwaysPossible,
+        &["118.12", "121.2b"],
+        &[
+            "a-real-offer-to-draw-passes-players-who-cannot",
+            "a-real-return-costs-as-many-counters-as-the-mana-value",
+            "a-real-elemental-heals-nobody-when-no-counter-comes-off",
+            "a-real-automaton-with-one-counter-around-asks-nothing",
+            "a-real-processor-with-no-exiled-card-of-an-opponent-asks-nothing",
+            "a-real-processor-that-needs-two-exiled-cards-asks-nothing-for-one",
+        ],
+    ),
+    (
+        M::PayByDoingExiledPutsOne,
+        &["118.12"],
+        &[
+            "a-real-processor-puts-two-exiled-cards-into-two-graveyards",
+            "a-real-processor-that-needs-two-exiled-cards-asks-nothing-for-one",
+            "a-real-processor-counters-a-spell-for-two-exiled-cards",
+            "a-real-beast-stays-for-two-cards-put-on-the-bottom-of-the-library",
+            "a-real-beast-is-sacrificed-with-one-card-to-put-on-the-bottom",
+        ],
     ),
 ];
 
@@ -219,6 +258,8 @@ pub const HOMES: &[(M, &str)] = &[
         M::GainedAgainByItsControllerIsNothing,
         "gx-compile::routine::seam::gain_control",
     ),
+    (M::ActAlwaysPossible, "gx-compile::routine::flow::may"),
+    (M::PayByDoingExiledPutsOne, "gx-front::lower::pay"),
 ];
 
 pub const fn toggle(m: M) -> &'static str {
@@ -239,5 +280,7 @@ pub const fn toggle(m: M) -> &'static str {
             "pay-by-doing-gain-control-runs-when-unchanged"
         }
         M::GainedAgainByItsControllerIsNothing => "gained-again-by-its-controller-is-nothing",
+        M::ActAlwaysPossible => "act-always-possible",
+        M::PayByDoingExiledPutsOne => "pay-by-doing-exiled-puts-one",
     }
 }

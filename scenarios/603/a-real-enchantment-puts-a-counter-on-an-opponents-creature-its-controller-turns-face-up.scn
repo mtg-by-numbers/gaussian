@@ -1,0 +1,61 @@
+# CR 603.1, 603.2, 708.7. The enchantment with Oracle id aa1d8bfa asks who turns the permanent face up, not whose it is.
+# A spell of p1's turns up a creature of p2's: it gets the counter. A spell of p2's turns up a creature of p1's: it gets
+# none.
+scenario a-real-enchantment-puts-a-counter-on-an-opponents-creature-its-controller-turns-face-up
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag trigger face-down oracle multiplayer
+def "Card A" oracle aa1d8bfa-729a-4e10-8069-57a1d4f4392b
+def "Card B" oracle 1fcec3b2-47ba-4c56-9ce1-a4807e8ad262
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 hand "Card B" as @s1
+card p2 hand "Card B" as @s2
+card p2 battlefield "Stand-in Bear" as @m2 face-down
+card p1 battlefield "Stand-in Bear" as @m1 face-down
+mana p1 {1}{R}
+mana p2 {1}{R}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @s1 target @m2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-up @m2
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @m2 +1/+1 1
+
+[actions]
+p1 pass
+p2 cast @s2 target @m1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+face-up @m1
+stack 0
+events TriggerPend 1
+counter @m1 +1/+1 0

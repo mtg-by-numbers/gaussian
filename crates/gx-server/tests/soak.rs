@@ -37,7 +37,7 @@ fn create(addr: SocketAddr, k: usize) -> Result<String, String> {
     };
     writeln!(
         w,
-        "{{\"t\":\"create\",\"v\":1,\"format\":2,\"seats\":{seats}}}"
+        "{{\"t\":\"create\",\"v\":2,\"format\":2,\"seats\":{seats}}}"
     )
     .map_err(|e| e.to_string())?;
     let mut line = String::new();

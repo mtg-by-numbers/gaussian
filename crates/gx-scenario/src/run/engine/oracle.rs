@@ -9,17 +9,22 @@
 //! proven, and a wrong-compile toggle (`gx_front::toggle`, `gx_compile::toggle`)
 //! can break the producer itself.
 
+mod dropped;
 mod facts;
 mod lines;
+pub(super) use lines::Asks;
+pub(super) use lines::may;
 pub(super) mod printed;
 mod program;
 
+pub use dropped::without;
 pub use lines::Special;
 
 use super::{Mutation, ScenarioProgram, not_impl, refused};
 use crate::dsl::{Lined, Setup};
 use crate::run::Refusal;
 use gx_bench::real::RealBook;
+use gx_front::ir::ability::Ability;
 use gx_front::ir::filter::CardType;
 use gx_front::lower::{Lowered, Verdicts, index::Index};
 use gx_front::ogram::{self, Release};
@@ -66,11 +71,21 @@ pub struct OracleBook {
     /// each printed ability compiles to (`gx_compile::layout::ability_rows`);
     /// `None` when the face does not compile alone.
     printed: Vec<Vec<Option<Vec<lines::Line>>>>,
-    /// Per def row, the subtypes of the cards that may be revealed for it to
-    /// enter untapped (`lines::shown_to_enter`).
+    /// Per def row, the subtypes of the cards that may be revealed for it as
+    /// it enters (`lines::shown_to_enter`).
     shown: Vec<Vec<String>>,
+    /// Per def row and face, how many abilities its text quotes (`lines::quotes`).
+    quotes: Vec<Vec<usize>>,
+    /// Per def row, whether something may be paid as it enters (CR 614.1c, 614.12a).
+    priced: Vec<bool>,
+    /// Per def row and face, what its text says a player may do ([`may::bits`]).
+    mays: Vec<Vec<u8>>,
+    /// Per def row, what its text says of the choices it asks for.
+    asks: Vec<Asks>,
     /// A stub card in the game forbids a move out of a zone (`Program::has_cant_move`): the book holds real cards only.
     stub_cant_move: bool,
+    /// A stub card in the game says that something can't enter (`Program::has_cant_enter`).
+    stub_cant_enter: bool,
     /// A stub card in the game replaces coin flips or die rolls (`Program::has_chance_rows`).
     stub_chance: bool,
 }
@@ -115,15 +130,51 @@ impl OracleBook {
             .map_or(&[], Vec::as_slice)
     }
 
+    /// Whether something may be paid as `card` enters.
+    pub(super) fn priced(&self, card: u16) -> bool {
+        let row = usize::from(card).checked_sub(1);
+        row.and_then(|r| self.priced.get(r)) == Some(&true)
+    }
+
+    /// What the text of `face` of `card` says a player may do ([`may::bits`]).
+    pub(super) fn may_bits(&self, card: u16, face: u8) -> u8 {
+        let row = usize::from(card).checked_sub(1);
+        let faces = row.and_then(|r| self.mays.get(r));
+        faces
+            .and_then(|f| f.get(usize::from(face)))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// Whether `card` offers to forage.
+    pub(super) fn forages(&self, card: u16) -> bool {
+        let row = usize::from(card).checked_sub(1);
+        row.and_then(|r| self.asks.get(r))
+            .is_some_and(|a| a.forages)
+    }
+
+    /// What the text of the card with the routine of `of` says of the choices it asks for.
+    pub(super) fn asks(&self, of: gx_prog::spell::Spell<'_>) -> Asks {
+        use gx_view::derive::Program;
+        let has = |card: u16| {
+            let abilities = (0..=u8::MAX).map_while(|i| self.ability(card, 0, i));
+            let triggers = (0..=u8::MAX).map_while(|i| self.trigger(card, 0, i));
+            (self.spell(card, 0).into_iter())
+                .chain(abilities.map(|a| a.effect))
+                .chain(triggers.map(|t| t.effect))
+                .any(|e| e.ops == of.ops)
+        };
+        (1u16..)
+            .zip(&self.asks)
+            .find(|(card, asks)| **asks != Asks::default() && has(*card))
+            .map_or_else(Asks::default, |(_, asks)| asks.clone())
+    }
+
     /// The printed ability line `n` (from 0) of `face` of card id `card`
     /// (CR 113.1), as either its compiled activated-ability range or an
     /// offset past the printed lines.
     pub(super) fn printed_line(&self, card: u16, face: u8, n: usize) -> Option<PrintedLine> {
-        let all = usize::from(card)
-            .checked_sub(1)
-            .and_then(|r| self.printed.get(r))
-            .and_then(|f| f.get(usize::from(face)))
-            .and_then(Option::as_ref)?;
+        let all = self.lines(card, face)?;
         Some(match all.get(n) {
             Some(l) => PrintedLine::Line(l.rows.clone()),
             None => PrintedLine::Past {
@@ -133,16 +184,41 @@ impl OracleBook {
         })
     }
 
+    /// The one activated ability of `face` of `card`, when number `n` (from 0) is past its lines but not past
+    /// the abilities its text quotes: a count that gives each quoted ability a number of its own comes to it so.
+    pub(super) fn past_its_quotes(&self, card: u16, face: u8, n: usize) -> Option<u8> {
+        let (row, face) = (usize::from(card).checked_sub(1)?, usize::from(face));
+        let lines = self.printed.get(row)?.get(face)?.as_ref()?;
+        let quoted = *self.quotes.get(row)?.get(face)?;
+        let mut active = lines.iter().filter(|l| !l.rows.is_empty());
+        let one = active.next()?;
+        let within = (lines.len()..lines.len() + quoted).contains(&n);
+        (within && active.next().is_none()).then(|| u8::try_from(one.rows.start).ok())?
+    }
+
     /// The keyword special action printed on line `n` (from 0) of `face` of
     /// `card` (CR 113.1, 116.2), or `None` when line `n` is not one.
     pub(super) fn printed_special(&self, card: u16, face: u8, n: usize) -> Option<Special> {
+        self.lines(card, face)?.get(n)?.special
+    }
+
+    /// Whether a printed line of `face` of `card` is a keyword special action (CR 116.2).
+    pub(super) fn has_special(&self, card: u16, face: u8) -> bool {
+        let mut lines = self.lines(card, face).into_iter().flatten();
+        lines.any(|l| l.special.is_some())
+    }
+
+    /// How many printed lines `face` of `card` has (CR 113.1), or `None` if unknown.
+    pub(super) fn line_count(&self, card: u16, face: u8) -> Option<usize> {
+        self.lines(card, face).map(Vec::len)
+    }
+
+    fn lines(&self, card: u16, face: u8) -> Option<&Vec<lines::Line>> {
         usize::from(card)
             .checked_sub(1)
             .and_then(|r| self.printed.get(r))
             .and_then(|f| f.get(usize::from(face)))
-            .and_then(Option::as_ref)?
-            .get(n)?
-            .special
+            .and_then(Option::as_ref)
     }
 
     /// Whether `card` is a compiled token row past the fixture's own cards
@@ -157,6 +233,14 @@ impl OracleBook {
         (id != 0)
             .then(|| self.face_names.get(&id).map(String::as_str))
             .flatten()
+    }
+
+    /// The token row that is card `card` where a token of it needs a row of
+    /// its own, as one that enters tapped does (CR 111.11, 614.1d).
+    fn token_of_card(&self, card: u16) -> Option<u16> {
+        let first = u16::try_from(self.printed.len()).ok()? + 1;
+        let name = self.book.face(card, 0).name;
+        (first..=self.rows).find(|&id| self.book.face(id, 0).name == name)
     }
 
     /// The card id of the one token face of printed size `"P/T"` the real
@@ -221,6 +305,7 @@ impl Prog {
             Prog::Real(b) => {
                 let defs = gx_view::repl_index::stub::defs(card);
                 b.stub_cant_move |= defs.iter().any(gx_view::repl_index::ReplDef::cant_move);
+                b.stub_cant_enter |= defs.iter().any(gx_view::repl_index::ReplDef::cant_enter);
                 b.stub_chance |= gx_view::repl_index::chance::is_chance_card(card);
             }
         }
@@ -260,7 +345,7 @@ impl Prog {
                 let plain = |s: &str| s.replace(['\'', '\u{2019}'], "");
                 b.subtypes
                     .iter()
-                    .find(|(k, _)| plain(k) == name)
+                    .find(|(k, _)| plain(k).eq_ignore_ascii_case(name))
                     .map(|(_, &id)| id)
             }),
         }
@@ -286,6 +371,7 @@ impl Prog {
                 .names
                 .get(name)
                 .and_then(|&row| u16::try_from(row + 1).ok())
+                .map(|id| b.token_of_card(id).unwrap_or(id))
                 .or_else(|| b.token_by_size(name)),
         }
     }
@@ -375,7 +461,6 @@ impl Opened {
     /// The keyword line grouping of face `fi` (`c`) of `l` (see [`lines`]);
     /// read from the rules text only for a face with two or more keywords.
     fn keyword_groups(&self, l: &Lowered, fi: usize, c: &gx_front::ir::card::Card) -> Vec<usize> {
-        use gx_front::ir::ability::Ability;
         let keywords: Vec<String> = c
             .abilities
             .iter()
@@ -406,10 +491,31 @@ impl Opened {
         })
     }
 
-    /// What may be revealed for each of `cards` to enter untapped.
+    /// What may be revealed for each of `cards` as it enters.
     fn shown(&self, cards: &[Lowered]) -> Vec<Vec<String>> {
         let of = |l| (self.face_text(l, 0)).map_or_else(Vec::new, lines::shown_to_enter);
         cards.iter().map(of).collect()
+    }
+
+    /// The [`may::bits`] of each face of each of `cards`.
+    fn mays(&self, cards: &[Lowered]) -> Vec<Vec<u8>> {
+        cards
+            .iter()
+            .map(|l| {
+                (0..=l.faces.len())
+                    .map(|fi| self.face_text(l, fi).map_or(0, may::bits))
+                    .collect()
+            })
+            .collect()
+    }
+
+    /// How many abilities the text of each face of each of `cards` quotes.
+    fn quotes(&self, cards: &[Lowered]) -> Vec<Vec<usize>> {
+        let faces = |l: &Lowered| {
+            let of = |fi| self.face_text(l, fi).map_or(0, lines::quotes);
+            (0..=l.faces.len()).map(of).collect()
+        };
+        cards.iter().map(faces).collect()
     }
 
     /// The printed lines of each face of `l` (`lines::printed_lines`); `None`
@@ -421,21 +527,23 @@ impl Opened {
             .enumerate()
             .map(|(fi, c)| {
                 let st = gx_compile::filter::Subtypes::default();
-                st.set_card_names([(l.name.as_str(), 1)]);
+                // CR 111.11: and the cards its tokens are, which must be named to compile.
+                let named = gx_compile::tokens::named_cards(c).zip(2..);
+                st.set_card_names(std::iter::once((l.name.as_str(), 1)).chain(named));
                 let rows = gx_compile::layout::ability_rows(c, &st).ok()?;
                 let groups = self.keyword_groups(l, fi, c);
                 let bars = if fi == 0 { bars.as_slice() } else { &[] };
                 let kept = lines::printed_lines(c, &rows, &groups, bars);
-                // Only an activated ability is asked for by its line.
-                if kept.iter().all(|l| l.rows.is_empty()) {
-                    return Some(kept);
-                }
                 let triggers = c
                     .abilities
                     .iter()
                     .filter(|a| lines::is_triggered(a))
                     .count();
                 Some(match self.face_text(l, fi) {
+                    // Only an activated ability is asked for by its line.
+                    Some(t) if kept.iter().all(|l| l.rows.is_empty()) => {
+                        lines::fill_by_paragraph(t, kept)
+                    }
                     Some(t) => lines::fill_by_paragraph(t, lines::by_text(t, kept, triggers)),
                     None => kept,
                 })
@@ -513,6 +621,14 @@ fn gate() -> &'static Gate {
     })
 }
 
+/// The Oracle id of the card named `name` (CR 201.2) in the card data; `None` without either.
+pub fn id_of_name(name: &str) -> Option<&'static str> {
+    match gate() {
+        Gate::Open(o) => o.index.id_by_name(name),
+        _ => None,
+    }
+}
+
 const MISSING: &str = "oracle def: no card data (.cards/oracle-grammar)";
 
 /// Runs `f` with the wrong compile `name` on in the front end and the compiler.
@@ -553,7 +669,10 @@ pub(super) fn build(
         for (i, d) in defs.iter().enumerate() {
             let id = d.item.oracle.as_deref().unwrap_or_default();
             match opened.index.lower_one(id) {
-                Ok(Some(l)) => cards.push(l),
+                Ok(Some(mut l)) => {
+                    dropped::drop_ability(&opened.index, id, &mut l);
+                    cards.push(l);
+                }
                 Ok(None) => return Err(at(i, refused(opened.missing_reason(id)))),
                 Err(e) => return Err(at(i, refused(format!("oracle id {id}: {e:?}")))),
             }
@@ -563,6 +682,7 @@ pub(super) fn build(
             .map_err(|e| at(0, refused(e)))?;
         cards.extend(dungeons.cards.iter().cloned());
         facts::append_meld_results(&opened.index, &mut cards);
+        facts::append_named_tokens(&opened.index, &mut cards);
         forget(&mut cards, mutation);
         let refs: Vec<&Lowered> = cards.iter().collect();
         let book = RealBook::of(&refs).map_err(|e| at(0, refused(format!("oracle: {e}"))))?;
@@ -587,7 +707,14 @@ pub(super) fn build(
             face_names,
             printed_loyalty,
             shown: opened.shown(&cards),
+            quotes: opened.quotes(&cards),
+            priced: cards.iter().map(|l| lines::priced(&l.card)).collect(),
+            mays: opened.mays(&cards),
+            asks: (cards.iter())
+                .map(|l| (opened.face_text(l, 0)).map_or_else(Asks::default, lines::asks))
+                .collect(),
             stub_cant_move: false,
+            stub_cant_enter: false,
             stub_chance: false,
         })
     })
@@ -602,7 +729,7 @@ fn faces_with_pt(l: &Lowered) -> Vec<bool> {
 /// Maps every card face and token `Face::name` id in `book` to its printed
 /// name (CR 201.2, 111.4): front faces from `cards`, split halves from their
 /// `" // "` name, Prototype and Bestow extra faces from their front name, and
-/// token faces as the book numbers them (`RealBook::token_names`).
+/// token faces as the book numbers them (`RealBook::token_names`), then the names an effect gives.
 fn face_names(cards: &[Lowered], index: &Index, book: &RealBook) -> BTreeMap<u32, String> {
     use gx_front::ir::card::Layout;
     let mut out = BTreeMap::new();
@@ -616,14 +743,10 @@ fn face_names(cards: &[Lowered], index: &Index, book: &RealBook) -> BTreeMap<u32
                     out.insert(book.face(card, 2).name, right.to_owned());
                 }
             }
-            Layout::Prototype | Layout::Bestow => {
+            Layout::Prototype | Layout::Bestow | Layout::Mutate => {
                 out.insert(book.face(card, 1).name, l.name.clone());
             }
-            Layout::Transforming
-            | Layout::Modal
-            | Layout::Adventure
-            | Layout::Omen
-            | Layout::Prepare => {
+            lay if lay.names_other_faces() => {
                 if let Ok(names) = index.face_names_of(&l.oracle_id) {
                     for (fi, name) in names.into_iter().skip(1).enumerate() {
                         out.insert(book.face(card, fi as u8 + 1).name, name);
@@ -639,6 +762,9 @@ fn face_names(cards: &[Lowered], index: &Index, book: &RealBook) -> BTreeMap<u32
                 .or_insert_with(|| name.clone());
         }
     }
+    for (name, id) in book.other_names() {
+        out.entry(u32::from(*id)).or_insert_with(|| name.clone());
+    }
     out
 }
 
@@ -651,7 +777,7 @@ fn program_subtypes(book: &RealBook) -> BTreeMap<String, u16> {
 }
 
 fn card_loyalty(l: &Lowered) -> Vec<Option<u8>> {
-    use gx_front::ir::{ability::Ability, effect::Counter, value::Value};
+    use gx_front::ir::{effect::Counter, value::Value};
     std::iter::once(&l.card)
         .chain(&l.faces)
         .map(|c| {
@@ -670,7 +796,7 @@ fn card_loyalty(l: &Lowered) -> Vec<Option<u8>> {
 
 /// The wrong engines that take a card's preventions or its other damage and "instead" rows away.
 fn forget(cards: &mut [Lowered], mutation: Mutation) {
-    use gx_front::ir::ability::{Ability, Repl};
+    use gx_front::ir::ability::Repl;
     use gx_front::ir::shield::DamageHow;
     if mutation == Mutation::PreventionIgnored {
         // A card that also changes damage keeps those rows: only its prevention goes.
@@ -696,17 +822,25 @@ fn forget(cards: &mut [Lowered], mutation: Mutation) {
                                 | Repl::DiesExileInstead { .. }
                                 | Repl::DiesExileInsteadReflexive { .. }
                                 | Repl::ToGraveyardInstead { .. }
+                                | Repl::Revealed(_)
                                 | Repl::DiesInstead { .. }
+                                | Repl::LeavesExiled
+                                | Repl::AsResolves(..)
+                                | Repl::MovedThen { .. }
                                 | Repl::SelfToLibraryShuffled { .. }
                                 | Repl::SelfDiscardedInstead { .. }
+                                | Repl::MayDiscardOnTop { .. }
                                 | Repl::TokensTimes(_)
+                                | Repl::AnyTokensTimes(_)
                                 | Repl::TokensChange { .. }
                                 | Repl::TokensOf { .. }
                                 | Repl::TokensMay(_)
+                                | Repl::FirstTokensCopyHost
                                 | Repl::PutCounters(_)
                                 | Repl::GainLifeInstead { .. }
                                 | Repl::LoseLifeTimes { .. }
                                 | Repl::DrawInstead { .. }
+                                | Repl::TextInstead(..)
                                 | Repl::TokensEach { .. }
                         )
                     )

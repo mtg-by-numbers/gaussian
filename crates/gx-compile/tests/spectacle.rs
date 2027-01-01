@@ -1,5 +1,5 @@
 //! Compilation of Spectacle (CR 702.137) into a tally-gated alternative cost
-//! record (`flag::ALTERNATIVE | flag::AT_LEAST | flag::TALLY`) and its loop
+//! record (`flag::ALTERNATIVE`) with its condition beside it, and its loop
 //! fingerprint clamp.
 
 gx_alloc::install!();
@@ -62,10 +62,8 @@ fn spectacle_compiles_to_tally_gated_alternative_cost() {
         .iter()
         .find(|r| r.alternative())
         .expect("alternative record");
-    assert_eq!(rec.flags, flag::ALTERNATIVE | flag::AT_LEAST | flag::TALLY);
-    assert!(rec.at_least() && rec.tally() && !rec.counted() && !rec.reduces());
-    assert_eq!(rec.subtype, tally::LIFE_LOST | tally::ANY_OPPONENT);
-    assert_eq!(rec.at_least, 1);
+    assert_eq!(rec.flags, flag::ALTERNATIVE);
+    assert_eq!((row.casting.numbers.len(), row.casting.reads.len()), (1, 1));
     assert_eq!(rec.pips, [0, 0, 0, 1, 0, 0, 0, 2]);
     assert!(
         row.tally_clamp().of(usize::from(tally::LIFE_LOST)) >= 2,
@@ -94,9 +92,8 @@ fn real_spectacle_faces_compile() {
         .iter()
         .find(|r| r.alternative())
         .expect("alternative record");
-    assert_eq!(rec.flags, flag::ALTERNATIVE | flag::AT_LEAST | flag::TALLY);
-    assert_eq!(rec.subtype, tally::LIFE_LOST | tally::ANY_OPPONENT);
-    assert_eq!(rec.at_least, 1);
+    assert_eq!(rec.flags, flag::ALTERNATIVE);
+    assert_eq!((row.casting.numbers.len(), row.casting.reads.len()), (1, 1));
     assert_eq!(rec.pips, [0, 0, 0, 1, 0, 0, 0, 0]);
 
     let creature = ix
@@ -104,11 +101,7 @@ fn real_spectacle_faces_compile() {
         .expect("lower_one succeeds")
         .expect("spectacle creature lowers");
     let row = compile(&creature.card, &st).expect("spectacle creature compiles");
-    assert!(
-        row.casting
-            .records
-            .iter()
-            .any(|r| r.alternative() && r.tally())
-    );
+    assert!(row.casting.records.iter().any(|r| r.alternative()));
+    assert_eq!(row.casting.numbers.len(), 1);
     assert!(row.triggers.iter().any(|t| t.cond.kind == cond::ALT_PAID));
 }

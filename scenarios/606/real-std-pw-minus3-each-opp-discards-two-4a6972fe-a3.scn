@@ -1,0 +1,66 @@
+# Four seats. CR 606.2, 606.3: a real {3}{B}{B} planeswalker (Oracle id
+# 4a6972fe-348a-4a19-a1d0-bdf8f1f9c792) has a -3 loyalty ability that makes
+# each opponent discard two cards and draws its controller one card for each
+# opponent who did not discard two nonland cards. In a four-seat game where p2
+# discards two nonlands, p3 discards one nonland and one land, and p4 discards
+# only one nonland, p1 draws exactly two cards.
+scenario real-std-pw-minus3-each-opp-discards-two-4a6972fe-a3
+cites 606.2 606.3
+source cr-rule 606.2
+seats 4
+format commander
+tag oracle planeswalker loyalty discard draw multiplayer
+def "Stand-in Hunter" oracle 4a6972fe-348a-4a19-a1d0-bdf8f1f9c792
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Hunter" as @pw counter loyalty 5
+card p2 hand "Stand-in Bear" as @p2a
+card p2 hand "Stand-in Bear" as @p2b
+card p3 hand "Stand-in Bear" as @p3a
+card p3 hand "Stand-in Wood" as @p3l
+card p4 hand "Stand-in Bear" as @p4a
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Stand-in Bear" as @d2
+card p1 library "Stand-in Bear" as @d3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @pw ability 2
+
+[expect]
+loyalty @pw 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @p2a
+p2 choose @p2b
+p3 choose @p3a
+p3 choose @p3l
+p4 choose @p4a
+
+[expect]
+zone @p2a graveyard
+zone @p2b graveyard
+zone @p3a graveyard
+zone @p3l graveyard
+zone @p4a graveyard
+zone @d1 hand
+zone @d2 hand
+zone @d3 library
+count p1 hand 2
+not-offered activate @pw 0

@@ -1,0 +1,74 @@
+# p1 returns up to six creature cards with different names (Oracle id 6fa27f8a). Once one of two cards
+# with one name is a target the other can't be (CR 201.2b); a card with another name still can, and
+# p2's card never. A card kept off that way stays in the graveyard. One of the targets is exiled before
+# the spell resolves: the others are still legal and come back.
+scenario a-real-spell-returns-cards-with-different-names-alone
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag name graveyard target oracle
+def "Stand-in Rite" oracle 6fa27f8a-bade-460f-853a-abc1c05c946a
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Rogue" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+def "Stand-in Wall" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+def "Stand-in Troll" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+
+[setup]
+card p1 hand "Stand-in Rite" as @rite
+card p1 graveyard "Moss Bear" as @one
+card p1 graveyard "Moss Bear" as @twin
+card p1 graveyard "Stand-in Rogue" as @rogue
+card p1 graveyard "Stand-in Wall" as @wall
+card p2 graveyard "Stand-in Troll" as @theirs
+mana p1 {6}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite
+
+[expect]
+offered target @one
+offered target @twin
+offered target @rogue
+not-offered target @theirs
+
+[actions]
+p1 choose target @one
+
+[expect]
+not-offered target @twin
+offered target @rogue
+offered target @wall
+
+[actions]
+p1 choose target @rogue
+
+[expect]
+not-offered target @twin
+offered target @wall
+offered choose done
+
+[actions]
+p1 choose target @wall
+
+[expect]
+decision p1 priority
+
+[actions]
+p1 op EXILE @rogue
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @one battlefield
+zone @rogue exile
+zone @twin graveyard
+zone @wall battlefield

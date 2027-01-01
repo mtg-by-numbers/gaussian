@@ -1,0 +1,70 @@
+# CR 601.3, 205.2a: the permission for one permanent spell of each type covers the Bear as a creature and as an artifact,
+# and each of two is cast by its own; the card on top of the library is cast as an artifact spell. Once the enchantment is
+# gone the green card there is no artifact.
+scenario a-real-creature-card-in-a-graveyard-is-cast-as-the-artifact-of-the-turn
+cites 109.3
+source cr-rule 109.3
+seats 4
+format commander
+tag artifact graveyard permission top oracle multiplayer
+def "Iron Change" oracle 5443557e-440f-4fdd-a29b-7740d7cec085
+def "Grave Tide" oracle e4625704-1d52-44e4-804f-2f45644d76ac
+def "Odd Forge" oracle 994bc16d-fdc6-475c-96df-beeb4d5aa03e
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 battlefield "Iron Change" as @iron
+card p1 battlefield "Grave Tide" as @tide
+card p1 battlefield "Odd Forge" as @forge
+card p1 battlefield "Green Wood" x 6
+card p1 graveyard "Plain Bear" as @one
+card p1 graveyard "Plain Bear" as @two
+card p1 library "Plain Bear" as @top
+card p1 library "Filler Card" x 5
+
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @one grave-artifact
+castable-as @one grave-creature
+castable-as @top top
+
+[actions]
+p1 cast @one as grave-creature
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @one battlefield
+castable-as @two grave-artifact
+not-castable-as @two grave-creature
+
+[actions]
+p1 cast @two as grave-artifact
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @two battlefield
+castable-as @top top
+
+[actions]
+p1 op DESTROY @iron
+
+[expect]
+not-castable-as @top top

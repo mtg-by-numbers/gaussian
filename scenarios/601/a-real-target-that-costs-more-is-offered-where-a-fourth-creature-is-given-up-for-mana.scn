@@ -1,0 +1,36 @@
+# As beside three creatures, but there is a fourth to give up: five mana of five.
+scenario a-real-target-that-costs-more-is-offered-where-a-fourth-creature-is-given-up-for-mana
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast cost mana oracle
+def "Card Scale" oracle 655a2b78-6a6c-4b9e-b7c0-48d3768978f5
+def "Card Altar" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Card Golem" oracle 9ea58a77-9b2e-4ae2-8a31-a51804900a3b
+def "Card Villain" oracle c0d20e66-deb6-4a20-a2c1-8a79514e3792
+def "Card Chief" oracle fa602f8f-1d80-4f6d-8b8f-d1a1f36037bd
+def "Card Flier" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+life p1 1
+card p1 hand "Card Scale" as @s
+card p1 battlefield "Card Altar"
+card p1 battlefield "Card Golem" as @golem
+card p1 battlefield "Card Villain"
+card p1 battlefield "Card Chief"
+card p2 battlefield "Card Flier" as @dear
+card p1 battlefield "Card Bear"
+card p1 library "Card Bear" x 5
+card p2 library "Card Bear" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+
+[expect]
+decision p1 choose
+offered target @golem
+offered target @dear

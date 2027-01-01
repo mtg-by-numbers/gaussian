@@ -5,8 +5,9 @@
 gx_alloc::install!();
 
 use gx_front::json::{Value, parse};
-use gx_scenario::proof::text::{self, Op, Sel, Text};
+use gx_scenario::proof::text::{self, Op, Place, Sel, Text};
 use gx_scenario::proof::world::{Facts, More, Pick, Thing, World, Zone};
+use gx_scenario::template::face::{Ab, Face};
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("json")
@@ -113,4 +114,48 @@ fn a_creature_with_no_toughness_left_dies_and_a_sacrifice_is_asked_for() {
     w.things[1].pump = (0, -3);
     w.settle().expect("settled");
     assert_eq!(w.things[1].zone, Zone::Yard);
+}
+
+fn face_with_replacement(body_ins: &str) -> Face {
+    Face {
+        types: vec!["Creature".into()],
+        size: Some((2, 1)),
+        abilities: vec![Ab {
+            kind: "Replacement".into(),
+            value: json(&format!(
+                r#"{{"active":"SourceEntering","event":{{"Enter":{{"objects":{{"kind":"SameObject","args":{{"kind":"Source"}}}}}}}},"body":{{"instructions":[{body_ins}]}}}}"#
+            )),
+        }],
+        ..Face::default()
+    }
+}
+
+const TAP_EFFECT: &str = r#"{"kind":"Effect","args":{"operation":{"kind":"ModifyEvent","args":{"change":{"SetTapped":true}}},"result":4294967295}}"#;
+const TAP_LIST_EFFECT: &str = r#"{"kind":"Effect","args":{"operation":{"kind":"ModifyEvent","args":{"change":{"SetTapped":[true]}}},"result":4294967295}}"#;
+const COUNTER_EFFECT: &str = r#"{"kind":"Effect","args":{"operation":{"kind":"ModifyEvent","args":{"change":{"AddCounters":{"amount":{"kind":"Constant","args":1},"kind":{"PowerToughness":[1,1]}}}}},"result":4294967295}}"#;
+const COND_TAP: &str = r#"{"kind":"If","args":{"condition":{"kind":"PlayerIsActive","args":{"kind":"AbilityController"}},"then":{"instructions":[{"kind":"Effect","args":{"operation":{"kind":"ModifyEvent","args":{"change":{"SetTapped":true}}},"result":4294967295}}]},"otherwise":{"instructions":[]}}}"#;
+const CHOOSE_COLOR_EFFECT: &str = r#"{"kind":"Effect","args":{"operation":{"kind":"ChooseValue","args":{"choosers":{"kind":"One","args":{"kind":"AbilityController"}},"kind":"Color","terms":{"count":{"Exactly":{"kind":"Constant","args":1}},"except":[],"options":[{"kind":"Term","args":{"family":"ChoosableColor","form":"AnyColor","operands":[]}}],"ordered":false,"random":false,"secret":false,"unchosen":false}}},"result":4294967294}}"#;
+
+#[test]
+fn enters_tapped_is_read_beside_counters_and_choices_and_as_a_list() {
+    // Plain enters-tapped: it is tapped when moved to the battlefield.
+    let plain = Facts::of(&face_with_replacement(TAP_EFFECT));
+    assert!(plain.enters_tapped);
+    let mut w = World {
+        you: 1,
+        this: 0,
+        things: vec![Thing::new("s", plain, 1, Zone::Yard)],
+        ..World::default()
+    };
+    w.run(&[Op::Move(Sel::This, Place::Field(false, false))])
+        .expect("returned to battlefield");
+    assert_eq!((w.things[0].zone, w.things[0].tapped), (Zone::Field, true));
+
+    // Entries with more than the one instruction, and the list form.
+    assert!(Facts::of(&face_with_replacement(&format!("{TAP_EFFECT},{COUNTER_EFFECT}"))).enters_tapped);
+    assert!(Facts::of(&face_with_replacement(&format!("{TAP_EFFECT},{CHOOSE_COLOR_EFFECT}"))).enters_tapped);
+    assert!(Facts::of(&face_with_replacement(TAP_LIST_EFFECT)).enters_tapped);
+
+    // Conditional enters-tapped is not unconditional.
+    assert!(!Facts::of(&face_with_replacement(COND_TAP)).enters_tapped);
 }

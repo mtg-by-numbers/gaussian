@@ -47,6 +47,15 @@ fn counter_cost(c: &mut Cur<'_>) -> Result<(u8, u8), Problem> {
 /// The leg word of `cost add-counter KIND N` (`add`) or `cost remove-counter
 /// KIND N` (CR 118.3, 602.2b, 122.6).
 pub(super) fn leg(c: &mut Cur<'_>, add: bool) -> Result<LegWord, Problem> {
+    // CR 122.8: "remove all", the number there as the cost is paid.
+    if !add && matches!(c.toks.get(c.i + 1), Some(crate::dsl::Tok::Word(w)) if *w == "all") {
+        let all = kind(c.word("a counter kind")?).map(LegWord::RemoveAllCounters);
+        c.i += 1;
+        return all.ok_or_else(|| Problem {
+            line: c.line,
+            msg: "cost remove-counter KIND all: no such kind".into(),
+        });
+    }
     let (kind, n) = counter_cost(c)?;
     Ok(if add {
         LegWord::AddCountersSelf(kind, n)

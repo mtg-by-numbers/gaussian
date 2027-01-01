@@ -1,0 +1,76 @@
+# Four seats. CR 702.94a: a real black creature with miracle {1}{B} (Oracle id
+# 017aa9b3-a8ea-4588-9c50-e914a7d8e4ee; rulings 2024-09-20) may be revealed
+# when drawn as the first card of a turn—even on an opponent's turn—and cast
+# for its {1}{B} miracle cost as the triggered ability resolves, ignoring
+# creature timing rules, then returning a graveyard creature with a lifelink
+# counter.
+scenario real-precon-miracle-reanimate-cleric-017aa9b3-a2
+cites 702.94a
+source cr-rule 702.94a
+seats 4
+format commander
+tag oracle precon multiplayer miracle draw
+def "Stand-in Cleric" oracle 017aa9b3-a8ea-4588-9c50-e914a7d8e4ee
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Draw" oracle 550c74d4-1fcb-406a-b02a-639a760a4380
+
+[setup]
+card p1 library "Stand-in Cleric" as @cleric
+card p1 library "Filler Card" x 8
+card p1 graveyard "Stand-in Bear" as @dead
+card p2 hand "Stand-in Draw" as @draw
+mana p1 {1}{B}
+mana p2 {U}
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @draw target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @cleric stack
+pool p1 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose target @dead
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @cleric battlefield
+zone @dead battlefield
+counter @dead lifelink 1

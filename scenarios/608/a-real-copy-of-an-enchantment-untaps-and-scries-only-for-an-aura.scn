@@ -1,0 +1,108 @@
+# Four seats. A real creature (Oracle id 0adede77-5181-4190-8066-4797cefe0189): choose an enchantment
+# you control that shares no name with another permanent you control, make a token copy of it that is
+# not legendary; if the token is an Aura, untap the creature and scry 2 (CR 608.2c, 707.2, 201.2a).
+# The two enchantments of one name are no target, and after its copy the first one is none either. An
+# Aura's copy untaps and scries, another copy does not. A target gone in answer: no token.
+scenario a-real-copy-of-an-enchantment-untaps-and-scries-only-for-an-aura
+cites 608.2h 201.2a
+source cr-rule 608.2h
+seats 4
+format commander
+tag activated token aura target oracle multiplayer
+def "Regent" oracle 0adede77-5181-4190-8066-4797cefe0189
+def "Anthem" oracle 3754dce0-3e97-406f-8807-a4942a222c41
+def "Twin Anthem" oracle 8893af49-2f90-4aed-bcaf-905bb9e8ed8f
+def "Grant" oracle 090d88a9-7f2d-4bd1-a30a-7c48d05068be
+def "Lone Anthem" oracle e3886fe8-9b76-4613-8891-4ec74657c087
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 battlefield "Regent" as @y
+card p1 battlefield "Moss Bear" as @bear
+card p1 battlefield "Anthem" as @anthem
+card p1 battlefield "Twin Anthem" as @t1
+card p1 battlefield "Twin Anthem" as @t2
+card p1 battlefield "Grant" attached @bear as @grant
+card p2 battlefield "Anthem" as @theirs
+card p1 battlefield "Lone Anthem" as @lone
+card p1 battlefield "Plain Forest" as @f1
+card p1 battlefield "Plain Forest" as @f2
+card p1 battlefield "Plain Forest" as @f3
+card p1 battlefield "Plain Forest" as @f4
+card p1 battlefield "Plain Forest" as @f5
+card p1 battlefield "Plain Forest" as @f6
+card p1 battlefield "Plain Forest" as @f7
+card p1 battlefield "Plain Forest" as @f8
+card p1 library "Filler Card" as @k1
+card p1 library "Filler Card" as @k2
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @f1
+p1 activate @f2
+p1 activate @y
+[expect]
+offered target @anthem
+offered target @grant
+not-offered target @t1
+not-offered target @t2
+not-offered target @theirs
+[actions]
+p1 choose target @anthem
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+tokens p1 1
+tapped @y
+count p1 stack 0
+[actions]
+p1 op UNTAP @y
+p1 activate @f3
+p1 activate @f4
+p1 activate @y
+[expect]
+not-offered target @anthem
+offered target @grant
+[actions]
+p1 choose target @grant
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @bear
+[expect]
+tokens p1 2
+untapped @y
+decision p1 choose
+offered choose @k1
+offered choose done
+[actions]
+p1 choose @k1
+p1 choose done
+[expect]
+library p1 @k2
+decision p1 priority main1
+[actions]
+p1 op UNTAP @y
+p1 activate @f5
+p1 activate @f6
+p1 activate @y
+p1 choose target @lone
+p1 op DESTROY @lone
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+tokens p1 2
+tapped @y
+count p1 stack 0
+life p2 40

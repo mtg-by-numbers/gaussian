@@ -77,6 +77,12 @@ pub(super) fn command_source(
             .any(|k| prog.trigger_zone(s.card, s.face, k) >= 4)
 }
 
+/// Whether some card may have a trigger that works in exile (CR 113.6b): one with suspend (CR 702.62a) or
+/// plot (CR 702.170a), one that says so, or one on its own discard.
+pub(super) fn lists_exile(prog: &dyn Program) -> bool {
+    prog.has_suspend() || prog.has_plot() || prog.has_graveyard_triggers()
+}
+
 /// Whether exile slot `s` may list a trigger that works there (CR 113.6b,
 /// 702.62), or one on its own discard that a replacement effect sent here (CR
 /// 702.29c, 701.9c): a face-up card newly exiled is a new source.
@@ -86,7 +92,7 @@ pub(super) fn exile_source(
     prog: &dyn Program,
     s: &gx_state::store::d01_store_identity_zones::Slot,
 ) -> bool {
-    (prog.has_suspend() || prog.has_graveyard_triggers())
+    lists_exile(prog)
         && s.status & gx_state::zone::status::FACE_DOWN == 0
         && (0..gx_prog::spell::MAX_TRIGGERS)
             .map_while(|k| prog.trigger(s.card, s.face, k).map(|_| k))

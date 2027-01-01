@@ -1,0 +1,74 @@
+# CR 603.3, 113.7a: a real {3}{B} 2/2 Changeling (Oracle id
+# 1eebc02a-9a64-49b0-8322-c5ce671457ce) triggers on entry to optionally return
+# target creature card from p1's graveyard to hand. Only p1's creature card is
+# offered (not p1's instant or p2's creature); destroying the Changeling in
+# response does not stop the trigger from returning the targeted creature card.
+# Four seats.
+scenario real-std-etb-return-own-gy-creature-source-gone-1eebc02a-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger enters graveyard return
+def "Stand-in Changeling" oracle 1eebc02a-9a64-49b0-8322-c5ce671457ce
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 hand "Stand-in Changeling" as @ch
+card p1 graveyard "Stand-in Bear" as @own_cr
+card p1 graveyard "Stand-in Bolt" as @own_inst
+card p2 graveyard "Stand-in Bear" as @foe_cr
+card p2 hand "Stand-in Doom" as @kill
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {3}{B}
+mana p2 {1}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ch
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @own_cr
+not-offered choose @own_inst
+not-offered choose @foe_cr
+
+[actions]
+p1 choose @own_cr
+p1 pass
+p2 cast @kill target @ch
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @ch graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @own_cr hand
+zone @own_inst graveyard
+zone @foe_cr graveyard

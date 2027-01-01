@@ -1,0 +1,38 @@
+# At the beginning of p1's upkeep a creature and its partner land are melded if p1 both owns and
+# controls the two and has four or more land cards in their graveyard. Here there are 4, and the land
+# is p1's.
+scenario a-real-upkeep-with-lands-in-the-graveyard-melds-its-pair
+cites 701.42a
+source cr-rule 701.42a
+seats 4
+format commander
+tag oracle multiplayer
+def "Voiced Grove" oracle 42bccda5-1754-4619-b94f-7a72f934a718
+def "Still Grove" oracle 62648946-1708-48f4-ba40-c057563ab11b
+def "Whole Grove" oracle 43230d70-4d60-4ceb-bb45-fbc043280652
+def "Green Vale" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Still Grove" as @l
+card p1 battlefield "Green Vale" x 3
+card p1 battlefield "Voiced Grove" as @v
+await @whole "Whole Grove"
+card p1 graveyard "Green Vale" x 4
+turn p4 main2
+priority p4
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p4 pass-to p4 end
+p4 pass-to p1 upkeep
+p1 pass-to p1 empty
+p1 choose @l
+
+[expect]
+zone @whole battlefield
+count p1 battlefield 4
+stats @whole 3 3
+count p1 exile 0

@@ -98,11 +98,12 @@ fn token() -> Result<String, String> {
 
 fn run() -> Result<(), String> {
     let a = args()?;
-    let seed = match a.seed {
-        Some(s) => s,
-        None => gx_server::real::fresh_seed()?,
+    let fresh = gx_server::real::fresh_seed;
+    let (seed, mask) = match a.seed {
+        Some(s) => (s, 0),
+        None => (fresh()?, fresh()?),
     };
-    let (book, names, lobby, setup) = if a.commander {
+    let (book, names, lobby, mut setup) = if a.commander {
         let Some(r) = gx_server::real::commander()? else {
             return Err(gx_front_absent());
         };
@@ -118,6 +119,7 @@ fn run() -> Result<(), String> {
         let lobby = gx_server::real::lobby(real, a.records.clone(), a.sync);
         (&real.book, real.names.clone(), lobby, setup)
     };
+    setup.mask = mask;
     let caps = Caps {
         games: a.games,
         ..Caps::DEFAULT

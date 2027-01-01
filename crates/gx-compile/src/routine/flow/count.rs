@@ -133,6 +133,6 @@ pub(super) fn versus_counters(
         kind: cond::COUNT_VS_COUNTERS,
         filter: filter::compile(&f, Site::Other, st)?,
         cmp: code(op),
-        value: i16::from(crate::routine::counter::of(kind)?),
+        value: i16::from(crate::routine::counter::of(kind, st)?),
     })
 }

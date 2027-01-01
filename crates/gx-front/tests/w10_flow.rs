@@ -10,7 +10,7 @@ use gx_front::json::{Value, parse};
 use gx_front::lower::{ability, flow};
 use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Relation, Zone};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
 
@@ -38,26 +38,6 @@ fn creatures_you_control() -> Num {
             Filter::Controller(Relation::You),
         ]),
     }))
-}
-
-#[test]
-fn flow_registers_its_kinds() {
-    for k in [
-        "Instruction::If",
-        "Instruction::Optional",
-        "Condition::Compare",
-        "Condition::ObjectMatches",
-        "Condition::Not",
-        "Condition::AllOf",
-        "Condition::AnyOf",
-        "Condition::GiftPromised",
-        "EventSpec::Filtered",
-        "ObjectFilter::State",
-        "ObjectState::Kicked",
-        "ObjectFilter::KickedWith",
-    ] {
-        assert!(flow::KINDS.contains(&k), "{k}");
-    }
 }
 
 /// CR 608.2c: "if you control two or more creatures, draw a card" with no
@@ -170,36 +150,24 @@ fn a_filtered_event_leads_with_an_event_condition() {
     );
 }
 
-/// CR 603.10a, 603.4, 608.2h: a self-dies trigger that tests its own source
-/// joins that test into the look-back event filter (`subj_if`), while a dies
-/// trigger of another permanent that tests the source still refuses.
+/// CR 603.10a, 603.4, 608.2h: the "if" of a trigger that looks back tests its source, whether the trigger
+/// hears its own source, another permanent, or a card put into a graveyard from anywhere.
 #[test]
-fn a_source_test_on_a_look_back_trigger_refuses() {
+fn a_source_test_on_a_look_back_trigger_lowers() {
     let src = r#"{"kind":"ObjectMatches","args":{"object":{"kind":"Source"},
         "filter":{"kind":"CardType","args":"Creature"}}}"#;
-    let self_dies = r#"{"ZoneChange":{"from":"Battlefield","to":"Graveyard",
-        "objects":{"kind":"SameObject","args":{"kind":"Source"}}}}"#;
-    let other_dies = r#"{"ZoneChange":{"from":"Battlefield","to":"Graveyard",
-        "objects":{"kind":"CardType","args":"Creature"}}}"#;
-    assert!(ability::ability(&triggered(src, self_dies)).is_ok());
-    assert_eq!(
-        refusal(ability::ability(&triggered(src, other_dies))),
-        "shape:source test on a look-back trigger"
-    );
+    let own = r#"{"kind":"SameObject","args":{"kind":"Source"}}"#;
+    let creature = r#"{"kind":"CardType","args":"Creature"}"#;
+    for (from, objects) in [
+        ("\"Battlefield\"", own),
+        ("\"Battlefield\"", creature),
+        ("null", own),
+    ] {
+        let ev =
+            format!(r#"{{"ZoneChange":{{"from":{from},"to":"Graveyard","objects":{objects}}}}}"#);
+        assert!(ability::ability(&triggered(src, &ev)).is_ok(), "{ev}");
+    }
     assert!(ability::ability(&triggered(src, UPKEEP)).is_ok());
-}
-
-/// CR 603.10a: a to-graveyard trigger from any zone is a look-back too.
-#[test]
-fn a_source_test_on_a_to_graveyard_trigger_refuses() {
-    let src = r#"{"kind":"ObjectMatches","args":{"object":{"kind":"Source"},
-        "filter":{"kind":"CardType","args":"Creature"}}}"#;
-    let ev = r#"{"ZoneChange":{"from":null,"to":"Graveyard",
-        "objects":{"kind":"SameObject","args":{"kind":"Source"}}}}"#;
-    assert_eq!(
-        refusal(ability::ability(&triggered(src, ev))),
-        "shape:source test on a look-back trigger"
-    );
 }
 
 /// A body instruction of a kind that no lane lowers is refused by its name.
@@ -210,6 +178,53 @@ fn other_instructions_keep_todays_refusal() {
             "body":{"instructions":[{"kind":"Repeatable","args":{}}]}}}"#,
     );
     assert_eq!(refusal(ability::ability(&a)), "Instruction::Repeatable");
+}
+
+const AGAIN: &str =
+    r#"{"kind":"Effect","args":{"operation":{"kind":"RepeatProcess"},"result":4294967295}}"#;
+
+/// A spell whose one instruction is the process `process`.
+fn repeated(process: &str) -> Result<Vec<Effect>, String> {
+    let a = json(&format!(
+        r#"{{"kind":"Spell","args":{{"announcement":{{"modes":null,"targets":[]}},
+            "body":{{"instructions":[{process}]}}}}}}"#
+    ));
+    match ability::ability(&a)? {
+        Ability::Spell(b) => Ok(b.effects),
+        other => panic!("a spell: {other:?}"),
+    }
+}
+
+/// CR 608.2, 608.2d: a process that may be repeated is the body, and its last choice does the body
+/// again; one that is repeated a number of times carries the number.
+#[test]
+fn a_repeated_process_is_the_body_done_again() {
+    let may = format!(
+        r#"{{"kind":"Optional","args":{{"decider":{{"kind":"AbilityController"}},"body":{{"instructions":[{AGAIN}]}}}}}}"#
+    );
+    let free = format!(r#"{{"kind":"Repeatable","args":{{"instructions":[{DRAW},{may}]}}}}"#);
+    let draw = Effect::Draw(PlayerSet::One(PlayerRef::You), Num::Fixed(1));
+    assert_eq!(repeated(&free), Ok(vec![draw.clone(), Effect::May(vec![Effect::Again(None)])]));
+    let twice = format!(
+        r#"{{"kind":"RepeatableWithLimit","args":{{"amount":{{"kind":"Constant","args":2}},"body":{{"instructions":[{DRAW},{AGAIN}]}}}}}}"#
+    );
+    assert_eq!(repeated(&twice), Ok(vec![draw, Effect::Again(Some(Num::Fixed(2)))]));
+}
+
+/// A process that is repeated for a payment, one beside other instructions, and one that moves its
+/// target (a second pass would read it as the first did, CR 608.2b) are refused by name.
+#[test]
+fn a_process_repeated_for_a_payment_or_with_its_target_moved_refuses() {
+    let paid = format!(
+        r#"{{"kind":"Repeatable","args":{{"instructions":[{DRAW},{{"kind":"If","args":{{"condition":{{"kind":"PaymentChosen","args":0}},"then":{{"instructions":[{AGAIN}]}},"otherwise":{{"instructions":[]}}}}}}]}}}}"#
+    );
+    assert_eq!(refusal(repeated(&paid)), "shape:process repeated for a payment");
+    let moved = format!(
+        r#"{{"kind":"Repeatable","args":{{"instructions":[{{"kind":"Effect","args":{{"operation":{{"kind":"Destroy","args":{{"objects":{{"kind":"One","args":{{"kind":"Target","args":{{"slot":0,"index":0}}}}}}}}}},"result":0}}}},{AGAIN}]}}}}"#
+    );
+    assert_eq!(refusal(repeated(&moved)), "shape:process that moves its target");
+    let beside = format!(r#"{DRAW},{{"kind":"Repeatable","args":{{"instructions":[{DRAW},{AGAIN}]}}}}"#);
+    assert_eq!(refusal(repeated(&beside)), "Instruction::Repeatable");
 }
 
 /// CR 608.2c: "for each of them" needs a name for the object each pass is about: a loop without

@@ -1,0 +1,90 @@
+# Four seats. CR 605.3a (ruling 2024-09-20): a real 2/2 artifact Spider Toy
+# (Oracle id fd6e1967-237a-41f6-bbf4-2c869f9447c8) has a tap mana ability that
+# adds one mana of any color and puts a nest counter on itself without using
+# the stack. Summoning sick on entry it cannot tap; on p1's next turn while
+# p2's Bolt is on the stack, tapping it for red immediately adds {R} and puts
+# a nest counter on it with an empty p1 stack so p1 can Bolt p2's Bear first.
+scenario real-std-spider-toy-mana-ability-nest-counter-no-stack-fd6e1967-a0
+cites 605.3a
+source cr-rule 605.3a
+seats 4
+format commander
+tag oracle mana-ability any-color counter summoning-sickness stack multiplayer
+def "Stand-in Toy" oracle fd6e1967-237a-41f6-bbf4-2c869f9447c8
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Stand-in Toy" as @doll
+card p1 hand "Stand-in Bolt" as @p1lt
+card p2 battlefield "Stand-in Bear" as @foe
+card p2 battlefield "Stand-in Mountain" as @mtn
+card p2 hand "Stand-in Bolt" as @p2lt
+mana p1 {1}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @doll
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @doll battlefield
+not-offered activate @doll 3
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 main1
+p1 pass
+p2 activate @mtn ability 0
+p2 cast @p2lt
+p2 choose target p3
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @doll 3
+
+[actions]
+p1 activate @doll ability 3
+
+[expect]
+tapped @doll
+counter @doll nest 1
+pool p1 1
+count p1 stack 0
+
+[actions]
+p1 cast @p1lt
+p1 choose target @foe
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @foe graveyard
+life p3 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37

@@ -1,0 +1,67 @@
+# A real creature (Oracle id 143a269a-b9ee-48ba-bd7b-4aa46eb36778) makes creature spells cheaper by
+# the life all of its controller's opponents lost this turn, added up: two of one and two of
+# another, who died of it (ruling 2020-11-10). What its controller lost does not count, an instant
+# costs what it costs, and coloured mana is never less.
+scenario a-real-fiend-counts-the-life-all-opponents-lost
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag static oracle multiplayer
+def "Evidence Stand-in" oracle 143a269a-b9ee-48ba-bd7b-4aa46eb36778
+def "Plain Banishing" oracle 5cf18398-9552-415e-a61f-2c149e35ec3d
+def "Plain Fish" oracle 84122d1e-7657-42fa-8724-c4a3a19729a6
+def "Plain Spark" oracle 1a6e8369-241f-4ddc-b4cd-a974d6b689a7
+def "Blood Payer" oracle 00fc773a-72aa-4b58-a17c-8ac0f17c4c85
+
+[setup]
+card p1 battlefield "Evidence Stand-in" as @fiend
+card p1 battlefield "Blood Payer" as @mine
+card p2 battlefield "Blood Payer" as @second
+card p4 battlefield "Blood Payer" as @fourth
+life p4 2
+card p1 hand "Plain Spark" as @spark
+card p1 hand "Plain Fish" as @fish
+card p1 hand "Plain Banishing" as @other
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @mine ability 0
+p1 pass
+
+[expect]
+not-castable @spark
+
+[actions]
+p2 activate @second ability 0
+p2 pass
+p3 pass
+p4 activate @fourth ability 0
+
+[expect]
+lost p4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+castable @spark
+not-castable @fish
+not-castable @other
+
+[actions]
+p1 cast @spark
+
+[expect]
+pool p1 0

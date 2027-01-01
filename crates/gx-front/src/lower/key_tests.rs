@@ -3,12 +3,7 @@
 use super::*;
 
 #[test]
-fn creature_types_lower_but_custom_variants_refuse() {
-    assert!(lowered("CreatureType::Stub"));
-    assert!(lowered("SubType::Stub"));
-    assert!(!lowered("CreatureType::Custom"));
-    assert!(!lowered("SubType::Custom"));
-    assert!(!lowered("CounterName::Custom"));
+fn a_custom_subtype_refuses_by_name() {
     let custom = crate::json::parse(
         br#"{"kind":"Subtype","args":{"Custom":{"domain":"Creature","name":"Stub"}}}"#,
     )

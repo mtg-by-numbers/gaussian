@@ -1,0 +1,53 @@
+# In p1's turn a spell lets each player put a permanent card onto the battlefield, all at the same time.
+# p2 puts a creature with riot, p3 a land that asks for a card to reveal. p2 answers first, then p3
+# (CR 101.4).
+scenario the-riot-of-an-earlier-player-is-asked-before-a-land
+cites 101.4 614.12a
+source cr-rule 101.4
+seats 4
+format commander
+tag replace choose oracle multiplayer
+def "Card Put" oracle b83a3ba0-249e-4c39-bbf0-cb005413f7d2
+def "Card Riot" oracle b113285c-80b2-46dd-874e-201d26979518
+def "Card Land" oracle 458d2b12-f578-4392-98d3-c3bc83f316c4
+def "Card Show" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Card Put" as @put
+card p2 hand "Card Riot" as @m
+card p3 hand "Card Land" as @l
+card p3 hand "Card Show" as @i
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{U}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @put
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @m
+p3 choose @l
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 1
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose done
+
+[expect]
+decision p1 priority main1
+has-keyword @m haste
+tapped @l
+not-known @i p2

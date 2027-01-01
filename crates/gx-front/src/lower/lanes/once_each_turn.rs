@@ -12,9 +12,6 @@ use crate::lower::ability::triggered as shared_triggered;
 use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
 
-/// The parser kinds this lane lowers: none here (`Operation::PlayersDo` is in `lower::kinds::LOWERED`).
-pub const KINDS: &[&str] = &[];
-
 /// This lane's hooks: the triggered ability.
 pub const HOOKS: Hooks = Hooks {
     triggered: Some(triggered),
@@ -100,15 +97,12 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
     let prog = program(x)?;
     Some(
         shared_triggered(&with_body(x, prog), ev).and_then(|a| match a {
-            // An event condition leads the effects (`flow::filtered`): it is
-            // the row's, not the action's.
-            Ability::Triggered { body, .. }
-                if matches!(body.effects.first(), Some(Effect::Intervening(_))) =>
-            {
-                Err(shape("once each turn with an event condition"))
-            }
             Ability::Triggered { event, mut body } => {
-                body.effects = vec![Effect::MayOnceEachTurn(core::mem::take(&mut body.effects))];
+                // An event condition leads the effects (`flow::filtered`): it is
+                // the row's, not the action's.
+                let led = matches!(body.effects.first(), Some(Effect::Intervening(_)));
+                let steps = body.effects.split_off(usize::from(led));
+                body.effects.push(Effect::MayOnceEachTurn(steps));
                 Ok(Ability::Triggered { event, body })
             }
             _ => Err(shape("once each turn outside a trigger")),

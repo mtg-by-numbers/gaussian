@@ -1,0 +1,37 @@
+# 3db8466c (ruling of 2014-11-07): p1 may choose the same opponent twice. p4 creates three Spirits and gains
+# 6 life, as p1 does.
+scenario a-real-offering-gives-one-opponent-both-of-its-parts
+cites 111.2
+source cr-rule 111.2
+seats 4
+format commander
+tag token player-choice oracle multiplayer
+def "Card A" oracle 3db8466c-864f-48ba-b617-f2c863dfdcbd
+
+[setup]
+card p1 hand "Card A" as @s
+mana p1 {W}{3}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p4
+p1 choose p4
+
+[expect]
+tokens p1 3
+tokens p4 3
+tokens p2 0
+life p1 46
+life p4 46
+life p2 40
+life p3 40

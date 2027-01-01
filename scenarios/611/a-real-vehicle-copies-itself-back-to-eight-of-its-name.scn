@@ -1,0 +1,61 @@
+# p1 has eight of Oracle id 6ffe71c0-acb5-4ba9-8c2f-719330e1ea69 and sacrifices one to the ability of Oracle id 51c0b46c-c379-420a-a4a4-d18724c759aa: seven are
+# no creatures. As the end step begins each of the seven makes a copy of itself; with the first token there are eight
+# again, and the token is a creature too.
+scenario a-real-vehicle-copies-itself-back-to-eight-of-its-name
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format duel
+tag static oracle name vehicle token
+def "Stand-in Airship" oracle 6ffe71c0-acb5-4ba9-8c2f-719330e1ea69
+def "Stand-in Construct" oracle 51c0b46c-c379-420a-a4a4-d18724c759aa
+
+[setup]
+card p1 battlefield "Stand-in Airship" as @v1
+card p1 battlefield "Stand-in Airship" as @v2
+card p1 battlefield "Stand-in Airship" as @v3
+card p1 battlefield "Stand-in Airship" as @v4
+card p1 battlefield "Stand-in Airship" as @v5
+card p1 battlefield "Stand-in Airship" as @v6
+card p1 battlefield "Stand-in Airship" as @v7
+card p1 battlefield "Stand-in Airship" as @v8
+card p1 battlefield "Stand-in Construct" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[expect]
+has-type @v1 creature
+
+[actions]
+p1 activate @c ability 0
+p1 choose @v8
+
+[expect]
+zone @v8 graveyard
+not-type @v1 creature
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+power @c 4
+count p1 hand 1
+
+[actions]
+p1 pass
+p2 pass
+p1 order 0
+p1 order 1
+p1 order 2
+p1 order 3
+p1 order 4
+p1 order 5
+p1 pass
+p2 pass
+
+[expect]
+has-type @v1 creature
+has-type @v7 creature

@@ -3,6 +3,7 @@
 //! eight-seat buffer, so a fold takes either.
 
 use super::*;
+use crate::event::EventKind;
 
 /// A mark buffer of any length, as `emit` sees it: the four-seat and the
 /// eight-seat stores hold buffers of different lengths, each sized from its
@@ -41,8 +42,21 @@ pub trait MarkOps: Copy {
     fn push(&mut self, rec: UndoRec, prior: &[u8]) -> Result<bool, CapacityExceeded>;
     /// [`MarkBuffer::push_data`]: a record whose region the caller checked.
     fn push_data(&mut self, rec: UndoRec, prior: &[u8]) -> Result<bool, CapacityExceeded>;
+    /// [`MarkBuffer::push_image`].
+    fn push_image<const N: usize>(
+        &mut self,
+        rec: UndoRec,
+        prior: &[u8; N],
+    ) -> Result<bool, CapacityExceeded>;
     /// [`MarkBuffer::push_keep`].
     fn push_keep(&mut self, event: u16, events: &[Event]) -> Result<bool, CapacityExceeded>;
+    /// [`MarkBuffer::push_keep_of`].
+    fn push_keep_of(
+        &mut self,
+        owner: MarkHandle,
+        event: u16,
+        events: &[Event],
+    ) -> Result<bool, CapacityExceeded>;
     /// [`MarkBuffer::push_keep_data`].
     fn push_keep_data(
         &mut self,
@@ -56,6 +70,8 @@ pub trait MarkOps: Copy {
     fn full_mark(&self, h: MarkHandle) -> Option<FullMark>;
     /// [`MarkBuffer::word_at_mark`].
     fn word_at_mark(&self, h: MarkHandle, pool_id: u16, word: usize) -> Option<u32>;
+    /// [`MarkBuffer::keeps_kind`].
+    fn keeps_kind(&self, h: MarkHandle, kind: EventKind) -> bool;
     /// [`MarkBuffer::truncate_to`].
     fn truncate_to(&mut self, head: usize);
     /// [`MarkBuffer::close`].
@@ -136,8 +152,24 @@ impl<const LEN: usize> MarkOps for MarkBuffer<LEN> {
     fn push_data(&mut self, rec: UndoRec, prior: &[u8]) -> Result<bool, CapacityExceeded> {
         Self::push_data(self, rec, prior)
     }
+    #[inline(always)]
+    fn push_image<const N: usize>(
+        &mut self,
+        rec: UndoRec,
+        prior: &[u8; N],
+    ) -> Result<bool, CapacityExceeded> {
+        Self::push_image(self, rec, prior)
+    }
     fn push_keep(&mut self, event: u16, events: &[Event]) -> Result<bool, CapacityExceeded> {
         Self::push_keep(self, event, events)
+    }
+    fn push_keep_of(
+        &mut self,
+        owner: MarkHandle,
+        event: u16,
+        events: &[Event],
+    ) -> Result<bool, CapacityExceeded> {
+        Self::push_keep_of(self, owner, event, events)
     }
     fn push_keep_data(
         &mut self,
@@ -155,6 +187,9 @@ impl<const LEN: usize> MarkOps for MarkBuffer<LEN> {
     }
     fn word_at_mark(&self, h: MarkHandle, pool_id: u16, word: usize) -> Option<u32> {
         Self::word_at_mark(self, h, pool_id, word)
+    }
+    fn keeps_kind(&self, h: MarkHandle, kind: EventKind) -> bool {
+        Self::keeps_kind(self, h, kind)
     }
     #[cold]
     #[inline(never)]

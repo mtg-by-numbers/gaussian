@@ -1,0 +1,70 @@
+# CR 508.1b, 508.1c: at the end step of p1 the players p2 and p4 draw and p3 does not. In their next turn p2 can't attack p1, the planeswalker of p1 or the
+# battle that p1 controls, though p3 protects it (310.9). They can attack p3 and the battle of p3 that p1 protects. p3, who drew nothing, can attack p1.
+scenario a-real-host-and-their-permanents-are-safe-from-those-who-drew
+cites 508.5 310.9
+source cr-rule 508.5
+seats 4
+format commander
+tag combat duration battle planeswalker oracle multiplayer
+def "Kind Host" oracle 8a6eda31-2791-4def-b9e7-3adde155a4f0
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Blue Mage" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+def "Far Siege" oracle 1e5a5a7d-2c34-4e56-96e9-ebcf7745a03c
+
+[setup]
+card p1 battlefield "Kind Host" as @d
+card p1 battlefield "Blue Mage" as @j counter loyalty 3
+card p1 battlefield "Far Siege" as @mine counter defense 5
+card p3 battlefield "Far Siege" as @theirs counter defense 5
+protector @mine p3
+protector @theirs p1
+card p2 battlefield "Plain Bear" as @b2
+card p3 battlefield "Plain Bear" as @b3
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+p2 choose yes
+p3 choose no
+p4 choose yes
+
+[expect]
+count p2 hand 1
+count p3 hand 0
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+not-offered attack @b2 p1
+not-offered attack @b2 @j
+not-offered attack @b2 @mine
+offered attack @b2 p3
+offered attack @b2 @theirs
+
+[actions]
+p2 attack done
+p2 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+offered attack @b3 p1
+offered attack @b3 @j
+decision p3 attackers attackers

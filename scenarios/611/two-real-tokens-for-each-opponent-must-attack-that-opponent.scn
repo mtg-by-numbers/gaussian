@@ -1,0 +1,46 @@
+scenario two-real-tokens-for-each-opponent-must-attack-that-opponent
+cites 611.2e
+source cr-rule 611.2e
+seats 3
+format commander
+tag token attack requirement multiplayer oracle
+def "Ember Flock" oracle 943fc88d-c281-46bb-9dc7-1052f789362b
+
+[setup]
+card p1 hand "Ember Flock" as @f
+await @t "Elemental"
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @f
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+tokens p1 4 creature
+has-keyword @t flying
+has-keyword @t haste
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+done-not-offered
+offered attack @t p2
+not-offered attack @t p3
+
+[actions]
+p1 attack @t p2
+
+[expect]
+decision p1 attackers attackers
+done-not-offered

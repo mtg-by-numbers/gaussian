@@ -34,19 +34,37 @@ group! {
     /// Several counters put at once are one occurrence for a row that hears
     /// each counter (CR 603.2c, 122.6 broken).
     PutOneOccurrence,
+    /// The row of an effect about "you put counters" hears every player (CR 109.5, 122.6 broken).
+    MadeRowHearsEveryPutter,
+    /// `ADD_COUNTERS` ignores an explicit putting seat and credits the ability's controller (CR 122.6 broken).
+    PutterIsAbilityController,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::OpNamesNoPutter, "add-counters-op-names-no-putter"),
-    (M::PutterIsRecipientController, "counter-putter-is-recipient-controller"),
-    (M::RemoveOpNamesNoRemover, "remove-counters-op-names-no-remover"),
+    (
+        M::PutterIsRecipientController,
+        "counter-putter-is-recipient-controller",
+    ),
+    (
+        M::RemoveOpNamesNoRemover,
+        "remove-counters-op-names-no-remover",
+    ),
     (M::CostNamesNoPayer, "counter-cost-names-no-payer"),
-    (M::NoRemoverIsActiveSeat, "removal-by-no-player-is-the-active-seat"),
+    (
+        M::NoRemoverIsActiveSeat,
+        "removal-by-no-player-is-the-active-seat",
+    ),
     (M::RemoverIsHolder, "removal-by-the-holder"),
     (M::RemovalOneOccurrence, "removed-counters-one-occurrence"),
-    (M::DamageCountersNameNoPutter, "damage-counters-name-no-putter"),
+    (
+        M::DamageCountersNameNoPutter,
+        "damage-counters-name-no-putter",
+    ),
     (M::PutOneOccurrence, "put-counters-one-occurrence"),
+    (M::MadeRowHearsEveryPutter, "made-row-hears-every-putter"),
+    (M::PutterIsAbilityController, "add-counters-putter-is-controller"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -55,6 +73,20 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::MadeRowHearsEveryPutter,
+        &["122.6"],
+        &["one-more-counter-is-put-by-the-player-who-made-the-effect"],
+    ),
+    (
+        M::PutterIsAbilityController,
+        &["122.6"],
+        &[
+            "a-real-opponent-who-puts-a-counter-by-another-players-ability-is-credited",
+            "a-real-opponent-who-amasses-by-another-players-ability-is-credited",
+            "a-real-upkeep-player-who-puts-a-flood-counter-is-credited",
+        ],
+    ),
     (
         M::OpNamesNoPutter,
         &["122.6a", "122.6"],
@@ -97,6 +129,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "counters-from-a-real-infect-source-are-put-by-its-controller",
             "counters-from-a-stolen-infect-source-are-put-by-its-last-controller",
             "counters-from-real-wither-combat-damage-are-put-by-the-attacker",
+            "a-real-source-that-left-still-put-the-counters-its-damage-became",
         ],
     ),
     (
@@ -114,8 +147,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::OpNamesNoPutter, "gx-core::exec::seat_ops"),
     (M::PutterIsRecipientController, "gx-core::replace::filters"),
+    (M::MadeRowHearsEveryPutter, "gx-core::replace::filters"),
     (M::RemoveOpNamesNoRemover, "gx-core::exec::seat_ops"),
-    (M::CostNamesNoPayer, "gx-core::control::activate::costs::counters"),
+    (
+        M::CostNamesNoPayer,
+        "gx-core::control::activate::costs::counters",
+    ),
     (M::NoRemoverIsActiveSeat, "gx-core::trigger::last_removed"),
     (M::RemoverIsHolder, "gx-core::trigger::program"),
     (M::RemovalOneOccurrence, "gx-core::trigger::last_removed"),

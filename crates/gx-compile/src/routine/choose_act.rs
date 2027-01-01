@@ -22,8 +22,8 @@ mod rest;
 
 use super::{Compiled, Text, dest, filter_ref, player, sacrifice};
 use crate::filter::Refusal;
-use gx_ir::effect::{ChooseActKind, Effect};
-use gx_ir::filter::{Filter, ObjSet, Zone};
+use gx_ir::effect::{ChooseAct, ChooseActKind, Effect};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, Zone};
 
 /// Whether `e` is one of the choose-then-act effects [`line`] compiles.
 pub(super) fn takes(e: &Effect) -> bool {
@@ -38,13 +38,23 @@ pub(super) fn takes(e: &Effect) -> bool {
 
 /// Compiles `Effect::ChooseAct(x)` into `t`.
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let x = match e {
-        Effect::ChooseAct(x) => x,
-        Effect::ChooseRest(x) => return rest::line(x, c, t),
-        Effect::ChooseKinds(x) => return kinds::line(x, c, t),
-        Effect::ChooseEach(x) => return each::line(x, c, t),
-        _ => return Ok(()),
-    };
+    match e {
+        Effect::ChooseAct(x) => one_act(x, false, c, t),
+        Effect::ChooseRest(x) => rest::line(x, c, t),
+        Effect::ChooseKinds(x) => kinds::line(x, c, t),
+        Effect::ChooseEach(x) => each::line(x, c, t),
+        _ => Ok(()),
+    }
+}
+
+/// Compiles `x`, or with `upto` "you may [act on] a permanent": the pick of one is the question, and none is the no
+/// (CR 608.2d).
+pub(super) fn one_act(
+    x: &ChooseAct,
+    upto: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     if !c.adds.is_empty() {
         return Err("engine:choose act in a mana ability".into());
     }
@@ -76,10 +86,11 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     } else {
         x.n
     };
-    let word = if n > 1 {
+    let word = if n > 1 || upto {
         let k = t.reg()?;
-        t.lines
-            .push(format!("ADD r{k}, {seat}, #{}", u32::from(n) << 8));
+        let most = if n > 1 { u32::from(n) << 8 } else { 0 };
+        let least = if upto { sacrifice::CHOOSE_OBJ_UPTO } else { 0 };
+        t.lines.push(format!("ADD r{k}, {seat}, #{}", most | least));
         format!("r{k}")
     } else {
         seat
@@ -91,7 +102,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             .push(format!("MOVE_SET s{set_reg}, #{zone}, #{cause}"));
         return super::linked::moved(set_reg, zone, t);
     }
-    act_on(x.act, set_reg, t)?;
+    act_on(x.act, x.player == PlayerRef::You, set_reg, t)?;
     t.next = mark;
     Ok(())
 }
@@ -135,8 +146,14 @@ pub(super) fn moved_to(act: ChooseActKind, c: &mut Compiled) -> Result<Option<(u
 
 /// Emits the act on the permanents of set register `set_reg`: one batch of
 /// `DESTROY`, `DESTROY_NO_REGEN`, `TAP` or `UNTAP` over its members (CR 608.2d,
-/// 701.8a, 701.26). A move is the caller's `MOVE_SET`.
-pub(super) fn act_on(act: ChooseActKind, set_reg: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
+/// 701.8a, 701.26). A move is the caller's `MOVE_SET`. A player other than the controller who
+/// chooses what to tap taps it (`by_you` false): "that player taps an untapped creature they control".
+pub(super) fn act_on(
+    act: ChooseActKind,
+    by_you: bool,
+    set_reg: u8,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     let op = match act {
         ChooseActKind::Destroy => "DESTROY",
         ChooseActKind::DestroyNoRegen => "DESTROY_NO_REGEN",
@@ -147,7 +164,11 @@ pub(super) fn act_on(act: ChooseActKind, set_reg: u8, t: &mut Text<'_>) -> Resul
     t.lines.push("BATCH_OPEN".into());
     let head = t.pc();
     t.lines.push(String::new());
-    t.lines.push(format!("{op} r{o}"));
+    t.lines.push(if act == ChooseActKind::Tap && !by_you {
+        format!("TAP r{o}, #{}", gx_prog::op::TAPPED_BY_ITS_CONTROLLER)
+    } else {
+        format!("{op} r{o}")
+    });
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
     t.lines.push("BATCH_CLOSE".into());

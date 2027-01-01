@@ -62,6 +62,8 @@ fn a_copy_change_compiles_to_copy_value_and_a_part() {
             from_regs: true,
             live: None,
             block: None,
+            end_cost: None,
+            trigger_again: false,
         })
     );
     // The part's two registers are live at the effect: eight scalar registers.
@@ -97,34 +99,45 @@ fn a_copy_change_beside_an_x_pump_refuses() {
     );
 }
 
-/// CR 608.2h, 707.2: a copy of a permanent that the same body returned to a hand or exiled is not
-/// built (#7797): its op would read the card that the permanent became. The copy of a creature that
-/// died, and of a card that left a graveyard, stay.
+/// CR 608.2h, 707.2: a copy of a permanent that the same body returned to a hand or exiled reads
+/// the target as it was, kept before the move (#7797). A card the text names as the object the move
+/// made (a375b935), and a creature that died (b8ee0dfc), keep no copy of a target.
 #[test]
-fn a_copy_of_a_permanent_that_left_is_refused_by_name() {
+fn a_copy_of_a_permanent_that_left_reads_the_reference_kept_before_the_move() {
     use gx_front::{census::Schema, lower, ogram};
     let Some(dir) = ogram::default_dir() else {
         println!("copy_of: SKIP: {}", ogram::ABSENT);
         return;
     };
-    const OFF: [&str; 4] = ["1c6f95fd", "4489f362", "7e49f689", "a200daec"];
-    const ON: [&str; 4] = ["1a2ab12a", "87bcc935", "a375b935", "b8ee0dfc"];
+    const KEPT: [&str; 4] = ["1c6f95fd", "4489f362", "7e49f689", "a200daec"];
+    const NOT: [&str; 2] = ["a375b935", "b8ee0dfc"];
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
     let schema = Schema::new(&rel.schema).expect("schema");
     let st = Subtypes::default();
     let mut seen = Vec::new();
     rel.faces(|f, _| {
         let id = f.oracle_id.get(..8).unwrap_or("").to_owned();
-        let off = OFF.contains(&id.as_str());
-        if !off && !ON.contains(&id.as_str()) {
+        let kept = KEPT.contains(&id.as_str());
+        if !kept && !NOT.contains(&id.as_str()) {
             return;
         }
-        let card = lower::judge(&schema, f).expect("the front lowers it");
-        let got = compile(&card.card, &st).err();
-        let want = off.then(|| "engine:copy of a permanent that left".to_owned());
-        assert_eq!(got, want, "{id}");
+        let card = lower::judge(&schema, f).expect("the front lowers it").card;
+        let row = compile(&card, &st).expect("it compiles");
+        let is = |o: &gx_prog::op::d02_ir_program_filters::Op, c: Opcode| o.code() == c as u16;
+        let copies = |o: &&_| {
+            is(o, Opcode::CopyValue)
+                || is(o, Opcode::CreateTokenCopy)
+                || is(o, Opcode::CreateTokenCopyExcept)
+        };
+        let (ops, copy) = core::iter::once(&row.ops)
+            .chain(row.triggers.iter().map(|t| &t.ops))
+            .find_map(|ops| Some((ops, ops.iter().find(copies)?)))
+            .unwrap_or_else(|| panic!("{id} copies nothing"));
+        let first = ops.first().expect("an op");
+        let reads_kept = is(first, Opcode::Load) && first.b == 0 && copy.b == first.a;
+        assert_eq!(reads_kept, kept, "{id}: {ops:?}");
         seen.push(id);
     })
     .expect("the release reads");
-    assert_eq!(seen.len(), OFF.len() + ON.len(), "{seen:?}");
+    assert_eq!(seen.len(), KEPT.len() + NOT.len(), "{seen:?}");
 }

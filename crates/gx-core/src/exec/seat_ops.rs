@@ -93,6 +93,9 @@ impl Exec<'_> {
         if count > 0 {
             self.need_flush(pc)?;
         }
+        if self.drew_otherwise(g, d, (s, count), pc)? {
+            return Ok(());
+        }
         // One batch per draw, so `iter` counts the draws done; a restart
         // continues from there (W4-7).
         // A restart past the last draw keeps the card that draw left (`Exec::aux`).
@@ -108,7 +111,8 @@ impl Exec<'_> {
             }
             let top = {
                 let r = g.regions();
-                let lib = zone::segment(r.order, r.zones, r.index, zone::library(s as usize));
+                let lib = (zone::library(s as usize), r.n);
+                let lib = zone::cards(r.order, r.zones, r.index, r.slots, lib);
                 zone::drawn(lib, 0).and_then(|slot| {
                     r.slots.get(slot as usize).map(|sl| ObjRef {
                         slot,
@@ -161,6 +165,33 @@ impl Exec<'_> {
             }
         }
         Ok(())
+    }
+
+    /// Whether something else is done in place of all the `count` cards that `s` is about to draw by this
+    /// instruction (CR 121.2a, 616.1g): it is staged then, before any of them is looked at.
+    #[inline(always)]
+    fn drew_otherwise<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        of: (u8, u32),
+        pc: u16,
+    ) -> Result<bool, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        if self.iter != 0 || self.aux != 0 {
+            return Ok(false);
+        }
+        let Some(ev) = crate::replace::whole_draw(g, d, &mut self.work.derive, of)
+            .map_err(|e| ExecError::Act { pc, err: e.into() })?
+        else {
+            return Ok(false);
+        };
+        self.drawn = None;
+        // Its one batch is all of them: the restart behind it draws no more.
+        self.iter = u16::MAX - 1;
+        self.stage(ev, pc).map(|()| true)
     }
 
     /// Writes one draw of `top` by seat `s`. When it waits on a question, `aux` keeps the card for
@@ -275,6 +306,7 @@ impl Exec<'_> {
         // CR 607.2, 106.1: "one mana of the chosen colour" is the colour the
         // source chose as it entered; a source with no choice adds nothing
         // (CR 106.5).
+        let white = gx_state::mutant::on("chosen-colour-mana-is-white");
         let colour = if mana::ty(mana::key_of(w)) == mana::CHOSEN {
             // `ctx.source` is the object reference of the ability's source
             // (CR 113.7), whose mark the colour comes from.
@@ -285,12 +317,14 @@ impl Exec<'_> {
                 gx_prog::chosen::one(gx_prog::chosen::kind::COLOUR),
             )
             .col()
+            // Engine point (CR 607.2d): wrong, it is white whatever was chosen, or nothing.
+            .map_or(white.then_some(0), |c| Some(if white { 0 } else { c }))
         } else {
             None
         };
         // CR 607.2d, 106.6: mana limited to creature spells of the chosen type
-        // takes the rank of the creature type the source chose; none adds
-        // nothing (CR 106.5).
+        // takes the rank of the creature type the source chose; with none it pays
+        // for nothing (ruling of 2022-02-18).
         let rank = if mana::of_type(mana::attr(mana::key_of(w))) {
             let ty = crate::chosen::marks_resolving(
                 g,
@@ -299,10 +333,18 @@ impl Exec<'_> {
                 gx_prog::chosen::one(gx_prog::chosen::kind::TYPE),
             )
             .ty();
-            let rank = self.work.derive.prog.creature_rank(ty);
+            let prog = self.work.derive.prog;
+            // Engine point (CR 106.6): wrong, a source that chose no type adds nothing.
+            if ty == 0 && gx_state::mutant::on("mana-of-no-type-not-added") {
+                return Ok(());
+            }
+            let rank = match ty {
+                0 => crate::mana::typed::no_type(prog.typed_mana_asks()),
+                _ => prog.creature_rank(ty),
+            };
             // A chosen type the program gave no rank (more named types than
             // ranks) is a capacity stall, never mana lost without a word.
-            if rank == 0 && ty != 0 {
+            if rank == 0 {
                 return Err(ExecError::Staging(pc));
             }
             rank
@@ -313,7 +355,81 @@ impl Exec<'_> {
             return Ok(());
         };
         let w = crate::mana::with_snow(w, self.source_is_snow(g, d, pc)?);
+        let w = self.with_source(g, d, (w, s), pc)?;
         self.stage(Event::new(K::AddMana, 0).with_seat(s).with_c(w), pc)?;
+        Ok(())
+    }
+
+    /// Mana word `w` with what the program's cards ask of its source (CR 106.3), `ctx.source` as it is, as it
+    /// was when the ability's costs were paid, or its held LKI row (CR 113.7a).
+    #[inline]
+    fn with_source<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        (w, seat): (u32, u8),
+        pc: u16,
+    ) -> Result<u32, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        if self.work.derive.prog.mana_sources().is_empty() {
+            return Ok(w);
+        }
+        let src = self.ctx_of(Ctx::Source);
+        let from = if src < SEAT_LIMIT {
+            0
+        } else if let Some(si) = super::live(g, src) {
+            self.work
+                .derive
+                .pull(&*g, d, gx_view::derive::ViewId::Chars)
+                .map_err(super::derive_err(pc))?;
+            let from = crate::mana::spent::answers_of(self.work.derive.prog, &*d, si as u16);
+            self.of_itself(g, (src, seat), from, pc)?;
+            from
+        } else if let Some(from) = self.source_from {
+            // Engine point (CR 106.3, 113.7a): wrong, a source its own cost took away was nothing.
+            if gx_state::mutant::on("mana-of-a-gone-source-of-nothing") {
+                0
+            } else {
+                from
+            }
+        } else {
+            let e = crate::act::held_lki(g, self.group, src);
+            e.map_or(0, |e| {
+                crate::mana::spent::answers(self.work.derive.prog, &e)
+            })
+        };
+        // A permanent that is gone asks nothing of its own mana any more.
+        let from = if src >= SEAT_LIMIT && super::live(g, src).is_none() {
+            from & !gx_prog::mana_rider::of_itself(self.work.derive.prog.mana_sources())
+        } else {
+            from
+        };
+        // No class says so of this mana: a capacity stall, never a unit that keeps quiet about it.
+        crate::mana::spent::of_source(self.work.derive.prog, w, from).ok_or(ExecError::Staging(pc))
+    }
+
+    /// Notes that the permanent `src`, whose answers are `from`, is the one whose mana `seat` has, for each question
+    /// it asks of itself (CR 106.3; `link::PRODUCED`).
+    fn of_itself<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        (src, seat): (u32, u8),
+        from: u8,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let prog = self.work.derive.prog;
+        let asked = from & gx_prog::mana_rider::of_itself(prog.mana_sources());
+        for k in (0..8u8).filter(|k| asked >> k & 1 != 0) {
+            let made = crate::mana::spent::produce(g, prog, (src, seat, k));
+            if let Some((set, clear)) = made.map_err(|()| ExecError::Staging(pc))? {
+                for ev in clear {
+                    self.stage(ev, pc)?;
+                }
+                self.stage(set, pc)?;
+            }
+        }
         Ok(())
     }
 
@@ -379,6 +495,45 @@ impl Exec<'_> {
         self.stage(ev, pc)
     }
 
+    /// Resolves the counter immediate `b` of `ADD_COUNTERS`/`REMOVE_COUNTERS` into
+    /// `(raw_kind, putting_seat)` (CR 122.6, 608.2d). Returns `Ok(None)` when the
+    /// named kind or putting seat is absent.
+    fn counter_kind_and_putter<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        b: Arg,
+        (pc, op): (u16, Opcode),
+    ) -> Result<Option<(u16, u8)>, ExecError> {
+        let raw_arg = Self::imm(b);
+        let putter_reg = (op == Opcode::AddCounters)
+            .then(|| gx_prog::op::counter_putter(raw_arg))
+            .flatten();
+        let b_kind = if op == Opcode::AddCounters {
+            raw_arg & gx_prog::op::COUNTER_KIND_MASK
+        } else {
+            raw_arg
+        };
+        let Some(raw) = self.counter_named(routine, b_kind, (pc, op))? else {
+            return Ok(None);
+        };
+        let putter = if let Some(reg) = putter_reg
+            && !gx_state::mutant::on("add-counters-putter-is-controller")
+        {
+            let Some(seat_val) = self.val(routine, Arg::Reg(reg), pc, op)? else {
+                return Ok(None);
+            };
+            let s = Self::seat(g, seat_val, pc, op)?;
+            if departed(g, s) {
+                return Ok(None);
+            }
+            s
+        } else {
+            self.ctx_of(Ctx::Controller) as u8
+        };
+        Ok(Some((raw, putter)))
+    }
+
     /// `ADD_COUNTERS`/`REMOVE_COUNTERS`: CR 122.1 puts them on a permanent or
     /// a player; a negative count does nothing (CR 107.1b).
     pub(super) fn counters<G: EmitStore + ?Sized>(
@@ -394,9 +549,11 @@ impl Exec<'_> {
         else {
             return Ok(());
         };
-        let raw = Self::imm(b);
+        let Some((raw, putter)) = self.counter_kind_and_putter(g, routine, b, (pc, op))? else {
+            return Ok(());
+        };
         if raw == KINDS_OF_COUNTER && op == Opcode::AddCounters {
-            return self.put_counters_of(g, (o, n), pc);
+            return self.put_counters_of(g, (o, n), putter, pc);
         }
         let scaled = raw == EACH_KIND_COUNTER;
         let (entering, id) = Self::counter_id(op, if scaled { 0 } else { raw });
@@ -404,7 +561,7 @@ impl Exec<'_> {
         // CR 701.34a: counter id 0 of an `ADD_COUNTERS` is "one of each kind
         // the target already has" (proliferate), staged one row per kind.
         let every = id == 0 && (op == Opcode::AddCounters || scaled) && !entering;
-        if (id == 0 && !every) || id > 0xff || count > 0xFFFF || (scaled && o < SEAT_LIMIT) {
+        if (id == 0 && !every) || id > 0xff || count > 0xFFFF {
             return Err(ExecError::Operand { pc, op });
         }
         if count == 0 {
@@ -422,6 +579,8 @@ impl Exec<'_> {
         } else {
             K::RemoveCounters
         };
+        // CR 609.3, 122.1: of one kind no more come off than are there; a trigger may ask how many.
+        let off = op == Opcode::RemoveCounters && !every;
         let mut kinds = [0u8; 256];
         let mut held = 0usize;
         let ev = if o < SEAT_LIMIT {
@@ -434,50 +593,69 @@ impl Exec<'_> {
             if every {
                 held = super::counters::seat_kinds_on(g, usize::from(s), &mut kinds);
             }
-            // Provenance (CR 122.6): the object that puts or removes them rides
-            // in `b`; `seat` is the seat that holds them.
-            Event::new(kind, 0)
-                .with_seat(s)
-                .with_b(self.ctx_of(Ctx::Source))
-                .with_c(cw)
-        } else {
-            match live_existing(g, o) {
-                Some(si) => {
-                    // CR 122.1: a counter is never put on or removed from an ability.
-                    if g.regions()
-                        .slots
-                        .get(si)
-                        .is_none_or(|s| s.stack_source != 0)
-                    {
-                        return Ok(());
-                    }
-                    if every {
-                        held = super::counters::kinds_on(g, si, &mut kinds);
-                    }
-                    let mut cw = cw;
-                    if op == Opcode::RemoveCounters && !every {
-                        // CR 609.3, 122.1: no more than are there; a trigger may ask how many.
-                        let there = super::counters::counters_on(g, si, id as u8);
-                        let more = gx_state::mutant::on("removed-counters-are-the-asked");
-                        let n = if more { count } else { count.min(there) };
-                        if n == 0 {
-                            return Ok(());
-                        }
-                        cw = u32::from(id) | n << 8;
-                    }
-                    self.by_controller(Event::new(kind, 0).with_a(o).with_c(cw))
-                }
-                None => return Ok(()),
+            let there = super::counters::seat_counter(g, usize::from(s), id as u8);
+            let n = if off { count.min(there) } else { count };
+            if n == 0 {
+                return Ok(());
             }
+            let cw = u32::from(id) | n << 8;
+            self.on_seat(Event::new(kind, 0).with_c(cw), s)
+        } else {
+            let Some(si) = live_existing(g, o) else {
+                return Ok(());
+            };
+            // CR 122.1: a counter is never put on or removed from an ability.
+            if g.regions()
+                .slots
+                .get(si)
+                .is_none_or(|s| s.stack_source != 0)
+            {
+                return Ok(());
+            }
+            if every {
+                held = super::counters::kinds_on(g, si, &mut kinds);
+            }
+            let mut cw = cw;
+            if off {
+                let there = super::counters::counters_on(g, si, id as u8);
+                let more = gx_state::mutant::on("removed-counters-are-the-asked");
+                let n = if more { count } else { count.min(there) };
+                if n == 0 {
+                    return Ok(());
+                }
+                cw = u32::from(id) | n << 8;
+            }
+            self.by_seat(Event::new(kind, 0).with_a(o).with_c(cw), putter)
         };
         let each = every.then_some((kinds.get(..held).unwrap_or(&[]), count, scaled));
         self.stage_kinds(g, (ev, o), each, pc)
+    }
+
+    /// `ev`, a counter row on player `s`: the object that puts or removes them rides in `b` (CR 122.6), and
+    /// `seat` is the seat that holds them.
+    fn on_seat(&self, ev: Event, s: u8) -> Event {
+        ev.with_seat(s).with_b(self.ctx_of(Ctx::Source))
+    }
+
+    /// The event of putting the counters `cw` on `to`, a seat or an object.
+    pub(super) fn put_event(&self, to: u32, cw: u32) -> Event {
+        let ev = Event::new(K::AddCounters, 0).with_c(cw);
+        match to < SEAT_LIMIT {
+            true => self.on_seat(ev, to as u8),
+            false => self.by_controller(ev.with_a(to)),
+        }
     }
 
     /// `ev`, a counter row on an object, with the source that puts or removes
     /// the counters in `b` and the player who does in `seat`: the ability's
     /// controller (CR 122.6, 122.6a; a move is a removal and a put, CR 122.5).
     pub(super) fn by_controller(&self, ev: Event) -> Event {
+        self.by_seat(ev, self.ctx_of(Ctx::Controller) as u8)
+    }
+
+    /// `ev`, a counter row on an object, crediting `seat` as the player who puts
+    /// or removes the counters (CR 122.6, 122.6a).
+    pub(super) fn by_seat(&self, ev: Event, seat: u8) -> Event {
         let ev = ev.with_b(self.ctx_of(Ctx::Source));
         // Engine points (`gx-scenario` `eng_counter_putter`): the row names no
         // seat, so "you put" or "you remove" hears the active player.
@@ -486,11 +664,7 @@ impl Exec<'_> {
         } else {
             gx_state::mutant::on("remove-counters-op-names-no-remover")
         };
-        if none {
-            ev
-        } else {
-            ev.with_seat(self.ctx_of(Ctx::Controller) as u8)
-        }
+        if none { ev } else { ev.with_seat(seat) }
     }
 
     /// Stages `ev`, or (`each`, an id 0 `ADD_COUNTERS`) one row per kind: each kind
@@ -508,8 +682,13 @@ impl Exec<'_> {
         };
         for &k in kinds {
             let each = if scaled {
-                let si = live_existing(g, o).unwrap_or(0);
-                super::counters::counters_on(g, si, k).saturating_mul(count)
+                let has = if o < SEAT_LIMIT {
+                    super::counters::seat_counter(g, o as usize, k)
+                } else {
+                    let si = live_existing(g, o).unwrap_or(0);
+                    super::counters::counters_on(g, si, k)
+                };
+                has.saturating_mul(count)
             } else {
                 count
             };

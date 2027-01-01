@@ -1,0 +1,53 @@
+# A player can't sacrifice a permanent they don't control (CR 701.21a), so the ability a real
+# Equipment (Oracle id ccc2eb6d-21cf-45cf-b4e4-4b2a2517136a, and 64c7e03d-ba38-4979-8889-9bf0e7b8c66e)
+# gives can't be activated while another player controls the Equipment, though their own creature has it
+# and they have another Equipment of that name. With both under one player it is offered. Four seats.
+scenario a-real-given-ability-can-not-sacrifice-an-equipment-another-player-controls
+cites 701.21a 201.5a 118.3
+source cr-rule 701.21a
+seats 4
+format commander
+tag grant activate cost oracle attach multiplayer
+def "Stand-in Maul" oracle ccc2eb6d-21cf-45cf-b4e4-4b2a2517136a
+def "Stand-in Lever" oracle 64c7e03d-ba38-4979-8889-9bf0e7b8c66e
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Giant" as @giant
+card p2 battlefield "Stand-in Maul" as @theirs attached @bear
+card p1 battlefield "Stand-in Maul" as @mine
+card p2 battlefield "Stand-in Lever" as @lever attached @giant
+card p1 battlefield "Stand-in Lever" as @own attached @giant
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {6}{W}{W}
+turn p1 main1
+priority p1
+
+[expect]
+power @bear 3
+not-offered activate @bear 0
+power @giant 5
+
+[actions]
+p1 activate @giant ability 1 target @theirs sacrifice @own
+
+[expect]
+zone @own graveyard
+zone @lever battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @theirs graveyard
+zone @mine battlefield
+zone @lever battlefield
+power @giant 4

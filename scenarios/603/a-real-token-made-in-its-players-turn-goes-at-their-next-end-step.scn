@@ -1,0 +1,85 @@
+# A creature that enters makes a token, to be sacrificed at the end step of its player's next turn. It enters in its player's own
+# turn: that turn's end step and the opponents' pass, and the token goes at the end step of the turn after them.
+scenario a-real-token-made-in-its-players-turn-goes-at-their-next-end-step
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag turn extra trigger delayed oracle
+def "Scout" oracle 528fe479-dab9-4cf8-bda0-1d226a644366
+
+[setup]
+card p1 hand "Scout" as @k
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @k battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 2
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+stack 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass-to p2 end
+
+[expect]
+stack 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p3 pass-to p3 end
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p4 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+count p1 battlefield 2
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 1
+zone @k battlefield

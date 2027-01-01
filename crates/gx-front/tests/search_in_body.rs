@@ -161,10 +161,22 @@ fn a_found_card_read_after_its_put_is_that_puts_moved_set() {
     assert_eq!(untapped_set(&a), Some(ObjSet::Moved(1)));
 }
 
-/// A read of a result that is not a found card's move keeps the refusal.
+/// The search's own result read after its one put is the card where that put sent it (CR 400.7j, 701.23a).
+#[test]
+fn a_search_read_after_its_put_is_the_card_that_put_moved() {
+    use gx_front::ir::effect::KEPT;
+    let body = [search(0), put(1, 0), untap_found(2, 0)].join(",");
+    let a = ability::ability(&spell(&body)).expect("lowers");
+    assert_eq!(untapped_set(&a), Some(ObjSet::Moved(KEPT + 1)));
+    let Ability::Spell(b) = &a else { panic!("not a spell") };
+    let kept = |e: &Effect| matches!(e, Effect::Kept(k, _) if *k == KEPT + 1);
+    assert_eq!(b.effects.iter().filter(|e| kept(e)).count(), 1);
+}
+
+/// A read of a result that no instruction made keeps the refusal.
 #[test]
 fn a_read_of_a_result_that_moved_nothing_found_refuses() {
-    let body = [search(0), put(1, 0), untap_found(2, 0)].join(",");
+    let body = [search(0), put(1, 0), untap_found(2, 5)].join(",");
     assert_eq!(
         ability::ability(&spell(&body)).unwrap_err(),
         "shape:result after"
@@ -204,7 +216,7 @@ fn an_if_on_the_found_card_tests_what_the_put_moved() {
 /// A condition on a result that is no search's put keeps the refusal.
 #[test]
 fn an_if_on_a_result_that_moved_nothing_found_refuses() {
-    let body = [search(0), put(1, 0), if_found_is(2, 0)].join(",");
+    let body = [search(0), put(1, 0), if_found_is(2, 5)].join(",");
     assert_eq!(
         ability::ability(&spell(&body)).unwrap_err(),
         "shape:result after"

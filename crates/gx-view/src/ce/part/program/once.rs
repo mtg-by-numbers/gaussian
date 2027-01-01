@@ -14,6 +14,12 @@ macro_rules! items {
             let _ = routine;
             false
         }
+        /// Whether triggered ability `routine` "triggers only once" for as long as its source is that
+        /// object (CR 603.2h). False by default.
+        fn once_ever(&self, routine: u16) -> bool {
+            let _ = routine;
+            false
+        }
         /// Whether some static of the program may read cards in a hand or on the
         /// stack: a counted size of a hand, or a condition that reads either zone
         /// ([`features::static_reads_hand_or_stack`](super::super::features::static_reads_hand_or_stack)).
@@ -22,6 +28,11 @@ macro_rules! items {
         /// without such a static pays no read per card. True by default: a program
         /// that does not say is asked.
         fn has_hand_stack_reads(&self) -> bool {
+            true
+        }
+        /// Whether some static of the program gives split second (CR 702.61a, 113.10): the stack is asked
+        /// for the keyword as printed when none does. True by default: a program that does not say is asked.
+        fn gives_split_second(&self) -> bool {
             true
         }
         /// The target count spell, ability or trigger `routine` reads from the game
@@ -43,6 +54,12 @@ macro_rules! items {
         fn prints_zero_mana(&self, routine: u16) -> bool {
             let _ = routine;
             false
+        }
+        /// The sort of activated ability `routine` is (`gx_prog::spell::ability_sort`), read while a
+        /// trigger hears activations and for what restricted mana pays (CR 106.6). 0, none a trigger names, by default.
+        fn ability_sort(&self, routine: u16) -> u8 {
+            let _ = routine;
+            0
         }
         /// Whether activated mana ability `routine` is one printed ability with the
         /// ability before it: a choice of mana types split into one ability per type
@@ -77,14 +94,36 @@ macro_rules! items {
             let _ = (card, face);
             0
         }
-        /// Whether some card has miracle (CR 702.94a): the first card drawn in a turn is looked at
-        /// only then. False by default.
+        /// Whether some row asks for the first time a permanent became tapped this turn
+        /// (`gx_prog::spell::first_tapped`; CR 603.2). False by default.
+        fn has_first_tap(&self) -> bool {
+            false
+        }
+        /// Whether some trigger asks for the first time counters were put on a permanent this turn
+        /// (`gx_prog::spell::first_time`; CR 603.2, 122.6). False by default.
+        fn has_first_counter(&self) -> bool {
+            false
+        }
+        /// Whether some trigger hears an ability that is activated (`gx_prog::spell::On::Activated`; CR
+        /// 602.2). False by default.
+        fn has_activated_trigger(&self) -> bool {
+            false
+        }
+        /// Whether some card has miracle (CR 702.94a) or a rule that has a player reveal the first card
+        /// they draw in a turn (`REVEAL_FIRST_DRAW`, CR 121.2): that card is looked at only then. False
+        /// by default.
         fn has_miracle(&self) -> bool {
             false
         }
         /// Whether face `face` of card `card` has miracle (CR 702.94a); its cost is in
         /// `madness_cost`'s cell. False by default.
         fn miracle(&self, card: u16, face: u8) -> bool {
+            let _ = (card, face);
+            false
+        }
+        /// Whether face `face` of card `card` has a static ability that gives miracle to other cards (CR
+        /// 702.94a, 113.10): [`has_miracle`](Self::has_miracle) says so too. False by default.
+        fn gives_miracle(&self, card: u16, face: u8) -> bool {
             let _ = (card, face);
             false
         }

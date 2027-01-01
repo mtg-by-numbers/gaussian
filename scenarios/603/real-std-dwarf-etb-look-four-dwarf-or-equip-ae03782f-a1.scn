@@ -1,0 +1,68 @@
+# Four seats. CR 603.3: a real {R}{W} 2/2 Dwarf (Oracle id
+# ae03782f-8f05-4ce2-a049-005b1b688faf) triggers on entering to look at the top
+# four cards of library, optionally reveal a Dwarf or Equipment card and put it
+# into hand, and put the rest on the bottom in a random order. Among a Dwarf,
+# an Equipment, a Bear, and a Forest, only the Dwarf and Equipment are offered;
+# taking the Equipment puts it in hand and bottoms the other three.
+scenario real-std-dwarf-etb-look-four-dwarf-or-equip-ae03782f-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger etb look dwarf equipment
+def "Stand-in Warrior" oracle ae03782f-8f05-4ce2-a049-005b1b688faf
+def "Stand-in Smith" oracle 9febdfa8-8af2-4aba-b2e6-cb2baad7e02b
+def "Stand-in Blade" oracle 849e54f9-7662-4186-859c-e4f52afbccac
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+tape pick 3 0
+tape pick 2 0
+card p1 hand "Stand-in Warrior" as @war
+card p1 library "Stand-in Bear" as @c1
+card p1 library "Stand-in Smith" as @dw
+card p1 library "Stand-in Blade" as @eq
+card p1 library "Stand-in Wood" as @c4
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {R}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @war
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @war battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @dw
+offered choose @eq
+not-offered choose @c1
+not-offered choose @c4
+offered choose done
+
+[actions]
+p1 choose @eq
+
+[expect]
+zone @eq hand
+zone @dw library
+zone @c1 library
+zone @c4 library
+count p1 library 7

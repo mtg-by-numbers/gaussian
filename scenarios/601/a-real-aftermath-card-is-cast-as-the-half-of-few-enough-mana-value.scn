@@ -1,0 +1,57 @@
+# A real creature (Oracle id abf4dcd8-5176-4f4a-b7c1-5ce24ff181bf) attacks, and p1 may cast an
+# instant or sorcery spell with mana value 4 or less from the graveyard without paying. An
+# aftermath card there (Oracle id 56fd8895-3be2-4591-86fa-87567d9cdc14) has a first half of mana
+# value 4 and an aftermath half of 6: only the half that is cast counts (CR 709.3a, 601.3e), so it
+# is cast as the first, and p1 is not asked which. That effect exiles the spell. Four seats.
+scenario a-real-aftermath-card-is-cast-as-the-half-of-few-enough-mana-value
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag cast faces aftermath oracle multiplayer
+def "Mill Flier" oracle abf4dcd8-5176-4f4a-b7c1-5ce24ff181bf
+def "Tuck and Refill" oracle 56fd8895-3be2-4591-86fa-87567d9cdc14
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Mill Flier" as @flier
+card p1 graveyard "Tuck and Refill" as @card
+card p3 battlefield "Plain Bear" as @theirs
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @flier p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @card
+
+[actions]
+p1 choose @card
+p1 choose @theirs
+
+[expect]
+zone @card stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @theirs library
+zone @card exile

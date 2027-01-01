@@ -1,0 +1,40 @@
+# CR 601.2f: during p2's turn, p1's a8291d04 ability 0 costs {1} and is not free.
+scenario act-cost-a8291d04-opponent-turn-full-cost
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle a8291d04-240e-456b-8c86-1fb4eb460476
+def "Plain Scorpion" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 battlefield "Cost Subject" as @src
+card p2 battlefield "Plain Scorpion" as @tgt
+mana p1 {1}
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @src 0
+
+[actions]
+p1 activate @src ability 0 target @tgt
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+tapped @src
+tapped @tgt

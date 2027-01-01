@@ -130,6 +130,7 @@ impl Pool {
         gx_bench::real::faces::name_cards(cards.iter(), &st);
         let mut names = BTreeMap::new();
         for (i, l) in cards.iter().enumerate() {
+            st.next_judged();
             let refused = match compile(&l.card, &st) {
                 Ok(_) => Vec::new(),
                 Err(e) => vec![e],
@@ -209,6 +210,17 @@ impl Pool {
         let dir = ogram::default_dir().ok_or(ogram::ABSENT)?;
         let dungeons = lower::dungeon::outside(&cards, &dir)?;
         cards.extend(dungeons.cards.iter());
+        // CR 111.11: the cards tokens are made of by name, in no deck.
+        loop {
+            let more: Vec<&lower::Lowered> = gx_bench::real::faces::named_elsewhere(&cards)
+                .into_iter()
+                .filter_map(|n| self.cards.iter().find(|l| l.name == n))
+                .collect();
+            if more.is_empty() {
+                break;
+            }
+            cards.extend(more);
+        }
         let book = RealBook::of(&cards)?;
         let facts = self.facts(&used);
         let id_of = |oid: &str| -> u16 {

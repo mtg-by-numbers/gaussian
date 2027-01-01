@@ -63,7 +63,11 @@ pub(super) fn trigger_of<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     cx: &mut Ctx<'_, 'p, J, L, G, C>,
     ability: u16,
 ) -> Option<Trigger<'p>> {
-    let prog = cx.env.derive.prog;
+    compiled(cx.env.derive.prog, ability)
+}
+
+/// [`trigger_of`] in `prog`.
+pub(super) fn compiled(prog: &dyn gx_view::derive::Program, ability: u16) -> Option<Trigger<'_>> {
     (ability & gx_view::trig_index::ABILITY_RECORD == 0)
         .then(|| prog.trigger_by_routine(ability))
         .flatten()
@@ -91,13 +95,14 @@ pub(super) fn viable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         f.reads_event_player()
             || f.asks_event_seat()
             || f.reads_group_sum()
+            || f.reads_event_amount()
             || f.reads_event_object()
             || f.reads_defending()
     }) {
         return Ok(true);
     }
     if t.effect.modes > 0 {
-        return super::modes::enough(cx, &t.effect, u16::MAX, by);
+        return super::modes::enough(cx, &t.effect, super::modes::UNSTACKED, by);
     }
     // CR 603.3d: a spec that reads an earlier target is judged over its choices.
     joint::all(cx, (t.effect.targets, t.effect.routine), u16::MAX, by)
@@ -331,6 +336,11 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     } else {
         first_candidate(cx, spec, o.slot, by)?.is_some()
     };
+    if has && chooser::at_random(cx.env.derive.prog, (t.effect.routine, i)) {
+        let list = |cx: &mut Ctx<'_, '_, J, L, G, C>, sink: &mut Sink| enumerate(cx, f, sink);
+        chooser::draw(cx, by.0, list, |cx, code| resume(cx, f, code))?;
+        return Ok(Stage::Moved);
+    }
     if has {
         return chooser::asked(cx, f, (t.effect.routine, i), (o, by.0)).map(Stage::Ask);
     }

@@ -1,0 +1,35 @@
+# A creature card that its Adventure exiled is cast from there: it was cast, but not from the hand (CR 614.12, 716.3d).
+scenario a-creature-cast-from-exile-enters-with-two-counters-of-a-real-planeswalker
+cites 614.12 614.1c
+source cr-rule 614.12
+seats 2
+format duel
+tag enter counter cast adventure exile oracle
+def "Mask Walker" oracle f4a64308-5f24-47c0-83f9-ee16a3b4f143
+def "Rose Beast" oracle 7e84aff5-2cb6-4214-befd-3d2de31229e5
+
+[setup]
+card p1 battlefield "Mask Walker" counter loyalty 4
+card p1 hand "Rose Beast" as @rb
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rb face 1 as inset
+p1 pass
+p2 pass
+
+[expect]
+zone @rb exile
+
+[actions]
+p1 cast @rb
+p1 pass
+p2 pass
+
+[expect]
+zone @rb battlefield
+counter @rb +1/+1 2

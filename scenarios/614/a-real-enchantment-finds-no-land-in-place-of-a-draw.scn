@@ -1,0 +1,40 @@
+# Four seats. A real enchantment (eccc9a54-2b56-4a02-9926-258d5b2e25fb) of p1, whose library holds no land. p1 chooses land in place
+# of the draw of a real instant (fa85c5a2-8e83-4624-a35a-a0bbf17ecbb4): every card is revealed and goes to the bottom, none to hand. A
+# library without cards is no loss, since no card is drawn from it.
+scenario a-real-enchantment-finds-no-land-in-place-of-a-draw
+cites 614.11 104.3c
+source cr-rule 614.11
+seats 4
+format commander
+tag replacement draw oracle multiplayer
+def "Card Abun" oracle eccc9a54-2b56-4a02-9926-258d5b2e25fb
+def "Card One" oracle fa85c5a2-8e83-4624-a35a-a0bbf17ecbb4
+
+[setup]
+card p1 battlefield "Card Abun" as @a
+card p1 library "Filler Card" as @l1
+card p1 hand "Card One" as @o
+card p1 hand "Card One" as @u
+mana p1 {2}{U}{U}
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @o
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+p1 choose 0
+
+[expect]
+zone @l1 library
+count p1 hand 1
+events Reveal 1
+events Draw 0
+stack 0
+decision p1 priority

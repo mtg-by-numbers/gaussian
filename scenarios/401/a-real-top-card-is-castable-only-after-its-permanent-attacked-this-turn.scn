@@ -1,0 +1,77 @@
+# p1 may always look at the top card, and may play it only if the vehicle attacked this turn. In the first
+# main phase the instant on top is seen by p1 alone and is not castable; with the vehicle declared as an
+# attacker it is, and p1 casts it (CR 401.5, 611.3a).
+scenario a-real-top-card-is-castable-only-after-its-permanent-attacked-this-turn
+cites 401.5 611.3a
+source cr-rule 401.5
+seats 4
+format commander
+tag library visibility static multiplayer oracle
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Whale" oracle 13b4aeac-4530-4e09-a547-548b4884bb2f
+def "Stand-in Hill" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Wood" as @m1
+card p1 battlefield "Stand-in Whale" as @src
+card p1 battlefield "Stand-in Bear" as @crew
+card p1 library "Stand-in Bolt" as @one
+card p1 library "Stand-in Bear" as @two
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+card p1 battlefield "Stand-in Hill" as @hill
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m1
+
+[expect]
+known @one p1
+not-known @one p2
+not-known @one p3
+not-known @one p4
+not-castable-as @one top
+
+[actions]
+p1 activate @src ability 0
+p1 choose @crew
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+not-castable-as @one top
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @src p2
+
+[expect]
+castable-as @one top
+
+[actions]
+p1 activate @hill
+p1 cast @one as top target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+known @two p1
+not-known @two p2
+not-known @two p3
+not-known @two p4

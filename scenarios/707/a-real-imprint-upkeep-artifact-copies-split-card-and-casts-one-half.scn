@@ -1,0 +1,60 @@
+# Four seats. A real artifact (Oracle id 505cb78d-b292-4d16-b3f2-110164b4cc93) imprints a split
+# instant card by paying X equal to its combined mana value (5). At the beginning of its
+# controller's upkeep, it copies the exiled card and casts one half without paying its mana cost
+# while the original remains in exile (CR 707.12, 709.4b).
+scenario a-real-imprint-upkeep-artifact-copies-split-card-and-casts-one-half
+cites 707.12
+source cr-rule 707.12
+seats 4
+format commander
+tag oracle multiplayer imprint copy exile cast split
+def "Copy Glass" oracle 505cb78d-b292-4d16-b3f2-110164b4cc93
+def "Split Zap" oracle 12f252b1-d3da-43af-ab31-0c8a6807c3c4
+
+[setup]
+autopay
+card p1 battlefield "Copy Glass" as @glass
+card p1 hand "Split Zap" as @split
+await-copy @c1 @split
+mana p1 {5}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 activate @glass x 5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @split
+
+[expect]
+zone @split exile
+
+[actions]
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @c1
+not-offered choose @split
+
+[actions]
+p1 choose @c1
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @split exile
+life p2 37
+life p1 43

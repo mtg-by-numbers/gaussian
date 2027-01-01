@@ -1,0 +1,44 @@
+# A pool holds the mana of an ability that exiles cards of a total mana value (Oracle id e0321049), which the
+# graveyard is short of. An artifact (Oracle id 68e1f7e0) sacrificed for mana nobody needs makes it up.
+scenario a-pool-with-the-mana-waits-for-the-mana-value-that-an-ability-exiles
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost mana oracle
+def "Stand-in Smith" oracle e0321049-a3ed-4378-b607-7fb190b6f0fd
+def "Stand-in Tax" oracle 63439f19-01e5-4ae1-9841-90493d62d0c8
+def "Stand-in Forge" oracle 68e1f7e0-a9b3-437f-8086-0c0cb85f2880
+def "Stand-in Colossus" oracle 0bfa4512-e35a-4c93-b324-80ec659f5a97
+def "Stand-in Engine" oracle d1a60f44-7696-49ee-91fb-cab5b3102962
+def "Plain Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Smith" as @god
+card p2 battlefield "Stand-in Tax" as @tax
+card p1 battlefield "Stand-in Forge" as @forge
+card p1 graveyard "Stand-in Colossus" as @u1
+card p1 graveyard "Stand-in Colossus" as @u2
+card p1 graveyard "Stand-in Engine" as @w1
+mana p1 {2}
+card p1 library "Plain Field" x 8
+card p2 library "Plain Field" x 8
+card p3 library "Plain Field" x 8
+card p4 library "Plain Field" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @god 0
+
+[actions]
+p1 activate @god ability 0
+p1 activate @forge ability 0
+p1 choose @forge
+p1 choose @u1
+p1 choose @u2
+p1 choose @w1
+p1 choose @forge
+
+[expect]
+zone @forge exile

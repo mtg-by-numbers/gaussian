@@ -145,7 +145,8 @@ pub fn record(controller: u8, named: u32) -> Delayed {
         // `ReboundNotOnce`) keeps the record after it fires.
         flags: u8::from(!gx_state::mutant::on("rebound-not-once")),
         player: 0,
-        reserve: [0; 3],
+        reserve: 0,
+        number: 0,
     }
 }
 

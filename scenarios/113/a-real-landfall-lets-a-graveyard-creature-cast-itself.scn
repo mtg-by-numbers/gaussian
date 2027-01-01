@@ -33,8 +33,8 @@ priority p1
 
 # Before the land, nothing in a graveyard is offered.
 [expect]
-not-castable-turn @mine
-not-castable-turn @theirs
+not-castable-impulse @mine
+not-castable-impulse @theirs
 
 [actions]
 p1 play @land
@@ -46,13 +46,13 @@ p4 pass
 # The trigger resolved: only p1's own card is named.
 [expect]
 decision p1 priority main1
-castable-turn @mine
-not-castable-turn @theirs
+castable-impulse @mine
+not-castable-impulse @theirs
 
 [actions]
 p1 activate @s1
 p1 activate @s2
-p1 cast @mine as turn
+p1 cast @mine as impulse
 p1 pass
 p2 pass
 p3 pass
@@ -61,4 +61,4 @@ p4 pass
 [expect]
 zone @mine battlefield
 zone @theirs graveyard
-not-castable-turn @theirs
+not-castable-impulse @theirs

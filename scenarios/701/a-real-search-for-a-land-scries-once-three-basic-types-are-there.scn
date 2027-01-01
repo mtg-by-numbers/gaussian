@@ -1,0 +1,54 @@
+# Four seats. Oracle id e54d4ecf-ebcc-4374-98e7-c682f83c82a9: with two basic land types after the first land comes in nothing more is
+# asked; cast again from the graveyard, the third type is there, the land just found among them, and p1 looks at the top card
+# (CR 701.22a, 608.2c).
+scenario a-real-search-for-a-land-scries-once-three-basic-types-are-there
+cites 701.22a
+source cr-rule 701.22a
+seats 4
+format commander
+tag cast library land flashback oracle multiplayer
+def "Long Road" oracle e54d4ecf-ebcc-4374-98e7-c682f83c82a9
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Long Road" as @road
+card p1 battlefield "Green Land" x 3
+card p1 library "Blue Isle" as @isle
+card p1 library "Red Land" as @peak
+mana p1 {2}{G}{4}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+tape shuffle p1 1 2 3 4 5 6 7 8 9
+tape shuffle p1 1 2 3 4 5 6 7 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @road
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @isle
+
+[expect]
+decision p1 priority
+zone @isle battlefield
+tapped @isle
+zone @road graveyard
+
+[actions]
+p1 cast @road as flashback
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @peak
+
+[expect]
+decision p1 choose
+zone @peak battlefield

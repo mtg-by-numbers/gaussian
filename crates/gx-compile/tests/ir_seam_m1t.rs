@@ -1,12 +1,12 @@
-//! The seam's ten appended IR variants are reachable (D-LABEL): each one
+//! The seam's nine appended IR variants are reachable (D-LABEL): each one
 //! compiles a hand-built body. A variant whose lane has not landed asserts
 //! the exact `engine:` refusal of its stub, so a lane that fills one in
 //! starts from a red-first proof that the variant is wired to its own stub;
-//! M1T-7's `MayCastThisTurn`, M1T-8's `Effect::CreateShield`, and M1T-10's
+//! M1T-8's `Effect::CreateShield`, and M1T-10's
 //! `PlayHidden` and `Library::Hideaway` now compile, and M1T-15's
 //! `PutFromHand` compiles for one card.
 //!
-//! One test per variant: the six `Effect` appends (briefs M1T-7, -8, -10, -12,
+//! One test per variant: the five `Effect` appends (briefs M1T-8, -10, -12,
 //! -15), the `Filter`, `ObjRef` and `Relation` appends (M1T-8, -15, -16) and
 //! the `Library` append (M1T-10).
 
@@ -39,23 +39,6 @@ fn battlefield(filter: Filter) -> ObjSet {
         players: None,
         filter,
     }
-}
-
-#[test]
-fn may_cast_this_turn_compiles() {
-    // M1T-7 fills the stub: the permission is one `MAY_CAST` of the card.
-    let body = Body {
-        targets: Vec::new(),
-        effects: vec![Effect::MayCastThisTurn(ObjRef::Target(0))],
-        ..Default::default()
-    };
-    let c = compile(&body, &Subtypes::default()).expect("MayCastThisTurn compiles");
-    assert!(
-        c.ops
-            .iter()
-            .any(|&w| { Instr::decode(w).is_ok_and(|i| i.op == Opcode::MayCast) }),
-        "MayCastThisTurn compiles to MAY_CAST"
-    );
 }
 
 /// M1T-8 filled this one in: the seam's body-row op compiles (its definition
@@ -179,14 +162,24 @@ fn an_attacking_player_filter_compiles() {
     compile(&body, &Subtypes::default()).expect("the filter compiles");
 }
 
-/// A target player's seat is no [`gx_prog::filter::defender`] code, so that
-/// relation keeps a refusal, by name.
+/// A target player's seat is no [`gx_prog::filter::defender`] code, so the loop over the attackers
+/// compares each one's defending player with it (CR 508.1b, 508.5); another player's relation keeps
+/// a refusal, by name.
 #[test]
-fn an_attacking_target_player_refuses() {
+fn an_attacking_target_player_is_asked_of_each_attacker() {
+    let of = |r| Effect::Destroy(battlefield(Filter::AttackingPlayer(r)));
+    let body = Body {
+        effects: vec![of(Relation::TargetPlayer(0))],
+        ..Default::default()
+    };
+    let ops = compile(&body, &Subtypes::default())
+        .expect("the loop compiles")
+        .ops;
+    let defending = u16::from(gx_prog::filter::prop::DEFENDING);
+    let get = |w| Instr::decode(w).is_ok_and(|i| i.op == Opcode::Get && w.c == defending);
+    assert!(ops.iter().any(|&w| get(w)), "{ops:?}");
     assert_eq!(
-        refusal(Effect::Destroy(battlefield(Filter::AttackingPlayer(
-            Relation::TargetPlayer(0)
-        )))),
+        refusal(of(Relation::ControllerOf(ObjRef::Source))),
         "engine:attacking player relation"
     );
 }

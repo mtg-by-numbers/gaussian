@@ -1,0 +1,45 @@
+scenario a-real-blade-stays-in-exile-when-its-spirit-leaves-without-dying
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag trigger delayed oracle
+def "Spirit Blade" oracle ab739c7e-246a-45ac-bbec-ba44d044dd03
+
+[setup]
+card p1 battlefield "Spirit Blade" as @t
+await @d "5/5"
+mana p1 {C}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+
+[actions]
+p1 op EXILE @d
+
+[expect]
+count p1 battlefield 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 exile 1
+stack 0
+count p1 battlefield 0

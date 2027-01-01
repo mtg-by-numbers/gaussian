@@ -1,0 +1,36 @@
+# CR 603.12, 118.3. The target has mana value 5 and p1 has four energy counters: p1 can't pay, so nothing triggers.
+scenario a-real-permanent-whose-mana-value-is-more-than-the-energy-stays
+cites 603.3d 118.3
+source cr-rule 603.3d
+seats 4
+format commander
+tag trigger energy destroy oracle multiplayer
+def "Old Vault" oracle 7d05ffe2-e52b-42af-87ca-6aae488b9f41
+def "Card Twice" oracle 7246d45b-2185-4cdd-981b-5419b7d52bce
+def "High Wing" oracle 4b7ac066-e5c7-43e6-9e7e-2739b24a905d
+
+[setup]
+card p1 battlefield "Old Vault" as @v
+energy p1 4
+card p2 battlefield "Card Twice" as @t
+card p2 battlefield "High Wing" as @w
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 op DESTROY @v
+p1 choose target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+energy p1 4
+stack 0
+decision p1 priority main1
+zone @w battlefield

@@ -45,8 +45,8 @@ pub(super) fn withholds(ab: &Ability<'_>) -> bool {
         [
             leg::FLEX_PIP,
             leg::X_MANA,
-            leg::REDUCE_EACH,
-            leg::REDUCE_IF,
+            leg::MANA_CHANGE,
+            leg::LESS_BY_OWN_COST,
             leg::REQUIRES_CONTROL,
             leg::REQUIRES_SAME_NAME,
             leg::ADD_COUNTERS_SELF,
@@ -126,7 +126,7 @@ pub(super) fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if !ab.mana || ab.costs.is_empty() || cx.read(usize::from(f.at) + FLAGS, 1) as u8 & has != 0 {
         return Ok(());
     }
-    take(cx, f)
+    take(cx, f, ab)
 }
 
 /// [`mark`] of a frame that has none.
@@ -135,6 +135,7 @@ pub(super) fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 fn take<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
+    ab: &Ability<'_>,
 ) -> Result<(), StepError> {
     let at = usize::from(f.at);
     let flags = cx.read(at + FLAGS, 1) | u64::from(flag::MARKED);
@@ -144,7 +145,9 @@ fn take<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
         return Err(e);
     }
-    Ok(())
+    let seat = cx.read(at + super::SEAT, 1) as u8;
+    let b = cx.batch()?;
+    super::stages::exhaust_tally(cx, (b, seat), ab)
 }
 
 /// Whether a payment leaves out `ab` for want of undo marks: none is free for it. The caller counts it

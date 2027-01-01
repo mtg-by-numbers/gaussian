@@ -1,0 +1,28 @@
+# A graveyard-scoped entry grant is read from its owner's graveyard only (CR 113.6b):
+# the card on the battlefield grants nothing to a Human that enters.
+scenario a-graveyard-entry-grant-is-not-read-from-the-battlefield
+cites 614.1c 614.12 113.6b
+source cr-rule 614.12
+seats 4
+format commander
+tag counters entry oracle
+engine-only "the cards are put onto the battlefield by an op: how they enter is the fact, and casting them adds nothing"
+def "Stand-in Source" oracle 539be0f3-0863-4d44-87ee-5912dd003475
+def "Stand-in Soldier" oracle 17969b71-9612-45ff-b789-1c033f832154
+
+[setup]
+card p1 battlefield "Stand-in Source" as @s
+card p1 hand "Stand-in Soldier" as @h
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @h p1 0
+
+[expect]
+zone @h battlefield
+counter @h +1/+1 0

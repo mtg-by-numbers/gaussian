@@ -1,0 +1,94 @@
+# CR 109.4, 120.3, 120.3d, 701.14, 608.2h: a creature of p2 deals 1 to it, then p1 gains control of that creature and it deals 1
+# for p1. A creature of p3 deals 1 and is gone before the count. A creature of p1 fights it and deals 11 as counters:
+# p1 draws 12, p2 and p3 one each, p4 none.
+scenario each-player-draws-for-the-damage-their-sources-dealt-a-real-creature
+cites 120.4 608.2h
+source cr-rule 120.4
+seats 4
+format commander
+tag damage this-turn draw oracle multiplayer
+def "Old Wurm" oracle 34fd52c1-3d81-4005-b826-eeefbd7fd874
+def "Pinger" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Borrow" oracle 060e7187-0c7d-4022-9a1f-36a6f75314ca
+def "Giant" oracle e80772e2-8623-4094-81a2-70828b2b151c
+def "Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+
+[setup]
+autopay
+card p1 battlefield "Old Wurm" as @wurm
+card p1 battlefield "Giant" as @big
+card p2 battlefield "Pinger" as @ping2
+card p3 battlefield "Pinger" as @ping3
+card p3 battlefield "Altar" as @altar
+card p1 battlefield "Red Land" x 3
+card p1 hand "Borrow" as @borrow
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+
+[actions]
+p1 pass
+p2 activate @ping2
+p2 choose target @wurm
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 cast @borrow
+p1 choose target @ping2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @ping2
+p1 choose target @wurm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 activate @ping3
+p3 choose target @wurm
+p3 activate @altar sacrifice @ping3
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+damage @wurm 3
+zone @ping3 graveyard
+count p1 hand 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @big p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @wurm graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 12
+count p2 hand 1
+count p3 hand 1
+count p4 hand 0

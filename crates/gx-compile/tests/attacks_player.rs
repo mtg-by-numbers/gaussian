@@ -22,7 +22,10 @@ fn row(min: u8) -> gx_compile::layout::TriggerRow {
     };
     let body = Body {
         targets: Vec::new(),
-        effects: vec![Effect::Draw(PlayerSet::One(PlayerRef::You), Value::Fixed(1))],
+        effects: vec![Effect::Draw(
+            PlayerSet::One(PlayerRef::You),
+            Value::Fixed(1),
+        )],
         ..Default::default()
     };
     layout::trigger_row(&ev, &body, &Subtypes::default()).expect("the row compiles")
@@ -35,7 +38,10 @@ fn the_row_counts_the_attackers_of_one_player() {
         let r = row(min);
         assert_eq!(r.on, On::Attacks);
         assert_eq!(r.seat, seat::ANY);
-        assert_eq!(r.this & (this::BATCH | this::PER_PLAYER), this::BATCH | this::PER_PLAYER);
+        assert_eq!(
+            r.this & (this::BATCH | this::PER_PLAYER),
+            this::BATCH | this::PER_PLAYER
+        );
         assert_eq!(r.this & this::GROUP, 0);
         assert_eq!(r.cond.kind, cond::ATTACKERS_ON_PLAYER);
         assert_eq!(r.cond.cmp, cmp::GE);
@@ -47,12 +53,19 @@ fn each_row(opponents: bool, walkers: bool) -> gx_compile::layout::TriggerRow {
     let ev = TriggerEvent::AttacksEachDefender {
         attackers: Filter::Type(CardType::Creature),
         min: 2,
-        opponents,
+        players: if opponents {
+            PlayerSet::Opponents(PlayerRef::You)
+        } else {
+            PlayerSet::All
+        },
         walkers,
     };
     let body = Body {
         targets: Vec::new(),
-        effects: vec![Effect::Draw(PlayerSet::One(PlayerRef::You), Value::Fixed(1))],
+        effects: vec![Effect::Draw(
+            PlayerSet::One(PlayerRef::You),
+            Value::Fixed(1),
+        )],
         ..Default::default()
     };
     layout::trigger_row(&ev, &body, &Subtypes::default()).expect("the row compiles")
@@ -68,7 +81,10 @@ fn the_defender_row_names_its_defenders() {
     assert_eq!(r.seat, seat::OTHERS | seat::WALKERS);
     assert_eq!(r.cond.kind, cond::ATTACKERS_ON_DEFENDER);
     assert_eq!(i32::from(r.cond.value), 2);
-    assert_eq!(r.this & (this::BATCH | this::PER_PLAYER), this::BATCH | this::PER_PLAYER);
+    assert_eq!(
+        r.this & (this::BATCH | this::PER_PLAYER),
+        this::BATCH | this::PER_PLAYER
+    );
     assert_eq!(each_row(false, true).seat, seat::WALKERS);
     let r = each_row(true, false);
     assert_eq!(r.seat, seat::OTHERS);

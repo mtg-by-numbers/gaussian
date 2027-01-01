@@ -26,15 +26,16 @@ pub mod mana {
     /// Attribute bit: the unit may pay `{S}` (CR 107.4h, 106.3).
     pub const SNOW: u8 = 1;
     /// Attribute bit: the unit may pay generic pips (clear for mana that
-    /// "can't be spent to pay generic mana costs", CR 106.6).
+    /// "can't be spent to pay generic mana costs", CR 106.6). Mana of a chosen type always
+    /// may ([`generic`]): there the clear bit says the unit is of a row ([`typed_row`]).
     pub const GENERIC: u8 = 2;
-    /// Attribute bit: the class byte is the rank, 1 to 127, of a creature type
+    /// Attribute bit: the class byte is the rank, 1 to 126, of a creature type
     /// among the program's creature types (`Program::creature_rank`), not a
     /// restriction class: the unit pays only a creature spell of that type
     /// (CR 106.6, 205.3m). In a mana word of a program's constants the class
     /// byte 1 is a placeholder `ADD_MANA` replaces with the rank of the type
-    /// the source chose as it entered (CR 607.2d); a source with no choice
-    /// adds nothing (CR 106.5).
+    /// the source chose as it entered (CR 607.2d); of a source with no
+    /// choice it pays for nothing.
     pub const OF_TYPE: u8 = 4;
     /// Attribute bit, with [`OF_TYPE`]: the unit also pays an ability of a
     /// creature of that type (CR 106.6, 602.2b).
@@ -45,6 +46,19 @@ pub mod mana {
     /// it in any zone (CR 106.6, 109.2c, 602.2b).
     pub const fn of_type(attr: u8) -> bool {
         attr & (OF_TYPE | OF_TYPE_ABILITY) != 0
+    }
+    /// Whether a unit with attribute nibble `attr` may pay generic pips (CR 601.2h).
+    #[inline]
+    pub const fn generic(attr: u8) -> bool {
+        attr & (GENERIC | OF_TYPE | OF_TYPE_ABILITY) != 0
+    }
+    /// The row of `Program::typed_mana`, 0 to 2, whose words say what a unit of a chosen type is
+    /// for (CR 106.6); `None` for one that its attributes say.
+    pub const fn typed_row(attr: u8) -> Option<u8> {
+        match attr & GENERIC == 0 && of_type(attr) {
+            true => Some((attr >> 2) - 1),
+            false => None,
+        }
     }
     /// The most creature types a program with [`OF_TYPE`] mana may have.
     pub const MAX_RANK: u8 = 127;
@@ -96,6 +110,14 @@ pub mod stack_word {
     /// resolves and is never a seat; seat 0 is the all-zero word.
     pub const UNCHOSEN: u32 = u32::MAX;
     pub use super::super::choice::{CHOICES, FLAGS, KICK_MASK, X, run_words, share_at};
+    /// In word 0 of a spell's choice run: the word is no choice but what was so as the spell was
+    /// cast (CR 601.2i), bit 0 if it held and bit 1 if it did not. A copy was not cast, so for it
+    /// it did not hold (CR 707.10). A spell with modes has fewer than 30, so its word never has it.
+    pub const AS_CAST: u32 = 1 << 30;
+    /// The answers beside [`AS_CAST`]: it held, it did not.
+    pub const HELD: u32 = 1;
+    /// See [`HELD`].
+    pub const NOT_HELD: u32 = 2;
     /// Bit 16: free the object's run (the object is leaving the stack).
     pub const RELEASE: u32 = 1 << 16;
     /// The `c` of a write of entry `index` of a run of `count` in `pool`.

@@ -65,7 +65,10 @@ pub fn relocate<D: Buffer + ?Sized>(f: &Facts<'_>, d: &mut D, moves: &[(u16, u16
             incarnation: slot.incarnation,
         }
         .to_u32();
-        e.ts = slot.timestamp;
+        // The last of its layer whatever its timestamp stays so (`super::static_ts`).
+        if e.ts != u32::MAX {
+            e.ts = slot.timestamp;
+        }
         b.copy_from_slice(&entry_to_bytes(&e));
     }
     super::build::sort(parts.ce_entries, n);

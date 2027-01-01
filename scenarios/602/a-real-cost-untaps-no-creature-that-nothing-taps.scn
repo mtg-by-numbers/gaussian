@@ -1,0 +1,27 @@
+# Two tapped creatures are due. One taps for mana, but nothing taps the other, so the ability that untaps two of them is not
+# offered, and the one that untaps one is (CR 601.2g, 602.2b, 701.26b).
+scenario a-real-cost-untaps-no-creature-that-nothing-taps
+cites 602.2b 701.26b
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost mana oracle multiplayer
+def "Stand-in Festival" oracle 36a9de4c-8073-475d-8679-e50844eef09e
+def "Stand-in Druid" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Festival" as @f
+card p1 battlefield "Stand-in Druid" as @e
+card p1 battlefield "Stand-in Bear" as @g
+mana p1 {W}{W}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @f 1
+offered activate @f 0

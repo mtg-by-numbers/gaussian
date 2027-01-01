@@ -1,0 +1,47 @@
+# "Whenever you attack" triggers once for two attackers: a land and the first nonland card are exiled, and only that
+# card has three time counters (CR 702.62b). Four seats.
+scenario a-real-attack-with-two-creatures-suspends-one-card
+cites 702.62b
+source cr-rule 702.62b
+seats 4
+format commander
+tag oracle multiplayer
+def "Card A" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card B" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Card C" oracle 23af0a0a-1d12-47c7-b191-2bd3f84eea93
+
+[setup]
+card p1 battlefield "Card C" as @d
+card p1 battlefield "Card A" as @b
+card p1 library "Card B" as @l
+card p1 library "Card A" as @a
+mana p1 {7}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @d p2
+p1 attack @b p3
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l exile
+zone @a exile
+now-counter @a time 3
+now-counter @l time 0

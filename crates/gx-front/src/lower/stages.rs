@@ -28,7 +28,6 @@
 //!
 //! Design: [06-layers.md](../../../../docs/hld/06-layers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::counter::counter_id;
 use super::{Refusal, args, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, ActCond, Limits, Repl};
@@ -39,12 +38,6 @@ use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet};
 use gx_ir::flow::Cond;
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 use gx_ir::value::{Cmp, Value as Num};
-
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &["Ability::CounterStages", "CounterName::LevelCounter"];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "stages/3";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -132,9 +125,8 @@ fn band(
         ),
         (false, false) => return Err(shape("counter stages maximum")),
     };
-    let kind = counter_id(counter);
     let at = |cmp, n: i16| Filter::Counters {
-        kind,
+        kind: counter,
         cmp,
         value: Num::Fixed(i32::from(n)),
     };

@@ -35,12 +35,30 @@ fn ops(reg: u8, tapped: bool, local: u16) -> Vec<Op> {
     .expect("assembles")
 }
 
+/// A copy of a stack object with exceptions (CR 707.9, 707.10) under template 1 of its routine.
+fn stack_copy(reg: u8, retarget: bool, e: CopyExcept) -> Row {
+    let packed = copy::pack_op(reg, retarget, 1);
+    Row {
+        ops: assemble_text(&format!(
+            "COPY_STACK_OBJECT_EXCEPT #{packed}, r0, ctx.controller\nRET"
+        ))
+        .expect("assembles"),
+        copy_excepts: vec![e],
+        ..Row::default()
+    }
+}
+
 /// The `(reg, tapped, template)` of the one copy op of `ops`.
 fn read(ops: &[Op]) -> (u8, bool, u16) {
     let ins = ops
         .iter()
         .filter_map(|o| Instr::decode(*o).ok())
-        .find(|i| i.op == Opcode::CreateTokenCopyExcept)
+        .find(|i| {
+            matches!(
+                i.op,
+                Opcode::CreateTokenCopyExcept | Opcode::CopyStackObjectExcept
+            )
+        })
         .expect("a copy op");
     let Some(Arg::Imm(a)) = ins.args.first().copied() else {
         panic!("immediate operand")
@@ -115,6 +133,25 @@ fn more_templates_than_the_op_holds_fail_the_build() {
     assert!(link(&mut rows.clone(), &mut [], &mut names()).is_err());
     let ok = &rows[..usize::from(copy::MAX_TEMPLATES)];
     assert!(link(&mut ok.to_vec(), &mut [], &mut names()).is_ok());
+}
+
+/// The copy of a stack object names its template as a token copy does, up to the last one: the
+/// register and the flag beside it stay (CR 707.10c).
+#[test]
+fn a_stack_copy_keeps_its_register_and_flag_beside_the_last_template() {
+    let last = i16::try_from(copy::MAX_TEMPLATES).unwrap();
+    let mut rows: Vec<Row> = (1..last).map(|p| spell(1, false, ex(0, Some(p)))).collect();
+    rows.push(stack_copy(7, true, ex(0b00100, None)));
+    rows.push(stack_copy(6, false, ex(0, Some(1))));
+    let t = link(&mut rows, &mut [], &mut names()).expect("links");
+    let [.., high, low] = rows.as_slice() else {
+        panic!("two stack copies")
+    };
+    assert_eq!(read(&high.ops), (7, true, copy::MAX_TEMPLATES));
+    assert_eq!(t.get(copy::MAX_TEMPLATES), ex(0b00100, None));
+    let (reg, retarget, template) = read(&low.ops);
+    assert_eq!((reg, retarget), (6, false));
+    assert_eq!(t.get(template), ex(0, Some(1)), "shared with the token copy's");
 }
 
 fn named(reg: u8, name: &str) -> Row {

@@ -1,0 +1,58 @@
+# An idol is a creature while its player has enough black among the mana costs. One of the enchantments that see to it is
+# destroyed in response: idol and bear have no permanent type in common any more, and nothing changes hands.
+scenario a-real-exchange-does-nothing-once-the-two-share-no-type
+cites 701.12a
+source cr-rule 701.12a
+seats 4
+format commander
+tag oracle multiplayer exchange control target type
+def "Traded Places" oracle 8be783b2-7394-411a-8ab5-a8fffe8d714c
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Dim Idol" oracle 1cfc7b12-a595-492d-81ee-bd100ba7de6a
+def "Dark Vow" oracle a2fe1e2b-b621-4406-b5e0-f2eebd12c2ba
+def "Dark Oath" oracle 83f35293-39e9-4c78-9c9f-25a1fc905676
+def "Clear Air" oracle fd591199-9f7a-4147-a150-13279dbb4498
+
+[setup]
+card p1 hand "Traded Places" as @x
+card p1 battlefield "Plain Bear" as @b
+card p3 battlefield "Dim Idol" as @g
+card p3 battlefield "Dark Vow" as @v
+card p3 battlefield "Dark Oath" as @o
+card p2 hand "Clear Air" as @k
+mana p1 {U}{U}{R}
+mana p2 {W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+has-type @g creature
+
+[actions]
+p1 cast @x target @b target @g
+p1 pass
+p2 cast @k target @v
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 1
+zone @v graveyard
+not-type @g creature
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+controller @b p1
+controller @g p3

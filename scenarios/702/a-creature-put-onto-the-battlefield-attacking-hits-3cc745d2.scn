@@ -20,6 +20,8 @@ card p1 library "Filler Card" x 8
 card p2 library "Filler Card" x 8
 card p3 library "Filler Card" x 8
 card p4 library "Filler Card" x 8
+await @t1 "0/0"
+await @t2 "0/0"
 turn p1 main1
 priority p1
 
@@ -58,8 +60,8 @@ p2 pass
 p3 pass
 p4 pass
 p1 choose yes
-p1 choose 54
-p1 choose 55
+p1 choose @t1
+p1 choose @t2
 p1 choose @v
 p1 choose p2
 p1 pass-to p1 main2

@@ -46,11 +46,12 @@ fn rebound<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         })
 }
 
-/// Whether the live stack object `o` is a face whose program reads the zone it
-/// was cast from (`Program::reads_cast_from`, CR 601.2a, 603.4), not a copy or
-/// a token. A face that may enter as a copy (CR 614.1c, 707.2) does too: the copied card's
-/// "if you cast it" rows run for the entering object, which was cast, whatever its own program
-/// reads.
+/// Whether the cast of `o` writes where it was cast from: some filter of the program asks whether
+/// an object was cast (`rare::WAS_CAST`), or the face reads it (`Program::reads_cast_from`, CR
+/// 601.2a, 603.4), or it may enter as a copy (CR 614.1c, 707.2): the copied card's "if you cast it"
+/// rows run for the entering object, which was cast, whatever its own program reads. A token is
+/// never cast; a copy of a card that is cast was (CR 707.12), and a copy put straight onto the
+/// stack never gets here (CR 707.10).
 fn reads_cast_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
@@ -61,8 +62,11 @@ fn reads_cast_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         .get(usize::from(o.slot))
         .filter(|s| s.incarnation == o.incarnation)
         .is_some_and(|s| {
-            s.status & (status::TOKEN | status::COPY) == 0
-                && (prog.reads_cast_from(s.card, s.face)
+            s.status & status::TOKEN == 0
+                && !(s.status & status::COPY != 0 && gx_state::mutant::on("cast-copy-reads-uncast"))
+                && (prog.rare() & gx_prog::rare::WAS_CAST != 0
+                    && !gx_state::mutant::on("was-cast-not-noted")
+                    || prog.reads_cast_from(s.card, s.face)
                     || prog.entry(s.card, s.face).copies().is_some())
         })
 }
@@ -92,7 +96,8 @@ pub(in crate::control) fn note<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
 /// Writes, as the cast of `o` commits, what sends the spell elsewhere than a graveyard (read by
 /// `gx_view::repl_index::rebound`): `INTO_EXILE` when the instruction of the `Resolve` frame `below`
 /// that cast it says "if that spell would be put into a graveyard, exile it instead"
-/// (`cast_flag::INTO_EXILE`; CR 614.1a), and `BUYBACK` when that cost was paid (CR 702.27a). A fact,
+/// (`cast_flag::INTO_EXILE`; CR 614.1a) or the permission that `seat` cast it by does
+/// ([`super::permit::exiles`]), and `BUYBACK` when that cost was paid (CR 702.27a). A fact,
 /// not the announced option: the replacement index looks at a slot again when a fact is written.
 pub(in crate::control) fn note_leaving<
     J: Journal,
@@ -102,11 +107,13 @@ pub(in crate::control) fn note_leaving<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     below: u16,
-    o: ObjRef,
+    (seat, o): (u8, ObjRef),
 ) -> Result<(), StepError> {
     let frame = cx.frame(below);
     let by = frame.filter(|p| p.kind == crate::control::FrameKind::Resolve);
-    if by.is_some_and(|p| crate::control::resolve::exiles(cx, p.at)) {
+    if by.is_some_and(|p| crate::control::resolve::exiles(cx, p.at))
+        || super::permit::exiles(cx, seat, o)
+    {
         designate(cx, o, gx_state::facts::id::INTO_EXILE)?;
     }
     if bought_back(cx, o) {
@@ -136,7 +143,12 @@ fn bought_back<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Writes the flag fact `id` of the spell `o`.
-fn designate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control::cast) fn designate<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
     id: u8,

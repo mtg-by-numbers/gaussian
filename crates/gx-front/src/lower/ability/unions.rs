@@ -2,9 +2,12 @@
 //! recipients: all arms of one union wrapped in one simultaneous batch
 //! (CR 608.2f), for [`super::effects_of`].
 
+use super::super::filter::player_ref;
 use super::*;
-use gx_ir::filter::ObjSet;
+use crate::lower::lanes::m1_thisway::with;
+use gx_ir::filter::{ObjSet, PlayerRef};
 use gx_ir::flow::Cond;
+use gx_ir::players::{ForEach, Seats};
 
 /// Wraps two or more arms of a union in one simultaneous batch (CR 608.2f)
 /// using `Effect::If` with an empty `Cond::OnEvent(Cond::All([]))` sentinel
@@ -210,9 +213,13 @@ fn deal_damage(op: &Value, a: &Value) -> Result<Vec<Effect>, Refusal> {
 /// Several placements in one instruction (CR 608.2f, 122.1): each entry lowers
 /// as the one placement it is and is its own act ([`acts`]), all in one batch:
 /// every amount is read before the first counter goes on, and an object two
-/// entries name gets both.
+/// entries name gets both. "Put a +1/+1 counter on it if it's a creature and a loyalty counter on it if
+/// it's a planeswalker": an entry on one target that has to pass a test is on the permanents that are
+/// that target and pass it.
 fn placements(a: &Value) -> Result<Vec<Effect>, Refusal> {
     let entry = |p: &Value| {
+        let tested = tested_target(p);
+        let p = tested.as_ref().unwrap_or(p);
         let mut one = a.obj().unwrap_or(&[]).to_vec();
         one.iter_mut()
             .filter(|(k, _)| k == "placements")
@@ -224,6 +231,46 @@ fn placements(a: &Value) -> Result<Vec<Effect>, Refusal> {
     };
     let entries = field(a, "placements").arr().unwrap_or(&[]);
     Ok(acts(entries.iter().map(entry).collect::<Result<_, _>>()?))
+}
+
+/// The placement `p` on one target that passes a test (`Matching`), with the target named by the test of a
+/// set of permanents: counters go on a permanent here, as on every set two entries share (CR 122.1).
+fn tested_target(p: &Value) -> Option<Value> {
+    let on = field(p, "recipients");
+    let set = args(on);
+    let target = field(args(set), "objects");
+    if (kind(on), kind(set), kind(target), kind(args(target)))
+        != (
+            Some("Objects"),
+            Some("Matching"),
+            Some("One"),
+            Some("Target"),
+        )
+    {
+        return None;
+    }
+    let node = |k: &str, args| {
+        Value::Obj(vec![
+            ("kind".into(), Value::Str(k.into())),
+            ("args".into(), args),
+        ])
+    };
+    let obj =
+        |m: Vec<(&str, Value)>| Value::Obj(m.into_iter().map(|(k, v)| (k.into(), v)).collect());
+    let both = vec![
+        field(args(set), "filter").clone(),
+        node("SameObject", args(target).clone()),
+    ];
+    let zone = obj(vec![
+        ("filter", node("AllOf", Value::Arr(both))),
+        ("kind", Value::Str("Permanent".into())),
+        (
+            "scope",
+            obj(vec![("Shared", Value::Str("Battlefield".into()))]),
+        ),
+    ]);
+    crate::fields::read(on);
+    Some(with(p, "recipients", node("Objects", node("Zone", zone))))
 }
 
 /// A `CreateTokens` for a union of single players: the creation once for each of them, all in
@@ -251,41 +298,65 @@ pub(super) fn tokens_for_each(a: &Value) -> Result<Vec<Effect>, Refusal> {
     Ok(batch(arms))
 }
 
-/// One counter put on a permanent the ability's controller picks as it
+/// Whether `players` is every player but one who is not the ability's controller (CR 102.3).
+pub(super) fn all_but_one(players: &Value) -> bool {
+    matches!(kind(players), Some("OthersThan" | "OpponentsOf"))
+        && kind(args(players)) != Some("AbilityController")
+}
+
+/// A `CreateTokens` for every player but one ([`all_but_one`]): that one is kept, and each
+/// player who is not kept creates theirs, all at once (CR 101.4, 111.2, 608.2h).
+pub(super) fn tokens_but_for(a: &Value) -> Result<Vec<Effect>, Refusal> {
+    use super::super::tokens::SYNTHETIC_BINDING as EACH;
+    let players = field(a, "players");
+    // The wrong lowering leaves the ability's controller out.
+    let but = match player_ref(args(players))? {
+        _ if crate::toggle::on("tokens-for-all-but-you") => PlayerRef::You,
+        p => p,
+    };
+    let me = PlayerRef::Bound(EACH);
+    let node = |k: &str, args| {
+        Value::Obj(vec![
+            ("kind".into(), Value::Str(k.into())),
+            ("args".into(), args),
+        ])
+    };
+    let mine = node("One", node("Bound", Value::Int(EACH.into())));
+    let since = crate::fields::mark();
+    let mut one = a.obj().unwrap_or(&[]).to_vec();
+    one.iter_mut()
+        .filter(|(k, _)| k == "players")
+        .for_each(|(_, v)| *v = mine.clone());
+    let one = Value::Obj(one);
+    let made = super::super::tokens::effects(&one)?;
+    crate::fields::read_rewritten(since, a, &one);
+    let each = ForEach {
+        binding: EACH,
+        seats: Seats::All,
+        body: vec![Effect::If {
+            cond: Cond::Not(Box::new(Cond::Kept(me))),
+            then: made,
+            otherwise: Vec::new(),
+        }],
+    };
+    Ok(vec![
+        Effect::KeepPlayer(but),
+        Effect::ForEachPlayer(Box::new(each)),
+    ])
+}
+
+/// One counter put on a permanent a player picks as it
 /// resolves: no target (CR 608.2d), one pick of one battlefield set, then the
 /// counters on it. `Picked(u8::MAX)` is the pick just made, which the compiler
-/// forgets after the counters, so later picks keep their numbers. Another
-/// player choosing, "up to one" and targets keep the refusal.
+/// forgets after the counters, so later picks keep their numbers. Every other
+/// pick is `lanes::pick_set`'s ([`one_of_yours`]).
 fn picked_put(a: &Value) -> Result<Vec<Effect>, Refusal> {
-    use gx_ir::filter::{PlayerRef, Zone};
     let [p] = field(a, "placements").arr().unwrap_or(&[]) else {
         return Err(shape("placements"));
     };
-    let refused = || shape("counter selection");
-    let sel = field(p, "selection");
-    let count = field(sel, "count");
-    let n = count.get("AsManyAsCan").or_else(|| count.get("Exactly"));
-    let one = n.is_some_and(|n| kind(n) == Some("Constant") && args(n).int() == Some(1));
-    let rec = field(p, "recipients");
-    if !one
-        || kind(field(sel, "player")) != Some("AbilityController")
-        || kind(rec) != Some("Objects")
-    {
-        return Err(refused());
-    }
-    let set = super::super::filter::set(args(rec))?;
-    if !matches!(
-        set,
-        ObjSet::Zone {
-            zone: Zone::Battlefield,
-            players: None,
-            ..
-        }
-    ) {
-        return Err(refused());
-    }
+    let (who, set) = one_of_chooser(p)?.ok_or_else(|| shape("counter selection"))?;
     Ok(vec![
-        Effect::ChoosePermanent(PlayerRef::You, set),
+        Effect::ChoosePermanent(who, set),
         Effect::AddCounters {
             on: ObjSet::One(ObjRef::Picked(u8::MAX)),
             counter: super::super::counter::object_kind(field(p, "kind"))?,
@@ -294,10 +365,51 @@ fn picked_put(a: &Value) -> Result<Vec<Effect>, Refusal> {
     ])
 }
 
+/// The battlefield set the chooser picks exactly one permanent of for the placement
+/// `p`; `None` for another chooser, another number or another set.
+pub(in crate::lower) fn one_of_yours(p: &Value) -> Result<Option<ObjSet>, Refusal> {
+    Ok(one_of_chooser(p)?.map(|(_, set)| set))
+}
+
+/// The chooser (the ability's controller or a loop's bound player) and battlefield set for a
+/// single-permanent counter placement `p`.
+fn one_of_chooser(p: &Value) -> Result<Option<(PlayerRef, ObjSet)>, Refusal> {
+    let sel = field(p, "selection");
+    let count = field(sel, "count");
+    let n = count.get("AsManyAsCan").or_else(|| count.get("Exactly"));
+    let one = n.is_some_and(|n| kind(n) == Some("Constant") && args(n).int() == Some(1));
+    let rec = field(p, "recipients");
+    let chooser = field(sel, "player");
+    let who = match kind(chooser) {
+        Some("AbilityController") => PlayerRef::You,
+        Some("Bound") => player_ref(chooser)?,
+        _ => return Ok(None),
+    };
+    if !one || kind(rec) != Some("Objects") {
+        return Ok(None);
+    }
+    Ok(chosen_of(args(rec))?.map(|set| (who, set)))
+}
+
+/// The battlefield set `objects` names, which a player picks a permanent of; `None` for any other.
+pub(in crate::lower) fn chosen_of(objects: &Value) -> Result<Option<ObjSet>, Refusal> {
+    use gx_ir::filter::Zone;
+    let set = super::super::filter::set(objects)?;
+    let whole = matches!(
+        set,
+        ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            ..
+        }
+    );
+    Ok(whole.then_some(set))
+}
+
 /// Whether `v` is an object/player union to batch (excluding a 5+-target word
 /// gathered as one set by `gx-compile::routine::word`, CR 601.2c, 608.2b).
 fn is_union(v: &Value) -> bool {
-    (kind(v) == Some("Union") && !super::super::lanes::m1_t4::big_word(v))
+    (kind(v) == Some("Union") && !super::super::total_word::big_word(v))
         || super::super::filter::is_zone_player_union(v)
 }
 
@@ -350,6 +462,17 @@ fn counters(a: &Value) -> Result<Vec<Effect>, Refusal> {
 /// other operation goes to [`super::effect`].
 pub(super) fn expand(op: &Value) -> Result<Vec<Effect>, Refusal> {
     let a = args(op);
+    if kind(op) == Some("CreateContinuousEffect")
+        && let Some(r) = super::super::effects::protection_from_colours(a)
+    {
+        return r;
+    }
+    if let Some(r) = super::super::counter::missing(op) {
+        return r;
+    }
+    if let Some(r) = super::super::player_rule::turn::apart(op) {
+        return r;
+    }
     match kind(op) {
         Some("CreateContinuousEffect")
             if a.get("affected")
@@ -404,6 +527,7 @@ pub(super) fn expand(op: &Value) -> Result<Vec<Effect>, Refusal> {
             Some(r) => Ok(r),
             None => effect(op).map(|e| vec![e]),
         },
+        Some("CreateContinuousEffect") => effect(op).map(super::super::effects::of_chosen_colour),
         _ => effect(op).map(|e| vec![e]),
     }
 }

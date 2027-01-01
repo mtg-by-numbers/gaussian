@@ -6,6 +6,7 @@
 //! | `One(Target)`, `Targets(i)` | `One(Target(i))` | `ObjSet::Held` |
 //! | the union a word of several targets became | `Union` of one `Target` each | `ObjSet::Held` |
 //! | `One(EventSubject)`, a block pair's other creature | `One(EventSubject)` | `ObjSet::Held` |
+//! | `One(AttachedToCurrentOrLastKnown(Source))` | `One(AttachedToSourceLki)` | `ObjSet::Held` |
 //! | permanents that are "that creature" or the source | `Union` of the two | `ObjSet::Held` |
 //! | the same object named by a member (`object`, `source`) or inside `ControllerOf` or `SameObject`, when it is the only object kept | the same | `ObjRef::EventSubject`: the trigger's group is what it holds |
 //! | the event's object of a trigger on the source's own event, in a body [`keep`] does not take | nothing | the source |
@@ -21,9 +22,6 @@ use crate::json::Value;
 use crate::lower::filter::{obj_ref, target_index};
 use crate::lower::{args, evsubj, kind};
 use gx_ir::filter::{ObjRef, ObjSet};
-
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[];
 
 /// This lane answers no hook: `m1p_delayed` asks it.
 pub const HOOKS: Hooks = Hooks::NONE;
@@ -41,6 +39,8 @@ fn outer_object(v: &Value) -> Option<ObjRef> {
         "EventSubject" => Some(ObjRef::EventSubject),
         // CR 509.3d: "that creature" of a block pair is the pair row's subject.
         "BlockPair" => obj_ref(v).ok().filter(|o| *o == ObjRef::EventSubject),
+        // CR 608.2h: what the source was attached to as it left.
+        "AttachedToCurrentOrLastKnown" => obj_ref(v).ok().filter(|o| *o == ObjRef::AttachedToSourceLki),
         _ => None,
     }
 }
@@ -112,6 +112,7 @@ pub(super) fn reads_own(v: &Value, own: &[i64]) -> bool {
     let id = match kind(v) {
         Some("Transition" | "Result") => args(v).get("result").and_then(Value::int),
         Some("Created") => args(v).int(),
+        Some("BoundValue") => args(v).int(),
         _ => None,
     };
     id.is_some_and(|i| own.contains(&i))
@@ -162,6 +163,110 @@ fn made(v: &Value, back: &[i64]) -> Value {
 pub(super) fn returned(body: Value) -> Value {
     let back = returns(&body);
     if back.is_empty() { body } else { made(&body, &back) }
+}
+
+/// Builds `Compare(CountObjects(Transition(After, r)) > 0)` for a rewritten delayed sacrifice.
+fn did_sacrifice(r: i64) -> Value {
+    let node = |k: &str, a: Value| {
+        Value::Obj(vec![
+            ("kind".to_owned(), Value::Str(k.into())),
+            ("args".to_owned(), a),
+        ])
+    };
+    let obj = |m: Vec<(&str, Value)>| Value::Obj(m.into_iter().map(|(k, v)| (k.to_owned(), v)).collect());
+    let moved = node(
+        "Transition",
+        obj(vec![
+            ("phase", Value::Str("After".into())),
+            ("result", Value::Int(r)),
+        ]),
+    );
+    node(
+        "Compare",
+        obj(vec![
+            ("left", node("CountObjects", moved)),
+            (
+                "test",
+                node(
+                    "Compare",
+                    obj(vec![
+                        ("comparison", Value::Str("Greater".into())),
+                        ("value", node("Constant", Value::Int(0))),
+                    ]),
+                ),
+            ),
+        ]),
+    )
+}
+
+/// Rewrites a delayed body of `[PayCost(optional: false, Sacrifice(choose: null, outer_set)), If(PaymentChosen(r), then, empty)]`
+/// into a plain `Sacrifice` followed by `If(CountObjects(Transition(After, r)) > 0, then)` (CR 701.21a, 608.2c).
+pub(super) fn sacrifice_if(body: &Value) -> Option<Value> {
+    let [first, second] = body.get("instructions")?.arr()? else {
+        return None;
+    };
+    let op = (kind(first) == Some("Effect") && kind(second) == Some("If"))
+        .then(|| args(first).get("operation"))??;
+    let pa = (kind(op) == Some("PayCost")).then(|| args(op))?;
+    if pa.get("optional") != Some(&Value::Bool(false)) {
+        return None;
+    }
+    let [part] = pa.get("cost")?.get("parts")?.arr()? else {
+        return None;
+    };
+    let sac = part.get("Sacrifice")?;
+    if !matches!(sac.get("choose"), None | Some(Value::Null)) {
+        return None;
+    }
+    let objs = sac.get("objects")?;
+    outer_set(objs)?;
+    let r = args(first).get("result")?.int()?;
+    let sa = args(second);
+    let cond = sa.get("condition")?;
+    if kind(cond) != Some("PaymentChosen") || args(cond).int() != Some(r) {
+        return None;
+    }
+    let otherwise = sa
+        .get("otherwise")
+        .and_then(|o| o.get("instructions"))
+        .and_then(Value::arr);
+    if !otherwise.is_none_or(<[Value]>::is_empty) {
+        return None;
+    }
+    let node = |k: &str, a: Value| {
+        Value::Obj(vec![
+            ("kind".to_owned(), Value::Str(k.into())),
+            ("args".to_owned(), a),
+        ])
+    };
+    let obj = |m: Vec<(&str, Value)>| Value::Obj(m.into_iter().map(|(k, v)| (k.to_owned(), v)).collect());
+    let sac_op = node(
+        "Sacrifice",
+        obj(vec![
+            ("choose", Value::Null),
+            ("objects", objs.clone()),
+            ("players", node("One", pa.get("player")?.clone())),
+        ]),
+    );
+    let mut out = vec![node(
+        "Effect",
+        obj(vec![("operation", sac_op), ("result", Value::Int(r))]),
+    )];
+    // Wrong lowering (scenario mutant): drops the "if you/they do" guard so the follow-up runs
+    // even when the held creature was not sacrificed (CR 701.21a, 608.2c).
+    if crate::toggle::on("held-sacrifice-if-dropped") {
+        out.extend(sa.get("then")?.get("instructions")?.arr()?.iter().cloned());
+    } else {
+        out.push(node(
+            "If",
+            obj(vec![
+                ("condition", did_sacrifice(r)),
+                ("otherwise", obj(vec![("instructions", Value::Arr(vec![]))])),
+                ("then", sa.get("then")?.clone()),
+            ]),
+        ));
+    }
+    Some(obj(vec![("instructions", Value::Arr(out))]))
 }
 
 /// Whether `v` holds a payment or adds mana: a delayed trigger that keeps an object

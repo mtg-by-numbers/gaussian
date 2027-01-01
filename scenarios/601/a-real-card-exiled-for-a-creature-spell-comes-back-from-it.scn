@@ -1,0 +1,51 @@
+# A creature card exiled for the cost of a creature spell is exiled with the creature that the spell becomes (CR 607.2c): once that
+# attacks, the card is put into its owner s hand.
+scenario a-real-card-exiled-for-a-creature-spell-comes-back-from-it
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost oracle
+def "Stand-in Turtle" oracle 04238d49-941e-4298-8ef6-8e8e723f4034
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+mana p1 {B}{B}{B}{B}{B}{B}
+card p1 hand "Stand-in Turtle" as @s
+card p1 graveyard "Stand-in Bear" as @a
+card p1 exile "Stand-in Bear" as @x
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 choose @a
+
+[expect]
+zone @a exile
+zone @s stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s battlefield
+
+[actions]
+p1 op MOVE @s graveyard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a hand
+zone @x exile

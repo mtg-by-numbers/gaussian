@@ -9,11 +9,14 @@ use gx_core::legal;
 use gx_encode::facts::CardFacts;
 use gx_encode::rows::{ROWS_2, ROWS_4};
 use gx_infer::model::{Heads, Model, Scratch as InferScratch};
+use gx_policy::seed;
 use gx_state::play::{fork as n4, scratch::Scratch};
 use gx_view::ce::part::Program;
 
 use crate::clair::Sight;
-use crate::determinise::{Dv, ObservationMemory, Redeal, St, world_seed};
+use crate::determinise::{
+    Dv, ObservationMemory, Redeal, St, draw_answers, unseen_answer, world_seed,
+};
 use crate::seat::root::SeatRoot;
 use crate::sim::{CODES, Root, leaf, walk, world::MAX_HELD};
 
@@ -307,6 +310,9 @@ impl BatchedSearch {
             if re.world_of_pinned(sr, &mut g, &mut d, seat, ws, p).is_err() {
                 continue;
             }
+            if re.has_secrets() {
+                draw_answers(&mut g, prog, seat, ws);
+            }
             let (_, _, x, c) = &mut self.work;
             legal::clear_tag(&mut x.legal_tag);
             let n = walk::list_codes(&mut g, &mut d, x, prog, &self.dec, c);
@@ -432,7 +438,17 @@ impl BatchedSearch {
             match walk::list_codes(g, d, x, p, &dec, c) {
                 0 => return None,
                 1 => (tag, ans) = (dec.tag, 0),
-                n => return Some((dec, n)),
+                n => {
+                    let at = seed::child(
+                        self.cfg.seed,
+                        u64::from(self.counts.1) << 32 | u64::from(*steps),
+                    );
+                    let other = dec.answerer != self.dec.answerer;
+                    match other.then(|| unseen_answer(g, p, &dec, n, at)).flatten() {
+                        Some(a) => (tag, ans) = (dec.tag, a),
+                        None => return Some((dec, n)),
+                    }
+                }
             }
         }
     }

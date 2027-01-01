@@ -1,0 +1,68 @@
+# The right half of a real split card (Oracle id ae93854b-c808-44cb-b0be-7d1035c597d7) gives its
+# creatures vigilance until end of turn and adds a combat phase and a main phase after the first main
+# phase. The creature attacks in both combats of the turn and stays untapped.
+scenario a-real-split-cards-half-adds-a-combat-in-which-its-creatures-keep-vigilance
+cites 500.8
+source cr-rule 500.8
+seats 2
+format duel
+tag combat turn oracle
+def "Stand-in Halves" oracle ae93854b-c808-44cb-b0be-7d1035c597d7
+def "Stand-in Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Halves" as @s
+card p1 battlefield "Stand-in Hound" as @h1
+turn p1 main1 number 3
+priority p1
+mana p1 {R}{R}{R}{R}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+
+[actions]
+p1 cast @s face 2 as half
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @h1 p2
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main2
+untapped @h1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @h1 p2
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main2
+untapped @h1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority end

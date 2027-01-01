@@ -1,0 +1,48 @@
+# A pump with an optional removal of one -1/-1 counter (e3390776), twice: the
+# creature has only a +1/+1 counter and nothing is asked; it has a -1/-1 counter and a yes takes it (CR 101.3).
+scenario a-real-may-remove-a-counter-of-one-kind-is-asked-only-while-one-is-there
+cites 101.3
+source cr-rule 101.3
+seats 4
+format commander
+tag counters choice oracle multiplayer
+def "Rite" oracle e3390776-66cc-4e0a-a034-701793b05db8
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 hand "Rite" as @r
+card p1 hand "Rite" as @s
+card p1 battlefield "Bear" as @a counter +1/+1 1
+card p1 battlefield "Bear" as @b counter -1/-1 1
+mana p1 {G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @r target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+counter @a +1/+1 1
+stats @a 5 5
+
+[actions]
+p1 cast @s target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+decision p1 priority main1
+counter @b -1/-1 0
+stats @b 4 4

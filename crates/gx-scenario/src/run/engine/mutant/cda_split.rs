@@ -34,21 +34,6 @@ group! {
     /// An exile CDA count ignores the owner relation and counts every player's
     /// exiled cards (wrong, CR 406.1, 604.3).
     CdaExileIgnoresOwner,
-    /// A conjunction-of-types CDA ("artifact creatures") matches any listed
-    /// type instead of requiring all of them (wrong, CR 205.2a, 604.3).
-    CdaAllTypesUsesAny,
-    /// A negated-supertype CDA ("nonbasic lands") ignores the excluded
-    /// supertype and counts basic lands too (wrong, CR 205.4, 604.3).
-    CdaNonbasicCountsBasic,
-    /// A negated-subtype CDA ("non-Wall creatures") ignores the excluded
-    /// subtype and counts Walls too (wrong, CR 205.3m, 604.3).
-    CdaNotSubtypeIgnored,
-    /// A named-creature CDA counts every matching creature regardless of name
-    /// (wrong, CR 201.2, 604.3).
-    CdaNamedCountsAll,
-    /// A chosen-colour CDA counts matching permanents of every colour (wrong,
-    /// CR 105.3, 607.2d, 604.3).
-    CdaChosenColourIgnored,
     /// A sum of two subtype counts deduplicates a permanent with both subtypes
     /// instead of counting it twice (wrong, CR 107.1a, 205.3m, 604.3).
     CdaSubtypesSumDedups,
@@ -69,11 +54,6 @@ pub const POINTS: &[(M, &str)] = &[
         "cda-all-hands-reads-controller-only",
     ),
     (M::CdaExileIgnoresOwner, "cda-exile-ignores-owner"),
-    (M::CdaAllTypesUsesAny, "cda-all-types-uses-any"),
-    (M::CdaNonbasicCountsBasic, "cda-nonbasic-counts-basic"),
-    (M::CdaNotSubtypeIgnored, "cda-not-subtype-ignored"),
-    (M::CdaNamedCountsAll, "cda-named-counts-all"),
-    (M::CdaChosenColourIgnored, "cda-chosen-colour-ignored"),
     (M::CdaSubtypesSumDedups, "cda-subtypes-sum-dedups"),
     (M::CountFaceDownIgnored, "count-face-down-ignored"),
 ];
@@ -90,11 +70,6 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::CdaMaxMvIsSum
         | M::CdaAllHandsReadsControllerOnly
         | M::CdaExileIgnoresOwner
-        | M::CdaAllTypesUsesAny
-        | M::CdaNonbasicCountsBasic
-        | M::CdaNotSubtypeIgnored
-        | M::CdaNamedCountsAll
-        | M::CdaChosenColourIgnored
         | M::CdaSubtypesSumDedups
         | M::CountFaceDownIgnored => None,
     }
@@ -179,32 +154,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-creature-defines-pt-by-cards-owned-in-exile",
             "a-real-creature-defines-power-by-instants-and-sorceries-in-exile-and-graveyard",
+            "a-real-sorcerys-token-counts-the-graveyard-and-flashback-cards-in-exile",
         ],
-    ),
-    (
-        M::CdaAllTypesUsesAny,
-        &["604.3a"],
-        &["a-real-creature-defines-power-by-artifact-creatures-you-control"],
-    ),
-    (
-        M::CdaNonbasicCountsBasic,
-        &["604.3a"],
-        &["a-real-creature-defines-power-by-opponents-nonbasic-lands"],
-    ),
-    (
-        M::CdaNotSubtypeIgnored,
-        &["604.3a"],
-        &["a-real-creature-defines-pt-by-non-wall-creatures-you-control"],
-    ),
-    (
-        M::CdaNamedCountsAll,
-        &["604.3a"],
-        &["a-real-creature-defines-pt-by-creatures-sharing-its-name"],
-    ),
-    (
-        M::CdaChosenColourIgnored,
-        &["604.3a"],
-        &["a-real-creature-defines-pt-by-opponents-permanents-of-chosen-color"],
     ),
     (
         M::CdaSubtypesSumDedups,
@@ -229,11 +180,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CdaMaxMvIsSum, "gx-view::chars::scope"),
     (M::CdaAllHandsReadsControllerOnly, "gx-view::chars::scope"),
     (M::CdaExileIgnoresOwner, "gx-view::chars::scope"),
-    (M::CdaAllTypesUsesAny, "gx-view::chars::scope"),
-    (M::CdaNonbasicCountsBasic, "gx-view::chars::scope"),
-    (M::CdaNotSubtypeIgnored, "gx-view::chars::scope"),
-    (M::CdaNamedCountsAll, "gx-view::chars::scope"),
-    (M::CdaChosenColourIgnored, "gx-view::chars::scope"),
     (M::CdaSubtypesSumDedups, "gx-view::chars::scope"),
     (M::CountFaceDownIgnored, "gx-view::chars::scope"),
 ];

@@ -1,0 +1,57 @@
+# Two limits of one land for each untap step, both p2's (CR 502.3, 611.3a, 109.5): an artifact's for each player, which
+# holds only while the artifact is untapped, and one for p2 alone. The artifact is tapped, so nothing holds p1's lands. In
+# p2's own untap step the second one lets one land untap, and the artifact untaps too.
+scenario a-real-limit-on-what-untaps-binds-whom-it-names-while-it-holds
+cites 502.3 611.3a
+source cr-rule 502.3
+seats 4
+format commander
+tag static untap turn choice multiplayer oracle
+def "Stand-in Orb" oracle 1dcbd583-3388-4b34-a7cd-131648aa6abd
+def "Stand-in Wurm" oracle fe6ff20b-5e4d-44d5-b011-c6e512169294
+def "Green Field" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p2 battlefield "Stand-in Orb" as @orb tapped
+card p2 battlefield "Stand-in Wurm" as @wurm
+card p1 battlefield "Green Field" as @one tapped
+card p1 battlefield "Green Field" as @two tapped
+card p2 battlefield "Green Field" as @three tapped
+card p2 battlefield "Green Field" as @four tapped
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 priority upkeep
+untapped @one
+untapped @two
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose @three
+offered choose @four
+
+[actions]
+p2 choose @three
+
+[expect]
+untapped @three
+tapped @four
+untapped @orb

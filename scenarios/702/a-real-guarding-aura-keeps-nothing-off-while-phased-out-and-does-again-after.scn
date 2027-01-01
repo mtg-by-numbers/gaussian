@@ -1,0 +1,68 @@
+# An Aura of p1 on a creature of p2 (Oracle id 6f78c1e2) keeps other Auras off it. It phases out
+# with what p1 controls (Oracle id 0d4ecdb1), so it is treated as though it does not exist (CR
+# 702.26b): p2 puts an Aura on the creature, and it stays. As the first one phases in, at the untap
+# step of p1, the other is put into the graveyard (CR 704.5m).
+scenario a-real-guarding-aura-keeps-nothing-off-while-phased-out-and-does-again-after
+cites 702.26b 704.5m
+source cr-rule 702.26b
+seats 4
+format commander
+tag static oracle multiplayer
+def "Stand-in A" oracle 0d4ecdb1-ec90-497f-a7a4-1c68092b8757
+def "Stand-in B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in C" oracle 6f78c1e2-e38f-431b-8864-8aad982e9912
+def "Stand-in D" oracle 836fdd4b-98f8-4615-ae81-9bf63205c37d
+def "Stand-in E" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 hand "Stand-in A" as @q
+card p2 battlefield "Stand-in B" as @g
+card p1 hand "Stand-in C" as @a
+card p2 hand "Stand-in D" as @k
+card p2 battlefield "Stand-in E" as @l1
+card p2 battlefield "Stand-in E" as @l2
+mana p1 {2}{U}{2}{W}
+mana p2 {R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a target @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @q
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+p2 cast @k target @g pay @l1 pay @l2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+attached @k @g
+zone @a battlefield
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 upkeep
+p1 pass-to p1 main1
+
+[expect]
+zone @a battlefield
+zone @k graveyard
+attached @a @g

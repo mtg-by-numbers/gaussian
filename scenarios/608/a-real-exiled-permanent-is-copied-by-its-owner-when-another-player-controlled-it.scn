@@ -1,0 +1,59 @@
+# 1515b0c2 exiles a creature that p1 owns and p3 controls: p3, who last controlled it, is the one with no
+# copy.
+scenario a-real-exiled-permanent-is-copied-by-its-owner-when-another-player-controlled-it
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag token player-choice oracle multiplayer
+def "Card A" oracle d361bdd4-afb8-493d-9091-ebe22f215834
+def "Card B" oracle 1515b0c2-1b55-4cd4-ad81-fb6b1f3e8188
+def "Card C" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Card D" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Card E" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @a
+life p3 41
+card p1 hand "Card B" as @s
+card p1 battlefield "Card C" as @l1
+card p1 battlefield "Card D" as @l2
+card p1 battlefield "Card E" as @l3
+card p1 battlefield "Card E" as @l4
+card p1 battlefield "Card E" as @l5
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main1
+
+[expect]
+controller @a p3
+
+[actions]
+p1 activate @l1
+p1 activate @l2
+p1 activate @l3
+p1 activate @l4
+p1 activate @l5
+p1 cast @s target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a exile
+tokens p1 1
+tokens p2 1
+tokens p3 0
+tokens p4 1

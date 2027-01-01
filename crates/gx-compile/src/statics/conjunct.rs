@@ -55,12 +55,16 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         Filter::Not(b) if **b == Filter::SameObject(ObjRef::Source) => s.other = true,
         Filter::Not(_) => return Err(atom("not")),
         // The program filter reads the source's choice (CR 607.2).
-        Filter::ChosenType | Filter::ChosenColour => return Err(atom("chosen")),
+        Filter::ChosenType
+        | Filter::ChosenColour
+        | Filter::ChosenName
+        | Filter::ChosenQuality(_) => {
+            return Err(atom("chosen"));
+        }
         Filter::AttackingPlayer(_) | Filter::AttackingPlayerOrWalker(_) => {
             return Err("engine:attacking player not built".into());
         }
-        // CR 122.1, 611.3a: a count of counters is no walk test; the program
-        // scope counts them (`program_scope`, FILT-14).
+        // CR 122.1, 611.3a: the program scope counts counters (`program_scope`, FILT-14).
         Filter::Counters { .. } => return Err(atom("counters")),
         // CR 510.2 (M1S-7): the damage record is read where an ability runs, with
         // the source's seat mask; a static's affected set is read with none.
@@ -68,19 +72,28 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         | Filter::WasDealtDamageBy(_)
         | Filter::DealtDamageTo(_)
         | Filter::DealtDamageToPlayer { .. } => return Err(HISTORY_IN_STATIC.into()),
-        // CORE-1 (seam CORE): CORE-2 builds the linked-exile atom.
+        Filter::Crewed(..) | Filter::CrewedBy(..) => return Err(atom("crewed or saddled")),
+        // CR 122.6: the program scope reads the turn's mark (`program_scope`).
+        Filter::CountersPut { .. } => return Err(atom("counters put")),
+        // CR 702.95b: the program scope reads the pair (`program_scope`).
+        Filter::Paired { .. } | Filter::CombatHistory(_) => return Err(atom("paired, combat")),
+        // CR 508.1: the program scope reads the mark of the last turns (`program_scope`).
+        Filter::AttackedLastTurn { .. } | Filter::ThisTurn(_) => return Err(atom("turn fact")),
         Filter::AttackedControllerThisCombat => {
             return Err("engine:attacked controller this combat not built".into());
         }
-        Filter::ExiledWith { link } => {
-            crate::routine::linked::exiled_with(*link)?;
-        }
+        // CR 607.2a: the walk reads no link rows.
+        Filter::ExiledWith { .. } | Filter::CreatedWith => return Err(atom("exiled with")),
         // CR 712.6: the walk tests no status atom; refused by name.
         Filter::Transformed => return Err(atom("transformed")),
         // CR 708.2: face-down status is tested by the program scope (`program_scope`).
         Filter::FaceDown => return Err(atom("face down")),
         // CR 509.1h, 506.7: unblocked and had-to-attack read combat rows, not a static walk.
-        Filter::Unblocked | Filter::Blocked | Filter::HadToAttack | Filter::Goaded => {
+        Filter::Unblocked
+        | Filter::Blocked
+        | Filter::HadToAttack
+        | Filter::Goaded
+        | Filter::Alone => {
             return Err(atom("a combat row"));
         }
         Filter::EnteredThisTurn
@@ -91,12 +104,12 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         | Filter::ArrivedThisTurn(_) => return Err(atom("turn history")),
         // CR 701.37b: a designation is tested by the program scope (`program_scope`).
         Filter::Designated(_) => return Err(atom("designation")),
-        Filter::PowerVsToughness(_) => return Err(atom("compare")),
-        // CR 301.5, 303.4: permanents attached to an object are tested by the
-        // program scope (`program_scope`).
+        Filter::PowerVsToughness(_) | Filter::TotalSize(..) | Filter::BaseSize(..) => {
+            return Err(atom("compare"));
+        }
+        // CR 301.5, 303.4: the program scope tests it (`program_scope`).
         Filter::AttachedTo(_) | Filter::AttachedToMatching(_) => return Err(atom("attached to")),
-        // CR 509.1h, 509.2: creatures blocked by an object are tested by the
-        // program scope (`program_scope`).
+        // CR 509.1h, 509.2: the program scope tests it (`program_scope`).
         Filter::BlockedBy(_) => return Err(atom("blocked by")),
         Filter::BlockingObject(_) => return Err(atom("blocking an object")),
         // CR 700.9: a static's scope does not read the attachment chain yet.
@@ -122,12 +135,15 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
 fn plain_refusal(f: &Filter) -> &'static str {
     match f {
         Filter::Subtype(_) => "subtype",
+        // CR 120.2a: the program scope reads the mark of the damage it dealt (`program_scope`).
+        Filter::HasDealtDamage { .. } => "has dealt damage",
+        Filter::Stickered(_) => "has a sticker",
         Filter::Supertype(_) => "supertype",
         Filter::Colour(_) | Filter::Colourless | Filter::Multicoloured => "colour",
         Filter::Owner(_) => "owner",
         Filter::Zone(_) => "zone",
         Filter::SameObject(_) | Filter::WordPlace(_) => "same object",
-        Filter::Compare(..) => "compare",
+        Filter::Compare(..) | Filter::Parity(..) => "compare",
         Filter::Tapped => "tapped",
         Filter::Attacking => "attacking",
         Filter::Blocking => "blocking",
@@ -138,10 +154,11 @@ fn plain_refusal(f: &Filter) -> &'static str {
         // CR 113.7: a static's scope holds permanents and spells, no ability.
         Filter::StackAbility(_) | Filter::AbilityOf(_) => "ability on the stack",
         Filter::Commander => "commander",
-        Filter::Named(_) => "name",
+        Filter::Named(_) | Filter::Nameless => "name",
         Filter::SharesNameWith(_) => "shares name",
         Filter::SharesWith(..) | Filter::Alike { .. } => "shares",
         Filter::SharesColourAmong(_) => "common colour",
+        Filter::SharesWithSet(..) | Filter::SharesWithOther(..) => "shares with a set",
         Filter::HasTargetMatching(_)
         | Filter::HasTargetPlayer(_)
         | Filter::SingleTarget

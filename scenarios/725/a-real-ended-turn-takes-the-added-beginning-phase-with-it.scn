@@ -1,0 +1,55 @@
+# 516101be: its ability has resolved, and then p1 ends the turn with 55bc6a7e. No beginning phase follows,
+# and p2's turn comes.
+scenario a-real-ended-turn-takes-the-added-beginning-phase-with-it
+cites 725.1
+source cr-rule 725.1
+seats 4
+format commander
+tag turn oracle multiplayer
+def "Card A" oracle 516101be-be39-4d84-8fee-d8a79930dd0a
+def "Card B" oracle 5a20113c-7ea8-4edf-af9f-148ccd326a88
+def "Card C" oracle 55bc6a7e-2356-48f0-a93a-8bf19044ee4b
+def "Card D" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Card A" as @x
+card p1 battlefield "Card B" as @u
+card p1 hand "Card C" as @e
+card p1 battlefield "Card D" as @m1
+card p1 battlefield "Card D" as @m2
+card p1 battlefield "Card D" as @m3
+card p1 battlefield "Card D" as @m4
+card p1 battlefield "Card D" as @m5
+card p1 battlefield "Card D" as @m6
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 end-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @m1
+p1 activate @m2
+p1 activate @m3
+p1 activate @m4
+p1 activate @m5
+p1 activate @m6
+p1 cast @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 priority upkeep
+count p1 hand 0
+life p1 40

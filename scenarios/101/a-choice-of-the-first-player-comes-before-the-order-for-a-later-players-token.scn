@@ -1,0 +1,65 @@
+# Four seats, p1's turn. Two creatures return to p1: one devours a creature, which p3's permanent exiles instead, with
+# a token for p3; the other has "as this creature enters, choose a color". Two effects of p3 change the number of
+# counters the token enters with. p1 chooses the color before p3 orders them (CR 101.4, 614.12a, 616.1).
+scenario a-choice-of-the-first-player-comes-before-the-order-for-a-later-players-token
+cites 101.4 614.12a 616.1
+source cr-rule 101.4
+seats 4
+format commander
+tag replace choose oracle multiplayer
+def "Card Return" oracle ae0a1d9c-19cb-42ee-97c3-464e38e84615
+def "Card Plain" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Devour" oracle f2126eb9-892c-4788-95cc-6f3e59f0375d
+def "Card Colour" oracle 9a440122-a015-4af2-b270-37f019884458
+def "Card Token" oracle e1cfd1cb-44a5-429f-a5c1-e6d29bad1c71
+def "Card Adds" oracle cf612cbe-7af8-48fd-875e-a669e05cfb49
+def "Card Twice" oracle 28fe909b-06e0-424c-9f75-c824a25f5865
+def "Card More" oracle a1f3da21-af6d-450e-bf0b-985d158418e6
+
+[setup]
+card p1 hand "Card Return" as @r
+card p1 graveyard "Card Devour" as @d
+card p1 graveyard "Card Colour" as @a
+card p1 battlefield "Card Plain" as @c
+card p3 battlefield "Card Token" as @k
+card p3 battlefield "Card Adds" as @x
+card p3 battlefield "Card Twice" as @w
+card p3 battlefield "Card More" as @m
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @c
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose G
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose @w
+
+[expect]
+decision p1 priority main1
+zone @a battlefield
+zone @c exile
+counter @d +1/+1 1

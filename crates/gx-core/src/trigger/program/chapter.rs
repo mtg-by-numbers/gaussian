@@ -49,23 +49,29 @@ pub(super) fn fires<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         return false;
     };
     let r = g.regions();
+    let patches = &*r.patches;
     let Some(slot) = r.slots.get(si) else {
         return false;
     };
     let v = d.view();
-    // CR 707.2: a copy has the copied face's chapters.
-    let Some((card, face)) =
-        chars::ability_face(prog, chars::copies(v.ce_orders), slot, v.chars, si)
-    else {
-        return false;
-    };
+    // CR 707.2, 702.140e: a copy has the copied face's chapters, a merged permanent every component's.
+    let faces = chars::ability_faces(
+        prog,
+        (chars::copies(v.ce_orders), patches),
+        slot,
+        v.chars,
+        si,
+    );
     if gx_state::mutant::on("creature-saga-no-chapters")
         && chars::get(&v, si)
             .is_some_and(|c| chars::types(&c) & gx_view::trig_index::TYPE_CREATURE != 0)
     {
         return false;
     }
-    let n = u32::from(number_of(prog, card, face, t.effect.routine));
+    let n = faces
+        .map(|(card, face)| number_of(prog, card, face, t.effect.routine))
+        .find(|&n| n != 0)
+        .map_or(0, u32::from);
     let after = counters_in(r.counter_spill, slot, counter::LORE);
     // CR 702.155a: the turn a Saga with read ahead entered, a chapter ability
     // triggers only if it has exactly that many lore counters.

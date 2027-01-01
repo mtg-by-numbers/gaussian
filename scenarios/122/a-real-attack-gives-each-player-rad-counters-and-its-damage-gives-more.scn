@@ -1,0 +1,85 @@
+# CR 122.1i, 510.2. As they attack, the creatures with Oracle ids ed5889c9 and 7656f93b give each player two and one rad
+# counters. Then the ones with ids b30eae2a and 064f371c deal combat damage to p2, who gets four, and as many as the
+# damage.
+scenario a-real-attack-gives-each-player-rad-counters-and-its-damage-gives-more
+cites 122.1i
+source cr-rule 122.1i
+seats 4
+format commander
+tag trigger mill oracle multiplayer
+def "Card A" oracle ed5889c9-e524-40c1-9011-7559a992bb1b
+def "Card B" oracle 7656f93b-336f-49cb-b8fe-c2b5c014258f
+def "Card C" oracle b30eae2a-bc1c-45a3-93ae-e1c30d26797c
+def "Card D" oracle 064f371c-e4f2-423b-9f35-443191dfbb4c
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @b
+card p1 battlefield "Card C" as @c
+card p1 battlefield "Card D" as @d
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 attack @c p2
+p1 attack @d p2
+[expect]
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 2
+rad p1 3
+rad p2 3
+rad p3 3
+rad p4 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 4
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 4
+rad p1 3
+rad p2 9
+rad p3 3

@@ -1,0 +1,65 @@
+# Four seats. A real Equipment (Oracle id 7a75d565-b0a7-46bf-94a0-c9255c8abd6d) makes its player
+# look at as many cards as the damage its creature deals: two. They may exile a nonland card of
+# those, and may cast that card, which the instruction before put into exile, without paying its
+# mana cost (CR 608.2c, 608.2g). The other goes to the bottom.
+scenario a-real-look-exiles-a-card-to-be-cast-for-nothing-or-left-there
+cites 608.2g
+source cr-rule 608.2g
+seats 4
+format commander
+tag oracle combat trigger look exile cast multiplayer
+def "Stand-in Blade" oracle 7a75d565-b0a7-46bf-94a0-c9255c8abd6d
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Moss Bear" as @bear
+card p1 battlefield "Stand-in Blade" as @blade attached @bear
+card p1 library "Green Grove" as @land
+card p1 library "Moss Bear" as @new
+card p1 library "Moss Bear" as @third
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 begin-combat number 5
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+p1 pass-to p1 damage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @new
+not-offered choose @land
+not-offered choose @third
+offered choose done
+
+[actions]
+p1 choose @new
+
+[expect]
+zone @new exile
+zone @land library
+library p1 @third @land
+decision p1 choose
+offered choose @new
+offered choose done
+
+[actions]
+p1 choose @new
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @new battlefield

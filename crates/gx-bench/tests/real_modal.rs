@@ -363,8 +363,9 @@ fn real_book_serves_mode_pick_and_trigger_modes() {
                         pips: [0, 0, 0, 0, 1, 0],
                         ..ManaCost::default()
                     },
-when: None,
-}))],
+                    by: gx_front::ir::modal::PickBy::Choice,
+                    when: None,
+                }))],
                 ..Default::default()
             })],
             ..Card::default()
@@ -404,6 +405,7 @@ when: None,
         ModePick {
             min: 1,
             max: 3,
+            by: Default::default(),
             surcharge: [0, 0, 0, 0, 1, 0, 0, 0],
             budget: 0,
         }
@@ -449,6 +451,7 @@ fn real_book_serves_the_own_costs_of_a_spree_spells_modes() {
                         },
                         min: 1,
                         max: 3,
+                        by: Default::default(),
                         surcharge: Default::default(),
 when: None,
 },

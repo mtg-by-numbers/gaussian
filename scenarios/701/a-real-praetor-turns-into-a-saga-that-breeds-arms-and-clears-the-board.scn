@@ -1,0 +1,80 @@
+# Four seats. Three other creatures are sacrificed and a real creature (Oracle id
+# 650ed75c-20b0-45b8-a4d4-813e0369aaf1) is exiled and returns with its other face up, a Saga (CR 712.14, 715.3).
+# Its chapters: incubate 2 five times, then every Incubator token of p1 turns over (CR 701.53a, 608.2c); creatures
+# of p1 get +1/+1 and double strike; every other permanent but artifacts, lands and Phyrexians is destroyed, and
+# the Saga comes back as the creature.
+scenario a-real-praetor-turns-into-a-saga-that-breeds-arms-and-clears-the-board
+cites 701.53a 715.2
+source cr-rule 701.53a
+seats 4
+format commander
+tag saga transform incubate repeat sacrifice destroy oracle multiplayer
+def "Pale Praetor" oracle 650ed75c-20b0-45b8-a4d4-813e0369aaf1
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Pale Praetor" as @n
+card p1 battlefield "Ash Bear" as @x
+card p1 battlefield "Ash Bear" as @y
+card p1 battlefield "Ash Bear" as @z
+card p2 battlefield "Ash Bear" as @m
+card p2 battlefield "Green Wood" as @l
+mana p1 {2}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @n
+p1 choose @x
+p1 choose @y
+p1 choose @z
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+back-face-up @n
+zone @x graveyard
+counter @n lore 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 5 creature
+token @t "2/2"
+counter @t +1/+1 2
+
+[actions]
+p1 op ADD_COUNTERS @n lore 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @t 3 3
+has-keyword @t double-strike
+
+[actions]
+p1 op ADD_COUNTERS @n lore 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m graveyard
+zone @l battlefield
+tokens p1 5 creature
+zone @n battlefield
+front-face-up @n

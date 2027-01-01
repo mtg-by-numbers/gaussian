@@ -1,0 +1,45 @@
+# A real creature (Oracle id 8ff7c8af) dies in an opponent's turn: until their own next end step its controller may play one
+# of the two cards it exiled, and with none played both are over as that step begins.
+scenario a-real-permission-for-one-of-two-exiled-cards-ends-in-the-next-end-step
+cites 611.1 513.1
+source cr-rule 611.1
+seats 4
+format commander
+tag trigger dies exile cast duration oracle multiplayer
+def "Stand-in Witness" oracle 8ff7c8af-de9a-45f8-a9ba-98209a746891
+def "Quick Aid" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "White Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Witness" as @one
+card p1 battlefield "White Plain" as @a
+card p1 battlefield "White Plain" as @b
+card p1 library "Quick Aid" as @x
+card p1 library "Quick Aid" as @y
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 op DESTROY @one
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass-to p1 main2
+
+[expect]
+castable-impulse @x
+castable-impulse @y
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+zone @x exile
+zone @y exile
+not-castable-impulse @x
+not-castable-impulse @y

@@ -1,0 +1,29 @@
+scenario a-real-plaque-has-no-counter-for-a-type-that-its-controller-has-no-creature-of
+cites 607.2d 614.12a
+source cr-rule 607.2d
+seats 2
+format duel
+tag entry counters chosen type count none oracle
+def "Kin Plaque" oracle 8c220dbd-6572-4715-aae6-dd09a4252d68
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Kin Plaque" as @q
+card p1 battlefield "Bear" as @a
+card p1 hand "Bear" as @n
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @q
+p1 pass
+p2 pass
+p1 choose Elf
+
+[expect]
+chosen-type @q Elf
+counter @q fellowship 0
+stats @a 2 2

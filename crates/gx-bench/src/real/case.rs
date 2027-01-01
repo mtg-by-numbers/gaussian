@@ -100,6 +100,14 @@ impl Cases {
             .unwrap_or(false)
     }
 
+    /// Whether replacement definition `i` of card id `card` works only while solved (CR 720.3c).
+    pub fn repl_solved(&self, card: u16, i: u8) -> bool {
+        self.of_card(card)
+            .and_then(|c| c.repl_solved.get(usize::from(i)))
+            .copied()
+            .unwrap_or(false)
+    }
+
     /// The gate of trigger `i` of card id `card` (`case_gate`).
     pub fn trigger_gate(&self, card: u16, i: u8) -> u8 {
         self.of_card(card)

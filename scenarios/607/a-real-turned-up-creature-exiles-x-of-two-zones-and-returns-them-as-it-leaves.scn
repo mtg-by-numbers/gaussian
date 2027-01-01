@@ -1,0 +1,79 @@
+# Four seats. A creature with a disguise cost that holds X (4f452ce7-1166-4810-afed-ea5e156a6f52) is turned
+# face up with X = 2: it exiles up to X other creatures and creature cards in graveyards (CR 702.168e). One
+# of each is chosen, of two players. A land card and the creature itself are no choice. As it leaves, the
+# exiled cards, and only they, return to their owners' hands (CR 607.2a), the one that another player
+# had control of too.
+scenario a-real-turned-up-creature-exiles-x-of-two-zones-and-returns-them-as-it-leaves
+cites 607.2a 702.168e
+source cr-rule 607.2a
+seats 4
+format commander
+tag trigger target exile linked oracle
+def "Stand-in Angel" oracle 4f452ce7-1166-4810-afed-ea5e156a6f52
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Angel" as @v face-down
+card p1 battlefield "Stand-in Bear" as @own
+card p2 battlefield "Stand-in Bear" as @b2
+card p3 battlefield "Stand-in Bear" as @b3
+card p3 graveyard "Stand-in Bear" as @g3
+card p4 graveyard "Stand-in Bear" as @g4
+card p4 graveyard "Stand-in Wood" as @land
+mana p1 {W}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op EXCHANGE_CONTROL @b2 @b3
+p1 play @v up
+p1 choose 2
+
+[expect]
+offered choose @own
+offered choose @b2
+offered choose @b3
+offered choose @g3
+offered choose @g4
+not-offered choose @v
+not-offered choose @land
+
+[actions]
+p1 choose @b2
+
+[expect]
+offered choose @g4
+
+[actions]
+p1 choose @g4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-up @v
+zone @b2 exile
+zone @g4 exile
+zone @b3 battlefield
+zone @g3 graveyard
+
+[actions]
+p1 op DESTROY @v
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @v graveyard
+zone @b2 hand
+zone @g4 hand
+count p2 hand 1
+count p4 hand 1
+zone @g3 graveyard

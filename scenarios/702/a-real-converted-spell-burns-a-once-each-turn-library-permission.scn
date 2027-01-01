@@ -1,0 +1,48 @@
+# CR 702.162a, 601.3e: under a once-each-turn library-top permission (Kinds::LIMITED), a
+# transforming card with More Than Meets the Eye is offered converted when its back face passes
+# the permission's filter (historic/artifact), and casting it converted burns the once-each-turn use.
+scenario a-real-converted-spell-burns-a-once-each-turn-library-permission
+cites 702.162a
+source cr-rule 702.162a
+seats 4
+format commander
+tag keyword library cast oracle multiplayer
+def "Historic Host" oracle c19fdee3-5fbc-4e2d-ac23-85b46eacafdc
+def "Card E" oracle cc18e782-a965-404f-96f1-348f3ed799fd
+def "Next Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 battlefield "Historic Host" as @host
+card p1 library "Card E" as @e
+card p1 library "Next Ring" as @ring
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+mana p1 {2}{W}{U}{B}{1}
+turn p1 main1
+priority p1
+
+[expect]
+zone @e library
+castable-as @e converted
+castable-as @e converted-limited
+
+[actions]
+p1 cast @e as converted-limited
+# First round resolves @host's trigger; second round resolves @e.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @e battlefield
+back-face-up @e
+has-type @e artifact
+# The once-each-turn permission use is burned: the next historic card on top is no longer castable.
+not-castable-as @ring top-limited

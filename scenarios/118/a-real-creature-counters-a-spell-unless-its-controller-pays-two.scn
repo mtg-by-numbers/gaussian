@@ -1,0 +1,66 @@
+# Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless its
+# controller pays {2} (CR 118.12a). Paid, the first spell resolves; not paid, the second is countered; a spell
+# of the creature's own controller is not asked about.
+scenario a-real-creature-counters-a-spell-unless-its-controller-pays-two
+cites 118.12a
+source cr-rule 118.12a
+seats 2
+format duel
+tag trigger target stack oracle
+def "Stand-in Watcher" oracle 4c5a2443-a038-44d3-83a4-5e9a6db7b1a7
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Stand-in Watcher" as @w
+card p2 hand "Stand-in Growth" as @a
+card p2 hand "Stand-in Growth" as @b
+card p1 hand "Stand-in Growth" as @own
+mana p2 {G}{2}{G}{2}
+mana p1 {G}
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+
+[actions]
+p2 cast @a target @w
+p2 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered mode 0
+offered mode 1
+
+[actions]
+p2 choose 1
+
+[expect]
+pool p2 3
+zone @a stack
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+power @w 9
+
+[actions]
+p2 cast @b target @w
+p2 pass
+p1 pass
+p2 choose 0
+
+[expect]
+pool p2 2
+zone @b graveyard
+count p2 stack 0
+power @w 9
+
+[actions]
+p2 pass
+p1 cast @own target @w
+
+[expect]
+count p1 stack 1

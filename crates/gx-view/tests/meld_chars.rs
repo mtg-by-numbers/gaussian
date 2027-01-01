@@ -28,7 +28,7 @@ impl Program for MeldProg {
         f
     }
     fn subtypes(&self, card: u16, face: u8) -> gx_prog::filter::Subtypes {
-        if (card, face) == (3, 0) { [2, 3, 0, 0] } else { [0; 4] }
+        if (card, face) == (3, 0) { [2, 3, 0, 0, 0, 0] } else { [0; gx_prog::filter::SUBTYPE_CELLS] }
     }
     fn part(&self, rt: u16, part: u8) -> Option<Part> {
         let p = Part { ext: 0, layer: layer::L1A, op: Op::Copy, arg: 0, p: 0, t: 0, from_regs: false, cda: false, filter: Filter::SELF };

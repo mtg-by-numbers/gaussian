@@ -1,0 +1,33 @@
+# A real creature (Oracle id 9ca64b8e) removes two of three ki counters and gets +2/+0 for each (CR 608.2h).
+scenario a-real-creature-gets-two-power-for-each-ki-counter-it-removes
+cites 602.2b 608.2h
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost counter x oracle multiplayer
+def "Stand-in Device A" oracle 9ca64b8e-e9d2-41b3-b229-6fcdc48a8371
+
+[setup]
+card p1 battlefield "Stand-in Device A" as @s counter ki 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s x 2
+
+[expect]
+counter @s ki 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @s 5 1

@@ -1,0 +1,26 @@
+# The beast is given up for the mana, and then the counter is taken from the other creature.
+scenario a-real-creature-given-up-for-mana-takes-a-minus-counter-from-another-one
+cites 601.2g
+source cr-rule 601.2g
+seats 4
+format commander
+tag oracle cost mana
+def "Stand-in Any Colour Altar" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Stand-in Counter Beast" oracle b8c748ed-7ba2-4f92-a9de-5080382c2fc2
+def "Stand-in Green Creature" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Two Mana Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+
+[setup]
+card p1 battlefield "Stand-in Counter Beast" as @x
+card p1 battlefield "Stand-in Two Mana Altar"
+card p1 battlefield "Stand-in Any Colour Altar"
+card p1 battlefield "Stand-in Green Creature" as @c counter -1/-1 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @x

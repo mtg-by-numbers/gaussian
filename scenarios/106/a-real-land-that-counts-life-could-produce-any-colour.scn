@@ -1,0 +1,25 @@
+# An opponent's land adds as much mana of any one colour as its controller has life, so it could produce {G}, and
+# 95560508-7ac9-4be9-8a3f-3c7d5b52807b adds that (CR 106.7, 119.1).
+scenario a-real-land-that-counts-life-could-produce-any-colour
+cites 106.7
+source cr-rule 106.7
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Rock" oracle 95560508-7ac9-4be9-8a3f-3c7d5b52807b
+def "Stand-in Spell" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Stand-in Gate" oracle c0cbb347-b060-43ce-a9c5-8c835be3cf1b
+
+[setup]
+card p1 battlefield "Stand-in Rock"
+card p2 battlefield "Stand-in Gate" back-face
+card p1 hand "Stand-in Spell" as @sp
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @sp

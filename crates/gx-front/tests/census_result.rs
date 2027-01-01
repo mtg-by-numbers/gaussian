@@ -147,12 +147,12 @@ fn impulse(own: u32) -> FaceRec {
 }
 
 /// CR 608.2c (#6229): the impulse pair folds into one effect with no result
-/// of its own, so the permission's result is read by nothing; an id something
-/// reads refuses.
+/// of its own, so the permission's result is read by nothing. With an id that
+/// something may read they are an exile and a permission of its cards.
 #[test]
 fn an_impulse_permission_reads_its_own_result() {
     assert_eq!(census_unread(&impulse(NONE - 1)), Vec::<String>::new());
-    assert!(refusals(&impulse(3)).contains(&"shape:impulse result".to_owned()));
+    assert_eq!(refusals(&impulse(3)), Vec::<String>::new());
 }
 
 /// "Kicker {1}. Prevent the next 3 damage that would be dealt to any target

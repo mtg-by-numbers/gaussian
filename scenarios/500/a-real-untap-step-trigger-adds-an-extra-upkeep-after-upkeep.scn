@@ -1,0 +1,68 @@
+# CR 502.3, 502.4, 500.9: a creature that triggers when it becomes untapped during your untap step does not
+# trigger when untapped in a main phase, and when untapped in its controller's untap step puts its trigger on
+# the stack in upkeep and adds an additional upkeep step after that upkeep step.
+scenario a-real-untap-step-trigger-adds-an-extra-upkeep-after-upkeep
+cites 500.9
+source cr-rule 500.9
+seats 4
+format commander
+tag trigger step oracle multiplayer
+def "Untap Doctor" oracle c99f59c0-5cce-41a4-908f-d34e2c697419
+def "Upkeep Card" oracle 5a20113c-7ea8-4edf-af9f-148ccd326a88
+
+[setup]
+card p1 battlefield "Untap Doctor" as @doc tapped
+card p1 battlefield "Upkeep Card" as @bell
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+# Negative control: untapping in main1 must NOT trigger @doc.
+p1 op UNTAP @doc
+
+[expect]
+untapped @doc
+count p1 stack 0
+
+[actions]
+# Tap @doc again and advance around to p1's next untap -> upkeep.
+p1 op TAP @doc
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+untapped @doc
+# Both @doc's untap-step trigger and @bell's upkeep trigger are waiting to be ordered.
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+# Resolve both triggers in first upkeep -> additional upkeep queued after this step.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+# Advance into the additional upkeep step (step must still be upkeep, not draw!).
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority upkeep

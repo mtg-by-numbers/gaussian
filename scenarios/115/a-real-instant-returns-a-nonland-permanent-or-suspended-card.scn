@@ -1,0 +1,86 @@
+# Four seats. A real instant (Oracle id 048f4bb9-c5da-42d4-9af0-bd8754afce1a) targets a nonland
+# permanent or a suspended card and returns it to its owner's hand (CR 115.1a, 702.62b, 608.2b).
+# A suspended card in exile (with suspend and a time counter) and a nonland permanent are legal
+# targets; a land, an exiled card with suspend and zero time counters, and a non-suspend exiled
+# card with a time counter are not. A target destroyed in response stays in its graveyard.
+scenario a-real-instant-returns-a-nonland-permanent-or-suspended-card
+cites 115.1a
+source cr-rule 115.1a
+seats 4
+format commander
+tag target suspend oracle multiplayer
+def "Mist Return" oracle 048f4bb9-c5da-42d4-9af0-bd8754afce1a
+def "Slow Bear" oracle 1732cd31-1393-426f-a2fe-9b6b3f27136b
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Dark Kill" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 hand "Mist Return" as @ret1
+card p1 hand "Mist Return" as @ret2
+card p1 hand "Mist Return" as @ret3
+card p2 exile "Slow Bear" as @susp counter time 2
+card p2 exile "Slow Bear" as @notime
+card p2 exile "Ash Bear" as @nosusp counter time 2
+card p2 battlefield "Ash Bear" as @bear1
+card p3 battlefield "Ash Bear" as @bear2
+card p2 battlefield "Plain Island" as @land
+card p4 hand "Dark Kill" as @kill
+mana p1 {6}{U}{U}{U}
+mana p4 {1}{B}{B}
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ret1
+
+[expect]
+offered choose @susp
+offered choose @bear1
+offered choose @bear2
+not-offered choose @land
+not-offered choose @notime
+not-offered choose @nosusp
+
+[actions]
+p1 choose @susp
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @susp hand
+
+[actions]
+p1 cast @ret2 target @bear1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear1 hand
+
+[actions]
+p1 cast @ret3 target @bear2
+p1 pass
+p2 pass
+p3 pass
+p4 cast @kill target @bear2
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear2 graveyard
+zone @ret3 graveyard

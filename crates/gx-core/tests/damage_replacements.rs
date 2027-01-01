@@ -17,7 +17,7 @@ use gx_ir::ability::{
     Ability, CounterRider, DamageClass, DamageThen, DrawnInstead, Repl,
 };
 use gx_ir::card::Card;
-use gx_ir::filter::{CardType, Colour, Filter, ObjRef as IrRef, PlayerRef, PlayerSet, Relation};
+use gx_ir::filter::{CardType, Colour, Filter, ObjRef as IrRef, PlayerRef, PlayerSet, Relation, Zone};
 use gx_state::event::emit::{DEALT_COMBAT, DEALT_UNPREVENTABLE};
 use gx_state::event::{Event, EventKind as K, emit};
 use gx_state::journal::NoJournal;
@@ -52,16 +52,25 @@ const CANT_DRAW: u16 = 16;
 const THAT_MANY: u16 = 17;
 const EXILES: u16 = 18;
 
-/// The rows a static `Repl` compiles to, as the view reads them.
-fn defs_of(r: Repl) -> Vec<ReplDef> {
+/// The rows a card's static `Repl`s compile to, as the view reads them, and the filters they name.
+#[derive(Default)]
+struct Served {
+    defs: Vec<ReplDef>,
+    filters: Vec<gx_prog::filter::Filter>,
+}
+
+fn defs_of(r: Repl) -> Served {
+    all_of(vec![r])
+}
+
+fn all_of(rs: Vec<Repl>) -> Served {
     let card = Card {
         types: vec![CardType::Creature],
-        abilities: vec![Ability::Replacement(r)],
+        abilities: rs.into_iter().map(Ability::Replacement).collect(),
         ..Card::default()
     };
     let row = layout::compile(&card, &Subtypes::default()).expect("compiles");
-    row.repl
-        .iter()
+    let defs = (row.repl.iter())
         .map(|d| ReplDef {
             kind: match d.kind {
                 c::kind::DAMAGE_DEALT => K::DamageDealt,
@@ -76,7 +85,11 @@ fn defs_of(r: Repl) -> Vec<ReplDef> {
             affected: d.affected,
             source: d.source,
         })
-        .collect()
+        .collect();
+    Served {
+        defs,
+        filters: row.repl_filters,
+    }
 }
 
 fn me() -> Filter {
@@ -92,17 +105,17 @@ fn you() -> Filter {
 }
 
 struct Prog {
-    opp: Vec<ReplDef>,
-    creature: Vec<ReplDef>,
-    to_and_by: Vec<ReplDef>,
-    noncombat: Vec<ReplDef>,
-    host: Vec<ReplDef>,
-    creatures_fog: Vec<ReplDef>,
-    red_plus: Vec<ReplDef>,
-    draw_two: Vec<ReplDef>,
-    cant_draw: Vec<ReplDef>,
-    that_many: Vec<ReplDef>,
-    exiles: Vec<ReplDef>,
+    opp: Served,
+    creature: Served,
+    to_and_by: Served,
+    noncombat: Served,
+    host: Served,
+    creatures_fog: Served,
+    red_plus: Served,
+    draw_two: Served,
+    cant_draw: Served,
+    that_many: Served,
+    exiles: Served,
 }
 
 impl Prog {
@@ -138,23 +151,22 @@ impl Prog {
                 players: None,
                 kind: DamageClass::Noncombat,
             }),
-            creatures_fog: [
-                defs_of(Repl::PreventDamage {
+            creatures_fog: all_of(vec![
+                Repl::PreventDamage {
                     sources: Filter::Any,
                     objects: Filter::AllOf(vec![creature(), you()]),
                     players: None,
                     kind: DamageClass::Combat,
-                }),
-                defs_of(Repl::PreventDamage {
-                    sources: Filter::AllOf(vec![creature(), you()]),
+                },
+                Repl::PreventDamage {
+                    sources: Filter::AllOf(vec![creature(), you(), Filter::Zone(Zone::Battlefield)]),
                     objects: Filter::Any,
                     players: Some(PlayerSet::All),
                     kind: DamageClass::Combat,
-                }),
-            ]
-            .concat(),
-            red_plus: [
-                defs_of(Repl::DamagePlus {
+                },
+            ]),
+            red_plus: all_of(vec![
+                Repl::DamagePlus {
                     sources: Filter::AllOf(vec![
                         Filter::Colour(Colour::R),
                         Filter::AnyOf(vec![
@@ -162,31 +174,34 @@ impl Prog {
                             Filter::Type(CardType::Sorcery),
                         ]),
                         you(),
+                        Filter::Zone(Zone::Stack),
                     ]),
                     objects: Filter::Any,
                     players: PlayerSet::All,
                     kind: DamageClass::Any,
                     amount: 2,
-                }),
-                defs_of(Repl::DamagePlus {
+                },
+                Repl::DamagePlus {
                     sources: Filter::AllOf(vec![
                         Filter::Type(CardType::Planeswalker),
                         Filter::Colour(Colour::R),
                         you(),
+                        Filter::Zone(Zone::Battlefield),
                     ]),
                     objects: Filter::Any,
                     players: PlayerSet::All,
                     kind: DamageClass::Any,
                     amount: 2,
-                }),
-            ]
-            .concat(),
+                },
+            ]),
             draw_two: defs_of(Repl::DrawInstead {
                 players: PlayerSet::One(PlayerRef::You),
                 later: false,
                 instead: DrawnInstead::Draw(2),
+                optional: false,
             }),
-            cant_draw: vec![ReplDef {
+            cant_draw: Served {
+                defs: vec![ReplDef {
                 kind: K::Draw,
                 zq: 0,
                 qualifier: repl_index::qual::ANY,
@@ -195,7 +210,9 @@ impl Prog {
                 routine: repl_index::routine::code(repl_index::routine::DROP, 0),
                 affected: repl_index::filter::ANY,
                 source: repl_index::filter::ANY,
-            }],
+                }],
+                ..Served::default()
+            },
             that_many: defs_of(Repl::PreventDamageCounters {
                 objects: me(),
                 kind: DamageClass::Any,
@@ -240,7 +257,16 @@ impl Program for Prog {
         true
     }
     fn repl_defs(&self, card: u16, _: u8) -> &[ReplDef] {
-        match card {
+        self.served(card).map_or(&[], |s| &s.defs)
+    }
+    fn repl_filter(&self, card: u16, _: u8, k: u16) -> Option<&gx_prog::filter::Filter> {
+        self.served(card)?.filters.get(usize::from(k))
+    }
+}
+
+impl Prog {
+    fn served(&self, card: u16) -> Option<&Served> {
+        Some(match card {
             OPP_DOUBLER => &self.opp,
             BIG_DOUBLER => &self.creature,
             TO_AND_BY => &self.to_and_by,
@@ -252,8 +278,8 @@ impl Program for Prog {
             CANT_DRAW => &self.cant_draw,
             THAT_MANY => &self.that_many,
             EXILES => &self.exiles,
-            _ => &[],
-        }
+            _ => return None,
+        })
     }
 }
 

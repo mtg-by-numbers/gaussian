@@ -1,0 +1,50 @@
+# A creature that has two ki counters at the beginning of the end step may flip, and its controller says yes. It keeps the
+# counters and its colour, and the lower half's own ability spends one of them (CR 710.1b, 710.1c). It is the only flip card
+# in the game.
+scenario a-real-ki-creature-flips-raider
+cites 710.1b
+source cr-rule 710.1b
+seats 4
+format commander
+tag faces oracle multiplayer
+def "Raider" oracle 3d416f83-32b8-4dad-8e4d-3acd182bbe44
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Leafling" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+
+[setup]
+card p1 battlefield "Raider" as @raider counter ki 2
+card p1 battlefield "Bear" as @bear
+card p2 battlefield "Leafling" as @leaf
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+stats @raider 5 2
+colour @raider R
+mana-value @raider 3
+counter @raider ki 2
+
+[actions]
+p1 activate @raider ability 0 target @leaf
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+controller @leaf p1
+counter @raider ki 1

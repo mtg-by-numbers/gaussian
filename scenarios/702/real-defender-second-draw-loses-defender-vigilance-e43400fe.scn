@@ -1,0 +1,91 @@
+# CR 702.3b, 603.3: a real {1}{U} 3/2 Defender creature (Oracle id
+# e43400fe-3df5-4942-abc3-b9bba34fc7cd) loses defender and gains vigilance until
+# end of turn whenever its controller draws their second card each turn. Before
+# the second draw it cannot attack (beside an ally that can); after drawing a
+# second card it attacks without tapping and deals 3 damage, then regains
+# defender on the following turn.
+scenario real-defender-second-draw-loses-defender-vigilance-e43400fe
+cites 702.3b 603.3
+source cr-rule 702.3b
+seats 2
+format duel
+tag oracle defender vigilance draw trigger combat
+def "Stand-in Sleuth" oracle e43400fe-3df5-4942-abc3-b9bba34fc7cd
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Cantrip" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Stand-in Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Sleuth" as @det
+card p1 battlefield "Stand-in Bear" as @ally
+card p1 battlefield "Stand-in Isle" as @u1
+card p1 hand "Stand-in Cantrip" as @draw1
+card p1 hand "Stand-in Cantrip" as @draw2
+card p1 library "Stand-in Bear" as @c1
+card p1 library "Stand-in Bear" as @c2
+card p1 library "Stand-in Bear" as @c3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {U}
+turn p1 main1
+priority p1
+
+[expect]
+has-keyword @det defender
+not-keyword @det vigilance
+
+[actions]
+# Draw 1 card only: still has defender and cannot attack beside @ally.
+p1 cast @draw1
+p1 pass
+p2 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+
+[expect]
+zone @c1 hand
+has-keyword @det defender
+not-offered attack @det p2
+offered attack @ally p2
+
+[actions]
+p1 attack done
+p1 pass-to p2 main1
+# Turn 2: draw step draws @c2 (1st draw), @draw2 draws @c3 (2nd draw) -> loses defender, gains vigilance.
+p2 pass-to p1 main1
+p1 cast @draw2 pay @u1
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @c2 hand
+zone @c3 hand
+not-keyword @det defender
+has-keyword @det vigilance
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @det p2
+p1 attack done
+
+[expect]
+attacking @det
+untapped @det
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+# Next turn cleanup restores defender and removes vigilance.
+p1 pass-to p2 main1
+
+[expect]
+life p2 17
+has-keyword @det defender
+not-keyword @det vigilance

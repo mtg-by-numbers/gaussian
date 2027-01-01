@@ -98,9 +98,9 @@ impl Seat {
     ///
     /// Such an ability is used once more, for it is not begun again before it has resolved (CR 605.3c),
     /// and not at all if a use of it, by whichever row, took its source away: [`Self::make`] marks its
-    /// source in [`State::tapped`]. For a second one the order in which the two
-    /// were begun matters, which no record has; nor does one say whether a row out of the records has a
-    /// mana cost at all. A limit on its uses stays (CR 602.5b); counters left with the source (CR 122.2).
+    /// source in [`State::tapped`]. Of two such abilities the one paid for last was begun first, before either
+    /// source left: it was not used since ([`State::again`]). No record says whether a row out of the
+    /// records has a mana cost at all. A limit on its uses stays (CR 602.5b); counters left with the source (CR 122.2).
     pub fn may(&self, r: &Row, s: &State, first: Set) -> May {
         if !self.has(r, s) {
             May::No
@@ -119,14 +119,31 @@ impl Seat {
         }
         let used = s.tapped & first & !s.field;
         let mut mine = self.rows().iter().filter(|o| o.obj == r.obj);
-        if used & own != 0 && mine.all(|o| !self.begun(o) || o.ability == r.ability) {
+        let mut alone = || mine.all(|o| !self.begun(o) || o.ability == r.ability);
+        // Engine point (CR 605.3c): wrong, nobody knows which of two abilities was begun first.
+        let order = !gx_state::mutant::on("mana-abilities-begun-in-any-order");
+        let again = s.again & own != 0;
+        if used & own != 0 {
+            return if alone() { May::No } else { May::Unsure };
+        }
+        if r.fee != 0 && (used == 0 || !again && order) {
+            return May::Yes;
+        }
+        // The only other one had left before this one was used again, and was paid for after it left.
+        if again && order && used == self.early(s) & !own && used.is_power_of_two() && alone() {
             return May::No;
         }
-        if used == 0 && r.fee != 0 {
-            May::Yes
-        } else {
-            May::Unsure
+        May::Unsure
+    }
+
+    /// The objects that have left and have an ability that can be begun before that.
+    fn early(&self, s: &State) -> Set {
+        let left = self.field & !s.field;
+        if left == 0 {
+            return 0;
         }
+        let rows = self.rows().iter().filter(|r| self.begun(r));
+        rows.fold(0, |set, r| set | bit(r.obj)) & left
     }
 
     /// Whether `r` can be begun and be paid for after its source has left, as far as the records tell.
@@ -163,13 +180,14 @@ impl Seat {
             && self.can_pick(r, s).count_ones() >= u32::from(r.n)
     }
 
-    /// Whether the rules code has to make this step: its row is open, or a tap or a leaving in it is.
+    /// Whether the rules code has to make this step: its row is open, or a tap or a leaving in it is, or what it
+    /// does to others.
     pub fn open(&self, r: &Row, picks: Set) -> bool {
         let own = bit(r.obj);
         let stays = |g: Goes| matches!(g, Goes::Stays);
-        let taps = when(r.has(flag::TAP), own) | when(stays(r.picked()), picks);
+        let taps = r.taps(picks);
         let goes = when(!stays(r.own()), own) | when(!stays(r.picked()), picks);
-        r.has(flag::OPEN) || self.tap_open & taps != 0 || self.go_open & goes != 0
+        r.has(flag::OPEN) || r.far() || self.tap_open & taps != 0 || self.go_open & goes != 0
     }
 
     /// Makes the step in `s`, but for its mana: one that [`Self::may`] allows, with `picks` of
@@ -200,6 +218,12 @@ impl Seat {
             to => self.goes(to, picks, s),
         }
         s.tapped |= used;
+        // What is used while another waits to be paid for was not begun before that one's source left.
+        let waits = self.field & !s.field & !s.tapped != 0 && self.early(s) & !s.tapped != 0;
+        s.again = match waits {
+            true => s.again | when(late == 0 && self.begins(r), own),
+            false => 0,
+        };
     }
 
     /// Moves `set`: a card the payer owns is then where `to` says, any other object in no zone.

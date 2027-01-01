@@ -1,0 +1,71 @@
+# A creature lets its controller collect evidence 10 rather than pay the mana cost of a spell. There is no mana.
+# The graveyard holds cards with mana value 6, 5, 5 and 3. The player casts a spell and exiles the 6 and one 5.
+# The next spell finds 5 and 3 there, which is not enough.
+scenario evidence-is-collected-rather-than-the-mana-cost-paid
+cites 118.9 701.59a
+source cr-rule 118.9
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Test Sleuth" oracle e4541d02-2860-46ef-b630-1d6307b60766
+def "Test Drake" oracle 711eea87-0fa3-46e0-a42b-fa5a86455f04
+def "Test Warrior" oracle 0d3d0da2-73fe-4f8a-b13c-23981eb7e2ee
+def "Test Shambler" oracle 17ae652c-b1c7-4dde-ae9e-50b9e286776c
+
+[setup]
+card p1 battlefield "Test Sleuth" as @source
+card p1 graveyard "Test Drake" as @six
+card p1 graveyard "Test Warrior" as @five
+card p1 graveyard "Test Warrior" as @other
+card p1 graveyard "Test Shambler" as @three
+card p1 hand "Test Drake" as @spell
+card p1 hand "Test Shambler" as @next
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+castable @next
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+not-offered choose done
+
+[actions]
+p1 choose @six
+
+[expect]
+not-offered choose done
+
+[actions]
+p1 choose @five
+
+[expect]
+offered choose done
+offered choose @three
+
+[actions]
+p1 choose done
+
+[expect]
+zone @six exile
+zone @five exile
+zone @three graveyard
+zone @spell stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spell battlefield
+not-castable @next

@@ -1,0 +1,42 @@
+# A real creature (Oracle id 3f4d6f91-95ad-4687-8899-5a21a0abb49e) hears an ability that uses the stack
+# although its creature was given up for the mana that paid it.
+scenario a-real-creature-given-up-to-pay-for-its-own-ability-is-still-heard
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format commander
+tag trigger activated mana oracle multiplayer
+def "Elf" oracle 3f4d6f91-95ad-4687-8899-5a21a0abb49e
+def "Wiz" oracle 87bc6be7-4734-4a11-806e-e9e4f5616fe0
+def "Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+
+[setup]
+card p1 battlefield "Elf" as @w
+card p1 battlefield "Wiz" as @a
+card p1 battlefield "Altar" as @altar
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a ability 0
+
+[expect]
+offered activate @altar 0
+
+[actions]
+p1 activate @altar ability 0
+p1 choose @a
+
+[expect]
+zone @a graveyard
+
+[actions]
+p1 choose done
+
+[expect]
+pool p1 1
+count p1 stack 2

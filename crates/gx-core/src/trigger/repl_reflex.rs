@@ -82,9 +82,12 @@ pub fn spell() -> Spell<'static> {
     }
 }
 
-/// Whether `ev` is a reflexive mark: the `LinkSet` of [`MARK`].
+/// The mark of "when you do" of a permanent that entered as a copy: its trigger is an ability of the card.
+const COPIED: u32 = crate::marks::link::COPIED_WHEN as u32;
+
+/// Whether `ev` is a reflexive mark: the `LinkSet` of [`MARK`] or of [`COPIED`].
 fn is_mark(ev: &Event) -> bool {
-    ev.event_kind() == Some(K::LinkSet) && ev.b & 0xFFFF == MARK
+    ev.event_kind() == Some(K::LinkSet) && matches!(ev.b & 0xFFFF, MARK | COPIED)
 }
 
 /// Whether `rows` holds a reflexive mark, so the batch is never quiet.
@@ -95,14 +98,28 @@ pub fn any(rows: &[Event]) -> bool {
 
 /// Phase 4: one [`REPL_REFLEX`] trigger for each mark of `rows`, its source the
 /// static ability's object and its controller the seat the mark names, its
-/// amount the token's card id (CR 603.12, 603.7f).
+/// amount the token's card id (CR 603.12, 603.7f); for a mark of a copy, the ability it names, which
+/// has the copied object as its event's.
 pub fn pend<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
     (rows, batch): (&[Event], u16),
-) -> Result<(), TrigError> {
+) -> Result<(), TrigError>
+where
+    G::Derived: gx_view::derive::Buffer,
+{
     for ev in rows.iter().filter(|e| is_mark(e)) {
+        if ev.b & 0xFFFF == COPIED {
+            let (routine, ctl) = ((ev.b >> 16) as u16, ev.cause >> 1);
+            let ids = (ev.c(), routine, ctl);
+            // Engine point (CR 603.7c, wrong): "that creature" is the copy itself.
+            let own = gx_state::mutant::on("entry-copy-when-names-the-copy");
+            let of = [if own { ev.c() } else { ev.a }];
+            let of = if of[0] == 0 { &[][..] } else { &of[..] };
+            super::link::reflexive_in::<J, L, G>(g, d, log, ids, 0, (None, None, of), batch)?;
+            continue;
+        }
         let p = Pending {
             source: ev.c(),
             subject: 0,

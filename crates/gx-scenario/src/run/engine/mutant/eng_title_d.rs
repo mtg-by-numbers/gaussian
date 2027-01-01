@@ -19,6 +19,10 @@ group! {
     /// "Loses all abilities" also clears the colours a layer 5 effect set, as
     /// if a set colour were a granted ability (wrong, CR 113.12).
     RemoveAllStripsSetColours,
+    /// "Spells and abilities can't be countered" is asked of spells alone (wrong, CR 101.2, 701.6a).
+    NoCounteringIsOfSpellsAlone,
+    /// "Spells you control can't be countered by [colour] spells" blocks countering by any colour or ability (wrong, CR 101.2, 701.6a).
+    CantBeCounteredBySpellsBlocksAll,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -30,6 +34,11 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::FlankingOneInstance, "flanking-one-instance"),
     (M::RemoveAllStripsSetColours, "remove-all-strips-set-colours"),
+    (M::NoCounteringIsOfSpellsAlone, "no-countering-is-of-spells-alone"),
+    (
+        M::CantBeCounteredBySpellsBlocksAll,
+        "cant-be-countered-by-spells-blocks-all",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -38,6 +47,16 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::NoCounteringIsOfSpellsAlone,
+        &["701.6a"],
+        &["no-spell-or-ability-of-any-player-can-be-countered"],
+    ),
+    (
+        M::CantBeCounteredBySpellsBlocksAll,
+        &["701.6a"],
+        &["a-real-green-veil-blocks-blue-counterspells-but-not-white-ones-and-protects-creatures"],
+    ),
     (
         M::CounterIgnoresAbilities,
         &["113.9"],
@@ -72,4 +91,9 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::trigger::keyword::instances",
     ),
     (M::RemoveAllStripsSetColours, "gx-view::chars"),
+    (M::NoCounteringIsOfSpellsAlone, "gx-core::exec::zone_ops"),
+    (
+        M::CantBeCounteredBySpellsBlocksAll,
+        "gx-core::control::player_rules",
+    ),
 ];

@@ -27,39 +27,20 @@
 //! kicked "create five of those tokens instead" is the kicked branch's own
 //! constant. Refused by name: any other exception (`CopyException::<kind>`:
 //! `RemoveManaCost`, a computed size), several recipes (`engine:token
-//! several`), a set of players (`engine:token controller`) and any entry
-//! state, counters or controller (`engine:token entry`; "tapped" is allowed).
+//! several`), a set of players (`engine:token controller`) and what
+//! [`token_entry`] refuses. A copy may enter attached, attacking or blocking.
 //! Every other `CreateTokens` answers `None`, which keeps the shared lowering.
 
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::filter::{card_type, number, obj_ref, player_set, supertype};
-use crate::lower::{args, empty, kind, null, Refusal};
+use crate::lower::{args, kind, token_entry, Refusal};
 use gx_ir::ability::Ability;
 use gx_ir::change::Change;
-use gx_ir::effect::Effect;
-use gx_ir::filter::PlayerSet;
+use gx_ir::effect::{Effect, KEPT, Pick};
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::keyword::Keyword;
 use gx_ir::tokens::{CopyEach, CopyExcept, CopyTokens};
-
-/// The parser kinds this lane lowers (joined to `lower::lowered`): a card
-/// whose copy carries an exception refuses by the exception's kind.
-pub const KINDS: &[&str] = &[
-    "TokenRecipe::Copy",
-    "TokenRecipe::CopyEach",
-    "CopyException::SetPowerToughness",
-    "CopyException::Colors",
-    "CopyException::Subtypes",
-    "CopyException::SetTypes",
-    "CopyException::AddCardTypes",
-    "CopyException::SetCardTypes",
-    "CopyException::AddSupertypes",
-    "CopyException::RemoveSupertypes",
-    "CopyException::AddAbilities",
-    "CopyException::AddCurrentAbility",
-    "CopyException::SetName",
-    "CopyColors::Listed",
-];
 
 /// The names of an exception's list argument.
 fn names(v: &Value) -> Option<Vec<&str>> {
@@ -102,8 +83,16 @@ fn add_ability(w: &Value, out: &mut CopyExcept) -> Result<(), Refusal> {
         out.add_keywords.push(k);
         return Ok(());
     }
-    if let Some(Ok(Ability::Keyword(Keyword::Changeling))) = super::m1p_kw::ability(w) {
-        out.add_keywords.push(Keyword::Changeling);
+    if plain == Some("Changeling")
+        || matches!(
+            super::m1p_kw::ability(w),
+            Some(Ok(Ability::Keyword(Keyword::Changeling)))
+        )
+    {
+        // Wrong lowering (scenario mutant `CopyExceptDropsChangeling`, CR 707.9a, 702.73a).
+        if !crate::toggle::on("copy-except-drops-changeling") {
+            out.add_keywords.push(Keyword::Changeling);
+        }
         return Ok(());
     }
     let given = Value::Obj(vec![
@@ -118,6 +107,17 @@ fn add_ability(w: &Value, out: &mut CopyExcept) -> Result<(), Refusal> {
         out.add_abilities.push(*a);
     }
     crate::fields::read_rewritten(since, w, args(&given));
+    Ok(())
+}
+
+/// Adds the ability `w` that the copy has if it is a creature (CR 707.9f): a keyword, and the only one.
+pub(crate) fn if_creature(w: &Value, out: &mut CopyExcept) -> Result<(), Refusal> {
+    let bare = out.add_keywords.is_empty() && out.add_abilities.is_empty();
+    add_ability(w, out)?;
+    if !bare || out.add_keywords.len() != 1 {
+        return Err("CopyException::AddAbilities".into());
+    }
+    out.if_creature = true;
     Ok(())
 }
 
@@ -184,6 +184,8 @@ pub(crate) fn except(list: &Value) -> Result<CopyExcept, Refusal> {
                 l.iter().try_for_each(|w| add_ability(w, &mut out))?;
             }
             "AddCurrentAbility" => out.this_ability = true,
+            // CR 707.9b, 202.3a: "it has no mana cost".
+            "RemoveManaCost" if !out.no_mana_cost => out.no_mana_cost = true,
             "SetName" if out.name.is_none() => {
                 let n = args(x).str().filter(|n| !n.is_empty()).ok_or_else(no)?;
                 out.name = Some(n.to_owned());
@@ -198,89 +200,8 @@ pub(crate) fn except(list: &Value) -> Result<CopyExcept, Refusal> {
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {
     effect: Some(effect),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
-
-/// Whether `sel` chooses `Exactly(Constant(1))` object.
-fn exactly_one(sel: &Value) -> bool {
-    sel.get("choose")
-        .and_then(|c| c.get("Exactly"))
-        .filter(|x| kind(x) == Some("Constant"))
-        .and_then(|x| args(x).int())
-        == Some(1)
-}
-
-/// Whether activation cost part `part` moves exactly one object (CR 400.7j).
-fn moves_one(part: &Value) -> bool {
-    if let Some(m) = part.get("Move")
-        && let Some([sel]) = m.get("selections").and_then(Value::arr)
-    {
-        return exactly_one(sel);
-    }
-    part.get("Sacrifice").is_some_and(exactly_one)
-}
-
-/// Whether `v` is a single-recipe `CreateTokens` copy of the one object cost
-/// part `k` of `parts` moved (`CostObjects { Activation, After, Performed }`).
-fn copy_performed(v: &Value, parts: &[Value]) -> bool {
-    if kind(v) != Some("CreateTokens") {
-        return false;
-    }
-    let Some([tok]) = args(v).get("tokens").and_then(Value::arr) else {
-        return false;
-    };
-    let Some(obj) = tok.get("recipe").and_then(|r| r.get("Copy")).and_then(|c| c.get("object"))
-    else {
-        return false;
-    };
-    let Some(idx) = crate::lower::filter::paid_object(obj, ("After", "Performed")) else {
-        return false;
-    };
-    let payment = args(obj)
-        .get("objects")
-        .and_then(|o| args(o).get("payment"))
-        .and_then(Value::str);
-    payment == Some("Activation") && parts.get(usize::from(idx)).is_some_and(moves_one)
-}
-
-/// Counts `(total, matched)` `CostObjectView::Performed` nodes inside `v`.
-fn tally_performed(v: &Value, parts: &[Value], n: &mut [u32; 2]) {
-    if let Some(items) = v.arr() {
-        items.iter().for_each(|x| tally_performed(x, parts, n));
-    }
-    let Some(members) = v.obj() else { return };
-    if kind(v) == Some("CostObjects")
-        && args(v).get("view").and_then(Value::str) == Some("Performed")
-    {
-        n[0] += 1;
-    }
-    if copy_performed(v, parts) {
-        n[1] += 1;
-    }
-    members
-        .iter()
-        .for_each(|(_, x)| tally_performed(x, parts, n));
-}
-
-/// Exempts `CostObjectView::Performed` strictly inside an `Activated` ability
-/// whose every `Performed` node is a token copy of one object moved by a cost
-/// part (CR 400.7j, 707.2).
-fn exempt(a: &Value, k: &str) -> bool {
-    if k != "CostObjectView::Performed" || kind(a) != Some("Activated") {
-        return false;
-    }
-    let Some(parts) = args(a)
-        .get("cost")
-        .and_then(|c| c.get("parts"))
-        .and_then(Value::arr)
-    else {
-        return false;
-    };
-    let mut n = [0; 2];
-    tally_performed(a, parts, &mut n);
-    n[0] > 0 && n[0] == n[1]
-}
 
 /// `CreateTokens` whose one recipe is a `Copy`; `None` for every other
 /// operation and recipe.
@@ -299,28 +220,27 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         return Some(Err(crate::lower::shape("token copy words")));
     }
     if let Some(each) = recipe.get("CopyEach") {
-        return Some(copy_each(tokens, each, a));
+        let of = each.get("objects").unwrap_or(&Value::Null);
+        return Some(copy_all(tokens, (of, each), a));
     }
     let copy = recipe.get("Copy")?;
+    // CR 607.2a, 707.2: "the exiled card", each card exiled with this.
+    if let Some(all) = copy.get("object").and_then(crate::lower::filter::linked_one) {
+        // Wrong lowering (scenario mutant): the copy is without the exceptions.
+        let plain = crate::toggle::on("exiled-card-copied-plainly");
+        return Some(copy_all(tokens, (all, if plain { &Value::Null } else { copy }), a));
+    }
     Some((|| {
         if tokens.len() != 1 {
             return Err("engine:token several".into());
         }
         let except = except(copy.get("exceptions").unwrap_or(&Value::Null))?;
-        let e = a.get("entry").unwrap_or(&Value::Null);
-        let at = match e.get("states").and_then(Value::arr) {
-            None | Some([]) => None,
-            Some([s]) if s.get("Attacking").and_then(Value::obj).is_some() => {
-                Some(super::token_attacking::defender(s.get("Attacking").unwrap())?)
-            }
-            _ => return Err("engine:token entry".into()),
-        };
-        if !(null(e.get("controller")) && empty(e.get("counters"))) {
-            return Err("engine:token entry".into());
-        }
-        let PlayerSet::One(who) = player_set(a.get("players").unwrap_or(&Value::Null))? else {
+        let entry = token_entry::read(a)?;
+        let (who, seats) = crate::lower::tokens::makers(a.get("players").unwrap_or(&Value::Null))?;
+        // One set of tokens that enter so is one player's.
+        if entry.state.is_some() && seats.is_some() {
             return Err("engine:token controller".into());
-        };
+        }
         let amount = tokens.first().and_then(|t| t.get("amount"));
         let count = number(amount.unwrap_or(&Value::Null))?;
         let of = obj_ref(copy.get("object").unwrap_or(&Value::Null))?;
@@ -329,24 +249,93 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
             who,
             of,
             except,
-            tapped: matches!(e.get("tapped"), Some(Value::Bool(true))),
+            tapped: entry.tapped,
         });
-        Ok(match at {
-            None => Effect::CreateTokenCopies(made),
-            Some(at) => Effect::CreateTokenCopiesAttacking(made, at),
-        })
+        let mut out =
+            crate::lower::tokens::by_makers(seats, vec![entry.of(Effect::CreateTokenCopies(made))]);
+        out.pop().ok_or_else(|| "engine:token several".into())
     })())
 }
 
-/// `CreateTokens` of one `CopyEach` recipe: one copy of each member of the set (CR 707.2, 608.2f).
-fn copy_each(tokens: &[Value], each: &Value, a: &Value) -> Result<Effect, Refusal> {
+/// `CreateTokens` whose one recipe is a `CopyOne`, "a copy of a creature you control": its controller
+/// picks the permanent as the ability resolves, which is no target (CR 608.2d), then the copy is made
+/// (CR 707.2). `Picked(u8::MAX)` is the pick just made, forgotten after. `None` for any other recipe.
+pub(crate) fn copy_one(a: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+    let [t] = a.get("tokens")?.arr()? else {
+        return None;
+    };
+    let one = t.get("recipe")?.get("CopyOne")?;
+    let chosen = || {
+        let from = one.get("objects").unwrap_or(&Value::Null);
+        let who = match player_set(a.get("players").unwrap_or(&Value::Null))? {
+            PlayerSet::One(who @ PlayerRef::You) => who,
+            _ => return Err("engine:token controller".into()),
+        };
+        if t.get("words").and_then(Value::str) != Some("CreatingEffect") {
+            return Err(crate::lower::shape("token copy words"));
+        }
+        let (pick, of) = match crate::lower::ability::unions::chosen_of(from)? {
+            Some(set) => (Effect::ChoosePermanent(who, set), ObjRef::Picked(u8::MAX)),
+            None => (one_exiled(who, crate::lower::filter::set(from)?)?, ObjRef::Moved(PICKED)),
+        };
+        let entry = token_entry::read(a)?;
+        let made = Effect::CreateTokenCopies(Box::new(CopyTokens {
+            count: number(t.get("amount").unwrap_or(&Value::Null))?,
+            who,
+            of,
+            except: except(one.get("exceptions").unwrap_or(&Value::Null))?,
+            tapped: entry.tapped,
+        }));
+        Ok(vec![pick, entry.of(made)])
+    };
+    Some(chosen())
+}
+
+/// The id of the card [`one_exiled`] picks.
+const PICKED: u8 = KEPT + 62;
+
+/// "A card exiled with this", or "one of them" from a trigger's event group: `who` picks one of
+/// them as the ability resolves (CR 608.2d, 607.2a, 603.2c).
+fn one_exiled(who: PlayerRef, from: ObjSet) -> Result<Effect, Refusal> {
+    let mut from = from;
+    match &mut from {
+        ObjSet::Zone {
+            zone: Zone::Exile,
+            filter,
+            ..
+        } => {
+            // Wrong lowering (scenario mutant): any card in exile may be copied.
+            if crate::toggle::on("copy-of-any-exiled-card") {
+                *filter = gx_ir::filter::Filter::Any;
+            }
+        }
+        ObjSet::EventGroup => {}
+        _ => return Err("engine:token copy chosen elsewhere".into()),
+    }
+    Ok(Effect::Pick(Box::new(Pick {
+        by: who,
+        from,
+        also: Vec::new(),
+        share: gx_ir::effect::Share::Apart,
+        whole: None,
+        n: Some(gx_ir::value::Value::Fixed(1)),
+        up_to: false,
+        at_random: false,
+        rule: None,
+        keep: PICKED,
+        rest: None,
+        each: None,
+        pile: false,
+        votes: false,
+    })))
+}
+
+/// `CreateTokens` of one copy of each member of the set `of`, with the exceptions of `recipe` (CR 707.2, 608.2f).
+fn copy_all(tokens: &[Value], (of, recipe): (&Value, &Value), a: &Value) -> Result<Effect, Refusal> {
     if tokens.len() != 1 {
         return Err("engine:token several".into());
     }
-    let e = a.get("entry").unwrap_or(&Value::Null);
-    if !(null(e.get("controller")) && empty(e.get("counters")) && empty(e.get("states"))) {
-        return Err("engine:token entry".into());
-    }
+    let entry = token_entry::read(a)?;
     let PlayerSet::One(who) = player_set(a.get("players").unwrap_or(&Value::Null))? else {
         return Err("engine:token controller".into());
     };
@@ -354,10 +343,10 @@ fn copy_each(tokens: &[Value], each: &Value, a: &Value) -> Result<Effect, Refusa
     if !matches!(number(amount.unwrap_or(&Value::Null))?, gx_ir::value::Value::Fixed(1)) {
         return Err("engine:token copy each amount".into());
     }
-    Ok(Effect::CreateTokenCopiesEach(Box::new(CopyEach {
+    Ok(entry.of(Effect::CreateTokenCopiesEach(Box::new(CopyEach {
         who,
-        of: crate::lower::filter::set(each.get("objects").unwrap_or(&Value::Null))?,
-        except: except(each.get("exceptions").unwrap_or(&Value::Null))?,
-        tapped: matches!(e.get("tapped"), Some(Value::Bool(true))),
-    })))
+        of: crate::lower::filter::set(of)?,
+        except: except(recipe.get("exceptions").unwrap_or(&Value::Null))?,
+        tapped: entry.tapped,
+    }))))
 }

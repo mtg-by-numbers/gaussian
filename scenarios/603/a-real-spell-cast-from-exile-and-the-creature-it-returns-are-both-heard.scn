@@ -1,0 +1,79 @@
+# CR 603.6, 603.6a, 601.2a, 702.88a. Oracle id a129423d. p1 casts a spell with rebound from a hand: the cast is not heard,
+# the creature it exiles and returns is. At p1's next upkeep it is cast from exile: heard, and the creature it returns
+# again.
+scenario a-real-spell-cast-from-exile-and-the-creature-it-returns-are-both-heard
+cites 603.6
+source cr-rule 603.6
+seats 4
+format commander
+tag trigger zone cast enters exile rebound counters oracle multiplayer
+def "Card A" oracle a129423d-c886-4120-96f7-c2517ea7eb83
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Card B" oracle 0fd57894-b917-41c8-a394-360d1d31b236
+
+[setup]
+card p1 battlefield "Card A" as @lord
+card p1 battlefield "Stand-in Bear" as @b
+card p1 hand "Card B" as @f
+mana p1 {W}
+turn p1 main2
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @f target @b
+
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @f exile
+counter @lord +1/+1 1
+
+[actions]
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @f
+p1 choose @b
+
+[expect]
+zone @f stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @lord +1/+1 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @lord +1/+1 3
+counter @b +1/+1 1

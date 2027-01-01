@@ -1,0 +1,50 @@
+# Four seats. A real creature sacrifices another creature of mana value X to return a creature card of mana value X
+# plus 1 (Oracle id 72074972). For a 2/2 of mana value 2 the card of 3 is offered; the cards of 2 and 4 are not.
+scenario a-real-return-takes-a-card-one-dearer-than-the-creature-sacrificed
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag trigger count oracle multiplayer
+def "Stand-in Snake" oracle 72074972-418d-4dce-83cf-ce8cf310fc42
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stone Ox" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Stand-in Snake" as @s
+card p1 battlefield "Moss Bear" as @b
+card p1 graveyard "Moss Bear" as @two
+card p1 graveyard "Stone Ox" as @other
+card p1 graveyard "Stone Ox" as @three
+card p1 graveyard "Stand-in Giant" as @four
+card p2 graveyard "Stone Ox" as @theirs
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s x 2
+
+[expect]
+offered target @three
+not-offered target @two
+not-offered target @four
+not-offered target @theirs
+decision p1 choose
+
+[actions]
+p1 choose target @three
+p1 choose @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @three battlefield
+zone @other graveyard
+zone @b graveyard

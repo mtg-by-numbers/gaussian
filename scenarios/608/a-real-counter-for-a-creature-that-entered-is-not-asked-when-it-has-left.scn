@@ -1,0 +1,38 @@
+# A creature with power 5 or greater enters, and the controller of an enchantment (Oracle id e7f038af) may put two
+# +1/+1 counters on it. It is destroyed before the trigger resolves, so nothing is asked (CR 608.2d, 400.7).
+scenario a-real-counter-for-a-creature-that-entered-is-not-asked-when-it-has-left
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag choice trigger oracle
+def "Test Growth" oracle e7f038af-977a-42ff-bebb-718b7490188a
+def "Great Ox" oracle 67419470-3418-466f-b3c1-4ded1d0ee34b
+
+[setup]
+autopay
+card p1 battlefield "Test Growth" as @g
+card p1 hand "Great Ox" as @ox
+mana p1 {G}{G}{G}{G}{G}{G}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 cast @ox
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DESTROY @ox
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ox graveyard
+decision p1 priority main1

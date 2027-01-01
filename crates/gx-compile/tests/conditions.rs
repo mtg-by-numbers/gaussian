@@ -18,7 +18,9 @@ use gx_ir::arith::Expr;
 use gx_ir::card::Card;
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet, Prop, Relation, Zone};
+use gx_ir::filter::{
+    CardType, Filter, PlayerRef, PlayerSet, Prop, Relation, SeatDesignation, Zone,
+};
 use gx_ir::flow::{Cond, Measure};
 use gx_ir::value::Value;
 use gx_prog::filter::prop;
@@ -145,14 +147,12 @@ fn a_measure_with_no_owner_refuses() {
     );
 }
 
-/// CR 603.4: only the condition itself is the row's; a negation of it is not.
+/// CR 603.4: a negation has no kind of its own; the row runs the routine's ops for it.
 #[test]
-fn a_negated_comparison_refuses_as_an_intervening_if() {
+fn a_negated_comparison_is_asked_by_its_own_ops() {
     let c = Cond::Not(Box::new(Cond::OpponentHasMore(Measure::Life)));
-    assert_eq!(
-        trigger_row(c).err(),
-        Some("engine:intervening if Not".to_owned())
-    );
+    let r = trigger_row(c).expect("compiles");
+    assert_eq!(r.triggers[0].cond.kind, cond::TESTED);
 }
 
 #[test]
@@ -257,8 +257,11 @@ fn the_source_condition_is_a_flagged_requires_leg_with_a_filter() {
 #[test]
 fn the_monarch_test_reads_the_controllers_designation() {
     for c in [
-        Cond::Monarch(PlayerRef::You),
-        Cond::Not(Box::new(Cond::Monarch(PlayerRef::You))),
+        Cond::Holds(SeatDesignation::Monarch, PlayerRef::You),
+        Cond::Not(Box::new(Cond::Holds(
+            SeatDesignation::Monarch,
+            PlayerRef::You,
+        ))),
     ] {
         let body = Body {
             targets: Vec::new(),
@@ -314,7 +317,7 @@ fn a_bound_count_ladder_compiles() {
 /// effect.
 #[test]
 fn the_monarch_as_an_intervening_if_is_a_row_condition() {
-    let r = trigger_row(Cond::Monarch(PlayerRef::You)).expect("compiles");
+    let r = trigger_row(Cond::Holds(SeatDesignation::Monarch, PlayerRef::You)).expect("compiles");
     let t = &r.triggers[0];
     assert_eq!((t.cond.kind, t.cond.value), (cond::MONARCH, 0));
     let ops: Vec<Instr> = t
@@ -329,12 +332,15 @@ fn the_monarch_as_an_intervening_if_is_a_row_condition() {
     assert_eq!(get.args[2], Arg::Imm(u16::from(prop::MONARCH)), "{ops:?}");
 }
 
-/// Another player's monarchy is no row test the engine reads: it refuses by
-/// name.
+/// Another player's monarchy (CR 603.4, 726.2): the event's player, asked by the routine's own ops.
 #[test]
-fn another_players_monarchy_as_an_intervening_if_refuses() {
-    let why = trigger_row(Cond::Monarch(PlayerRef::EventSubject)).expect_err("refuses");
-    assert_eq!(why, "engine:intervening if Monarch other");
+fn another_players_monarchy_as_an_intervening_if_is_asked_by_its_own_ops() {
+    let r = trigger_row(Cond::Holds(
+        SeatDesignation::Monarch,
+        PlayerRef::EventSubject,
+    ))
+    .expect("compiles");
+    assert_eq!(r.triggers[0].cond.kind, cond::TESTED);
 }
 
 /// CR 603.4, 726.2: "if there is no monarch" and "if an opponent is the monarch" are the row of the
@@ -347,12 +353,15 @@ fn no_monarch_and_an_opponents_monarchy_are_row_conditions() {
         Cond::SomePlayer(Box::new(Who {
             seats,
             binding: 0,
-            cond: Cond::Monarch(PlayerRef::Bound(0)),
+            cond: Cond::Holds(SeatDesignation::Monarch, PlayerRef::Bound(0)),
         }))
     };
     let row = |k| trigger_row(k).expect("compiles").triggers[0].cond;
     let c = row(some(Seats::Opponents));
-    assert_eq!((c.kind, c.value, c.cmp), (cond::MONARCH, monarch::OPPONENT, 0));
+    assert_eq!(
+        (c.kind, c.value, c.cmp),
+        (cond::MONARCH, monarch::OPPONENT, 0)
+    );
     let c = row(Cond::Not(Box::new(some(Seats::All))));
     assert_eq!((c.kind, c.value, c.cmp), (cond::MONARCH, monarch::ANY, 1));
 }

@@ -131,9 +131,9 @@ impl Program for Book {
     }
     fn subtypes(&self, c: u16, _: u8) -> Subtypes {
         if matches!(c, FOOD | TAP_FOOD | SAC_FOOD) {
-            [SUB_FOOD, 0, 0, 0]
+            [SUB_FOOD, 0, 0, 0, 0, 0]
         } else {
-            [0; 4]
+            [0; gx_prog::filter::SUBTYPE_CELLS]
         }
     }
     fn ability(&self, card: u16, _: u8, i: u8) -> Option<Ability<'_>> {

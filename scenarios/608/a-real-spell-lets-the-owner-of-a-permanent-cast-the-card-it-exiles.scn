@@ -1,0 +1,80 @@
+# A real spell (Oracle id 40b0b93d) shuffles a permanent of p2 that p3 controls into p2's library and exiles the top card,
+# which p2 may cast for nothing (CR 608.2g): p2 is asked, chooses the target, pays the additional cost with a land of
+# their own and has cast a spell this turn; p1 and p3 do none of it.
+scenario a-real-spell-lets-the-owner-of-a-permanent-cast-the-card-it-exiles
+cites 608.2g
+source cr-rule 608.2g
+seats 4
+format commander
+tag cast resolution exile oracle multiplayer
+def "Card Under Test" oracle 40b0b93d-4075-42d6-bcd8-b2f9910cc7d2
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Land Breaker" oracle 02fde433-955d-49df-bd72-270b6feac9e7
+def "Quick Jackal" oracle 09c68fb5-2000-4bb8-b03b-94b093e50bca
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Card Under Test" as @s
+card p2 battlefield "Field Hound" as @b controller p3
+card p1 battlefield "Quick Jackal" as @mine
+card p2 battlefield "Quick Jackal" as @theirs
+card p1 battlefield "Red Land" as @l1
+card p2 battlefield "Red Land" as @l2
+card p3 battlefield "Red Land" as @l3
+card p2 library "Land Breaker" as @c
+mana p1 {R}{3}
+tape shuffle p2 2 1
+card p1 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b library
+zone @c exile
+decision p2 choose
+
+[actions]
+p2 choose @c
+p2 choose @l1
+p2 choose @l2
+
+[expect]
+zone @l2 graveyard
+zone @c stack
+zone @s graveyard
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @theirs 2
+power @mine 2
+zone @l1 battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l1 graveyard
+zone @l3 battlefield
+zone @c graveyard

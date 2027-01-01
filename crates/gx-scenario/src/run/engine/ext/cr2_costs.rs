@@ -6,6 +6,7 @@ use super::super::verbs::{Answer, Kind};
 use super::super::{Game, Layout, Observed, refused};
 use crate::dsl::{Action, Arg, ExtFact, Verb};
 use gx_core::legal::{class, code};
+use gx_state::event::emit::cast_as;
 use gx_prog::op::Opcode;
 use crate::run::Refusal;
 use gx_state::store::ObjRef;
@@ -24,9 +25,13 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
             mode_castable(g, h, IMPULSE, f.word == "castable-impulse")
         }
         ("castable-as" | "not-castable-as", [Arg::Handle(h), Arg::Word(w)]) => {
-            match permit_mode(w) {
-                Some((mode, face)) => cast_listed(g, h, (mode, face), f.word == "castable-as"),
-                None => Observed::Broken(format!("{}: no play permission named {w:?}", f.word)),
+            if w == "converted" {
+                converted_listed(g, h, f.word == "castable-as")
+            } else {
+                match permit_mode(w) {
+                    Some((mode, face)) => cast_listed(g, h, (mode, face), f.word == "castable-as"),
+                    None => Observed::Broken(format!("{}: no play permission named {w:?}", f.word)),
+                }
             }
         }
         ("gift-promised" | "not-gift-promised", [Arg::Handle(h)]) => {
@@ -64,12 +69,81 @@ fn mode_castable<G: Layout>(g: &mut Game<G>, h: &str, mode: u8, want: bool) -> O
     }
 }
 
+/// The nibble under `FLASHBACK` of a cast with an escape, harmonize, mayhem or written flashback the card was given, as its printed
+/// face, its face 1 (`-left`, `-other`) or its face 2 (`-right`)
+/// (`gx_core::control::cast::origin::given::costed`, CR 113.10).
+fn costed(w: &str) -> Option<(u8, u8)> {
+    let (way, face) = [("-left", 1), ("-other", 1), ("-right", 2)]
+        .into_iter()
+        .find_map(|(end, f)| w.strip_suffix(end).map(|w| (w, f)))
+        .unwrap_or((w, 0));
+    let ways = [
+        "escape",
+        "escape-more",
+        "harmonize",
+        "mayhem",
+        "written-flashback",
+    ];
+    let way = way.strip_prefix("given-")?;
+    let i = ways.iter().position(|x| *x == way)?;
+    Some((FLASHBACK, 1 + 3 * i as u8 + face))
+}
+
 /// The cast-as mode and face nibble of a static play permission's name
 /// (`gx_core::control::cast::origin::{TOP, FREE_HAND, GRAVE_TYPE}`, CR 601.3,
 /// 118.9, 205.2a): `top`, `free` or `grave-` and a permanent type.
 fn permit_mode(w: &str) -> Option<(u8, u8)> {
+    if let Some(at) = costed(w) {
+        return Some(at);
+    }
+    match w {
+        // CR 611.2c, 712.8b: the back face by a permission that grants a keyword.
+        "top-granted-other" => return Some((TOP, 2)),
+        // CR 205.2a, 709.3: a permanent type of another face, by its place among them.
+        "grave-other-1" => return Some((GRAVE_TYPE, 5)),
+        "grave-other-2" => return Some((GRAVE_TYPE, 6)),
+        "grave-other-3" => return Some((GRAVE_TYPE, 7)),
+        // CR 702.81a, 702.133a, 709.3: as the card's face 1, a left half or the other face of a card, or
+        // its face 2 (`gx_core::control::cast::origin::{retrace, jumpstart}::OTHER`).
+        // CR 601.3: by a permission of the card's own, at its own cost
+        // (`gx_core::control::cast::origin::yard`).
+        "yard" => return Some((YARD, 0)),
+        // CR 702.37c, 702.168a: face down by the same, and with retrace.
+        "yard-face-down" => return Some((cast_as::FACE_DOWN, 0)),
+        // CR 708.4, 601.3: by a permission that is spent or has a cost (`top_permit::down::TURN_FACE`).
+        "limited-face-down" => return Some((cast_as::FACE_DOWN, 8)),
+        "retrace-face-down" => return Some((cast_as::FACE_DOWN, 14)),
+        "retrace-left" | "retrace-other" => return Some((YARD, 7)),
+        "retrace-right" => return Some((YARD, 8)),
+        "jump-start-left" => return Some((YARD, 9)),
+        "jump-start-right" => return Some((YARD, 10)),
+        _ => {}
+    }
+    // CR 709.3, 716.3, 712.8b, 702.102a: the same as another face, by its place among the card's
+    // options (`gx_core::control::cast::origin::top_permit::faces`): a half, the back face or the
+    // inset (`other`), fused.
+    for (end, i) in [("-left", 0), ("-right", 1), ("-other", 1), ("-fused", 2)] {
+        let base = w.strip_suffix(end).filter(|b| !b.starts_with("given"));
+        if let Some((mode, face)) = base.and_then(permit_mode) {
+            let nibble = match mode {
+                // `gx_core::control::cast::origin::faced::FREE`.
+                IMPULSE => match face {
+                    2 => 8 + i,
+                    3 => 10 + i,
+                    4 => 12 + i,
+                    _ => 14 + i,
+                },
+                _ if face < 8 => 4 + i,
+                _ => 10 + 2 * i + (face & 1),
+            };
+            return Some((mode, nibble));
+        }
+    }
     match w {
         "top" => Some((TOP, 0)),
+        // CR 601.3b, 614.1c: the top cast by a permission with an entering rider
+        // (`gx_core::control::cast::origin::top_permit::RIDER`).
+        "top-rider" => Some((7, 0)),
         // CR 611.2c: the top cast of a permission that grants a keyword
         // (`gx_core::control::cast::origin::top_permit::GRANT_FACE`).
         "top-granted" => Some((TOP, 1)),
@@ -97,6 +171,9 @@ fn permit_mode(w: &str) -> Option<(u8, u8)> {
         // CR 701.65a: an airbent card's cast for {2}
         // (`exile_permit::HELD_FACE_TWO`, face nibble 6).
         "airbent" => Some((IMPULSE, 6)),
+        // CR 118.9: a permission's cast for a cost of its own rather than the mana cost
+        // (`exile_permit::HELD_FACE_COST`, face nibble 7).
+        "held-cost" => Some((IMPULSE, 7)),
         // CR 702.81a: a retrace card's cast from its owner's graveyard
         // (`gx_core::control::cast::origin::retrace::FACE`, face nibble 1).
         "retrace" => Some((YARD, 1)),
@@ -114,9 +191,12 @@ fn permit_mode(w: &str) -> Option<(u8, u8)> {
         // CR 601.3, 118.9: a card's cast from its owner's graveyard for a cost of its own
         // (the same face nibble as escape's: the record decides which it is).
         "yard-cost" => Some((YARD, 3)),
-        // CR 702.146a: a card with disturb, cast transformed from its owner's graveyard
-        // (`gx_core::control::cast::origin::disturb`, face 1).
-        "disturb" => Some((gx_state::event::emit::cast_as::TRANSFORMED, 1)),
+        // CR 702.146a, 702.162a: a card with disturb or More Than Meets the Eye, cast transformed
+        // (`gx_core::control::cast::origin::disturb`, face 1; limited = 8; grave-type = 9..=13).
+        "disturb" | "converted" => Some((gx_state::event::emit::cast_as::TRANSFORMED, 1)),
+        "converted-limited" => Some((gx_state::event::emit::cast_as::TRANSFORMED, 8)),
+        // CR 702.180a: a card with harmonize, cast from its owner's graveyard for that cost.
+        "harmonize" => Some((FLASHBACK, 0)),
         // CR 702.127a: the aftermath half of a split card, cast from its owner's graveyard.
         "aftermath" => Some((AFTERMATH, 2)),
         // CR 723.3c: the copy of a prepared permanent's prepare spell, named by
@@ -124,9 +204,50 @@ fn permit_mode(w: &str) -> Option<(u8, u8)> {
         "prepared" => Some((IMPULSE, PREPARED_FACE)),
         _ => {
             let t = ["artifact", "battle", "creature", "enchantment", "planeswalker"];
+            if let Some(i) = t
+                .iter()
+                .position(|n| w.strip_prefix("converted-") == Some(n))
+            {
+                return Some((gx_state::event::emit::cast_as::TRANSFORMED, 9 + i as u8));
+            }
             let i = t.iter().position(|n| w.strip_prefix("grave-") == Some(n))?;
             Some((GRAVE_TYPE, i as u8))
         }
+    }
+}
+
+/// Face nibbles that a converted (`TRANSFORMED`) cast may carry across all permission kinds:
+/// plain (1), limited once-each-turn (8), or per-type graveyard allowance (9..=13).
+const CONVERTED_FACES: [u8; 7] = [1, 8, 9, 10, 11, 12, 13];
+
+/// Whether the pending decision lists casting `h` converted under any permission nibble.
+fn converted_listed<G: Layout>(g: &mut Game<G>, h: &str, want: bool) -> Observed {
+    let Some(si) = g.follow(h) else {
+        return Observed::Differs("the card is in no zone".into());
+    };
+    let mut any = false;
+    for face in CONVERTED_FACES {
+        let action = code(
+            class::CAST,
+            gx_core::control::cast::operand(si as u16, face, cast_as::TRANSFORMED),
+        );
+        match g.listed(action) {
+            Ok(true) => {
+                any = true;
+                break;
+            }
+            Ok(false) => {}
+            Err(e) => {
+                return Observed::Broken(format!(
+                    "castable-as: the engine failed while observing: {e}"
+                ));
+            }
+        }
+    }
+    if any == want {
+        Observed::Holds
+    } else {
+        Observed::Differs(format!("castable {any}"))
     }
 }
 
@@ -296,6 +417,18 @@ pub(in crate::run::engine) fn answers<G: Layout>(
         "yard" => (YARD, 0),
         "turn" => (TURN, 0),
         "impulse" => (IMPULSE, 0),
+        "converted" => {
+            let picked = g.follow(h).and_then(|si| {
+                CONVERTED_FACES.into_iter().find(|&f| {
+                    let action = code(
+                        class::CAST,
+                        gx_core::control::cast::operand(si as u16, f, cast_as::TRANSFORMED),
+                    );
+                    g.listed(action).ok() == Some(true)
+                })
+            });
+            (cast_as::TRANSFORMED, picked.unwrap_or(1))
+        }
         w => permit_mode(w)?,
     };
     Some(cast_mode(g, h, how, (mode, face), rest))

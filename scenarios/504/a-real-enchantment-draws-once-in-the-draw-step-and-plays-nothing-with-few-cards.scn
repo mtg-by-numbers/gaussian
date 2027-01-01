@@ -1,0 +1,36 @@
+# Four seats. p4's turn ends. p1 controls a real enchantment (befc5986-f06c-40a4-98ee-ffcace4ceaa8) with no exiled card. p1's draw of the step triggers it, the card it
+# draws does not, and with two cards in hand nothing is offered.
+scenario a-real-enchantment-draws-once-in-the-draw-step-and-plays-nothing-with-few-cards
+cites 504.1
+source cr-rule 504.1
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Joy" oracle befc5986-f06c-40a4-98ee-ffcace4ceaa8
+
+[setup]
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+card p1 battlefield "Card Joy" as @w
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 draw
+
+[expect]
+stack 1
+count p1 hand 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+count p1 hand 2
+decision p1 priority

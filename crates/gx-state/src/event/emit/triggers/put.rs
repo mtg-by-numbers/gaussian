@@ -142,7 +142,7 @@ impl<B: MarkOps> Regions<'_, B> {
             return Err(bad);
         }
         let p = self.pending.get(row).copied().ok_or(bad)?;
-        self.save_row::<{ region::PENDING }>(
+        self.save_row::<{ region::PENDING }, _>(
             target::PENDING,
             Pending::SIZE * row,
             &pending_to_bytes(&p),

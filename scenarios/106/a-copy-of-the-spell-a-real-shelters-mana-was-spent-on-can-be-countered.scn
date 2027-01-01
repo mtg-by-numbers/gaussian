@@ -1,0 +1,58 @@
+# {C} of 36937483-30cb-449a-8028-75017a124922 and red mana of the other face of
+# 8e4d0da0-c7d8-4a20-9bfd-02c1331a7a49 pay for an instant spell, which can't be countered. The
+# copy that the trigger makes had no mana spent on it: p2 counters it, and the spell itself
+# resolves (CR 106.6, 707.10).
+scenario a-copy-of-the-spell-a-real-shelters-mana-was-spent-on-can-be-countered
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Shelter" oracle 36937483-30cb-449a-8028-75017a124922
+def "Stand-in Amulet" oracle 8e4d0da0-c7d8-4a20-9bfd-02c1331a7a49
+def "Stand-in Fire" oracle d8fd7a34-8418-4e98-b79b-119c4348c667
+def "Stand-in No" oracle cc187110-1148-4090-bbb8-e205694a39f5
+
+[setup]
+card p1 battlefield "Stand-in Shelter" as @g
+card p1 battlefield "Stand-in Amulet" as @h back-face
+card p1 hand "Stand-in Fire" as @s
+card p2 hand "Stand-in No" as @no
+mana p2 {U}{U}
+await-spell-copy @cp @s
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @g
+p1 activate @h ability 3
+p1 cast @s target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p4
+p1 pass
+p2 cast @no target @cp
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 1
+zone @s stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 17
+life p4 20

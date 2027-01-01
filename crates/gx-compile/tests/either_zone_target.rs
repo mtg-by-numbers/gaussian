@@ -97,3 +97,37 @@ fn six_colour_setting_real_cards_compile() {
         assert_compiled(&row, mask, id);
     }
 }
+
+#[test]
+fn battlefield_or_exile_targets_and_chosen_counter_cards_compile() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("either_zone_target: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let ix = Index::open(&Release::open(&dir).expect("release")).expect("index");
+    let bf_exile = (1u8 << zone_code(Zone::Battlefield)) | (1u8 << zone_code(Zone::Exile));
+    let instant = ix
+        .lower_one("048f4bb9-c5da-42d4-9af0-bd8754afce1a")
+        .expect("index")
+        .expect("048f4bb9");
+    let row = compile(&instant.card, &Subtypes::default()).expect("048f4bb9 compiles");
+    assert_eq!(row.targets.len(), 1);
+    assert_eq!(row.targets[0].zones, bf_exile);
+
+    let bug = ix
+        .lower_one("afe11d79-1edd-4175-9cdd-11e475240e7a")
+        .expect("index")
+        .expect("afe11d79");
+    let row = compile(&bug.card, &Subtypes::default()).expect("afe11d79 compiles");
+    assert_eq!(row.abilities.len(), 1);
+    assert_eq!(row.abilities[0].targets.len(), 1);
+    assert_eq!(row.abilities[0].targets[0].zones, bf_exile);
+
+    for id in [
+        "868b3c65-d753-4f32-b6ca-31e58782ea92",
+        "3ceb23f5-abb1-4569-a1e4-1eed9a9babcf",
+    ] {
+        let lowered = ix.lower_one(id).expect("index").expect(id);
+        compile(&lowered.card, &Subtypes::default()).unwrap_or_else(|e| panic!("{id}: {e}"));
+    }
+}

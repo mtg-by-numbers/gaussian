@@ -1,0 +1,58 @@
+# CR 608.2h: The real creature (Oracle id aea8345a) triggers when other creatures its
+# controller controls enter, if one or more of them entered from a graveyard or was cast from one. Of two
+# that enter at the same time one comes from the hand and one from the graveyard: that is enough, once.
+scenario a-real-trigger-counts-one-of-the-group-from-a-graveyard
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger enters group counters oracle multiplayer
+def "Stand-in Rune" oracle aea8345a-191d-4c62-8d15-a716a9934b66
+def "Stand-in Arbor" oracle e996cd67-739c-40f4-b276-0042acf26c71
+def "Stand-in Surge" oracle 3b6ef144-bb98-4686-9718-204f1c3cf020
+
+[setup]
+card p1 battlefield "Stand-in Rune" as @n
+card p1 hand "Stand-in Arbor" as @a
+card p1 graveyard "Stand-in Arbor" as @b
+card p1 hand "Stand-in Surge" as @g
+mana p1 {C}{C}{R}{G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g x 2 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+offered choose @a
+
+[actions]
+p1 choose @a
+p1 choose @b
+
+[expect]
+zone @a battlefield
+zone @b battlefield
+life p2 38
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+counter @n +1/+1 1
+counter @a +1/+1 1
+counter @b +1/+1 1

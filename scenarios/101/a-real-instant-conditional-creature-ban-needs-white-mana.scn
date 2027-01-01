@@ -1,0 +1,75 @@
+# A real instant (Oracle id 9b515bb8-6e37-4b2d-8d56-bb517c3b267c) bars its target player from
+# casting creature spells this turn if white mana was spent on it, and not from playing lands
+# (CR 101.2, 107.4e, 611.2a, 305.2). Paid with white alone, the targeted seat plays a land but
+# cannot cast its creature spell; another seat can, and the target's next turn is free.
+scenario a-real-instant-conditional-creature-ban-needs-white-mana
+cites 101.2 107.4e
+source cr-rule 101.2
+seats 4
+format commander
+tag instant land turn hybrid multiplayer oracle
+def "Stand-in Moon" oracle 9b515bb8-6e37-4b2d-8d56-bb517c3b267c
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Guide" oracle 3f3b2c10-21f8-4e13-be83-4ef3fa36e123
+
+[setup]
+card p1 hand "Stand-in Moon" as @moon
+mana p1 {2}{W}
+card p2 battlefield "Stand-in Wood" as @p2_src
+card p3 battlefield "Stand-in Wood" as @p3_src
+card p1 hand "Stand-in Wood" as @a
+card p2 hand "Stand-in Wood" as @b
+card p2 hand "Stand-in Guide" as @bear
+card p3 hand "Stand-in Wood" as @c
+card p3 hand "Stand-in Guide" as @cub
+card p4 hand "Stand-in Wood" as @d
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 draw
+priority p1
+
+[actions]
+p1 cast @moon
+
+[expect]
+decision p1 choose
+offered mode 1
+not-offered mode 0
+
+[actions]
+p1 choose 1
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass-to p2 main1
+
+[expect]
+zone @moon graveyard
+playable @b
+not-castable @bear
+
+[actions]
+p2 play @b
+
+[expect]
+zone @b battlefield
+lands-played p2 1
+
+[actions]
+p2 pass-to p3 main1
+
+[expect]
+playable @c
+castable @cub
+
+[actions]
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass-to p2 main1
+
+[expect]
+castable @bear

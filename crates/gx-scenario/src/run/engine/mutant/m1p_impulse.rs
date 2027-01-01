@@ -16,6 +16,15 @@ group! {
     /// A split card with fuse is offered fused from exile under a permission to
     /// play it, which only a hand allows (CR 702.102a). The same module.
     PermitOffersFused,
+    /// A card in exile that may be cast without paying its mana cost is offered as its printed face
+    /// alone: no half of a split card, no Adventure, no back face (CR 601.3e, 118.9). The same module.
+    FreePermitListsThePrintedFace,
+    /// The same of a permission to spend mana of any type or colour, or to pay {2} instead (CR
+    /// 601.3e, 609.4b, 701.65a). The same module.
+    PricedPermitListsThePrintedFace,
+    /// A half or an Adventure cast with mana of any type, or for {2}, is priced as its own cost once
+    /// its cast begins (CR 609.4b, 701.65a). Engine point in `gx-core::control::cast::price`.
+    CastPriceForgotten,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -25,6 +34,9 @@ pub const POINTS: &[(M, &str)] = &[
         "permits-list-plain-cards-only",
     ),
     (M::PermitOffersFused, "permit-offers-fused"),
+    (M::FreePermitListsThePrintedFace, "free-permit-lists-the-printed-face"),
+    (M::PricedPermitListsThePrintedFace, "priced-permit-lists-the-printed-face"),
+    (M::CastPriceForgotten, "cast-price-forgotten"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -51,6 +63,40 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.102a"],
         &["a-real-split-card-is-cast-as-either-half-from-exile-by-a-may-play"],
     ),
+    (
+        M::FreePermitListsThePrintedFace,
+        &["601.3e", "702.127a", "702.170d"],
+        &[
+            "a-real-attack-lets-a-half-and-an-adventure-be-cast-for-nothing",
+            "a-real-aftermath-card-is-cast-from-exile-for-nothing-as-its-first-half",
+            "a-real-plotted-adventurer-card-is-cast-as-its-adventure",
+            "a-real-prototype-card-cast-for-nothing-may-be-prototyped",
+        ],
+    ),
+    (
+        M::PricedPermitListsThePrintedFace,
+        &["601.3e", "609.4b", "701.65a"],
+        &[
+            "a-real-adventure-is-cast-from-exile-with-mana-of-any-type",
+            "a-real-airbent-card-is-cast-as-its-other-face-for-two",
+            "a-real-back-face-is-cast-from-exile-with-mana-of-any-type",
+            "a-real-half-is-cast-from-exile-with-mana-of-any-colour",
+            "a-real-half-is-cast-from-exile-with-mana-of-any-type",
+            "a-real-prototype-card-is-cast-prototyped-with-mana-of-any-type",
+        ],
+    ),
+    (
+        M::CastPriceForgotten,
+        &["601.3e", "609.4b", "701.65a", "702.162a"],
+        &[
+            "a-real-adventure-is-cast-from-exile-with-mana-of-any-type",
+            "a-real-airbent-card-is-cast-as-its-other-face-for-two",
+            "a-real-half-is-cast-from-exile-with-mana-of-any-colour",
+            "a-real-converted-spell-from-exile-spends-mana-of-any-type",
+            "a-real-half-is-cast-from-exile-with-mana-of-any-type",
+            "a-real-prototype-card-is-cast-prototyped-with-mana-of-any-type",
+        ],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -62,6 +108,18 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::PermitOffersFused,
         "gx-core::control::cast::origin::faced",
+    ),
+    (
+        M::FreePermitListsThePrintedFace,
+        "gx-core::control::cast::origin::faced",
+    ),
+    (
+        M::PricedPermitListsThePrintedFace,
+        "gx-core::control::cast::origin::faced",
+    ),
+    (
+        M::CastPriceForgotten,
+        "gx-core::control::cast::price",
     ),
 ];
 

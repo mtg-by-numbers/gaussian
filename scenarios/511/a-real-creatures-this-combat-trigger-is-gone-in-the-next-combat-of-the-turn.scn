@@ -1,0 +1,78 @@
+# CR 511.3, 603.7b. p1's attacker has whatever blocks it this combat gain first strike, unless p1 pays as combat
+# begins. p1 does not pay, and the first blocker gains it. For a second combat of the turn p1 pays: the trigger of the
+# first combat is over, so the second blocker gains nothing.
+scenario a-real-creatures-this-combat-trigger-is-gone-in-the-next-combat-of-the-turn
+cites 511.3
+source cr-rule 511.3
+seats 4
+format commander
+tag trigger combat block extra oracle multiplayer
+def "Rowdy Raider" oracle 014ca38f-d4ac-4417-bfa8-785a7d6fce43
+def "Low Wall" oracle 08e6c786-d553-4c23-9137-cfad84146739
+
+[setup]
+card p1 battlefield "Rowdy Raider" as @g
+card p2 battlefield "Low Wall" as @c
+card p2 battlefield "Low Wall" as @d
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @g p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @c @g
+p2 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @c first-strike
+not-keyword @d first-strike
+
+[actions]
+p1 op ADD_STEP 33410 p1
+p1 op UNTAP @g
+p1 pass-to p1 begin-combat
+p1 op ADD_MANA p1 74496
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @g p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @d @g
+p2 choose done
+
+[expect]
+blocked @g
+not-keyword @d first-strike
+stack 0

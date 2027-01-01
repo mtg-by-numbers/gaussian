@@ -1,0 +1,65 @@
+# p1 has the whole mana cost of a creature (Oracle id d7dddeac), with two mana of each of its colours in
+# it. Its evoke cost could be paid as well, so p1 is asked, and pays the mana cost: what was spent on the
+# generic part counts too, both of its triggers happen, and nothing sacrifices the creature (CR 601.2b,
+# 603.4, 702.74a).
+scenario a-real-creature-paid-with-two-mana-of-each-colour-stays-with-both-triggers-d7dddeac
+cites 702.74a 603.4
+source cr-rule 702.74a
+seats 4
+format commander
+tag oracle cost multiplayer
+def "Twin Dusk" oracle d7dddeac-c6ed-4111-ba40-e2830c08d480
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Twin Dusk" as @s
+card p2 battlefield "Moss Bear" as @their
+card p2 hand "Moss Bear" as @held
+mana p1 {2}{U}{U}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+
+[expect]
+decision p1 choose
+offered choose yes
+offered choose no
+
+[actions]
+p1 choose no
+p1 choose 0
+p1 choose 0
+
+[expect]
+zone @s stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s battlefield
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 choose @their
+p1 choose p2
+
+[expect]
+decision p1 priority
+stack 2
+
+[actions]
+
+[expect]
+zone @s battlefield

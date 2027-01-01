@@ -16,6 +16,11 @@ group! {
     /// A second equal prowess instance is dropped, so the creature has one
     /// trigger (wrong, CR 702.108b).
     ProwessInstancesMerged,
+    /// A token made with prowess, cascade or cumulative upkeep has the trigger alone and not the
+    /// keyword (wrong, CR 111.3, 702.108a).
+    TokenKeywordWordDropped,
+    /// A permanent given cumulative upkeep has the trigger alone and not the keyword (wrong, CR 613.1f).
+    GrantedKeywordMarkerDropped,
     /// Reinforce N puts N + 1 +1/+1 counters on the target (wrong, CR 702.77a).
     ReinforceOneExtraCounter,
     /// For Mirrodin! creates the Rebel but never attaches the Equipment to it
@@ -53,6 +58,9 @@ group! {
     /// Persist's "if it had no -1/-1 counters" tests +1/+1 counters instead
     /// (wrong, CR 702.79a).
     PersistReadsPlusCounters,
+    /// Living metal makes the permanent an artifact creature on opponents' turns too
+    /// (wrong, CR 702.161a).
+    LivingMetalAlwaysCreature,
     /// Suspend exiles the card with one time counter, whatever its N (wrong,
     /// CR 702.62a).
     SuspendOneCounter,
@@ -64,6 +72,11 @@ group! {
     /// Cumulative upkeep keeps the permanent when the cost is not paid
     /// (wrong, CR 702.24a).
     CumulativeUpkeepKeepsUnpaid,
+    /// Cumulative upkeep's paid/declined trigger is dropped (wrong, CR 702.24a).
+    CumulativeUpkeepTriggerDropped,
+    /// Cumulative upkeep's declined trigger hangs on the sacrifice succeeding
+    /// instead of on not paying alone (wrong, CR 702.24a, 101.2).
+    CumulativeUpkeepDeclinedNeedsSacrifice,
     /// Backup puts its counters but grants nothing (wrong, CR 702.165a).
     BackupGrantDropped,
     /// Backup grants only while the backup creature is still on the
@@ -87,6 +100,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::ProwessInstancesMerged,
         &["702.108b"],
         &["a-real-two-prowess-instances-each-pump-the-creature"],
+    ),
+    (
+        M::TokenKeywordWordDropped,
+        &["111.3", "702.108a"],
+        &["a-real-token-made-with-prowess-has-the-keyword-and-its-trigger"],
+    ),
+    (
+        M::GrantedKeywordMarkerDropped,
+        &["702.24a"],
+        &["a-real-creature-given-cumulative-upkeep-has-the-keyword"],
     ),
     (
         M::ReinforceOneExtraCounter,
@@ -185,6 +208,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::CumulativeUpkeepTriggerDropped,
+        &["702.24a"],
+        &[
+            "a-real-enchantment-declined-cumulative-upkeep-deals-damage-by-age-counters",
+            "a-real-enchantment-paid-cumulative-upkeep-searches-creature-by-age-counters",
+        ],
+    ),
+    (
+        M::CumulativeUpkeepDeclinedNeedsSacrifice,
+        &["702.24a", "101.2"],
+        &["a-real-enchantment-declined-cumulative-upkeep-still-triggers-when-cant-be-sacrificed"],
+    ),
+    (
         M::BackupGrantDropped,
         &["702.165a"],
         &["a-real-backup-creature-grows-and-arms-another-creature"],
@@ -194,12 +230,23 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.165d"],
         &["a-real-backup-grant-stays-when-the-backup-creature-leaves"],
     ),
+    (
+        M::LivingMetalAlwaysCreature,
+        &["702.161a"],
+        &[
+            "a-real-living-metal-vehicle-is-a-creature-only-on-your-turn",
+            "a-real-living-metal-intel-counters-and-convert",
+            "a-real-living-metal-monarch-convert-and-draw-life-loss",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::ProwessHearsCreatureSpells, "gx-front::lower::mech"),
     (M::ProwessInstancesMerged, "gx-front::lower::dedup"),
+    (M::TokenKeywordWordDropped, "gx-front::lower::tokens"),
+    (M::GrantedKeywordMarkerDropped, "gx-front::lower::grant"),
     (M::ReinforceOneExtraCounter, "gx-front::lower::mech"),
     (M::ForMirrodinAttachDropped, "gx-front::lower::mech::kw3"),
     (M::JobSelectAttachDropped, "gx-front::lower::mech::kw3"),
@@ -217,8 +264,17 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CumulativeUpkeepPaysOnce, "gx-front::lower::mech::kw3::cumulative"),
     (M::CumulativeUpkeepNoAge, "gx-front::lower::mech::kw3::cumulative"),
     (M::CumulativeUpkeepKeepsUnpaid, "gx-front::lower::mech::kw3::cumulative"),
+    (
+        M::CumulativeUpkeepTriggerDropped,
+        "gx-front::lower::mech::kw3::cumulative",
+    ),
+    (
+        M::CumulativeUpkeepDeclinedNeedsSacrifice,
+        "gx-front::lower::mech::kw3::cumulative",
+    ),
     (M::BackupGrantDropped, "gx-front::lower::backup"),
     (M::BackupGrantNeedsSource, "gx-front::lower::backup"),
+    (M::LivingMetalAlwaysCreature, "gx-front::lower::mech::kw3"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle`.
@@ -226,6 +282,8 @@ pub const fn toggle(m: M) -> &'static str {
     match m {
         M::ProwessHearsCreatureSpells => "prowess-hears-creature-spells",
         M::ProwessInstancesMerged => "prowess-instances-merged",
+        M::TokenKeywordWordDropped => "token-keyword-word-dropped",
+        M::GrantedKeywordMarkerDropped => "granted-keyword-marker-dropped",
         M::ReinforceOneExtraCounter => "reinforce-one-extra-counter",
         M::ForMirrodinAttachDropped => "for-mirrodin-attach-dropped",
         M::JobSelectAttachDropped => "job-select-attach-dropped",
@@ -243,7 +301,10 @@ pub const fn toggle(m: M) -> &'static str {
         M::CumulativeUpkeepPaysOnce => "cumulative-upkeep-pays-once",
         M::CumulativeUpkeepNoAge => "cumulative-upkeep-no-age",
         M::CumulativeUpkeepKeepsUnpaid => "cumulative-upkeep-keeps-unpaid",
+        M::CumulativeUpkeepTriggerDropped => "cumulative-upkeep-trigger-dropped",
+        M::CumulativeUpkeepDeclinedNeedsSacrifice => "cumulative-upkeep-declined-needs-sacrifice",
         M::BackupGrantDropped => "backup-grant-dropped",
         M::BackupGrantNeedsSource => "backup-grant-needs-source",
+        M::LivingMetalAlwaysCreature => "living-metal-always-creature",
     }
 }

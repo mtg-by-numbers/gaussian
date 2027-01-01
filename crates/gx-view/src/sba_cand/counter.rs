@@ -141,24 +141,36 @@ pub fn counters_in(pool: &[CounterCell], s: &Slot, id: u8) -> u32 {
 /// cells and its spill chain. Loyalty and defense counters count (CR 306.5b,
 /// 310.4b: they are counters on the object).
 pub fn counters_total(pool: &[CounterCell], s: &Slot) -> u32 {
+    let mut n = 0u32;
+    each_kind(pool, s, |_, held| n = n.saturating_add(held));
+    n
+}
+
+/// Each kind of counter on a slot and how many of it (CR 122.1): its inline cells, then its spill
+/// chain; each kind sits in one cell.
+#[inline]
+pub fn each_kind(pool: &[CounterCell], s: &Slot, mut f: impl FnMut(u8, u32)) {
     // CR 122.1: a stack ability has no counters (`counters_1` carries event amount).
     if s.stack_source != 0 {
-        return 0;
+        return;
     }
-    let mut n: u32 = [s.counters_0, s.counters_1, s.counters_2]
+    let mut held = |c: u32| {
+        if c >> 8 != 0 {
+            f(c as u8, c >> 8);
+        }
+    };
+    [s.counters_0, s.counters_1, s.counters_2]
         .into_iter()
-        .map(|c| c >> 8)
-        .sum();
+        .for_each(&mut held);
     let mut cell = s.spill;
     // A chain is at most the pool long; a longer walk is a corrupt chain.
     for _ in 0..pool.len() {
         let Some(c) = pool.get(usize::from(cell)) else {
             break;
         };
-        n = n.saturating_add(c.cell >> 8);
+        held(c.cell);
         cell = c.next;
     }
-    n
 }
 
 /// The count a filter's counters atom reads off a slot (`Candidate::counters`,
@@ -194,24 +206,30 @@ pub fn filter_count(pool: &[CounterCell], s: &Slot, kind: u8) -> i16 {
 /// CR 704.5r: the counter kind of the permanent in slot `si` that is over the
 /// limit its card states on itself, and by how many. `held` reads how many of a
 /// kind the caller counts. Nothing when it has lost its abilities (CR 613.1f).
-/// A copy states the copied face's limit (CR 707.2).
+/// A copy states the copied face's limit (CR 707.2), a merged permanent every component's (CR 702.140e).
 #[cold]
 #[inline(never)]
 pub fn over_limit(
     prog: &dyn crate::derive::Program,
-    v: &crate::derive::View<'_>,
+    (v, patches): (
+        &crate::derive::View<'_>,
+        &[gx_state::store::d11_copy_faces::Patch],
+    ),
     (s, si): (&Slot, usize),
     e: &gx_state::store::d06_layers::ChEntry,
-    held: impl FnOnce(u8) -> u32,
+    held: impl Fn(u8) -> u32,
 ) -> Option<(u8, u32)> {
     if e.flags & crate::chars::ch_flag::LOST_ALL != 0 {
         return None;
     }
-    let (card, face) =
-        crate::chars::ability_face(prog, crate::chars::copies(v.ce_orders), s, v.chars, si)?;
-    let (kind, max) = prog.counter_limit(card, face)?;
-    let held = held(kind);
-    let over = held.checked_sub(u32::from(max)).filter(|&n| n > 0)?;
+    let copies = crate::chars::copies(v.ce_orders);
+    let mut faces = crate::chars::ability_faces(prog, (copies, patches), s, v.chars, si);
+    let (kind, held, over) = faces.find_map(|(card, face)| {
+        let (kind, max) = prog.counter_limit(card, face)?;
+        let held = held(kind);
+        let over = held.checked_sub(u32::from(max)).filter(|&n| n > 0)?;
+        Some((kind, held, over))
+    })?;
     // Engine point (CR 704.5r): only the excess goes, not every counter of the kind.
     let over = if gx_state::mutant::on("counter-limit-removes-all") {
         held

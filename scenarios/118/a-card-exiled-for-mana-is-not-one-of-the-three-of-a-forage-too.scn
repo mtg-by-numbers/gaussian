@@ -1,0 +1,31 @@
+scenario a-card-exiled-for-mana-is-not-one-of-the-three-of-a-forage-too
+cites 118.3 701.61a
+source cr-rule 118.3
+seats 4
+format commander
+tag oracle
+def "Card 0" oracle 10758aa7-0f64-499f-8010-514e8fc31b7e
+def "Card 1" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card 2" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+def "Card 3" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Card 4" oracle c338eedb-9b70-4b77-b5d6-8ea74b7bea3e
+def "Card 5" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Card 0" as @r
+card p2 battlefield "Card 1" as @t
+card p1 battlefield "Card 2" as @d
+card p1 battlefield "Card 3" as @l1
+card p1 library "Card 4" as @a
+card p1 graveyard "Card 5" as @g1
+card p1 graveyard "Card 5" as @g2
+card p1 graveyard "Card 5" as @g3
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @a top

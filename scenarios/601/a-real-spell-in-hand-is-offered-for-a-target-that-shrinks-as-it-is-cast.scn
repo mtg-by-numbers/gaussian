@@ -1,0 +1,42 @@
+# p1 holds four cards, one of them 4a3cc4f6, whose target must have power 3 or less. The only creatures, two of
+# ef32258a, are as large as their controller's hand: 4/4 now, 3/3 once the card is on the stack (CR 601.2a), where
+# its target is chosen (CR 601.2c). So it can be cast, and destroys the one it names.
+scenario a-real-spell-in-hand-is-offered-for-a-target-that-shrinks-as-it-is-cast
+cites 601.2c 601.2a
+source cr-rule 601.2c
+seats 4
+format commander
+tag cast targeting oracle multiplayer
+def "Small Slayer" oracle 4a3cc4f6-037f-461d-a3b7-9f9e24c4b8cf
+def "Hand Giant" oracle ef32258a-d567-4fbc-ab85-8c00080f5b36
+
+[setup]
+card p1 hand "Small Slayer" as @s
+card p1 hand "Filler Card" x 3
+card p1 battlefield "Hand Giant" as @m
+card p1 battlefield "Hand Giant" as @other
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_MANA p1 205312
+
+[expect]
+power @m 4
+castable @s
+
+[actions]
+p1 cast @s target @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m graveyard
+zone @other battlefield
+decision p1 priority main1

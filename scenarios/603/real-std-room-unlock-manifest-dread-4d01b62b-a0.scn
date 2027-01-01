@@ -1,0 +1,64 @@
+# Four seats. CR 603.3, 709.5e (ruling 2024-09-20): a real red Room enchantment
+# (Oracle id 4d01b62b-b924-4da5-8ff5-b2f29d7f19b2) triggers when its {2}{R} left
+# door is unlocked to manifest dread. Casting the {4}{R}{R} right door leaves
+# the left door locked and does not manifest dread; unlocking the left door as
+# a special action triggers manifest dread, manifesting one of the top two
+# library cards as a face-down 2/2 creature and putting the other into the
+# graveyard.
+scenario real-std-room-unlock-manifest-dread-4d01b62b-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger room unlock manifest-dread multiplayer
+def "Stand-in Room" oracle 4d01b62b-b924-4da5-8ff5-b2f29d7f19b2
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Stand-in Room" as @room
+mana p1 {6}{R}{R}{R}
+card p1 library "Stand-in Bolt" as @top1
+card p1 library "Stand-in Bear" as @top2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @room face 2 as half
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @room battlefield
+zone @top1 library
+zone @top2 library
+playable @room unlock-left
+
+[actions]
+p1 play @room unlock-left
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+known-to @top1 p1
+known-to @top2 p1
+hidden-from @top1 p2
+hidden-from @top2 p2
+
+[actions]
+p1 choose @top2
+
+[expect]
+zone @top2 battlefield
+face-down @top2
+stats @top2 2 2
+zone @top1 graveyard

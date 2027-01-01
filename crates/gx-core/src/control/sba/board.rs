@@ -29,6 +29,7 @@ pub(super) fn stage_rows<G: EmitStore>(
     out: &mut [Event],
 ) -> Result<(usize, usize), StepError> {
     let r = g.regions();
+    let patches = &*r.patches;
     let drew = seats
         .get(SeatCheck::DrewEmpty as usize)
         .copied()
@@ -58,6 +59,7 @@ pub(super) fn stage_rows<G: EmitStore>(
     let b = Board {
         v,
         slots: r.slots,
+        patches,
         spill: r.counter_spill,
         n: r.n,
         hi: usize::from(r.header.slot_high),
@@ -119,6 +121,7 @@ pub(super) fn stage_rows<G: EmitStore>(
 struct Board<'a> {
     v: &'a gx_view::derive::View<'a>,
     slots: &'a [Slot],
+    patches: &'a [gx_state::store::d11_copy_faces::Patch],
     spill: &'a [CounterCell],
     n: usize,
     hi: usize,
@@ -227,7 +230,9 @@ impl Board<'_> {
                 n
             }
         };
-        if let Some((id, n)) = counter::over_limit(self.prog, self.v, (s, si), &e, held) {
+        if let Some((id, n)) =
+            counter::over_limit(self.prog, (self.v, self.patches), (s, si), &e, held)
+        {
             rows.push(
                 Event::new(K::RemoveCounters, 0)
                     .with_a(o)

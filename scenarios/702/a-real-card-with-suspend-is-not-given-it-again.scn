@@ -1,0 +1,55 @@
+# A creature exiles cards from the top until a nonland card and gives that card suspend unless it has it. The
+# card has suspend already: at the next upkeep of its owner one counter is removed, not two (CR 702.62a). Four seats.
+scenario a-real-card-with-suspend-is-not-given-it-again
+cites 702.62a
+source cr-rule 702.62a
+seats 4
+format commander
+tag oracle multiplayer
+def "Card A" oracle a1472a2d-e6f7-4d65-8bb2-4ecfae2d2764
+def "Card B" oracle c8e0b90c-edfb-4024-9ed5-398966f4ac72
+
+[setup]
+card p1 battlefield "Card B" as @k
+card p1 library "Card A" as @s
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @k p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s exile
+now-counter @s time 2
+
+[actions]
+p1 pass-to p1 main2
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 upkeep
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+now-counter @s time 1
+count p1 stack 0

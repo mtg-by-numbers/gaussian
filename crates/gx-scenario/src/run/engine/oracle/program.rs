@@ -17,7 +17,7 @@ use gx_prog::spell::{
     Ability, Cond, FlexPip, ModePick, Pips, Spell, Timing, Trigger, tally::Clamp,
 };
 use gx_view::ce::part::features::Features;
-use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::ce::part::{Face, Part, Program, Static, attach};
 use gx_view::chars::ch_flag;
 use gx_view::repl_index::ReplDef;
 
@@ -64,6 +64,10 @@ impl OracleBook {
         if self.mutation == Mutation::SpellTargetsDropped {
             s.targets = &[];
         }
+        // CR 303.4a: a real Aura spell has no target either.
+        if self.mutation == Mutation::AuraUntargeted && f.attach == attach::AURA {
+            s.targets = &[];
+        }
         s
     }
     /// `CostLegsDropped` (CR 602.2b): the ability's cost parts besides its mana
@@ -92,9 +96,32 @@ impl OracleBook {
         if self.mutation == Mutation::AttacksReadAsBlocks && t.on == gx_prog::spell::On::Attacks {
             t.on = gx_prog::spell::On::Blocks;
         }
-        // CR 603.2: a real "becomes untapped" row hears the tap.
-        if self.mutation == Mutation::TriggerEventMisread && t.on == gx_prog::spell::On::Untapped {
-            t.on = gx_prog::spell::On::Tapped;
+        // CR 603.2: a real "becomes untapped" row hears the tap, a becomes-a-target row the attack.
+        if self.mutation == Mutation::TriggerEventMisread {
+            t.on = match t.on {
+                gx_prog::spell::On::Untapped => gx_prog::spell::On::Tapped,
+                gx_prog::spell::On::BecomesTarget => gx_prog::spell::On::Attacks,
+                // A shuffle and a countered spell are read as each other, as a gain of life and a
+                // cycled card are.
+                gx_prog::spell::On::Shuffles => gx_prog::spell::On::Countered,
+                gx_prog::spell::On::Countered => gx_prog::spell::On::Shuffles,
+                gx_prog::spell::On::GainLife => gx_prog::spell::On::Discard,
+                gx_prog::spell::On::Discard => gx_prog::spell::On::GainLife,
+                // A card that leaves a graveyard is read as a permanent that enters.
+                gx_prog::spell::On::LeaveGraveyard => gx_prog::spell::On::Enter,
+                on => on,
+            };
+        }
+        // CR 603.2: a real "becomes the target" row, and "activates an ability", hears a permanent become crewed.
+        if self.mutation == Mutation::TriggerEventMisread
+            && matches!(
+                t.on,
+                gx_prog::spell::On::BecomesTarget
+                    | gx_prog::spell::On::PlayerBecomesTarget
+                    | gx_prog::spell::On::Activated(_)
+            )
+        {
+            t.on = gx_prog::spell::On::Crewed;
         }
         // CR 605.4a: a real "tapped for mana" row loses its marker, so its tap is a
         // plain tap trigger that waits on the stack.
@@ -113,6 +140,16 @@ impl OracleBook {
             t.on = gx_prog::spell::On::Step(0xFF);
         }
         t
+    }
+
+    /// The replacement definitions `defs` a wrong engine leaves of a card's own or given ones.
+    fn replacements<'d>(&self, defs: &'d [ReplDef]) -> &'d [ReplDef] {
+        let prevents = |d: &ReplDef| d.flags & gx_view::repl_index::flags::PREVENTION != 0;
+        match self.mutation {
+            Mutation::NoReplacements | Mutation::ProgramReplDefsIgnored => &[],
+            Mutation::PreventionIgnored if defs.iter().all(prevents) => &[],
+            _ => defs,
+        }
     }
 }
 
@@ -186,13 +223,18 @@ impl Program for OracleBook {
         // ability, so a real card's second equip ability is never listed.
         if i > 0
             && self.mutation == Mutation::Attach(mutant::attach::M::EquipFirstOnly)
-            && self.book.face(card, face).attach == gx_view::ce::part::attach::EQUIPMENT
+            && self.book.face(card, face).attach == attach::EQUIPMENT
         {
             return None;
         }
-        self.book
-            .ability(card, face, i)
-            .map(|a| self.mutate_ability(a))
+        let mut a = self.mutate_ability(self.book.ability(card, face, i)?);
+        // CR 702.6a: a real Equipment's abilities are activated at any time.
+        if self.mutation == Mutation::EquipAnyTime
+            && self.book.face(card, face).attach == attach::EQUIPMENT
+        {
+            a.effect.timing = Timing::Instant;
+        }
+        Some(a)
     }
 
     fn printed_ability_masks(&self, card: u16, face: u8) -> Option<([u8; 3], u8)> {
@@ -306,6 +348,9 @@ impl Program for OracleBook {
     fn has_cant_move(&self) -> bool {
         self.stub_cant_move || self.book.has_cant_move()
     }
+    fn has_cant_enter(&self) -> bool {
+        self.stub_cant_enter || self.book.has_cant_enter()
+    }
 
     fn has_chance_rows(&self) -> bool {
         self.stub_chance || self.book.has_chance_rows()
@@ -318,7 +363,7 @@ impl Program for OracleBook {
             Mutation::NoReplacements | Mutation::SkipIgnored
         ) && rules
             .iter()
-            .all(|r| r.kind == gx_prog::player_rule::kind::SKIP_STEP)
+            .all(|r| r.what() == gx_prog::player_rule::kind::SKIP_STEP)
         {
             &[]
         } else {
@@ -327,22 +372,13 @@ impl Program for OracleBook {
     }
 
     fn repl_defs(&self, card: u16, face: u8) -> &[ReplDef] {
-        if matches!(
-            self.mutation,
-            Mutation::NoReplacements | Mutation::ProgramReplDefsIgnored
-        ) {
-            return &[];
-        }
-        let defs = self.book.repl_defs(card, face);
-        if self.mutation == Mutation::PreventionIgnored
-            && defs
-                .iter()
-                .all(|d| d.flags & gx_view::repl_index::flags::PREVENTION != 0)
-        {
-            &[]
-        } else {
-            defs
-        }
+        self.replacements(self.book.repl_defs(card, face))
+    }
+
+    fn granted_static(&self, routine: u16) -> Option<gx_view::ce::part::GrantedStatic<'_>> {
+        let own = self.book.granted_static(routine)?;
+        let repl = self.replacements(own.repl);
+        Some(gx_view::ce::part::GrantedStatic { repl, ..own })
     }
 
     fn statics(&self, card: u16, face: u8) -> &[Static] {
@@ -355,6 +391,10 @@ impl Program for OracleBook {
 
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
         let mut p = self.book.part(routine, part)?;
+        // CR 707.2: a real copy takes none of the copiable values.
+        if self.mutation == Mutation::CopyValuesLost && p.op == gx_view::ce::part::Op::Copy {
+            return None;
+        }
         if self.mutation == Mutation::Cr2Layers(mutant::cr2_layers::M::ColoursDropped)
             && matches!(
                 p.op,
@@ -391,9 +431,19 @@ impl Program for OracleBook {
         self.book.rare() & gx_prog::rare::SOURCE_PICK != 0
     }
 
+    /// As `has_source_pick`; the word has one bit for this and for pairs.
+    fn links_cards(&self) -> bool {
+        self.book.rare() & gx_prog::rare::LINKED != 0
+    }
+
     /// As `has_source_pick`.
     fn has_source_while(&self) -> bool {
         self.book.rare() & gx_prog::rare::SOURCE_WHILE != 0
+    }
+
+    /// As `has_source_pick`.
+    fn has_delayed_source(&self) -> bool {
+        self.book.rare() & gx_prog::rare::DELAYED_SOURCE != 0
     }
 
     fn has_turn_rules(&self) -> bool {
@@ -441,10 +491,21 @@ impl Program for OracleBook {
         fn tally_reads(&self) -> u64;
         fn dungeons(&self) -> &[gx_prog::dungeon::Dungeon];
         fn history_watches(&self) -> &[gx_prog::spell::tally::Watch];
+        fn history_kept(&self) -> &[gx_prog::spell::tally::Kept];
         fn has_mana_spent(&self) -> bool;
         fn has_spell_copy(&self) -> bool;
+        fn some_routine(&self, is: &mut dyn FnMut(u16) -> bool) -> bool;
         fn has_damage_pairs(&self) -> bool;
+        fn reads_combat_seats(&self) -> bool;
         fn reads_arrivals(&self) -> bool;
+        fn reads_counters_put(&self) -> bool;
+        fn reads_fought(&self) -> bool;
+        fn reads_crewed(&self) -> bool;
+        fn reads_base_size(&self) -> bool;
+        fn reads_was_cast(&self) -> bool;
+        fn shares_target_types(&self) -> bool;
+        fn reads_pairs(&self) -> bool;
+        fn keeps_choices(&self) -> bool;
         fn has_prevented_trigger(&self) -> bool;
         fn features(&self) -> Features;
         fn has_mana_trigger(&self) -> bool;
@@ -452,6 +513,7 @@ impl Program for OracleBook {
         fn basic_land_subtypes(&self) -> [u16; 5];
         fn siege_subtype(&self) -> u16;
         fn role_subtype(&self) -> u16;
+        fn face_down_subtype(&self, profile: u8) -> u16;
         fn attachment_subtypes(&self) -> [u16; 2];
         fn has_entries(&self) -> bool;
         fn has_turn_entries(&self) -> bool;
@@ -460,6 +522,7 @@ impl Program for OracleBook {
         fn turn_entry(&self, card: u16, face: u8) -> Entry;
         fn printed_defense(&self, card: u16, face: u8) -> i16;
         fn has_entry_grants(&self) -> bool;
+        fn has_yard_entry_grants(&self) -> bool;
         fn entry_grants(&self, card: u16, face: u8) -> &[Grant];
         fn identity(&self, card: u16) -> u8;
         fn has_flex_pips(&self) -> bool;
@@ -471,6 +534,7 @@ impl Program for OracleBook {
         fn side_flags(&self) -> u32;
         fn side_filter(&self, table: u8, key: u32) -> Option<&Filter>;
         fn cast_extra(&self, card: u16, face: u8, record: u8) -> Option<&CastExtra>;
+        fn words(&self, card: u16, face: u8) -> u16;
         fn pick_rules(&self, routine: u16) -> Option<&PickRules>;
         fn permit_printed(&self, card: u16, face: u8, record: u8) -> Option<u16>;
         fn permit_made(&self, routine: u16, index: u8) -> Option<u16>;
@@ -481,6 +545,7 @@ impl Program for OracleBook {
         fn target_counts(&self, routine: u16) -> u16;
         fn run_word(&self, routine: u16) -> u8;
         fn prints_zero_mana(&self, routine: u16) -> bool;
+        fn ability_sort(&self, routine: u16) -> u8;
         fn mana_with_prev(&self, routine: u16) -> bool;
         fn has_run_words(&self) -> bool;
         fn target_totals(&self, routine: u16) -> &[gx_prog::spell::TargetTotal];
@@ -491,6 +556,7 @@ impl Program for OracleBook {
         fn mode_chooser(&self, routine: u16) -> u8;
         fn mode_history(&self, routine: u16) -> u8;
         fn once_with_prev(&self, routine: u16) -> bool;
+        fn once_ever(&self, routine: u16) -> bool;
         fn trigger_count(&self, routine: u16) -> Option<gx_prog::spell::CountRead>;
         fn trigger_cond_members(&self, routine: u16) -> [Cond; 2];
         fn has_hand_abilities(&self) -> bool;
@@ -498,6 +564,7 @@ impl Program for OracleBook {
         fn hand_abilities(&self, card: u16, face: u8) -> u8;
         fn printed_abilities(&self, card: u16, face: u8) -> u8;
         fn has_graveyard_abilities(&self) -> bool;
+        fn gives_hand_abilities(&self) -> bool;
         fn has_graveyard_triggers(&self) -> bool;
         fn has_command_triggers(&self) -> bool;
         fn trigger_zone(&self, card: u16, face: u8, i: u8) -> u8;
@@ -508,13 +575,13 @@ impl Program for OracleBook {
         fn has_mode_costs(&self) -> bool;
         fn has_counter_limits(&self) -> bool;
         fn counter_limit(&self, card: u16, face: u8) -> Option<(u8, u16)>;
-        fn granted_static(&self, routine: u16) -> Option<gx_view::ce::part::GrantedStatic<'_>>;
         fn has_when_attacked(&self) -> bool;
         fn has_suspend(&self) -> bool;
         fn suspend(&self, card: u16) -> Option<(u8, Pips)>;
         fn has_foretell(&self) -> bool;
         fn foretell_cost(&self, card: u16) -> Option<Pips>;
         fn has_plot(&self) -> bool;
+        fn plots_from_top(&self) -> bool;
         fn plot_cost(&self, card: u16) -> Option<Pips>;
         fn has_face_down_cast(&self, card: u16) -> bool;
         fn morph_cost(&self, card: u16) -> Option<Pips>;
@@ -526,27 +593,41 @@ impl Program for OracleBook {
         fn has_madness(&self) -> bool;
         fn madness_cost(&self, card: u16, face: u8) -> Option<Pips>;
         fn madness_x(&self, card: u16, face: u8) -> u8;
+        fn has_first_tap(&self) -> bool;
+        fn has_first_counter(&self) -> bool;
+        fn has_activated_trigger(&self) -> bool;
         fn has_miracle(&self) -> bool;
         fn miracle(&self, card: u16, face: u8) -> bool;
+        fn gives_miracle(&self, card: u16, face: u8) -> bool;
         fn has_rebound(&self) -> bool;
         fn rebound(&self, card: u16, face: u8) -> bool;
         fn reads_cast_from(&self, card: u16, face: u8) -> bool;
         fn has_alt_riders(&self) -> bool;
         fn alt_rider(&self, card: u16, face: u8) -> u8;
         fn casting(&self, card: u16, face: u8) -> &[Casting];
+        fn added_cost(&self, n: u8) -> Option<(u16, u8, u8)>;
         fn has_restricted_mana(&self) -> bool;
-        fn mana_subtypes(&self) -> &[u16];
+        fn mana_only(&self) -> &[gx_prog::mana_only::Row];
+        fn mana_tells_copies_apart(&self) -> bool;
         fn mana_riders(&self) -> &[gx_prog::mana_rider::Row];
+        fn rare_counters(&self) -> &[u8];
+        fn mana_sources(&self) -> &[gx_prog::filter::Filter];
         fn has_rules(&self) -> bool;
         fn has_unless_rules(&self) -> bool;
         fn has_combat_checks(&self) -> bool;
         fn has_as_unblocked(&self) -> bool;
         fn effect_block(&self, routine: u16, part: u8) -> Option<&CombatCheck>;
         fn has_player_rules(&self) -> bool;
+        fn has_search_top(&self) -> bool;
         fn gives_cast_ban(&self) -> bool;
+        fn gives_wide_rule(&self) -> bool;
+        fn gives_replacement(&self) -> bool;
+        fn effects_bar_targets(&self) -> bool;
+        fn gives_spell_cost(&self) -> bool;
         fn has_play_permits(&self) -> bool;
+        fn has_loyalty_grants(&self) -> bool;
         fn has_retain_mana(&self) -> bool;
-        fn cant_be_countered(&self, card: u16, face: u8) -> bool;
+        fn cant_be_countered(&self, card: u16, face: u8) -> Option<&gx_prog::spell::Cond>;
         fn trigger_cant_be_countered(&self, routine: u16) -> bool;
         fn has_class_levels(&self) -> bool;
         fn static_min_level(&self, card: u16, face: u8, i: u8) -> u8;
@@ -559,7 +640,9 @@ impl Program for OracleBook {
         fn trigger_solves_by_routine(&self, routine: u16) -> bool;
         fn record_min_level(&self, card: u16, face: u8, source: u8, i: u8) -> u8;
         fn creature_rank(&self, id: u16) -> u8;
+        fn typed_mana_asks(&self) -> u8;
         fn chosen_type_mana(&self) -> bool;
+        fn typed_mana(&self) -> &[gx_prog::mana_only::Typed];
         fn is_creature_subtype(&self, id: u16) -> bool;
         fn ward_costs(&self) -> &[Pips];
         fn ward_cost(&self, card: u16, face: u8) -> Pips;
@@ -569,26 +652,39 @@ impl Program for OracleBook {
         fn enchant_filter(&self, card: u16, face: u8) -> Option<&Filter>;
         fn protection_filters(&self, card: u16, face: u8) -> &[Filter];
         fn granted_protection_filter(&self, id: u8) -> Option<&Filter>;
+        fn granted_protection_keeps(&self, id: u8) -> u8;
         fn trigger_batch(&self, routine: u16) -> bool;
         fn has_static_conds(&self) -> bool;
         fn static_cond(&self, card: u16, face: u8, i: u8) -> u8;
         fn has_dynamic_static_conds(&self) -> bool;
         fn has_hand_stack_reads(&self) -> bool;
+        fn gives_split_second(&self) -> bool;
         fn static_cond_arg(&self, card: u16, face: u8, i: u8) -> (u16, u8);
         fn static_cond_filter(&self, card: u16, face: u8, i: u8) -> Option<&Filter>;
         fn static_cond_tree(&self, card: u16, face: u8, i: u8) -> Option<gx_prog::static_cond::Compound<'_>>;
         fn has_ascend(&self) -> bool;
         fn gives_designations(&self) -> u8;
         fn has_trigger_again(&self) -> bool;
+        fn has_made_trigger_rule(&self) -> bool;
         fn trigger_again(&self, card: u16, face: u8, k: u8) -> Option<gx_prog::again::Again>;
         fn choosable_names(&self) -> &[u32];
         fn name_count(&self) -> u32;
+        fn named_face(&self, id: u32) -> Option<Face>;
+        fn numbered_name(&self, number: u32) -> u32;
+        fn has_whole_draws(&self) -> bool;
         fn has_repl_defs(&self) -> bool;
         fn repl_token(&self, card: u16, rider: u16) -> u16;
         fn repl_filter(&self, card: u16, face: u8, k: u16) -> Option<&Filter>;
         fn repl_cond(&self, card: u16, face: u8, k: u16) -> Option<(&gx_prog::spell::Cond, u16)>;
         fn repl_body(&self, k: u8) -> Option<&gx_prog::repl::body::Body>;
         fn has_repl_routines(&self) -> bool;
+        fn attraction_subtype(&self) -> u16;
+        fn lights(&self, card: u16, face: u8) -> u8;
+        fn has_stickers(&self) -> bool;
+        fn counts_stickers(&self) -> bool;
+        fn sticker_sheet(&self, card: u16) -> Option<&gx_prog::sticker::Sheet>;
+        fn name_words(&self, name: u32) -> &[u16];
+        fn name_of(&self, words: &[u16]) -> u32;
         fn has_sagas(&self) -> bool;
         fn saga_subtype(&self) -> u16;
         fn final_chapter(&self, card: u16, face: u8) -> u8;
@@ -596,13 +692,13 @@ impl Program for OracleBook {
         fn read_ahead(&self, card: u16, face: u8) -> bool;
         fn has_rooms(&self) -> bool;
         fn trigger_door(&self, card: u16, face: u8, i: u8) -> u8;
+        fn end_cost(&self, routine: u16, part: u8) -> Option<Pips>;
+        fn has_end_costs(&self) -> bool;
         fn has_bands(&self) -> bool;
         fn trigger_band(&self, card: u16, face: u8, i: u8) -> u32;
         fn ability_band(&self, routine: u16) -> u32;
         fn has_prepare(&self) -> bool;
         fn enters_prepared(&self, card: u16, face: u8) -> bool;
-        fn has_mutate(&self) -> bool;
-        fn mutate_target(&self, card: u16) -> Option<&Filter>;
         fn copy_except(&self, id: u16) -> gx_prog::copy::CopyExcept;
         fn has_copy_abilities(&self) -> bool;
     }

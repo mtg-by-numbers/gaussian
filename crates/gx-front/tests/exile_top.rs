@@ -180,7 +180,6 @@ fn exile_top_inside_for_each_player_and_this_way_count() {
 #[test]
 fn unsupported_take_shapes_stay_refused() {
     let any = r#"{"kind":"Any"}"#;
-    let land = r#"{"kind":"CardType","args":"Land"}"#;
     let one = k_const(1);
     let neg = k_const(-1);
 
@@ -191,18 +190,8 @@ fn unsupported_take_shapes_stay_refused() {
             "shape:arrival",
         ),
         (
-            "from bottom",
-            take_move("Bottom", &one, "Library", "Card", any, YOU, EXILE_FACE_UP),
-            "ObjectSet::Take",
-        ),
-        (
-            "from graveyard",
-            take_move("Top", &one, "Graveyard", "Card", any, YOU, EXILE_FACE_UP),
-            "ObjectSet::Take",
-        ),
-        (
-            "filtered take",
-            take_move("Top", &one, "Library", "Card", land, YOU, EXILE_FACE_UP),
+            "from exile",
+            take_move("Top", &one, "Exile", "Card", any, YOU, EXILE_FACE_UP),
             "ObjectSet::Take",
         ),
         (
@@ -241,6 +230,9 @@ fn face_down_exile_and_other_moves_of_the_top_lower() {
     let top = Top {
         player: PlayerRef::You,
         n: Num::Fixed(1),
+        zone: gx_ir::filter::Zone::Library,
+        bottom: false,
+        filter: gx_ir::filter::Filter::Any,
     };
     let want = Effect::Move(ObjSet::Top(Box::new(top)), Destination::Hand);
     assert_eq!(ability::effect(&hand), Ok(want));

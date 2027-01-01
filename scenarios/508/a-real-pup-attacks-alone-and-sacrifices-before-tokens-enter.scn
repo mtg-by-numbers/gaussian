@@ -1,0 +1,74 @@
+# Four seats. A real creature (Oracle id 8c1fda45) attacks p2's planeswalker alone while p1's commander stays home: it triggers
+# once (CR 508.3d). p1 sacrifices it before the trigger resolves: the sacrifice grants indestructible only to creature tokens
+# already controlled (not a nontoken creature, nor the tokens created later, CR 611.2c). The trigger still creates one tapped
+# attacking Goblin for each opponent. On p2's turn, p2 attacking with p2's commander does not trigger another copy.
+scenario a-real-pup-attacks-alone-and-sacrifices-before-tokens-enter
+cites 508.3d 508.4
+source cr-rule 508.3d
+seats 4
+format commander
+tag combat oracle multiplayer trigger token
+def "Stand-in Pup" oracle 8c1fda45-09f1-4b58-a487-e11c868e1357
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Boss" oracle 4dce1f49-ddad-4748-893a-e10d831ee7d7
+def "Stand-in Walker" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 battlefield "Stand-in Pup" as @pup
+card p1 battlefield "Stand-in Bear" as @bear
+commander p1 "Stand-in Boss" battlefield as @boss
+commander p2 "Stand-in Boss" battlefield as @foe
+card p2 battlefield "Stand-in Walker" as @w counter loyalty 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @pup @w
+p1 attack done
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 activate @pup
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @pup graveyard
+not-keyword @bear indestructible
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 3 creature
+token @t1 "1/1"
+not-keyword @t1 indestructible
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block done
+p1 pass-to p1 main2
+
+[expect]
+life p2 39
+life p3 39
+life p4 39
+counter @w loyalty 3

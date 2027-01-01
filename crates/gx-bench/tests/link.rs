@@ -442,6 +442,27 @@ fn a_count_past_the_largest_deck_is_refused() {
     assert!(link::link(p, &[past]).is_err_and(|r| r.by_reason.contains_key(link::OVERSIZE)));
 }
 
+/// CR 718.2: the Attractions of a list do not count toward its size, and are held up to their own number.
+#[test]
+fn attractions_do_not_count_toward_the_largest_deck() {
+    use gx_prog::format::deck::ATTRACTIONS_MAX;
+    let Some(p) = pool() else { return skip() };
+    let c = real_cmdr::load().unwrap_or_else(|e| panic!("{e:?}"));
+    let card = oracle_of(p, &c, c.decks[0][0]);
+    let ride = "2155f3d8-c876-42bc-b546-a476425a4133";
+    let link = |cards: u32, rides: u32| {
+        let main = vec![(card.clone(), cards), (ride.to_owned(), rides)];
+        let commanders = Vec::new();
+        link::link(p, &[link::List { main, commanders }])
+    };
+    let l = link(link::MAX_DECK, 15).unwrap_or_else(|r| panic!("{r:?}"));
+    assert_eq!(l.decks[0].len(), 115);
+    for (cards, rides) in [(link::MAX_DECK + 1, 15), (1, ATTRACTIONS_MAX + 1), (1, u32::MAX)] {
+        let r = link(cards, rides).err().expect("too large a list links");
+        assert!(r.by_reason.contains_key(link::OVERSIZE), "{r:?}");
+    }
+}
+
 /// Times `Pool::all()` on a fresh pool for before/after batching comparison.
 #[test]
 #[ignore]
@@ -625,6 +646,7 @@ fn census_verdict(l: &gx_front::lower::Lowered, st: &gx_compile::filter::Subtype
         to_solve: m.to_solve,
         solved_first: m.solved_first,
     });
+    st.next_judged();
     gx_compile::layout::compile_lowered(&faces, l.layout, &levels, case, st)
         .err()
         .into_iter()
@@ -642,8 +664,8 @@ fn linked(p: &link::Pool, ids: &[&str]) -> link::Linked {
 }
 
 /// Lists that hold both halves of a meld pair link the card they make, after the lists' cards
-/// (CR 701.42a, 713.1): each half then names its partner and that card. One half alone, or a
-/// pair whose melded card is not supported, links the lists' cards and nothing else.
+/// (CR 701.42a, 713.1): each half then names its partner and that card. One half alone links the
+/// lists' cards and nothing else.
 #[test]
 fn both_halves_of_a_meld_pair_bring_the_card_they_make() {
     const PAIR: [&str; 2] = [
@@ -656,11 +678,12 @@ fn both_halves_of_a_meld_pair_bring_the_card_they_make() {
         "f3e23d5e-bd88-4e7c-a3fb-db2a8cb05b22",
     ];
     const END_STEP_MADE: &str = "b23587e0-9fb7-492e-8bb4-f218e8e4ce6c";
-    // Its halves compile; the card they make does not.
-    const NO_CARD: [&str; 2] = [
-        "df2af646-3e5b-43a3-8f3e-50565889f456",
+    // The second has the instruction, the first has not.
+    const TO_WALKER: [&str; 2] = [
         "c396db03-bf11-4e20-b630-4f9aa8fd78da",
+        "df2af646-3e5b-43a3-8f3e-50565889f456",
     ];
+    const WALKER: &str = "759406d7-44ae-4260-9ef5-3bb2c92f751a";
     let Some(p) = pool() else { return skip() };
     let meld = |l: &link::Linked, c: u16| l.book.meld_pair(c);
     let both = linked(p, &PAIR);
@@ -678,9 +701,11 @@ fn both_halves_of_a_meld_pair_bring_the_card_they_make() {
     let step = linked(p, &END_STEP);
     assert_eq!(step.oracle_ids, [END_STEP[0], END_STEP[1], END_STEP_MADE]);
     assert_eq!((meld(&step, 1), meld(&step, 2)), (Some((2, 3)), Some((1, 3))));
-    let none = linked(p, &NO_CARD);
-    assert_eq!(none.oracle_ids.len(), 2);
-    assert_eq!((meld(&none, 1), meld(&none, 2)), (None, None));
+    let walker = linked(p, &TO_WALKER);
+    assert_eq!(walker.oracle_ids, [TO_WALKER[0], TO_WALKER[1], WALKER]);
+    assert_eq!((meld(&walker, 1), meld(&walker, 2)), (Some((2, 3)), Some((1, 3))));
+    let other = linked(p, &[TO_WALKER[0]]);
+    assert_eq!(meld(&other, 1), None);
     // Two seats with a half each hold the pair between them; the card is linked once.
     let list = |c: &str| link::List {
         main: vec![(c.to_owned(), 2)],
@@ -766,4 +791,80 @@ fn reasons_agree_with_the_census_on_every_pool_card() {
         println!("link: differs {id} reasons={ours:?} census={census:?}");
     }
     assert!(bad.is_empty(), "{} pool cards differ from the census", bad.len());
+}
+
+/// CR 106.6, 903.5a: four Commander decks that hold as many of the wordings of restricted mana as there are, one
+/// game. Each wording is a row of the program's table, so a game of the first 64 links with 64 rows, and the game
+/// of them all refuses by name if there are more: never a class shared by two wordings.
+#[test]
+fn four_decks_of_every_mana_wording_link_or_refuse_by_name() {
+    use gx_prog::mana_only::ROWS;
+    let Some(p) = pool() else { return skip() };
+    let dir = gx_front::ogram::default_dir().expect("the pool has loaded");
+    let rel = gx_front::ogram::Release::open(&dir).expect("the pinned release checks");
+    let cards = gx_front::lower::cached_shared(&rel).expect("the faces decode");
+    let legal = gx_bench::real::legalities(&rel).expect("the statuses read");
+    let st = gx_compile::filter::Subtypes::default();
+    gx_bench::real::faces::name_cards(cards.iter(), &st);
+    let legal_in = |id: &str| gx_bench::real::legality::is_commander_legal(legal.get(id));
+    // Every distinct row, with the first card that has it.
+    let (mut rows, mut picked) = (Vec::new(), Vec::new());
+    let (mut every, mut chief) = (Vec::new(), None);
+    for l in cards.iter().filter(|l| !l.is_meld_result()) {
+        if !census_verdict(l, &st).is_empty() {
+            continue;
+        }
+        let own = st.mana_only();
+        for r in own.iter().filter(|r| !every.contains(*r)).collect::<Vec<_>>() {
+            every.push(*r);
+        }
+        if !legal_in(&l.oracle_id) {
+            continue;
+        }
+        let new: Vec<_> = own.into_iter().filter(|r| !rows.contains(r)).collect();
+        if !new.is_empty() {
+            rows.extend(new);
+            picked.push((l.oracle_id.clone(), rows.len()));
+        }
+        // CR 903.4: a commander of five colours, so any card may be beside it.
+        let is = |t| l.card.types.contains(&t);
+        if chief.is_none()
+            && is(gx_front::ir::filter::CardType::Creature)
+            && l.card.supertypes.contains(&gx_front::ir::filter::Supertype::Legendary)
+            && gx_compile::layout::identity_of(&[&l.card]) & 0x1f == 0x1f
+        {
+            chief = Some(l.oracle_id.clone());
+        }
+    }
+    let chief = chief.expect("a commander of five colours");
+    println!(
+        "link: mana wordings pool {} commander {} cards {}",
+        every.len(),
+        rows.len(),
+        picked.len()
+    );
+    let decks = |cards: &[(String, usize)]| -> Vec<link::List> {
+        (0..4)
+            .map(|k| link::List {
+                main: (cards.iter().skip(k).step_by(4))
+                    .map(|(id, _)| (id.clone(), 1))
+                    .collect(),
+                commanders: vec![chief.clone()],
+            })
+            .collect()
+    };
+    let most = picked.iter().take_while(|(_, n)| *n <= ROWS).count();
+    let l = link::link(p, &decks(&picked[..most])).expect("64 wordings are one game");
+    assert_eq!(l.book.mana_only().len(), picked[most - 1].1);
+    let all = decks(&picked);
+    assert!(all.iter().all(|d| d.size() <= 100), "CR 903.5a");
+    match link::link(p, &all) {
+        Ok(l) => assert_eq!(l.book.mana_only().len(), rows.len()),
+        Err(r) => {
+            assert!(rows.len() > ROWS);
+            assert_eq!(r.by_reason.keys().collect::<Vec<_>>(), [link::PROGRAM]);
+            let why = &r.cards[0].1[0];
+            assert!(why.contains("compile:mana subtypes"), "{why}");
+        }
+    }
 }

@@ -201,6 +201,16 @@ pub(super) fn row<G: EmitStore + ?Sized>(g: &mut G, f: FrameRef, o: &Off, i: usi
     if read.is_ok() { out } else { Event::ZERO }
 }
 
+/// Row `i` of `f`, packed or not.
+pub(super) fn any_row<G: EmitStore>(g: &mut G, f: FrameRef, o: &Off, i: usize) -> Event {
+    if is(f) {
+        return row(g, f, o, i);
+    }
+    let read = Frame::new(g.regions().frames, f)
+        .and_then(|frame| Ok(frame.rows(o.rows(), i + 1)?.get(i).map(Event::from_bytes)));
+    read.ok().flatten().unwrap_or(Event::ZERO)
+}
+
 /// The first row of the packed frame `f` that `find` answers for, and the answer.
 #[cold]
 #[inline(never)]
@@ -262,14 +272,33 @@ fn slot(ev: &Event) -> u16 {
     ObjRef::from_u32(ev.a).slot
 }
 
+/// The row of the mark that a frame of `rows` asks, as [`super::entry::pending_mark`] reads it from the frame.
+/// `ahead` is the cursor of a frame at the `AHEAD` stage.
+fn waiting<G: EmitStore>(g: &mut G, rows: &[Event], ahead: Option<usize>) -> Option<usize> {
+    let first = (rows.iter()).position(|ev| super::entry::asks(ev, false).is_some());
+    let Some(cursor) = ahead else {
+        return first;
+    };
+    let asked = super::entry::turns::open(g, rows, cursor)?;
+    let any = first.filter(|&i| i < asked);
+    let mut seat = |i: usize| act::entering::chosen::chooser_in(g, rows, i, rows.get(i)?.a);
+    Some(
+        any.filter(|&i| super::entry::turn_first(seat(i), seat(asked)))
+            .unwrap_or(asked),
+    )
+}
+
 /// The rows plain in the frame, as (first, rows, asked): from the move that makes the object `asked` names to the
 /// last counter or mark of it.
-fn window(rows: &[Event], step: u16, cursor: usize) -> (usize, usize, usize) {
+fn window<G: EmitStore>(
+    g: &mut G,
+    rows: &[Event],
+    (step, cursor): (u16, usize),
+) -> (usize, usize, usize) {
     let asked = if step == CHOOSE {
         cursor
     } else {
-        rows.iter()
-            .position(|ev| super::entry::asks(ev, step == AHEAD).is_some())
+        waiting(g, rows, (step == AHEAD).then_some(cursor))
             .or_else(|| super::asked(step, rows, cursor))
             .unwrap_or(0)
     };
@@ -353,7 +382,7 @@ pub(super) fn push<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
         .ok_or(full)?;
     let (image, tail) = rest.split_at_checked(16 * rows.len()).ok_or(full)?;
     let image = image.as_chunks::<16>().0;
-    let (first, w, asked) = window(rows, at.0, at.1);
+    let (first, w, asked) = window(g, rows, at);
     let mut records = [0u8; MAX_BODY];
     let n = write(image, (first, w), &mut records).ok_or(full)?;
     let mut body = [0u8; MAX_BODY];

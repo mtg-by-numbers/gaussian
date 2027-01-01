@@ -1,0 +1,104 @@
+# CR 603.3, 701.13a, 122.1a (ruling 2022-04-29): a real 3/3 Horror triggers on
+# attack to exile up to one card of each card type from defending player's
+# graveyard and put that many +1/+1 counters on itself (Oracle id
+# 7271c442-2bd1-4d78-a049-b28bd5ee6876). Attacking p2 offers cards from p2's
+# graveyard (not p3's); once one creature card is chosen, a second creature card
+# in p2's graveyard is no longer offered. Exiling three distinct card types adds
+# three +1/+1 counters so the 6/6 deals 6 combat damage to p2. Four seats.
+scenario real-precon-attack-exile-each-type-from-defender-gy-7271c442-a1
+cites 603.3 122.1a
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger attack exile counter
+def "Stand-in Horror" oracle 7271c442-2bd1-4d78-a049-b28bd5ee6876
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Beast" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Relic" oracle 09aeea91-b1dc-443f-a509-4758f052c0a7
+
+[setup]
+card p1 battlefield "Stand-in Horror" as @horror
+card p2 graveyard "Stand-in Bear" as @g_cr1
+card p2 graveyard "Stand-in Beast" as @g_cr2
+card p2 graveyard "Stand-in Bolt" as @g_inst
+card p2 graveyard "Stand-in Wood" as @g_land
+card p3 graveyard "Stand-in Relic" as @p3_art
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @horror p2
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @g_cr1
+offered choose @g_cr2
+not-offered choose @g_inst
+not-offered choose @g_land
+not-offered choose @p3_art
+offered choose done
+
+[actions]
+p1 choose @g_cr1
+
+[expect]
+decision p1 choose
+offered choose @g_inst
+not-offered choose @g_cr2
+not-offered choose @g_land
+not-offered choose @p3_art
+offered choose done
+
+[actions]
+p1 choose @g_inst
+
+[expect]
+decision p1 choose
+offered choose @g_land
+not-offered choose @g_cr2
+not-offered choose @p3_art
+offered choose done
+
+[actions]
+p1 choose @g_land
+
+[expect]
+zone @g_cr1 exile
+zone @g_inst exile
+zone @g_land exile
+zone @g_cr2 graveyard
+zone @p3_art graveyard
+counter @horror +1/+1 3
+stats @horror 6 6
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 34

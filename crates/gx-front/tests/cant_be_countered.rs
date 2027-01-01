@@ -63,22 +63,31 @@ fn a_stack_scope_counter_prohibition_lowers() {
         return;
     };
     let l = r.expect("the face lowers through the census");
-    assert_eq!(l.card.abilities, vec![Ability::CantBeCountered]);
+    assert_eq!(l.card.abilities, vec![Ability::CantBeCountered(None)]);
 }
 
-/// Another subject, another change, two changes or a condition is not this
-/// rule: the stack scope refuses and never lowers wrongly.
+/// CR 101.2, 611.3a: with a condition the same static says so only while it holds.
+#[test]
+fn a_counter_prohibition_with_a_condition_keeps_it() {
+    let cond = r#"{"args":{"filter":{"args":"Plains","kind":"Subtype"},"object":{"kind":"Source"}},"kind":"ObjectMatches"}"#;
+    let Some(r) = judge(&creature(&scoped(SELF_SPELL, NO_COUNTER, cond))) else {
+        return;
+    };
+    let l = r.expect("the face lowers through the census");
+    assert!(matches!(l.card.abilities[..], [Ability::CantBeCountered(Some(_))]), "{:?}", l.card.abilities);
+}
+
+/// Another subject, another change or two changes is not this rule: the stack
+/// scope refuses and never lowers wrongly.
 #[test]
 fn any_other_stack_scope_shape_refuses_by_name() {
     let any_perm = r#"{"Objects":{"args":{"filter":{"kind":"Any"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}}"#;
     let other = r#"{"args":{"Prohibit":"Attack"},"kind":"Rule"}"#;
     let two = format!("{NO_COUNTER},{NO_COUNTER}");
-    let cond = r#"{"args":{"filter":{"args":"Plains","kind":"Subtype"},"object":{"kind":"Source"}},"kind":"ObjectMatches"}"#;
     for ability in [
         scoped(any_perm, NO_COUNTER, "null"),
         scoped(SELF_SPELL, other, "null"),
         scoped(SELF_SPELL, &two, "null"),
-        scoped(SELF_SPELL, NO_COUNTER, cond),
     ] {
         let Some(r) = judge(&creature(&ability)) else {
             return;

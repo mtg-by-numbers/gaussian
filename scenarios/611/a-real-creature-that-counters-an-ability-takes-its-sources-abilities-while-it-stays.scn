@@ -1,0 +1,56 @@
+# CR 611.2b, 701.6a, 608.2c. p1's creature counters the ability of p2's flying creature, which loses all abilities for as long
+# as p1's creature stays on the battlefield; when that leaves, it has them again.
+scenario a-real-creature-that-counters-an-ability-takes-its-sources-abilities-while-it-stays
+cites 611.2b
+source cr-rule 611.2b
+seats 4
+format commander
+tag counter ability duration oracle multiplayer
+def "Hush Wizard" oracle 2993dc7d-723d-4a9b-94bd-4bb02a9f7243
+def "Sky Beast" oracle 4c0384d6-21cb-4645-b7a4-3af133e8a9a8
+
+[setup]
+card p1 hand "Hush Wizard" as @t
+card p2 battlefield "Sky Beast" as @y
+await-ability @ping @y
+mana p1 {2}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p2
+
+[actions]
+p2 activate @y target p1
+p2 pass
+p3 pass
+p4 pass
+p1 cast @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @ping
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stale @ping
+stack 0
+life p1 40
+not-keyword @y flying
+
+[actions]
+p1 op UNTAP @y
+
+[expect]
+not-offered activate @y
+
+[actions]
+p1 op DESTROY @t
+
+[expect]
+has-keyword @y flying

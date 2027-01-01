@@ -23,6 +23,9 @@ group! {
     /// A creature that has left combat has no defending player, in its own dies trigger or in an
     /// ability activated later (CR 508.5).
     LeftAttackerNamesNobody,
+    /// "If you're the defending player" asks whom the ability's source attacks, not the creature
+    /// whose attack it hears (CR 508.5, 603.4).
+    EventDefenderIsTheSources,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -41,6 +44,10 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::UnblockedKeepsNoDefender, "unblocked-keeps-no-defender"),
     (M::LeftAttackerNamesNobody, "left-attacker-names-nobody"),
+    (
+        M::EventDefenderIsTheSources,
+        "event-defender-is-the-sources",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -83,6 +90,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-creature-put-back-on-the-attack-names-the-player-it-attacks-now",
         ],
     ),
+    (
+        M::EventDefenderIsTheSources,
+        &["508.5"],
+        &[
+            "a-real-ogre-hears-only-the-creatures-that-attack-its-controller",
+            "a-real-ogre-asks-the-attacker-to-pay-for-each-creature",
+            "a-real-ogre-hears-an-attack-on-its-controllers-planeswalker",
+            "a-real-ogre-hears-an-attack-on-the-battle-its-controller-protects",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -101,4 +118,5 @@ pub const HOMES: &[(M, &str)] = &[
         M::LeftAttackerNamesNobody,
         "gx-core::control::combat::defended",
     ),
+    (M::EventDefenderIsTheSources, "gx-core::trigger::cond"),
 ];

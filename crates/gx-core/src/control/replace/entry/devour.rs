@@ -19,6 +19,7 @@ use super::super::{
     suspend_ahead, suspend_entry, under_mark,
 };
 use super::pending_mark;
+use crate::act::entering::copying;
 use crate::act::entering::picks::{self, MAX_PICKS, Offer, plus_row};
 use crate::chosen::{AMPLIFY_LINK, DEVOUR_LINK};
 use crate::replace::{self as repl, Rows};
@@ -46,6 +47,7 @@ fn pose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let hand = link == AMPLIFY_LINK;
     cx.pull(ViewId::Chars)?;
     let prog = cx.env.derive.prog;
+    let entry = super::copy::entering_entry(cx, f, row);
     let mut rows = repl::take_rows(&mut cx.env.derive.work)
         .map_err(|e| step_error(act::ActError::Replace(e), f))?;
     let read = load(cx, f, &mut rows);
@@ -55,9 +57,9 @@ fn pose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         None
     };
-    let mut offer = Offer::new(link, seat, mine);
+    let mut offer = Offer::new(link, seat, mine, entry.as_ref());
     rows.rows().iter().for_each(|ev| offer.staged(ev));
-    let max = picks::most(prog, &rows, row);
+    let max = picks::most((prog, cx.g.regions().patches), &rows, row);
     cx.env.derive.work.put_repl(rows.into_buf());
     read?;
     let spec = choose::Spec {
@@ -76,6 +78,10 @@ fn pose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             choose::object::mark(cx, at, i as u16)?;
         }
     }
+    // CR 608.2d, 614.17b: what can't be sacrificed can't be devoured. Engine point: wrong, it is offered and counts.
+    if !hand && !gx_state::mutant::on("devour-offers-a-barred-sacrifice") {
+        choose::object::leave_out_forbidden(cx, at, Cause::Sacrifice)?;
+    }
     choose::clamp_bounds(cx, at)?;
     Ok(Flow::Continue)
 }
@@ -88,6 +94,9 @@ pub(in crate::control) fn picked<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     pick: Option<FrameRef>,
     g: FrameRef,
 ) -> Result<(), StepError> {
+    if let Some(row) = super::price::waits(cx, g) {
+        return super::price::picked(cx, pick, g, row);
+    }
     let mut objs = [0u32; MAX_PICKS as usize];
     let n = pick.map_or(0, |p| choose::picked_objs(cx, p, &mut objs));
     let mut rows = repl::take_rows(&mut cx.env.derive.work)
@@ -126,12 +135,16 @@ fn settle<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .unwrap_or(row);
     let amplify = link == AMPLIFY_LINK;
     // The counters each pick earns: the devour or amplify of the face it enters with.
-    let per = super::copy::entering_face(cx, g, row).map_or(0, |(card, face)| {
-        let en = cx.env.derive.prog.entry(card, face);
+    let per = super::copy::entering_entry(cx, g, row).map_or(0, |en| {
         u32::from(if amplify { en.amplify } else { en.devour })
     });
     let all = (1u32 << cx.g.regions().n) - 1;
-    let mut ins = 0;
+    // CR 707.2, 702.82a: every entering copy keeps its patch when a devoured creature leaves.
+    let mut ins = match amplify || objs.is_empty() {
+        true => 0,
+        false => copying::keep_patch(&mut *cx.g, rows, cx.env.staging).map_err(e)?,
+    };
+    let mv = mv + ins;
     for &o in objs {
         if !amplify && gx_state::mutant::on("devour-sacrifice-skipped") {
             continue;

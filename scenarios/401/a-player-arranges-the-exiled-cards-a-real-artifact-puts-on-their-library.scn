@@ -1,0 +1,57 @@
+# Four seats. A real artifact (Oracle id 38ffe614-e8f7-4625-b921-9409e7e7ee5b) puts three chosen exiled cards
+# on top of their owner's library. The owner arranges them, one at a time from the lowest up (CR 401.4): here
+# neither the order they were exiled in nor the order they were chosen in.
+scenario a-player-arranges-the-exiled-cards-a-real-artifact-puts-on-their-library
+cites 401.4
+source cr-rule 401.4
+seats 4
+format commander
+tag oracle multiplayer exile library
+def "Stand-in Mirror" oracle 38ffe614-e8f7-4625-b921-9409e7e7ee5b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Mirror" as @s
+card p1 exile "Stand-in Bear" as @a
+card p1 exile "Stand-in Bear" as @b
+card p1 exile "Stand-in Bear" as @c
+card p1 library "Stand-in Bear" as @x
+card p1 library "Stand-in Bear" as @y
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @a @b @c
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+offered choose @c
+
+[actions]
+p1 choose @b
+p1 choose @a
+
+[expect]
+library p1 @c @a @b
+zone @a library
+zone @b library
+zone @c library
+zone @x exile
+zone @y exile
+zone @s graveyard
+stack 0

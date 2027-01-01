@@ -8,7 +8,7 @@
 gx_alloc::install!();
 
 use gx_front::ir::ability::{Ability, TriggerEvent};
-use gx_front::ir::filter::{CardType, Filter};
+use gx_front::ir::filter::{CardType, Filter, PlayerRef, PlayerSet};
 use gx_front::json;
 use gx_front::lower;
 use gx_front::ogram::FaceRec;
@@ -74,7 +74,14 @@ fn one_or_more_attack_a_player_lowers_per_player() {
 fn opponents_need_attackers_of_yours() {
     let any = batch("null", "null", OPPONENTS, "Defender", "null");
     assert!(
-        matches!(event(&any), Ok(TriggerEvent::AttacksEachDefender { opponents: true, walkers: false, .. })),
+        matches!(
+            event(&any),
+            Ok(TriggerEvent::AttacksEachDefender {
+                players: PlayerSet::Opponents(_),
+                walkers: false,
+                ..
+            })
+        ),
         "any creature attacking an opponent"
     );
     let creature = r#"{"kind":"CardType","args":"Creature"}"#;
@@ -105,24 +112,58 @@ fn you_attack_a_player_counts_your_creatures() {
         Filter::Type(CardType::Creature),
         Filter::Controller(gx_front::ir::filter::Relation::You),
     ]);
-    let want = TriggerEvent::AttacksPlayer { attackers: mine, min: 1 };
-    assert_eq!(event(&batch("null", YOU, ALL, "Defender", "null")), Ok(want.clone()));
-    assert_eq!(event(&batch("null", YOU, OPPONENTS, "Defender", "null")), Ok(want));
+    let want = TriggerEvent::AttacksPlayer {
+        attackers: mine,
+        min: 1,
+    };
+    assert_eq!(
+        event(&batch("null", YOU, ALL, "Defender", "null")),
+        Ok(want.clone())
+    );
+    assert_eq!(
+        event(&batch("null", YOU, OPPONENTS, "Defender", "null")),
+        Ok(want)
+    );
 }
 
-/// A set `by` other than you, an `including` and a count that is not "at
-/// least" keep their refusals.
+/// "An opponent attacks a player": the attackers are theirs (CR 508.3e).
+#[test]
+fn an_opponent_attacks_a_player_counts_their_creatures() {
+    let theirs = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(gx_front::ir::filter::Relation::Opponent),
+    ]);
+    let by = r#"{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}"#;
+    let want = TriggerEvent::AttacksPlayer {
+        attackers: theirs,
+        min: 1,
+    };
+    assert_eq!(event(&batch("null", by, ALL, "Defender", "null")), Ok(want));
+}
+
+/// Attackers of a player other than you or an opponent, an `including` and a count that is not "at
+/// least" keep their refusals; one or more that attack any players are one event.
 #[test]
 fn every_other_shape_keeps_its_refusal() {
     let exactly = r#"["Equal",{"kind":"Constant","args":2}]"#;
     for ev in [
-        batch("null", r#"{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}"#, ALL, "Defender", "null"),
+        batch(
+            "null",
+            r#"{"kind":"One","args":{"kind":"Target","args":{}}}"#,
+            ALL,
+            "Defender",
+            "null",
+        ),
         batch("null", "null", ALL, "Defender", r#"{"kind":"Source"}"#),
         batch(exactly, "null", ALL, "Defender", "null"),
-        batch("null", "null", ALL, "Whole", "null"),
     ] {
         assert!(event(&ev).is_err(), "{ev} lowers");
     }
+    let whole = event(&batch("null", "null", ALL, "Whole", "null"));
+    assert!(
+        matches!(&whole, Ok(TriggerEvent::Batch(e)) if matches!(**e, TriggerEvent::Attacks(_))),
+        "{whole:?}"
+    );
 }
 
 /// Real cards of the pool (Oracle ids): the seven that read the new batch
@@ -149,7 +190,11 @@ fn real_cards_lose_the_defender_refusal_or_keep_it() {
         "72eabfcc-61b6-4a07-9a9c-b40a9c05cf66",
         "4012b400-7dcd-43d6-8806-39a3cb743d8f",
     ] {
-        assert!(!held(id), "{id} still refuses BatchPer::Defender: {:?}", v[id]);
+        assert!(
+            !held(id),
+            "{id} still refuses BatchPer::Defender: {:?}",
+            v[id]
+        );
         println!("{id}: {:?}", v[id]);
     }
     // "Attacking one of your opponents" is a filter now; the one that adds their
@@ -169,13 +214,46 @@ fn a_planeswalker_among_the_defenders_is_one_player() {
     let each = |opponents, walkers| TriggerEvent::AttacksEachDefender {
         attackers: Filter::Type(CardType::Creature),
         min: 1,
-        opponents,
+        players: if opponents {
+            PlayerSet::Opponents(PlayerRef::You)
+        } else {
+            PlayerSet::All
+        },
         walkers,
     };
     let opp_walkers =
         r#"{"PlayersAndPlaneswalkers":{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}}"#;
-    assert_eq!(event(&batch("null", "null", WALKERS, "Defender", "null")), Ok(each(false, true)));
-    assert_eq!(event(&batch("null", "null", opp_walkers, "Defender", "null")), Ok(each(true, true)));
+    assert_eq!(
+        event(&batch("null", "null", WALKERS, "Defender", "null")),
+        Ok(each(false, true))
+    );
+    assert_eq!(
+        event(&batch("null", "null", opp_walkers, "Defender", "null")),
+        Ok(each(true, true))
+    );
     // Any creature attacking "one of your opponents": not yours, so it is no `AttacksPlayer`.
-    assert_eq!(event(&batch("null", "null", OPPONENTS, "Defender", "null")), Ok(each(true, false)));
+    assert_eq!(
+        event(&batch("null", "null", OPPONENTS, "Defender", "null")),
+        Ok(each(true, false))
+    );
+}
+
+/// "Attacks you with two or more creatures" counts the attackers of you; "one or more" keeps its own event.
+#[test]
+fn two_or_more_attackers_of_you_are_counted() {
+    let you = r#"{"Players":{"kind":"One","args":{"kind":"AbilityController"}}}"#;
+    let by = r#"{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}"#;
+    assert!(matches!(
+        event(&batch(TWO, by, you, "Defender", "null")),
+        Ok(TriggerEvent::AttacksEachDefender {
+            min: 2,
+            players: PlayerSet::One(PlayerRef::You),
+            walkers: false,
+            ..
+        })
+    ));
+    assert!(matches!(
+        event(&batch("null", by, you, "Defender", "null")),
+        Ok(TriggerEvent::Batch(_))
+    ));
 }

@@ -1,0 +1,71 @@
+# Four seats. Whenever this creature attacks, blocks or becomes the target of a spell it deals damage
+# equal to its power to each opponent (CR 603.2, 608.2h). It attacks at power 1; then a spell that
+# targets it gives it +3/+3 only after the second trigger has resolved: 1 and 1 to each opponent.
+scenario a-real-artifact-creature-deals-its-power-as-it-attacks-and-as-it-is-targeted
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger attack target damage oracle multiplayer
+def "Stand-in Toy" oracle ca02cb31-9850-48bf-bc8d-ed86a4d4d4f7
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Toy" as @toy
+card p1 hand "Stand-in Growth" as @a
+card p1 battlefield "Stand-in Forest" as @f
+turn p1 begin-combat
+priority p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @toy p2
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+life p3 39
+life p4 39
+life p1 40
+
+[actions]
+p1 cast @a target @toy pay @f
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 38
+life p1 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @toy 4
+life p3 38

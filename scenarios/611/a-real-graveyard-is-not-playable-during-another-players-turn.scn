@@ -1,0 +1,31 @@
+# The back face lets p1 play cards from p1's graveyard during p1's turn. In p2's turn, with priority and
+# the mana, p1 may cast the instant in hand and not the one in the graveyard (CR 611.3a).
+scenario a-real-graveyard-is-not-playable-during-another-players-turn
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag graveyard permission static multiplayer oracle
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Echo" oracle 3b102ccc-7629-457c-aba6-e9b00fd50c85
+
+[setup]
+card p1 battlefield "Stand-in Wood" as @m1
+card p1 battlefield "Stand-in Echo" as @src back-face
+card p1 graveyard "Stand-in Bolt" as @one
+card p1 hand "Stand-in Bolt" as @own
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {R}{R}
+turn p2 main1
+priority p1
+
+[actions]
+p1 activate @m1
+
+[expect]
+castable @own
+not-castable-as @one grave-limited

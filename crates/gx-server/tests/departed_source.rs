@@ -14,7 +14,7 @@ use gx_core::legal::{class, code, operand::OBJECT_BASE};
 use gx_encode::view::{Board, Place, SeatView};
 use gx_server::json::Out;
 use gx_server::session::{Dv, N, St};
-use gx_server::view::{Defs, For, write_option};
+use gx_server::view::{Defs, For, Numbers, write_option};
 use gx_server::wire;
 use gx_state::event::emit::frame;
 use gx_state::event::{EmitStore, Event, EventKind as K, emit};
@@ -87,10 +87,12 @@ fn pose(g: &mut St, flag: u8) {
 /// The `src` of the option that carries the ability's slot, as a client reads it.
 fn src(g: &mut St) -> wire::Value {
     let (mut out, mut defs) = (Out::new(), Defs::default());
+    let nums = Numbers::of(g);
     let mut f = For {
         g,
         seat: 0,
         defs: &mut defs,
+        nums: &nums,
     };
     let c = code(class::CHOOSE, OBJECT_BASE + u32::from(ABILITY));
     write_option(&mut out, &mut f, &Prog, c, Topic::Permanent);

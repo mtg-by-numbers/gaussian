@@ -1,0 +1,96 @@
+# CR 603.12: a real {2}{U} 2/3 vigilance Elemental (Oracle id
+# 0828d891-f7c3-4e51-b42e-6ce88d48ac8b) triggers on attack to optionally pay
+# {1}{U}; when paid, a reflexive trigger taps target creature an opponent
+# controls, which also triggers its +2/+1 ability when tapping an untapped foe.
+# Paying {1}{U} puts the reflexive trigger on stack targeting p2's blocker (not
+# p1's creature), tapping it out of blocking and growing the attacker to 4/4.
+# Four seats.
+scenario real-std-attack-pay-reflexive-tap-foe-and-pump-0828d891-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger reflexive attack tap
+def "Stand-in Sentry" oracle 0828d891-f7c3-4e51-b42e-6ce88d48ac8b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Sentry" as @sentry
+card p1 battlefield "Stand-in Bear" as @ally sick
+card p1 battlefield "Stand-in Isle" as @u1
+card p1 battlefield "Stand-in Isle" as @u2
+card p2 battlefield "Stand-in Bear" as @blk
+card p3 battlefield "Stand-in Bear" as @p3_c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @sentry p2
+p1 activate @u1
+p1 activate @u2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @blk
+offered choose @p3_c
+not-offered choose @ally
+
+[actions]
+p1 choose @blk
+
+[expect]
+count p1 stack 1
+decision p1 priority
+untapped @blk
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @blk
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @sentry 4
+toughness @sentry 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36

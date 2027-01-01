@@ -4,6 +4,9 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md#linked-ability-record).
 
+use gx_state::facts::{self, ARRIVED, arrived};
+use gx_state::store::ObjRef;
+
 use super::link;
 
 /// The seat mask `source` dealt combat damage to this turn (CR 510.2, 120.3a;
@@ -28,13 +31,31 @@ pub fn damage_seats<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, source: u
     0
 }
 
-/// Whether the card `o` with mayhem was discarded this turn (CR 702.187b): its
-/// [`link::DISCARDED`] row, gone with the turn or once the card leaves the graveyard.
+/// [`damage_seats`] for a reader: what the filter `f` asks of `source`, 0 with the store untouched
+/// when no atom of it asks ([`Filter::reads_combat_seats`](gx_prog::filter::Filter::reads_combat_seats)),
+/// as the row is then not written for it.
+#[inline]
+pub(crate) fn combat_seats<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    f: &gx_prog::filter::Filter,
+    source: u32,
+) -> u16 {
+    if f.reads_combat_seats() {
+        damage_seats(g, source)
+    } else {
+        0
+    }
+}
+
+/// Whether the card `o` in a graveyard was discarded this turn (CR 702.187b, 701.9a): the code of
+/// its arrival (`gx_state::facts::ARRIVED`), gone with the turn or once it leaves the graveyard. A
+/// hand holds only its owner's cards (CR 400.3), so who discarded it is its owner.
 pub fn discarded<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, o: u32) -> bool {
     let r = g.regions();
-    used_rows(r.links_free, r.links.len())
-        .filter_map(|i| r.links.get(i))
-        .any(|rec| rec.link == link::DISCARDED && rec.owner == o)
+    let o = ObjRef::from_u32(o);
+    let si = usize::from(o.slot);
+    (r.slots.get(si)).is_some_and(|s| s.incarnation == o.incarnation)
+        && (r.facts.get(si)).is_some_and(|&w| facts::get(w, ARRIVED) as u8 == arrived::DISCARDED)
 }
 
 /// Whether `seat` was declared as a player against by an attacker of the step
@@ -58,6 +79,12 @@ pub fn attacked_in_step<G: gx_state::event::EmitStore + ?Sized>(
                 && step.is_none_or(|t| rec.value >> 8 == u16::from(t))
                 && rec.value & (1 << seat) != 0
         })
+}
+
+/// The seats `source` was declared as an attacker against as players this turn (CR 508.1b, 508.6), a bit each, from
+/// its [`link::ATTACKED_PLAYERS`] row.
+pub fn attacked_players<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, source: u32) -> u16 {
+    link_value(g, source, link::ATTACKED_PLAYERS)
 }
 
 /// The link id holding the modes a modal trigger with mode memory `hist`
@@ -126,6 +153,16 @@ pub fn link_value<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, source: u32
         .filter_map(|i| r.links.get(i))
         .find(|rec| rec.owner == source && rec.link == id)
         .map_or(0, |rec| rec.value)
+}
+
+/// The value of the row `id` of `obj` ([`link::LINK_ORIGIN`] or [`link::RESOLVED_ORIGIN`]) with bit 16
+/// set, or 0 for none: a tag may be 0.
+pub(crate) fn origin<B: ?Sized>(
+    r: &gx_state::event::emit::Regions<'_, B>,
+    obj: u32,
+    id: u16,
+) -> u32 {
+    gx_view::ce::linked::origin_row((r.links, r.links_free), obj, id)
 }
 
 /// Whether any live link row carries `id` (one bitmap test when the pool holds

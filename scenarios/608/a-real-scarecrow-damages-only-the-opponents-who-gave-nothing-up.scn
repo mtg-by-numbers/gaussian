@@ -1,0 +1,84 @@
+# 33c3a81a with four card types in its controller's graveyard: p2 sacrifices a permanent, p3 discards a card
+# and p4 does neither. p4 alone is dealt 2 damage and p1 gains 2 life. A land is not offered, and nothing
+# moves until the last of them has chosen.
+scenario a-real-scarecrow-damages-only-the-opponents-who-gave-nothing-up
+cites 608.2h 101.4
+source cr-rule 608.2h
+seats 4
+format commander
+tag player-choice oracle multiplayer
+def "Card A" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card C" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Card D" oracle 07ff619a-21ee-44b6-b666-ceab4a78096a
+def "Card E" oracle 33c3a81a-6cea-48c9-b966-67084d96e74f
+def "Card F" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 graveyard "Card A"
+card p1 graveyard "Card B"
+card p1 graveyard "Card C"
+card p1 graveyard "Card D"
+card p1 battlefield "Card E" as @s
+card p2 battlefield "Card A" as @a
+card p2 battlefield "Card F" as @l
+card p2 hand "Card A" as @h
+card p3 battlefield "Card A" as @b
+card p3 hand "Card A" as @c
+card p4 battlefield "Card A" as @d
+card p4 hand "Card A" as @e
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose @a
+not-offered choose @l
+
+[actions]
+p2 choose @a
+
+[expect]
+zone @a battlefield
+decision p3 choose
+
+[actions]
+p3 choose done
+
+[expect]
+decision p3 choose
+offered choose @c
+
+[actions]
+p3 choose @c
+
+[expect]
+zone @c hand
+decision p4 choose
+
+[actions]
+p4 choose done
+p4 choose done
+
+[expect]
+zone @a graveyard
+zone @h hand
+zone @b battlefield
+zone @c graveyard
+zone @d battlefield
+zone @e hand
+life p1 42
+life p2 40
+life p3 40
+life p4 38

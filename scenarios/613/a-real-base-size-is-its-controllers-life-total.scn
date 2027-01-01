@@ -1,0 +1,38 @@
+# Four seats. The creature p1's Equipment is on has base power and toughness X/X, X p1's life total (Oracle id 19d8937e,
+# CR 613.4b, 109.5), not that of p2, who controls the creature. A +1/+1 counter adds to it. The size follows each
+# change of p1's life and of no other player's.
+scenario a-real-base-size-is-its-controllers-life-total
+cites 613.4c
+source cr-rule 613.4c
+seats 4
+format commander
+tag layers count oracle multiplayer
+engine-only "a static size is read from the state alone: a cast would only put the same objects where they are"
+def "Stand-in Pulse" oracle 19d8937e-23fb-4758-a306-0e7af9bb44c4
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Moss Bear" as @b counter +1/+1 1
+card p1 battlefield "Stand-in Pulse" attached @b
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[expect]
+stats @b 41 41
+
+[actions]
+p1 op LOSE_LIFE p1 15
+p1 op LOSE_LIFE p2 3
+
+[expect]
+stats @b 26 26
+
+[actions]
+p1 op GAIN_LIFE p1 2
+
+[expect]
+stats @b 28 28

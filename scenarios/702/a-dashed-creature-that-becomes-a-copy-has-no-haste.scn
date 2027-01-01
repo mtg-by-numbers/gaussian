@@ -1,0 +1,52 @@
+# A creature is cast for its dash cost and has haste. It becomes a copy of a creature without that ability for the turn,
+# so nothing gives it haste any more (CR 707.2, 702.109a). It is still returned to its owner's hand at the next end step.
+scenario a-dashed-creature-that-becomes-a-copy-has-no-haste
+cites 702.109a
+source cr-rule 702.109a
+seats 2
+format duel
+tag replace entry counter oracle
+def "Runner" oracle c18ab011-c5e0-4174-b623-d89e4d745ce6
+def "Shape" oracle 14221c18-7801-49c9-a2c8-53b8c5181d63
+def "Hill" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Hill" as @hill
+card p1 hand "Runner" as @r
+card p1 hand "Shape" as @shape
+mana p1 {R}{R}{R}{R}{G}{U}{3}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @r
+p1 choose yes
+p1 pass
+p2 pass
+
+[expect]
+has-keyword @r haste
+
+[actions]
+p1 cast @shape target @r
+p1 pass
+p2 pass
+p1 choose @hill
+
+[expect]
+zone @r battlefield
+not-keyword @r haste
+power @r 3
+toughness @r 3
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+zone @r hand

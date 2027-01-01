@@ -1,0 +1,55 @@
+# Four seats. A real sorcery (Oracle id adc8976a-0871-4fd6-9c4c-822ba9549b4b) makes a creature of p1 fight one of
+# p2, and with the gift promised puts a +1/+1 counter on p1's first (CR 701.14a, 702.174a): the 3/3 is a 4/4 and
+# outlives the other 3/3, and p2 has a tapped Fish. Without the promise two 3/3 creatures destroy each other and
+# nobody gets a Fish.
+scenario a-real-brawl-with-the-gift-puts-a-counter-on-its-fighter-first
+cites 701.14a
+source cr-rule 701.14a
+seats 4
+format commander
+tag fight gift counters oracle multiplayer
+def "Stand-in Brawl" oracle adc8976a-0871-4fd6-9c4c-822ba9549b4b
+def "Hired Hand" oracle 09117016-5fd1-4590-9867-aad65d3097e3
+
+[setup]
+card p1 hand "Stand-in Brawl" as @f
+card p1 hand "Stand-in Brawl" as @g
+card p1 battlefield "Hired Hand" as @a
+card p1 battlefield "Hired Hand" as @c
+card p2 battlefield "Hired Hand" as @b
+card p3 battlefield "Hired Hand" as @d
+mana p1 {G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @f gift p2 target @a target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+counter @a +1/+1 1
+damage @a 3
+zone @b graveyard
+count p2 battlefield 1
+
+[actions]
+p1 cast @g gift none target @c target @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c graveyard
+zone @d graveyard
+count p1 battlefield 1
+count p2 battlefield 1
+count p3 battlefield 0

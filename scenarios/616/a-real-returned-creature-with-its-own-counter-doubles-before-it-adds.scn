@@ -1,0 +1,41 @@
+# A creature that enters with a +1/+1 counter of its own is returned by a spell that gives it one more. Its controller
+# applies the doubler first, then the effect that adds one: two times two and one (CR 616.1f, 614.5).
+scenario a-real-returned-creature-with-its-own-counter-doubles-before-it-adds
+cites 616.1f
+source cr-rule 616.1f
+seats 4
+format commander
+tag replace counter oracle
+def "Adder" oracle a1f3da21-af6d-450e-bf0b-985d158418e6
+def "Doubler" oracle 28fe909b-06e0-424c-9f75-c824a25f5865
+def "Servant" oracle 7d404420-e3de-47a8-a159-2f634a73f2c9
+def "Stand-in Revival" oracle f8601f5f-0f7c-4689-9d15-137f1e82c49c
+
+[setup]
+card p1 battlefield "Adder" as @add
+card p1 battlefield "Doubler" as @double
+card p1 graveyard "Servant" as @s
+card p1 hand "Stand-in Revival" as @r
+mana p1 {W}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @r target @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @double
+
+[expect]
+counter @s +1/+1 5

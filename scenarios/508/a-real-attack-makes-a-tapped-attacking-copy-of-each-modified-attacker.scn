@@ -1,0 +1,56 @@
+# Four seats. The creature 6a871d70-a46d-4357-8c7d-876f7a004eb7 attacks beside a bear with a +1/+1 counter and one
+# without. Its trigger makes a tapped and attacking copy of the modified bear only, whose controller chooses whom it
+# attacks (CR 508.4, 700.9, 707.2). The copy has no counter, was never declared, and is exiled at end of combat.
+scenario a-real-attack-makes-a-tapped-attacking-copy-of-each-modified-attacker
+cites 508.4 700.9
+source cr-rule 508.4
+seats 4
+format commander
+tag combat attack trigger token copy oracle multiplayer
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Double Runner" oracle 6a871d70-a46d-4357-8c7d-876f7a004eb7
+
+[setup]
+card p1 battlefield "Double Runner" as @run
+card p1 battlefield "Field Hound" as @grown counter +1/+1 1
+card p1 battlefield "Field Hound" as @plain
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+await @copy "Field Hound"
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @run p2
+p1 attack @grown p2
+p1 attack @plain p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose p3
+
+[expect]
+tokens p1 1 creature
+attacking @copy
+tapped @copy
+power @copy 2
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 32
+life p3 38
+tokens p1 0

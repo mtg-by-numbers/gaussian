@@ -157,6 +157,90 @@ fn a_caller_mark_undoes_a_whole_transition() {
     assert!(*g == snap, "outer rollback byte-equal");
 }
 
+/// The turn plan's entries (CR 500.8): equal ones that wait are one entry with
+/// a number, one use of it becomes an entry of its own, and what is over goes
+/// out; a rollback to before each edit gives the plan back byte for byte.
+#[test]
+fn plan_entries_join_split_and_drop_and_a_rollback_undoes_each() {
+    use gx_state::event::plan_entry::{DROP, SPLIT, get, joined};
+    gx_alloc::alone!();
+    let _s = serial();
+    let (mut g, mut d) = game();
+    let (combat, main) = (0x82u32, 0x83u32);
+    let pair = combat | main << 8 | main << 16;
+    let row = |c: u32, flags: u8| Event::new(K::AddStep, 1).with_c(c).with_flags(flags);
+    let edits = [
+        row(pair, 0),
+        row(pair, 0).with_b(u32::from(joined(1, 2))),
+        row(pair, 0).with_b(u32::from(joined(1, 2))),
+        row(combat | main << 8, 0).with_b(u32::from(joined(1, 2))),
+        row(2 << 8, SPLIT),
+        row(0b1100, DROP),
+    ];
+    let (c, m) = ((0x82, 0x83), (0x83, 0x82));
+    let want: [&[((u8, u8), u8)]; 6] = [
+        &[(c, 0), (m, 0)],
+        &[(c, 1), (m, 1)],
+        &[(c, 2), (m, 2)],
+        &[(c, 2), (m, 2), (c, 0)],
+        &[(c, 1), (m, 1), (c, 0), (m, 0), (c, 0)],
+        &[(c, 1), (m, 1), (c, 0)],
+    ];
+    for (ev, want) in edits.into_iter().zip(want) {
+        let before = *g;
+        let mark = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
+        em::<Undo>(&mut g, &mut d, ev, &[]).unwrap();
+        rollback::<Undo, (), St>(&mut g, &mut d, &mut (), mark, &mut [], &[]).unwrap();
+        assert!(*g == before, "undone byte for byte");
+        em::<Undo>(&mut g, &mut d, ev, &[]).unwrap();
+        let plan = g.turn_plan;
+        let got: Vec<_> = (0..plan.n_ins())
+            .map(|e| get(&plan.inserted, e))
+            .map(|(id, after, more)| ((id, after), more))
+            .collect();
+        assert_eq!(got, want);
+        let used = 2 * got.len();
+        assert!(plan.inserted[used..].iter().all(|&b| b == 0), "the rest is zero");
+    }
+    let full = (0..5).map(|i| row(combat | (0x80 + i) << 8, 0));
+    let last = full.map(|ev| em::<Undo>(&mut g, &mut d, ev, &[]).is_ok());
+    assert!(last.eq([true; 5]), "eight entries");
+    let before = *g;
+    assert!(em::<Undo>(&mut g, &mut d, row(combat, 0), &[]).is_err(), "a ninth");
+    assert!(em::<Undo>(&mut g, &mut d, row(1 << 8, SPLIT), &[]).is_err(), "a ninth");
+    assert!(*g == before, "a refused edit writes nothing");
+    for bad in [row(0x10, 0), row(9 | 1 << 8, SPLIT), row(0x100, DROP), row(0, 3)] {
+        assert!(em::<Undo>(&mut g, &mut d, bad, &[]).is_err());
+    }
+}
+
+/// The number of an entry ends at 63 more: the next equal one is an entry of its
+/// own, so 512 equal phases can wait, and one more is the plan's named stop.
+#[test]
+fn a_full_number_begins_a_new_plan_entry_and_a_full_plan_stops_by_name() {
+    use gx_state::event::plan_entry::{MORE_MAX, get, joined};
+    gx_alloc::alone!();
+    let _s = serial();
+    let (mut g, mut d) = game();
+    let ev = |n: u8| {
+        let join = n.checked_sub(1).map_or(0, |e| joined(e, n));
+        Event::new(K::AddStep, 1).with_c(0x8282).with_b(u32::from(join))
+    };
+    for n in 1..=512u32 {
+        let ev = ev(g.turn_plan.n_ins());
+        em::<Undo>(&mut g, &mut d, ev, &[]).unwrap();
+        let plan = g.turn_plan;
+        let all = (0..plan.n_ins()).map(|e| get(&plan.inserted, e));
+        let waiting: u32 = all.map(|(_, _, more)| u32::from(more) + 1).sum();
+        assert_eq!(waiting, n);
+    }
+    assert_eq!((g.turn_plan.n_ins(), get(&g.turn_plan.inserted, 7).2), (8, MORE_MAX));
+    let before = *g;
+    let stop = em::<Undo>(&mut g, &mut d, ev(8), &[]).unwrap_err();
+    assert!(format!("{stop:?}").contains("TurnPlan"), "{stop:?}");
+    assert!(*g == before);
+}
+
 /// Every new fold writes only its write-set (03 "Invariants and verify").
 #[test]
 fn control_folds_write_only_their_write_sets() {

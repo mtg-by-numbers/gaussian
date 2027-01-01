@@ -589,17 +589,16 @@ fn not_in_set_targets_with_extra_sibling_key_is_not_waived() {
         );
         let f = face_rec(&raw);
         let (res, ledger) = gx_front::fields::armed(&f.card, || lower::lower(&f));
-        assert_eq!(
-            res.err().as_deref(),
-            Some("ObjectFilter::InSet"),
-            "extra key in {node} must not rewrite Not(InSet(Targets(0)))"
-        );
+        // The filter lowers as "not that target" (CR 115.3); the sum it stood in is not rewritten,
+        // so the extra key stays an unread member of the card.
+        assert_eq!(res.err(), None, "extra key in {node}");
         let unread = ledger.unread(&f.card);
+        let at = "abilities[0].args.announcement.targets[1].filter";
         assert!(
             unread
                 .iter()
-                .any(|p| p == "abilities[0].args.announcement.targets[1].filter"),
-            "filter with extra key in {node} must remain unread (never waived), got {unread:?}"
+                .any(|p| p.starts_with(at) && p.ends_with("extra")),
+            "filter with extra key in {node} must keep it unread (never waived), got {unread:?}"
         );
     }
 }

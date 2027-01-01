@@ -1,0 +1,26 @@
+# Four seats. Power 3 off {5}{U} leaves {2}{U}. The creature could be sacrificed for {C}{C} too, but it is promised to the
+# cost, so the cast is not listed.
+scenario a-real-harmonize-creature-tapped-is-not-sacrificed-for-the-mana-of-the-same-cast
+cites 702.180a
+source cr-rule 702.180a
+seats 4
+format commander
+tag keyword graveyard cost oracle multiplayer
+def "Draw Stand" oracle c5da5c31-0cf1-4393-8701-eda7880ecebc
+def "Three Stand" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+def "Altar Stand" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+
+[setup]
+card p1 graveyard "Draw Stand" as @s
+card p1 battlefield "Three Stand" as @c
+card p1 battlefield "Altar Stand" as @a
+mana p1 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @s harmonize

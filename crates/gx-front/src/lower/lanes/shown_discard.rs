@@ -31,9 +31,6 @@ use gx_ir::filter::{Filter, ObjSet};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
 
-/// None here: the kinds it reads are in `lower::kinds::LOWERED`.
-pub const KINDS: &[&str] = &[];
-
 /// No hook: `super::picked_discard` asks [`run`].
 pub const HOOKS: Hooks = Hooks::NONE;
 

@@ -41,6 +41,17 @@ group! {
     /// "A creature enchanted player controls" lowers as "a creature you
     /// control": the Aura's own controller (wrong, CR 303.4, 109.5).
     EnchantedControlsReadsYou,
+    /// "How many times you descended this turn" counts the creatures that
+    /// entered, not the permanent cards that reached the graveyard (wrong,
+    /// CR 700.11).
+    DescentsThisTurnReadsEntries,
+    /// "This artifact or another artifact entered this turn" leaves out the
+    /// source itself (wrong, CR 400.7).
+    ThisOrAnotherLeavesOutSource,
+    /// "Your commanders" in any zone lowers with only its battlefield arm, so
+    /// a commander in the command zone or another hidden zone is not read
+    /// (wrong, CR 903.3e).
+    CommanderAnyZoneCommandZoneDropped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -115,6 +126,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["700.13"],
         &["a-real-static-bonus-holds-while-a-crime-is-committed-this-turn"],
     ),
+    (
+        M::DescentsThisTurnReadsEntries,
+        &["700.11"],
+        &["a-real-end-step-tokens-count-the-descents-this-turn"],
+    ),
+    (
+        M::ThisOrAnotherLeavesOutSource,
+        &["602.5"],
+        &["a-real-ability-needs-an-entry-under-its-controllers-control"],
+    ),
+    (
+        M::CommanderAnyZoneCommandZoneDropped,
+        &["903.3e"],
+        &["a-real-animated-land-is-as-big-as-the-greatest-commander-mana-value"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -127,11 +153,20 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LifeThatMuchReadsOne, "gx-front::lower::dmgtrig"),
     (M::AttackedCountReadsEntries, "gx-front::lower::history"),
     (M::MovedPropertyReadsSource, "gx-compile::routine::arith"),
-    (M::TallyStaticReadsDescended, "gx-front::lower::statics::cond"),
+    (
+        M::TallyStaticReadsDescended,
+        "gx-front::lower::statics::cond",
+    ),
     (M::TallyStaticNoMinimum, "gx-front::lower::statics::cond"),
     (M::EnchantedControlsReadsYou, "gx-compile::filter"),
+    (
+        M::CommanderAnyZoneCommandZoneDropped,
+        "gx-front::lower::filter",
+    ),
     // The seat the atom reads is filled in `gx-view` (a static's scope).
     (M::EnchantedControlsReadsYou, "gx-view::chars"),
+    (M::DescentsThisTurnReadsEntries, "gx-front::lower::arith"),
+    (M::ThisOrAnotherLeavesOutSource, "gx-front::lower::history"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -149,6 +184,9 @@ pub const fn toggle(m: M) -> &'static str {
         M::TallyStaticReadsDescended => "tally-static-reads-descended",
         M::TallyStaticNoMinimum => "tally-static-no-minimum",
         M::EnchantedControlsReadsYou => "enchanted-controls-reads-you",
+        M::DescentsThisTurnReadsEntries => "descents-this-turn-reads-creatures-entered",
+        M::ThisOrAnotherLeavesOutSource => "this-or-another-leaves-out-the-source",
+        M::CommanderAnyZoneCommandZoneDropped => "any-zone-command-zone-dropped",
     }
 }
 
@@ -166,6 +204,7 @@ impl super::Mutation {
             Self::CrCompile700(m) => Some(super::cr_compile_700::toggle(m)),
             Self::CrCompileSortE2(m) => Some(super::cr_compile_sort_e2::toggle(m)),
             Self::CrCompilePrepare(m) => Some(super::cr_compile_prepare::toggle(m)),
+            Self::CrCompileAssimilate(m) => Some(super::cr_compile_assimilate::toggle(m)),
             Self::CrCompileKw2a(m) => Some(super::cr_compile_kw2a::toggle(m)),
             Self::CrCompileKw2b(m) => Some(super::cr_compile_kw2b::toggle(m)),
             Self::CrCompileWordLibrary(m) => Some(super::cr_compile_word_library::toggle(m)),
@@ -226,7 +265,7 @@ impl super::Mutation {
             Self::KeptPlayer(m) => super::kept_player::toggle(m),
             Self::M1pCombat(m) => super::m1p_combat::toggle(m),
             Self::EngAttackingToken(m) => super::eng_attacking_token::toggle(m),
-            Self::EngCoinFlip(m) => Some(super::eng_coin_flip::toggle(m)),
+            Self::EngCoinFlip(m) => super::eng_coin_flip::toggle(m),
             Self::CopySpell(m) => super::copy_spell::toggle(m),
             Self::M1pFight(m) => Some(super::m1p_fight::toggle(m)),
             Self::M1pMyriad(m) => Some(super::m1p_myriad::toggle(m)),
@@ -242,6 +281,7 @@ impl super::Mutation {
     const fn later_toggle(self) -> Option<&'static str> {
         match self {
             Self::EngYardCost(m) => super::eng_yard_cost::toggle(m),
+            Self::CgapCosts(m) => super::cgap_costs::toggle(m),
             Self::M1pCountedColour(m) => Some(super::m1p_counted_colour::toggle(m)),
             Self::CompileTargetRange(m) => Some(super::compile_target_range::toggle(m)),
             Self::CompileTypeEdits(m) => super::compile_type_edits::toggle(m),
@@ -249,6 +289,7 @@ impl super::Mutation {
             Self::CounterMoves(m) => Some(super::counter_moves::toggle(m)),
             Self::CompilePhaseOutOne(m) => super::compile_phase_out_one::toggle(m),
             Self::CompileCounterNames(m) => Some(super::compile_counter_names::toggle(m)),
+            Self::CompileSecret(m) => Some(super::compile_secret::toggle(m)),
             Self::RulesSortG(m) => super::rules_sort_g::toggle(m),
             Self::KwActHeard(m) => super::kw_act_heard::toggle(m),
             Self::RandomDiscard(m) => super::random_discard::toggle(m),
@@ -256,14 +297,13 @@ impl super::Mutation {
             Self::RevealSet(m) => Some(super::reveal_set::toggle(m)),
             Self::DieRoll(m) => Some(super::die_roll::toggle(m)),
             Self::PrintedName(m) => Some(super::printed_name::toggle(m)),
+            Self::ExcessCompile(m) => Some(super::excess_compile::toggle(m)),
             Self::CombatLeaves(m) => Some(super::combat_leaves::toggle(m)),
             Self::ExchangeControl(m) => Some(super::exchange_control::toggle(m)),
             Self::SubjectIfOther(m) => Some(super::subject_if_other::toggle(m)),
             Self::CountedPayment(m) => Some(super::counted_payment::toggle(m)),
             Self::PaidObject(m) => Some(super::paid_object::toggle(m)),
-            Self::CrCompileDamagedObject(m) => {
-                Some(super::cr_compile_damaged_object::toggle(m))
-            }
+            Self::CrCompileDamagedObject(m) => Some(super::cr_compile_damaged_object::toggle(m)),
             Self::TopCard(m) => Some(super::top_card::toggle(m)),
             Self::SkipThisTurn(m) => Some(super::skip_this_turn::toggle(m)),
             Self::PickSet(m) => super::pick_set::toggle(m),
@@ -319,7 +359,6 @@ impl super::Mutation {
             Self::RevealUntil(m) => Some(super::reveal_until::toggle(m)),
             Self::EarlierReads(m) => Some(super::earlier_reads::toggle(m)),
             Self::LookPlaces(m) => Some(super::look_places::toggle(m)),
-            Self::BeamMeUp(m) => Some(super::beam_me_up::toggle(m)),
             _ => self.newest_toggle(),
         }
     }
@@ -327,9 +366,33 @@ impl super::Mutation {
     /// [`Self::later_toggle`], split for its length: new mutants go here.
     const fn newest_toggle(self) -> Option<&'static str> {
         match self {
+            Self::EngMutate(m) => super::eng_mutate::toggle(m),
+            Self::WhenYouDoAct(m) => Some(super::when_you_do_act::toggle(m)),
+            Self::GiverCost(m) => super::giver_cost::toggle(m),
+            Self::EngCaused(m) => super::eng_caused::toggle(m),
+            Self::EngEarlierTurns(m) => super::eng_earlier_turns::toggle(m),
+            Self::EngWatchRecords(m) => super::eng_watch_records::toggle(m),
+            Self::AttackedPlayers(m) => super::attacked_players::toggle(m),
+            Self::Soulbond(m) => super::soulbond::toggle(m),
+            Self::ExiledWithPermit(m) => super::exiled_with_permit::toggle(m),
+            Self::Paradigm(m) => super::paradigm::toggle(m),
+            Self::BanPeriod(m) => super::ban_period::toggle(m),
+            Self::MoreVotes(m) => super::more_votes::toggle(m),
+            Self::BanKept(m) => super::ban_kept::toggle(m),
+            Self::NamedPlayer(m) => super::named_player::toggle(m),
+            Self::GivenKeyword(m) => super::given_keyword::toggle(m),
+            Self::Cipher(m) => super::cipher::toggle(m),
+            Self::CountExt(m) => super::count_ext::toggle(m),
+            Self::ResultApart(m) => Some(super::result_apart::toggle(m)),
+            Self::BeamMeUp(m) => Some(super::beam_me_up::toggle(m)),
+            Self::FlipCards(m) => super::flip_cards::toggle(m),
+            Self::TimeTravel(m) => super::time_travel::toggle(m),
             Self::PlayerCant(m) => Some(super::player_cant::toggle(m)),
+            Self::UntapSkip(m) => Some(super::untap_skip::toggle(m)),
             Self::BlockCapacity(m) => Some(super::block_capacity::toggle(m)),
             Self::CrCompileLess(m) => Some(super::cr_compile_less::toggle(m)),
+            Self::EachDefender(m) => Some(super::each_defender::toggle(m)),
+            Self::AttackWithEither(m) => Some(super::attack_with_either::toggle(m)),
             Self::CrCompileDrawn(m) => Some(super::cr_compile_drawn::toggle(m)),
             Self::CrCompileNextTime(m) => Some(super::cr_compile_next_time::toggle(m)),
             Self::PaidExileLink(m) => Some(super::paid_exile_link::toggle(m)),
@@ -342,7 +405,35 @@ impl super::Mutation {
             Self::Cr2Queries(super::cr2_queries::M::TargetsAnyAsOnly) => {
                 Some("targets-any-as-only")
             }
+            Self::EngStanding(m) => super::eng_standing::toggle(m),
+            Self::EngNumber(m) => super::eng_number::toggle(m),
+            Self::EngCardConditions(m) => super::eng_card_conditions::toggle(m),
+            Self::ManaNamedCost(m) => Some(super::mana_named_cost::toggle(m)),
+            Self::CardOwnCreatureTypes(m) => super::card_own_creature_types::toggle(m),
+            Self::EnterBecomes(m) => super::enter_becomes::toggle(m),
             _ => self.rule_wide_toggle(),
+        }
+    }
+
+    /// The compile toggle of a wrong reading of what is done, played or caused.
+    const fn act_toggle(self) -> Option<&'static str> {
+        match self {
+            Self::ActsHeard(m) => super::acts_heard::toggle(m),
+            Self::MayImpossible(m) => super::may_impossible::toggle(m),
+            Self::EngOnceEachTurn(m) => super::eng_once_each_turn::toggle(m),
+            Self::PlaysHeard(m) => super::plays_heard::toggle(m),
+            Self::EngCombatWindow(m) => super::eng_combat_window::toggle(m),
+            Self::CausedRules(m) => super::caused_rules::toggle(m),
+            Self::ManaXColour(m) => super::mana_x_colour::toggle(m),
+            Self::ManaAmong(m) => super::mana_among::toggle(m),
+            Self::EventFacts(m) => super::event_facts::toggle(m),
+            Self::SmallLimits(m) => super::small_limits::toggle(m),
+            Self::CameInstead(m) => super::came_instead::toggle(m),
+            Self::LibraryEnds(m) => super::library_ends::toggle(m),
+            Self::OwnFlash(m) => super::own_flash::toggle(m),
+            Self::AsResolves(m) => super::as_resolves::toggle(m),
+            Self::DrawWhole(m) => super::draw_whole::toggle(m),
+            _ => None,
         }
     }
 
@@ -390,8 +481,7 @@ impl super::Mutation {
             // A real mana ability that uses the stack (CR 605.3b, 601.2g): the
             // 605.1a bit compiled clear, as for an ability that reads the library.
             Self::ManaBitIgnored => Some("mana-ability-on-stack"),
-            // "A search for a quantity may find fewer" (CR 701.23c, 701.23d)
-            // and the 701.23a search mutants break a real search the same way.
+            // The search mutants (CR 701.23a, 701.23c, 701.23d) break a real search the same way.
             Self::Cr701Search(m) => super::cr_701_search::compile_toggle(m),
             // "A scry does nothing" (CR 701.22a) breaks a real scry the same way.
             Self::Cr701Scry(m) => super::cr_701_scry::compile_toggle(m),
@@ -403,11 +493,12 @@ impl super::Mutation {
             Self::Flow(super::flow::M::MayForced) => Some("split-found-choice-skipped"),
             Self::OwnersControl(m) => Some(super::owners_control::toggle(m)),
             Self::AttachedHost(m) => super::attached_host::toggle(m),
+            Self::TokensAsMade(m) => super::tokens_as_made::toggle(m),
             Self::EventObjectIf(m) => Some(super::event_object_if::toggle(m)),
             Self::HeldObject(m) => Some(super::held_object::toggle(m)),
-            Self::BoundCount(_)
-            | Self::EachObject(_)
-            | Self::MovedPerPlayer(_) => self.loop_toggle(),
+            Self::BoundCount(_) | Self::EachObject(_) | Self::MovedPerPlayer(_) => {
+                self.loop_toggle()
+            }
             Self::DredgeCompile(m) => Some(super::dredge_compile::toggle(m)),
             Self::SpliceCompile(m) => Some(super::splice_compile::toggle(m)),
             // The rule-wide intervening "if" mutants (`flow`, CR 603.4,
@@ -417,8 +508,8 @@ impl super::Mutation {
                 Some("intervening-on-resolve-only")
             }
             Self::Flow(super::flow::M::InterveningOnEventOnly) => Some("intervening-on-event-only"),
-            // The rule-wide loyalty mutants (CR 606.2 to 606.6, 306.5b,
-            // 704.5i) break a real planeswalker's compile the same way
+            // The rule-wide loyalty mutants (CR 606.2 to 606.6, 306.5b)
+            // break a real planeswalker's compile the same way
             // (`gx-compile::routine::m1p_loyalty`, `gx-front::lower::lanes::
             // m1p_loyalty`).
             // The rule-wide "activate only if" mutant (CR 602.1b, 602.5) drops a
@@ -426,10 +517,9 @@ impl super::Mutation {
             // A real card that copies a spell makes none (CR 707.10), as the card table's does.
             Self::Copies(super::copies::M::SpellCopyLost) => Some("spell-copy-lost"),
             Self::Cr60(m) => cr_60_toggle(m),
-            // The activation cost reduction mutant (CR 601.2f, 118.7) drops a
-            // real card's generic reduction modifier (`gx-front::lower::lanes::m1_t2`).
-            Self::M1T2(super::m1_t2::M::ActivationReductionDropped) => {
-                Some("activation-reduction-dropped")
+            // "If an opponent controls two or more" (CR 102.2; `gx-compile::routine::players`).
+            Self::M1T3(super::m1_t3::M::OpponentsCountedTogether) => {
+                Some("opponents-counted-together")
             }
             // The rule-wide colour mutants (CR 105.2, 105.2c, 202.2) change the
             // colours the compiler gives a real face (`gx-compile::layout`), as
@@ -444,7 +534,6 @@ impl super::Mutation {
             Self::Cr2Pwbattle(super::cr2_pwbattle::M::NoDefenseEntry) => {
                 Some("printed-defense-dropped")
             }
-            Self::Rules(super::rules::M::NoLoyaltyCheck) => Some("no-loyalty-check"),
             // M1P-6: the token-copy lane's wrong compiles; the rule-wide
             // "create N tokens creates one" (CR 701.7a) breaks a real token
             // copy's count the same way.
@@ -465,24 +554,13 @@ impl super::Mutation {
             // "return it at the beginning of the next end step" the same way
             // (`gx-compile::routine::m1p_delayed`): no record, or the return
             // at once.
-            Self::Cr2Delayed(super::cr2_delayed::M::DelayedNeverMade) => {
-                Some("next-end-return-dropped")
-            }
-            Self::Cr2Delayed(super::cr2_delayed::M::DelayedRunsAtOnce) => {
-                Some("next-end-returns-at-once")
-            }
-            Self::Cr2Delayed(super::cr2_delayed::M::DelayedFiresEveryTime) => {
-                Some("delayed-fires-every-time")
-            }
+            Self::Cr2Delayed(m) if delayed_toggle(m).is_some() => delayed_toggle(m),
             Self::Cr2Queries(super::cr2_queries::M::LookAtFirstSeat) => Some("look-at-first-seat"),
-            Self::Cr2Delayed(super::cr2_delayed::M::UntilNamedMissing) => {
-                Some("until-return-dropped")
-            }
             Self::Effects(super::effects::M::ReturnsEvenIfSourceGone) => {
                 Some("until-exile-unguarded")
             }
             Self::Cr2Combat(m) => combat_toggle(m),
-            _ => None,
+            _ => self.act_toggle(),
         }
     }
 }
@@ -507,6 +585,22 @@ const fn combat_toggle(m: super::cr2_combat::M) -> Option<&'static str> {
     match m {
         super::cr2_combat::M::BlocksReadAsAttacks => Some("blocks-read-as-attacks"),
         super::cr2_combat::M::MustAttackAsCant => Some("must-attack-as-cant"),
+        _ => None,
+    }
+}
+
+/// The compile toggle of a delayed-trigger mutant that real cards obey too (CR 603.7, 610.3, 610.4).
+const fn delayed_toggle(m: super::cr2_delayed::M) -> Option<&'static str> {
+    use super::cr2_delayed::M;
+    match m {
+        M::DelayedNeverMade => Some("next-end-return-dropped"),
+        M::DelayedRunsAtOnce => Some("next-end-returns-at-once"),
+        M::DelayedFiresEveryTime => Some("delayed-fires-every-time"),
+        // A real card's permanents that phased out phase in at the untap step (CR 610.4a).
+        M::UntilNamedMissing | M::UntilPhaseNeverReturns | M::UntilPhaseInAtUntap => {
+            Some("until-return-dropped")
+        }
+        M::UntilPhaseWhenAlreadyLeft => Some("until-exile-unguarded"),
         _ => None,
     }
 }

@@ -30,7 +30,7 @@ use gx_state::zone;
 use gx_view::sba_cand::counter;
 
 use super::super::{Ctx, FrameRef, GameStore, StepError};
-use super::{affordable_legs, land};
+use super::{Afford, affordable, land};
 use crate::legal::{Sink, class, code};
 
 /// Synthetic cost-ability key of suspend's special action, from the engine
@@ -152,14 +152,14 @@ fn cost_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
-    pot: &mut Option<crate::mana::Supply>,
+    pot: &mut Option<Afford>,
 ) -> Result<Option<Pips>, StepError> {
     let Some(cost) = crate::control::cast::suspend::could_begin(cx, seat, slot)? else {
         return Ok(None);
     };
     let card = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.card);
     let legs = card.map_or(&[][..], |c| cx.env.derive.prog.suspend_flex(c));
-    Ok(affordable_legs(cx, seat, (slot, cost, legs), pot)?.then_some(cost))
+    Ok(affordable(cx, (seat, COST_KEY_SUSPEND), (slot, cost, legs), pot)?.then_some(cost))
 }
 
 /// Collects the hand slots that may hold a suspend, foretell, or plot card in
@@ -195,7 +195,7 @@ fn collect_hand_special<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 /// in the program the play-land and turn-face-up actions as before;
 /// otherwise those merged with the hand's suspend, foretell and plot actions
 /// by code (a slot's suspend code, action 4, sorts before its foretell code,
-/// action 5, and its plot code, action 6).
+/// action 5, and its plot codes, actions 6 and 10).
 pub(in crate::control) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -205,14 +205,15 @@ pub(in crate::control) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     let prog = cx.env.derive.prog;
     let (suspend, foretell, plot) = (prog.has_suspend(), prog.has_foretell(), prog.has_plot());
     let rooms = prog.has_rooms();
-    if !suspend && !foretell && !plot && !rooms {
+    let paid = super::end_effect::any(prog, cx.g);
+    if !suspend && !foretell && !plot && !rooms && !paid {
         return plain(cx, seat, stack_empty, sink);
     }
     list_special(
         cx,
         seat,
         stack_empty,
-        (suspend, foretell, plot, rooms),
+        (suspend, foretell, plot, rooms, paid),
         sink,
     )
 }
@@ -221,23 +222,26 @@ fn list_special<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     stack_empty: bool,
-    (suspend, foretell, plot, rooms): (bool, bool, bool, bool),
+    (suspend, foretell, plot, rooms, paid): (bool, bool, bool, bool, bool),
     sink: &mut Sink,
 ) -> Result<(), StepError> {
-    let walk = if suspend || foretell || plot {
+    let mut walk = if suspend || foretell || plot {
         collect_hand_special(cx, seat)
     } else {
         crate::control::cast::SlotWalk::empty()
     };
+    if cx.env.derive.prog.plots_from_top() {
+        super::plot::add_top(cx, seat, &mut walk)?;
+    }
     let rooms = rooms && super::room::timed(cx, seat) && super::room::has_candidate(cx, seat);
-    if walk.is_empty() && !rooms {
+    if walk.is_empty() && !rooms && !paid {
         return plain(cx, seat, stack_empty, sink);
     }
     list_special_nonempty(
         cx,
         seat,
         stack_empty,
-        (suspend, foretell, plot, rooms),
+        (suspend, foretell, plot, rooms, paid),
         walk,
         sink,
     )
@@ -249,24 +253,29 @@ fn list_special_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     stack_empty: bool,
-    (suspend, foretell, plot, rooms): (bool, bool, bool, bool),
+    (suspend, foretell, plot, rooms, paid): (bool, bool, bool, bool, bool),
     mut walk: crate::control::cast::SlotWalk,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
     let mut mine = [0u32; HELD];
     let mut n = 0;
     let mut pot = None;
+    let given = cx.env.derive.prog.plots_from_top();
     while let Some(slot) = walk.pop() {
         for (on, action) in [
             (suspend, land::action::SUSPEND),
             (foretell, land::action::FORETELL),
             (plot, land::action::PLOT),
+            (given, land::action::GIVEN_PLOT),
         ] {
             let ok = on
                 && match action {
                     land::action::SUSPEND => cost_now(cx, seat, slot, &mut pot)?.is_some(),
                     land::action::FORETELL => super::foretell::now(cx, seat, slot, &mut pot)?,
-                    _ => super::plot::now(cx, seat, slot, &mut pot)?,
+                    _ => {
+                        let given = action == land::action::GIVEN_PLOT;
+                        super::plot::now(cx, seat, (slot, given), &mut pot)?
+                    }
                 };
             if ok {
                 let at = mine.get_mut(n).ok_or_else(full)?;
@@ -278,9 +287,13 @@ fn list_special_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     if rooms {
         // CR 116.2m: a Room's unlock codes, sorted in with the hand's.
         super::room::list(cx, seat, (&mut mine, &mut n))?;
-        if n > 1 {
-            mine.get_mut(..n).ok_or_else(full)?.sort_unstable();
-        }
+    }
+    if paid {
+        // CR 116.2c: the effects whose end the seat may pay for.
+        super::end_effect::list(cx, seat, (&mut mine, &mut n))?;
+    }
+    if rooms || paid {
+        mine.get_mut(..n).ok_or_else(full)?.sort_unstable();
     }
     if n == 0 {
         return plain(cx, seat, stack_empty, sink);

@@ -8,7 +8,7 @@ use gx_compile::filter::sites::{Fact, SITES, UNGUARDED, bits};
 use gx_compile::filter::{Site, Subtypes, compile_regs, compile_with, fills};
 use gx_ir::arith::Expr;
 use gx_ir::filter::{
-    CardType, ColourAmong, Filter, KeywordFamily, ObjRef, Prop, Relation, SharedProp,
+    Arrival, CardType, ColourAmong, CombatHistory, Filter, KeywordFamily, ObjRef, Prop, Relation, SharedProp,
 };
 use gx_ir::value::{Cmp, Value};
 
@@ -18,12 +18,12 @@ fn computed() -> Value {
     Value::Expr(Box::new(Expr::Of(Prop::Power, ObjRef::Source)))
 }
 
-/// `f` at `row`: a routine site reads a computed value from the register its
+/// `f` at `row`: an op of a routine reads a computed value from the register its
 /// routine filled first (CR 608.2h), so it compiles through `compile_regs`.
 fn at(row: &gx_compile::filter::sites::Row, f: &Filter) -> Result<gx_prog::filter::Filter, String> {
     let st = Subtypes::default();
-    if row.site == Site::Routine {
-        return compile_regs(f, &st, &[(computed(), 0)]);
+    if row.fills == fills::ROUTINE {
+        return compile_regs(f, &st, &[(computed(), 0)], None);
     }
     compile_with(f, row.site, &st, row.fills)
 }
@@ -39,11 +39,11 @@ fn reading(fact: Fact) -> Filter {
         Fact::Defending => one(Filter::Controller(Relation::DefendingPlayerOfSource)),
         Fact::EventPlayer => one(Filter::Controller(Relation::EventSubject)),
         Fact::Counters => one(Filter::Counters {
-            kind: 1,
+            kind: gx_ir::effect::Counter::PlusOne,
             cmp: Cmp::Ge,
             value: Value::Fixed(1),
         }),
-        Fact::Printed => one(Filter::HasFamily(KeywordFamily::Convoke)),
+        Fact::Printed => one(Filter::HasFamily(KeywordFamily::AnyAbility)),
         Fact::Attached => one(Filter::AttachedTo(ObjRef::Source)),
         Fact::SourceCard => one(Filter::SameObject(ObjRef::SourceCard)),
         Fact::Mark => one(Filter::DealtDamageToControllerBySource),
@@ -137,6 +137,17 @@ fn target_reduction(f: Filter) -> Result<gx_compile::layout::Row, String> {
     gx_compile::layout::compile(&card, &Subtypes::default())
 }
 
+/// Shares a colour with a card in your graveyard (CR 109.3).
+fn shares_with_yours() -> Filter {
+    use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, SetProp, Zone};
+    let set = ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(PlayerSet::One(PlayerRef::You)),
+        filter: Filter::Any,
+    };
+    Filter::SharesWithSet(SetProp::Colours, Box::new(set))
+}
+
 /// The target reduction fills the status, history, subtype and commander
 /// facts of the object, and refuses the rest: unblocked, a chosen value, the
 /// attacked player and attachment state read a default there, each by its
@@ -168,6 +179,10 @@ fn a_target_reduction_refuses_the_facts_it_does_not_fill() {
         (
             all(Filter::AttachedTo(ObjRef::Source)),
             "engine:target reduction of an attachment",
+        ),
+        (
+            all(shares_with_yours()),
+            "engine:target reduction of another fact",
         ),
     ];
     for (f, name) in refused {
@@ -209,9 +224,13 @@ fn samples() -> Vec<Filter> {
         F::Commander,
         F::ChosenType,
         F::ChosenColour,
+        F::ChosenName,
+        F::ChosenQuality(gx_ir::filter::ChosenQuality::Parity),
+        F::Parity(Prop::ManaValue, true),
+        F::CounterParity(false),
         F::AttackingPlayer(r),
         F::Counters {
-            kind: 1,
+            kind: gx_ir::effect::Counter::PlusOne,
             cmp: Cmp::Ge,
             value: n,
         },
@@ -231,24 +250,45 @@ fn samples() -> Vec<Filter> {
         F::HasFamily(KeywordFamily::Convoke),
         F::AttackingPlayerOrWalker(r),
         F::Named("Stand-in".into()),
+        F::Nameless,
         F::SharesNameWith(ObjRef::Target(0)),
         F::CastFrom(Zone::Hand),
+        F::EnteredFrom(Zone::Graveyard),
+        F::ManaWasSpent,
         F::IsAttached,
+        F::WasCast,
         F::HadToAttack,
         F::BlockedBy(o),
         F::WasDealtDamageBy(o),
         F::ConvokedSource,
         F::DealtDamageTo(o),
+        F::Crewed(gx_ir::cost::PowerTap::Crew, o),
+        F::CrewedBy(gx_ir::cost::PowerTap::Saddle, o),
         F::BlockingObject(o),
         F::SharesWith(SharedProp::Colours, ObjRef::Target(0)),
         F::AttachedToMatching(Box::new(F::Type(CardType::Creature))),
         F::SharesColourAmong(ColourAmong::MostCommonPermanents),
         F::SharesColourAmong(ColourAmong::YourCreatures),
         F::HasTargetMatching(Box::new(F::Type(CardType::Creature))),
-        F::ArrivedThisTurn(Some(Zone::Battlefield)),
-        F::ArrivedThisTurn(None),
+        F::ArrivedThisTurn(Arrival::From(Zone::Battlefield)),
+        F::ArrivedThisTurn(Arrival::Anywhere),
+        F::CombatHistory(CombatHistory::BLOCKED_THIS_TURN),
+        F::CombatHistory(CombatHistory {
+            did: CombatHistory::ATTACKED | CombatHistory::BLOCKED,
+            this_combat: true,
+            with: None,
+        }),
+        F::CombatHistory(CombatHistory {
+            did: CombatHistory::BLOCKED | CombatHistory::WAS_BLOCKED,
+            this_combat: false,
+            with: Some(o),
+        }),
         F::Not(Box::new(F::WordPlace(0))),
-        F::Alike { prop: SharedProp::CreatureTypes, first: 0, none: true },
+        F::Alike {
+            prop: SharedProp::CreatureTypes,
+            first: 0,
+            none: true,
+        },
         F::Player(Box::new(gx_ir::players::Quality::Active)),
         F::FaceDown,
         F::StackAbility(gx_ir::filter::StackAbility::Any),
@@ -260,8 +300,12 @@ fn samples() -> Vec<Filter> {
         F::OneSameTarget,
         F::Blocked,
         F::Goaded,
+        F::Alone,
         F::Designated(gx_ir::filter::Designation::Monstrous),
         F::PowerVsToughness(Cmp::Lt),
+        F::CounterParity(true),
+        F::TotalSize(Cmp::Le, 5),
+        F::BaseSize(Prop::Power, Cmp::Eq, Some(2)),
         F::HasAttached(Box::new(F::Subtype("Aura".into()))),
         F::NthCast(Box::new(F::Any), 1),
         F::Warped,
@@ -299,6 +343,10 @@ fn listed(f: &Filter) {
         | F::Commander
         | F::ChosenType
         | F::ChosenColour
+        | F::ChosenName
+        | F::ChosenQuality(_)
+        | F::Parity(..)
+        | F::CounterParity(_)
         | F::AttackingPlayer(_)
         | F::Counters { .. }
         | F::DealtDamageToControllerBySource
@@ -317,24 +365,44 @@ fn listed(f: &Filter) {
         | F::HasFamily(_)
         | F::AttackingPlayerOrWalker(_)
         | F::Named(_)
+        | F::Nameless
         | F::SharesNameWith(_)
         | F::CastFrom(_)
+        | F::EnteredFrom(_)
+        | F::ManaWasSpent
         | F::IsAttached
+        | F::WasCast
+        | F::WasCastByYou
         | F::HadToAttack
         | F::Blocked
         | F::Goaded
+        | F::Alone
         | F::Designated(_)
         | F::PowerVsToughness(_)
+        | F::TotalSize(..)
+        | F::BaseSize(..)
         | F::ActivatedThisTurn
         | F::BlockedBy(_)
         | F::BlockingObject(_)
         | F::WasDealtDamageBy(_)
         | F::DealtDamageTo(_)
+        | F::Crewed(..)
+        | F::CrewedBy(..)
         | F::ConvokedSource
         | F::HasAttached(_)
         | F::DealtDamageToPlayer { .. }
+        | F::CountersPut { .. }
+        | F::Paired { .. }
+        | F::AttackedLastTurn { .. }
+        | F::HasDealtDamage { .. }
+        | F::CreatedWith
+        | F::ThisTurn(_)
+        | F::CombatHistory(_)
+        | F::Stickered(_)
         | F::SharesWith(..)
         | F::SharesColourAmong(_)
+        | F::SharesWithSet(..)
+        | F::SharesWithOther(..)
         | F::AttachedToMatching(_)
         | F::HasTargetMatching(_)
         | F::NthCast(..)
@@ -348,6 +416,8 @@ fn listed(f: &Filter) {
         | F::WordPlace(_)
         | F::Alike { .. }
         | F::Player(_)
+        | F::AttachedToPlayer(_)
+        | F::ControllerHas { .. }
         | F::FaceDown => {}
     }
 }
@@ -476,6 +546,51 @@ fn blocking_an_object_compiles_and_gates_sites() {
     );
 }
 
+/// CR 508.1b, 603.2: "attacking that player" of a trigger has an atom of its own, and only where
+/// both the attacks and the event's player are read: a static's scope, a cost and a trigger's
+/// subject refuse it, and so does a filter that asks about the source's pairs beside it.
+#[test]
+fn attacking_the_events_player_compiles_and_gates_sites() {
+    use gx_prog::filter::atom;
+    let st = Subtypes::default();
+    let that = Filter::AttackingPlayer(Relation::EventSubject);
+    let kind = |f: Filter, site, fl| compile_with(&f, site, &st, fl).map(|c| c.atoms[0].kind);
+    assert_eq!(
+        kind(that.clone(), Site::Routine, fills::ROUTINE),
+        Ok(atom::ATTACKING_EVENT_PLAYER)
+    );
+    for (site, fl) in [
+        (Site::Static, fills::SCOPE),
+        (Site::Cost, 0),
+        (Site::TriggerSubject, 0),
+        (Site::Combat, 0),
+        (Site::Other, 0),
+    ] {
+        assert!(kind(that.clone(), site, fl).is_err());
+    }
+    let two = Filter::AllOf(vec![that, Filter::BlockingObject(ObjRef::Source)]);
+    assert!(kind(two, Site::Routine, u16::MAX).is_err());
+}
+
+/// CR 508.1b, 607.2d: "attacking the chosen player" is read by the scope of a static alone, and never
+/// beside a question about the source's pairs, whose answer has the same bit.
+#[test]
+fn attacking_the_chosen_player_compiles_in_a_scope_alone() {
+    use gx_prog::filter::atom;
+    let st = Subtypes::default();
+    let chosen = Filter::AttackingPlayer(Relation::ChosenPlayer);
+    let kind = |f: Filter, fl| compile_with(&f, Site::Other, &st, fl).map(|c| c.atoms[0].kind);
+    assert_eq!(
+        kind(chosen.clone(), fills::SCOPE),
+        Ok(atom::ATTACKING_CHOSEN_PLAYER)
+    );
+    for fl in [fills::ROUTINE, fills::COST, fills::TRIGGER, fills::COMBAT, fills::COND] {
+        assert!(kind(chosen.clone(), fl).is_err());
+    }
+    let two = Filter::AllOf(vec![chosen, Filter::BlockingObject(ObjRef::Source)]);
+    assert!(kind(two, fills::SCOPE).is_err());
+}
+
 #[test]
 fn was_dealt_damage_by_source_compiles_evaluates_and_gates_sites() {
     use gx_compile::filter::{compile, type_bit};
@@ -527,18 +642,18 @@ fn was_dealt_damage_by_source_compiles_evaluates_and_gates_sites() {
     );
 }
 
-/// Pre-cast spell sites (cost change, cast ban, flash grant, and library/cast
-/// permissions) refuse any filter that reads whether a spell is face down
+/// Pre-cast spell sites (cast ban, flash grant, and library/cast permissions)
+/// refuse any filter that reads whether a spell is face down
 /// (`Filter::FaceDown` or `Not(Filter::FaceDown)`), by name, because
-/// `face_candidate` does not carry `status::FACE_DOWN` while cost/payment
-/// changes are frozen (CR 708.4).
+/// `face_candidate` does not carry `status::FACE_DOWN` (CR 708.4). A cost change
+/// reads it: the casting says which way the card is cast
+/// (`scenarios/601/a-real-face-down-spell-costs-less-face-up-ff4b9723.scn`).
 #[test]
 fn face_down_spell_filters_refuse_at_pre_cast_sites() {
     use gx_compile::filter::FACE_DOWN_SPELL;
     use gx_ir::ability::{Ability, Repl};
     use gx_ir::card::Card;
     use gx_ir::change::Change;
-    use gx_ir::costred::{CostMod, Scale, Who};
     use gx_ir::filter::{PlayerRef, PlayerSet, Zone};
     use gx_ir::keyword::Keyword;
     use gx_ir::statics::{Scope, StaticAbility};
@@ -551,18 +666,7 @@ fn face_down_spell_filters_refuse_at_pre_cast_sites() {
     ];
     for f in variants {
         let bf = || Box::new(f.clone());
-        let cases: [(&str, Ability); 7] = [
-            (
-                "cost change",
-                Ability::CostMod(Box::new(CostMod {
-                    who: Who::You,
-                    spells: f.clone(),
-                    pips: vec![(None, 1)],
-                    increase: false,
-                    coloured_only: false,
-                    scale: Scale::Fixed,
-                })),
-            ),
+        let cases: [(&str, Ability); 6] = [
             (
                 "cast ban",
                 Ability::Replacement(Repl::CantCast {
@@ -623,6 +727,7 @@ fn face_down_spell_filters_refuse_at_pre_cast_sites() {
                         free: false,
                         your_turn: false,
                         any_number: false,
+                        lands: false,
                     }],
                     cond: None,
                 }),
@@ -728,6 +833,27 @@ fn a_trigger_asks_only_a_creature_that_is_still_there_if_it_is_goaded() {
     assert_eq!(row(&TriggerEvent::Leaves(Filter::Goaded)), gone);
 }
 
+/// CR 506.5, 603.10a: "attacking alone" is asked of a target and of a creature that leaves the
+/// battlefield, and nowhere else.
+#[test]
+fn only_a_target_and_a_creature_that_leaves_are_asked_if_they_are_alone() {
+    use gx_ir::ability::TriggerEvent;
+    let st = Subtypes::default();
+    let site = gx_compile::filter::ALONE_SITE.to_owned();
+    for row in SITES {
+        let got = compile_with(&Filter::Alone, row.site, &st, row.fills).map(|f| f.reads_alone());
+        let ok = [fills::TRIGGER, fills::TARGET].contains(&row.fills);
+        let want = if ok { Ok(true) } else { Err(site.clone()) };
+        assert_eq!(got, want, "{}", row.name);
+    }
+    let row = |event: &TriggerEvent| {
+        let body = gx_ir::effect::Body::default();
+        gx_compile::layout::trigger_row(event, &body, &st).map(|r| r.filter.reads_alone())
+    };
+    assert_eq!(row(&TriggerEvent::Leaves(Filter::Alone)), Ok(true));
+    assert_eq!(row(&TriggerEvent::Attacks(Filter::Alone)), Err(site));
+}
+
 /// CR 702.33d, 707.2: "kicked" reads the kicker from the face the object has, which a copy
 /// effect changes on a permanent, so it is asked of a spell only: a cast trigger's subject here.
 #[test]
@@ -757,5 +883,29 @@ fn only_a_spell_is_asked_if_it_was_kicked() {
         TriggerEvent::Leaves(paid.clone()),
     ] {
         assert_eq!(row(&gone), Err(KICKED_SITE.to_owned()));
+    }
+}
+
+/// CR 109.4, 611.3a: `CONTROLLER_HAS` is evaluated out-of-line only in target legality
+/// (`fills::TARGET`) and static scopes (`fills::SCOPE`), so every other filter site refuses it.
+#[test]
+fn controller_has_compiles_at_target_and_scope_and_refuses_elsewhere() {
+    use gx_ir::filter::CardType;
+    use gx_ir::value::Cmp;
+    use gx_prog::filter::{atom, needs};
+    let st = Subtypes::default();
+    let f = Filter::ControllerHas {
+        cmp: Cmp::Ge,
+        count: 1,
+        filter: Box::new(Filter::Type(CardType::Land)),
+    };
+    let refused = Err("engine:filter controller has".to_owned());
+    for row in SITES {
+        let got = compile_with(&f, row.site, &st, row.fills)
+            .map(|pf| pf.holds(atom::CONTROLLER_HAS));
+        let ok = row.fills == fills::TARGET
+            || row.fills | needs::MARK == fills::SCOPE | needs::MARK;
+        let want = if ok { Ok(true) } else { refused.clone() };
+        assert_eq!(got, want, "{}", row.name);
     }
 }

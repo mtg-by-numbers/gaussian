@@ -61,7 +61,7 @@ offered mode 3
 not-offered mode 4
 
 [actions]
-p1 choose 3
+p1 choose @walker
 
 [expect]
 attacking @drake

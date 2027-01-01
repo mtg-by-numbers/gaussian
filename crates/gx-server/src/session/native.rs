@@ -48,6 +48,7 @@ impl<P: Program> Session<P> {
         policy: &mut Baseline,
         facts: Option<&CardFacts>,
     ) -> Option<Answer> {
+        let tag = self.tag()?;
         let State::Posed(p) = &mut self.state else {
             return None;
         };
@@ -55,12 +56,39 @@ impl<P: Program> Session<P> {
         if d.answerer != seat {
             return None;
         }
-        let ordinal = self.ordinals.get(usize::from(seat) % N).copied()?;
+        let extra = if d.kind == gx_core::control::DecisionKind::DeclareAttackers {
+            self.attacks.len() as u32
+        } else {
+            0
+        };
+        let ordinal = self
+            .ordinals
+            .get(usize::from(seat) % N)
+            .copied()?
+            .wrapping_add(extra);
         // The option list is the session's and the policy answers over its
         // own store: lend the codes to the call and take them back, so no
-        // decision's list is copied. Nothing returns early while they are
+        // decision's list is copied when the engine's order already matches
+        // the wire. Where an option names a hidden or drawn-number object,
+        // native bots get the wire's `told_order` so both see the same
+        // options in the same order. Nothing returns early while `codes` are
         // out (the `?` above is before the take).
-        let codes = core::mem::take(&mut p.codes);
+        let buffered = self.attacking() && !self.attacks.is_empty();
+        let codes = if buffered {
+            let State::Posed(p) = &self.state else {
+                return None;
+            };
+            let p = p.clone();
+            let chosen = self.attacks.clone();
+            self.remaining_attacks(&p, &chosen)
+        } else {
+            let State::Posed(p) = &mut self.state else {
+                return None;
+            };
+            core::mem::take(&mut p.codes)
+        };
+        let ordered = crate::view::told_order(&mut self.g, &self.nums, seat, &d, &codes);
+        let list = ordered.as_deref().unwrap_or(&codes);
         let pulled = policy.info().needs_chars && self.pull_chars();
         let cx = Ctx {
             seed: self.setup.seed,
@@ -73,13 +101,13 @@ impl<P: Program> Session<P> {
             names: self.prog.choosable_names(),
             facts,
         };
-        let i = gx_policy::answer_with_facts(policy, &mut *self.g, chars, &d, &codes, &cx, attach);
-        let id = codes.get(usize::from(i)).or(codes.first()).copied();
-        if let State::Posed(p) = &mut self.state {
+        let i = gx_policy::answer_with_facts(policy, &mut *self.g, chars, &d, list, &cx, attach);
+        let id = list.get(usize::from(i)).or(list.first()).copied();
+        if !buffered && let State::Posed(p) = &mut self.state {
             p.codes = codes;
         }
         Some(Answer {
-            tag: d.tag,
+            tag,
             ids: vec![id?],
         })
     }

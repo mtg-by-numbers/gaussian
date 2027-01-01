@@ -1,0 +1,46 @@
+# Card A (Oracle id 10403a8c) of p2 stops the activated abilities of artifacts and creatures that
+# are no mana abilities, whoever controls them (CR 602.5, 605.1a). p1 may still tap a creature and
+# an artifact for mana, and may use a planeswalker, which is neither. The artifact leaves and all of
+# it works again.
+scenario a-real-ban-on-abilities-of-creatures-leaves-their-mana-abilities
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag activate prohibition oracle multiplayer
+engine-only "what the players are offered is the fact: the op only takes the permanent with the ban away"
+def "Stand-in Orb" oracle 10403a8c-2534-421e-8809-5fc019623452
+def "Stand-in Pinger" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Stand-in Giant" oracle adff8c13-8909-47d0-acad-ba63597f2e96
+def "Stand-in Idol" oracle 0e2575be-c596-4c8c-bf07-7941ca065721
+def "Stand-in Walker" oracle 1d37b453-f10c-42f2-8390-626a8a8eb27c
+
+[setup]
+card p2 battlefield "Stand-in Orb" as @orb
+card p1 battlefield "Stand-in Pinger" as @ping
+card p1 battlefield "Stand-in Giant" as @giant
+card p1 battlefield "Stand-in Idol" as @idol
+card p1 battlefield "Stand-in Walker" as @walk counter loyalty 3
+mana p1 {R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @ping 0
+offered activate @giant 0
+not-offered activate @giant 1
+offered activate @idol 0
+not-offered activate @idol 1
+offered activate @walk 0
+
+[actions]
+p1 op MOVE @orb graveyard
+
+[expect]
+offered activate @ping 0
+offered activate @giant 0
+offered activate @idol 1

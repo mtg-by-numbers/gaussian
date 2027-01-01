@@ -1,0 +1,75 @@
+# 3407eb6e escapes and stays. Destroyed and put onto the battlefield without being cast: it did not escape, so it is
+# sacrificed, also when it escaped before.
+scenario a-real-creature-put-onto-the-battlefield-did-not-escape
+cites 702.138b
+source cr-rule 702.138b
+seats 4
+format commander
+tag keyword escape trigger oracle multiplayer
+def "Card A" oracle 3407eb6e-b74d-4159-a801-d7163937953c
+def "Card B" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 graveyard "Card A" as @u
+card p1 graveyard "Card B" as @g1
+card p1 graveyard "Card B" as @g2
+card p1 graveyard "Card B" as @g3
+card p1 graveyard "Card B" as @g4
+card p1 graveyard "Card B" as @g5
+card p1 graveyard "Card B" as @g6
+card p1 graveyard "Card B" as @g7
+card p1 graveyard "Card B" as @g8
+card p1 graveyard "Card B" as @g9
+card p1 graveyard "Card B" as @g10
+mana p1 {R}{R}{W}{W}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @u as escape
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+p1 choose @g4
+p1 choose @g5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 1
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @u battlefield
+life p2 37
+
+[actions]
+p1 op DESTROY @u
+p1 op PUT_ONTO_BATTLEFIELD @u p1 0
+p1 order 1
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @u graveyard
+life p2 34
+stack 0

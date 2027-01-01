@@ -3,7 +3,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use super::super::{ABILITIES, trigger_routine};
+use super::super::{ability_routine, trigger_routine};
 use gx_compile::layout::Row;
 use gx_prog::filter::Filter;
 use gx_prog::side;
@@ -23,11 +23,8 @@ pub(super) fn rows(rows: &[Row]) -> Result<Vec<(u32, Filter)>, String> {
             Ok(())
         };
         put(Some(card), &r.created_filters)?;
-        for (i, a) in (0u16..).zip(&r.abilities) {
-            put(
-                card.checked_mul(8).map(|c| ABILITIES + c + i),
-                &a.created_filters,
-            )?;
+        for (i, a) in (0u8..).zip(&r.abilities) {
+            put(ability_routine(card, i), &a.created_filters)?;
         }
         for (i, t) in (0u8..).zip(&r.triggers) {
             put(trigger_routine(card, i), &t.created_filters)?;

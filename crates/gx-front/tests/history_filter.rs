@@ -84,20 +84,19 @@ fn the_release_filter_lowers_to_the_history_atom() {
 }
 
 /// Any other window, measure, grouping, kind, source, recipient or
-/// comparison keeps a named refusal (a combat window or another measure is the
-/// census's own refusal, since only this turn's occurrences are lowered).
+/// comparison keeps a named refusal: only this turn's occurrences are lowered.
 #[test]
 fn every_other_history_shape_refuses() {
     let cases = [
         (
             r#""window":"ThisTurn""#,
             r#""window":"ThisCombat""#,
-            "HistoryWindow::ThisCombat",
+            "history window",
         ),
         (
             r#""measure":"Occurrences""#,
             r#""measure":"Total""#,
-            "HistoryMeasure::Total",
+            "history measure",
         ),
         (
             r#""grouping":"SourceRecipient""#,
@@ -139,11 +138,53 @@ fn every_other_history_shape_refuses() {
         let Err(e) = r else {
             panic!("{to} must refuse");
         };
-        let named = if why.starts_with("History") {
-            why.to_owned()
-        } else {
-            format!("shape:{why}")
-        };
-        assert!(e.contains(&named), "{to}: {e:?}");
+        assert!(e.contains(&format!("shape:{why}")), "{to}: {e:?}");
     }
+}
+
+/// A face of `types` whose activated ability asks whether this object or another object of
+/// `asked` entered the battlefield under its controller's control this turn.
+fn this_or_another_face(types: &str, asked: &str) -> FaceRec {
+    let card = format!(
+        r#"{{"abilities":[{{"args":{{
+            "announcement":{{"modes":null,"targets":[]}},
+            "body":{{"instructions":[{{"args":{{"operation":{{"args":{{
+                "players":{{"args":{{"kind":"AbilityController"}},"kind":"One"}},
+                "amount":{{"args":1,"kind":"Constant"}}}},"kind":"GainLife"}},"result":4294967295}},"kind":"Effect"}}]}},
+            "cost":{{"parts":["TapSymbol"]}},
+            "limits":{{"activators":null,"condition":{{"args":{{
+                "left":{{"args":{{
+                    "event":{{"ZoneChange":{{"from":null,"objects":{{"args":[
+                        {{"args":[
+                            {{"args":[{{"args":"{asked}","kind":"CardType"}},{{"args":{{"args":{{"kind":"Source"}},"kind":"SameObject"}},"kind":"Not"}}],"kind":"AllOf"}},
+                            {{"args":{{"kind":"Source"}},"kind":"SameObject"}}
+                        ],"kind":"AnyOf"}},
+                        {{"args":{{"args":{{"kind":"AbilityController"}},"kind":"One"}},"kind":"ControlledBy"}}
+                    ],"kind":"AllOf"}},"to":"Battlefield"}}}},
+                    "measure":"Occurrences","window":"ThisTurn"}},"kind":"EventHistory"}},
+                "test":{{"args":{{"comparison":"GreaterOrEqual","value":{{"args":1,"kind":"Constant"}}}},"kind":"Compare"}}}},
+                "kind":"Compare"}},
+                "keyword":null,"modifiers":[],"once":false,"once_each_turn":false,"sorcery":false}},
+            "origin":"Ordinary"}},"kind":"Activated"}}],
+            "characteristics":{{"card_types":["{types}"],"color_indicator":[],"defense":null,"loyalty":null,
+                "mana_cost":[{{"Generic":2}}],"power_toughness":null,"subtypes":[],"supertypes":[]}}}}"#
+    );
+    face_rec(&card)
+}
+
+/// CR 400.7, 205.2: "this enchantment or another creature entered" cannot drop the source
+/// branch, because an enchantment is not a creature; the read refuses by shape.
+#[test]
+fn this_enchantment_or_another_creature_refuses() {
+    let err = lower::lower(&this_or_another_face("Enchantment", "Creature"))
+        .expect_err("the source is not a creature");
+    assert!(err.contains("shape:history zone change"), "{err}");
+}
+
+/// CR 400.7, 205.2: "this artifact or another artifact entered" is the one case the text
+/// proves, so the source branch can be dropped and the face lowers.
+#[test]
+fn this_artifact_or_another_artifact_lowers() {
+    lower::lower(&this_or_another_face("Artifact", "Artifact"))
+        .expect("the source is printed as an artifact");
 }

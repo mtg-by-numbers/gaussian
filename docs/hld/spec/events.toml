@@ -31,7 +31,7 @@ listened_unchecked = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 
 
 [sets]
 # The full write-set of ZoneMove, owned by 03; Draw and PushSpell share it.
-MOVE = ["ZONE", "INCARNATION", "ORDER", "LKI", "TIMESTAMP", "CONTROLLER", "CONTROL_SINCE", "KNOWN", "TAPPED", "PHASING", "FACE_DOWN", "CHARS_BASE", "COUNTERS", "DAMAGE", "DEATHTOUCHED", "ATTACH", "DESIGNATION", "SEAT_MARKS", "COMBAT", "STACK", "CE", "PILE", "CONTROL", "TALLY"]
+MOVE = ["ZONE", "INCARNATION", "ORDER", "LKI", "TIMESTAMP", "CONTROLLER", "CONTROL_SINCE", "KNOWN", "TAPPED", "PHASING", "FACE_DOWN", "CHARS_BASE", "COUNTERS", "DAMAGE", "DEATHTOUCHED", "ATTACH", "DESIGNATION", "SEAT_MARKS", "COMBAT", "STACK", "CE", "PILE", "CONTROL", "TALLY", "STICKERS"]
 
 [[free]]
 start = 66
@@ -74,7 +74,7 @@ ordinal = 0
 name = "ZoneMove"
 group = "zone"
 writes = ["MOVE", "PENDING", "SHIELDS"]
-payload = [{ operand = "a", width = 32, means = "obj; with Create, slot (low 16) and base card (high 16)" }, { operand = "seat", width = 4, means = "the departed seat whose cards are dropped (800.4b); also the controller a card enters under when an effect (Cause::Effect) puts it onto the battlefield from a zone other than the stack (110.2a, 400.6)" }, { operand = "b", width = 32, means = "with Create: card, face, owner; any other move onto the battlefield: the face it enters with (low 4 bits, 0 the main face), bit 8 transformed (712.9, 712.11a) and bit 9 tapped (614.1d)" }, { operand = "c", width = 24, means = "to zone and position" }, { operand = "cause", width = 8, means = "" }, { operand = "flags", width = 4, means = "with Create: token 1, copy 2" }]
+payload = [{ operand = "a", width = 32, means = "obj; with Create, slot (low 16) and base card (high 16)" }, { operand = "seat", width = 4, means = "the departed seat whose cards are dropped (800.4b); also the controller a card enters under when an effect (Cause::Effect) puts it onto the battlefield from a zone other than the stack (110.2a, 400.6)" }, { operand = "b", width = 32, means = "with Create: card, face, owner; any other move onto the battlefield: the face it enters with (low 4 bits, 0 the main face), bit 8 transformed (712.9, 712.11a) and bit 9 tapped (614.1d); any other move into a library: bit 5 in a random order with others, bit 6 every player sees which card moves, so who knew it still does (401.2), bits 8 to 15 the seats that know the card there (400.2, 401.4); with cause `Cease`: the card, when it lay face down and is revealed as its owner leaves (708.9, 702.143f), or the melded permanent it is part of" }, { operand = "c", width = 24, means = "to zone and position" }, { operand = "cause", width = 8, means = "" }, { operand = "flags", width = 4, means = "with Create: token 1, copy 2" }]
 names = "destroy (701.8), sacrifice (701.21), exile (701.13), discard (701.9), mill (701.17), counter (701.6), return, put onto the battlefield; `Destroy`, `Discard`, `Sacrifice`, `CeaseToExist`"
 
 [[kind]]
@@ -130,7 +130,7 @@ ordinal = 7
 name = "Tap"
 group = "status"
 writes = ["TAPPED"]
-payload = [{ operand = "a", width = 32, means = "obj" }]
+payload = [{ operand = "a", width = 32, means = "obj" }, { operand = "seat", width = 4, means = "who taps it, none for its controller" }]
 names = "tap (701.26)"
 
 [[kind]]
@@ -162,7 +162,7 @@ ordinal = 11
 name = "TurnFaceUp"
 group = "status"
 writes = ["FACE_DOWN", "CHARS_BASE", "KNOWN", "TIMESTAMP"]
-payload = [{ operand = "a", width = 32, means = "obj" }]
+payload = [{ operand = "a", width = 32, means = "obj" }, { operand = "seat", width = 4, means = "who turns it face up, none for a card revealed as it is cast" }]
 names = "turn face up (701.40, 702.37)"
 
 [[kind]]
@@ -420,7 +420,7 @@ ordinal = 43
 name = "AddStep"
 group = "turn"
 writes = ["TURN_PLAN"]
-payload = [{ operand = "c", width = 24, means = "step id, after" }]
+payload = [{ operand = "c", width = 24, means = "step id, the step it follows, and a second phase that follows it" }, { operand = "b", width = 32, means = "the waiting entry it may join, or 0" }, { operand = "flags", width = 4, means = "split 1, drop 2" }]
 names = "500.8"
 
 [[kind]]
@@ -460,7 +460,7 @@ ordinal = 48
 name = "CeAdd"
 group = "effect"
 writes = ["CE", "TIMESTAMP"]
-payload = [{ operand = "c", width = 24, means = "ce record" }, { operand = "a", width = 32, means = "payload offset of the staged record" }, { operand = "flags", width = 4, means = "keep the staged stamp 1" }]
+payload = [{ operand = "c", width = 24, means = "ce record" }, { operand = "a", width = 32, means = "payload offset of the staged record" }, { operand = "flags", width = 4, means = "keep the staged stamp 1; no staged record, the row is it: `a` the object, `b` the parts 2" }]
 names = "611.2"
 
 [[kind]]
@@ -484,8 +484,8 @@ ordinal = 51
 name = "DelayedAdd"
 group = "effect"
 writes = ["DELAYED", "LKI"]
-payload = [{ operand = "c", width = 24, means = "delayed record" }]
-names = "603.7"
+payload = [{ operand = "c", width = 24, means = "delayed record" }, { operand = "cause", width = 8, means = "bit 0: no new record, record c takes the staged 36-word LKI image as its source's; bit 1: the image is followed by its facts word, 4 u16 words" }]
+names = "603.7, 603.7d, 608.2h"
 
 [[kind]]
 ordinal = 52
@@ -532,7 +532,7 @@ ordinal = 57
 name = "Chance"
 group = "random"
 writes = ["RNG"]
-payload = [{ operand = "a", width = 32, means = "bound" }, { operand = "b", width = 32, means = "value" }, { operand = "cause", width = 8, means = "purpose: coin, die, pick, planar, seating" }, { operand = "flags", width = 4, means = "source" }]
+payload = [{ operand = "a", width = 32, means = "bound" }, { operand = "b", width = 32, means = "value" }, { operand = "cause", width = 8, means = "purpose: coin, die, pick, planar, seating" }, { operand = "c", width = 24, means = "marks: bit 23 changed (value in bits 0 to 15), bit 22 superseded by a reroll, bit 21 not called" }, { operand = "flags", width = 4, means = "source" }]
 names = "flip a coin (705), roll a die (706), random choice; `CoinFlipped`, `DieRolled`, `DieRerolled`, `RandomChosen`"
 
 [[kind]]
@@ -547,9 +547,9 @@ names = "concede (104.3a), 800.4a; `PlayerLeft`; `COMBAT`: the left rows of its 
 ordinal = 59
 name = "GameOver"
 group = "game"
-writes = ["SEAT_STATUS", "GAME"]
+writes = ["SEAT_STATUS", "GAME", "KNOWN"]
 payload = [{ operand = "b", width = 32, means = "seat mask of winners" }]
-names = "104.2"
+names = "104.2; `KNOWN`: every face-down permanent and spell and every foretold card is revealed (708.9, 702.143f)"
 
 [[kind]]
 ordinal = 60
@@ -595,10 +595,10 @@ names = "a stack object's targets and choice pools: 601.2b, 601.2c, 601.2d, 115.
 ordinal = 96
 name = "StickerPut"
 group = "deferred"
-writes = ["STICKERS"]
+writes = ["STICKERS", "TIMESTAMP"]
 deferred = "Stickers"
 deferred_cr = "123.3, 123.3d"
-payload = [{ operand = "a", width = 32, means = "obj" }, { operand = "c", width = 24, means = "sticker record" }]
+payload = [{ operand = "a", width = 32, means = "obj" }, { operand = "seat", width = 4, means = "the sticker's owner (123.3b)" }, { operand = "b", width = 32, means = "the place of a name sticker's word: after that many words of the name (123.6b); 0 for any other" }, { operand = "c", width = 24, means = "the card id of its sheet (low 16), its number on the sheet, 0 to 9 (high 8)" }]
 names = "reserved for Stickers (123.3, 123.3d), 15"
 
 [[kind]]
@@ -699,7 +699,7 @@ names = "copy a spell or ability on the stack (707.10, 707.10b): the copy keeps 
 ordinal = 80
 name = "ShieldEnd"
 group = "effect"
-writes = ["SHIELDS"]
+writes = ["SHIELDS", "LKI"]
 payload = [{ operand = "c", width = 24, means = "shield record" }]
 names = "514.2, 615.1, 800.4a: a prevention shield's duration ends (cleanup) or its source's owner, its recipient or its recipient's owner leaves; the row is freed and zeroed"
 
@@ -740,16 +740,16 @@ ordinal = 85
 name = "PendingLki"
 group = "effect"
 writes = ["PENDING", "LKI"]
-payload = [{ operand = "c", width = 24, means = "pending record" }, { operand = "cause", width = 8, means = "bit 0: the image is followed by the source's facts word, 4 u16 words (D-ARCH1); a payload without it reads as today; bit 1: the row keeps what the source is attacking" }]
+payload = [{ operand = "c", width = 24, means = "pending record" }, { operand = "cause", width = 8, means = "bit 0: the image is followed by the source's facts word, 4 u16 words (D-ARCH1); a payload without it reads as today; bit 1: the row keeps what the source is attacking; bit 3: it keeps the source's stickers" }]
 names = "603.3, 608.2h, 702.33d: captures a source LKI image (36-word staged payload) onto a live pending trigger whose source_lki is NO_LKI when its source leaves its zone before TriggerPut"
 
 [[kind]]
 ordinal = 86
 name = "ShieldAdd"
 group = "effect"
-writes = ["SHIELDS"]
-payload = [{ operand = "c", width = 24, means = "shield record" }, { operand = "a", width = 32, means = "payload offset of the staged record" }]
-names = "615.1a, 615.7: a prevention effect creates a shield: takes a free row of the shield pool and writes the staged record"
+writes = ["SHIELDS", "LKI"]
+payload = [{ operand = "c", width = 24, means = "shield record" }, { operand = "a", width = 32, means = "payload offset of the staged record" }, { operand = "cause", width = 8, means = "bit 0: no new record, record c takes the staged 36-word LKI image as its source's; bit 1: the image is followed by its facts word, 4 u16 words" }]
+names = "608.2h, 615.1a, 615.7: a prevention effect creates a shield: takes a free row of the shield pool and writes the staged record"
 
 [[kind]]
 ordinal = 87

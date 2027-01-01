@@ -1,0 +1,60 @@
+# "Can't be the target of abilities your opponents control" (CR 113.8, 608.2b): p1's own creature has an
+# ability that p1 aims at p1's legend. In response p2 takes that creature. The ability on the stack is still
+# p1's, so the legend is still a legal target and is dealt the damage. The creature, now p2's, may not aim at it.
+scenario a-real-ability-of-a-creature-that-changed-hands-is-still-its-controllers
+cites 113.8 101.2
+source cr-rule 113.8
+seats 4
+format commander
+tag target static control multiplayer oracle
+def "Stand-in Captain" oracle 546201d0-3fa5-44e4-a526-ab0945711e49
+def "Stand-in Mage" oracle 5e961d15-5972-4e4b-9385-1cd7cd7c6bbe
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Order" oracle adf41d29-403d-4936-9689-3148d103e700
+
+[setup]
+card p1 battlefield "Stand-in Captain" as @cap
+card p1 battlefield "Stand-in Mage" as @mage
+card p1 battlefield "Stand-in Bear" as @bear1
+card p1 battlefield "Stand-in Bear" as @bear2
+card p2 hand "Stand-in Order" as @order
+mana p2 {U}{3}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @mage
+p1 choose target @cap
+p1 pass
+p2 cast @order
+p2 choose target @mage
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @mage p2
+damage @cap 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @cap 1
+
+[actions]
+p1 pass
+p2 activate @mage
+
+[expect]
+offered target @bear1
+not-offered target @cap
+decision p2 choose

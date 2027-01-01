@@ -1,0 +1,54 @@
+# A real enchantment (Oracle id 6a47865c), board 2 of 2, played on its own text and rulings.
+scenario a-real-enchantment-6a47865c-2
+cites 603.3 608.1
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle 6a47865c-8fa2-4cb2-aebf-8009c065395f
+def "Stand-in B" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Stand-in C" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Stand-in D" oracle ec49dfcf-d16d-4621-af4b-4a6f09043221
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 battlefield "Card Under Test" as @s
+card p1 battlefield "Stand-in B" as @k counter +1/+1 1
+card p1 hand "Stand-in C" as @l
+card p1 battlefield "Stand-in D" as @r
+card p1 hand "Stand-in C" as @l2
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @l target @k
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+
+[actions]
+p1 cast @l2 target @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+decision p1 priority

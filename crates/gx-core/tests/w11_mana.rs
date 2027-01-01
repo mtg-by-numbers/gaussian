@@ -64,13 +64,13 @@ const SPELLS: u16 = 60;
 /// Card type bits (02-signature order).
 use gx_compile::layout::types::{ARTIFACT, CREATURE, ENCHANTMENT, INSTANT, SORCERY};
 
-/// Restriction classes, as `gx_ir::mana::ManaMore::class` codes them: the
+/// Restriction classes, as `gx-compile::routine::mana::class` codes them: the
 /// spell use in bits 3 to 5, the ability use in bits 0 to 2 (creature 2,
 /// artifact 3).
 const WELL_KIND: u8 = 2 << 3;
 const GEAR_KIND: u8 = 3 << 3 | 3;
 /// The first subtype class (CR 106.6, 205.3): the subtype at index 0 of the
-/// program's `mana_subtypes` list, the Angel id below.
+/// program's `mana_only` list, the Angel id below.
 const ANGEL_KIND: u8 = 64;
 /// The second subtype class: a non-creature enchantment subtype at index 1.
 const SHRINE_KIND: u8 = 65;
@@ -292,8 +292,8 @@ impl Program for Book {
     }
     fn subtypes(&self, card: u16, face: u8) -> gx_prog::filter::Subtypes {
         match (card, face) {
-            (ANGEL | MORPH_ANGEL, 0) | (ADV_ANGEL, 0) | (MDFC_ANGEL, 1) => [ANGEL_SUB, 0, 0, 0],
-            (CHANGELING_SPELL, 0) => [OTHER_CREATURE_SUB, 0, 0, 0],
+            (ANGEL | MORPH_ANGEL, 0) | (ADV_ANGEL, 0) | (MDFC_ANGEL, 1) => [ANGEL_SUB, 0, 0, 0, 0, 0],
+            (CHANGELING_SPELL, 0) => [OTHER_CREATURE_SUB, 0, 0, 0, 0, 0],
             _ => [0; gx_prog::filter::SUBTYPE_CELLS],
         }
     }
@@ -304,8 +304,9 @@ impl Program for Book {
             _ => 0,
         }
     }
-    fn mana_subtypes(&self) -> &[u16] {
-        &[ANGEL_SUB, SHRINE_SUB]
+    fn mana_only(&self) -> &[gx_prog::mana_only::Row] {
+        use gx_prog::mana_only::{Row, of_subtype};
+        const { &[Row::spells(of_subtype(ANGEL_SUB)), Row::spells(of_subtype(SHRINE_SUB))] }
     }
 }
 

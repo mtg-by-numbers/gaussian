@@ -1,0 +1,31 @@
+# 4a17fb46 on one of two creatures with an ability for {1}: that asks {4}, the other creature its {1}. 3 mana are there.
+scenario an-ability-of-a-real-bonded-creature-is-not-offered-for-three-mana
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag oracle costs activate multiplayer
+def "Stand-in Bond" oracle 4a17fb46-70db-4c9a-ac0e-dfc774345673
+def "Stand-in Merfolk" oracle 05f3638f-3c66-47bb-8a82-ad173e152573
+
+[setup]
+card p1 battlefield "Stand-in Merfolk" as @a
+card p1 battlefield "Stand-in Merfolk" as @b
+card p2 battlefield "Stand-in Bond" as @x attached @a
+mana p1 {C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @a
+offered activate @b
+
+[actions]
+p1 activate @b
+
+[expect]
+pool p1 2

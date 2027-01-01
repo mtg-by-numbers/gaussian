@@ -1,0 +1,25 @@
+# Four seats. Two creatures of power 3 and 2 would take {5} off together. Up to one is tapped, so the cast is not listed.
+scenario a-real-harmonize-cast-taps-one-creature-only
+cites 702.180a
+source cr-rule 702.180a
+seats 4
+format commander
+tag keyword graveyard cost oracle multiplayer
+def "Draw Stand" oracle c5da5c31-0cf1-4393-8701-eda7880ecebc
+def "Bear Stand" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Three Stand" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+
+[setup]
+card p1 graveyard "Draw Stand" as @s
+card p1 battlefield "Three Stand" as @c
+card p1 battlefield "Bear Stand" as @d
+mana p1 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @s harmonize

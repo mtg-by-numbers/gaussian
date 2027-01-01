@@ -1,0 +1,70 @@
+# Four seats. CR 603.3: a real {2}{U}{B}{B} 4/4 Human Noble Rogue (Oracle id
+# 7c9e351d-2e6c-4050-9c3d-b15bb9255a4d) triggers on entry so target opponent
+# exiles a nontoken creature they control and then exiles a nonland card from
+# their graveyard. Targeting p2 lets p2 choose between two nontoken creatures
+# and then offers only the nonland graveyard card while excluding a land.
+scenario real-std-noble-etb-opponent-exiles-creature-and-gy-7c9e351d-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger etb opponent-choice exile graveyard multiplayer
+def "Stand-in Noble" oracle 7c9e351d-2e6c-4050-9c3d-b15bb9255a4d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wurm" oracle 03ad624e-71f6-4f72-8ce0-7700e83458d9
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Noble" as @nob
+card p2 battlefield "Stand-in Bear" as @p2b
+card p2 battlefield "Stand-in Wurm" as @p2w
+card p2 graveyard "Stand-in Bolt" as @gyspell
+card p2 graveyard "Stand-in Forest" as @gyland
+mana p1 {2}{U}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @nob
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @nob battlefield
+decision p1 choose
+
+[actions]
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose @p2b
+offered choose @p2w
+
+[actions]
+p2 choose @p2b
+
+[expect]
+decision p2 choose
+offered choose @gyspell
+not-offered choose @gyland
+
+[actions]
+p2 choose @gyspell
+
+[expect]
+zone @p2b exile
+zone @p2w battlefield
+zone @gyspell exile
+zone @gyland graveyard

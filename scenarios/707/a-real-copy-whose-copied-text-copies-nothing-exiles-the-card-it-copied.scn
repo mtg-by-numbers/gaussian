@@ -1,0 +1,38 @@
+scenario a-real-copy-whose-copied-text-copies-nothing-exiles-the-card-it-copied
+cites 707.9e 603.7c
+source cr-rule 707.9e
+seats 2
+format duel
+tag copy entry trigger reflexive chain none oracle
+def "Mind Trade" oracle 636cc915-9d1b-4ffe-9e74-795b78663911
+def "Echo" oracle 895527a6-e3b2-454d-a3be-c0036630ec73
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Mind Trade" as @e
+card p2 graveyard "Echo" as @x
+card p2 graveyard "Bear" as @b
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+p1 choose @x
+p1 choose 0
+
+[expect]
+stats @e 4 4
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @x exile
+zone @b graveyard

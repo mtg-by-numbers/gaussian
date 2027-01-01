@@ -40,7 +40,7 @@ fn sacrifice_as_x(c: &mut Cur<'_>, line: u32) -> Result<LegWord, Problem> {
 /// discard N ["F"] | discard-random N | pay life N | tap N "F" | tap-x "F" | tap-power N "F" |
 /// move-to-hand N "F" | move-to-exile N "F" | move-this-to-hand |
 /// move-this-to-exile | untap-this | discard-hand | add-counter
-/// KIND N | remove-counter KIND N`.
+/// KIND N | remove-counter KIND N|all`.
 pub(super) fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
     let line = c.line;
     Ok(match c.word("sacrifice, discard or pay")? {

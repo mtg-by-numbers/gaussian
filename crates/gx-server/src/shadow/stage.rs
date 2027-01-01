@@ -528,11 +528,8 @@ impl<'a> Stager<'a> {
         if has("solved") {
             sl.ctl_base = with_solved(sl.ctl_base, true);
         }
-        if tr {
-            sl.status |= status::TRANSFORMED;
-            if lay == layout::TRANSFORMING {
-                sl.face = 1;
-            }
+        if tr && layout::double_faced(lay) {
+            sl.face = 1;
         }
         if fl {
             sl.status |= status::FLIPPED;
@@ -1093,6 +1090,8 @@ fn push_combat_frames(
         tn[offset_of!(FrameTurn, active) - h],
         tn[offset_of!(FrameTurn, flags) - h],
     ) = (active, turn::flag::BEGUN);
+    // CR 505.1b: the first main phase came before this combat.
+    tn[offset_of!(FrameTurn, mains) - h] = 1;
     cx.push(
         FrameKind::Turn,
         (u16::from(step_id) + 1) | (u16::from(step_id) << 8),
@@ -1152,7 +1151,7 @@ fn resolve_stack_spell_face(
         layout::PROTOTYPE if back || face_matches_stack(prog, card, 1, 0, st) => {
             (1, cast_as::PROTOTYPE)
         }
-        layout::MODAL | layout::BESTOW
+        layout::MODAL | layout::BESTOW | layout::MUTATE
             if back || (has_slash && face_matches_stack(prog, card, 1, 0, st)) =>
         {
             (1, cast_as::NORMAL)

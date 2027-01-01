@@ -27,8 +27,11 @@ pub enum TargetBase {
     /// An object in a zone.
     Object(Zone),
     /// A creature, planeswalker or battle on the battlefield, or a player
-    /// (CR 115.4, "any target").
+    /// (CR 115.4, "any target"). With the filter `Filter::Permanent`, any permanent or a player.
     Any,
+    /// An object in either of two zones, as [`TargetKind::Either`] ("up to three target creatures or
+    /// creature cards in graveyards").
+    Either(Zone, Zone),
 }
 
 /// What one target may be (CR 115.1).
@@ -115,6 +118,17 @@ pub enum TargetForm {
         /// The most targets.
         up_to: Value,
         /// The amount divided among them, locked at announcement (CR 601.2d).
+        total: Value,
+    },
+    /// Up to `up_to` targets passing `spec` among which **up to** `total` is divided as the
+    /// spell or ability is put on the stack (each target takes at least 1, sum at most `total`,
+    /// CR 601.2d, 603.3d).
+    DividedUpTo {
+        /// What each target may be.
+        spec: Target,
+        /// The most targets.
+        up_to: Value,
+        /// The upper bound on the sum of shares, locked at announcement (CR 601.2d).
         total: Value,
     },
 }

@@ -1,0 +1,54 @@
+# 1fb3b5a3-ca4b-4cbf-ab58-71c960f3efd0: its caster controls a Dragon as it is cast and shows no card. The
+# Dragon is back in its owner's hand when the spell resolves; the target is countered all the same, and
+# nobody is asked to pay.
+scenario a-real-counterspell-remembers-the-dragon-controlled-as-it-was-cast
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format duel
+tag cast counter oracle multiplayer
+def "Stand-in Denial" oracle 1fb3b5a3-ca4b-4cbf-ab58-71c960f3efd0
+def "Stand-in Whelp" oracle 3f48f6a7-906d-4287-8440-06bfabc93b89
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Tide" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+
+[setup]
+card p1 hand "Stand-in Denial" as @s
+card p1 battlefield "Stand-in Whelp" as @d
+card p2 hand "Stand-in Bear" as @t
+card p2 hand "Stand-in Tide" as @u
+mana p1 {U}{U}
+mana p2 {1}{G}{U}{1}{1}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @t
+p2 pass
+p3 pass
+p4 pass
+p1 cast @s target @t
+p1 pass
+p2 cast @u target @d
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @d hand
+zone @s stack
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 priority
+zone @t graveyard

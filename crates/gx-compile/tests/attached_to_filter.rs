@@ -91,7 +91,7 @@ fn static_scope_and_spell_targets_handle_attached_to() {
     assert_eq!(pf.atoms[0].kind, atom::ATTACHED_TO_SOURCE);
 
     let bf = |filter: Filter| Target { kind: TargetKind::Object(Zone::Battlefield), filter, players: Players::All };
-    let spell = |targets: Vec<Target>, filter: Filter| Card { paragraphs: Vec::new(),
+    let spell = |targets: Vec<Target>, filter: Filter| Card { lights: 0, stickers: None, paragraphs: Vec::new(),
         types: vec![CardType::Sorcery],
         supertypes: Vec::new(),
         subtypes: Vec::new(),
@@ -183,7 +183,7 @@ fn attached_to_matching_refuses_what_the_host_bits_cannot_say() {
     }
     let ir = Filter::AttachedToMatching(Box::new(creature()));
     assert_eq!(
-        compile_with(&ir, Site::Other, &st, fills::COST).unwrap_err(),
+        compile_with(&ir, Site::Other, &st, fills::COMBAT).unwrap_err(),
         "engine:counter filter site"
     );
 }
@@ -254,4 +254,33 @@ fn the_host_of_a_target_compiles_to_one_atom() {
     };
     assert!(!pf::test(&f, &cand(9), &cx), "the current host is not offered");
     assert!(pf::test(&f, &cand(10), &cx), "another creature is");
+}
+
+/// CR 301.5, 303.4: what is attached to the source's own host is counted by a static's size alone
+/// (`counted_statics`); as a test of an object it is refused by name at every site, negated or not,
+/// so no other ability of a card may read it.
+#[test]
+fn attached_to_the_sources_host_is_refused_at_every_site() {
+    let sites = [
+        Site::SpellTarget,
+        Site::Routine,
+        Site::Cost,
+        Site::Static,
+        Site::TriggerSubject,
+        Site::Combat,
+        Site::SpellCost,
+        Site::TriggerTarget,
+        Site::CastWatch,
+        Site::Other,
+    ];
+    let on = Filter::AttachedTo(ObjRef::AttachedToSource);
+    for f in [on.clone(), Filter::Not(Box::new(on))] {
+        for site in sites {
+            assert_eq!(
+                compile(&f, site, &Subtypes::default()).unwrap_err(),
+                "engine:filter attached to atom",
+                "{site:?} {f:?}"
+            );
+        }
+    }
 }

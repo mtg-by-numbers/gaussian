@@ -19,15 +19,11 @@ use gx_ir::ability::{Ability, Limits};
 use gx_ir::cost::{Cost, CostPart, ManaCost};
 use gx_ir::effect::{Body, Destination, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
-use gx_ir::library::{Chosen, Dest, Library};
-
-/// None: the kinds are accepted through [`exempt`], inside the one shape.
-pub const KINDS: &[&str] = &[];
+use gx_ir::library::{Chosen, Dest, Library, Turned};
 
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -45,12 +41,6 @@ fn craft(a: &Value) -> Option<&Value> {
 /// A craft ability: its lowering, else `None` for every other ability.
 fn ability(a: &Value) -> Answer<Ability> {
     craft(a).map(lower)
-}
-
-/// Whether kind `k` is one the lowered craft shape carries.
-fn exempt(a: &Value, k: &str) -> bool {
-    (k == "Ability::Craft" || k.starts_with("Operand::") || k.starts_with("Comparison::"))
-        && craft(a).is_some_and(|x| lower(x).is_ok())
 }
 
 /// `Craft` to the activated ability (CR 702.167a).
@@ -92,7 +82,7 @@ fn lower(x: &Value) -> Result<Ability, Refusal> {
         body: Body {
             effects: vec![Effect::Library(Box::new(Library::Put {
                 from: Chosen::Set(exiled),
-                to: Dest::BattlefieldTransformed,
+                to: Dest::BattlefieldTurned(Turned::Transformed),
                 tapped: false,
                 controller: PlayerRef::OwnerOf(ObjRef::SourceCard),
             }))],

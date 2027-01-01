@@ -344,7 +344,8 @@ impl Stock {
         let st = gx_compile::filter::Subtypes::default();
         crate::real::faces::name_cards(pool.all(), &st);
         let mut cands = Vec::new();
-        for l in pool.all().filter(|l| !l.is_meld_result()) {
+        for l in pool.all().filter(|l| l.fills_a_deck()) {
+            st.next_judged();
             // CR 712.1: a stand-in is a whole card, so every face must compile.
             let Ok(rows) = compile_lowered(l, &st) else {
                 continue;

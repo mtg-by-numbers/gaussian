@@ -1,0 +1,69 @@
+# CR 107.4f, 119.4, 106.6: p1 has 1 life and can't pay 2 for the Phyrexian symbol, and the red land pays only the generic
+# part. The black mana comes from the land that makes it only for a Goblin creature spell, which the card would be.
+scenario a-real-phyrexian-creature-made-a-goblin-is-offered-for-goblin-mana
+cites 106.6
+source cr-rule 106.6
+seats 4
+format commander
+tag cost phyrexian subtype mana life oracle multiplayer
+def "Secret Craft" oracle 2188c03f-11b6-4651-914a-b4fdd59127e3
+def "Empty Claim" oracle 584b15f2-6ae9-413a-8b8d-9244dbea4878
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Wax Imp" oracle 64cf5d59-7bcd-4b0b-a160-c8468d4c0f60
+
+[setup]
+autopay
+life p1 1
+card p1 hand "Secret Craft" as @craft
+mana p1 {2}{U}
+card p1 battlefield "Red Peak" as @peak
+card p1 hand "Empty Claim" as @claim
+card p1 hand "Wax Imp" as @one
+card p1 hand "Wax Imp" as @two
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @craft
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Goblin
+p1 play @claim
+p1 choose Goblin
+
+[expect]
+offered cast @one
+
+[actions]
+p1 cast @one
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @one battlefield
+subtype @one Goblin
+tapped @claim
+tapped @peak
+life p1 1
+
+[actions]
+p1 op UNTAP @claim
+p1 op UNTAP @peak
+
+[expect]
+offered cast @two
+
+[actions]
+p1 op DESTROY @craft
+
+[expect]
+not-offered cast @two

@@ -1,0 +1,86 @@
+# Four seats. A sorcery cast with X = 1: each player loses 1 life, discards a card, sacrifices a creature and then a
+# land. Its caster leaves while p2 is asked for the discard. The others still discard and sacrifice with the X that was
+# announced (CR 608.2m, 107.3a).
+scenario the-x-of-a-real-spell-is-each-sacrifice-after-its-caster-left
+cites 608.2m 107.3a
+source cr-rule 608.2m
+seats 4
+format commander
+tag oracle multiplayer leave sacrifice discard
+def "Card A" oracle 680f5eca-b98e-4f73-a852-ab629d94297e
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card L" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Card A" as @x
+mana p1 {1}{B}{B}{B}
+card p2 hand "Card B" as @h2
+card p2 hand "Card B" as @i2
+card p2 battlefield "Card B" as @a2
+card p2 battlefield "Card B" as @b2
+card p2 battlefield "Card L" as @l2
+card p2 battlefield "Card L" as @m2
+card p3 hand "Card B" as @h3
+card p3 hand "Card B" as @i3
+card p3 battlefield "Card B" as @a3
+card p3 battlefield "Card B" as @b3
+card p3 battlefield "Card L" as @l3
+card p3 battlefield "Card L" as @m3
+card p4 hand "Card B" as @h4
+card p4 hand "Card B" as @i4
+card p4 battlefield "Card B" as @a4
+card p4 battlefield "Card B" as @b4
+card p4 battlefield "Card L" as @l4
+card p4 battlefield "Card L" as @m4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x x 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p1 concede
+p2 choose @h2
+p3 choose @h3
+p4 choose @h4
+p2 choose @a2
+p3 choose @a3
+p4 choose @a4
+p2 choose @l2
+p3 choose @l3
+p4 choose @l4
+
+[expect]
+life p2 39
+zone @h2 graveyard
+zone @i2 hand
+zone @a2 graveyard
+zone @b2 battlefield
+zone @l2 graveyard
+zone @m2 battlefield
+life p3 39
+zone @h3 graveyard
+zone @i3 hand
+zone @a3 graveyard
+zone @b3 battlefield
+zone @l3 graveyard
+zone @m3 battlefield
+life p4 39
+zone @h4 graveyard
+zone @i4 hand
+zone @a4 graveyard
+zone @b4 battlefield
+zone @l4 graveyard
+zone @m4 battlefield
+stack 0

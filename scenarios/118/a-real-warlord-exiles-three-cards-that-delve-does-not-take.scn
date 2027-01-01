@@ -1,0 +1,30 @@
+# A creature card with delve, {6}{B}, cast from the graveyard with six mana there and three other cards exiled besides: one
+# more card pays for the last {1}, so four others are enough and three are not.
+scenario a-real-warlord-exiles-three-cards-that-delve-does-not-take
+cites 118.3 702.66a
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost oracle
+engine-only "the op takes a card in the graveyard away between two listings: what is offered is what is asked, and the same casts are played in the boards beside this one"
+def "Stand-in Warlord" oracle 0177b410-b559-491f-b393-ac3ed774653c
+def "Stand-in Fish" oracle 315772f2-abd2-4681-b8c8-1db4b0ccbbcd
+def "Stand-in Bear" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Stand-in Warlord"
+card p1 graveyard "Stand-in Fish" as @a
+card p1 graveyard "Stand-in Bear" as @c
+card p1 graveyard "Stand-in Bear" x 3
+mana p1 {B}{C}{C}{C}{C}{C}
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @a grave-limited
+
+[actions]
+p1 op EXILE @c
+
+[expect]
+not-castable-as @a grave-limited

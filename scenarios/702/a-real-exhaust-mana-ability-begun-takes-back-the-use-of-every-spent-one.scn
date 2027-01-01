@@ -1,0 +1,63 @@
+# An exhaust ability that is a mana ability (Oracle id 68c7e459) is begun like any other (CR 702.177b, 605.3b): once it
+# is activated, a real creature (Oracle id 4b62f9fe) gives no spent exhaust ability back this turn. A spent mana
+# ability is given back too (CR 702.177a), and it is no way to pay for a spent ability: one of the two is begun first,
+# and then the other is spent.
+scenario a-real-exhaust-mana-ability-begun-takes-back-the-use-of-every-spent-one
+cites 702.177a 702.177b 605.3b
+source cr-rule 702.177b
+seats 4
+format commander
+tag keyword activate oracle multiplayer
+def "Green Flat" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Elf" oracle 4b62f9fe-e3f4-4a21-aa6b-4dbd411d0c44
+def "Stand-in Beast" oracle 68c7e459-0932-4644-a3c0-9a1eae1db7a3
+
+[setup]
+card p1 battlefield "Stand-in Elf" as @e
+card p1 battlefield "Stand-in Beast" as @b
+card p1 battlefield "Green Flat" as @l
+mana p1 {G}{G}{G}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @b ability 0
+p1 activate @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @e +1/+1 1
+not-offered activate @e
+not-offered activate @b 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+offered activate @b 0
+not-offered activate @e
+
+[actions]
+p1 activate @l
+p1 activate @b ability 4
+
+[expect]
+tapped @b
+not-offered activate @e
+not-offered activate @b 0

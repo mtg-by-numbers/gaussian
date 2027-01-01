@@ -22,6 +22,11 @@ use gx_ir::keyword::Keyword;
 /// Lowers the operand of a `Change::LosesAbility` node to
 /// [`Change::LoseKeyword`], or refuses by its operand / term kind.
 pub(in crate::lower) fn change(a: &Value) -> Result<Change, Refusal> {
+    any_quality(a).map(Change::LoseKeyword)
+}
+
+/// The keyword that the operand `a` names, a whole family of it as its quality of none.
+pub(super) fn any_quality(a: &Value) -> Result<Keyword, Refusal> {
     if kind(a) != Some("Term") {
         return Err(format!("Operand::{}", kind(a).unwrap_or("?")));
     }
@@ -38,7 +43,7 @@ pub(in crate::lower) fn change(a: &Value) -> Result<Change, Refusal> {
     {
         return Err(refuse());
     }
-    let kw = match form {
+    Ok(match form {
         "AnyHexproof" => Keyword::Hexproof,
         "AnyProtection" => Keyword::Protection(0),
         "AnyWard" => Keyword::Ward(ManaCost::default()),
@@ -47,6 +52,27 @@ pub(in crate::lower) fn change(a: &Value) -> Result<Change, Refusal> {
         // (CR 702.114a) and `TrampleOverPlaneswalkers` has no signature bit.
         "Hexproof" | "Devoid" | "TrampleOverPlaneswalkers" => return Err(refuse()),
         other => Keyword::of(other).ok_or_else(refuse)?,
-    };
-    Ok(Change::LoseKeyword(kw))
+    })
+}
+
+/// The one change of a static that says "lose [keyword] and can't have or gain [keyword]" (CR
+/// 113.11), or `None` for any other list. A ban without the loss is not printed: it refuses as the
+/// kind of its rule.
+pub(in crate::lower) fn barred(changes: &[Value]) -> Option<Result<Change, Refusal>> {
+    let [lost, rule] = changes else { return None };
+    if kind(lost) != Some("LosesAbility") || kind(rule) != Some("Rule") {
+        return None;
+    }
+    let ban = args(rule).get("CantGainAbility")?;
+    if ban != args(lost) {
+        return Some(Err("RuleChange::CantGainAbility".to_owned()));
+    }
+    // Each of the two is read: what is lost is what is barred.
+    let both = change(args(lost)).and_then(|gone| Ok((gone, change(ban)?)));
+    Some(both.and_then(|both| match both {
+        (Change::LoseKeyword(gone), Change::LoseKeyword(k)) if gone == k => {
+            Ok(Change::CantHaveKeyword(k))
+        }
+        _ => Err("RuleChange::CantGainAbility".to_owned()),
+    }))
 }

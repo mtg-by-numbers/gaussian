@@ -66,6 +66,16 @@ fn mask_of(prog: &dyn Program, e: &super::ChEntry) -> u8 {
 /// the battlefield, phased in, as their current characteristics give them; 0
 /// for a seat that has left the game (CR 800.4a).
 pub fn size(prog: &dyn Program, f: &Facts<'_>, v: &View<'_>, seat: u8) -> u8 {
+    size_by(prog, f, seat, |si| super::get(v, si))
+}
+
+/// [`size`] with the characteristics `of` gives for a slot: a layer walk's, as it stands.
+pub(super) fn size_by(
+    prog: &dyn Program,
+    f: &Facts<'_>,
+    seat: u8,
+    of: impl Fn(usize) -> Option<super::ChEntry>,
+) -> u8 {
     if seat < 8 && f.left & (1u8 << seat) != 0 {
         return 0;
     }
@@ -83,7 +93,7 @@ pub fn size(prog: &dyn Program, f: &Facts<'_>, v: &View<'_>, seat: u8) -> u8 {
         if slot.status & slot_status::PHASED_OUT != 0 {
             continue;
         }
-        let Some(w) = super::get(v, si) else {
+        let Some(w) = of(si) else {
             continue;
         };
         let s = sig_of(&w);

@@ -1,0 +1,58 @@
+# CR 614.1d: a real land (Oracle id d04e0975) enters untapped on its player's first and third turn, and tapped on the fourth.
+scenario a-real-land-enters-untapped-on-the-third-turn-and-tapped-on-the-fourth
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag land turn oracle multiplayer
+def "Stand-in Town" oracle d04e0975-f401-41b8-a9db-9bcf9cbbce66
+
+[setup]
+card p1 hand "Stand-in Town" as @a
+card p1 hand "Stand-in Town" as @b
+card p1 hand "Stand-in Town" as @c
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 main1
+p1 play @a
+
+[expect]
+untapped @a
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 play @b
+
+[expect]
+untapped @b
+
+[actions]
+p1 activate @b ability 1
+
+[expect]
+tapped @b
+life p1 39
+pool p1 1
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 play @c
+
+[expect]
+tapped @c

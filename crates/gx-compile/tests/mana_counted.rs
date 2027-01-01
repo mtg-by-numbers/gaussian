@@ -287,11 +287,10 @@ fn lowered_each(colours: &[&str]) -> Effect {
         .expect("a pick for each unit lowers")
 }
 
-/// CR 605.3b: a mana ability keeps no register across a pick, so a pick for
-/// each of a counted amount in a `{T}` ability is refused by name, never a
-/// loop that cannot end.
+/// CR 106.1, 605.3b: a pick for each of a counted amount in a `{T}` ability is one mana ability with a loop
+/// over the count, one pick a pass; the engine keeps what is left of the count across a pick.
 #[test]
-fn a_counted_pick_in_a_mana_ability_refuses() {
+fn a_counted_pick_in_a_mana_ability_is_a_loop() {
     let card = Card {
         types: vec![CardType::Creature],
         abilities: vec![Ability::Activated {
@@ -307,10 +306,17 @@ fn a_counted_pick_in_a_mana_ability_refuses() {
         }],
         ..Card::default()
     };
-    assert_eq!(
-        compile(&card, &Subtypes::default()).err().as_deref(),
-        Some("engine:counted pick in a mana ability")
-    );
+    let row = compile(&card, &Subtypes::default()).expect("a counted pick compiles");
+    let [a] = &row.abilities[..] else {
+        panic!("{} abilities", row.abilities.len());
+    };
+    assert!(a.mana);
+    let ins = decoded(&a.ops);
+    let count = |op| ins.iter().filter(|i| i.op == op).count();
+    assert_eq!(count(Opcode::ChooseValue), 1, "one pick a pass");
+    let head = ins.iter().position(|i| i.op == Opcode::JumpIfNot).expect("a test");
+    let back = ins.iter().rposition(|i| i.op == Opcode::Jump).expect("a jump back");
+    assert_eq!(ins[back].args[0], Arg::Imm(u16::try_from(head).unwrap()));
 }
 
 /// CR 106.1, 106.4, 608.2d: a pick for each of a counted amount, in a spell,
@@ -338,4 +344,30 @@ fn a_counted_pick_in_a_spell_is_the_same_loop() {
     assert_eq!(ins[back].args[0], Arg::Imm(u16::try_from(head).unwrap()));
     assert!(row.words.contains(&(base(2) | 1 << 16)), "{:?}", row.words);
     assert!(row.words.contains(&(base(4) | 1 << 16)), "{:?}", row.words);
+}
+
+/// CR 108.2, 707.12: a copy that waits in exile to be cast is no card there, and the count behind a mana
+/// ability would take it for one (#7828), so a mana ability that counts in exile is refused by name.
+#[test]
+fn a_mana_ability_that_counts_in_exile_is_refused_by_name() {
+    let exiled = r#"{"kind":"CountObjects","args":{"kind":"Zone","args":{
+        "filter":{"kind":"CardType","args":"Artifact"},"kind":"Card","scope":{"Shared":"Exile"}}}}"#;
+    let card = |abilities| Card {
+        types: vec![CardType::Artifact],
+        abilities,
+        ..Card::default()
+    };
+    let body = Body {
+        effects: vec![lowered(exiled, "Green")],
+        ..Default::default()
+    };
+    let tap = Ability::Activated {
+        cost: Cost {
+            parts: vec![CostPart::Tap],
+        },
+        limits: Limits::default(),
+        body: body.clone(),
+    };
+    let why = compile(&card(vec![tap]), &Subtypes::default()).expect_err("counted in exile");
+    assert_eq!(why, "engine:mana counted in exile");
 }

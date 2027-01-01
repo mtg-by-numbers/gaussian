@@ -1,0 +1,70 @@
+# CR 111.11: a token made by a card's name alone has that card's characteristics (Oracle ids
+# 34b93a66, 6b3cc59a).
+scenario a-real-named-land-token-enters-tapped-with-both-abilities
+cites 111.11
+source cr-rule 111.11
+seats 4
+format commander
+tag token oracle multiplayer
+def "Explorer" oracle 34b93a66-de1e-4133-a479-e0d90ba94a3a
+def "Token Land" oracle 6b3cc59a-7ea5-4eb5-9bf9-5a9c07f80e2b
+
+[setup]
+card p1 hand "Explorer" as @e
+await @t "Token Land"
+mana p1 {G}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 land
+tapped @t
+has-type @t land
+not-type @t creature
+mana-value @t 0
+colourless @t
+
+[actions]
+p1 pass-to p2 upkeep
+p1 pass-to p1 main1
+p1 activate @t ability 0
+
+[expect]
+pool p1 1
+tapped @t
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+p1 pass-to p1 main1
+p1 activate @t ability 1 pay @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @t creature
+has-type @t land
+stats @t 2 2
+subtype @t Goblin

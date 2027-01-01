@@ -1,0 +1,49 @@
+# A token comes as a copy of a bear: the bear goes and the token stays.
+scenario a-real-enchantment-destroys-the-bear-that-a-token-came-as
+cites 201.2a
+source cr-rule 201.2a
+seats 4
+format commander
+tag oracle multiplayer name destroy token copy
+def "Doubled Names" oracle e13edf92-cdba-4c24-b81b-088b1554fde6
+def "Second Look" oracle 5c68853e-4fb8-465e-b262-e6dbaf972533
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Plain Cat" oracle 014d00fc-434a-4b06-84b2-afd930677d61
+
+[setup]
+card p1 battlefield "Doubled Names" as @w
+card p1 hand "Second Look" as @x
+card p1 battlefield "Plain Bear" as @b
+card p3 battlefield "Plain Bear" as @d
+card p3 battlefield "Plain Cat" as @c
+mana p1 {4}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+tokens p1 1 creature
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+tokens p1 1 creature
+zone @b graveyard
+zone @d graveyard
+zone @c battlefield

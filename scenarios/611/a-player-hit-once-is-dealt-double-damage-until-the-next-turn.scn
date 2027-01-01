@@ -1,0 +1,154 @@
+# Card A (Oracle id 585eb5bc) deals combat damage to p2. Until p1's next turn any source, of any player, deals double
+# damage to p2 and to what p2 controls at that time, also what came under their control later; p3 and what p3 controls is
+# dealt as much as before, and Card A need not stay (CR 603.2, 608.2c, 611.2c, 614.1a). Beside a prevention of 1, p2
+# chooses which comes first (CR 616.1). As p1's next turn begins the effect ends (CR 611.2a).
+scenario a-player-hit-once-is-dealt-double-damage-until-the-next-turn
+cites 611.2c 614.1a 616.1
+source cr-rule 611.2c
+seats 4
+format commander
+tag replace damage trigger prevention duration oracle multiplayer
+def "Card A" oracle 585eb5bc-5a3d-44d8-b593-1ff0d67f96a7
+def "Thick Wall" oracle cd4cadb4-3156-49bd-b36e-12ba5c85938b
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Pinger" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Mender" oracle 95a0ca48-d924-47f4-86ed-42c673ee778c
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Bear" as @bear
+card p3 battlefield "Pinger" as @p1
+card p3 battlefield "Pinger" as @p2
+card p2 battlefield "Thick Wall" as @w2
+card p2 battlefield "Mender" as @m1
+card p2 battlefield "Mender" as @m2
+card p3 battlefield "Thick Wall" as @w3
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+life p1 43
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DESTROY @a
+p1 op DEAL_DAMAGE @bear p2 2
+p1 op DEAL_DAMAGE @w3 p2 1
+p1 op DEAL_DAMAGE @bear @w2 1
+p1 op DEAL_DAMAGE @bear p3 2
+p1 op DEAL_DAMAGE @bear @w3 1
+p1 op DEAL_DAMAGE @bear p1 1
+p1 op DEAL_DAMAGE @bear p2 0
+
+[expect]
+zone @a graveyard
+life p2 31
+damage @w2 2
+life p3 38
+damage @w3 1
+life p1 42
+
+[actions]
+p1 op EXCHANGE_CONTROL @w2 @w3
+p1 op DEAL_DAMAGE @bear @w2 1
+p1 op DEAL_DAMAGE @bear @w3 1
+
+[expect]
+damage @w2 3
+damage @w3 3
+
+[actions]
+p1 pass
+p2 activate @m1 target p2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 activate @p1 target p2
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 0
+
+[expect]
+life p2 30
+
+[actions]
+p1 pass-to p2 main1
+p2 activate @m2 target p2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 activate @p2 target p2
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p2 choose 1
+
+[expect]
+life p2 30
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p3 main1
+p3 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack done
+p3 pass-to p4 main1
+p4 op DEAL_DAMAGE @bear p2 1
+
+[expect]
+life p2 28
+
+[actions]
+p4 pass-to p1 main1
+p1 op DEAL_DAMAGE @bear p2 1
+
+[expect]
+life p2 27

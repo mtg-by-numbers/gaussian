@@ -45,10 +45,15 @@ fn two_extra_turns_are_two_actions() {
     assert_eq!(effects_of(&keyword(times, TARGET)), Ok(vec![one.clone(), one]));
 }
 
+/// CR 500.7, 608.2h: a number that the effect finds as it resolves is that many turns.
 #[test]
-fn a_count_that_is_not_a_constant_refuses() {
+fn a_count_that_is_not_a_constant_repeats_the_turn() {
     let times = r#"{"TakeExtraTurn":{"times":{"kind":"AnnouncedX"}}}"#;
-    assert!(effects_of(&keyword(times, YOU)).is_err());
+    let one = act(KeywordAct::ExtraTurn(PlayerRef::You));
+    assert_eq!(
+        effects_of(&keyword(times, YOU)),
+        Ok(vec![Effect::Repeat(Num::X, vec![one])])
+    );
 }
 
 /// Red on origin/main: `KeywordAction::Monstrosity` refuses.
@@ -111,10 +116,31 @@ fn the_chosen_targets_phase_out() {
     assert_eq!(got, Ok(vec![want]));
 }
 
+/// CR 610.4: until the ability's own source leaves; until any other object does refuses.
 #[test]
-fn phasing_out_until_an_event_refuses() {
-    let until = r#"{"WhileOnBattlefield":{"kind":"Source"}}"#;
-    assert!(effects_of(&each(until, r#"{"kind":"Targets","args":0}"#)).is_err());
+fn phasing_out_until_the_source_leaves_is_its_own_act() {
+    let targets = r#"{"kind":"Targets","args":0}"#;
+    let got = effects_of(&each(r#"{"WhileOnBattlefield":{"kind":"Source"}}"#, targets));
+    let want = act(KeywordAct::PhaseOutUntilLeaves {
+        objects: ObjSet::One(ObjRef::Target(0)),
+        tapped: false,
+    });
+    assert_eq!(got, Ok(vec![want]));
+    let other = r#"{"WhileOnBattlefield":{"kind":"EventSubject"}}"#;
+    assert!(effects_of(&each(other, targets)).is_err());
+}
+
+/// An action done to each of a set is read by its own name or refused by it, never taken for another
+/// (CR 702.99a, 701.15b, 701.50a). The reader alone is asked: the lists of kinds have no part in it.
+#[test]
+fn an_action_to_each_that_is_not_read_refuses_by_its_name() {
+    for name in ["Ungoad", "TurnFaceDown", "Connive", "UnlockDoor", "PhaseIn"] {
+        let s = format!(
+            r#"{{"kind":"KeywordEach","args":{{"action":"{name}","actor":{YOU},"objects":{{"kind":"Targets","args":0}}}}}}"#
+        );
+        let op = parse(s.as_bytes()).expect("sample JSON parses");
+        assert_eq!(effects_of(&op), Err(format!("ObjectKeywordAction::{name}")));
+    }
 }
 
 #[test]
@@ -168,11 +194,34 @@ fn skip_next_lowers_supported_parts_and_actors() {
 }
 
 #[test]
-fn skip_next_refuses_turn_bounded_parts_bad_times_and_non_single_actors() {
-    for part in ["AllCombatPhasesNextTurn", "CombatPhaseThisTurn"] {
-        let op = keyword(&format!(r#"{{"Skip":{{"part":"{part}","times":null}}}}"#), YOU);
-        assert_eq!(effects_of(&op), Err(format!("SkippedPart::{part}")));
+fn the_combat_phases_of_one_turn_are_a_rule_of_the_player_for_that_turn() {
+    use gx_ir::ability::{Ability, Repl};
+    use gx_ir::continuous::Duration;
+    let of = |part: &str, times: &str| {
+        let skip = format!(r#"{{"Skip":{{"part":"{part}","times":{times}}}}}"#);
+        effects_of(&keyword(&skip, YOU))
+    };
+    for (part, next, until) in [
+        ("CombatPhaseThisTurn", true, Duration::EndOfTurn),
+        (
+            "AllCombatPhasesNextTurn",
+            false,
+            Duration::DuringNextTurnOf(PlayerRef::You),
+        ),
+    ] {
+        let rule = Effect::SeatAbility(Box::new(gx_ir::effect::SeatAbility {
+            seat: PlayerRef::You,
+            ability: Ability::Replacement(Repl::SkipCombat { next }),
+            until,
+            next_spell: false,
+        }));
+        assert_eq!(of(part, "null"), Ok(vec![rule]));
+        assert!(of(part, r#"{"kind":"Constant","args":2}"#).is_err());
     }
+}
+
+#[test]
+fn skip_next_refuses_bad_times_and_non_single_actors() {
     for times in [
         r#"{"kind":"Constant","args":0}"#,
         r#"{"kind":"Constant","args":5}"#,

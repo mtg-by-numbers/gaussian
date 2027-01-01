@@ -60,3 +60,23 @@ fn a_union_destroy_that_cant_be_regenerated_carries_it() {
     }
     assert_eq!(arms, 2, "one can't-be-regenerated arm per member: {got:?}");
 }
+
+/// "Target creature can't be regenerated this turn" is an instruction on the object it names now
+/// (CR 701.19c, 611.2c); said of a set read live it keeps its refusal.
+#[test]
+fn a_ban_on_regenerating_this_turn_names_one_object() {
+    let effect = |objects: &str| {
+        let s = format!(
+            r#"{{"kind":"CreateContinuousEffect","args":{{"affected":{{"Objects":{objects}}},
+            "changes":[{{"args":{{"Prohibit":"Regenerate"}},"kind":"Rule"}}],"duration":"EndOfTurn",
+            "evaluation":"LiveObjects","source":{{"kind":"Source"}}}}}}"#
+        );
+        ability::effects(&parse(s.as_bytes()).expect("sample JSON parses"))
+    };
+    let one = Effect::CantBeRegenerated(ObjSet::One(ObjRef::Target(0)));
+    assert_eq!(effect(ONE).expect("lowers"), vec![one]);
+    let all = r#"{"args":{"filter":{"args":"Creature","kind":"CardType"},"kind":"Permanent",
+        "scope":{"Shared":"Battlefield"}},"kind":"Zone"}"#;
+    let got = effect(all).expect("lowers");
+    assert!(!matches!(got[..], [Effect::CantBeRegenerated(_)]), "{got:?}");
+}

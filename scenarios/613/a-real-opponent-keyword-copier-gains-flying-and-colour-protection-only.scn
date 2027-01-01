@@ -1,0 +1,71 @@
+# CR 613.1f, 702.16a: a creature that copies flying, first strike, trample, and protection from
+# any colour from opponents' creatures not sharing its own name gains flying and protection from
+# red from opponents' creatures, ignores protection from everything on another opponent's
+# creature, ignores trample on an opponent's creature with its own name, and loses flying when
+# the opponent's flyer leaves the battlefield.
+scenario a-real-opponent-keyword-copier-gains-flying-and-colour-protection-only
+cites 613.1f
+source cr-rule 613.1f
+seats 4
+format commander
+tag layers keywords protection oracle multiplayer
+def "Keyword Copier" oracle 17f2342b-4dd8-445a-a7c1-4a15a5688294
+def "Opp Flyer" oracle 4b7ac066-e5c7-43e6-9e7e-2739b24a905d
+def "Opp Red Prot" oracle aa7cd6e6-35a6-4c18-9d66-dc2a95206401
+def "Opp All Prot" oracle 2d7e00b6-12f0-4b03-82a6-50e3d1b5395e
+def "Trample Ench" oracle 3127ae9b-a7a7-43ec-89d7-688f8445b33d
+def "Black Kill" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "White Exile" oracle b1544f21-7e98-461b-aed5-e748b0168c52
+
+[setup]
+card p4 battlefield "Trample Ench" as @ench
+card p4 battlefield "Keyword Copier" as @twin
+card p1 battlefield "Keyword Copier" as @copier
+card p2 battlefield "Opp Flyer" as @flyer
+card p2 battlefield "Opp Red Prot" as @knight
+card p3 battlefield "Opp All Prot" as @all
+card p1 hand "Black Kill" as @kill
+card p1 hand "White Exile" as @wexile
+mana p1 {1}{B}{B}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+# Gains flying and first strike from p2's creatures, NOT trample from p4's @twin (same name).
+has-keyword @copier flying
+has-keyword @copier first-strike
+not-keyword @copier trample
+
+[actions]
+# Destroy p2's @flyer: @copier loses flying.
+p1 cast @kill target @flyer
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @flyer graveyard
+not-keyword @copier flying
+has-keyword @copier first-strike
+
+[actions]
+# White creature-targeting instant can still target @copier: protection from everything on p3's @all was NOT copied.
+p1 cast @wexile
+
+[expect]
+offered target @copier
+
+[actions]
+p1 choose target @copier
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @copier exile

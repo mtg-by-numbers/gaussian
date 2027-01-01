@@ -1,0 +1,57 @@
+# A creature is returned from a graveyard and gains the ability that it is exiled instead of leaving the battlefield (CR 113.10,
+# 614.1a). It keeps that when the giver has died; a copy of it has it not (CR 707.2). Returned to its owner's hand it is exiled,
+# and it did not die, whereas the copy goes to the hand.
+scenario a-real-returned-creature-is-exiled-instead-of-leaving-and-its-copy-is-not
+cites 614.6 707.2
+source cr-rule 614.6
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Thin Regent" oracle b868de48-3271-4f33-94a4-3dd9b67dd72c
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Pale Twin" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+
+[setup]
+autopay
+card p1 battlefield "Thin Regent" as @g
+card p1 graveyard "Plain Cub" as @c
+card p1 hand "Pale Twin" as @t
+mana p1 {1}{B}{B}{3}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @g target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c battlefield
+stats @c 1 1
+
+[actions]
+p2 op DESTROY @g
+p1 cast @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @c
+
+[expect]
+stats @c 2 2
+stats @t 2 2
+
+[actions]
+p2 op MOVE @c hand
+p2 op MOVE @t hand
+
+[expect]
+zone @c exile
+zone @t hand

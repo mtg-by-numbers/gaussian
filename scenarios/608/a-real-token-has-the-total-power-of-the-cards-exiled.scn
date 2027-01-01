@@ -1,0 +1,52 @@
+# Four seats. p1's real creature (Oracle id da394a25-79c9-4b75-9ce6-741f64ae6913) has each player mill
+# three cards. Of the creature cards milled p1 exiles two, a 2/2 and a 4/4 of two players; the token is
+# 6/6 (CR 608.2h). The creature card that lay in a graveyard before is not offered.
+scenario a-real-token-has-the-total-power-of-the-cards-exiled
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag mill exile token choose multiplayer oracle
+def "Corpse Maker" oracle da394a25-79c9-4b75-9ce6-741f64ae6913
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Large Beast" oracle 2457a9f7-8a46-4c7a-b35e-bcbf4a79c365
+
+[setup]
+card p1 battlefield "Corpse Maker" as @s
+card p3 graveyard "Large Beast" as @old
+card p1 library "Moss Bear" as @a
+card p2 library "Large Beast" as @b
+card p4 library "Moss Bear" as @c
+card p1 library "Green Grove" x 6
+card p2 library "Green Grove" x 6
+card p3 library "Green Grove" x 6
+card p4 library "Green Grove" x 6
+mana p1 {2}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+offered choose @c
+not-offered choose @old
+
+[actions]
+p1 choose @a
+p1 choose @b
+
+[expect]
+zone @a exile
+zone @b exile
+zone @c graveyard
+count p1 battlefield 2
+power @s 3

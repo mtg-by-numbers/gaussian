@@ -1,0 +1,87 @@
+# Four seats. CR 603.3, 202.3e (ruling 2025-11-17): a real 3/2 Elemental
+# Sorcerer (Oracle id f70d65bf-5f1c-4aee-9bd1-f5ee6974b058) triggers on entry
+# and whenever its controller casts a spell with mana value 4 or greater to
+# optionally discard and draw. Casting an {X}{R} sorcery with X = 2 (mana value
+# 3) does not trigger it; casting with X = 3 (mana value 4) triggers it and
+# rummages even after the spell is countered.
+scenario real-std-sorcerer-etb-and-x-spell-mv-four-f70d65bf-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger cast mana-value x-spell rummage multiplayer
+def "Stand-in Sorcerer" oracle f70d65bf-5f1c-4aee-9bd1-f5ee6974b058
+def "Stand-in XSpell" oracle 0596920f-9946-42f4-a03b-24aab67f9f1b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Counter" oracle cc187110-1148-4090-bbb8-e205694a39f5
+
+[setup]
+card p1 battlefield "Stand-in Sorcerer" as @sorc
+card p1 hand "Stand-in XSpell" as @x1
+card p1 hand "Stand-in XSpell" as @x2
+card p1 hand "Stand-in Bear" as @pitch
+card p2 hand "Stand-in Counter" as @ctr
+mana p1 {5}{R}{R}
+mana p2 {U}{U}
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Stand-in Bear" as @d2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x1 x 2
+p1 choose target p3
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 38
+zone @d1 library
+
+[actions]
+p1 cast @x2 x 3
+p1 choose target p3
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 cast @ctr
+p2 choose target @x2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @x2 graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @pitch
+
+[expect]
+zone @pitch graveyard
+zone @d1 hand
+zone @d2 library

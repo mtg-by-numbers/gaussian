@@ -1,0 +1,78 @@
+scenario a-real-thief-sends-the-creature-at-the-players-walker
+cites 508.4
+source cr-rule 508.4
+seats 4
+format commander
+tag token faces special oracle multiplayer
+def "Stand-in Thief" oracle cd2720c2-522c-4fdc-9cef-9c5ce250fe7b
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Snap Back" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Mind Sage" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p2 battlefield "Mind Sage" as @w counter loyalty 5
+card p1 battlefield "Stand-in Thief" as @s
+card p2 hand "Hill Brute" as @b
+card p2 hand "Snap Back" as @z
+card p1 hand "Ash Bear" as @g
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @b
+not-offered choose @z
+not-offered choose @g
+offered choose done
+known-to @z p1
+hidden-from @z p3
+
+[actions]
+p1 choose @b
+
+[expect]
+zone @b battlefield
+decision p1 choose
+offered choose p2
+
+[actions]
+p1 choose @w
+
+[expect]
+tapped @b
+controller @b p1
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+life p2 36
+counter @w loyalty 2
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b hand
+count p1 hand 1

@@ -1,0 +1,59 @@
+# Four seats. CR 603.3, 702.167a (rulings 2023-11-10): a real transforming
+# artifact with craft (Oracle id e7ba349e-b9c1-4373-b79f-755688138b7c) enters
+# transformed as an Equipment that triggers on entry to attach to a target
+# controlled creature (+2/+0). Crafting it with an artifact card in graveyard
+# returns it transformed; its back-face entry trigger cannot target an
+# opponent's creature and attaches to p1's Bear to raise it to 4/2.
+scenario real-std-craft-transform-equip-etb-attach-e7ba349e-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger craft dfc equipment attach multiplayer
+def "Stand-in Craft" oracle e7ba349e-b9c1-4373-b79f-755688138b7c
+def "Stand-in Bauble" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Craft" as @craft
+card p1 graveyard "Stand-in Bauble" as @mat
+card p1 battlefield "Stand-in Bear" as @ally
+card p2 battlefield "Stand-in Bear" as @foe
+mana p1 {2}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @craft ability 0
+p1 choose @mat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered target @ally
+not-offered target @foe
+
+[actions]
+p1 choose target @ally
+
+[expect]
+count p1 stack 1
+power @ally 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @craft @ally
+power @ally 4
+toughness @ally 2

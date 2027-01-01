@@ -165,18 +165,16 @@ fn the_card_a_dying_source_became_is_the_source_became() {
     assert!(s.contains("Move(One(SourceBecame), Exile)"), "{s}");
 }
 
-/// Another zone, or another event, keeps the query's refusal: what another
-/// event's subject became needs an op no executor runs.
+/// CR 400.7, 608.2c: of another zone than the event's the card is asked whether it is there.
 #[test]
-fn an_event_destination_elsewhere_stays_refused() {
+fn an_event_destination_elsewhere_is_asked_where_it_is() {
     for (to, zone) in [("Exile", "Graveyard"), ("Graveyard", "Exile")] {
-        let Some(why) = refused(&dies_and_exiles(to, zone)) else {
+        let Some(read) = judge(&dies_and_exiles(to, zone)) else {
             return;
         };
-        assert!(
-            why.iter().any(|w| w == "ObjectRef::Query"),
-            "{to} {zone}: {why:?}"
-        );
+        let s = shown(&read.expect("the card lowers"));
+        let asked = format!("If {{ cond: Is(SourceBecame, Zone({zone}))");
+        assert!(s.contains(&asked), "{to} {zone}: {s}");
     }
 }
 
@@ -213,6 +211,32 @@ fn a_move_to_a_hidden_zone_refuses() {
     let card = edited(EXILE_THEN_READ, exile, library);
     let Some(why) = refused(&card) else { return };
     assert!(why.iter().any(|w| w == "shape:result after"), "{why:?}");
+}
+
+/// Nor is a number of it read, and nothing is done to it (CR 400.7, 400.7j).
+#[test]
+fn a_card_moved_to_a_library_is_neither_measured_nor_acted_on() {
+    let library = r#"{"Library":{"arrival":{"counters":[],"states":[]},"order":"DestinationDefault","position":{"FromTop":{"args":3,"kind":"Constant"}}}}"#;
+    let exile = r#"{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}}"#;
+    let it = r#"{"args":{"index":0,"phase":"After","result":0},"kind":"Result"}"#;
+    // The condition asks about the source, so the one read of the card is the one put in below.
+    let asked = edited(EXILE_THEN_READ, it, r#"{"kind":"Source"}"#);
+    let number = format!(
+        r#""amount":{{"args":{{"information":"CurrentOrLastKnown","object":{it},"property":"ManaValue"}},"kind":"ObjectProperty"}},"players""#
+    );
+    let measured = edited(&asked, r#""amount":{"args":1,"kind":"Constant"},"players""#, &number);
+    let acted = edited(
+        &asked,
+        r#""recipients":{"args":{"args":{"kind":"Source"},"kind":"One"}"#,
+        &format!(r#""recipients":{{"args":{{"args":{it},"kind":"One"}}"#),
+    );
+    for card in [measured, acted] {
+        // The same read of an exiled card lowers: only the zone makes it refuse.
+        let Some(open) = judge(&card) else { return };
+        open.expect("a read of the exiled card lowers");
+        let hidden = judge(&edited(&card, exile, library)).expect("the release is there");
+        assert!(hidden.is_err(), "a card in a library was read: {}", shown(&hidden.expect("lowered")));
+    }
 }
 
 /// A move of a set of objects, not of one target, has no one object to read.

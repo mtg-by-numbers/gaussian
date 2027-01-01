@@ -1,0 +1,37 @@
+# A real creature (Oracle id 9fceca3c) removes two of three +1/+1 counters and deals 2 damage to a creature.
+# The number of counters is announced with the ability and can be no more than its source has (CR 601.2b,
+# 602.2b), and the effect reads that number (CR 608.2h).
+scenario a-real-creature-removes-x-counters-to-damage-a-creature
+cites 602.2b 608.2h
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost counter x oracle multiplayer
+def "Stand-in Device A" oracle 9fceca3c-fc10-4e46-a727-122aafcef349
+def "Stand-in Brute" oracle 9cda6cb8-c254-413a-babd-0e24e7b89cc4
+
+[setup]
+card p1 battlefield "Stand-in Device A" as @s counter +1/+1 3
+card p2 battlefield "Stand-in Brute" as @t counter +1/+1 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{1}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 1 x 2 target @t
+
+[expect]
+counter @s +1/+1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @t 2

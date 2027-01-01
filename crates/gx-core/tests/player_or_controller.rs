@@ -55,6 +55,7 @@ fn arc_spark() -> Body {
         controller: who,
         times: Value::Fixed(1),
         retarget: true,
+        except: gx_ir::tokens::CopyExcept::default(),
     };
     let then = vec![Effect::MayBy(who, vec![Effect::CopySpell(Box::new(copy))])];
     mk(

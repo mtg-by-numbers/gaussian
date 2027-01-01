@@ -17,22 +17,23 @@
 //! whose buyback cost was paid (CR 702.27a; `facts::BUYBACK`): "put this spell into its owner's hand instead of into
 //! that player's graveyard as it resolves" ([`buyback_def`]).
 //!
+//! Last, the entry of a spell cast as an Adventure or an Omen: "instead of putting" it "into its
+//! owner's graveyard as it resolves, its controller exiles it" (CR 716.3d), or shuffles it into its
+//! owner's library (721.3d). A copy of one has it too (716.3c, 721.3c).
+//!
 //! Cost: one zone compare per slot rebuilt, and the program's flag tests only for a
 //! slot on the stack, while no card has rebound or an alternative cost's rider.
 
 pub use super::qual::{FROM_GRAVEYARD, FROM_LIBRARY, RESOLVED};
 use super::{Build, NIL, ReplDef, class, entry_of, filter, flags, routine};
-use crate::ce::part::Program;
+use crate::ce::part::{Program, layout};
 use crate::derive::{DeriveError, Facts};
 pub use gx_prog::repl::rebound::ARG;
 use gx_state::event::EventKind;
+use gx_state::event::emit::cast_as;
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, ZoneClass, status};
-
-/// Exec zone code of a hand (`gx_core::exec::zone_code::HAND`) plus one, the
-/// value of the cast-from fact of a spell cast from a hand.
-const CAST_FROM_HAND: u64 = 2;
 
 /// The CR 702.88a rebound rules entry: a spell's move to a graveyard as it
 /// resolves goes to exile instead.
@@ -90,6 +91,30 @@ pub fn buyback_def() -> ReplDef {
     }
 }
 
+/// The entry of a spell cast as an Adventure, or as an Omen (`omen`): as it resolves it is exiled (CR
+/// 716.3d) or shuffled into its owner's library (721.3d) instead of put into its owner's graveyard. It
+/// is no self-replacement effect (614.15): its controller orders it with any other (616.1, 616.1e).
+fn inset_def(omen: bool) -> ReplDef {
+    use gx_state::mutant;
+    // Engine point (CR 616.1, wrong): it applies before any other, and nobody is asked.
+    let first = mutant::on("inset-move-unasked");
+    let does = match omen && !mutant::on("omen-to-exile") {
+        false => routine::ON_ADVENTURE,
+        true if mutant::on("omen-no-shuffle") => routine::LIBRARY_BOTTOM,
+        true => routine::SHUFFLED,
+    };
+    ReplDef {
+        qualifier: RESOLVED,
+        class: if first {
+            class::BACK_FACE
+        } else {
+            class::OTHER
+        },
+        routine: routine::code(routine::ZONE_REPL, does),
+        ..into_exile_def()
+    }
+}
+
 /// The facts word of the spell in slot `si`: 0 off the stack, and for a copy or a token, which was not
 /// the card cast (CR 707.10).
 #[inline]
@@ -120,13 +145,15 @@ pub fn own(
         rebounds(prog, facts, slot, si).then(def),
         (fact(gx_state::facts::INTO_EXILE) && !instead_ignored()).then(into_exile_def),
         fact(gx_state::facts::BUYBACK).then(buyback_def),
+        (slot.zone == zone::stack(facts.n) && slot.cast_as == cast_as::INSET)
+            .then(|| inset_def(prog.layout(slot.card) == layout::OMEN)),
     ]
     .into_iter()
     .flatten()
 }
 
 /// Whether the slot `si` holds a rebound spell on the stack that was cast
-/// from its owner's hand (CR 702.88a), not a copy or a token (CR 707.10). The
+/// from its controller's hand (CR 702.88a), not a copy or a token (CR 707.10). The
 /// wrong engine (scoped point `ReboundIgnoresCastZone`) takes any cast zone.
 #[inline]
 fn rebounds(prog: &dyn Program, facts: &Facts<'_>, slot: &Slot, si: usize) -> bool {
@@ -135,8 +162,9 @@ fn rebounds(prog: &dyn Program, facts: &Facts<'_>, slot: &Slot, si: usize) -> bo
         && slot.status & (status::TOKEN | status::COPY) == 0
         && prog.rebound(slot.card, slot.face)
         && facts.slot_facts.get(si).is_some_and(|w| {
-            let from = gx_state::facts::get(*w, gx_state::facts::ZONE);
-            from == CAST_FROM_HAND || gx_state::mutant::on("rebound-ignores-cast-zone")
+            let owner = || Some(slot.owner());
+            let from = gx_state::facts::cast_from(*w, slot.controller(), owner);
+            from == gx_state::facts::HAND || gx_state::mutant::on("rebound-ignores-cast-zone")
         })
 }
 

@@ -148,7 +148,9 @@ pub(super) fn forage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let at = f.at as usize + PART;
     if event::on_battlefield(cx, usize::from(o.slot)) {
         let done = u64::from((part & 15) | (l.n.min(15) as u8) << 4);
-        if event::pay(cx, f, (ab, l), o)? {
+        let seat = cx.read(f.at as usize + super::SEAT, 1) as u8;
+        let did = super::evidence::deed(cx, (l.kind, seat));
+        if event::pay_as(cx, f, (ab, l), (o, did))? {
             cx.set(at, 1, done)?;
         }
         return Ok(());
@@ -201,6 +203,8 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 /// leg's amount of its kind, or of any kind together.
 pub(super) fn holds(l: &Leg, pool: &[CounterCell], s: &Slot) -> bool {
     let (amount, kind) = super::counters::amount_kind(l.n);
+    // One of them can give any number, one at least.
+    let amount = if l.part().among() { 1 } else { amount };
     // Mutant: a permanent with no counter is offered.
     if gx_state::mutant::on("remove-counters-from-needs-none") {
         return true;

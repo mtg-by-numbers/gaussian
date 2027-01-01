@@ -120,6 +120,41 @@ pub(in crate::control) fn within<
     r
 }
 
+/// Ends a trial under the undo mark `h`: all it did is taken back and every view is read again, as after
+/// [`within`]. Each trial inside a listing ends here: the list goes on over what it pulled before, so an
+/// ability would be missing that the trial's board did not have (CR 602.2).
+#[cold]
+#[inline(never)]
+pub(in crate::control) fn taken_back<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    h: gx_state::journal::MarkHandle,
+) -> Result<(), StepError> {
+    crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
+    if board_left() {
+        return Ok(());
+    }
+    aside::pull_again(cx)
+}
+
+/// Engine point (CR 602.2, wrong): the rest of the list is read off the board of the trial.
+fn board_left() -> bool {
+    gx_state::mutant::on("trial-leaves-its-board-to-the-list")
+}
+
+/// Whether the views a listing walks over are of the board as it is: false once something that was tried
+/// for one ability has left them stale for the next. Debug builds ask it before each entry.
+#[cfg(debug_assertions)]
+pub(in crate::control) fn stands<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> bool {
+    board_left() || gx_view::derive::stamps_fresh(&cx.d.regions(), ViewId::SbaCand)
+}
+
 /// Takes the trial back, and the number of the pending decision with it.
 fn undone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -215,7 +250,7 @@ pub(in crate::control) fn one<
     run(cx, depth, say)
 }
 
-/// Makes the rest of the mana ability in frame `f`, which is on top and whose mana is in the pool. Only
+/// Makes the rest of the mana ability in frame `f`, which is on top and whose mana is in the pool or paid. Only
 /// inside [`within`].
 pub(in crate::control) fn ended<
     'a,
@@ -240,7 +275,9 @@ pub(in crate::control) fn ended<
     let at = usize::from(f.at) + activate::FLAGS;
     let flags = cx.read(at, 1) & !u64::from(activate::flag::MARKED);
     cx.set(at, 1, flags)?;
-    cx.set_pc(f.at, activate::stage::PAY)?;
+    if f.pc != activate::stage::COSTS {
+        cx.set_pc(f.at, activate::stage::PAY)?;
+    }
     run(cx, depth, say)
 }
 

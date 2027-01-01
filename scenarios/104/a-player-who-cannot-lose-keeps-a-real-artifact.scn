@@ -1,0 +1,41 @@
+# Four seats. A player with a real artifact (Oracle id a68f41a2-37ee-46e1-bf3c-164c78b003ca) also controls a real creature (Oracle id
+# b148578c-c0bf-4785-b97c-4b6f83028008) by which they can't lose the game. With no life left they would not lose, so nothing is
+# replaced (CR 101.2, 614.17): the artifact and the life total stay. Once the creature is gone they would, and it is.
+scenario a-player-who-cannot-lose-keeps-a-real-artifact
+cites 104.3b 614.6
+source cr-rule 104.3b
+seats 4
+format commander
+tag replace sba multiplayer-loss oracle multiplayer
+engine-only "the lives lost and the creature destroyed are ops: the check of state-based actions that follows is the fact"
+def "Card G" oracle a68f41a2-37ee-46e1-bf3c-164c78b003ca
+def "Card N" oracle b148578c-c0bf-4785-b97c-4b6f83028008
+
+[setup]
+card p1 battlefield "Card G" as @g
+card p1 battlefield "Card N" as @n
+life p1 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOSE_LIFE p1 5
+p1 pass
+
+[expect]
+life p1 -2
+zone @g battlefield
+decision p2 priority main1
+
+[actions]
+p2 op DESTROY @n
+p2 pass
+
+[expect]
+life p1 1
+zone @g exile
+decision p3 priority main1

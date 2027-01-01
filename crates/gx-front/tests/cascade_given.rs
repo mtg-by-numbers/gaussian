@@ -22,7 +22,7 @@ const ONCE: &str = "9ceac4c6-e62e-4445-852c-b2c621e4a83b";
 const SPELLS: &str = "2cbccc46-bdef-4dfb-90a4-0278c5c8488a";
 /// Real creature giving cascade to spells of mana value 6 or more, from anywhere.
 const ANYWHERE: &str = "eca32dcd-6845-433e-a631-ed1f0ee78f25";
-/// Real creature giving cascade to the first spell cast from exile each turn: refused.
+/// Real creature giving cascade to the first spell cast from exile each turn.
 const NTH: &str = "a450ef56-8511-43e0-bdca-0c25f54ba338";
 
 fn v(s: &str) -> Value {
@@ -69,16 +69,61 @@ fn a_static_giving_cascade_is_one_cast_trigger_for_each_instance() {
     }
 }
 
+/// CR 702.60a, 702.60b: a ripple term is one cast trigger that reads the event's spell; one without a
+/// fixed number is not taken.
+#[test]
+fn ripple_given_to_spells_is_a_cast_trigger_of_the_spell() {
+    let four = r#""Ripple","operands":[{"kind":"Number","args":{"kind":"Constant","args":4}}]"#;
+    let text = rule_text(1, "").replace(r#""Cascade","operands":[]"#, four);
+    let abs = cascade_given::abilities(&v(&text)).expect("taken");
+    let abs = format!("{:?}", abs.expect("lowers"));
+    assert!(
+        abs.contains("RevealTops") && abs.contains("SharesNameWith(EventSubject)"),
+        "{abs}"
+    );
+    let bare = rule_text(1, "").replace("Cascade", "Ripple");
+    assert!(cascade_given::abilities(&v(&bare)).is_none());
+}
+
 #[test]
 fn another_ability_given_to_spells_keeps_refusing() {
     let other = rule_text(1, "").replace("Cascade", "Convoke");
     assert!(cascade_given::abilities(&v(&other)).is_none());
-    // A count of casts each turn is not this shape.
+    // A count of casts beside a zone is refused: which casts it counts is not said twice.
     let nth = rule_text(1, "").replace(
         r#""nth_each_turn":null"#,
         r#""nth_each_turn":{"kind":"Constant","args":1}"#,
     );
-    assert!(cascade_given::abilities(&v(&nth)).is_none());
+    assert!(matches!(
+        cascade_given::abilities(&v(&nth)),
+        Some(Err(why)) if why == "shape:nth spell from a zone"
+    ));
+}
+
+/// CR 603.2, 603.4: the first spell of a turn that has cascade is the row's count of the turn's casts.
+#[test]
+fn cascade_given_to_the_nth_spell_of_a_turn_counts_the_casts() {
+    let nth = |n: i64| {
+        rule_text(1, "")
+            .replace(r#""from":"Hand""#, r#""from":null"#)
+            .replace(
+                r#""nth_each_turn":null"#,
+                &format!(r#""nth_each_turn":{{"kind":"Constant","args":{n}}}"#),
+            )
+    };
+    let abs = cascade_given::abilities(&v(&nth(2)))
+        .expect("taken")
+        .expect("lowers");
+    let [Ability::Triggered { event, .. }] = abs.as_slice() else {
+        panic!("one trigger: {abs:?}");
+    };
+    assert!(
+        matches!(event, TriggerEvent::NthEachTurn(given, 2) if matches!(**given, TriggerEvent::CastGiven { .. }))
+    );
+    assert!(matches!(
+        cascade_given::abilities(&v(&nth(0))),
+        Some(Err(_))
+    ));
 }
 
 #[test]
@@ -115,8 +160,15 @@ fn the_real_faces_lower() {
             ..
         }
     )));
-    // The first cast of the turn from exile stays refused.
-    assert!(lowered(NTH).is_none());
+    // The first cast of the turn from exile: the zone is in the count and is the trigger's condition.
+    let abs = lowered(NTH).expect("lowers");
+    let from = Effect::Intervening(Cond::OnEvent(Box::new(Cond::SpellCastFrom(Zone::Exile))));
+    assert!(abs.iter().any(|a| matches!(
+        a,
+        Ability::Triggered { event: TriggerEvent::NthEachTurn(given, 1), body }
+            if body.effects.first() == Some(&from)
+                && matches!(&**given, TriggerEvent::CastGiven { spells: Filter::CastFrom(Zone::Exile), .. })
+    )));
 }
 
 /// Real creature giving cascade to the Sliver spells its controller casts.
@@ -205,7 +257,7 @@ fn the_next_spells_cascade_is_a_delayed_trigger_that_fires_once() {
             panic!("a delayed trigger: {e:?}");
         };
         assert!(
-            d.once && matches!(d.event, TriggerEvent::Cast { .. }),
+            d.once && matches!(d.event, TriggerEvent::CastGiven { .. }),
             "{m}"
         );
     }
@@ -280,4 +332,21 @@ fn counters_given_to_a_spell_are_an_effect_on_that_spell() {
     };
     assert_eq!(o, ObjRef::EventSubject);
     assert!(format!("{n:?}").contains("ManaSpentColours"), "{n:?}");
+}
+
+/// CR 702.85a: "spells you cast this turn have cascade" hears your casts; another caster refuses.
+#[test]
+fn cascade_given_this_turn_is_of_your_casts_alone() {
+    let cast = |who: &str| {
+        v(&format!(
+            r#"{{"kind":"Cast","args":{{"by":{{"kind":"{who}","args":{{"kind":"AbilityController"}}}},"from":{{"Players":{{"players":{{"kind":"One","args":{{"kind":"AbilityController"}}}},"zone":"Hand"}}}}}}}}"#
+        ))
+    };
+    let give = gx_front::lower::mech::kw3::cast_grant::cascade_this_turn;
+    let got = give(&cast("One"));
+    assert!(matches!(got, Ok(Effect::DelayedTrigger(_))), "{got:?}");
+    assert_eq!(
+        give(&cast("OpponentsOf")).err().map(|e| e.to_string()),
+        Some("shape:cascade caster".into())
+    );
 }

@@ -1,0 +1,31 @@
+# p1's real enchantment (Oracle id eabcbaca-6df9-455a-85e5-32d6ad4d1b44) draws a card at p1's
+# upkeep if p1 controls the creature with the greatest power. The only creature is p2's, of power 0;
+# p1's enchantment has no power, not a power of 0 (CR 208.3), so p1 draws nothing.
+scenario a-real-enchantment-is-not-the-creature-with-the-greatest-power
+cites 208.3
+source cr-rule 208.3
+seats 2
+format duel
+tag trigger condition oracle
+def "Card A" oracle eabcbaca-6df9-455a-85e5-32d6ad4d1b44
+def "Card B" oracle 35e684fd-69e3-4137-bf15-94f705191f5e
+
+[setup]
+card p2 battlefield "Card B" as @w sick
+card p1 battlefield "Card A" as @a
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p2 end
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 0
+power @w 0

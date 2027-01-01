@@ -1,0 +1,48 @@
+# At the beginning of its controller's upkeep a creature exiles an instant or sorcery card at random from their graveyard,
+# which they may cast this turn, and that spell is exiled instead of going to a graveyard (Oracle id
+# 8f5ef838-839a-4eb0-8d65-c8c8def0a233; CR 614.1a, 611.2a). Its other ability gives the instant lifelink (CR 702.15b). The
+# creature card in the graveyard is no candidate. The permission is not there in the next turn (CR 514.2).
+scenario a-real-card-exiled-at-random-is-cast-for-the-turn-and-exiled-again
+cites 614.1a
+source cr-rule 614.1a
+seats 3
+format commander
+tag exile permission graveyard cast lifelink trigger oracle multiplayer
+def "Stand-in Cleric" oracle 8f5ef838-839a-4eb0-8d65-c8c8def0a233
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Cleric" as @c
+card p1 battlefield "Stand-in Mountain" as @m
+card p1 graveyard "Stand-in Bolt" as @b1
+card p1 graveyard "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p3 main2
+priority p3
+
+[actions]
+p3 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @b1 exile
+zone @bear graveyard
+castable-impulse @b1
+
+[actions]
+p1 activate @m
+p1 cast @b1 as impulse target p2
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+life p2 37
+life p1 43
+zone @b1 exile

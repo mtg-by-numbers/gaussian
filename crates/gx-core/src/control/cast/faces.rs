@@ -72,21 +72,21 @@ pub(in crate::control) fn on_adventure(s: &Slot, seat: u8, n: usize) -> bool {
 /// most three, `None` past the end. `flags` are the card's
 /// `Program::split_flags` (read for a split card only, else 0) and
 /// `in_yard` is whether the card lies in a graveyard. A split card with an
-/// aftermath half (CR 702.127a) offers only that half, as
-/// [`origin::AFTERMATH`](super::origin::AFTERMATH), from a graveyard, and
-/// only its first half anywhere else. A split card with fuse also offers the
+/// aftermath half (CR 702.127a) offers only its first half, but from a
+/// graveyard, where something else permits the cast, both (709.3): that half as
+/// [`origin::AFTERMATH`](super::origin::AFTERMATH). What the card itself permits
+/// there is [`origin::aftermath`](super::origin::aftermath). A split card with fuse also offers the
 /// fused cast (face 0, [`cast_as::FUSED`]) after its halves, never from a
 /// graveyard (CR 702.102a); [`list_card`] offers it from a hand only.
 pub(crate) fn options(lay: u8, flags: u8, in_yard: bool) -> [Option<(u8, u8)>; 3] {
     match lay {
         layout::MODAL => [Some((0, cast_as::NORMAL)), Some((1, cast_as::NORMAL)), None],
+        // Engine point (CR 709.3, 702.127a): wrong, from a graveyard no effect lets the first half
+        // be cast.
         layout::SPLIT if flags & split::AFTERMATH != 0 => [
-            Some(if in_yard {
-                (2, super::origin::AFTERMATH)
-            } else {
-                (1, cast_as::HALF)
-            }),
-            None,
+            (!(in_yard && gx_state::mutant::on("aftermath-hides-the-first-half")))
+                .then_some((1, cast_as::HALF)),
+            in_yard.then_some((2, super::origin::AFTERMATH)),
             None,
         ],
         layout::SPLIT => [
@@ -126,8 +126,10 @@ pub(crate) fn options(lay: u8, flags: u8, in_yard: bool) -> [Option<(u8, u8)>; 3
             None,
         ],
         // CR 702.103a: the card, or bestowed (face 1, the bestowed Aura, whose
-        // cost is the bestow cost).
-        layout::BESTOW => [Some((0, cast_as::NORMAL)), Some((1, cast_as::NORMAL)), None],
+        // cost is the bestow cost). CR 702.140a: or for its mutate cost.
+        layout::BESTOW | layout::MUTATE => {
+            [Some((0, cast_as::NORMAL)), Some((1, cast_as::NORMAL)), None]
+        }
         layout::ROOM => room_options(),
         _ => [Some((0, cast_as::NORMAL)), None, None],
     }
@@ -236,6 +238,16 @@ pub(super) fn list_card<
         {
             return false;
         }
+    }
+    // CR 702.162a: More Than Meets the Eye — cast a transforming card converted (back face up)
+    // for its alternative cost from hand or command zone.
+    if CASTING
+        && lay == layout::TRANSFORMING
+        && super::origin::disturb::converted_castable(cx, seat, (slot, card), ok, memo)
+            .unwrap_or(false)
+        && !sink.push(code(class::CAST, arg(slot, 1, cast_as::TRANSFORMED)))
+    {
+        return false;
     }
     true
 }

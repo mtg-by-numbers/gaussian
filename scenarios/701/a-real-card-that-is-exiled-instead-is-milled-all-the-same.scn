@@ -1,0 +1,56 @@
+# CR 701.17c, 614.6. An enchantment exiles each card that would be put into a graveyard. A player who is told to mill
+# still mills the cards, wherever they go, and an effect finds them in a public zone: the creature with Oracle id
+# b30eae2a triggers for the nonland one.
+scenario a-real-card-that-is-exiled-instead-is-milled-all-the-same
+cites 701.17c
+source cr-rule 701.17c
+seats 4
+format commander
+tag trigger mill oracle multiplayer
+def "Card A" oracle b30eae2a-bc1c-45a3-93ae-e1c30d26797c
+def "Card R" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+def "Card W" oracle 940e461c-b205-4075-bd1f-a1534c33db6c
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 library "Stand-in Forest" as @a1
+card p1 library "Stand-in Forest" as @a2
+card p2 library "Stand-in Bear" as @b1
+card p2 library "Stand-in Forest" as @b2
+card p3 library "Stand-in Forest" as @c1
+card p3 library "Stand-in Forest" as @c2
+card p4 library "Stand-in Forest" as @d1
+card p4 library "Stand-in Forest" as @d2
+
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card R" as @r
+card p1 battlefield "Card W" as @w
+mana p1 {3}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+zone @b1 exile
+zone @b2 exile
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+life p1 41
+stack 0

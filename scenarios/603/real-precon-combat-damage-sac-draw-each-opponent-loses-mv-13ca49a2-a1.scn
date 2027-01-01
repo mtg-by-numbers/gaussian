@@ -1,0 +1,63 @@
+# Four seats. CR 603.3 (ruling 2025-06-06): a real {2}{B} 3/3 deathtouch
+# creature (Oracle id 13ca49a2-8a78-4be4-976a-b684086864bb) triggers when it
+# deals combat damage to a player to optionally sacrifice another nonland
+# permanent; doing so draws two cards and makes each opponent lose life equal to
+# the sacrificed permanent's last-known mana value. Attacking p2 for 3 damage and
+# sacrificing a MV-4 Wurm (neither itself nor a land is offered) draws two cards
+# and causes p2, p3, and p4 to each lose 4 life while p1 remains at 40.
+scenario real-precon-combat-damage-sac-draw-each-opponent-loses-mv-13ca49a2-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger combat-damage sacrifice mana-value draw life-loss multiplayer
+def "Stand-in Assassin" oracle 13ca49a2-8a78-4be4-976a-b684086864bb
+def "Stand-in Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+def "Stand-in Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Assassin" as @assn
+card p1 battlefield "Stand-in Wurm" as @wurm
+card p1 battlefield "Stand-in Meadow" as @meadow
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Stand-in Bear" as @d2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @assn p2
+p1 attack done
+p1 pass-to p1 damage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @wurm
+not-offered choose @assn
+not-offered choose @meadow
+offered choose done
+
+[actions]
+p1 choose @wurm
+
+[expect]
+zone @wurm graveyard
+zone @d1 hand
+zone @d2 hand
+count p1 hand 2
+life p1 40
+life p2 33
+life p3 36
+life p4 36

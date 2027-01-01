@@ -1,7 +1,6 @@
 //! `gx-server::session::deferred`: the pending concessions (#433), flushed
 //! after a settled answer (CR 104.3a, 800.4a).
 
-use gx_core::control::StepError;
 use gx_core::control::game;
 use gx_view::ce::part::Program;
 
@@ -15,7 +14,7 @@ impl<P: Program> Session<P> {
     /// leave row appended to `rows`. Seats that left meanwhile (a loss) are
     /// dropped; a game that ended drops them all.
     pub(super) fn flush_deferred(&mut self, rows: &mut Vec<record::Row>) -> Result<(), Refusal> {
-        let engine = |e: StepError| Refusal::Engine(format!("{e:?}"));
+        let engine = super::full::refused;
         for _ in 0..N {
             if !matches!(self.state, State::Posed(_)) {
                 self.deferred = 0;

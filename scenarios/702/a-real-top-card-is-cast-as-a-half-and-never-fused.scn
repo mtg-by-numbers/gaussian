@@ -1,0 +1,43 @@
+# A real permanent (Oracle id 9c3e4bd4-2e1e-4103-adc3-f9ccc259dcdf) lets p1 cast instant and
+# sorcery spells from the top of the library. The top card is a split card with fuse (Oracle id
+# 97759579-b676-46e8-b566-fcad10751920): p1 may cast either half (CR 709.3), for that half's mana
+# cost, and not both, as fuse is for a card in the hand (CR 702.102a), though
+# there is mana for both. Four seats.
+scenario a-real-top-card-is-cast-as-a-half-and-never-fused
+cites 702.102a
+source cr-rule 702.102a
+seats 4
+format commander
+tag cast faces oracle multiplayer
+def "Page Turner" oracle 9c3e4bd4-2e1e-4103-adc3-f9ccc259dcdf
+def "Twin Work" oracle 97759579-b676-46e8-b566-fcad10751920
+
+[setup]
+card p1 battlefield "Page Turner" as @from
+card p1 library "Twin Work" as @card
+mana p1 {B}{R}{C}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @card top-left
+castable-as @card top-right
+not-castable-as @card top-fused
+not-castable-as @card top
+
+[actions]
+p1 cast @card as top-left target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p3 hand 2
+life p3 38
+zone @card graveyard
+pool p1 3

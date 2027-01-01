@@ -1,0 +1,46 @@
+# A creature (Oracle id 409305b3) exiles the top card of its player's library, a land card with an Adventure (Oracle id 4cc014f3). They
+# may cast spells from among the cards exiled with it: the Adventure, and not the land (CR 305.9, 716.3).
+scenario a-real-land-is-cast-as-its-adventure-by-a-permanent-that-exiled-it
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag cast exile oracle multiplayer
+def "Stand-in Tinker" oracle 409305b3-5373-4376-8096-c04a73184cef
+def "Works Town" oracle 4cc014f3-05e0-442e-9dee-03eab1aa65a3
+
+[setup]
+card p1 battlefield "Stand-in Tinker" as @r
+card p1 library "Works Town" as @town
+autopay
+mana p1 {4}{2}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @town exile
+not-playable @town
+castable-face @town 1 inset
+
+[actions]
+p1 cast @town face 1 as inset
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1
+zone @town exile
+playable @town

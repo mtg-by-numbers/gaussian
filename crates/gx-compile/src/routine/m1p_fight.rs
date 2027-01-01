@@ -15,6 +15,7 @@
 //!
 //! | `Effect::LoseGame(One(You))` | `LOSE_GAME ctx.controller` | 104.3e |
 //! | `Effect::LoseGame(One(EventSubject))`, "that player loses the game" | `LOSE_GAME ctx.event_a` | 104.3e, 603.2 |
+//! | `Effect::LoseGame(One(EnchantedBy(Source)))` | `GET r, ctx.self, ENCHANTED_PLAYER`; `LOSE_GAME r` | 104.3e, 303.4 |
 //! | `Effect::LoseGame(One(Target(i)))` | `LOSE_GAME ctx.target[i]` | 104.3e, 115.1 |
 //! | `Effect::WinGame(One(You))` | `WIN_GAME ctx.controller` | 104.2b |
 //! | `Effect::ModesUnchosen { this_turn }` | none: [`mode_history`] | 700.2b, 603.3c |
@@ -22,10 +23,10 @@
 //! "You lose the game" stages the controller's departure (`gx-core::exec::
 //! game_end`); any other player set refuses `engine:lose game players`.
 //! "Choose one that hasn't been chosen [this turn]" emits no op: the
-//! trigger row's `mode_history` ([`mode_history`]) tells the engine to offer
+//! row's `mode_history` ([`mode_history`]) tells the engine to offer
 //! only the modes not yet marked on the source, and to mark the one chosen
-//! (`gx-core::control::trigger::targets`). It is legal only as the first
-//! effect of a triggered ability whose second and last is the modal effect
+//! (`gx-core::control::trigger::targets`, `control::activate::modes`). It is legal only
+//! as the first effect of a triggered or activated ability whose second and last is the modal effect
 //! (`engine:modes unchosen` elsewhere).
 
 use crate::filter::Refusal;
@@ -40,8 +41,8 @@ pub(crate) fn not_built<T>() -> Result<T, Refusal> {
     Err("engine:m1p fight not built".into())
 }
 
-/// The trigger row's mode memory (`gx_prog::spell::mode_history`) of a
-/// triggered ability's body: `[ModesUnchosen, Modal]` names one, a body with
+/// The mode memory (`gx_prog::spell::mode_history`) of the row of a triggered or
+/// activated ability with body `b`: `[ModesUnchosen, Modal]` names one, a body with
 /// no `ModesUnchosen` none, and any other place of it refuses.
 pub(crate) fn mode_history(b: &Body) -> Result<u8, Refusal> {
     let n = crate::walk::all(&b.effects)
@@ -82,7 +83,10 @@ pub(crate) fn owns(e: &Effect) -> bool {
 pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match e {
         Effect::LoseGame(PlayerSet::One(
-            p @ (PlayerRef::You | PlayerRef::EventSubject | PlayerRef::Target(_)),
+            p @ (PlayerRef::You
+            | PlayerRef::EventSubject
+            | PlayerRef::Target(_)
+            | PlayerRef::EnchantedBy(ObjRef::Source)),
         )) => {
             // Scoped wrong compile (CR 603.2): "that player" is the controller.
             let you = crate::toggle::on("that-player-loses-as-you");
@@ -103,8 +107,8 @@ pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             return Ok(());
         }
         Effect::WinGame(_) => return Err("engine:win game players".into()),
-        // Only a trigger body's first effect ([`mode_history`] reads it).
-        Effect::ModesUnchosen { .. } if t.trigger && t.lines.len() == t.prologue => {
+        // Only a body's first effect ([`mode_history`] reads it).
+        Effect::ModesUnchosen { .. } if t.lines.len() == t.prologue => {
             return Ok(());
         }
         Effect::ModesUnchosen { .. } => return Err("engine:modes unchosen".into()),
@@ -113,8 +117,7 @@ pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     let Effect::Fight { a, b } = e else {
         return not_built();
     };
-    let used = |l: &String| l.split([' ', ',']).any(|w| w == "s4" || w == "s5");
-    if t.lines.iter().any(used) {
+    if holds_sets(&t.lines) {
         return Err("shape:fight sets".into());
     }
     // CR 603.2, 608.2h: a fighter named "that creature" is the event's object.
@@ -133,6 +136,25 @@ pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     let (a, b) = (resolve_obj(*a, t)?, resolve_obj(*b, t)?);
     fight(&a, &b, t);
     Ok(())
+}
+
+/// Whether a line of `lines` other than those of a [`fight`] names `s4` or `s5`: a fight empties
+/// both first and nothing reads them after it.
+fn holds_sets(lines: &[String]) -> bool {
+    let used = |l: &String| l.split([' ', ',']).any(|w| w == "s4" || w == "s5");
+    let mut rest = lines;
+    while let Some((l, more)) = rest.split_first() {
+        let fight =
+            l == "SET_OP s4, s4, #0" && rest.get(4).is_some_and(|l| l == "FIGHT_EACH s4, s5");
+        if fight {
+            rest = rest.get(5..).unwrap_or_default();
+        } else if used(l) {
+            return true;
+        } else {
+            rest = more;
+        }
+    }
+    false
 }
 
 /// The fight of the objects `a` and `b` name.

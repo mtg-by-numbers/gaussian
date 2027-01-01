@@ -17,6 +17,7 @@ thread_local! {
     static ON: Cell<bool> = const { Cell::new(false) };
     static PACKED: Cell<bool> = const { Cell::new(false) };
     static ASKS: Cell<bool> = const { Cell::new(false) };
+    static LEAVE: Cell<bool> = const { Cell::new(false) };
     static OF: Cell<Option<Play>> = const { Cell::new(None) };
     static SAID: RefCell<Vec<Question>> = const { RefCell::new(Vec::new()) };
     static APART: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
@@ -133,6 +134,41 @@ pub fn asked<R>(f: impl FnOnce() -> R) -> (R, Vec<Question>) {
     #[cfg(not(debug_assertions))]
     {
         (f(), Vec::new())
+    }
+}
+
+/// Runs `f`, and at each question lets each player leave, on copies of the game (CR 104.3a,
+/// 800.4a); with priority, takes each special action offered, on copies too. How many times either was
+/// done, and what was wrong: a question with no answer, an answer that the game lists and does not
+/// take, or a special action that leaves the game as it was. A debug build only.
+pub fn leaves<R>(f: impl FnOnce() -> R) -> (R, u64, Vec<String>) {
+    #[cfg(debug_assertions)]
+    {
+        let _ = (FOUND.take(), LISTS.take());
+        LAST.set(None);
+        LEAVE.set(true);
+        let r = f();
+        LEAVE.set(false);
+        (r, LISTS.take(), FOUND.take())
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        (f(), 0, Vec::new())
+    }
+}
+
+/// Whether players leave on this thread.
+#[cfg(debug_assertions)]
+pub(super) fn leave() -> bool {
+    LEAVE.get()
+}
+
+/// Notes the `n` leavings at one question and what was wrong.
+#[cfg(debug_assertions)]
+pub(super) fn left(n: u64, wrong: Result<(), String>) {
+    LISTS.set(LISTS.get() + n);
+    if let Err(what) = wrong {
+        FOUND.with_borrow_mut(|v| v.push(what));
     }
 }
 

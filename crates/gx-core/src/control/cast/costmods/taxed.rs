@@ -31,6 +31,7 @@ use gx_view::derive::Program;
 use super::super::announce::mode_of;
 use super::super::candidates::{listed, upto};
 use super::super::modes::target_range;
+use super::super::origin::harmonize;
 use super::super::origin::target_match::{Records, passes, records};
 use super::super::{FLAGS, MAX_MODES, SLOT_BASE, X_AT, flag, total};
 use super::targeting::{Delta, Hits};
@@ -71,11 +72,15 @@ impl Place {
         true
     }
 
-    /// Without the object `v`.
-    fn drop(&mut self, v: u32) {
-        let slot = ObjRef::from_u32(v).slot;
-        if let Some(w) = self.objects.get_mut(usize::from(slot) / 32) {
-            *w &= !(1 << (slot % 32));
+    /// Without the candidate `c`.
+    fn drop(&mut self, c: u32) {
+        match c.checked_sub(SLOT_BASE) {
+            None => self.players = self.players.saturating_sub(1),
+            Some(s) => {
+                if let Some(w) = self.objects.get_mut(s as usize / 32) {
+                    *w &= !(1 << (s % 32));
+                }
+            }
         }
     }
 }
@@ -544,6 +549,12 @@ pub(in crate::control::cast) fn refused<
     if !cx.env.derive.prog.has_cost_mods() {
         return Ok(None);
     }
+    // CR 702.180a: a creature tapped for harmonize can pay for the target.
+    if harmonize::cast_with(cx, f) {
+        return harmonize::refused(cx, f, done, |cx, done| {
+            refused_slow(cx, f, (o, spell), place, done)
+        });
+    }
     refused_slow(cx, f, (o, spell), place, done)
 }
 
@@ -745,7 +756,10 @@ pub(in crate::control::cast) fn listing_refuses<
     way: Way,
 ) -> Result<bool, StepError> {
     match memo.active.as_ref().filter(|a| a.taxes()) {
-        Some(active) if !spell.targets.is_empty() => whole::hopeless(cx, active, who, spell, way),
+        Some(active) if !spell.targets.is_empty() => {
+            let symbols = memo.symbols(cx.env.derive.prog, (who.2, who.3), way.printed_cost);
+            whole::hopeless(cx, active, who, (spell, symbols), way)
+        }
         _ => Ok(false),
     }
 }

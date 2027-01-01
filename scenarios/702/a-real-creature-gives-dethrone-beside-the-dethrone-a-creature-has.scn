@@ -1,0 +1,73 @@
+# Each other creature its controller controls has dethrone from this creature (Oracle id 17a59d3d-9e01-48cd-bb4a-3eaaa077751c),
+# which has its own. A creature that attacks the player with the most life gets a +1/+1 counter, one with its own dethrone two,
+# each instance triggers (CR 702.105b); one that attacks a player with less life none.
+scenario a-real-creature-gives-dethrone-beside-the-dethrone-a-creature-has
+cites 702.105a 702.105b
+source cr-rule 702.105a
+seats 4
+format commander
+tag keyword multiplayer oracle combat trigger counter
+def "Black Rose" oracle 17a59d3d-9e01-48cd-bb4a-3eaaa077751c
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Usurper A" oracle 5dd54b2a-7d6a-44f5-8827-ff3660a4b12b
+def "Red Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+life p1 20
+life p2 40
+life p3 30
+life p4 30
+card p1 battlefield "Black Rose" as @rose
+card p1 battlefield "Moss Bear" as @a
+card p1 battlefield "Usurper A" as @two
+card p1 battlefield "Red Giant" as @less
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @rose p2
+p1 attack @a p2
+p1 attack @two p2
+p1 attack @less p3
+
+[expect]
+events TriggerPend 4
+
+[actions]
+p1 order 0
+p1 order 1
+p1 order 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @rose 4
+power @a 3
+power @two 4
+power @less 3
+count p1 stack 0

@@ -1,0 +1,81 @@
+# Four seats. Whenever p1 casts or copies an instant or sorcery spell, a real creature (Oracle id
+# 0d60ffba-9904-442e-8d4a-a6b1b50a38eb) can't be blocked this turn, and gets a +1/+1 counter if that spell
+# has mana value 5 or greater. p1 casts a real spell of 5 (6fcdb870-a1b6-49fe-8b5c-cdde074a7f7d), a counter;
+# copies it with one of 2 (8f878efc-850f-43d2-a6fe-5ea8d1dd5afb), none for that one; and the copy, which has
+# the mana value of what it copies (CR 707.10, 202.3), is a second counter.
+scenario a-real-copy-of-a-spell-is-measured-by-the-trigger-that-hears-it
+cites 707.10
+source cr-rule 707.10
+seats 4
+format commander
+tag trigger cast copy oracle multiplayer
+def "Card A" oracle 0d60ffba-9904-442e-8d4a-a6b1b50a38eb
+def "Card S" oracle 6fcdb870-a1b6-49fe-8b5c-cdde074a7f7d
+def "Card C" oracle 8f878efc-850f-43d2-a6fe-5ea8d1dd5afb
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 hand "Card S" as @s
+card p1 hand "Card C" as @c
+mana p1 {3}{G}{G}{U}{U}
+card p1 library "Filler Card" as @l11
+card p1 library "Filler Card" as @l12
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @a +1/+1 1
+
+[actions]
+p1 cast @c target @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @a +1/+1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @a +1/+1 1
+count p1 stack 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @a +1/+1 2
+life p1 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 56
+decision p1 priority main1

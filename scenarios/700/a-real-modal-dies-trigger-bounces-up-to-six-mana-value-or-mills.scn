@@ -1,0 +1,52 @@
+# CR 700.2c, 601.2c, 603.3d. 85aa53e8's modal dies trigger either returns any number of target nonland permanents
+# with total mana value 6 or less to their owners' hands (mode 0) or mills six and returns up to two instants or
+# sorceries (mode 1, which asks no mode-0 picks).
+scenario a-real-modal-dies-trigger-bounces-up-to-six-mana-value-or-mills
+cites 700.2c
+source cr-rule 700.2c
+seats 4
+format commander
+tag oracle triggers modal
+def "Sky Dragon" oracle 85aa53e8-f062-4d02-bc69-1413f7f0dcf1
+def "Dark Word" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Three Runner" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Four Giant" oracle 2457a9f7-8a46-4c7a-b35e-bcbf4a79c365
+
+[setup]
+card p1 battlefield "Sky Dragon" as @k
+card p2 battlefield "Three Runner" as @p2a
+card p2 battlefield "Four Giant" as @p2b
+card p3 battlefield "Three Runner" as @p3a
+card p1 hand "Dark Word" as @m
+mana p1 {1}{B}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1 number 5
+priority p1
+
+[actions]
+p1 cast @m target @k
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p1 choose target @p2a
+
+[expect]
+offered target @p3a
+not-offered target @p2b
+
+[actions]
+p1 choose target @p3a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @p2a hand
+zone @p3a hand
+zone @p2b battlefield

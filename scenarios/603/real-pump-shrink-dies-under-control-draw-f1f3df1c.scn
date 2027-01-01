@@ -1,0 +1,50 @@
+# CR 603.7, 613.4c: a real {B} instant (Oracle id
+# f1f3df1c-5c51-445a-b66d-eee4aab23691) gives a creature +1/-1 until end of
+# turn and draws two cards when it dies under its caster's control this turn
+# (ruling 2025-04-04). Dying under an opponent's control draws nothing.
+scenario real-pump-shrink-dies-under-control-draw-f1f3df1c
+cites 603.7c
+source cr-rule 603.7c
+seats 2
+format duel
+tag oracle spell delayed trigger draw
+def "Stand-in Boon" oracle f1f3df1c-5c51-445a-b66d-eee4aab23691
+def "Stand-in One" oracle 1bbddbd2-9c85-4a1d-87aa-0c2eb2e0fb73
+
+[setup]
+card p1 hand "Stand-in Boon" as @s1
+card p1 hand "Stand-in Boon" as @s2
+card p1 battlefield "Stand-in One" as @mine
+card p2 battlefield "Stand-in One" as @theirs
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+mana p1 {B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+# Target opponent's 1/1: dies under p2's control -> no draw for p1.
+p1 cast @s1 target @theirs
+p1 pass
+p2 pass
+
+[expect]
+zone @theirs graveyard
+count p1 hand 1
+
+[actions]
+# Target own 1/1: dies under p1's control -> delayed trigger draws 2.
+p1 cast @s2 target @mine
+p1 pass
+p2 pass
+
+[expect]
+zone @mine graveyard
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 2

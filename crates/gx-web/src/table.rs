@@ -95,7 +95,6 @@ pub struct Table<P: Program> {
     seat_names: Vec<String>,
     defs: BTreeMap<u16, Def>,
     moves: Vec<u32>,
-    attackers: Vec<u16>,
     board: Board,
     /// `EventBody` texts; the event of sequence number `k` is at `k - 1`.
     events: Vec<String>,
@@ -209,7 +208,6 @@ impl<P: Program> Table<P> {
             seat_names,
             defs: BTreeMap::new(),
             moves: Vec::new(),
-            attackers: Vec::new(),
             board: Board::default(),
             events: Vec::new(),
             entry_at: Vec::new(),
@@ -588,7 +586,7 @@ impl<P: Program> Table<P> {
             };
             return self
                 .session
-                .answer(seat, &a)
+                .answer_bot(seat, &a, false)
                 .map_err(|r| format!("seat {seat}: {}", r.reason()));
         }
         let mut lines = self.session.take_out(seat);
@@ -604,7 +602,7 @@ impl<P: Program> Table<P> {
         let ask = wire::read_ask(&v)?;
         let a = policy.choose(&ask);
         self.session
-            .answer(seat, &a)
+            .answer_bot(seat, &a, true)
             .map_err(|r| format!("seat {seat}: {}", r.reason()))
     }
 
@@ -662,10 +660,8 @@ impl<P: Program> Table<P> {
                 }
             }
             ("turn", _) => {
-                self.attackers.clear();
                 self.turn_starts.push(self.head() + 1);
             }
-            ("attack", Some(o)) => self.attackers.push(o.slot),
             _ => {}
         }
         let Some(body) = frames::event_body(self, e, obj.as_ref()) else {
@@ -701,7 +697,6 @@ impl<P: Program> Table<P> {
             let cx = ask::Cx {
                 names: self.names(),
                 seats: &self.seat_names,
-                attackers: &self.attackers,
                 pool,
             };
             ask::pending(v, &cx, seq, turn)

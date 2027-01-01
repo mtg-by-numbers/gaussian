@@ -5,7 +5,7 @@
 //! | Parser shape | IR | CR |
 //! |---|---|---|
 //! | `RevealUntil { count 1, at_most null, filter, library }` then `Move { Observed(that result) in the library -> OwnersGraveyard }` (a plain move), anywhere in a body | `Library::RevealUntilRest { player: library, filter, to: graveyard, rest: Graveyard, cast_free: None, into: 0 }` | 701.20a |
-//! | `Keyword { action: Discover { amount: Constant(N) }, actor: One(AbilityController) }` | `Library::RevealUntilRest { player: You, filter: not a land and mana value at most N, to: hand, rest: Bottom, cast_free: Some(N), into: 0 }` | 701.57a, 118.9 |
+//! | `Keyword { action: Discover { amount: N }, actor }` | `Library::RevealUntilRest { player: actor, filter: not a land and mana value at most N, to: hand, rest: Bottom, cast_free: Some(N), into: 0 }` | 701.57a, 118.9 |
 //! | `Recorded(k)` after a discover whose result is `k` in the same body | `ObjSet::Found(k)` | 701.57a, 608.2h |
 //!
 //! | `ExileLibraryUntil`, whatever follows it | `library/until`'s | 406.1, 608.2c |
@@ -16,9 +16,8 @@
 //! `Effect` whose operation is `M1pRevealUntilRest` or `M1pDiscover`, and
 //! lowers the copy with the shared lowering; the `effect` hook then lowers
 //! those two kinds. Any other arrangement of the chain's own kinds keeps its
-//! refusal by name. A discover with any other actor or an
-//! amount that is not a constant refuses `shape:discover actor` or
-//! `shape:discover amount`.
+//! refusal by name. Who discovers is `keyword_act::doer`'s to say; an amount
+//! that is no number refuses `shape:discover amount`.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
@@ -33,9 +32,6 @@ use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{CardType, Filter, ObjSet, Prop};
 use gx_ir::library::{Dest, Library, Rest};
 use gx_ir::value::{Cmp, Value as Num};
-
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &["KeywordAction::Discover"];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
@@ -309,14 +305,11 @@ fn until_grave(a: &Value) -> Result<Effect, Refusal> {
     })))
 }
 
-/// Discover N by you (CR 701.57a): reveal until a card that is not a land and
+/// Discover N by one player (CR 701.57a): reveal until a card that is not a land and
 /// has mana value at most N, cast it free or put it into hand, the rest on the
 /// bottom in a random order.
 fn discover(a: &Value) -> Result<Effect, Refusal> {
-    let you = field(a, "actor");
-    if kind(you) != Some("One") || kind(args(you)) != Some("AbilityController") {
-        return Err(shape("discover actor"));
-    }
+    let player = crate::lower::keyword_act::doer(field(a, "actor"), "discover")?;
     let amount = field(field(a, "action"), "Discover");
     // CR 608.2h: one number, read once, for the search and for the cast; a
     // computed one below 0 counts as 0 (CR 107.1b) where it is compiled.
@@ -331,7 +324,7 @@ fn discover(a: &Value) -> Result<Effect, Refusal> {
         Filter::Compare(Prop::ManaValue, Cmp::Le, n.clone()),
     ]);
     Ok(Effect::Library(Box::new(Library::RevealUntilRest {
-        player: gx_ir::filter::PlayerRef::You,
+        player,
         filter: found,
         to: Dest::Zone(Destination::Hand),
         rest: Rest::Bottom,

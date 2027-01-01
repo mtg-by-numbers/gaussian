@@ -1,0 +1,43 @@
+# CR 603.12, 702.180a. Cast from the graveyard with a creature of power 2 tapped, the spell costs two less. p1 discards nothing, so
+# nothing triggers, and the card is exiled.
+scenario a-real-discard-declined-from-a-harmonize-spell-deals-no-damage
+cites 702.180a
+source cr-rule 702.180a
+seats 4
+format commander
+tag trigger discard keyword cost oracle multiplayer
+def "Cold Hunt" oracle 8f976399-29a9-4eb7-844d-3d3f2fdf6ea7
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Ogre" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 graveyard "Cold Hunt" as @s
+card p1 hand "Plain Cub" as @x
+card p1 battlefield "Plain Cub" as @c
+card p2 battlefield "Hill Ogre" as @o
+mana p1 {2}{U}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @s as harmonize
+p1 choose @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+zone @s exile
+tapped @c
+pool p1 0
+zone @x hand
+count p1 hand 2
+stack 0
+decision p1 priority main1
+damage @o 0

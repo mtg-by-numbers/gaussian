@@ -12,7 +12,7 @@ use gx_compile::filter::Subtypes;
 use gx_compile::routine::{compile, trigger_cond};
 use gx_ir::arith::{Expr, History, WatchEdge};
 use gx_ir::effect::{Body, Effect};
-use gx_ir::filter::{Filter, PlayerRef, PlayerSet};
+use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::cmp as gxcmp;
@@ -580,7 +580,7 @@ fn a_watched_filter_that_reads_more_than_characteristics_refuses_by_name() {
         (Filter::Blocking, "Blocking"),
         (
             Filter::Counters {
-                kind: 0,
+                kind: gx_ir::effect::Counter::EachKind,
                 cmp: Cmp::Ge,
                 value: Value::Fixed(1),
             },
@@ -592,6 +592,27 @@ fn a_watched_filter_that_reads_more_than_characteristics_refuses_by_name() {
         assert_eq!(got.as_deref(), Some(want.as_str()));
     }
     assert_eq!(with(Filter::AllOf(vec![sub(), Filter::Token])), None);
+}
+
+/// CR 601.2a: the zone a spell was cast from, and whose card it is, are known of a spell as it becomes
+/// cast and of nothing else.
+#[test]
+fn only_a_watch_of_spells_reads_the_zone_they_were_cast_from() {
+    let of = |edge| {
+        let mine = vec![Filter::CastFrom(Zone::Hand), Filter::Owner(Relation::You)];
+        let v = Value::Expr(Box::new(Expr::Watched {
+            edge,
+            filter: Box::new(Filter::Not(Box::new(Filter::AllOf(mine)))),
+        }));
+        let r = compile(
+            &branch(Cond::Compare(v, Cmp::Ge, Value::Fixed(1))),
+            &Subtypes::default(),
+        );
+        r.map(|c| c.watches.iter().all(|w| w.filter.reads_cast_from()))
+    };
+    assert_eq!(of(WatchEdge::Cast), Ok(true));
+    let refused = Err("engine:watched filter reads CastFrom".to_owned());
+    assert_eq!(of(WatchEdge::Died), refused);
 }
 
 /// CR 508.6, 500.4: the number of opponents a player attacked this turn reads
@@ -697,7 +718,7 @@ fn left_graveyard_history_compiles_with_gated_read_bit() {
         ..Default::default()
     };
     let compiled = gx_compile::layout::compile(&card, &st).expect("cost reduction compiles");
-    assert_eq!(compiled.casting.records[0].subtype, tally::LEFT_GRAVEYARD);
+    assert_eq!(compiled.casting.numbers.len(), 1);
     assert_ne!(
         compiled.tally_clamp().reads() & (1 << tally::LEFT_GRAVEYARD),
         0
@@ -737,59 +758,72 @@ fn event_subject_watched_and_turn_history_compile_with_event_seat() {
     );
 }
 
-/// CR 601.2f, 118.7a: `Cond::OpponentCount(f, Ge, 1)` on the battlefield compiles
-/// to an `AT_LEAST` casting-cost reduction with `Controller(Opponent)`, while
-/// `n == 2`, `Zone::Graveyard`, and `Owner(You)` refuse.
+/// CR 120.3, 608.2h, 109.4: the damage dealt to an object is read of the object, and what one player's
+/// sources dealt the ability's own source of that player; of another object it refuses by name. The
+/// filter may name the damaged permanent there, and in no other watch.
 #[test]
-fn opponent_count_at_least_one_compiles_for_casting_cost() {
-    use gx_compile::casting::{Rows, row};
-    use gx_ir::casting::Casting;
-    use gx_ir::filter::{Colour, Relation, Zone};
+fn damage_dealt_to_an_object_is_read_of_it_or_of_a_player() {
+    use gx_ir::filter::ObjRef;
     let st = Subtypes::default();
-    let rule = Casting::ReduceSelf(vec![(None, 2)]);
-    let bf = |extra: Vec<Filter>| {
-        let mut xs = vec![
-            Filter::Zone(Zone::Battlefield),
-            Filter::Controller(Relation::You),
-        ];
-        xs.extend(extra);
-        Cond::OpponentCount(Filter::AllOf(xs), Cmp::Ge, Value::Fixed(1))
+    let other = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
+    let of = |to, by, from: &Filter| {
+        let e = Expr::DealtTo { to, by, from: Box::new(from.clone()) };
+        let life = Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Expr(Box::new(e)));
+        compile(&Body { effects: vec![life], ..Body::default() }, &st)
     };
-    let mut rows = Rows::default();
-    row(
-        &Casting::If(
-            Box::new(bf(vec![Filter::Colour(Colour::G)])),
-            Box::new(rule.clone()),
-        ),
-        &st,
-        &mut rows,
-    )
-    .expect("opponent controls >= 1 green permanent compiles");
-    assert_eq!(rows.records.len(), 1);
-    assert_eq!(rows.records[0].at_least, 1);
-    // Two or more, and a zone or an owner no counted record reads: the
-    // condition stands beside a plain reduction instead.
-    let n2 = bf(vec![Filter::Colour(Colour::G)]);
-    let Cond::OpponentCount(of, cmp, _) = n2 else {
-        unreachable!()
-    };
-    let yard = Filter::AllOf(vec![
+    let local = tally::watch_local(0);
+    for by in [None, Some(PlayerRef::You)] {
+        let c = of(ObjRef::Source, by, &other).expect("compiles");
+        assert_eq!(c.watches.len(), 1);
+        assert_eq!(c.watches[0].edge, tally::edge::DEALT_TO);
+        assert!(reads(&c, local), "{:?}", c.ops);
+    }
+    let err = of(ObjRef::AttachedToSource, Some(PlayerRef::You), &Filter::Any).expect_err("refuses");
+    assert!(err.contains("damage dealt to another object"), "{err}");
+    let entered = Expr::Watched { edge: WatchEdge::Entered, filter: Box::new(other) };
+    let k = Cond::Compare(Value::Expr(Box::new(entered)), Cmp::Ge, Value::Fixed(1));
+    assert!(compile(&intervening(k), &st).is_err());
+}
+
+/// CR 508.6, 603.3d, 702.121a: a target filter comparing mana value with the
+/// opponents attacked this combat compiles to a `kind::TALLY` operand with
+/// `OPPONENTS_ATTACKED | BIT_COUNT | THIS_COMBAT` and sets the program's
+/// `tally_clamp` read bit even without another reader on the card.
+#[test]
+fn target_filter_opponents_attacked_this_combat_gates_tally() {
+    use gx_ir::ability::{Ability, TriggerEvent};
+    use gx_ir::card::Card;
+    use gx_ir::effect::{Destination, Players, Target, TargetKind};
+    use gx_ir::filter::{CardType, ObjRef, ObjSet, Prop, Relation, Zone};
+    let st = Subtypes::default();
+    let mv = Value::Expr(Box::new(Expr::OpponentsAttackedThisCombat(PlayerRef::You)));
+    let filter = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
         Filter::Zone(Zone::Graveyard),
         Filter::Owner(Relation::You),
+        Filter::Compare(Prop::ManaValue, Cmp::Le, mv),
     ]);
-    for k in [
-        Cond::OpponentCount(of, cmp, Value::Fixed(2)),
-        Cond::OpponentCount(yard, Cmp::Ge, Value::Fixed(1)),
-        bf(vec![Filter::Owner(Relation::You)]),
-    ] {
-        let mut rows = Rows::default();
-        row(
-            &Casting::If(Box::new(k), Box::new(rule.clone())),
-            &st,
-            &mut rows,
-        )
-        .expect("compiles beside the record");
-        assert_eq!(rows.records[0].at_least, 0);
-        assert_eq!(rows.conds.len(), 1);
-    }
+    let target = Target {
+        kind: TargetKind::Object(Zone::Graveyard),
+        filter,
+        players: Players::All,
+    };
+    let body = Body {
+        targets: vec![target],
+        effects: vec![Effect::Move(ObjSet::One(ObjRef::Target(0)), Destination::Hand)],
+        ..Body::default()
+    };
+    let mut card = Card::default();
+    card.types.push(CardType::Creature);
+    card.abilities.push(Ability::Triggered {
+        event: TriggerEvent::Attacks(Filter::SameObject(ObjRef::Source)),
+        body,
+    });
+    let row = gx_compile::layout::compile(&card, &st).expect("compiles");
+    let expected = tally::OPPONENTS_ATTACKED | tally::BIT_COUNT | tally::THIS_COMBAT;
+    let tallies: Vec<u16> = row.triggers[0].targets[0].filter.tallies().collect();
+    assert_eq!(tallies, vec![expected]);
+    let clamp = row.tally_clamp();
+    assert_eq!(clamp.of(usize::from(tally::OPPONENTS_ATTACKED)), u16::MAX);
+    assert_ne!(clamp.reads() & (1 << tally::OPPONENTS_ATTACKED), 0);
 }

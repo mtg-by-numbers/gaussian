@@ -1,0 +1,62 @@
+# A land card drawn first is asked nothing: the creature gives nonland cards miracle. The next player's turn begins with a sorcery card
+# with an X in its mana cost, given miracle for {0}: X is 0 (CR 107.3b, 702.94a).
+scenario a-real-land-card-is-given-no-miracle-and-x-is-0-for-a-given-one
+cites 702.94a
+source cr-rule 702.94a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Plain Fellow" oracle ba944437-0b55-47cb-92dc-2477ce6726c3
+def "Red Blaze" oracle 0596920f-9946-42f4-a03b-24aab67f9f1b
+def "Stand-in Bell" oracle fc8032e9-c83a-4cf9-92e1-b1d2d9642695
+def "Fern Hollow" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 battlefield "Plain Fellow" as @f
+card p2 battlefield "Plain Fellow" as @f2
+card p2 library "Red Blaze" as @z
+card p2 battlefield "Fern Hollow" x 3
+card p1 battlefield "Stand-in Bell" as @b
+card p1 library "Fern Hollow" as @m
+mana p1 {R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+zone @m hand
+
+[actions]
+p2 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose 1
+p2 choose p3
+
+[expect]
+decision p1 priority main1
+zone @z stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 40
+zone @z graveyard

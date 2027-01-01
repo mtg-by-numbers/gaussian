@@ -91,7 +91,7 @@ fn two_to_seven_targets_are_one_batch_and_one_share_register() {
 #[test]
 fn eight_targets_leave_no_register() {
     let err = compile(&divided(8), &Subtypes::default()).expect_err("refused");
-    assert!(format!("{err:?}").contains("compile:registers"), "{err:?}");
+    assert!(format!("{err:?}").contains("eight targets hold every register"), "{err:?}");
 }
 
 /// CR 601.2d, 122.1, 608.2f: divided counters compile as one batch with one

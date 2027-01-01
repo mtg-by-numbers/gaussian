@@ -1,0 +1,35 @@
+# As beside many permissions whose conditions do not hold, but p1 also controls two permanents that say
+# the same, and the last one lets p1 play lands from the top of their library: the land is playable (CR
+# 611.3a).
+scenario a-real-land-permission-holds-beside-many-of-the-same-kind
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag cast library static oracle multiplayer
+def "Stand-in Jelly" oracle 751f22bc-bcea-4213-a37b-b5f72448a4c4
+def "Stand-in Whale" oracle 13b4aeac-4530-4e09-a547-548b4884bb2f
+def "Stand-in Gear" oracle 2ca9e6e5-5eec-4593-8816-5c4317c79eb0
+def "Stand-in Lore" oracle b1f8eb7b-7e01-4bf8-a557-64e16a6052af
+def "Stand-in Centaur" oracle 46779609-4fa7-4fd2-b5b4-7d4d749339e6
+def "Stand-in Beast" oracle b9da511e-a57f-43c2-aa97-902f3b4c55fb
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Jelly" as @s0
+card p1 battlefield "Stand-in Whale" as @s1
+card p1 battlefield "Stand-in Gear" as @s2
+card p1 battlefield "Stand-in Lore" as @s3
+card p1 battlefield "Stand-in Beast" as @s5
+card p1 battlefield "Stand-in Beast" as @s6
+card p1 battlefield "Stand-in Centaur" as @s7
+card p1 library "Stand-in Wood" as @top
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+playable @top

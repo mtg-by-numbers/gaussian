@@ -1,0 +1,45 @@
+# Four seats. A real creature (cca33482-0bc5-4fe4-89dc-ba33b2e93831) devours Foods for three counters each: p1's
+# real Food artifact (2283e409-c6c7-4de9-899b-2b3caea5f35e) is offered and their other artifact is not
+# (CR 702.82c). It is 5/5 then.
+scenario a-real-creature-devours-a-food-for-three-counters
+cites 702.82c
+source cr-rule 702.82c
+seats 4
+format commander
+tag entry choose counters combat oracle multiplayer
+def "Card K" oracle cca33482-0bc5-4fe4-89dc-ba33b2e93831
+def "Card O" oracle c97361b5-af16-4a7b-af85-a429dbaf4ad2
+def "Card H" oracle 2283e409-c6c7-4de9-899b-2b3caea5f35e
+
+[setup]
+card p1 hand "Card K" as @k
+card p1 battlefield "Card O" as @a
+card p1 battlefield "Card H" as @h
+mana p1 {G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @h
+not-offered choose @a
+
+[actions]
+p1 choose @h
+
+[expect]
+zone @h graveyard
+zone @a battlefield
+counter @k +1/+1 3
+stats @k 5 5

@@ -16,7 +16,7 @@ const FLASHBACK: u16 = 5; const SUSPEND: u16 = 6; const VANILLA: u16 = 7;
 const DECK: [u16; 20] = [VANILLA; 20];
 
 const COST_MODS: [CostMod; 1] = [CostMod { flags: costmod::flag::YOU, pips: [0, 0, 0, 0, 0, 0, 0, 1], ..CostMod::NONE }];
-const RULES: [PlayerRule; 2] = [PlayerRule { kind: pr_kind::NO_MAX_HAND, n: 0, filter: Filter::ANY }, PlayerRule { kind: pr_kind::PLAY_FROM_TOP, n: permit::LOOK, filter: Filter::ANY }];
+const RULES: [PlayerRule; 2] = [PlayerRule { kind: pr_kind::HAND_SIZE, n: 0, filter: Filter::ANY }, PlayerRule { kind: pr_kind::PLAY_FROM_TOP, n: permit::LOOK, filter: Filter::ANY }];
 const FLASHBACKS: [Casting; 1] = [Casting { flags: casting::flag::FLASHBACK, pips: [0, 0, 0, 0, 1, 0, 0, 0], ..Casting::NONE }];
 const MASKS: CardMasks<'static> = CardMasks { player_rules: &[1 << RULE_LOOK], cost_mods: &[1 << COST_MOD], special_hand: &[1 << SUSPEND], any_player: &[1 << ANY_P], yard_cast: &[1 << FLASHBACK], statics: &[0] };
 
@@ -91,7 +91,7 @@ fn run_snapshot(masked: bool, with_rules: bool) -> (Vec<u32>, bool, u8) {
     let (mut buf, f) = ([0u32; 128], cx.frame(dec.frame).unwrap());
     let mut sink = legal::Sink::all(&mut buf);
     legal::enumerate(&mut cx, f, dec.kind, &mut sink);
-    let (n, no_max) = (sink.count() as usize, player_rules::no_max_hand(&mut cx, 0).unwrap());
+    let (n, no_max) = (sink.count() as usize, player_rules::hand_size(&mut cx, 0, 7).unwrap().is_none());
     (buf[..n].to_vec(), no_max, cx.g.slots[usize::from(cx.g.zone_slots(zone::library(0))[0])].known)
 }
 

@@ -3,6 +3,7 @@
 
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::obs::ManaUnit;
+use gx_prog::mana_rider;
 use gx_state::event::mana;
 
 /// Mana unit kinds in `gx_state::event::mana` pip order (CR 106.1).
@@ -89,9 +90,51 @@ fn by_entry(
     out
 }
 
-/// Converts unrestricted mana pool cells into observation entries; refuses
-/// restricted, non-generic, or rider mana whose protocol strings are not yet
-/// modelled (`fact:mana`, CR 106.6). `sticky` is the fixture-granted mana
+/// What the pool's cell `key` may be spent on and what spending it does, in the engine's own words: the
+/// suite has a sentence for each of them, which the engine does not keep, so a case that asks for that
+/// sentence shows a difference (CR 106.6).
+fn terms(key: u16) -> (Vec<String>, Vec<String>) {
+    let class = mana::class(key);
+    let mut restrictions = Vec::new();
+    let mut riders = Vec::new();
+    if class != 0 && !mana_rider::is_rider(class) {
+        restrictions.push(format!("restricted, class {class}"));
+    }
+    if !mana::generic(mana::attr(key)) {
+        restrictions.push("not for generic costs".into());
+    }
+    if mana_rider::is_rider(class) && !mana_rider::persists(class) {
+        riders.push(format!("rider, class {class}"));
+    }
+    (restrictions, riders)
+}
+
+/// Whether the mana of `key` has neither a restriction nor a rider.
+fn plain(key: u16) -> bool {
+    let (restrictions, riders) = terms(key);
+    restrictions.is_empty() && riders.is_empty()
+}
+
+/// Whether the pool holds a cell of `key`'s type apart from it, and one of the two is not plain: the ledger tells
+/// types apart, not cells, so neither has a known source.
+fn mixed(cells: &[u32; mana::CELLS], key: u16) -> bool {
+    cells.iter().any(|&o| {
+        let k = mana::key_of(o);
+        let other = mana::count(o) > 0 && k != key && mana::ty(k) == mana::ty(key);
+        other && !(plain(k) && plain(key))
+    })
+}
+
+/// When the mana of `key` is lost (CR 106.4).
+fn expiry(key: u16) -> &'static str {
+    match mana::class(key) {
+        c if mana_rider::persists_turn(c) => "turn",
+        c if mana_rider::persists_combat(c) => "phase",
+        _ => "step",
+    }
+}
+
+/// Converts the mana pool's cells into observation entries. `sticky` is the fixture-granted mana
 /// that never expires, per kind: its units come first with `expires = never`,
 /// apart from the step-expiring units of the same kind (CR 106.4). `made` is
 /// the ledger of what each mana ability added (`super::source`): the newest
@@ -115,21 +158,23 @@ pub(super) fn mana_units(
         let key = mana::key_of(c);
         let ty = usize::from(mana::ty(key));
         let attr = mana::attr(key);
-        if mana::class(key) != 0 || attr & mana::GENERIC == 0 || ty >= MANA_KINDS.len() {
-            return Err(Refusal::unsupported(
-                "fact:mana",
-                "restricted or rider mana in a pool",
-            ));
-        }
+        let Some(&kind) = MANA_KINDS.get(ty) else {
+            return Err(Refusal::unsupported("fact:mana", "mana of no known type"));
+        };
+        let (restrictions, riders) = terms(key);
         let snow = attr & mana::SNOW != 0;
-        let kept = if snow { 0 } else { amount.min(sticky[ty]) };
+        let kept = if snow || !plain(key) {
+            0
+        } else {
+            amount.min(sticky[ty])
+        };
         sticky[ty] -= kept;
         let unit = |amount: u32, expires: &'static str, source: Option<String>| ManaUnit {
-            kind: MANA_KINDS[ty],
+            kind,
             amount,
             snow,
-            restrictions: Vec::new(),
-            riders: Vec::new(),
+            restrictions: restrictions.clone(),
+            riders: riders.clone(),
             expires,
             source,
         };
@@ -137,17 +182,19 @@ pub(super) fn mana_units(
             never.push(unit(kept, "never", None));
         }
         let left = amount - kept;
-        let (mut known, rest) = by_source(made, ty, if snow { 0 } else { left });
-        if rest > 0 || snow {
+        let told = !snow && !mixed(cells, key);
+        let (mut known, rest) = by_source(made, ty, if told { left } else { 0 });
+        if rest > 0 || !told {
             known.clear();
         }
         // The fixture's mana is added again each step, so its kind has no order of its own.
         let added = if kept > 0 { &[] } else { added };
         let entries = by_entry(by_making(added, key, left), known);
+        let expires = expiry(key);
         step.extend(
             entries
                 .into_iter()
-                .map(|(at, n, who)| (at, unit(n, "step", who))),
+                .map(|(at, n, who)| (at, unit(n, expires, who))),
         );
     }
     step.sort_by_key(|s| s.0);
@@ -160,7 +207,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn mana_units_renders_unrestricted_and_snow_and_refuses_restricted_or_rider() {
+    fn mana_units_renders_snow_restricted_and_rider_units() {
         let mut cells = [0u32; mana::CELLS];
         let u = |ty: u8, attr: u8, n: u16| u32::from(mana::key(0, ty, attr)) | (u32::from(n) << 16);
         cells[0] = u(0, mana::GENERIC, 2);
@@ -190,22 +237,34 @@ mod tests {
             ]
         );
 
-        let mut restricted = [0u32; mana::CELLS];
-        restricted[0] = u32::from(mana::key(1, 3, mana::GENERIC)) | (1 << 16);
+        // A plain and a restricted red unit, one that pays no generic cost, a rider, and one that lasts.
+        let of = |class: u8, ty: u8, attr: u8| u32::from(mana::key(class, ty, attr)) | (1 << 16);
+        let mut cells = [0u32; mana::CELLS];
+        cells[0] = of(0, 3, mana::GENERIC);
+        cells[1] = of(1, 3, mana::GENERIC);
+        cells[2] = of(0, 4, 0);
+        cells[3] = of(mana_rider::class(0), 1, mana::GENERIC);
+        cells[4] = of(mana_rider::PERSIST_CLASS, 2, mana::GENERIC);
+        // The ledger knows the red source, but not which of the two red units is its own.
+        let made = vec![(3u8, 1u32, "land".to_string()), (1, 1, "isle".into())];
+        let got = mana_units(&cells, &[0; 6], &made, &[]).expect("each unit is told");
+        let seen: Vec<_> = got
+            .iter()
+            .map(|m| {
+                let terms = (m.restrictions.len(), m.riders.len());
+                (m.kind, terms, m.expires, m.source.as_deref())
+            })
+            .collect();
         assert_eq!(
-            mana_units(&restricted, &[0; 6], &Vec::new(), &[])
-                .expect_err("restricted")
-                .diagnostic(),
-            "unsupported fact:mana: restricted or rider mana in a pool\n"
+            seen,
+            [
+                ("red", (0, 0), "step", None),
+                ("red", (1, 0), "step", None),
+                ("green", (1, 0), "step", None),
+                ("blue", (0, 1), "step", Some("isle")),
+                ("black", (0, 0), "turn", None),
+            ]
         );
-
-        let mut no_generic = [0u32; mana::CELLS];
-        no_generic[0] = u32::from(mana::key(0, 4, 0)) | (1 << 16);
-        assert!(mana_units(&no_generic, &[0; 6], &Vec::new(), &[]).is_err());
-
-        let mut rider = [0u32; mana::CELLS];
-        rider[0] = u32::from(mana::key(128, 1, mana::GENERIC)) | (1 << 16);
-        assert!(mana_units(&rider, &[0; 6], &Vec::new(), &[]).is_err());
     }
 
     #[test]

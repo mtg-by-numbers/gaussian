@@ -1,0 +1,30 @@
+scenario an-opponents-spell-is-countered-unless-paid-dfb13eca
+cites 702.21a
+source cr-rule 702.21a
+seats 4
+format commander
+tag oracle
+def "Card A" oracle dfb13eca-55fd-4ac6-aee3-2bdbfe9e1c4e
+def "Card B" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p2 hand "Card B" as @z
+mana p2 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @z target @a
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @z graveyard
+damage @a 0

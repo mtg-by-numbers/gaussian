@@ -1,0 +1,59 @@
+# The second ability of a real creature (Oracle id 0953772c-9374-4616-9c04-5838aaf626c9) can be
+# activated whatever its types are and does nothing if it is no Detective as the ability resolves
+# (ruling 2024-02-02). The evidence, one card of mana value 5 for 4, stays exiled.
+scenario a-real-second-ability-of-no-detective-is-offered-and-does-nothing
+cites 701.59a 608.2h
+source cr-rule 701.59a
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Evidence Stand-in" oracle 0953772c-9374-4616-9c04-5838aaf626c9
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 battlefield "Evidence Stand-in" as @hero
+card p1 battlefield "Ash Bear" as @mine
+card p1 graveyard "Grey Howler" as @five
+card p1 graveyard "Plain Forest" as @land
+mana p1 {W}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @hero 1
+
+[actions]
+p1 activate @hero ability 1
+
+[expect]
+not-offered choose done
+
+[actions]
+p1 choose @five
+
+[expect]
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+zone @five exile
+zone @land graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @hero 2 3
+not-keyword @mine indestructible
+not-subtype @hero Detective

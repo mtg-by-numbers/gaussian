@@ -1,0 +1,51 @@
+# Oracle ids 523c244b-7292-40c7-8b12-27106fffe63f and 304c194f-fa0b-42e5-93ca-8c587181d33c: the player is not made to take the counter.
+scenario a-real-of-two-permissions-the-one-named-without-a-counter
+cites 122.1h
+source cr-rule 122.1h
+seats 2
+format duel
+tag cast zones counters oracle
+def "Card A" oracle 523c244b-7292-40c7-8b12-27106fffe63f
+def "Card P" oracle 304c194f-fa0b-42e5-93ca-8c587181d33c
+def "Card M" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Card L" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p1 battlefield "Card L" as @p1l0
+card p1 battlefield "Card L" as @p1l1
+card p1 battlefield "Card L" as @p1l2
+card p1 battlefield "Card L" as @p1l3
+card p1 battlefield "Card A" as @src
+card p1 battlefield "Card P" as @plain
+card p1 graveyard "Card M" as @m
+card p1 graveyard "Card M" as @n
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m as grave-limited
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @plain
+p1 pass
+p2 pass
+
+[expect]
+zone @m battlefield
+counter @m finality 0
+castable-as @n grave-limited
+
+[actions]
+p1 cast @n as grave-limited
+p1 pass
+p2 pass
+
+[expect]
+zone @n battlefield
+counter @n finality 1

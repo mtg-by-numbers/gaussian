@@ -1,0 +1,69 @@
+# Four seats. p1 holds two cards it may begin the game with (CR 103.6: in any order). The one that hears a creature
+# enter goes first, so it hears the other; its ability waits for the first upkeep (CR 603.3), and p1 may gain 1 life.
+scenario a-real-permanent-sees-the-creature-its-player-begins-with-after-it
+cites 103.6 103.6a 603.3
+source cr-rule 103.6
+seats 4
+format duel
+start game
+tag game start oracle multiplayer
+def "Stand-in Tower" oracle cbf2b19e-32a3-489f-9979-ba2748c52845
+def "Stand-in Runner" oracle b76ce131-e51a-445e-8216-00df5904ab93
+
+[setup]
+card p1 library "Stand-in Tower" as @t
+card p1 library "Stand-in Runner" as @r
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p4 1 2 3 4 5 6 7 8 9 10 11 12
+
+[actions]
+p1 keep
+p2 keep
+p3 keep
+p4 keep
+
+[expect]
+decision p1 choose
+offered choose @t
+offered choose @r
+
+[actions]
+p1 choose @t
+
+[expect]
+zone @t battlefield
+zone @r hand
+decision p1 choose
+offered choose @r
+not-offered choose @t
+
+[actions]
+p1 choose @r
+
+[expect]
+zone @r battlefield
+stats @r 1 2
+count p1 stack 1
+decision p1 priority upkeep
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+life p1 21

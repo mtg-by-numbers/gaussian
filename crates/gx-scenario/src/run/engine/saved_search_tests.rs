@@ -167,16 +167,24 @@ fn a_game_saved_between_two_finds_plays_on() {
 /// Asserts that `hidden_slots` are zeroed in slots and cleared in every Choose and Resolve set
 /// of `g` when redacted by `gx-blob::redact` for seats 1..4 (CR 400.2, 701.23a, 701.23e).
 fn assert_redacted_hidden(g: &mut Game<n4::Store>, hidden_slots: &[usize]) {
-    use gx_blob::redact::redact;
+    use gx_blob::redact::{Room, redact};
 
     let mut raw = vec![0u8; n4::Store::MAX_BYTES];
     let end = g.g.encode(&mut raw).expect("encode");
     let mut out = vec![0u8; end];
+    let mut room = Box::new(Room::<n4::Store>::ZERO);
     for seat in 1u8..4 {
-        let n = redact(&n4::Store::BLOB, &raw[..end], seat, &mut out).expect("redact");
+        let n = redact(&raw[..end], seat, &mut room, &mut out).expect("redact");
         assert_eq!(n, end);
         let mut dec = Box::new(n4::Store::EMPTY);
-        dec.decode(&out[..n]).expect("decode redacted");
+        assert_eq!(
+            dec.decode(&out[..n]),
+            Err(gx_blob::CodecError::Invalid(
+                gx_blob::Invalid::RedactedResolve
+            )),
+            "seat {seat}: decode refuses mid-resolution redacted copy"
+        );
+        dec.decode_view(&out[..n]).expect("decode redacted");
         let r = dec.regions();
         for &si in hidden_slots {
             assert_eq!(r.slots[si].card, 0, "seat {seat} saw slot {si} card id");

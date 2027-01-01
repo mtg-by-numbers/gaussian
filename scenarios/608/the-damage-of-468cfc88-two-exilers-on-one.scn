@@ -1,0 +1,47 @@
+# What Oracle id 468cfc88 deals damage to is what it was dealt to: two exilers on one (CR 608.2h).
+scenario the-damage-of-468cfc88-two-exilers-on-one
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag damage oracle
+def "Card 0" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Card 1" oracle 468cfc88-a493-44dc-9d0a-63d9cc89c114
+def "Card 2" oracle 711eea87-0fa3-46e0-a42b-fa5a86455f04
+def "Card 3" oracle 0462e985-c99e-4404-b212-e9d8baecce72
+
+[setup]
+card p1 hand "Card 3" as @a
+card p1 hand "Card 1" as @c
+mana p1 {2}{R}{R}
+card p2 battlefield "Card 2" as @x
+card p4 hand "Card 0" as @m1
+card p4 hand "Card 0" as @m2
+card p4 hand "Card 0" as @m3
+mana p4 {3}{B}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @a target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+[actions]
+p2 choose 0
+
+[expect]
+zone @x exile

@@ -1,0 +1,53 @@
+# Four seats. p1 controls a real creature (65114758-9a75-43a7-96e8-0aa68faa6b24) and another (1bcac664-835a-4474-8ca4-263801bde08e) whose ability is about p1 attacking, and
+# attacks with two creatures: that ability triggers twice, not once and not four times.
+scenario a-real-creature-has-a-whole-attack-cause-each-ability-twice
+cites 603.2d 508.3d
+source cr-rule 603.2d
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Isshin" oracle 65114758-9a75-43a7-96e8-0aa68faa6b24
+def "Card Gob" oracle 1bcac664-835a-4474-8ca4-263801bde08e
+def "Card Vamp" oracle 26b077df-7a05-459a-b5ff-bf27767bb519
+
+[setup]
+card p1 battlefield "Card Isshin" as @i
+card p1 battlefield "Card Gob" as @g
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @i p2
+p1 attack @g p3
+p1 order 0
+p1 choose target @g
+p1 choose target @g
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+power @g 3

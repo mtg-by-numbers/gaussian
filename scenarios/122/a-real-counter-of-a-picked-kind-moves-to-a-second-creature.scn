@@ -1,0 +1,42 @@
+# Four seats. The land of Oracle id d27bb97d moves a counter from a permanent of p1 onto a second
+# permanent, of p2. p1 picks the kind (CR 608.2d); one counter of it leaves the first and is put on
+# the second (CR 122.5).
+scenario a-real-counter-of-a-picked-kind-moves-to-a-second-creature
+cites 122.5
+source cr-rule 122.5
+seats 4
+format commander
+tag counters choice oracle multiplayer
+def "Mover" oracle d27bb97d-286b-4947-8d7b-443e4df93319
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Mover" as @l
+card p1 battlefield "Bear" as @a counter stun 2 counter +1/+1 2
+card p2 battlefield "Bear" as @b
+mana p1 {1}
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @l ability 1 target @a target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose stun
+
+[expect]
+counter @a stun 1
+counter @a +1/+1 2
+counter @b stun 1
+counter @b +1/+1 0

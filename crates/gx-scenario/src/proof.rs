@@ -10,7 +10,9 @@ pub mod board;
 pub mod cases;
 pub mod cost;
 mod keyword;
+mod offers;
 pub mod shape;
+pub mod shown;
 mod standing;
 pub mod text;
 mod trigger;
@@ -89,6 +91,13 @@ pub const PROOFS: &[Proof] = &[
         make: keyword::keywords,
         wrong: &[Mutation::KeywordsUnread],
     },
+    Proof {
+        name: "proof-offers",
+        make: offers::offers,
+        // No wrong engine of the list changes what is offered here: the boards' check is that
+        // each fails with its ability switched off (tests/proof_shown/proof-offers.ids).
+        wrong: &[],
+    },
 ];
 
 #[derive(Default)]
@@ -118,6 +127,8 @@ impl From<Result<Vec<Shown>, &'static str>> for Made {
 pub struct Played<'a> {
     pub cases: Vec<(&'a str, Shown)>,
     pub skipped: Vec<(&'a str, &'static str)>,
+    /// For each skipped ability's card: the reason and the node the reader failed on, if any.
+    pub nodes: Vec<(&'a str, &'static str, String)>,
 }
 
 impl Played<'_> {
@@ -142,10 +153,27 @@ pub fn cases_slice<'a>(
     stock: &Stock<'_>,
     (at, of): (usize, usize),
 ) -> Played<'a> {
-    let (mut n, mut k, mut all) = (0, 0, Vec::new());
+    let (mut k, mut all) = (0, Vec::new());
+    let mut nodes = Vec::new();
     for f in &corpus.faces {
-        let made = (p.make)(stock, n, f);
-        n += made.cases.len();
+        text::take_node();
+        let made = made_for(p, stock, f);
+        let node = text::take_node().unwrap_or_else(|| "?".into());
+        nodes.extend(
+            made.skipped
+                .iter()
+                .map(|why| (f.oracle_id.as_str(), *why, node.clone())),
+        );
+        if !made.cases.is_empty() && !made.cases.iter().any(whole) {
+            let mut why: BTreeSet<&str> = BTreeSet::new();
+            for c in &made.cases {
+                why.extend(c.unclaimed.iter().copied());
+                why.extend(c.one_sided.then_some("one-sided"));
+                why.extend(c.blind.then_some("blind"));
+            }
+            let why = why.into_iter().collect::<Vec<_>>().join("+");
+            nodes.push((f.oracle_id.as_str(), "only partial boards", why));
+        }
         if !made.cases.is_empty() {
             if k % of == at {
                 all.push((f.oracle_id.as_str(), made));
@@ -156,13 +184,61 @@ pub fn cases_slice<'a>(
         }
     }
     let ok = run::par_map(&all, run::threads(), |(id, _)| corpus.supported(id));
-    let mut out = Played::default();
+    let mut out = Played {
+        nodes,
+        ..Played::default()
+    };
     for ((id, made), _) in all.into_iter().zip(ok).filter(|x| x.1) {
         out.cases.extend(made.cases.into_iter().map(|c| (id, c)));
         out.skipped
             .extend(made.skipped.into_iter().map(|w| (id, w)));
     }
     out
+}
+
+/// A board that claims a whole ability and looks from both sides of it.
+fn whole(c: &Shown) -> bool {
+    !c.blind && !c.one_sided && c.unclaimed.is_empty()
+}
+
+/// The template's cases for one card. The number that picks seats and targets comes from the
+/// card's id, so a board stays as it is when cards are added; where its targets give no whole
+/// board, the next ones are tried at the same seats.
+fn made_for(p: &Proof, stock: &Stock<'_>, f: &Face) -> Made {
+    const SEATS: usize = 12;
+    const TARGETS: usize = 8;
+    let hash = f.oracle_id.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    });
+    let at = usize::try_from(hash % (SEATS * TARGETS) as u64).unwrap_or(0);
+    let first = (p.make)(stock, at, f);
+    if first.cases.is_empty() || first.cases.iter().any(whole) {
+        return first;
+    }
+    (1..TARGETS)
+        .map(|k| (p.make)(stock, at + k * SEATS, f))
+        .find(|m| m.cases.iter().any(whole))
+        .unwrap_or(first)
+}
+
+/// The cases of the supported cards `keep` names.
+pub fn cases_of<'a>(
+    p: &Proof,
+    corpus: &'a Corpus,
+    stock: &Stock<'_>,
+    keep: impl Fn(&str) -> bool,
+) -> Vec<(&'a str, Shown)> {
+    let mut all = Vec::new();
+    for f in corpus.faces.iter().filter(|f| keep(&f.oracle_id)) {
+        let made = made_for(p, stock, f);
+        if !made.cases.is_empty() {
+            all.push((f.oracle_id.as_str(), made));
+        }
+    }
+    let ok = run::par_map(&all, run::threads(), |(id, _)| corpus.supported(id));
+    let some = all.into_iter().zip(ok).filter(|x| x.1);
+    some.flat_map(|((id, made), _)| made.cases.into_iter().map(move |c| (id, c)))
+        .collect()
 }
 
 type ShapeKey<'a> = (&'a str, &'a str);
@@ -209,7 +285,7 @@ pub fn sample<'a>(
     stock: &Stock<'_>,
     per_part: usize,
 ) -> Vec<(&'a str, Shown)> {
-    let (mut n, mut seen, mut miss, mut out) = (0, BTreeMap::new(), BTreeMap::new(), Vec::new());
+    let (mut seen, mut miss, mut out) = (BTreeMap::new(), BTreeMap::new(), Vec::new());
     for f in &corpus.faces {
         let want = |k: ShapeKey<'a>| {
             seen.get(&k).copied().unwrap_or(0) < per_part && miss.get(&k).copied().unwrap_or(0) < 32
@@ -221,8 +297,7 @@ pub fn sample<'a>(
         if hit.is_empty() {
             continue;
         }
-        let made = (p.make)(stock, n, f);
-        n += made.cases.len();
+        let made = made_for(p, stock, f);
         let mask = made.cases.iter().fold(0u64, |m, c| m | c.abilities);
         let parts = ab_parts(f, mask);
         if mask == 0 || !parts.iter().any(|&k| want(k)) || !corpus.supported(&f.oracle_id) {

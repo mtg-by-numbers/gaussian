@@ -1,0 +1,55 @@
+# A creature that player 2 owns enters under player 1 as a 4/4: 3/3, and +1/+1 from an enchantment. It phases out with
+# the trigger on the stack, and then its owner leaves the game. Player 1 gains 4: that is how it last was, for out
+# there it was treated as though it did not exist, and no effect reached it (CR 608.2h, 702.26b, 800.4a).
+scenario a-creature-that-phased-out-is-read-as-it-was-then-when-its-owner-leaves
+cites 608.2h 702.26b
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle multiplayer
+def "Real Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Real Reanimation" oracle a044474a-cd72-4e9d-bd8d-a08f2de9cdc0
+def "Real Phasing Spell" oracle 504d5c29-7c37-4c31-8549-2a49eeef74c8
+def "Real Life Enchantment" oracle e66b12ff-45da-46dc-9148-bd8ea9b7fde0
+def "Real Anthem" oracle e3886fe8-9b76-4613-8891-4ec74657c087
+
+[setup]
+autopay
+card p2 graveyard "Real Giant" as @x
+card p1 hand "Real Reanimation" as @re
+card p1 hand "Real Phasing Spell" as @r
+mana p1 {W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{G}{G}{G}{10}
+card p1 battlefield "Real Life Enchantment" as @w
+card p1 battlefield "Real Anthem" as @an
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @re target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+new-object @x
+stack 1
+
+[actions]
+p1 cast @r target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 concede
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+life p1 40

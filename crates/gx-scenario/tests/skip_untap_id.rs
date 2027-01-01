@@ -85,7 +85,44 @@ fn object_designation_ids_are_distinct() {
         r::OBJ_SKIP_YOUR_UNTAP,
         gx_prog::enter::DESIGNATE_EXPLORED,
         gx_prog::enter::DESIGNATE_AMASSED,
+        gx_prog::enter::DESIGNATE_PROLIFERATED,
+        gx_prog::enter::DESIGNATE_UNTAP_SKIP,
+        gx_prog::enter::DESIGNATE_ACT,
     ];
     let set: std::collections::BTreeSet<u8> = ids.into_iter().collect();
     assert_eq!(set.len(), ids.len(), "{ids:?}");
+}
+
+/// A program records an act of a player with the number that the engine's event has.
+#[test]
+fn recorded_acts_have_the_engine_numbers() {
+    use gx_state::event::emit::act_kind;
+    use gx_prog::enter::acts;
+    for (ours, engine) in [
+        (acts::ROLLED, act_kind::ROLLED),
+        (acts::SEARCHED, act_kind::SEARCHED),
+        (acts::DISCOVERED, act_kind::DISCOVERED),
+        (acts::EVOLVED, act_kind::EVOLVED),
+        (acts::INVESTIGATED, act_kind::INVESTIGATED),
+        (acts::WON_CLASH, act_kind::WON_CLASH),
+        (acts::GAVE_GIFT, act_kind::GAVE_GIFT),
+        (acts::CHOSE_BEARER, act_kind::CHOSE_BEARER),
+    ] {
+        assert_eq!(ours, engine);
+        assert!(act_kind::recorded(ours));
+    }
+    use gx_prog::spell::designated::{MONARCH, RENOWNED};
+    assert_eq!(MONARCH, gx_state::event::designation::MONARCH);
+    assert_eq!(RENOWNED, gx_state::facts::id::RENOWNED);
+    assert!(!act_kind::recorded(act_kind::CREWS));
+    assert!(act_kind::recorded(act_kind::ROLLED) && !act_kind::recorded(act_kind::PROLIFERATED));
+}
+
+/// The compile writes the saddled designation (CR 702.171b) with the engine's id.
+#[test]
+fn saddled_id_is_the_engine_one() {
+    assert_eq!(
+        gx_compile::routine::keyword_act::OBJ_SADDLED,
+        gx_core::control::combat::require::OBJ_SADDLED
+    );
 }

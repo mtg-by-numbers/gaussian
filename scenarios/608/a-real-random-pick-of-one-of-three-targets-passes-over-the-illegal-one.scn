@@ -1,0 +1,54 @@
+# Four seats. A real creature's upkeep trigger (Oracle id 9abd2286-23e9-49cd-be53-39423890f35c) names a permanent
+# of its controller and one of each of two opponents, and destroys one of them at random. One gains hexproof in
+# answer: it is no legal target, so the pick is one of the two others (CR 608.2b).
+scenario a-real-random-pick-of-one-of-three-targets-passes-over-the-illegal-one
+cites 608.1
+source cr-rule 608.1
+seats 4
+format commander
+tag oracle multiplayer target illegal
+def "Stand-in Efreet" oracle 9abd2286-23e9-49cd-be53-39423890f35c
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Veil" oracle 694cb93a-bcc5-44b0-a76c-19ae4a4e5e0f
+def "Stand-in Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Efreet" as @e
+card p1 battlefield "Stand-in Bear" as @m
+card p2 battlefield "Stand-in Bear" as @a
+card p3 battlefield "Stand-in Bear" as @b
+card p2 hand "Stand-in Veil" as @x
+card p2 battlefield "Stand-in Grove" as @l
+autopay
+tape pick 2 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose target @m
+p1 choose target @a
+p1 choose target @b
+p1 pass
+p2 cast @x target @a
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+zone @b graveyard
+zone @m battlefield
+stack 0

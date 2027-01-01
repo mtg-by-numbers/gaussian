@@ -63,6 +63,8 @@ fn single_bits_lie_in_opt_or_desig_and_do_not_overlap() {
         facts::CASUALTY,
         facts::OFFSPRING,
         facts::BUYBACK,
+        facts::OWN_FLASH,
+        facts::CAST_BY_OTHER,
         facts::MONSTROUS,
         facts::RENOWNED,
         facts::SUSPECTED,
@@ -79,17 +81,18 @@ fn single_bits_lie_in_opt_or_desig_and_do_not_overlap() {
         facts::SADDLED,
         facts::HELD_WHILE_OUT,
     ];
+    let carried = mask(facts::OPT) | mask(facts::SPENT_RESERVE);
     let mut seen = 0u64;
     for b in bits {
         assert_eq!(b.width, 1);
         let m = mask(b);
         assert!(
-            m & (mask(facts::OPT) | mask(facts::DESIG)) == m,
-            "{b:?} outside opt and desig"
+            m & (carried | mask(facts::DESIG)) == m,
+            "{b:?} outside opt, reserve_spent and desig"
         );
         assert_eq!(seen & m, 0, "{b:?} overlaps");
         seen |= m;
-        assert_eq!(b.carry, m & mask(facts::OPT) != 0);
+        assert_eq!(b.carry, m & carried != 0);
     }
 }
 
@@ -158,7 +161,7 @@ fn designation_ids_are_unique_and_appended() {
     assert_eq!(sorted.len(), ids.len(), "duplicate designation id");
     assert_eq!(des::SUSPECTED, 14);
     assert_eq!(sorted.first(), Some(&12));
-    assert_eq!(sorted.last(), Some(&56));
+    assert_eq!(sorted.last(), Some(&58));
     for id in &ids {
         assert!(facts::object_entry(*id).is_some() != facts::seat_entry(*id).is_some());
     }
@@ -526,23 +529,22 @@ fn spliced_is_a_three_bit_uncarried_stack_value() {
     assert_eq!(e.max_value(4), 7);
 }
 
-/// `ARRIVED` (CR 400.7, 514.2; owner decision 12-16) is a 2-bit graveyard
-/// value in the reserve (bits 61-62; bit 63 stays reserve), neither carried
+/// `ARRIVED` (CR 400.7, 514.2; owner decision 12-16) is a 3-bit graveyard
+/// value in the reserve (bits 61-63), neither carried
 /// nor copied.
 #[test]
-fn arrived_is_a_two_bit_uncarried_graveyard_value() {
+fn arrived_is_a_three_bit_uncarried_graveyard_value() {
     let f = facts::ARRIVED;
-    assert_eq!((f.shift, f.width, f.carry), (61, 2, false));
+    assert_eq!((f.shift, f.width, f.carry), (61, 3, false));
     let m = mask(f);
     assert_eq!(m & mask(facts::RESERVE), m, "outside reserve");
     assert_eq!(m & CARRY_MASK, 0, "must not carry across zones");
     assert_eq!(m & facts::COPY_MASK, 0, "a copy has none");
     assert_eq!(m & mask(facts::SPLICED), 0, "overlaps SPLICED");
-    assert_eq!(m & (1u64 << 63), 0, "bit 63 stays reserve");
     assert_eq!(des::ARRIVED, 53);
     let e = facts::object_entry(des::ARRIVED).expect("registered");
     assert!(e.value && e.at == At::Graveyard && e.field == f);
-    assert_eq!(e.max_value(4), 3);
+    assert_eq!(e.max_value(4), 7);
 }
 
 /// CR 702.171b, 400.7, 514.2: `SADDLED` is an uncarried one-bit battlefield

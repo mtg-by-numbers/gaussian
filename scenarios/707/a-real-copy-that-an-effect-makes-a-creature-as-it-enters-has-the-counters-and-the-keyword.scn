@@ -1,0 +1,36 @@
+# It copies an artifact, and an effect makes that copy a creature as it enters. The counters and the keyword hang on one
+# question, whether the permanent is a creature as it enters, so it has both (CR 707.9f, 614.12).
+# Changeling defines its types before the effect makes it a creature, and what is no creature has no creature type: an
+# effect on every other creature of one kind doesn't reach it (CR 613.3, 205.3d).
+scenario a-real-copy-that-an-effect-makes-a-creature-as-it-enters-has-the-counters-and-the-keyword
+cites 707.9f 614.12
+source cr-rule 707.9f
+seats 4
+format commander
+tag copy entry counters oracle multiplayer
+def "Moritz" oracle 78699161-fc14-4a44-8a15-0f7c08be0343
+def "March" oracle 51092634-308e-4779-aa51-182715dbc734
+def "Rock" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Lord" oracle d236b3fc-0d3f-4d99-875d-e32a33fe5767
+
+[setup]
+card p1 hand "Moritz" as @e
+card p1 battlefield "March" as @m
+card p1 battlefield "Rock" as @r
+card p2 battlefield "Lord" as @l
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @e battlefield
+p1 choose @r
+
+[expect]
+counter @e +1/+1 2
+has-keyword @e changeling
+stats @e 3 3
+not-keyword @r changeling

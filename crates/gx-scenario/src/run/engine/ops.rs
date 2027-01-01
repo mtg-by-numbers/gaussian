@@ -95,7 +95,10 @@ impl<G: Layout> Game<G> {
                 "gx-core::exec does not run {} yet",
                 op.name()
             ))),
-            Err(e) => Err(refused(format!("{name}: {e:?}"))),
+            Err(e) => {
+                let why = self.tape.unmet().unwrap_or_else(|| format!("{e:?}"));
+                Err(refused(format!("{name}: {why}")))
+            }
         }
     }
 
@@ -199,8 +202,9 @@ impl<G: Layout> Game<G> {
                 Some(Arg::Int(v)) => (OpArg::None, Some(int32(*v, name)? as u32)),
                 other => return Err(bad("value", other)),
             },
-            // A zone word or none: where the rules put the object (CR 701.6a).
-            Slot::ZoneOr if args.peek().is_none() => (OpArg::None, None),
+            // An operand the op may leave out: where the rules put the object (CR 701.6a), or
+            // that the op's own player taps it (CR 701.26a).
+            s if s.optional() && args.peek().is_none() => (OpArg::None, None),
             Slot::Zone | Slot::ZoneOr => match args.next() {
                 Some(Arg::Word(w)) => match dsl::Zone::parse(w) {
                     Some(z) => (OpArg::Imm(gop::zone_operand(code_of(z), 0)), None),
@@ -224,7 +228,7 @@ impl<G: Layout> Game<G> {
                 other => return Err(bad("counter", other)),
             },
             // A small code (target index, face, flags, duration): an integer.
-            Slot::Index => match args.next() {
+            Slot::Index | Slot::IndexOr => match args.next() {
                 Some(Arg::Int(v)) => (OpArg::Imm(imm(*v, name)?), None),
                 other => return Err(bad("index", other)),
             },

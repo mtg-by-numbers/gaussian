@@ -15,8 +15,8 @@
 //! own lowering and refusal.
 //!
 //! "Is goaded" as a static, a filter that asks whether a creature is goaded,
-//! and a goader that is not the ability's controller keep their kind
-//! refusals (none of those kinds is in [`KINDS`]).
+//! and a goader that is not the ability's controller refuse
+//! by name.
 //!
 //! `Keyword`'s sibling `KeywordEach` of `Goad` (an object set, "goad each creature
 //! your opponents control") lowers the same way over [`Recipient::Objects`]
@@ -37,10 +37,6 @@ use gx_ir::continuous::{Continuous, Duration};
 use gx_ir::effect::{Effect, Recipient};
 use gx_ir::filter::{ObjSet, Zone};
 use gx_ir::rule::Rule;
-
-/// The parser kinds this lane lowers (the one action; the pair's kinds are in
-/// the rule family's list).
-pub const KINDS: &[&str] = &["KeywordAction::Goad", "ObjectKeywordAction::Goad"];
 
 /// This lane's hooks: the keyword action and the written-out pair.
 pub const HOOKS: Hooks = Hooks {
@@ -104,7 +100,7 @@ fn keyword(a: &Value) -> Answer<Effect> {
 
 /// `Operation::KeywordEach` of `Goad` (CR 701.15a): the objects of the set are
 /// goaded until your next turn, by the ability's controller. A multi-target
-/// union (`m1_t4`) lowers to one goad per target arm. The caller is
+/// union (`total_word`) lowers to one goad per target arm. The caller is
 /// `keyword_act::keyword_each`.
 pub(crate) fn each(a: &Value) -> Result<Vec<Effect>, Refusal> {
     let x = at(at(a, "action"), "Goad");
@@ -127,7 +123,10 @@ pub(crate) fn each(a: &Value) -> Result<Vec<Effect>, Refusal> {
         } if crate::toggle::on("set-goad-holds-later-creatures") => {
             Ok(vec![goaded(Recipient::Live(s))])
         }
+        // CR 601.2c: the picks of a word of any number, goaded together.
         ObjSet::One(_)
+        | ObjSet::RunWord
+        | ObjSet::MovedWhere(..)
         | ObjSet::Zone {
             zone: Zone::Battlefield,
             ..

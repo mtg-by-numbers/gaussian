@@ -8,7 +8,9 @@
 
 gx_alloc::install!();
 
-use gx_oracle::canon::{act, kind, owner_flag, pack, sort_options, unpack};
+use gx_oracle::canon::{
+    REF_NONE, act, flag_owner, kind, owner_flag, pack, sort_options, target_ability_action, unpack,
+};
 
 /// Ref of the first object created during play in these tests.
 const CARD_A: u16 = 0x4000;
@@ -166,4 +168,47 @@ fn an_optional_replacement_sorts_done_after_replace() {
         (act::DONE, 0, 0, 0, 0),
         "DONE sorts after every REPLACE and carries no operands"
     );
+}
+
+/// Stack ability targets (CR 113, #7878) share `b = REF_NONE` and are told
+/// apart by `x`, their 0-based position from the bottom over all abilities on
+/// the stack, so two abilities of one player, one of each player, and an
+/// ability alongside a spell all pack to distinct ascending codes.
+#[test]
+fn stack_ability_targets_are_distinguished_by_position() {
+    let mut same_player = [
+        target_ability_action(1, Some(0)),
+        target_ability_action(0, Some(0)),
+    ];
+    sort_options(&mut same_player);
+    assert_ne!(same_player[0], same_player[1]);
+    let (a0, a1) = (unpack(same_player[0]), unpack(same_player[1]));
+    assert_eq!(
+        (a0.act, a0.b, a0.x, flag_owner(a0.flags)),
+        (act::TARGET, REF_NONE, 0, Some(0))
+    );
+    assert_eq!(
+        (a1.act, a1.b, a1.x, flag_owner(a1.flags)),
+        (act::TARGET, REF_NONE, 1, Some(0))
+    );
+
+    let mut both_players = [
+        target_ability_action(1, Some(1)),
+        target_ability_action(0, Some(0)),
+    ];
+    sort_options(&mut both_players);
+    let (p0, p1) = (unpack(both_players[0]), unpack(both_players[1]));
+    assert_eq!(
+        (p0.b, p0.x, flag_owner(p0.flags)),
+        (REF_NONE, 0, Some(0))
+    );
+    assert_eq!(
+        (p1.b, p1.x, flag_owner(p1.flags)),
+        (REF_NONE, 1, Some(1))
+    );
+
+    let spell = pack(act::TARGET, 0, CARD_A, 0, owner_flag(Some(0)));
+    let mut mixed = [target_ability_action(0, Some(0)), spell];
+    sort_options(&mut mixed);
+    assert_eq!(mixed, [spell, target_ability_action(0, Some(0))]);
 }

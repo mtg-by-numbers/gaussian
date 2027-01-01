@@ -1,0 +1,47 @@
+# ddfa5c7d: another nontoken Zombie of p1 dies with p1 as the target. p1 gets two rad counters and creates a
+# Treasure.
+scenario a-real-mutant-gives-rad-counters-and-its-controller-a-treasure
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag player-choice oracle multiplayer
+def "Card A" oracle ddfa5c7d-bc47-43e0-9607-b3baa8e6a17d
+def "Card B" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Card C" oracle 17ae652c-b1c7-4dde-ae9e-50b9e286776c
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p2 hand "Card B" as @k
+card p2 hand "Card B" as @k2
+mana p2 {2}{B}{B}{B}{B}
+card p1 battlefield "Card C" as @z
+await @t "Treasure"
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+has-keyword @s first-strike
+
+[actions]
+p1 pass
+p2 cast @k target @z
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @z graveyard
+rad p1 2
+tokens p1 1
+rad p2 0

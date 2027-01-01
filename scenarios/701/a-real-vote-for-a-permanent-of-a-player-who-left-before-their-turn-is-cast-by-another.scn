@@ -1,0 +1,45 @@
+# acf4d685: p1 votes for p2's permanent, and p4 leaves while p2 is asked. p2 and p3 vote for one each. The last vote is
+# p4's: p1 names p3 to cast it (CR 800.4g), and p2's permanent has two votes, the most.
+scenario a-real-vote-for-a-permanent-of-a-player-who-left-before-their-turn-is-cast-by-another
+cites 701.38b 800.4g
+source cr-rule 800.4g
+seats 4
+format commander
+tag vote oracle multiplayer
+def "Card A" oracle acf4d685-a718-42f7-9a7a-dee069ae8db2
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @s
+card p1 battlefield "Card B" as @o
+card p2 battlefield "Card B" as @a
+card p3 battlefield "Card B" as @b
+card p4 battlefield "Card B" as @c
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+mana p1 {1}{W}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+p4 concede
+p2 choose @b
+p3 choose @b
+[expect]
+decision p1 choose
+[actions]
+p1 choose p3
+p3 choose @a
+[expect]
+decision p1 priority
+zone @a exile
+zone @b exile
+zone @o battlefield

@@ -1,0 +1,47 @@
+scenario a-new-controller-casts-the-prepare-spell-copy-and-the-old-controller-cannot
+cites 723.3c
+source cr-rule 723.3c
+seats 4
+format commander
+tag designation cast control
+def "Mire Broker" oracle 84bb960c-c34e-4979-8c0f-893c85cee27d
+def "Quiet Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+[setup]
+mana p1 {B}
+card p2 battlefield "Mire Broker" as @leech
+card p1 battlefield "Quiet Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+[actions]
+p2 op DESIGNATE @leech prepared 0
+[expect]
+prepared @leech
+count p2 exile 1
+[actions]
+p1 op EXCHANGE_CONTROL @bear @leech
+p1 pass-to p1 main1
+[expect]
+controller @leech p1
+prepared @leech
+castable-as @leech prepared
+[actions]
+p1 cast @leech as prepared
+[expect]
+stack 1
+not-prepared @leech
+count p2 exile 0
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+life p1 40
+life p2 38
+life p3 38
+life p4 38
+zone @leech battlefield

@@ -1,0 +1,84 @@
+# p1's creature (Oracle id 797adc7e-03a9-4221-bdaf-4c46dcb95701) may take only a Dragon, for as long
+# as p1 controls it and it remains tapped. In p1's next untap step p1 leaves it tapped, and the Dragon
+# stays. In the one after p1 untaps it, and p2 has the Dragon back (CR 611.2b).
+scenario a-real-dragon-stays-taken-while-its-tapped-taker-is-left-tapped
+cites 611.2b
+source cr-rule 611.2b
+seats 4
+format commander
+tag effect control layers untap turn multiplayer oracle
+def "Stand-in Tamer" oracle 797adc7e-03a9-4221-bdaf-4c46dcb95701
+def "Plain Drake" oracle 7422f43d-0c1e-42cb-864d-1c63f2ec533a
+def "Plain Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Stand-in Tamer" as @src
+card p2 battlefield "Plain Drake" as @drake
+card p2 battlefield "Plain Giant" as @giant tapped
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 activate @src
+
+[expect]
+offered target @drake
+not-offered target @giant
+
+[actions]
+p1 choose target @drake
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @drake p1
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 choose
+offered choose @src
+offered choose done
+tapped @src
+
+[actions]
+p1 choose @src
+
+[expect]
+tapped @src
+controller @drake p1
+tapped @giant
+
+[actions]
+p1 op TAP @drake
+p1 pass-to p2 main1
+p2 op TAP @giant
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 choose
+controller @drake p1
+
+[actions]
+p1 choose done
+
+[expect]
+untapped @src
+controller @drake p2

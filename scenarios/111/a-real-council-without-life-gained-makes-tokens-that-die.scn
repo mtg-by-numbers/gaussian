@@ -1,0 +1,28 @@
+scenario a-real-council-without-life-gained-makes-tokens-that-die
+cites 111.3
+source cr-rule 111.3
+seats 2
+format duel
+tag token size tapped life none oracle
+def "Wood Council" oracle 1f1ad44c-1811-40e3-976b-03f19866abd5
+def "Soul Hearer" oracle 045a9d3d-c20d-427f-a77b-0bffc6f55526
+
+[setup]
+card p1 battlefield "Wood Council" as @e
+card p2 battlefield "Soul Hearer"
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @e
+p1 pass
+p2 pass
+p2 order 0
+p2 order 1
+
+[expect]
+tokens p1 0
+stack 3
+zone @e graveyard

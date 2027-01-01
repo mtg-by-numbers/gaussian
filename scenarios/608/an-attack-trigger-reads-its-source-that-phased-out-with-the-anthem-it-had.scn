@@ -1,0 +1,48 @@
+# As this 1/1 creature attacks, each other creature its controller controls gets +X/+X, where X is its power. It is a 2/2
+# for an enchantment, and phases out with the trigger on the stack: a 3/3 with that enchantment gets +2/+2
+# (CR 608.2h, 702.26b).
+scenario an-attack-trigger-reads-its-source-that-phased-out-with-the-anthem-it-had
+cites 608.2h 702.26b
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Real Leader" oracle 52058c39-4edf-40f5-af18-e6de93f302a3
+def "Real Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Real Anthem" oracle e3886fe8-9b76-4613-8891-4ec74657c087
+
+[setup]
+autopay
+card p1 battlefield "Real Leader" as @x
+card p1 battlefield "Real Giant" as @h
+card p1 battlefield "Real Anthem" as @an
+mana p1 {W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{G}{G}{G}{10}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p2
+p1 attack done
+
+[expect]
+stack 1
+
+[actions]
+p1 op PHASE_OUT @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+power @h 6

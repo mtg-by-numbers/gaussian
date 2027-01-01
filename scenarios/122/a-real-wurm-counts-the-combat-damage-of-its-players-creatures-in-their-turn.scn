@@ -1,0 +1,52 @@
+# Whenever a creature of the wurm's controller deals combat damage in that player's turn, it gets that many counters. The
+# blocker that another player's wurm sees deals its damage in the wrong turn; what is dealt damage gets none (CR 603.2).
+scenario a-real-wurm-counts-the-combat-damage-of-its-players-creatures-in-their-turn
+cites 122.6 510.1b
+source cr-rule 122.6
+seats 4
+format commander
+tag counters combat trigger oracle multiplayer
+def "Stand-in Wurm" oracle 01635d21-aeda-4754-9d94-68fcd0cd6556
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Wurm" as @w
+card p2 battlefield "Stand-in Wurm" as @v
+card p1 battlefield "Ash Bear" as @b
+card p1 battlefield "Ash Bear" as @c
+card p2 battlefield "Ash Bear" as @d counter +1/+1 4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b p2
+p1 attack @c p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @d @c
+p2 block done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 pass-to p1 main2
+
+[expect]
+life p2 38
+zone @c graveyard
+counter @b +1/+1 2
+counter @d +1/+1 4
+counter @w +1/+1 0
+counter @v +1/+1 0

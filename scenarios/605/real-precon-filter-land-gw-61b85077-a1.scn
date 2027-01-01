@@ -1,0 +1,78 @@
+# CR 605.3b, 106.1a: a real filter land (Oracle id
+# 61b85077-64aa-4bcc-890d-2d88da9543c0) has a mana ability costing {G/W} and
+# tap to add {G}{G}, {G}{W}, or {W}{W}. Across seats in a four-seat game,
+# paying {G} produces {W}{W} immediately without the stack to enable a {W}{W}
+# spell (not {G}{G}), paying {W} produces {G}{G} for a {G}{G} spell (not
+# {W}{W}), and paying {G} produces {G}{W} for a {G}{W} spell (not {W}{W}).
+scenario real-precon-filter-land-gw-61b85077-a1
+cites 605.3b 106.1a
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle mana land multiplayer
+def "Stand-in Filter" oracle 61b85077-64aa-4bcc-890d-2d88da9543c0
+def "Stand-in Horse" oracle 29233aa4-3fa0-4074-ad0f-c8e7101052f3
+def "Stand-in Centaur" oracle 5c2e0762-4994-4c34-b33f-909c2b3f0f43
+def "Stand-in Cat" oracle 59edd0e7-37c2-45f9-9f9d-8002be459662
+def "Stand-in Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Filter" as @f1
+card p1 battlefield "Stand-in Woods" as @p1_g
+card p1 hand "Stand-in Horse" as @p1_ww
+card p1 hand "Stand-in Centaur" as @p1_gg
+card p2 battlefield "Stand-in Filter" as @f2
+card p2 battlefield "Stand-in Meadow" as @p2_w
+card p2 hand "Stand-in Horse" as @p2_ww
+card p2 hand "Stand-in Centaur" as @p2_gg
+card p3 battlefield "Stand-in Filter" as @f3
+card p3 battlefield "Stand-in Woods" as @p3_g
+card p3 hand "Stand-in Cat" as @p3_gw
+card p3 hand "Stand-in Horse" as @p3_ww
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+# p1 pays {G} for {W}{W}.
+p1 activate @p1_g ability 0
+
+[expect]
+offered activate @f1 3
+
+[actions]
+p1 activate @f1 ability 3
+
+[expect]
+tapped @f1
+pool p1 2
+castable @p1_ww
+not-castable @p1_gg
+
+[actions]
+# p2 pays {W} for {G}{G}.
+p1 pass-to p2 main1
+p2 activate @p2_w ability 0
+p2 activate @f2 ability 4
+
+[expect]
+tapped @f2
+pool p2 2
+castable @p2_gg
+not-castable @p2_ww
+
+[actions]
+# p3 pays {G} for {G}{W}.
+p2 pass-to p3 main1
+p3 activate @p3_g ability 0
+p3 activate @f3 ability 2
+
+[expect]
+tapped @f3
+pool p3 2
+castable @p3_gw
+not-castable @p3_ww

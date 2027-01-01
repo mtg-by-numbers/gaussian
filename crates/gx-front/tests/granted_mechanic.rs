@@ -45,7 +45,7 @@ fn granted(payload: &str) -> Result<Ability, String> {
     }
 }
 
-/// CR 702.79a, 702.93a, 702.100a, 702.135a, 702.91a: each proved
+/// CR 702.79a, 702.93a, 702.100a, 702.135a, 702.91a, 702.112a, 702.123a, 702.92a: each proved
 /// trigger mechanic lowers to a granted trigger, bare or under a presentation.
 #[test]
 fn a_proved_trigger_mechanic_lowers_to_a_granted_trigger() {
@@ -55,6 +55,9 @@ fn a_proved_trigger_mechanic_lowers_to_a_granted_trigger() {
         ("Evolve", None),
         ("Afterlife", Some(1)),
         ("BattleCry", None),
+        ("Renown", Some(1)),
+        ("Fabricate", Some(1)),
+        ("LivingWeapon", None),
     ] {
         let got = granted(&mech(name, n)).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert!(matches!(got, Ability::Triggered { .. }), "{name}: {got:?}");
@@ -70,12 +73,10 @@ fn a_proved_trigger_mechanic_lowers_to_a_granted_trigger() {
 /// A trigger mechanic with no proof of its granted form refuses by name.
 #[test]
 fn an_unproved_trigger_mechanic_refuses_by_name() {
-    for (name, n) in [("LivingWeapon", None), ("Soulshift", Some(2))] {
-        assert_eq!(
-            granted(&mech(name, n)).expect_err("refused"),
-            format!("shape:granted {name}")
-        );
-    }
+    assert_eq!(
+        granted(&mech("Soulshift", Some(2))).expect_err("refused"),
+        "shape:granted Soulshift"
+    );
 }
 
 /// Bushido lowers to two triggers (`bushido::abilities`), not one: it keeps
@@ -97,20 +98,21 @@ fn a_mechanic_that_is_not_a_trigger_keeps_the_refusal() {
     );
 }
 
-/// CR 702.116a, 113.10, 613.1f: myriad lowers to the bare keyword (its trigger
-/// is built by the compile for each holder), so a grant of it is a granted
+/// CR 702.116a, 702.105a, 113.10, 613.1f: myriad and dethrone lower to the bare keyword (the trigger
+/// is built by the compile for each holder), so a grant of one is a granted
 /// keyword ability, bare or under a presentation.
 #[test]
-fn granted_myriad_lowers_to_the_keyword_ability() {
+fn granted_myriad_and_dethrone_lower_to_the_keyword_ability() {
     use gx_ir::keyword::Keyword;
-    let got = granted(&mech("Myriad", None)).unwrap_or_else(|e| panic!("myriad: {e}"));
-    assert!(matches!(got, Ability::Keyword(Keyword::Myriad)), "{got:?}");
-    let wrapped = format!(
-        r#"{{"kind":"WithPresentation","args":{{"ability":{},"presentation":null}}}}"#,
-        mech("Myriad", None)
-    );
-    let got = granted(&wrapped).unwrap_or_else(|e| panic!("myriad: {e}"));
-    assert!(matches!(got, Ability::Keyword(Keyword::Myriad)), "{got:?}");
+    for (name, want) in [("Myriad", Keyword::Myriad), ("Dethrone", Keyword::Dethrone)] {
+        let bare = mech(name, None);
+        let wrapped = format!(
+            r#"{{"kind":"WithPresentation","args":{{"ability":{bare},"presentation":null}}}}"#
+        );
+        for p in [bare, wrapped] {
+            assert_eq!(granted(&p), Ok(Ability::Keyword(want.clone())), "{name}");
+        }
+    }
 }
 
 /// CR 614.1c, 702.136a, 702.155a: a granted "as it enters" choice
@@ -223,9 +225,8 @@ fn granted_toxic_lowers_to_grant_keyword() {
 }
 
 /// CR 702.107a, 113.10b, 702.26a, 613.1f: a granted outlast is the
-/// sorcery-speed activated ability; a granted phasing is a keyword grant; any other
-/// unit-keyword mechanic (dethrone has no keyword bit; split second is not yet
-/// read from a stack-scoped static) keeps a refusal by name.
+/// sorcery-speed activated ability; a granted phasing is a keyword grant, and so is
+/// a granted split second (CR 702.61a, 113.10).
 #[test]
 fn granted_outlast_and_phasing_lower() {
     use gx_ir::keyword::Keyword;
@@ -252,8 +253,10 @@ fn granted_outlast_and_phasing_lower() {
         };
         assert_eq!(s.changes, [Change::GrantKeyword(Keyword::Haste)]);
     });
-    for name in ["Dethrone", "SplitSecond"] {
-        let got = granted(&mech(name, None));
-        assert_eq!(got.err(), Some(format!("shape:granted {name}")), "{name}");
-    }
+    let Ability::Static(s) =
+        ability::ability(&grant(&mech("SplitSecond", None))).expect("lowers")
+    else {
+        panic!("a static")
+    };
+    assert_eq!(s.changes, [Change::GrantKeyword(Keyword::SplitSecond)]);
 }

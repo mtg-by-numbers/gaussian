@@ -1,0 +1,49 @@
+# A commander for {10}{G}{G}, {1} less for each point of power its caster has, was cast once before: {12}{G}{G}. Two creatures of
+# power 6 take all of the twelve off, and two green mana pay. With one of them they do not.
+scenario a-real-commander-that-counts-power-is-cheaper-by-its-tax-too
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost oracle
+def "Stand-in Hunger" oracle b0b6be0c-41cf-4757-9f0e-87227b6ba6b3
+def "Stand-in Wurm" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+
+[setup]
+mana p1 {G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}
+commander p1 "Stand-in Hunger" as @s
+card p1 exile "Stand-in Wurm" as @a
+card p1 exile "Stand-in Wurm" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+
+[expect]
+zone @s stack
+pool p1 2
+
+[actions]
+p1 op MOVE @s command
+p1 op MOVE @a battlefield
+
+[expect]
+not-castable @s
+
+[actions]
+p1 op MOVE @b battlefield
+
+[expect]
+castable @s
+
+[actions]
+p1 cast @s
+
+[expect]
+zone @s stack
+pool p1 0

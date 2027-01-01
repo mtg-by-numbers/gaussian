@@ -1,0 +1,32 @@
+# Four seats. The spell was cast from the graveyard with harmonize: it is exiled when it would leave the stack.
+scenario a-real-harmonize-spell-is-exiled-as-it-resolves
+cites 702.180a
+source cr-rule 702.180a
+seats 4
+format commander
+tag keyword graveyard cost oracle multiplayer
+def "Draw Stand" oracle c5da5c31-0cf1-4393-8701-eda7880ecebc
+def "Five Stand" oracle 0d3d0da2-73fe-4f8a-b13c-23981eb7e2ee
+
+[setup]
+card p1 graveyard "Draw Stand" as @s
+card p1 battlefield "Five Stand" as @c
+mana p1 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s as harmonize
+p1 choose @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s exile
+count p1 hand 1

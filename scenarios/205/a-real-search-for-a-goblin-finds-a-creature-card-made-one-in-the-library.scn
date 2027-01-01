@@ -1,0 +1,81 @@
+# CR 109.2a, 400.2, 205.3m: the creature cards that p1 owns are Goblins in every zone, the library and the hand among
+# them; the cards of p2 are not, nor is a land card. So the search for a Goblin card finds the Bear.
+scenario a-real-search-for-a-goblin-finds-a-creature-card-made-one-in-the-library
+cites 205.3b
+source cr-rule 205.3b
+seats 4
+format commander
+tag search subtype hidden oracle multiplayer
+def "Shifting Line" oracle cfaa13d6-9992-4223-8bd7-c44046505555
+def "Goblin Aunt" oracle 145737a7-c597-4dec-b752-207c2d0501e3
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+autopay
+card p1 hand "Shifting Line" as @line
+mana p1 {2}{U}{U}
+card p1 battlefield "Red Peak" x 3
+card p1 hand "Goblin Aunt" as @aunt
+card p1 hand "Plain Bear" as @held
+card p1 library "Plain Bear" as @found
+card p1 library "Red Peak" as @peak
+tape shuffle p1 1
+card p1 graveyard "Plain Bear" as @dead
+card p1 exile "Plain Bear" as @gone
+card p2 library "Plain Bear" as @theirs
+card p2 hand "Plain Bear" as @far
+
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @line
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Goblin
+
+[expect]
+subtype @found Goblin
+subtype @found Bear
+subtype @held Goblin
+subtype @dead Goblin
+subtype @gone Goblin
+not-subtype @peak Goblin
+not-subtype @theirs Goblin
+not-subtype @far Goblin
+
+[actions]
+p1 cast @aunt
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @found
+not-offered choose @peak
+
+[actions]
+p1 choose @found
+
+[expect]
+zone @found hand
+known-to @found p2
+
+[actions]
+p1 op DESTROY @line
+
+[expect]
+not-subtype @found Goblin
+not-subtype @held Goblin
+not-subtype @dead Goblin
+subtype @aunt Goblin

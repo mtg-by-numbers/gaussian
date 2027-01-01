@@ -72,7 +72,7 @@ const SUB2: u16 = 2;
 const CLASS_SUB1: u8 = 64;
 const CLASS_SUB2: u8 = 65;
 /// "Spend only to activate abilities": spell use none (0), ability use any
-/// (1), `gx_ir::mana::ManaMore::class` (CR 106.6).
+/// (1), `gx-compile::routine::mana::class` (CR 106.6).
 const CLASS_ABIL: u8 = 1;
 
 const fn word(class: u8, ty: u8, n: u8) -> u32 {
@@ -253,13 +253,14 @@ impl Program for Book {
 
     fn subtypes(&self, card: u16, _: u8) -> Subtypes {
         match card {
-            SUB1_TWO | SUB1_X_WHITE | SUB1_WHITE => [SUB1, 0, 0, 0],
+            SUB1_TWO | SUB1_X_WHITE | SUB1_WHITE => [SUB1, 0, 0, 0, 0, 0],
             _ => [0; SUBTYPE_CELLS],
         }
     }
 
-    fn mana_subtypes(&self) -> &[u16] {
-        &[SUB1, SUB2]
+    fn mana_only(&self) -> &[gx_prog::mana_only::Row] {
+        use gx_prog::mana_only::{Row, of_subtype};
+        const { &[Row::spells(of_subtype(SUB1)), Row::spells(of_subtype(SUB2))] }
     }
 }
 

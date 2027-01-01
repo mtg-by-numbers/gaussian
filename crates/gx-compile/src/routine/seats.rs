@@ -2,11 +2,11 @@
 
 use gx_ir::discard::Discard;
 use gx_ir::effect::{Effect, Players, Recipient, Target, TargetKind};
-use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::library::Library;
 use gx_ir::players::Seats;
-use gx_prog::filter::seats;
+use gx_prog::filter::{prop, seats};
 
 use super::{Text, arm_hole, one_obj, patch_arm, patch_skips, player, skip_hole};
 use crate::filter::Refusal;
@@ -16,8 +16,19 @@ pub(super) const fn code(s: Seats) -> u16 {
     match s {
         Seats::All => seats::ALL,
         Seats::Opponents => seats::OPPONENTS,
-        Seats::AllFromYou => seats::FROM_YOU,
+        Seats::OpponentsFromYou => seats::OPPONENTS_FROM_YOU,
+        Seats::AllFromYou | Seats::Voters => seats::FROM_YOU,
     }
+}
+
+/// What a `FOR_EACH_SEAT` over seat set `code` names when each player it visits makes a choice that
+/// another makes for one who leaves (CR 800.4g): the register that keeps who was in the game as the
+/// choices began.
+pub(super) fn kept(code: u16, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let who = t.reg()?;
+    let prop = u16::from(prop::SEAT_BIT) | (code + 1) << 8;
+    t.lines.push(format!("GET r{who}, ctx.controller, #{prop}"));
+    Ok(format!("r{who}"))
 }
 
 /// Whether target `i` may name a player (CR 115.1, 115.4).
@@ -52,7 +63,8 @@ fn classify_recipient(
             Recipient::Target(_)
             | Recipient::Objects(_)
             | Recipient::Live(_)
-            | Recipient::AttackedBy(_),
+            | Recipient::AttackedBy(_)
+            | Recipient::PlayerOrPlaneswalker(_),
         )
         | None => {}
     }
@@ -79,6 +91,11 @@ fn scan_union(arms: &[Effect], targets: &[Target], multi: &mut usize, player_arm
             Effect::MakeReplacement(x) => {
                 classify_recipient(x.event.names(), targets, multi, player_arms);
             }
+            Effect::MakePrinted(x) => {
+                let on = x.on.map(|p| Recipient::Players(PlayerSet::One(p)));
+                let it = x.it.map(|o| Recipient::Objects(ObjSet::One(o)));
+                classify_recipient(on.or(it).as_ref(), targets, multi, player_arms);
+            }
             Effect::Damage { to, .. }
             | Effect::DamageFrom { to, .. }
             | Effect::PreventNext { to, .. }
@@ -91,6 +108,7 @@ fn scan_union(arms: &[Effect], targets: &[Target], multi: &mut usize, player_arm
             | Effect::Draw(p, _)
             | Effect::Mill(p, _)
             | Effect::PutPlayerCounters { players: p, .. }
+            | Effect::LosePlayerCounters(p, _)
             | Effect::PreventToPlayers { players: p, .. }
             | Effect::Sacrifice { players: p, .. } => {
                 classify_player_set(p, multi, player_arms);
@@ -131,19 +149,23 @@ fn scan_union(arms: &[Effect], targets: &[Target], multi: &mut usize, player_arm
 
 /// Whether two creations of a union batch name two players that may be one (CR 608.2f): each
 /// arm creates its tokens, so a player both name would get them twice.
-fn makers_may_be_one(arms: &[Effect], targets: &[Target]) -> bool {
+fn makers_may_be_one(arms: &[Effect], t: &Text<'_>) -> bool {
     let who: Vec<PlayerRef> = arms
         .iter()
+        .map(|e| match e {
+            Effect::TokensEnter(x) => &x.make,
+            _ => e,
+        })
         .filter_map(|e| match e {
-            Effect::CreateTokens(k) | Effect::CreateTokensTapped(k) => Some(k.who),
-            Effect::CreateTokensSized(k, _) | Effect::CreateTokensAttached(k, ..) => Some(k.who),
+            Effect::CreateTokens(k) => Some(k.who),
+            Effect::CreateTokensSized(k, _) => Some(k.who),
             _ => None,
         })
         .collect();
     who.iter().enumerate().any(|(i, a)| {
         who.iter()
             .skip(i + 1)
-            .any(|b| a != b && !seats_disjoint(*a, *b, targets))
+            .any(|b| a != b && !seats_disjoint(*a, *b, t))
     })
 }
 
@@ -151,10 +173,10 @@ fn makers_may_be_one(arms: &[Effect], targets: &[Target]) -> bool {
 /// player-affecting arm: the seat loop cannot skip a seat already handled by
 /// another arm, so overlapping players would be affected twice (CR 608.2f).
 /// Emits nothing.
-pub(super) fn check_union(arms: &[Effect], targets: &[Target]) -> Result<(), Refusal> {
+pub(super) fn check_union(arms: &[Effect], t: &Text<'_>) -> Result<(), Refusal> {
     let (mut multi, mut player_arms) = (0, 0);
-    scan_union(arms, targets, &mut multi, &mut player_arms);
-    if (multi >= 1 && player_arms >= 2) || makers_may_be_one(arms, targets) {
+    scan_union(arms, t.targets, &mut multi, &mut player_arms);
+    if (multi >= 1 && player_arms >= 2) || makers_may_be_one(arms, t) {
         return Err("compile:player set union".into());
     }
     Ok(())
@@ -175,7 +197,7 @@ fn seat_skips(
         .batch_seats
         .iter()
         .copied()
-        .filter(|&prev| !seats_disjoint(r, prev, t.targets))
+        .filter(|&prev| !seats_disjoint(r, prev, t))
         .collect();
     for prev in prevs {
         let prev_op = player(&prev, t)?;
@@ -218,17 +240,14 @@ pub(super) fn target_arm(
 }
 
 /// Whether two single-player references can never resolve to the same seat.
-fn seats_disjoint(a: PlayerRef, b: PlayerRef, targets: &[Target]) -> bool {
-    let is_opp = |i: u8| {
-        targets
-            .get(usize::from(i))
-            .is_some_and(|t| t.players == Players::Opponents)
+fn seats_disjoint(a: PlayerRef, b: PlayerRef, t: &Text<'_>) -> bool {
+    let you = PlayerRef::You;
+    let ((PlayerRef::Target(i), other) | (other, PlayerRef::Target(i))) = (a, b) else {
+        return false;
     };
-    matches!(
-        (a, b),
-        (PlayerRef::You, PlayerRef::Target(i)) | (PlayerRef::Target(i), PlayerRef::You)
-            if is_opp(i)
-    )
+    let aimed = t.targets.get(usize::from(i));
+    // CR 608.2d: past the targets, the register of an opponent an earlier instruction chose.
+    other == you && aimed.map_or(t.rivals.contains(&i), |x| x.players == Players::Opponents)
 }
 
 /// Emits `op` for one seat (deduplicating within a union batch) or a `FOR_EACH_SEAT` loop.

@@ -18,6 +18,7 @@
 //! Declared by `route.rs` with `#[path]`.
 
 use gx_prog::op::Ctx;
+use gx_prog::op::Opcode;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_view::derive::Source;
 
@@ -26,6 +27,18 @@ use super::At;
 use crate::marks::link::{ONCE_TAKEN_N, ONCE_TAKEN_SEATS, once_taken_id};
 
 impl Exec<'_> {
+    /// `ONCE_TAKEN` and `ONCE_MARK` (module doc).
+    pub(super) fn once_step<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        at: &At<'_, '_>,
+    ) -> Result<(), ExecError> {
+        match at.ins.op {
+            Opcode::OnceTaken => self.once_taken_step(g, at),
+            _ => self.once_mark_step(g, at),
+        }
+    }
+
     fn once_source(&self) -> u32 {
         self.ctx
             .slots
@@ -43,7 +56,7 @@ impl Exec<'_> {
     }
 
     /// `ONCE_TAKEN dst, #idx`.
-    pub(super) fn once_taken_step<G: EmitStore + Source>(
+    fn once_taken_step<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
         at: &At<'_, '_>,
@@ -68,7 +81,7 @@ impl Exec<'_> {
     }
 
     /// `ONCE_MARK #idx`.
-    pub(super) fn once_mark_step<G: EmitStore + Source>(
+    fn once_mark_step<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
         at: &At<'_, '_>,

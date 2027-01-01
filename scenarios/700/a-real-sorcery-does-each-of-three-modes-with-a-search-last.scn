@@ -1,0 +1,45 @@
+# Four seats. A sorcery (0f786c99) puts counters on a creature, returns a card and then finds a land.
+scenario a-real-sorcery-does-each-of-three-modes-with-a-search-last
+cites 700.2d
+source cr-rule 700.2d
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card Hill" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Card Twig" oracle 0f786c99-d245-4b11-bcce-6e13fb1255cc
+
+[setup]
+card p1 hand "Card Twig" as @s
+mana p1 {4}{G}{G}
+card p1 battlefield "Card Bear" as @a
+card p1 graveyard "Card Hill" as @g
+card p1 library "Card Forest" as @l
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+tape shuffle p1 12 11 10 9 8 7 6 5 4 3 2 1
+
+[actions]
+p1 cast @s
+p1 choose 0
+p1 choose 3
+p1 choose 6
+p1 choose target @a
+p1 choose target @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @l
+
+[expect]
+counter @a +1/+1 2
+zone @g hand
+zone @l battlefield
+tapped @l
+stack 0

@@ -353,6 +353,8 @@ pub(crate) fn plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     reserved: Option<u16>,
     admit: u128,
 ) -> Result<Option<(u16, u8)>, StepError> {
+    // The plan is of mana alone, so what any mana pays for is generic to it (CR 609.4b).
+    let (pips, admit) = mana::any::plain(pips, admit);
     let Some(pips) = pips.as_pips() else {
         return Ok(None);
     };

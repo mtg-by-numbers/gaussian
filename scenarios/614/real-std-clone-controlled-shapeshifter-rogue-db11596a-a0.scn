@@ -1,0 +1,53 @@
+# Four seats. CR 614.1c, 707.2 (rulings 2024-04-12): a real 2/2 Shapeshifter
+# Rogue (Oracle id db11596a-6704-427b-aaef-0211e7822127) may enter as a copy
+# of a controlled creature, keeping Shapeshifter Rogue in addition to its other
+# types. An opponent's creature is not offered; copying a tapped 3/3 Centaur
+# with a +1/+1 counter enters untapped as a 3/3 with zero counters and subtypes
+# Centaur, Shapeshifter, and Rogue.
+scenario real-std-clone-controlled-shapeshifter-rogue-db11596a-a0
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag oracle replacement copy enters subtype multiplayer
+def "Stand-in Clone" oracle db11596a-6704-427b-aaef-0211e7822127
+def "Stand-in Centaur" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Clone" as @clone
+card p1 battlefield "Stand-in Centaur" as @cent tapped counter +1/+1 1
+card p2 battlefield "Stand-in Bear" as @foe
+mana p1 {3}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @clone
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @cent
+not-offered choose @foe
+
+[actions]
+p1 choose @cent
+
+[expect]
+zone @clone battlefield
+untapped @clone
+counter @clone +1/+1 0
+power @clone 3
+toughness @clone 3
+subtype @clone Centaur
+subtype @clone Shapeshifter
+subtype @clone Rogue
+count p1 stack 0

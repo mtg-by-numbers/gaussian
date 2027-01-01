@@ -1,0 +1,79 @@
+# The defending player refuses to pay for a block (Oracle id ff5caed4-0276-476d-8fae-edae2536df7f) each time the attacking player chooses
+# one (Oracle id ade898df-14a5-460b-94f6-1f3f74d3ff95). After the third time no block that has a cost is offered, so the declaration ends.
+# Their one land pays for one blocker, so no second one is offered beside it. The third
+# player's creature is asked about anew: it blocks when that player pays.
+scenario a-real-block-tax-refused-three-times-ends-the-taxed-blocks
+cites 509.1a
+source cr-rule 509.1a
+seats 4
+format commander
+tag keyword multiplayer oracle combat choice cost
+def "Field Tactician" oracle ade898df-14a5-460b-94f6-1f3f74d3ff95
+def "Tithe Angel" oracle ff5caed4-0276-476d-8fae-edae2536df7f
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Green Stone" oracle 376ee366-e082-402f-b4db-6592fcfcacd2
+
+[setup]
+card p1 battlefield "Field Tactician" as @tac
+card p1 battlefield "Tithe Angel" as @angel
+card p1 battlefield "Moss Bear" as @a1
+card p1 battlefield "Moss Bear" as @a2
+card p2 battlefield "Red Giant" as @g1
+card p2 battlefield "Moss Bear" as @b1
+card p2 battlefield "Green Stone" as @s1
+card p3 battlefield "Red Giant" as @g3
+card p3 battlefield "Green Stone" as @s3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @tac p2
+p1 attack @angel p2
+p1 attack @a1 p2
+p1 attack @a2 p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 block @g1 @a1
+
+[expect]
+decision p2 choose
+offered choose abandon
+
+[actions]
+p2 choose abandon
+p1 block @g1 @tac
+p2 choose abandon
+p1 block @g1 @a1
+p2 choose abandon
+
+[expect]
+decision p1 blockers
+not-offered block @g1 @a1
+offered block @g3 @a2
+untapped @s1
+
+[actions]
+p1 block @g3 @a2
+p3 choose done
+p3 activate @s3
+
+[expect]
+blocking @g3
+blocked @a2
+out-of-combat @g1

@@ -331,10 +331,6 @@ fn a_move_onto_the_battlefield_names_the_face_it_enters_with() {
         &Event::zone_move(0, front.to_u32(), to, Cause::Play),
     );
     assert_eq!(g.g.slots[back.slot as usize].face, 1);
-    assert_eq!(
-        g.g.slots[back.slot as usize].status & status::TRANSFORMED,
-        0
-    );
     assert_eq!(g.g.slots[front.slot as usize].face, 0);
     // 712.11a: put onto the battlefield transformed.
     let t = g.card(0, zone::graveyard(0));
@@ -343,9 +339,7 @@ fn a_move_onto_the_battlefield_names_the_face_it_enters_with() {
         &mut g,
         &Event::zone_move(0, t.to_u32(), to, Cause::Effect).with_b(b),
     );
-    let s = g.g.slots[t.slot as usize];
-    assert_eq!(s.face, 1);
-    assert_ne!(s.status & status::TRANSFORMED, 0);
+    assert_eq!(g.g.slots[t.slot as usize].face, 1);
 }
 
 /// The face named on a move anywhere but the battlefield is ignored: a card
@@ -494,7 +488,6 @@ fn put_onto_battlefield_transformed_checks_layout() {
             let s = g.g.slots[o.slot as usize];
             assert_eq!(s.zone, bf, "DFC layout {lay} flag {flag} enters");
             assert_eq!(s.face, 1, "DFC layout {lay} flag {flag} back face");
-            assert_ne!(s.status & status::TRANSFORMED, 0);
 
             g.card_id = 100 + u16::from(lay);
             let sp = g.card(0, st);

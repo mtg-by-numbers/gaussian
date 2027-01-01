@@ -8,7 +8,7 @@ import json, os, subprocess, sys, tempfile, unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "tools", "ci"))
-from retry_decide import decide  # noqa: E402
+from retry_decide import decide, main, replaced  # noqa: E402
 
 # `gh run view --log-failed` lines: job, step, time, text.
 PREFIX = "gate\tgate\t2026-11-29T10:00:%02d.0000000Z "
@@ -45,6 +45,41 @@ class Retry(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         os.makedirs(os.path.join(ROOT, ".spike"), exist_ok=True)
+
+    def test_a_cancelled_twin_of_the_same_second_replaces_nothing(self):
+        # 2026-12-28, #7940: one push and one label event started two runs in one second.
+        ran = {"databaseId": 52367960976, "headSha": "48", "createdAt": "2026-12-28T19:23:42Z", "conclusion": "failure"}
+        twin = {**ran, "databaseId": 52367960658, "conclusion": "cancelled"}
+        for other in (twin, {**twin, "databaseId": 52367960999}, {**twin, "createdAt": "2026-12-28T19:23:43Z"}):
+            self.assertFalse(replaced([other, ran], ran["databaseId"]), other)
+            self.assertFalse(replaced([ran, other], str(ran["databaseId"])), other)
+
+    def test_a_later_run_replaces_the_older_one_only(self):
+        old = {"databaseId": 1, "headSha": "48", "createdAt": "2026-12-28T19:23:42Z", "conclusion": "failure"}
+        late = "2026-12-28T19:30:00Z"
+        for new in ({**old, "databaseId": 2, "createdAt": late, "conclusion": ""},
+                    {**old, "databaseId": 2, "createdAt": late, "headSha": "49", "conclusion": "cancelled"}):
+            self.assertTrue(replaced([new, old], 1), new)
+            self.assertFalse(replaced([new, old], 2), new)
+        self.assertTrue(replaced([old], 7), "older than all that are listed")
+        self.assertFalse(replaced([], 7))
+
+    def test_the_command_line_reads_the_runs(self):
+        run = {"databaseId": 1, "headSha": "48", "createdAt": "2026-12-28T19:23:42Z", "conclusion": "failure"}
+        newer = {**run, "databaseId": 2, "headSha": "49", "createdAt": "2026-12-28T19:30:00Z"}
+        script = os.path.join(ROOT, "tools", "ci", "retry_decide.py")
+        with tempfile.TemporaryDirectory(dir=os.path.join(ROOT, ".spike")) as d:
+            logs, runs = os.path.join(d, "failed.log"), os.path.join(d, "runs.json")
+            with open(logs, "w") as f:
+                f.write(log("gate: TIMEOUT //crates/gx-a:slow"))
+            for listed, attempt, want in (([run], "1", "rerun:"), ([newer, run], "1", "skip: a newer"), ([run], "2", "skip: attempt")):
+                with open(runs, "w") as f:
+                    json.dump(listed, f)
+                p = subprocess.run([sys.executable, script, "failure", attempt, "pull_request", logs, "--runs", runs, "1"],
+                                   capture_output=True, text=True, timeout=60)
+                self.assertEqual(p.returncode, 0, p.stderr)
+                self.assertTrue(p.stdout.startswith(want), p.stdout)
+        self.assertEqual(main(["failure", "1", "pull_request", logs, "--runs"]), 2)
 
     def test_killed_without_a_verdict_is_rerun(self):
         # A runner restart SIGTERMed the job 30 s in: exit 143, no verdict line.

@@ -48,10 +48,9 @@ use same_step::in_ask_order;
 use core::mem::offset_of;
 pub use step_divisions::{open_divisions, open_step_divisions};
 
-use gx_state::event::emit::{combat_flag, protector_of};
+use gx_state::event::emit::combat_flag;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
-use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::FrameChoose;
 use gx_state::store::d10_combat::{Combatant, FrameDamage};
 
@@ -159,14 +158,16 @@ fn trample_over_pw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     let prog = cx.env.derive.prog;
     let si = usize::from(u.obj.slot);
-    let Some(s) = cx.g.regions().slots.get(si).copied() else {
+    let r = cx.g.regions();
+    let patches = &*r.patches;
+    let Some(s) = r.slots.get(si) else {
         return false;
     };
     let v = cx.d.view();
-    chars::get(&v, si)
-        .filter(|e| e.flags & ch_flag::LOST_ALL == 0)
-        .and_then(|_| chars::ability_face(prog, chars::copies(v.ce_orders), &s, v.chars, si))
-        .is_some_and(|(card, face)| prog.face(card, face).trample_over_planeswalkers)
+    let copies = chars::copies(v.ce_orders);
+    chars::get(&v, si).is_some_and(|e| e.flags & ch_flag::LOST_ALL == 0)
+        && chars::ability_faces(prog, (copies, patches), s, v.chars, si)
+            .any(|(card, face)| prog.face(card, face).trample_over_planeswalkers)
 }
 
 /// An attacked planeswalker: its loyalty and its controller seat when live.
@@ -258,23 +259,7 @@ fn removed_pw_controller<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     c: &Combatant,
 ) -> Option<u8> {
-    use gx_view::chars;
-    use gx_view::derive::Buffer;
-    if (c.target as usize) < cx.seats() {
-        return None;
-    }
-    let o = ObjRef::from_u32(c.target);
-    let si = usize::from(o.slot);
-    let (card, face, same) = {
-        let sl = cx.g.regions().slots.get(si)?;
-        if protector_of(sl.cmdr).is_some() {
-            return None;
-        }
-        (sl.card, sl.face, sl.incarnation == o.incarnation)
-    };
-    let walker = super::ty::PLANESWALKER;
-    let now = same && chars::get(&cx.d.view(), si).is_some_and(|e| chars::types(&e) & walker != 0);
-    if !now && cx.env.derive.prog.face(card, face).types & walker == 0 {
+    if c.flags & combat_flag::REMOVED_PW == 0 {
         return None;
     }
     let seat = c.defending.checked_sub(1)?;
@@ -502,6 +487,14 @@ fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         Some(d) if d.kind == FrameKind::CombatDamage => pending(cx, dest),
         _ => Ok(None),
     }
+}
+
+/// Whether the damage `Choose` frame `f` still has an amount to ask for.
+pub(crate) fn asks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> bool {
+    matches!(open(cx, f), Ok(Some(a)) if a.lo <= a.hi)
 }
 
 /// The default amount of the damage `Choose` frame `f` (today's division:

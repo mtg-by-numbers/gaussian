@@ -1,0 +1,67 @@
+# An Attraction is visited with a 2 and has its controller roll a die: a 6 puts six counters on it, so the prize
+# is claimed. It makes two more artifacts, sacrifices the Attraction, which goes to the junkyard, and opens the
+# next. A creature hears the prize claimed and the Attraction opened. The card in the graveyard that hears a 6
+# rolled to visit doesn't hear a 6 rolled otherwise.
+scenario a-real-prize-is-claimed-and-another-attraction-is-opened
+cites 702.159b 701.51c
+source cr-rule 702.159b
+seats 4
+format commander
+tag attraction oracle multiplayer
+def "Stand-in Game" oracle 43ce339e-c595-4215-bdb3-d93d0808417e
+def "Stand-in Ride" oracle 2155f3d8-c876-42bc-b546-a476425a4133
+def "Stand-in Hunter" oracle dcb9337b-d5fd-4cd2-a41f-900d170a5ded
+def "Stand-in Imp" oracle 7bf6f13a-3c90-4bda-bc84-e026828bf4d1
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Game" as @a
+card p1 attraction-deck "Stand-in Ride" as @b
+card p1 battlefield "Stand-in Hunter" as @g
+card p1 graveyard "Stand-in Imp" as @i
+card p2 battlefield "Stand-in Bear" as @f
+tape die 6 2
+tape die 6 6
+turn p1 upkeep
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 3 artifact
+zone @a junkyard
+zone @b battlefield
+zone @i graveyard
+tape-empty
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 choose target @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @f graveyard
+power @g 3
+stack 0

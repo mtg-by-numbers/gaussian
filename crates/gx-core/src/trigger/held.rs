@@ -36,7 +36,7 @@ use gx_state::store::{self, ObjRef};
 use gx_view::derive::{Buffer, Source};
 use gx_view::trig_index::flags;
 
-use crate::marks::link::GONE_CARD;
+use crate::marks::link::{BLOCKED_PAIR, GONE_CARD};
 
 use super::group::{MAX_GROUP_WORDS, RUN_WORDS, group_full, keeps_32};
 use super::image::put_image;
@@ -61,6 +61,28 @@ pub(super) fn is_held<G: Source + ?Sized>(g: &G, e: &TrigEntry, p: &mut Pending)
         p.subject = 0;
     }
     true
+}
+
+/// Whether the delayed record of entry `e` still holds something (`cond::HOLDS`, CR 603.4, 603.7c).
+#[cold]
+#[inline(never)]
+pub(super) fn still<G: EmitStore + ?Sized>(g: &mut G, e: &TrigEntry) -> bool {
+    // Engine point (CR 603.4): wrong, the "if" is not asked as the event occurs.
+    gx_state::mutant::on("held-if-asked-on-resolution-only")
+        || e.flags & flags::DELAYED != 0 && any_left(g, e.row)
+}
+
+/// Whether an object that delayed record `row` holds is still the object it was (CR 400.7).
+pub(crate) fn any_left<G: EmitStore + ?Sized>(g: &mut G, row: u16) -> bool {
+    let r = g.regions();
+    !crate::control::step::none_used(r.links_free, r.links.len())
+        && crate::marks::used_rows(r.links_free, r.links.len())
+            .filter_map(|i| r.links.get(i))
+            .any(|l| {
+                l.link == link::HELD_ID
+                    && l.value == row
+                    && store::resolve(r.slots, ObjRef::from_u32(l.owner)).is_some()
+            })
 }
 
 /// Writes one `LinkSet` row per member in `members` for delayed record `row`
@@ -166,10 +188,19 @@ pub(crate) fn group_run(targets: &[ObjRef], at: u16) -> Option<(usize, usize)> {
     n.checked_sub(gone).filter(|&n| n > 0).map(|n| (first, n))
 }
 
+/// Where the event group at `at` names its object, for a filter that asks what that object did: its first
+/// member, and with no member left the first object that is gone (CR 608.2i, `departed`).
+pub(crate) fn group_object(targets: &[ObjRef], at: u16, departed: bool) -> Option<usize> {
+    group_run(targets, at)
+        .or_else(|| stack_word::run(at).filter(|_| departed))
+        .map(|(first, _)| first)
+}
+
 /// Adds to the `count` members in `list` the objects that delayed record `row` holds, that are gone and
-/// that a choice of a source of damage may still take (`marks::link::GONE_CARD`; CR 609.7a), and the entry
-/// that tells them from the members. Returns how many entries the list has then, `None` for more than it
-/// can hold.
+/// that a choice of a source of damage may still take (`marks::link::GONE_CARD` for a token/copy, or a
+/// non-token card still in a zone; CR 609.7a) or that blocked or were blocked
+/// (`marks::link::BLOCKED_PAIR`; CR 608.2i), and the entry that tells them from the members.
+/// Returns how many entries the list has then, `None` for more than it can hold.
 ///
 /// None are added where the pools have little room: with them there is still a free run for the targets
 /// and one for the choices of a whole spell.
@@ -178,20 +209,38 @@ fn gone<G: EmitStore + ?Sized>(
     row: u16,
     list: &mut [u32],
     count: usize,
+    source_pick: bool,
 ) -> Option<usize> {
     let r = g.regions();
     let rows =
         || crate::marks::used_rows(r.links_free, r.links.len()).filter_map(|i| r.links.get(i));
     // Engine point (CR 609.7a): wrong, a token that was gone before the trigger fired is forgotten then.
-    if gx_state::mutant::on("source-pick-forgets-a-token-once-its-trigger-fires")
-        || !rows().any(|l| l.link == GONE_CARD)
-    {
+    let forgets = gx_state::mutant::on("source-pick-forgets-a-token-once-its-trigger-fires");
+    // Engine point (CR 609.7a): wrong, a non-token card that was gone before the trigger fired is forgotten then.
+    let forgets_card = gx_state::mutant::on("source-pick-forgets-a-card-once-its-trigger-fires");
+    let forgets_blocker = gx_state::mutant::on("gone-blocker-is-forgotten");
+    let fought = |l: &LinkedAbilityRecord| {
+        (BLOCKED_PAIR.0..=BLOCKED_PAIR.1).contains(&l.link)
+            // Engine point (CR 608.2i): wrong, what one that is gone blocked is forgotten with it.
+            && !forgets_blocker
+    };
+    let keep_cards = source_pick && !forgets_card && !forgets_blocker;
+    if !keep_cards && !rows().any(|l| l.link == GONE_CARD && !forgets || fought(l)) {
         return Some(count);
     }
     let mut n = count;
     for l in rows().filter(|l| l.link == link::HELD_ID && l.value == row) {
-        let known = || rows().any(|x| x.link == GONE_CARD && x.owner == l.owner);
-        if store::resolve(r.slots, ObjRef::from_u32(l.owner)).is_none() && known() {
+        if store::resolve(r.slots, ObjRef::from_u32(l.owner)).is_some()
+            || list.iter().take(n).any(|&prev| prev == l.owner)
+        {
+            continue;
+        }
+        let known = (keep_cards && is_card_slot(r.slots, l.owner))
+            || rows().any(|x| {
+                x.link == GONE_CARD && !forgets && x.owner == l.owner
+                    || fought(x) && (x.owner == l.owner || x.value == link::tag(l.owner))
+            });
+        if known {
             *list.get_mut(n)? = l.owner;
             n += 1;
         }
@@ -216,6 +265,17 @@ fn gone<G: EmitStore + ?Sized>(
         n + aligned + stack_word::MAX_RUN,
     ) && has_run(r.choices_free, r.choices.len(), 1 + stack_word::MAX_RUN);
     Some(if room { n } else { count })
+}
+
+/// Whether `raw`'s slot still holds a non-token card in some zone (CR 400.7, 609.7a).
+fn is_card_slot(slots: &[gx_state::store::d01_store_identity_zones::Slot], raw: u32) -> bool {
+    use gx_state::zone::{self, status};
+    let o = ObjRef::from_u32(raw);
+    slots.get(usize::from(o.slot)).is_some_and(|s| {
+        s.zone != zone::NONE
+            && s.stack_source == 0
+            && s.status & (status::TOKEN | status::COPY) == 0
+    })
 }
 
 /// Whether `n` entries in a row are free in a pool of `len` entries (set bit = free).
@@ -259,12 +319,45 @@ where
 /// The last-known row delayed record `row` keeps, and its facts word (CR 608.2h).
 fn kept<G: EmitStore + ?Sized>(g: &mut G, row: u16) -> Option<(Lki, u64)> {
     let r = g.regions();
-    let at = r.delayed.get(usize::from(row))?.named_lki;
-    if at == NO_LKI {
+    let d = r.delayed.get(usize::from(row))?;
+    let at = d.named_lki;
+    if at == NO_LKI || d.flags & link::KEPT == 0 {
         return None;
     }
     let l = r.lki.get(usize::from(at)).copied()?;
     Some((l, lki_row_facts(&l, r.lki_spill).unwrap_or(0)))
+}
+
+/// The last-known image and the facts word of the source of `p`, which has left, when `p` is a delayed
+/// trigger and a record of that source keeps them (CR 603.7d, 608.2h; `act::delayed_source`).
+#[cold]
+#[inline(never)]
+pub(super) fn kept_source<G: EmitStore + ?Sized>(
+    g: &mut G,
+    p: &Pending,
+) -> Option<([u8; Lki::SIZE], u64)> {
+    if p.flags & pflag::DELAYED == 0 {
+        return None;
+    }
+    // Engine point (CR 608.2h): wrong, the source is not remembered.
+    if gx_state::mutant::on("delayed-source-forgotten") {
+        return None;
+    }
+    let r = g.regions();
+    let at = r
+        .delayed
+        .iter()
+        .enumerate()
+        .find(|(i, d)| {
+            d.source == p.source
+                && d.named_lki != NO_LKI
+                && d.flags & link::KEPT == 0
+                && !is_free(r.delayed_free, *i)
+        })?
+        .1
+        .named_lki;
+    let l = r.lki.get(usize::from(at))?;
+    Some((lki_to_bytes(l), lki_row_facts(l, r.lki_spill).unwrap_or(0)))
 }
 
 /// `TriggerPend` of a record that keeps the last-known row `l`: a group of that one object with
@@ -349,11 +442,15 @@ where
     let Some((mut members, live)) = collect::<G, N>(g, row, p.source) else {
         return Ok(false);
     };
-    let count = match gone(g, row, &mut members, live) {
-        Some(n) => n,
-        None if N < stack_word::MAX_GROUP => return Ok(false),
-        // A set that fills the largest group is about its members alone.
-        None => live,
+    let count = if p.flags & pflag::ONE_SHOT != 0 {
+        live
+    } else {
+        match gone(g, row, &mut members, live, before.0.source_pick) {
+            Some(n) => n,
+            None if N < stack_word::MAX_GROUP => return Ok(false),
+            // A set that fills the largest group is about its members alone.
+            None => live,
+        }
     };
     let s = stage(g, &*d, p, (from, event_subject, live_unattach), before);
     if count == 0 {

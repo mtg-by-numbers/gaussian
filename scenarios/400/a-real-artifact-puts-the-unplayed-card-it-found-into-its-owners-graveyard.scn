@@ -1,0 +1,67 @@
+# Four seats. Oracle id fa798a3d-7797-4795-b251-a45f0429d169: p1 exiles a card of p2's library and may play it until their
+# next upkeep. In p2's turn it is no time for a creature spell. As p1's next upkeep begins the card is still exiled, and goes
+# to p2's graveyard (CR 400.7j, 603.7c).
+scenario a-real-artifact-puts-the-unplayed-card-it-found-into-its-owners-graveyard
+cites 400.7j 603.7c
+source cr-rule 400.7j
+seats 4
+format commander
+tag search exile permission delayed oracle multiplayer
+def "Smiling Idol" oracle fa798a3d-7797-4795-b251-a45f0429d169
+def "Quick Raider" oracle 29f22168-21aa-4ca9-ab72-b09396a12c76
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Dark Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Smiling Idol" as @s
+card p2 library "Quick Raider" as @j
+tape shuffle p2 8 7 6 5 4 3 2 1
+autopay
+card p1 battlefield "Red Peak" x 3
+card p1 battlefield "Dark Bog" x 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 0 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @j
+
+[expect]
+tape-empty
+zone @j exile
+
+castable-impulse @j
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+zone @j exile
+not-castable-impulse @j
+
+[actions]
+p2 pass-to p1 upkeep
+
+[expect]
+zone @j exile
+not-castable-impulse @j
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @j graveyard
+count p2 graveyard 1
+count p1 graveyard 1

@@ -1,0 +1,134 @@
+# Four seats. CR 603.3, 700.13 (rulings 2024-04-12): a real flying vigilance
+# Human Advisor (Oracle id ff78f166-cca2-44bc-abe3-3a338bf543be) triggers at
+# most once each turn when its controller commits a crime to optionally draw
+# and discard, raising its own power equal to cards drawn that turn. Targeting
+# p1's own Bear is no crime; targeting p2 with Bolt triggers before Bolt
+# resolves (even if countered), a second Bolt at p3 on the same turn does not
+# retrigger, and a third Bolt on p2's turn triggers again.
+scenario real-std-advisor-crime-loot-once-per-turn-and-opp-turn-ff78f166-a3
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger crime once-per-turn opponent-turn cda-power multiplayer
+def "Stand-in Advisor" oracle ff78f166-cca2-44bc-abe3-3a338bf543be
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Advisor" as @adv
+card p1 battlefield "Stand-in Bear" as @own
+card p1 battlefield "Stand-in Mountain" as @m1
+card p1 battlefield "Stand-in Mountain" as @m2
+card p1 battlefield "Stand-in Mountain" as @m3
+card p1 battlefield "Stand-in Mountain" as @m4
+card p1 hand "Stand-in Bolt" as @b1
+card p1 hand "Stand-in Bolt" as @b2
+card p1 hand "Stand-in Bolt" as @b3
+card p1 hand "Stand-in Bolt" as @b4
+card p1 hand "Filler Card" as @keep
+card p1 library "Filler Card" as @d1
+card p1 library "Filler Card" as @d2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @b1
+p1 choose target @own
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @adv 0
+
+[actions]
+p1 cast @b2
+p1 choose target p2
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 choose @d1
+
+[expect]
+power @adv 1
+zone @d1 graveyard
+life p2 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+
+[actions]
+p1 cast @b3
+p1 choose target p3
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+power @adv 1
+
+[actions]
+p1 pass-to p2 main1
+p2 pass
+p3 pass
+p4 pass
+p1 cast @b4
+p1 choose target p2
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @d2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p2 34
+power @adv 1
+zone @d2 graveyard

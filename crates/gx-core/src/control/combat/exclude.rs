@@ -12,6 +12,7 @@ use super::afford::{Blocks, Offers};
 use super::attack::{self, Scan};
 use super::block::pairs::{self, Blockers};
 use super::checks::{self, Active};
+use super::company::Whole;
 use super::{SlotSet, operand};
 use crate::control::{Ctx, DecisionKind, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, class, code};
@@ -87,18 +88,21 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Excl<'_, '_
     }
 
     fn can_skip_attack(&mut self, f: FrameRef, slot: u16, excl: &SlotSet) -> Res {
-        let Some((seat, from, _, scan)) = self.attack_setup(f)? else {
+        let Some((seat, from, field, scan)) = self.attack_setup(f)? else {
             return Ok(false);
         };
-        if usize::from(slot) < from
-            || has_slot(excl, slot)
-            || !attack::possible(self.0, seat, &scan.active)
-        {
+        if usize::from(slot) < from || has_slot(excl, slot) {
             return Ok(true);
         }
         let mut next = *excl;
         set_slot(&mut next, slot);
         let mut uc = super::rule::UnlessCache::EMPTY;
+        if let Some(w) = Whole::of(self.0, &field, &scan, &mut uc) {
+            return Ok(w.goes_on(from, &next));
+        }
+        if !attack::possible(self.0, seat, &scan.active) {
+            return Ok(true);
+        }
         Ok(!super::members(&next, from).any(|s| {
             super::unit(self.0, s).is_some_and(|u| attack::owed_at(self.0, &u, &scan, &mut uc))
         }))
@@ -109,7 +113,8 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Excl<'_, '_
             return Ok(false);
         };
         let mut uc = super::rule::UnlessCache::EMPTY;
-        let owed = attack::possible(self.0, seat, &scan.active)
+        let whole = Whole::of(self.0, &field, &scan, &mut uc);
+        let owed = (whole.is_none() && attack::possible(self.0, seat, &scan.active))
             .then(|| {
                 super::members(&field, from).find(|&s| {
                     !has_slot(excl, s as u16)
@@ -125,13 +130,19 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Excl<'_, '_
             }
             if !has_slot(excl, slot as u16)
                 && let Some(u) = super::unit(self.0, slot)
-                && attack::candidate(self.0, &u, seat, &mut uc)
-                && !attack::targets(self.0, (&scan, &mut offers), &u, sink)?
+                && attack::candidate(self.0, &scan.active, &u, seat, &mut uc)
             {
-                return Ok(false);
+                let fit = match &whole {
+                    Some(w) => Some(w.fit(self.0, &scan, &u, (slot + 1, excl))?),
+                    None => None,
+                };
+                if !attack::targets(self.0, (&scan, &mut offers, fit.as_ref()), &u, sink)? {
+                    return Ok(false);
+                }
             }
         }
-        Ok(super::afford::finish(self.0, &mut offers, sink)? && owed.is_none())
+        let ended = whole.as_ref().is_none_or(Whole::done);
+        Ok(super::afford::finish(self.0, &mut offers, sink)? && owed.is_none() && ended)
     }
 
     fn can_skip_block(&mut self, f: FrameRef, slot: u16, excl: &SlotSet) -> Res {
@@ -153,7 +164,7 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Excl<'_, '_
         {
             return Ok(false);
         }
-        if !active.has_block_reqs() {
+        if !active.judges_blocks() {
             return Ok(true);
         }
         let (prob, m) = pairs::build_solver(self.0, seat, &mine, &active);
@@ -161,7 +172,7 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Excl<'_, '_
             return Ok(true);
         };
         let env = &mut self.0.env;
-        if m > 0 {
+        if m > 0 || prob.has_company() {
             return Ok(prob.can_skip_blocker(env.nodes, env.arcs, m, 0, bi));
         }
         let Some(r) = owed else { return Ok(true) };
@@ -215,7 +226,7 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Excl<'_, '_
         mine.more.iter_mut().zip(excl).for_each(|(w, &e)| *w &= !e);
         let mut blocks = Blocks::new(checks::declared_block_cost(self.0, &active, seat));
         let solved = active
-            .has_block_reqs()
+            .judges_blocks()
             .then(|| pairs::build_solver(self.0, seat, &mine, &active));
         let req = solved.as_ref().map(|(p, m)| (p, *m));
         let n_rows = super::n_rows(self.0.g);
@@ -234,6 +245,6 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Excl<'_, '_
                 }
             }
         }
-        Ok(owed.is_none() && !solved.as_ref().is_some_and(|(_, m)| *m > 0))
+        Ok(owed.is_none() && !solved.as_ref().is_some_and(|(p, m)| *m > 0 || !p.stands()))
     }
 }

@@ -13,6 +13,31 @@ use gx_front::json::Value;
 pub use library::wanted;
 pub use words::kind as counter_kind;
 
+thread_local! {
+    static NODE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The node the last read failed on: the innermost part that was not read since a part was, as
+/// `reader:kind`, or `key:name` for a key no reader takes. A diagnostic for ranking what to teach
+/// next (`gx-template --proof --unread`); nothing decides by it.
+pub fn take_node() -> Option<String> {
+    NODE.take()
+}
+
+pub(super) fn at_node<T>(reader: &str, v: &Value, r: Option<T>) -> Option<T> {
+    if r.is_some() {
+        NODE.set(None);
+    } else {
+        NODE.with_borrow_mut(|n| {
+            if n.is_none() {
+                let kind = str_at(v, &["kind"]).or_else(|| variant(v).map(|x| x.0));
+                *n = Some(format!("{reader}:{}", kind.unwrap_or("?")));
+            }
+        });
+    }
+    r
+}
+
 fn quiet(v: &Value) -> bool {
     matches!(v, Value::Null | Value::Bool(false)) || matches!(v, Value::Arr(a) if a.is_empty())
 }
@@ -30,7 +55,10 @@ pub fn claim<'a>(
 ) -> Option<&'a Value> {
     for (k, x) in v.obj()? {
         if !read.contains(&k.as_str()) && !quiet(x) {
-            let &w = known.iter().find(|w| **w == k)?;
+            let Some(&w) = known.iter().find(|w| **w == k) else {
+                NODE.with_borrow_mut(|n| _ = n.get_or_insert_with(|| format!("key:{k}")));
+                return None;
+            };
             u.extend((!u.contains(&w)).then_some(w));
         }
     }
@@ -89,6 +117,10 @@ fn slot(v: &Value) -> Option<usize> {
 }
 
 fn player(v: &Value) -> Option<Who> {
+    at_node("player", v, read_player(v))
+}
+
+fn read_player(v: &Value) -> Option<Who> {
     let (k, a) = tag(v)?;
     Some(match k {
         "AbilityController" => Who::You,
@@ -108,6 +140,10 @@ fn player(v: &Value) -> Option<Who> {
 }
 
 pub fn who(v: &Value) -> Option<Who> {
+    at_node("who", v, read_who(v))
+}
+
+fn read_who(v: &Value) -> Option<Who> {
     let (k, a) = tag(v)?;
     match k {
         "All" => Some(Who::All),
@@ -120,6 +156,10 @@ pub fn who(v: &Value) -> Option<Who> {
 }
 
 pub fn num(v: &Value) -> Option<Num> {
+    at_node("num", v, read_num(v))
+}
+
+fn read_num(v: &Value) -> Option<Num> {
     let (k, a) = tag(v)?;
     let list = |a: &Value| a.arr()?.iter().map(num).collect::<Option<Vec<_>>>();
     Some(match k {
@@ -160,6 +200,10 @@ fn measure(v: &Value) -> Option<String> {
 }
 
 fn object(v: &Value) -> Option<Sel> {
+    at_node("object", v, read_object(v))
+}
+
+fn read_object(v: &Value) -> Option<Sel> {
     let (k, a) = tag(v)?;
     match k {
         "Source" => Some(Sel::This),
@@ -172,6 +216,10 @@ fn object(v: &Value) -> Option<Sel> {
 }
 
 pub fn sel(v: &Value) -> Option<Sel> {
+    at_node("sel", v, read_sel(v))
+}
+
+fn read_sel(v: &Value) -> Option<Sel> {
     let (k, a) = tag(v)?;
     match k {
         "One" => object(a),
@@ -203,6 +251,10 @@ pub fn sel(v: &Value) -> Option<Sel> {
 }
 
 pub fn filt(v: &Value) -> Option<Filt> {
+    at_node("filt", v, read_filt(v))
+}
+
+fn read_filt(v: &Value) -> Option<Filt> {
     let (k, a) = tag(v)?;
     let list = |a: &Value| a.arr()?.iter().map(filt).collect::<Option<Vec<_>>>();
     Some(match k {
@@ -255,6 +307,10 @@ pub fn keyword(v: &Value) -> Option<String> {
 }
 
 fn target(v: &Value) -> Option<Target> {
+    at_node("target", v, read_target(v))
+}
+
+fn read_target(v: &Value) -> Option<Target> {
     only(v, &["slot", "kind", "count", "filter", "players"])?;
     let (c, n) = variant(v.get("count")?)?;
     let n = match num(n)? {
@@ -297,6 +353,10 @@ fn target(v: &Value) -> Option<Target> {
 }
 
 pub fn modes(v: &Value) -> Option<Modes> {
+    at_node("modes", v, read_modes(v))
+}
+
+fn read_modes(v: &Value) -> Option<Modes> {
     let m = at(v, &["announcement", "modes"])?;
     only(m, &["count", "mechanism", "options", "rules"])?;
     arr_at(v, &["body", "instructions"])?
@@ -348,6 +408,10 @@ fn scan_unclaimed(v: &Value, u: &mut Vec<&'static str>) {
 }
 
 pub fn text(v: &Value) -> Option<Text> {
+    at_node("text", v, read_text(v))
+}
+
+fn read_text(v: &Value) -> Option<Text> {
     let ann = only(v.get("announcement")?, &["targets"])?;
     let targets: Vec<Target> = arr_at(ann, &["targets"])?
         .iter()
@@ -386,6 +450,10 @@ pub fn text(v: &Value) -> Option<Text> {
 }
 
 pub(super) fn entry(v: &Value) -> Option<Vec<Op>> {
+    at_node("entry", v, read_entry(v))
+}
+
+fn read_entry(v: &Value) -> Option<Vec<Op>> {
     let mut ops = Vec::new();
     for i in arr_at(only(v, &["instructions"])?, &["instructions"])? {
         ops.push(match tag(i)? {
@@ -422,6 +490,10 @@ pub(super) fn entry(v: &Value) -> Option<Vec<Op>> {
 }
 
 fn body(v: &Value) -> Option<Vec<Op>> {
+    at_node("body", v, read_body(v))
+}
+
+fn read_body(v: &Value) -> Option<Vec<Op>> {
     let mut ops = Vec::new();
     for i in arr_at(only(v, &["instructions"])?, &["instructions"])? {
         let (k, a) = tag(i)?;
@@ -451,6 +523,10 @@ fn body(v: &Value) -> Option<Vec<Op>> {
 }
 
 pub fn cond(v: &Value) -> Option<Cond> {
+    at_node("cond", v, read_cond(v))
+}
+
+fn read_cond(v: &Value) -> Option<Cond> {
     let (k, a) = tag(v)?;
     let list = |a: &Value| a.arr()?.iter().map(cond).collect::<Option<Vec<_>>>();
     Some(match k {
@@ -509,6 +585,10 @@ fn deals(a: &Value) -> Option<Vec<Op>> {
 }
 
 fn aim(v: &Value) -> Option<Aim> {
+    at_node("aim", v, read_aim(v))
+}
+
+fn read_aim(v: &Value) -> Option<Aim> {
     let (r, x) = tag(v)?;
     Some(match r {
         "Targets" => Aim::Target(usize::try_from(x.int()?).ok()?),
@@ -562,6 +642,10 @@ fn obj_op(k: &str, a: &Value) -> Option<Op> {
 }
 
 fn op(v: &Value) -> Option<Vec<Op>> {
+    at_node("op", v, read_op(v))
+}
+
+fn read_op(v: &Value) -> Option<Vec<Op>> {
     let (k, a) = tag(v)?;
     match k {
         "Draw" | "GainLife" | "LoseLife" | "Mill" | "Discard" | "Scry" | "Surveil" => {
@@ -592,7 +676,7 @@ fn op(v: &Value) -> Option<Vec<Op>> {
         )?)]),
         "CreateReplacement" => words::replaces(a),
         "CreateDelayedTrigger" => words::later(a),
-        "Keyword" => words::action(a),
+        "Keyword" => at_node("action", a.get("action")?, words::action(a)),
         _ => library::op(k, a),
     }
 }
@@ -613,6 +697,10 @@ fn sacrifice(a: &Value) -> Option<Vec<Op>> {
 }
 
 pub(super) fn place(v: &Value) -> Option<Place> {
+    at_node("place", v, read_place(v))
+}
+
+fn read_place(v: &Value) -> Option<Place> {
     let (k, a) = variant(v)?;
     match k {
         "OwnersHand" => only(a, &[]).map(|_| Place::Hand),
@@ -654,7 +742,10 @@ fn effect(a: &Value) -> Option<Vec<Op>> {
     )?;
     let long = "EndOfTurn EndOfCombat Indefinite UntilEndOfNextTurn UntilNextTurn WhileControlled";
     let (d, _) = variant(a.get("duration")?)?;
-    (long.split(' ').any(|l| l == d) && str_at(a, &["evaluation"])? == "Snapshot").then_some(())?;
+    let lasts = long.split(' ').any(|l| l == d);
+    at_node("duration", a.get("duration")?, lasts.then_some(()))?;
+    let snap = str_at(a, &["evaluation"])? == "Snapshot";
+    at_node("evaluation", a.get("evaluation")?, snap.then_some(()))?;
     let ops = changes(a)?;
     Some(if d == "EndOfTurn" {
         vec![Op::UntilEnd(ops)]
@@ -664,8 +755,9 @@ fn effect(a: &Value) -> Option<Vec<Op>> {
 }
 
 pub(super) fn changes(a: &Value) -> Option<Vec<Op>> {
-    let ("Objects", who) = variant(a.get("affected")?)? else {
-        return None;
+    let whom = a.get("affected")?;
+    let ("Objects", who) = variant(whom)? else {
+        return at_node("affected", whom, None);
     };
     let s = sel(who)?;
     arr_at(a, &["changes"])?
@@ -678,7 +770,7 @@ pub(super) fn changes(a: &Value) -> Option<Vec<Op>> {
                     Op::Pump(s.clone(), num(x.get("power")?)?, num(x.get("toughness")?)?)
                 }
                 "GrantKeyword" => Op::Grant(s.clone(), keyword(x)?),
-                _ => words::change(&s, k, x)?,
+                _ => at_node("change", c, words::change(&s, k, x))?,
             })
         })
         .collect()

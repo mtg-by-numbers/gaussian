@@ -61,4 +61,8 @@ p1 choose @c1
 decision p1 priority main1
 count p1 library 4
 library p1 @c2 @c1
+known @c1 p1
+known @c2 p1
+hidden-from @c1 p2
+hidden-from @c2 p2
 events Reveal 2

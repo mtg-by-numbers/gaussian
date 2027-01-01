@@ -1,0 +1,58 @@
+# p2 and then p3 are asked for the target of p1's ability and leave; p4 chooses it. p1's "whenever a player loses
+# the game" ability triggers once for each of the two, no more (CR 603.2, 603.2c).
+scenario what-triggers-on-a-loss-triggers-once-for-each-of-two-players-who-left-in-one-activation
+cites 800.4g 104.3a
+source cr-rule 800.4g
+seats 4
+format commander
+tag oracle multiplayer concede target
+def "Card 12326d23" oracle 12326d23-1fb5-4084-a23a-d6e2c90ea36c
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card ac74bd52" oracle ac74bd52-a450-486f-8161-816fd8d966d0
+
+[setup]
+mana p1 {W}{W}{W}{W}{W}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{R}{G}{G}{G}{C}{C}{C}{C}{C}{C}{C}
+card p1 battlefield "Card 12326d23" as @s
+card p1 battlefield "Stand-in Giant" as @m
+card p2 battlefield "Stand-in Bear" as @b2
+card p3 battlefield "Stand-in Giant" as @b3
+card p4 battlefield "Stand-in Bear" as @b4
+card p1 battlefield "Card ac74bd52" as @w
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s target @m
+p1 choose target p2
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 concede
+p1 choose target p3
+p3 concede
+p4 choose target @b4
+p1 order 0
+
+[expect]
+stack 3
+
+[actions]
+p1 pass
+p4 pass
+
+[expect]
+counter @w +1/+1 5
+
+[actions]
+p1 pass
+p4 pass
+
+[expect]
+counter @w +1/+1 10

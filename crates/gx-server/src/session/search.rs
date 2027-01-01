@@ -173,8 +173,13 @@ impl<P: Program> Session<P> {
         // A declaration's later decisions are not searched again: the tree
         // chose the declaration's macro variant at its first decision, and
         // the seat plays the rest of it with that variant (the play runner's
-        // `choose`).
-        if s.settings.strategy == Strategy::Tree && continues(&d, self.prev.as_ref()) {
+        // `choose`). A buffered `DeclareAttackers` step (`!self.attacks.is_empty()`)
+        // is also a later step of the same declaration.
+        let buffered_attack =
+            d.kind == gx_core::control::DecisionKind::DeclareAttackers && !self.attacks.is_empty();
+        if s.settings.strategy == Strategy::Tree
+            && (continues(&d, self.prev.as_ref()) || buffered_attack)
+        {
             let Some(v) = s.decl else {
                 return self.base_choose(seat, s);
             };
@@ -191,7 +196,7 @@ impl<P: Program> Session<P> {
                 return self.base_choose(seat, s);
             };
             return Some(Answer {
-                tag: d.tag,
+                tag: self.tag()?,
                 ids: vec![i],
             });
         }
@@ -215,23 +220,36 @@ impl<P: Program> Session<P> {
         u16::try_from(self.names.len()).unwrap_or(u16::MAX)
     }
 
+    /// Legal codes for macro continuation, filtering out already-buffered attackers when active.
+    fn continuation_codes(&mut self, d: &Decision) -> Option<Vec<u32>> {
+        let State::Posed(p) = &self.state else {
+            return None;
+        };
+        if d.kind == gx_core::control::DecisionKind::DeclareAttackers && !self.attacks.is_empty() {
+            let p = p.clone();
+            let chosen = self.attacks.clone();
+            return Some(self.remaining_attacks(&p, &chosen));
+        }
+        Some(p.codes.clone())
+    }
+
     /// `base` after attack-focus variant `v`'s rule: the listed attack of the
     /// same creature at the variant's seat, else `base` itself.
-    fn refocus_answer(&self, d: &Decision, v: Variant, base: Answer) -> Answer {
-        let State::Posed(p) = &self.state else {
+    fn refocus_answer(&mut self, d: &Decision, v: Variant, base: Answer) -> Answer {
+        let Some(codes) = self.continuation_codes(d) else {
             return base;
         };
         let at = base
             .ids
             .first()
-            .and_then(|id| p.codes.iter().position(|c| c == id));
+            .and_then(|id| codes.iter().position(|c| c == id));
         let Some(at) = at.and_then(|i| u16::try_from(i).ok()) else {
             return base;
         };
-        let step = macros::macro_step(v, &self.g, d, &p.codes, at);
-        match p.codes.get(usize::from(step)) {
+        let step = macros::macro_step(v, &self.g, d, &codes, at);
+        match codes.get(usize::from(step)) {
             Some(&id) if step != NO_STEP => Answer {
-                tag: d.tag,
+                tag: base.tag,
                 ids: vec![id],
             },
             _ => base,
@@ -240,20 +258,13 @@ impl<P: Program> Session<P> {
 
     /// Option id of the first legal step of macro variant `v` at `d`, or
     /// `None` when the variant has none here.
-    fn macro_answer(&self, d: &Decision, v: Variant) -> Option<u32> {
-        let step = {
-            let State::Posed(p) = &self.state else {
-                return None;
-            };
-            macros::macro_step(v, &self.g, d, &p.codes, NO_STEP)
-        };
+    fn macro_answer(&mut self, d: &Decision, v: Variant) -> Option<u32> {
+        let codes = self.continuation_codes(d)?;
+        let step = macros::macro_step(v, &self.g, d, &codes, NO_STEP);
         if step == NO_STEP {
             return None;
         }
-        match &self.state {
-            State::Posed(p) => p.codes.get(usize::from(step)).copied(),
-            _ => None,
-        }
+        codes.get(usize::from(step)).copied()
     }
 
     /// What a search of the posed decision reads, copied out of the session so
@@ -266,7 +277,11 @@ impl<P: Program> Session<P> {
             State::Posed(p) if p.decision.answerer == seat => (p.decision, p.codes.clone()),
             _ => return None,
         };
-        if s.used >= s.caps.game_sims || !searched(&decision, prev_triple(self.prev)) {
+        if s.used >= s.caps.game_sims
+            || !searched(&decision, prev_triple(self.prev))
+            || (decision.kind == gx_core::control::DecisionKind::DeclareAttackers
+                && !self.attacks.is_empty())
+        {
             return None;
         }
         let ordinal = self.ordinals.get(usize::from(seat) % N).copied()?;
@@ -286,7 +301,7 @@ impl<P: Program> Session<P> {
             prev: self.prev,
             ordinal,
             seat,
-            tag: decision.tag,
+            tag: self.tag()?,
             cards: self.cards(),
         })
     }

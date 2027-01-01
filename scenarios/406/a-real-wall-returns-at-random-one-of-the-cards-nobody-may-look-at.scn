@@ -1,0 +1,77 @@
+# Four seats. As a real creature (Oracle id 585c9671-7451-4506-8b21-0d64106c4cd7) enters, p1 exiles a card face down for each
+# of three opponents, and may look at none of them. With creatures of three powers one of the three comes to
+# p1's hand at the end step: nobody is asked, chance names it (CR 406.4; ruling of 2021-09-24).
+scenario a-real-wall-returns-at-random-one-of-the-cards-nobody-may-look-at
+cites 406.4
+source cr-rule 406.4
+seats 4
+format commander
+tag exile face-down random linked oracle multiplayer
+def "Stand-in Wall" oracle 585c9671-7451-4506-8b21-0d64106c4cd7
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 hand "Stand-in Wall" as @w
+card p1 battlefield "Stand-in Bear"
+card p1 battlefield "Stand-in Wurm" as @m
+card p1 library "Stand-in Ring" as @a
+card p1 library "Stand-in Bear" as @b
+card p1 library "Stand-in Wurm" as @c
+card p1 exile "Stand-in Ring" as @o
+mana p1 {W}{W}
+tape pick 3 1
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a exile
+zone @b exile
+zone @c exile
+face-down @a
+hidden-from @a p1
+hidden-from @b p1
+hidden-from @c p1
+hidden-from @b p2
+count p1 hand 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b hand
+known-to @b p1
+hidden-from @b p2
+zone @a exile
+zone @c exile
+hidden-from @a p1
+hidden-from @c p1
+zone @o exile
+decision p1 priority end
+tape-empty

@@ -157,7 +157,7 @@ fn unsupported_arrivals_refuse() {
         (bf_move(TARGET0, YOU, false, &pair(PLUS1, &k_const(1)), "[]", YOU), "shape:arrival"),
         (bf_move(TARGET0, YOU, false, &pair(PLUS1, &k_const(-1)), "[]", "null"), "shape:arrival"),
         (bf_move(TARGET0, YOU, false, &pair(r#"{"PowerToughness":[3,3]}"#, &k_const(1)), "[]", "null"), "CounterKind::PowerToughness"),
-        (bf_move(TARGET0, YOU, false, &pair(r#"{"Named":"TicketCounter"}"#, &k_const(1)), "[]", "null"), "CounterName::TicketCounter"),
+        (bf_move(TARGET0, YOU, false, &pair(r#"{"Named":"TicketCounter"}"#, &k_const(1)), "[]", "null"), "shape:player counter on object"),
         (exile, "shape:arrival"),
     ];
     for (v, want) in cases {
@@ -166,7 +166,7 @@ fn unsupported_arrivals_refuse() {
 }
 
 /// CR 110.2a, 122.1, 122.6, 400.6, 614.1d: representative sole-blocker release
-/// faces lower through `Index::open`, while out-of-scope arrival faces stay refused.
+/// faces lower through `Index::open`.
 #[test]
 fn release_battlefield_arrival_faces_lower() {
     let Some(dir) = ogram::default_dir() else {
@@ -191,6 +191,8 @@ fn release_battlefield_arrival_faces_lower() {
         ("f718e507-296b-4f22-842b-5fb91322069b", "PutOntoBattlefieldWithCounters"),
         ("f8601f5f-0f7c-4689-9d15-137f1e82c49c", "PutOntoBattlefieldWithCounters"),
         ("6d1a1ea3-6d83-4bee-a7fe-0ddd0f3019cf", "Target(0)"),
+        // CR 122.6: several kinds of counter, the later ones on the permanent as it enters.
+        ("be5138fd-3e92-42b9-93c5-311e66bd443f", "Entering(0)"),
         // CR 508.4: a look-take put tapped and attacking the event player.
         ("0c92432d-ac76-47d2-af7a-fdffd4b546a2", "BattlefieldAttacking"),
     ] {
@@ -201,10 +203,7 @@ fn release_battlefield_arrival_faces_lower() {
         let dbg = format!("{:?}", lowered.card.abilities);
         assert!(dbg.contains(needle), "{id}: expected {needle} in {dbg}");
     }
-    for id in [
-        "be5138fd-3e92-42b9-93c5-311e66bd443f",
-        "ebed900f-6de3-4ae7-9795-fae34882298d",
-    ] {
-        assert!(ix.lower_one(id).expect("lookup ok").is_none(), "{id} should stay refused");
-    }
+    // CR 122.1, 608.2n: a spell that exiles itself with counters on it lowers too.
+    let id = "ebed900f-6de3-4ae7-9795-fae34882298d";
+    assert!(ix.lower_one(id).expect("lookup ok").is_some(), "{id} should lower");
 }

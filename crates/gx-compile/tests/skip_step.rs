@@ -12,20 +12,20 @@ use gx_ir::card::Card;
 use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
-use gx_prog::player_rule::{MAX_PER_FACE, ban, kind, skip, skips};
+use gx_prog::player_rule::{MAX_PER_FACE, kind, skip, skips, whom};
 
 #[test]
 fn unconditional_skip_step_encodes_players_and_step() {
     let st = Subtypes::default();
     for (who, step, want_who, want_step) in [
-        (PlayerSet::One(PlayerRef::You), Step::Draw, ban::YOU, 2),
+        (PlayerSet::One(PlayerRef::You), Step::Draw, whom::CONTROLLER, 2),
         (
             PlayerSet::Opponents(PlayerRef::You),
             Step::Upkeep,
-            ban::OPPONENTS,
+            whom::OPPONENTS,
             1,
         ),
-        (PlayerSet::All, Step::Untap, ban::EACH, 0),
+        (PlayerSet::All, Step::Untap, whom::EACH, 0),
     ] {
         let card = Card {
             types: vec![CardType::Enchantment],
@@ -37,9 +37,8 @@ fn unconditional_skip_step_encodes_players_and_step() {
         assert!(row.repl_conds.is_empty());
         assert_eq!(row.player_rules.len(), 1);
         let r = row.player_rules[0];
-        assert_eq!(r.kind, kind::SKIP_STEP);
+        assert_eq!(r.kind, kind::SKIP_STEP | want_who);
         assert!(!skip::is_cond(r.n));
-        assert_eq!(skip::who(r.n), want_who);
         assert_eq!(skip::step(r.n), want_step);
         assert!(skips(&row.player_rules));
     }

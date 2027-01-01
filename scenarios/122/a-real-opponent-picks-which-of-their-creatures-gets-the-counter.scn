@@ -1,0 +1,44 @@
+# As a real creature (Oracle id b5aae2f9-ced6-41d3-9121-418831ef5b8f) enters, target opponent
+# puts a deathtouch counter on a creature they control: that player picks it (CR 608.2d), and only among
+# their own creatures.
+scenario a-real-opponent-picks-which-of-their-creatures-gets-the-counter
+cites 122.1b
+source cr-rule 122.1b
+seats 2
+format duel
+tag counter target trigger oracle
+def "Stand-in Night" oracle b5aae2f9-ced6-41d3-9121-418831ef5b8f
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @x
+card p2 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Bear" as @b
+card p1 hand "Stand-in Night" as @m
+turn p1 main1 number 3
+priority p1
+mana p1 {B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+
+[actions]
+p1 cast @m
+p1 pass
+p2 pass
+p1 choose p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @b
+
+[expect]
+counter @b deathtouch 1
+has-keyword @b deathtouch
+counter @a deathtouch 0
+counter @x deathtouch 0
+counter @m deathtouch 0
+decision p1 priority main1

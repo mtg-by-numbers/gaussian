@@ -1,0 +1,36 @@
+# Both a permanent that lets p1 pay five colours for any spell and one that lets the top card be cast for life: the
+# spell cast from the top costs life, and is not asked about. Its X is 0.
+scenario a-real-spell-for-life-from-the-top-has-no-other-alternative-cost
+cites 118.9
+source cr-rule 118.9
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Stand-in Citadel" oracle 2bd111bb-ce02-414c-b5b7-e0e037d8d96b
+def "Stand-in Fist" oracle 6fd5e591-fae8-4128-a4d3-a848c8a8ffda
+def "Stand-in Blaze" oracle 0596920f-9946-42f4-a03b-24aab67f9f1b
+
+[setup]
+card p1 battlefield "Stand-in Citadel" as @src
+card p1 battlefield "Stand-in Fist" as @five
+card p1 library "Stand-in Blaze" as @t
+mana p1 {W}{U}{B}{R}{G}
+life p1 20
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @t top-limited
+
+[actions]
+p1 cast @t as top-limited x 0 target p3
+
+[expect]
+zone @t stack
+decision p1 priority
+life p1 19
+pool p1 5

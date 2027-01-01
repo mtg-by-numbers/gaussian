@@ -1,0 +1,48 @@
+# p1's real creature (Oracle id 009e1638-9055-4872-93e1-85841bce4648) makes each opponent discard a
+# card, and p1 draws for each one who can't. p2 has chosen and still holds the card while p3 is asked;
+# in the second game half nobody is asked for p2's empty hand (CR 101.4, 608.2e).
+scenario an-opponents-forced-discard-waits-for-the-next-opponents-choice
+cites 101.4
+source cr-rule 101.4
+seats 3
+format duel
+tag choice oracle multiplayer
+def "Asker" oracle 009e1638-9055-4872-93e1-85841bce4648
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Asker" as @x
+card p2 hand "Plain Bear" as @a2
+card p2 hand "Plain Bear" as @b2
+card p3 hand "Plain Bear" as @a3
+card p3 hand "Plain Bear" as @b3
+mana p1 {3}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p2 choose @a2
+
+[expect]
+zone @a2 hand
+
+[actions]
+p3 choose @b3
+
+[expect]
+decision p1 priority main1
+zone @a2 graveyard
+zone @b2 hand
+zone @a3 hand
+zone @b3 graveyard
+count p1 hand 0

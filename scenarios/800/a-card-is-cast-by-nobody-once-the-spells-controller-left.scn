@@ -1,0 +1,55 @@
+# Four seats. A real sorcery mills nine cards of p2 and lets its controller cast one instant or sorcery card of that
+# graveyard. p1 leaves at that question. A player who left casts nothing (CR 800.4a), so nobody is asked which card
+# it would be, and both stay in the graveyard.
+scenario a-card-is-cast-by-nobody-once-the-spells-controller-left
+cites 800.4
+source cr-rule 800.4a
+seats 4
+format commander
+tag cast graveyard mill oracle multiplayer leave
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Raid" oracle a986d83d-22f1-45c3-bc2d-f5b210c539fb
+def "Stand-in Study" oracle 7bff8d4a-1c7d-48b8-b3e3-737dd6f01823
+
+[setup]
+card p1 hand "Stand-in Raid" as @c
+card p1 graveyard "Stand-in Bolt" as @own
+card p2 graveyard "Stand-in Bolt" as @old
+card p2 library "Stand-in Study" as @s
+card p2 library "Stand-in Bear" as @m
+card p3 graveyard "Stand-in Bolt" as @other
+mana p1 {6}{U}{U}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 choose target p2
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @old
+offered choose @s
+not-offered choose @m
+not-offered choose @own
+not-offered choose @other
+offered choose done
+
+[actions]
+p1 concede
+
+[expect]
+lost p1
+decision p2 priority main1
+zone @old graveyard
+zone @s graveyard

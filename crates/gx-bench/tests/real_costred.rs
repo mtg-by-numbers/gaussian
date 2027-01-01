@@ -168,18 +168,22 @@ fn a_modifier_of_the_spell_itself_is_refused() {
     use gx_front::ir::costred::{CostMod, Scale};
     use gx_front::ir::filter::ObjRef;
     let card = Card {
+        lights: 0,
+        stickers: None,
         types: vec![CardType::Creature],
         supertypes: vec![],
         subtypes: vec![],
         cost: None,
         pt: Some((1, 1)),
         abilities: vec![Ability::CostMod(Box::new(CostMod {
+            of: gx_front::ir::costred::Priced::Spells,
             who: Who::You,
             spells: Filter::SameObject(ObjRef::Source),
             pips: vec![(None, 1)],
             increase: false,
             scale: Scale::Fixed,
             coloured_only: false,
+            cond: None,
         }))],
         paragraphs: Vec::new(),
     };

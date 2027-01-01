@@ -1,0 +1,37 @@
+# A split card has two names (CR 709.4a), and one in common is the same name (CR 201.2a). p2 casts
+# the left half of a real split card (Oracle id 4744b086-fea2-4992-bfef-68c58cdf9cf0); the whole card is in
+# p3's graveyard. A real enchantment (Oracle id ecf613a7-a3df-4da6-b3db-4626b5ae8df6) deals 2
+# damage for that one card. Four seats.
+scenario a-real-half-cast-has-a-name-of-its-whole-card-in-a-graveyard
+cites 201.2a
+source cr-rule 201.2a
+seats 4
+format commander
+tag name faces oracle multiplayer
+def "Watcher" oracle ecf613a7-a3df-4da6-b3db-4626b5ae8df6
+def "Twin Way" oracle 4744b086-fea2-4992-bfef-68c58cdf9cf0
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+life p2 40
+card p1 battlefield "Watcher" as @w
+card p2 battlefield "Moss Bear" as @bear
+card p2 hand "Twin Way" as @spell
+card p3 graveyard "Twin Way" as @same
+mana p2 {G}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @spell face 1 as half target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p2 38

@@ -10,7 +10,6 @@ gx_alloc::install!();
 use gx_compile::filter::{Site, Subtypes, compile, compile_with, compile_x, fills};
 use gx_compile::layout;
 use gx_compile::routine::compile as compile_body;
-use gx_front::lower::counter::counter_id;
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::change::{Amount, Change};
@@ -21,7 +20,7 @@ use gx_ir::statics::{Scope, StaticAbility};
 use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::{atom, cmp};
 
-fn counters(kind: u8, cmp: Cmp, n: i32) -> Filter {
+fn counters(kind: Counter, cmp: Cmp, n: i32) -> Filter {
     Filter::Counters {
         kind,
         cmp,
@@ -46,27 +45,27 @@ fn the_atom_packs_threshold_and_kind() {
         (pf.atoms[0].kind, pf.atoms[0].cmp, pf.atoms[0].value)
     };
     let c = atom::COUNTERS;
-    assert_eq!(one(&counters(6, Cmp::Ge, 4)), (c, cmp::GE, (4 << 8) | 6));
+    assert_eq!(one(&counters(Counter::Page, Cmp::Ge, 4)), (c, cmp::GE, (4 << 8) | 6));
     let any = i16::from(atom::ANY_COUNTER);
     assert_eq!(
-        one(&counters(atom::ANY_COUNTER, Cmp::Eq, 0)),
+        one(&counters(Counter::EachKind, Cmp::Eq, 0)),
         (c, cmp::EQ, any)
     );
-    let without = Filter::Not(Box::new(counters(1, Cmp::Gt, 0)));
+    let without = Filter::Not(Box::new(counters(Counter::PlusOne, Cmp::Gt, 0)));
     assert_eq!(one(&without), (c, cmp::LE, 1));
 }
 
-/// A target spec and a routine count counters; nowhere else does.
+/// A target spec, a routine and a cost count counters; a site that fills none does not.
 #[test]
-fn only_a_target_or_a_routine_counts() {
-    let (f, st) = (counters(1, Cmp::Gt, 0), Subtypes::default());
+fn only_a_site_that_fills_counters_counts() {
+    let (f, st) = (counters(Counter::PlusOne, Cmp::Gt, 0), Subtypes::default());
     assert!(at_target(&f).is_none() && compile_x(&f, Site::Routine, &st).is_ok());
     let site = Some("engine:counter filter site".to_owned());
     for s in [Site::Other, Site::Static, Site::TriggerSubject] {
         assert_eq!(compile(&f, s, &st).err(), site, "{s:?}");
     }
-    let cost = compile_with(&f, Site::Cost, &st, fills::COST).err();
-    assert_eq!(cost, site);
+    let cost = compile_with(&f, Site::Cost, &st, fills::COST);
+    assert!(cost.is_ok(), "{:?}", cost.err());
 }
 
 /// A threshold that is not a constant in 0..=127, and two kinds in one
@@ -75,34 +74,21 @@ fn only_a_target_or_a_routine_counts() {
 fn a_threshold_and_one_kind_per_filter() {
     let count = Some("compile:counter filter count".to_owned());
     let x = Filter::Counters {
-        kind: 1,
+        kind: gx_ir::effect::Counter::PlusOne,
         cmp: Cmp::Lt,
         value: Value::X,
     };
     assert_eq!(at_target(&x), count);
-    assert_eq!(at_target(&counters(1, Cmp::Ge, 128)), count);
-    assert_eq!(at_target(&counters(1, Cmp::Ge, -1)), count);
-    assert!(at_target(&counters(1, Cmp::Ge, 127)).is_none());
-    let two = Filter::AllOf(vec![counters(1, Cmp::Gt, 0), counters(2, Cmp::Gt, 0)]);
+    assert_eq!(at_target(&counters(Counter::PlusOne, Cmp::Ge, 128)), count);
+    assert_eq!(at_target(&counters(Counter::PlusOne, Cmp::Ge, -1)), count);
+    assert!(at_target(&counters(Counter::PlusOne, Cmp::Ge, 127)).is_none());
+    let two = Filter::AllOf(vec![counters(Counter::PlusOne, Cmp::Gt, 0), counters(Counter::MinusOne, Cmp::Gt, 0)]);
     assert_eq!(
         at_target(&two).as_deref(),
         Some("engine:counter filter kinds")
     );
-    let same = Filter::AllOf(vec![counters(1, Cmp::Gt, 0), counters(1, Cmp::Le, 3)]);
+    let same = Filter::AllOf(vec![counters(Counter::PlusOne, Cmp::Gt, 0), counters(Counter::PlusOne, Cmp::Le, 3)]);
     assert!(at_target(&same).is_none());
-}
-
-/// The front's counter ids are the compiler's, for every counter kind.
-#[test]
-fn the_front_and_the_compiler_agree_on_ids() {
-    use Counter::*;
-    for c in [
-        PlusOne, MinusOne, Stun, Page, Lore, Level, Charge, Gold, Soul, Incubation, Fellowship,
-        Divinity, Revival, Wish, Bait, Stash, Loyalty,
-    ] {
-        let want = gx_compile::routine::counter::of(c).expect("a counter id");
-        assert_eq!(counter_id(c), want, "{c:?}");
-    }
 }
 
 /// A static over `filter`'s battlefield objects that makes `change`.
@@ -132,27 +118,31 @@ fn a_static_scope_counts() {
         power: Amount::Fixed(1),
         toughness: Amount::Fixed(1),
     };
-    let card = static_over(counters(1, Cmp::Gt, 0), pump);
+    let card = static_over(counters(Counter::PlusOne, Cmp::Gt, 0), pump);
     let row = layout::compile(&card, &Subtypes::default());
     assert!(row.is_ok(), "{:?}", row.err());
 }
 
-/// "Loses all abilities" over creatures with counters refuses: an entering
-/// permanent is tested against it before it has counters (CR 614.12).
+/// "Loses all abilities" over creatures with counters compiles: an entering permanent is
+/// tested with the counters it enters with (CR 614.12). Over modified creatures it refuses:
+/// what is attached to one that enters is not known (CR 700.9).
 #[test]
-fn a_lose_all_scope_refuses() {
+fn a_lose_all_scope_counts_and_reads_nothing_attached() {
     let lose = Change::Cda(Box::new(gx_ir::cda::Cda {
         change: gx_ir::cda::CdaChange::LoseAllAbilities,
         cda: false,
     }));
-    let card = static_over(counters(1, Cmp::Gt, 0), lose);
+    let card = static_over(counters(Counter::PlusOne, Cmp::Gt, 0), lose.clone());
+    let row = layout::compile(&card, &Subtypes::default());
+    assert!(row.is_ok(), "{:?}", row.err());
+    let card = static_over(Filter::Enchanted, lose);
     let why = layout::compile(&card, &Subtypes::default()).err();
     assert_eq!(why.as_deref(), Some("engine:counter filter site"));
 }
 
 /// "If `o` has a counter, gain 1 life" after `before`, over `targets` targets.
 fn tested(o: ObjRef, before: Vec<Effect>, targets: usize) -> Result<(), String> {
-    tested_by(o, counters(atom::ANY_COUNTER, Cmp::Gt, 0), before, targets)
+    tested_by(o, counters(Counter::EachKind, Cmp::Gt, 0), before, targets)
 }
 
 /// The same test with the filter `f`.
@@ -185,7 +175,7 @@ fn tested_by(o: ObjRef, f: Filter, before: Vec<Effect>, targets: usize) -> Resul
 #[test]
 fn a_test_of_the_source_reads_its_count() {
     let st = Subtypes::default();
-    let wish = counters(19, Cmp::Ge, 2);
+    let wish = counters(Counter::Wish, Cmp::Ge, 2);
     let body = |f: Filter| Body {
         targets: Vec::new(),
         effects: vec![Effect::If {
@@ -205,7 +195,7 @@ fn a_test_of_the_source_reads_its_count() {
         text(wish.clone()),
         text(Filter::Not(Box::new(wish.clone())))
     );
-    let none = compile_body(&body(counters(atom::ANY_COUNTER, Cmp::Eq, 0)), &st).expect("compiles");
+    let none = compile_body(&body(counters(Counter::EachKind, Cmp::Eq, 0)), &st).expect("compiles");
     let every = |&op: &_| {
         gx_prog::op::Instr::decode(op).is_ok_and(|i| {
             i.op == gx_prog::op::Opcode::CountCounters && i.args[2] == gx_prog::op::Arg::Imm(0)
@@ -225,5 +215,5 @@ fn a_test_of_a_gone_object_refuses() {
     assert_eq!(tested(t0, vec![destroy], 1), gone);
     assert_eq!(tested(t0, Vec::new(), 2), gone);
     assert_eq!(tested(ObjRef::Source, Vec::new(), 0), Ok(()));
-    assert_eq!(tested_by(t0, counters(19, Cmp::Ge, 1), Vec::new(), 2), gone);
+    assert_eq!(tested_by(t0, counters(Counter::Wish, Cmp::Ge, 1), Vec::new(), 2), gone);
 }

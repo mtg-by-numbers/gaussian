@@ -1,0 +1,84 @@
+# While the first choice waits on the stack no direction is chosen and nothing is barred. After left is chosen p1 attacks only p2. In the next
+# upkeep right is chosen and stands in its place: p1 attacks only p4.
+scenario a-real-enchantment-sends-attacks-in-the-direction-it-chose-last
+cites 607.2d
+source cr-rule 607.2d
+seats 4
+format commander
+tag oracle multiplayer multiplayer combat attack trigger
+def "Slow Barrier" oracle 0caf42f5-abff-48aa-9bbf-df6cba169ef3
+def "Plain Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Slow Barrier" as @w
+card p1 battlefield "Plain Ox" as @x
+mana p1 {4}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+chosen-word @w 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered attack @x p2
+not-offered attack @x p3
+not-offered attack @x p4
+
+[actions]
+p1 attack done
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+chosen-word @w 1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers
+offered attack @x p4
+not-offered attack @x p2
+not-offered attack @x p3

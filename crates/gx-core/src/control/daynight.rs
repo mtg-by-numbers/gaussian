@@ -24,7 +24,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d04_control_stack::FramePriority;
-use gx_state::store::d11_copy_faces::Patch;
+use gx_state::store::d11_copy_faces::{Patch, Pile};
 use gx_state::zone::{self, status};
 use gx_view::ce::part::layout;
 use gx_view::chars::{self, ch_flag};
@@ -128,12 +128,41 @@ pub(crate) fn keyword_of(prog: &dyn Program, v: &View<'_>, s: &Slot, si: usize) 
         })
 }
 
+/// The keyword that turns the merged permanent `s` and the face of the part it is on (CR 702.140e, 731.2i): of the
+/// parts whose abilities it has, the topmost with one.
+#[cold]
+#[inline(never)]
+fn merged_keyword(
+    prog: &dyn Program,
+    v: &View<'_>,
+    patches: &[Patch],
+    (s, si): (&Slot, usize),
+) -> (u8, u8) {
+    let lost = chars::get(v, si).is_some_and(|e| e.flags & ch_flag::LOST_ALL != 0);
+    if !prog.has_entries() || lost {
+        return (0, kw::NONE);
+    }
+    chars::ability_faces(prog, (chars::copies(v.ce_orders), patches), s, v.chars, si)
+        .map(|(card, face)| (face, prog.entry_bound(card, face) & kw::KEYWORDS))
+        .find(|&(_, k)| k != kw::NONE)
+        .unwrap_or((0, kw::NONE))
+}
+
 /// Whether the permanent in slot `si` carries daybound or nightbound, so that
 /// only the day and night rules turn it over (CR 702.145b, 702.145e). The
 /// wrong engine (`daybound-transforms-freely`) lets any effect do it.
 #[inline]
-pub(crate) fn bound(prog: &dyn Program, v: &View<'_>, s: &Slot, si: usize) -> bool {
-    keyword_of(prog, v, s, si) != kw::NONE && !gx_state::mutant::on("daybound-transforms-freely")
+pub(crate) fn bound(
+    prog: &dyn Program,
+    v: &View<'_>,
+    patches: &[Patch],
+    (s, si): (&Slot, usize),
+) -> bool {
+    let k = match s.pile {
+        0 => keyword_of(prog, v, s, si),
+        _ => merged_keyword(prog, v, patches, (s, si)).1,
+    };
+    k != kw::NONE && !gx_state::mutant::on("daybound-transforms-freely")
 }
 
 /// The face each designation shows for a permanent of a day and night card:
@@ -154,12 +183,14 @@ fn turns(face: u8, keyword: u8) -> bool {
 }
 
 /// Whether the permanent in `s` has another face to turn to (CR 701.27d,
-/// 712.9): its card is double-faced, it does not show a copied face, and it is
+/// 712.9): its card is double-faced (or it is a double-faced token whose faces
+/// share copied values, CR 707.8a), it does not show a copied face, and it is
 /// no token made with only that card's copiable values (CR 707.8a).
 fn has_other_face(prog: &dyn Program, patches: &[Patch], s: &Slot) -> bool {
-    s.face <= 1
-        && prog.layout(s.card) == layout::TRANSFORMING
-        && !chars::single_faced_token(patches, s)
+    chars::same_faces_token(patches, s)
+        || (s.face <= 1
+            && prog.layout(s.card) == layout::TRANSFORMING
+            && !chars::single_faced_token(patches, s))
 }
 
 /// CR 702.145c, 702.145f: the immediate check, run before the state-based
@@ -186,6 +217,75 @@ pub(super) fn hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     hook_cold(cx)
 }
 
+/// What the check asks of one permanent: the designation, its keyword, and whether an engine point skips
+/// nightbound or daybound ones.
+type Check = (u8, u8, bool, bool);
+
+/// Whether a permanent with the face `up` up shows the wrong one for the designation (CR 702.145c, 702.145f).
+fn in_wrong_face(up: u8, (now, k, skip_night, skip_day): Check) -> bool {
+    now != day_night::NEITHER
+        && k != kw::NONE
+        && turns(up, k)
+        && !shows(now, k)
+        && !(skip_night && k == kw::NIGHT)
+        && !(skip_day && k == kw::DAY)
+}
+
+/// [`turn_event`] of a merged permanent whose part with the keyword has the face `up` up: every double-faced
+/// part turns with it (CR 731.2i).
+fn turn_parts_event(
+    prog: &dyn Program,
+    pile: &Pile,
+    (si, s): (u16, &Slot),
+    (up, is): (u8, Check),
+) -> Option<Event> {
+    if !in_wrong_face(up, is) {
+        return None;
+    }
+    let (face, parts) = crate::exec::faces::turn::turned_parts(prog, pile, s, false)?;
+    let obj = ObjRef {
+        slot: si,
+        incarnation: s.incarnation,
+    };
+    Some(
+        Event::new(K::SetFace, 0)
+            .with_a(obj.to_u32())
+            .with_b(parts)
+            .with_cause(face_change::TRANSFORM)
+            .with_c(u32::from(face)),
+    )
+}
+
+/// The `SetFace` event that turns `s` (at slot `si`) when its keyword `k` disagrees with `now`,
+/// or `None` when it stays as it is (CR 702.145c, 702.145f, 707.8a).
+fn turn_event(
+    prog: &dyn Program,
+    patches: &[Patch],
+    (si, s): (u16, &Slot),
+    is: Check,
+) -> Option<Event> {
+    let same = chars::same_faces_token(patches, s);
+    let up = if same {
+        u8::from(s.status & status::TRANSFORMED != 0)
+    } else {
+        s.face
+    };
+    if !in_wrong_face(up, is) || !has_other_face(prog, patches, s) {
+        return None;
+    }
+    let obj = ObjRef {
+        slot: si,
+        incarnation: s.incarnation,
+    };
+    Some(
+        Event::new(K::SetFace, 0)
+            .with_a(obj.to_u32())
+            .with_cause(face_change::TRANSFORM)
+            .with_c(u32::from(up == 0))
+            .with_flags(if same { face_change::SAME_FACE_FLAG } else { 0 }),
+    )
+}
+
 #[cold]
 #[inline(never)]
 fn hook_cold<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -204,7 +304,7 @@ fn hook_cold<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     {
         let prog = cx.env.derive.prog;
         let v = cx.d.view();
-        let r = cx.g.regions();
+        let (r, (piles, _)) = cx.g.regions_piles();
         let now = r.header.day_night;
         // Engine points: the check forgets one of the two faces.
         let skip_night = gx_state::mutant::on("nightbound-stays-back-at-day");
@@ -213,35 +313,26 @@ fn hook_cold<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let Some(s) = r.slots.get(usize::from(si)) else {
                 continue;
             };
-            if s.status & (status::PHASED_OUT | status::FACE_DOWN) != 0 || s.pile != 0 {
+            if s.status & (status::PHASED_OUT | status::FACE_DOWN) != 0 {
                 continue;
             }
-            let k = keyword_of(prog, &v, s, usize::from(si));
+            let pile = (s.pile.checked_sub(1)).and_then(|p| piles.get(usize::from(p)));
+            let (up, k) = match pile {
+                Some(_) => merged_keyword(prog, &v, r.patches, (s, usize::from(si))),
+                None => (s.face, keyword_of(prog, &v, s, usize::from(si))),
+            };
             seen |= k;
-            let wrong = now != day_night::NEITHER
-                && k != kw::NONE
-                && turns(s.face, k)
-                && !shows(now, k)
-                && !(skip_night && k == kw::NIGHT)
-                && !(skip_day && k == kw::DAY);
-            // A permanent with no other face keeps the keyword and stays.
-            if !wrong || !has_other_face(prog, r.patches, s) {
+            let is = (now, k, skip_night, skip_day);
+            let Some(ev) = (match pile {
+                Some(p) => turn_parts_event(prog, p, (si, s), (up, is)),
+                None => turn_event(prog, r.patches, (si, s), is),
+            }) else {
                 continue;
-            }
+            };
             let Some(dst) = rows.get_mut(n) else {
                 break;
             };
-            let to = u32::from(s.face == 0);
-            *dst = Event::new(K::SetFace, 0)
-                .with_a(
-                    ObjRef {
-                        slot: si,
-                        incarnation: s.incarnation,
-                    }
-                    .to_u32(),
-                )
-                .with_cause(face_change::TRANSFORM)
-                .with_c(to);
+            *dst = ev;
             n += 1;
         }
         // CR 702.145d, 702.145g: neither day nor night with a daybound

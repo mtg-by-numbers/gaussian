@@ -1,0 +1,68 @@
+# 3579e40c enters and p1 finds the card it names, though the target could have been any player. In the next
+# turn of p1 it attacks without becoming tapped.
+scenario a-real-soldier-finds-its-partner-and-attacks-untapped
+cites 702.124j 702.20b
+source cr-rule 702.124j
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card A" oracle 3579e40c-6ec5-4927-8252-5a188db400ab
+def "Card B" oracle 0a836332-5905-4afa-a442-47d0bcf8acea
+
+[setup]
+card p1 hand "Card A" as @r
+card p1 library "Card B" as @t
+mana p1 {3}{W}
+tape shuffle p1 1 2 3 4 5 6
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @t
+
+[actions]
+p1 choose @t
+
+[expect]
+zone @t hand
+zone @r battlefield
+stack 0
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p3 upkeep
+p3 pass-to p4 upkeep
+p4 pass-to p1 upkeep
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @r p2
+
+[expect]
+untapped @r
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 37

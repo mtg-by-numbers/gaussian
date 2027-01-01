@@ -1,0 +1,71 @@
+# Every player plays with the top card of their library revealed: each seat sees all four top cards and
+# none under them. p3's library is shuffled by the artifact's own ability, which gave it up as a cost;
+# the card that was on top there is a new object, and the other libraries keep their seen top cards.
+scenario a-real-shuffle-under-a-revealed-top-makes-a-new-top-card-and-leaves-the-others
+cites 401.5 701.24a
+source cr-rule 401.5
+seats 4
+format commander
+tag library visibility static multiplayer oracle
+def "Stand-in Faerie" oracle 2ac4aca3-d5d6-4027-9f09-8b5f20e2438b
+def "Stand-in Bowl" oracle e4d9c9c9-90e4-4397-9a88-9457fc6854fa
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Wood" as @m1
+tape shuffle p3 3 2 1
+card p1 battlefield "Stand-in Bowl" as @bowl
+card p2 battlefield "Stand-in Faerie" as @src
+card p1 library "Stand-in Wood" as @p1a
+card p2 library "Stand-in Wood" as @p2a
+card p3 library "Stand-in Wood" as @p3a
+card p3 library "Stand-in Bear" as @p3b
+card p3 library "Stand-in Bolt" as @p3c
+card p4 library "Stand-in Wood" as @p4a
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m1
+
+[expect]
+known @p1a p1
+known @p1a p2
+known @p1a p3
+known @p1a p4
+known @p2a p1
+known @p2a p2
+known @p2a p3
+known @p2a p4
+known @p3a p1
+known @p3a p2
+known @p3a p3
+known @p3a p4
+known @p4a p1
+known @p4a p2
+known @p4a p3
+known @p4a p4
+not-known @p3b p1
+not-known @p3b p2
+not-known @p3b p3
+not-known @p3b p4
+
+[actions]
+p1 activate @bowl target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bowl graveyard
+stale @p3a
+known @p1a p1
+known @p1a p2
+known @p1a p3
+known @p1a p4

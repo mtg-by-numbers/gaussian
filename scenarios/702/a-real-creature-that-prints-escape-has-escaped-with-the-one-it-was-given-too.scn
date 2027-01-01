@@ -1,0 +1,62 @@
+# A card with an escape of its own was given another, for its mana cost and three others: the caster picks either
+# (CR 702.138a). It escaped both ways (CR 702.138b), so it isn't sacrificed.
+# The giver gives it to cards of one creature type, and another effect gives creature cards each type (CR 205.3m).
+scenario a-real-creature-that-prints-escape-has-escaped-with-the-one-it-was-given-too
+cites 702.138b 702.138a
+source cr-rule 702.138b
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Long Walk" oracle a4b37d16-95b3-4143-a0b2-ad9f2aba91f8
+def "All Shapes" oracle 9b2cdbed-c733-409b-b0e4-2c8960c25111
+def "Red Colossus" oracle 3407eb6e-b74d-4159-a801-d7163937953c
+
+[setup]
+card p1 battlefield "Long Walk" back-face
+card p1 battlefield "All Shapes"
+card p1 graveyard "Red Colossus" as @a
+card p1 graveyard "Filler Card" as @y1
+card p1 graveyard "Filler Card" as @y2
+card p1 graveyard "Filler Card" as @y3
+card p1 graveyard "Filler Card" as @y4
+card p1 graveyard "Filler Card" as @y5
+mana p1 {R}{R}{W}{W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @a escape
+castable-as @a given-escape
+
+[actions]
+p1 cast @a as given-escape
+p1 choose @y1
+p1 choose @y2
+p1 choose @y3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 order 1
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+pool p1 1
+life p2 37
+life p1 43
+zone @y4 graveyard

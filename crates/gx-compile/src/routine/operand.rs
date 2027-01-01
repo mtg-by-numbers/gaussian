@@ -1,43 +1,40 @@
 //! `gx-compile::routine::operand`: a routine filter's computed right sides
 //! (CR 608.2h: "the answer is determined only once, when the effect is
 //! applied"). Each compare against a value that is not a constant is
-//! computed into a register before the op, with the routine's own `amount`,
+//! computed into a register before the op, with the routine's own `arith::compared`,
 //! and the filter's operand names that register
 //! ([`crate::filter::compile_regs`]); the engine copies the registers into
 //! the filter context when the op runs.
 
-use gx_ir::filter::Filter;
+use gx_ir::filter::{Filter, Prop};
 use gx_ir::value::Value;
 use gx_prog::filter::MAX_OPERANDS;
 
-use super::{Compiled, Text, amount};
+use super::{Compiled, Text};
 use crate::filter::{self, Refusal};
 
 const NUMBER: &str = "engine:filter number";
 
 /// The distinct values `f` compares against that are neither constants nor
-/// the announced X, in first-seen order.
-fn dynamic(f: &Filter, out: &mut Vec<Value>, x: bool) {
+/// the announced X, in first-seen order, each with the characteristic it is compared with.
+fn dynamic(f: &Filter, out: &mut Vec<(Prop, Value)>, x: bool) {
     match f {
         Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().for_each(|f| dynamic(f, out, x)),
         Filter::Not(f) => dynamic(f, out, x),
-        Filter::Compare(_, _, v)
-            if !matches!(v, Value::Fixed(_)) && (x || *v != Value::X) && !out.contains(v) =>
+        Filter::Compare(p, _, v)
+            if !matches!(v, Value::Fixed(_))
+                && (x || *v != Value::X)
+                && !out.iter().any(|(_, o)| o == v) =>
         {
-            out.push(v.clone());
+            out.push((*p, v.clone()));
         }
         _ => {}
     }
 }
 
-/// The register an [`amount`] result names. Only a number a routine register
-/// holds can be copied into the filter context: `ctx.x` here is a paid
-/// object's number (CR 400.7j; the carrier is not built), anything else
-/// that is not a register (a constant) is refused by name; `ctx.event_n` is copied into one by the caller.
+/// The register an [`super::amount`] result names. Only a number a routine register
+/// holds can be copied into the filter context: anything else (a constant) is refused by name.
 fn register(a: &str) -> Result<u8, Refusal> {
-    if a == "ctx.x" {
-        return Err("compile:paid object filter operand".into());
-    }
     a.strip_prefix('r')
         .and_then(|n| n.parse().ok())
         .ok_or_else(|| NUMBER.into())
@@ -95,7 +92,7 @@ fn filter_ref_regs_in(
         return Err(NUMBER.into());
     }
     let mut regs = Vec::with_capacity(values.len());
-    for v in values {
+    for (p, v) in values {
         let r = match shared {
             Some((s, r)) if *s == v => r,
             _ if x && v == Value::X => {
@@ -105,12 +102,19 @@ fn filter_ref_regs_in(
                 r
             }
             _ => {
-                let a = amount(&v, c, t)?;
-                // CR 608.2h: the trigger's event amount (a damage group's
-                // sum) is read once, copied into a register the filter names.
-                if a == "ctx.event_n" {
+                let a = super::arith::compared(p, &v, c, t)?;
+                // CR 608.2h: the trigger's event amount (a damage group's sum) is read once, copied
+                // into a register the filter names; so is the number of an object a cost took
+                // (CR 400.7j), which the payment wrote.
+                if a.starts_with("ctx.") {
                     let r = t.reg()?;
-                    t.lines.push(format!("ADD r{r}, ctx.event_n, #0"));
+                    // Test-only wrong compile (CR 400.7j): the object the cost took had 0 of it.
+                    let paid = a != "ctx.event_n" && crate::toggle::on("paid-operand-is-none");
+                    t.lines.push(if paid {
+                        format!("LOAD r{r}, #0")
+                    } else {
+                        format!("ADD r{r}, {a}, #0")
+                    });
                     r
                 } else {
                     register(&a)?
@@ -119,7 +123,17 @@ fn filter_ref_regs_in(
         };
         regs.push((v, r));
     }
-    let pf = filter::compile_regs(f, t.st, &regs)?;
+    let held = match filter::held(f)? {
+        Some(o @ gx_ir::filter::ObjRef::Paid(_)) if !t.trigger => {
+            let r = t.reg()?;
+            t.lines.push(format!("ADD r{r}, ctx.event_a, #0"));
+            c.regs = c.regs.max(t.next);
+            Some((o, r))
+        }
+        Some(o) => Some((o, register(&super::resolve_obj(o, t)?)?)),
+        None => None,
+    };
+    let pf = filter::compile_regs(f, t.st, &regs, held)?;
     Ok(super::place_filter(c, &pf))
 }
 
@@ -151,4 +165,20 @@ pub(crate) fn emit_choose_hand_word(
     c.words.push(gx_prog::op::choose_hand::pack(min, max, mode));
     t.lines
         .push(format!("ADD r{k}, {seat}, k@F{}", c.words.len() - 1));
+}
+
+/// Loads a `SEARCH` look-choice counts word into `r{k}`: an immediate when it fits in 16 bits,
+/// else a 32-bit constant word (`search_look::ENTER` / `KEEP_IF_EMPTY`).
+pub(in crate::routine) fn emit_search_look_counts(
+    k: u8,
+    word: u32,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) {
+    if let Ok(imm) = u16::try_from(word) {
+        t.lines.push(format!("LOAD r{k}, #{imm}"));
+    } else {
+        c.words.push(word);
+        t.lines.push(format!("LOAD r{k}, k@F{}", c.words.len() - 1));
+    }
 }

@@ -1,0 +1,78 @@
+# CR 605.3a, 302.6 (ruling 2024-04-12): a real {1}{G} 1/1 Plant (Oracle id
+# 116eea43-4235-4608-8c6a-599e860ae2f1) taps to add one mana of any color and
+# untaps once each turn when its controller commits a crime. A summoning-sick
+# copy cannot tap for mana; a non-sick copy taps for {R} to cast a spell
+# targeting p2 (committing a crime), untaps, and taps again for {U} to cast a
+# blue instant in the same turn. Four seats.
+scenario real-std-any-color-dork-untaps-on-crime-two-colors-116eea43-a0
+cites 605.3a
+source cr-rule 605.3a
+seats 4
+format commander
+tag oracle multiplayer mana crime untap
+def "Stand-in Bandit" oracle 116eea43-4235-4608-8c6a-599e860ae2f1
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bounce" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Bandit" as @dork
+card p1 battlefield "Stand-in Bandit" as @sick_dork sick
+card p1 hand "Stand-in Bolt" as @bolt
+card p1 hand "Stand-in Bounce" as @bounce
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @dork 3
+not-offered activate @sick_dork 0
+pool p1 0
+
+[actions]
+p1 activate @dork ability 3
+
+[expect]
+tapped @dork
+castable @bolt
+not-castable @bounce
+
+[actions]
+p1 cast @bolt target p2
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+untapped @dork
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @dork ability 1
+
+[expect]
+castable @bounce
+
+[actions]
+p1 cast @bounce target @foe
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @foe hand
+life p2 37

@@ -1,0 +1,50 @@
+# CR 701.26a, 608.2d. Oracle id c4ea0931 has the player whose upkeep it is tap as many of their own
+# permanents as it has fade counters. p1 controls it and Oracle id 0828d891, which hears p1 tap an
+# opponent's creature. In p2's upkeep p2 taps the creature, not p1, so p1's other ability does not
+# trigger.
+scenario a-real-artifact-has-each-player-tap-their-own-and-its-controller-taps-nothing
+cites 701.26a
+source cr-rule 701.26a
+seats 4
+format commander
+tag trigger tap choice oracle multiplayer
+def "Card A" oracle 0828d891-f7c3-4e51-b42e-6ce88d48ac8b
+def "Card B" oracle c4ea0931-43e0-4214-9e0b-213eee3a7e69
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Card A" as @grows
+card p1 hand "Card B" as @wire
+card p2 battlefield "Bear" as @a
+mana p1 {3}
+turn p1 main2
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @wire
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 upkeep
+
+[expect]
+counter @wire fade 4
+events TriggerPend 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose @a
+
+[expect]
+tapped @a
+events Tap 1
+events TriggerPend 1
+power @grows 2

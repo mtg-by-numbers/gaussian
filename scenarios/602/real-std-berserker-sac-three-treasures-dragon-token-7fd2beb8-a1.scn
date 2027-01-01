@@ -1,0 +1,84 @@
+# Four seats. CR 602.2b, 602.5d: a real {1}{R} 2/2 Dwarf Berserker (Oracle id
+# 7fd2beb8-f823-4723-beec-e59b62127490) sacrifices three Treasures as a sorcery
+# to create a 4/4 red Scorpion Dragon creature token with flying and haste.
+# With only two Treasures the ability is refused; committing a crime makes a
+# third Treasure (tapped), refused while a spell is on the stack, and on an
+# empty main phase sacrifices all three to attack immediately with haste.
+scenario real-std-berserker-sac-three-treasures-dragon-token-7fd2beb8-a1
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle activated sacrifice treasure token haste sorcery-only multiplayer
+def "Stand-in Berserker" oracle 7fd2beb8-f823-4723-beec-e59b62127490
+def "Stand-in Treasure" oracle 56f5ed8d-ef53-4766-9ef3-1e24a10e267b
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Berserker" as @ber
+card p1 battlefield "Stand-in Treasure" as @t1
+card p1 battlefield "Stand-in Treasure" as @t2
+card p1 hand "Stand-in Bolt" as @bolt
+mana p1 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @ber 0
+
+[actions]
+p1 cast @bolt target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 artifact
+token @t3 "Treasure"
+stack 1
+not-offered activate @ber 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+offered activate @ber 0
+
+[actions]
+p1 activate @ber ability 0
+p1 choose @t1
+p1 choose @t2
+p1 choose @t3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @t1 graveyard
+zone @t2 graveyard
+tokens p1 1 creature
+token @drg "4/4"
+has-keyword @drg flying
+has-keyword @drg haste
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @drg p2
+p1 pass-to p1 main2
+
+[expect]
+life p2 33

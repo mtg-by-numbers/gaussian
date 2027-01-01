@@ -5,9 +5,10 @@
 //! ability that could add mana of the leg's type.
 //!
 //! Costs, timing and the permanent's tapped state are ignored (CR 106.7), so
-//! the read is the constant `ADD_MANA` words of each mana ability of the
-//! permanent (a granted or intrinsic basic-land ability included, a chosen
-//! colour resolved as the potential resolves it), an identity-limited ability
+//! the read is the `ADD_MANA` words of each mana ability of the permanent, a
+//! counted amount as it is now and none of it where it is none (a granted or
+//! intrinsic basic-land ability included, a chosen colour resolved as the
+//! potential resolves it), an identity-limited ability
 //! only for a controller whose commander identity has its colour (CR 903.4).
 //! A permanent whose own ability carries this leg is followed: its filter is
 //! read for that permanent's controller, and a permanent already entered is
@@ -25,19 +26,20 @@
 //!
 //! The board stands on two generations only: the activation sets' (a permanent,
 //! its face, controller, types, colours or abilities moved) and the links' (a
-//! chosen colour). A mana word that some day reads another fact (a count, a
-//! life total) must add that fact to [`stamp`], or the board goes stale. The
-//! answer itself is never kept: the filter may read anything. Debug builds run
+//! chosen colour), and with a counted amount on every facet's, since a count
+//! may read anything ([`Board::counted`]). The answer itself is never kept: the filter may read anything. Debug builds run
 //! the old walk (`twin`) beside the board and require the same answer.
 
+#[cfg(test)]
+mod tests;
 #[cfg(debug_assertions)]
 mod twin;
 
-use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::op::Opcode;
 use gx_prog::spell::{Ability, Leg};
 use gx_prog::spell_legs;
 use gx_state::event::chars_field::FieldMask;
-use gx_state::event::mana as unit;
+use gx_state::event::{facet, mana as unit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::act_sets;
@@ -81,26 +83,35 @@ pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     {
         #[cfg(debug_assertions)]
         debug_assert_eq!(yes, fresh(cx, seat, slot, l), "the kept answer");
+        noted(cx);
         return yes;
     }
     let yes = fresh(cx, seat, slot, l);
     if let Some(a) = cx.asked.get_or_insert_with(Asked::new).at.get_mut(i) {
         *a = Ask { yes, ..ask };
     }
+    noted(cx);
     yes
+}
+
+/// Notes that an answer read a count, which a card's own move may change (`Env::cond_always`, CR 601.2a).
+fn noted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) {
+    cx.env.cond_always |= cx.could.as_ref().is_some_and(|b| b.counted.is_some());
 }
 
 /// The characteristics an ask of `l` has read (D12), after [`holds`]: what
 /// its filter and the filters of the permanents it followed read, and every
-/// field but power and toughness for the mana abilities, since no mana word
-/// the board reads counts them (the board stands on [`stamp`] alone). Every
-/// field when no board is kept.
+/// field but power and toughness for the mana abilities, since no fixed mana
+/// word counts them. Every field when an amount is counted, or no board is kept.
 pub(super) fn reads<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &Ctx<'_, '_, J, L, G, C>,
     l: &Leg,
 ) -> FieldMask {
     use gx_state::event::chars_field::CHARS_PT;
-    cx.could.as_ref().map_or(FieldMask::MAX, |b| {
+    let fixed = cx.could.as_ref().filter(|b| b.counted.is_none());
+    fixed.map_or(FieldMask::MAX, |b| {
         (FieldMask::MAX & !CHARS_PT) | super::requires::filter_reads(&l.filter) | b.follow_reads
     })
 }
@@ -162,14 +173,15 @@ impl Ask {
 /// written, so the store, and the views built from it, are as they were when
 /// it is the same.
 fn facets<D: Buffer + ?Sized>(d: &D) -> u32 {
-    let v = d.view();
-    v.generations
-        .get(..4 * 64)
-        .unwrap_or(&[])
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .fold(1u32, |s, &b| s.wrapping_add(u32::from_le_bytes(b)))
+    sum(d.view().generations)
+}
+
+/// [`facets`] of the words `generations`: the facets' only. The words after them hold what is built
+/// from the store, and the stamp of the check for ended links (`gx-view::derive::links_seen`), which
+/// may go down and so hide a write.
+fn sum(generations: &[u8]) -> u32 {
+    let words = generations.as_chunks::<4>().0.iter().take(facet::COUNT);
+    words.fold(1u32, |s, &b| s.wrapping_add(u32::from_le_bytes(b)))
 }
 
 /// Fast-path check borrowing `cx.could` in place when `!b.has_follows`.
@@ -219,7 +231,9 @@ fn fresh<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return false;
     }
     let now = stamp(&*cx.d);
-    if !cx.could.as_ref().is_some_and(|b| b.stamp == now) {
+    let all = facets(&*cx.d);
+    let kept = |b: &Board| b.stamp == now && b.counted.is_none_or(|c| c == all);
+    if !cx.could.as_ref().is_some_and(kept) {
         let b = build_board(cx, now);
         cx.could = Some(b);
     }
@@ -280,6 +294,9 @@ pub(crate) struct Board {
     /// What the filters of the followed permanents' own legs read
     /// ([`reads`]).
     follow_reads: FieldMask,
+    /// The sum of the facet generations ([`facets`]) it was read at, when an
+    /// amount in it is counted.
+    counted: Option<u32>,
 }
 
 /// The generations a [`Board`] stands on: the activation sets' own (built
@@ -321,6 +338,7 @@ fn build_board<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         follows: [[0; SLOT_WORDS]; unit::TYPES],
         has_follows: false,
         follow_reads: 0,
+        counted: None,
     };
     let mut cache = [(u32::MAX, 0u8); 16];
     let mut next = 0usize;
@@ -358,7 +376,7 @@ fn apply_makes_mask(b: &mut Board, si: u16, mut mask: u8) {
 fn note_ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     b: &mut Board,
-    si: u16,
+    (si, ctrl): (u16, u8),
     ab: &Ability<'_>,
     chosen: &mut Option<u16>,
     (cacheable, makes_mask): (&mut bool, &mut u8),
@@ -373,14 +391,17 @@ fn note_ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         &mut b.makes
     };
-    for &op in ab.effect.ops {
-        if let Some(w) = potential::yield_raw(op, ab.effect.consts) {
+    for (pc, &op) in ab.effect.ops.iter().enumerate() {
+        if let Some(w) = potential::word_of(op, ab.effect.consts) {
             let wk = unit::key_of(w);
             if unit::ty(wk) == unit::CHOSEN || unit::of_type(unit::attr(wk)) {
                 *cacheable = false;
             }
+        } else if op.is(Opcode::AddMana) {
+            *cacheable = false;
+            b.counted = Some(facets(&*cx.d));
         }
-        if let Some(ty) = adds(cx, si, op, ab.effect.consts, chosen)
+        if let Some(ty) = adds(cx, (si, ctrl), ab, pc, chosen)
             && let Some(s) = to.get_mut(usize::from(ty))
         {
             mark(s, si);
@@ -477,18 +498,25 @@ fn note<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         {
             continue;
         }
-        let Some((ab, own)) = past.ability_in_own(&*cx.d, prog, at, (si, i, left != 0)) else {
+        let Some((ab, own)) = past.ability_in_own(cx, at, (si, i, left != 0)) else {
             cacheable = false;
             break;
         };
         if !own || ab.identity != 0 {
             cacheable = false;
         }
-        if ab.mana && identity::identity_ok(cx.g, ctrl, ab.identity) {
+        if ab.costs.iter().any(spell_legs::among) {
+            // The colours among some objects are no part of the stamp: the board is read again.
+            (cacheable, b.stamp) = (false, NEVER);
+        }
+        if ab.mana
+            && identity::identity_ok(cx.g, ctrl, ab.identity)
+            && colour_there(cx, ctrl, si, &ab)
+        {
             note_ability(
                 cx,
                 b,
-                si,
+                (si, ctrl),
                 &ab,
                 &mut chosen,
                 (&mut cacheable, &mut makes_mask),
@@ -504,6 +532,23 @@ fn note<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
+/// The [`stamp`] of a board that is not kept: no view's generation is this high.
+const NEVER: [u32; 2] = [u32::MAX; 2];
+
+/// Whether `ab`, if it chooses among the colours of some objects, finds the one it adds there: that is
+/// what it does, not a cost or a time (CR 106.7).
+fn colour_there<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ctrl: u8,
+    si: u16,
+    ab: &Ability<'_>,
+) -> bool {
+    // Engine point (wrong): what it could add is every colour.
+    let all = gx_state::mutant::on("could-produce-any-colour-among");
+    let mut asks = ab.costs.iter().filter(|l| spell_legs::among(l) && !all);
+    asks.all(|l| super::requires::met(cx, ctrl, si, l))
+}
+
 /// The leg of this kind `ab` carries itself (CR 106.7).
 fn leg_of<'e>(ab: &Ability<'e>) -> Option<&'e Leg> {
     ab.costs
@@ -511,20 +556,31 @@ fn leg_of<'e>(ab: &Ability<'e>) -> Option<&'e Leg> {
         .find(|x| x.kind == spell_legs::COULD_PRODUCE)
 }
 
-/// The type `op` adds; `chosen`, what the source chose, is read only for a
-/// word that asks for it.
+/// The type that the op at `pc` of `ab` adds if it resolves now for `ctrl`, the
+/// controller of the permanent in `si` (CR 106.7): an amount that is counted as
+/// none adds no type. `chosen`, what the source chose, is read only for a word
+/// that asks for it.
 fn adds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    si: u16,
-    op: Op,
-    consts: &[u32],
+    (si, ctrl): (u16, u8),
+    ab: &Ability<'_>,
+    pc: usize,
     chosen: &mut Option<u16>,
 ) -> Option<u8> {
-    let w = potential::yield_raw(op, consts)?;
+    let (ops, consts) = (ab.effect.ops, ab.effect.consts);
+    let op = *ops.get(pc)?;
+    let w = match potential::word_of(op, consts) {
+        Some(w) => w,
+        // Engine point (CR 106.7): wrong, mana that is counted is no mana it could produce.
+        None if !op.is(Opcode::AddMana) || gx_state::mutant::on("could-produce-skips-counted") => {
+            return None;
+        }
+        None => potential::counted_yield(cx, ops, consts, ctrl, Some(si), pc)?,
+    };
     let key = unit::key_of(w);
     let w = if unit::ty(key) == unit::CHOSEN || unit::of_type(unit::attr(key)) {
         let c = *chosen.get_or_insert_with(|| potential::chosen_ty(cx, si));
-        potential::yield_chosen(op, consts, (c, false))?
+        potential::settled(w, (c, false))?
     } else {
         w
     };
@@ -556,7 +612,7 @@ fn mana_abilities<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     while want != 0 {
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
-        let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, si, i) else {
+        let Some((ab, _)) = plain::ability_in(cx, at, si, i) else {
             break;
         };
         if ab.mana && identity::identity_ok(cx.g, ctrl, ab.identity) && !f(cx, &ab) {
@@ -601,8 +657,8 @@ fn reach<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let (mut found, mut chosen) = (false, None);
         mana_abilities(cx, si, |cx, ab| {
             if let Some(n) = leg_of(ab)
-                && ab.effect.ops.iter().any(|&op| {
-                    adds(cx, si, op, ab.effect.consts, &mut chosen).map(usize::from) == Some(ty)
+                && (0..ab.effect.ops.len()).any(|pc| {
+                    adds(cx, (si, ctrl), ab, pc, &mut chosen).map(usize::from) == Some(ty)
                 })
             {
                 found = reach(cx, b, (ctrl, si), n, seen);

@@ -1,0 +1,53 @@
+# Oracle id c994e148-1bb5-4113-a9f2-73e6dab8f72d: the land keeps its own type and has the chosen one too (CR 305.7).
+scenario a-real-land-has-the-basic-type-chosen-in-addition-to-its-own
+cites 305.7
+source cr-rule 305.7
+seats 4
+format commander
+tag oracle choice layers
+def "Card A" oracle c994e148-1bb5-4113-a9f2-73e6dab8f72d
+def "Gate" oracle bf75a3d1-f184-4b48-a913-21caee1db084
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p1 battlefield "Card A" as @t
+card p1 battlefield "Gate" as @l
+card p2 battlefield "Gate" as @theirs
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 0
+
+[expect]
+offered target @l
+not-offered target @theirs
+
+[actions]
+p1 choose target @l
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 3
+
+[expect]
+subtype @l Gate
+subtype @l Mountain
+
+[actions]
+p1 activate @t ability 0 target @l
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+subtype @l Gate
+subtype @l Mountain
+subtype @l Island

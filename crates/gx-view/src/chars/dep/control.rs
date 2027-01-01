@@ -109,10 +109,7 @@ fn changes_membership(
     let you_y = effect_controller(w.f, w.walk, y.0);
     let bf = zone::battlefield(w.f.n);
     let r_set = w.sets.get(..w.words).unwrap_or(&[]);
-    let y_fixed = derive::has(w.started, y.0.effect as usize)
-        .then(|| w.fixed_set(y.0.effect))
-        .flatten()
-        .and_then(|k| w.sets.get(k * w.stride..k * w.stride + w.words));
+    let y_fixed = w.fixed(y.0);
     let pf_y = (w.pfs && y.0.record == NO_RECORD)
         .then(|| w.prog.part_filter(y.0.routine, y.0.part))
         .flatten();
@@ -127,7 +124,7 @@ fn changes_membership(
             continue;
         }
         let y_hits = match y_fixed {
-            Some(set) => derive::has(set, o),
+            Some(fixed) => w.fixed_has(fixed, o),
             None => w.scope_ok(y.0, y.1, pf_y, you_y, &before, o),
         };
         if !y_hits {
@@ -156,13 +153,14 @@ pub(super) fn provides(w: &Walk<'_, '_>, y: &Entry, x: &Entry) -> Result<bool, D
     {
         return Ok(false);
     }
-    let seat = match (py.arg, py.from_regs) {
-        (_, true) => match w.f.ce.get(y.ce.record as usize) {
-            Some(r) if y.ce.record != NO_RECORD => r.regs.first().map_or(0, |&v| v as u8),
-            _ => return Ok(false),
-        },
-        (Part::EFFECT_CONTROLLER, _) => effect_controller(w.f, w.walk, &y.ce),
-        (a, _) => a as u8,
+    let regs = (w.f.ce.get(y.ce.record as usize))
+        .filter(|_| y.ce.record != NO_RECORD)
+        .map(|r| r.regs);
+    if py.from_regs && regs.is_none() {
+        return Ok(false);
+    }
+    let Some(seat) = py.control_seat(effect_controller(w.f, w.walk, &y.ce), regs) else {
+        return Ok(false);
     };
     // CR 800.4a: a control effect for a departed seat changes nothing.
     if w.f.left & seat_bit(usize::from(seat)) != 0 {
@@ -214,7 +212,7 @@ pub(super) fn provides(w: &Walk<'_, '_>, y: &Entry, x: &Entry) -> Result<bool, D
         }
     }
     // Case B: membership-change dependency (changes what `x` applies to).
-    let fixed = derive::has(w.started, x.ce.effect as usize) && w.fixed_set(x.ce.effect).is_some();
+    let fixed = w.fixed(&x.ce).is_some();
     if !fixed
         && w.live(&x.ce)
         && filters_by_controller(&x.ce, &px, pf_x)
@@ -229,11 +227,8 @@ pub(super) fn provides(w: &Walk<'_, '_>, y: &Entry, x: &Entry) -> Result<bool, D
 /// fixed set once started, else its scope as the walk stands (the one-slot
 /// form of `Walk::members`).
 fn reaches(w: &Walk<'_, '_>, e: &CeEntry, p: &Part, o: usize) -> bool {
-    let fixed = derive::has(w.started, e.effect as usize)
-        .then(|| w.fixed_set(e.effect))
-        .flatten();
-    if let Some(set) = fixed.and_then(|k| w.sets.get(k * w.stride..k * w.stride + w.words)) {
-        return derive::has(set, o);
+    if let Some(fixed) = w.fixed(e) {
+        return w.fixed_has(fixed, o);
     }
     let you = effect_controller(w.f, w.walk, e);
     let pf = (w.pfs && e.record == NO_RECORD)

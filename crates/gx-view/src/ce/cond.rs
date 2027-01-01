@@ -9,6 +9,7 @@
 use super::part::static_cond;
 use super::{Program, head};
 use crate::derive::Facts;
+use gx_prog::touch::Touch;
 use gx_state::event::facet::{self, FacetSet};
 use gx_state::store::d01_store_identity_zones::{Seat, Slot};
 use gx_state::zone::status;
@@ -22,17 +23,7 @@ pub(crate) fn cond_at(entries: &[u8], i: usize) -> u8 {
 /// Slot facets the recorded `codes` ([`head::dyn_code`]) read on their own
 /// source only (CR 611.3a): `TAPPED`, `COMBAT`, and `COUNTERS`.
 pub(crate) const fn own_status_reads(codes: u16) -> FacetSet {
-    let mut f = 0;
-    if codes & head::dyn_code::SOURCE_UNTAPPED != 0 {
-        f |= facet::TAPPED;
-    }
-    if codes & head::dyn_code::SOURCE_ATTACKING != 0 {
-        f |= facet::COMBAT;
-    }
-    if codes & head::dyn_code::SOURCE_STATE != 0 {
-        f |= facet::COUNTERS | facet::TAPPED | facet::COMBAT;
-    }
-    f
+    head::dyn_code::reads(codes).own
 }
 
 /// Whether slot `si`'s face has any static whose condition reads its own
@@ -44,17 +35,18 @@ pub(crate) fn status_source(f: &Facts<'_>, prog: &dyn Program, si: usize) -> boo
     let Some(slot) = f.slots.get(si) else {
         return true;
     };
-    let (card, face) = super::statics::source_face(f, prog, slot, si);
-    (0..prog.statics(card, face).len()).any(|idx| {
-        any_code(prog, (card, face, idx as u8), |c| {
-            own_status_reads(static_cond::gate(c).wake) != 0
+    super::statics::any_face(f, prog, (si, slot), true, |(card, face)| {
+        (0..prog.statics(card, face).len()).any(|idx| {
+            any_code(prog, (card, face, idx as u8), |c| {
+                own_status_reads(static_cond::gate(c).wake) != 0
+            })
         })
     })
 }
 
 /// Whether a row owned by the object in slot `si` can link an exiled card to
-/// the source of a `LINKED_CREATURE_CARD` condition (CR 607.2a): its owner is
-/// the card, in exile, or the source itself (`ce::linked`). Any other row, such
+/// the source of a `LINKED_CREATURE_CARD` condition, or of a size or abilities read from the cards
+/// exiled with it (CR 607.2a): its owner is the card, in exile, or the source itself (`ce::linked`). Any other row, such
 /// as a once-each-turn mark, is read by no condition. An owner that has left
 /// either place changed its zone, which the condition's facets hold.
 #[cold]
@@ -63,13 +55,24 @@ pub(crate) fn link_owner(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
     let Some(slot) = f.slots.get(si) else {
         return true;
     };
-    let (card, face) = super::statics::source_face(f, prog, slot, si);
-    slot.zone == gx_state::zone::exile(f.n)
-        || (0..prog.statics(card, face).len()).any(|idx| {
+    let linked = |(card, face): (u16, u8)| {
+        let mut statics = prog.statics(card, face).iter().enumerate();
+        statics.any(|(idx, st)| {
             any_code(prog, (card, face, idx as u8), |c| {
-                c == static_cond::LINKED_CREATURE_CARD
+                matches!(
+                    c,
+                    static_cond::LINKED_CREATURE_CARD | static_cond::CHOSEN_WORD
+                )
+            }) || (0..st.parts).any(|i| {
+                super::part_of(prog, st.routine, i).is_some_and(|p| {
+                    p.op.reads_linked(p.arg)
+                        || p.seat_codes() & head::dyn_code::LINKED_CREATURE_CARD != 0
+                })
             })
         })
+    };
+    slot.zone == gx_state::zone::exile(f.n)
+        || super::statics::any_face(f, prog, (si, slot), true, linked)
 }
 
 /// Whether `ask` answers yes for the condition code of static `(card, face, idx)`, or for one
@@ -88,14 +91,42 @@ fn any_code(
     }
 }
 
+/// What could change the condition of static `(card, face, idx)` while a cost is paid, of a tree
+/// whatever could change a part of it (CR 601.2g, 611.3a); `theirs` as in [`static_cond::touch`].
+pub fn cond_touch(prog: &dyn Program, (card, face, idx): (u16, u8, u8), theirs: bool) -> Touch {
+    let one = |code, arg, f| static_cond::touch(code, arg, f, theirs);
+    match prog.static_cond(card, face, idx) {
+        static_cond::NONE => Touch::NONE,
+        static_cond::COMPOUND => prog
+            .static_cond_tree(card, face, idx)
+            .map_or(Touch::ALL, |c| c.touch(theirs)),
+        code => one(
+            code,
+            prog.static_cond_arg(card, face, idx).0,
+            prog.static_cond_filter(card, face, idx),
+        ),
+    }
+}
+
+/// Whether the condition of static `(card, face, idx)` looks at the source of the static and at no
+/// other object (CR 611.3a, 122.1).
+pub fn cond_of_itself(prog: &dyn Program, (card, face, idx): (u16, u8, u8)) -> bool {
+    match prog.static_cond(card, face, idx) {
+        static_cond::COMPOUND => prog
+            .static_cond_tree(card, face, idx)
+            .is_some_and(|c| c.of_itself()),
+        code => static_cond::of_itself(code, prog.static_cond_filter(card, face, idx)),
+    }
+}
+
 /// The wake bits ([`head::dyn_code`]) of condition `code` with filter `filter`. A source or
 /// host test that reads a this-turn history flag of the object is decided again when a seat's
 /// tally facets move, as a scope over the same flags is (`ce::history`; CR 611.3a, 400.7).
-fn wake(code: u8, filter: Option<&gx_prog::filter::Filter>) -> u16 {
+fn wake(prog: &dyn Program, code: u8, filter: Option<&gx_prog::filter::Filter>) -> u16 {
     let history = matches!(
         code,
         static_cond::HOST_MATCHES | static_cond::SOURCE_MATCHES
-    ) && filter.is_some_and(super::history::reads_history)
+    ) && filter.is_some_and(|f| super::history::reads_history(prog, f))
         && !gx_state::mutant::on("static-gate-history-not-rewalked");
     head::dyn_code::bit(code)
         | if history {
@@ -110,34 +141,38 @@ fn wake(code: u8, filter: Option<&gx_prog::filter::Filter>) -> u16 {
 pub(super) fn wake_of(prog: &dyn Program, code: u8, (card, face, idx): (u16, u8, u8)) -> u16 {
     match code {
         static_cond::HOST_MATCHES | static_cond::SOURCE_MATCHES => {
-            wake(code, prog.static_cond_filter(card, face, idx))
+            wake(prog, code, prog.static_cond_filter(card, face, idx))
         }
         static_cond::COMPOUND => prog.static_cond_tree(card, face, idx).map_or(0, |c| {
-            c.leaves
-                .iter()
-                .fold(c.group_wake(), |m, l| m | wake(l.code, l.filter.as_ref()))
+            c.leaves.iter().fold(c.group_wake(), |m, l| {
+                m | wake(prog, l.code, l.filter.as_ref())
+            })
         }),
         _ => head::dyn_code::bit(code),
     }
 }
 
-/// Whether the condition `code` of static `(card, face, idx)` counts permanents by a filter
-/// that reads their tapped status (CR 110.5, 611.3a).
-pub(super) fn counts_status(
-    prog: &dyn Program,
-    code: u8,
-    (card, face, idx): (u16, u8, u8),
-) -> bool {
-    let taps = |f: &gx_prog::filter::Filter| f.self_reads & facet::TAPPED != 0;
+/// Whether the filter `f` of a condition `code` reads a status of the permanents it counts or of
+/// the host it tests: tapped, attacking or blocking (CR 110.5, 506.4, 611.3a).
+pub(super) fn filter_status(code: u8, f: Option<&gx_prog::filter::Filter>) -> bool {
+    matches!(
+        code,
+        static_cond::CONTROLS_AT_LEAST | static_cond::HOST_MATCHES
+    ) && f.is_some_and(|f| f.self_reads & (facet::TAPPED | facet::COMBAT) != 0)
+}
+
+/// Whether the condition `code` of static `(card, face, idx)`, or a leaf of it, reads such a
+/// status ([`filter_status`]).
+pub(super) fn reads_status(prog: &dyn Program, code: u8, (card, face, idx): (u16, u8, u8)) -> bool {
     match code {
-        static_cond::CONTROLS_AT_LEAST => {
-            prog.static_cond_filter(card, face, idx).is_some_and(taps)
-        }
         static_cond::COMPOUND => prog.static_cond_tree(card, face, idx).is_some_and(|c| {
-            c.leaves.iter().any(|l| {
-                l.code == static_cond::CONTROLS_AT_LEAST && l.filter.as_ref().is_some_and(taps)
-            })
+            c.leaves
+                .iter()
+                .any(|l| filter_status(l.code, l.filter.as_ref()))
         }),
+        static_cond::CONTROLS_AT_LEAST | static_cond::HOST_MATCHES => {
+            filter_status(code, prog.static_cond_filter(card, face, idx))
+        }
         _ => false,
     }
 }
@@ -170,6 +205,41 @@ pub(crate) fn walk_reserve(code: u8, idx: u8) -> u16 {
         return 0;
     }
     u16::from(code) | if g.arg { u16::from(idx) << 8 } else { 0 }
+}
+
+/// Where the component of a merged permanent stands above the static's index in the high byte of
+/// `CeEntry.reserve`: a face has at most eight statics, a pile ten components (CR 702.140e). The top
+/// component, and so any ordinary permanent, is 0.
+const COMPONENT_SHIFT: u32 = 11;
+
+/// `reserve` ([`walk_reserve`]) of a static of component `nth` of its source, 0 for the top. A code
+/// whose gate keeps no index reads no static, so it names no component either.
+#[inline]
+pub(crate) fn of_component(reserve: u16, nth: usize) -> u16 {
+    if nth == 0 || !static_cond::gate(reserve as u8).arg {
+        return reserve;
+    }
+    reserve | (nth as u16) << COMPONENT_SHIFT
+}
+
+/// The static that carries the condition of entry `e`: the card and face it is on and its index there.
+/// `slot` is the entry's source.
+#[inline]
+pub fn entry_static(
+    f: &Facts<'_>,
+    prog: &dyn Program,
+    slot: &Slot,
+    e: &super::CeEntry,
+) -> (u16, u8, u8) {
+    let nth = usize::from(e.reserve >> COMPONENT_SHIFT);
+    if nth != 0
+        && let Some((card, face)) =
+            super::statics::component_face(f, prog, (usize::from(e.src as u16), slot), nth)
+    {
+        return (card, face, (e.reserve >> 8) as u8 & 7);
+    }
+    let (card, face) = super::statics::entry_face(f, prog, slot, e);
+    (card, face, (e.reserve >> 8) as u8)
 }
 
 /// Whether build-time dynamic condition `code` (`>= DYNAMIC`) holds for `slot`
@@ -245,45 +315,14 @@ pub fn seat_has(seats: &[Seat], ctl: u8, id: u16) -> bool {
     seats.get(usize::from(ctl)).is_some_and(has)
 }
 
-/// Whether the condition of static entry `e`, whose source has the abilities of `(card, face)`,
-/// holds for a controller with the seat bits `designations`, for the readers outside the walk;
-/// `None` when it asks no designation (CR 702.131c, 702.195b, 611.3a). `face` is the source's
-/// copy value's face, all these readers have; the walk's `entry_face` needs the whole board.
-pub fn designation_gate(
-    prog: &dyn Program,
-    e: &super::CeEntry,
-    (card, face): (u16, u8),
-    designations: u8,
-) -> Option<bool> {
-    let code = e.reserve as u8;
-    if !matches!(
-        code,
-        static_cond::CITYS_BLESSING | static_cond::HAS_DESIGNATION
-    ) {
-        return None;
-    }
-    let (id, n) = if e.flags & super::flag::GRANTED != 0 {
-        prog.granted_static(e.routine)
-            .map_or((0, 0), |g| g.cond_arg)
-    } else {
-        prog.static_cond_arg(card, face, (e.reserve >> 8) as u8)
-    };
-    let id = if code == static_cond::CITYS_BLESSING {
-        gx_state::event::designation::CITYS_BLESSING.into()
-    } else {
-        id
-    };
-    Some(designated(designations, id) != (n & static_cond::NOT != 0))
-}
-
 #[rustfmt::skip]
 pub(crate) fn entry_arg(f: &Facts<'_>, prog: &dyn Program, slot: &Slot, e: &super::CeEntry) -> (u16, u8) {
     if e.flags & super::flag::GRANTED != 0 {
         let (m, n) = prog.granted_static(e.routine).map_or((0, 0), |g| g.cond_arg);
         return (m, n & !static_cond::NOT);
     }
-    let (card, face) = super::statics::entry_face(f, prog, slot, e);
-    arg(prog, card, face, (e.reserve >> 8) as u8)
+    let (card, face, idx) = entry_static(f, prog, slot, e);
+    arg(prog, card, face, idx)
 }
 
 #[rustfmt::skip]
@@ -291,15 +330,54 @@ pub(crate) fn entry_negated(f: &Facts<'_>, prog: &dyn Program, slot: &Slot, e: &
     if e.flags & super::flag::GRANTED != 0 {
         return prog.granted_static(e.routine).is_some_and(|g| g.cond_arg.1 & static_cond::NOT != 0);
     }
-    let (card, face) = super::statics::entry_face(f, prog, slot, e);
-    negated(prog, card, face, (e.reserve >> 8) as u8)
+    let (card, face, idx) = entry_static(f, prog, slot, e);
+    negated(prog, card, face, idx)
 }
 
 #[rustfmt::skip]
 pub(crate) fn entry_filter<'p>(f: &Facts<'_>, prog: &'p dyn Program, slot: &Slot, e: &super::CeEntry) -> Option<&'p gx_prog::filter::Filter> {
     if e.flags & super::flag::GRANTED != 0 { return prog.granted_static(e.routine).and_then(|g| g.cond_filter); }
-    let (card, face) = super::statics::entry_face(f, prog, slot, e);
-    prog.static_cond_filter(card, face, (e.reserve >> 8) as u8)
+    let (card, face, idx) = entry_static(f, prog, slot, e);
+    prog.static_cond_filter(card, face, idx)
+}
+
+/// The zones whose cards the condition that entry `i` of `ents` carries reads (CR 611.3a): of a tree
+/// those of its leaves.
+pub(crate) fn entry_zones(f: &Facts<'_>, prog: &dyn Program, ents: &[u8], i: usize) -> u8 {
+    let code = super::cond_at(ents, i);
+    let tree = || {
+        let e = super::entry_from_bytes(ents.get(super::CeEntry::SIZE * i..)?);
+        let (card, face, idx) = entry_static(f, prog, f.slots.get(usize::from(e.src as u16))?, &e);
+        prog.static_cond_tree(card, face, idx)
+    };
+    match code {
+        static_cond::NONE => 0,
+        static_cond::COMPOUND => tree().map_or(static_cond::zones(code), |c| c.zones()),
+        _ => static_cond::zones(code),
+    }
+}
+
+/// The filter beside the static of entry `e`, whose size counts by it
+/// ([`gx_prog::count::counts_filter`]). `reserve` names a static by its condition, which this one
+/// has not, so it is found by its routine.
+pub(crate) fn size_filter<'p>(
+    f: &Facts<'_>,
+    prog: &'p dyn Program,
+    e: &super::CeEntry,
+) -> Option<&'p gx_prog::filter::Filter> {
+    if e.flags & super::flag::GRANTED != 0 {
+        return prog.granted_static(e.routine)?.cond_filter;
+    }
+    let slot = f.slots.get(f.resolve(e.src)?)?;
+    // CR 702.140e: of a merged permanent it may be any component's.
+    super::statics::faces_for(f, prog, (usize::from(e.src as u16), slot), true).find_map(
+        |(card, face)| {
+            let i = super::statics::statics_of(prog, card, face)
+                .iter()
+                .position(|s| s.routine == e.routine)?;
+            Some(prog.static_cond_filter(card, face, u8::try_from(i).ok()?))
+        },
+    )?
 }
 
 #[cfg(test)]
@@ -318,7 +396,7 @@ mod table_tests {
         match code {
             sc::NONE | sc::MONARCH => (z::ALL, 0, false, false, 0, false, true, true, true),
             sc::TEN_PERMANENTS => (z::ALL, 0, false, false, 0, false, false, false, false),
-            sc::CITYS_BLESSING => (z::ALL, 0, false, false, 2, false, true, true, true),
+            sc::CITYS_BLESSING => (0, 0, false, false, 2, false, true, true, true),
             sc::SOURCE_UNTAPPED => (
                 0,
                 d::SOURCE_UNTAPPED,
@@ -330,7 +408,7 @@ mod table_tests {
                 false,
                 true,
             ),
-            sc::CONTROLS_AT_LEAST => (
+            sc::CONTROLS_AT_LEAST | sc::COUNTER_KINDS_AMONG => (
                 0,
                 d::CONTROLS_AT_LEAST,
                 true,
@@ -377,6 +455,7 @@ mod table_tests {
                 true,
                 true,
             ),
+            sc::DURING_STEP => (0, d::DURING_STEP, true, false, 2, false, true, true, true),
             sc::HOST_CONTROLLER_MONARCH | sc::HOST_CONTROLLER_NOT_MONARCH => {
                 (0, d::HOST_MONARCH, true, false, 1, false, true, true, true)
             }
@@ -391,7 +470,7 @@ mod table_tests {
                 true,
                 true,
             ),
-            sc::LINKED_CREATURE_CARD => (
+            sc::LINKED_CREATURE_CARD | sc::CHOSEN_WORD => (
                 0,
                 d::LINKED_CREATURE_CARD,
                 true,
@@ -413,8 +492,13 @@ mod table_tests {
                 true,
                 true,
             ),
-            sc::HOST_MATCHES => (0, d::HOST_CHARS, true, false, 2, false, true, true, true),
-            sc::HAS_DESIGNATION => (0, d::SEAT_LIFE, true, false, 2, false, true, true, true),
+            sc::HOST_MATCHES | sc::COLOURS_AMONG => {
+                (0, d::HOST_CHARS, true, false, 2, false, true, true, true)
+            }
+            sc::HAS_DESIGNATION | sc::DUNGEONS_DONE => {
+                (0, d::SEAT_LIFE, true, false, 2, false, true, true, true)
+            }
+            sc::UNSPENT_AT_LEAST => (0, d::SEAT_POOL, true, false, 2, false, true, true, true),
             sc::MAX_SPEED => (0, d::SEAT_LIFE, true, false, 1, false, true, true, true),
             sc::START_YOUR_ENGINES => (z::ALL, 0, false, false, 0, false, false, false, false),
             sc::OPPONENT_SEAT_COUNTERS => (
@@ -429,6 +513,28 @@ mod table_tests {
                 true,
             ),
             sc::SOURCE_MATCHES => (0, d::SOURCE_STATE, true, false, 2, false, true, true, true),
+            sc::EXILE_AT_LEAST => (
+                z::EXILE,
+                d::YARD_AT_LEAST,
+                true,
+                true,
+                2,
+                true,
+                true,
+                true,
+                true,
+            ),
+            sc::LIBRARY_AT_LEAST => (
+                z::LIBRARY,
+                d::YARD_AT_LEAST,
+                true,
+                true,
+                2,
+                true,
+                true,
+                true,
+                true,
+            ),
             sc::HAND_AT_LEAST => (
                 z::HAND,
                 d::YARD_AT_LEAST,
@@ -483,7 +589,13 @@ mod table_tests {
                 1 => u16::from(code),
                 _ => u16::from(code) | (7u16 << 8),
             };
-            assert_eq!(static_cond::zones(code), z, "zones({code})");
+            // Pinned beside the battlefield and exile, which the walk always reads.
+            let beside = !crate::chars::seed::ALWAYS;
+            assert_eq!(
+                static_cond::zones(code) & beside,
+                z & beside,
+                "zones({code})"
+            );
             assert_eq!(head::dyn_code::bit(code), wake, "dyn_code::bit({code})");
             assert_eq!(walks_full(code, true), wk_t, "walks_full({code}, true)");
             assert_eq!(walks_full(code, false), wk_f, "walks_full({code}, false)");

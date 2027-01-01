@@ -1,12 +1,13 @@
 //! `Operation::Manifest` and `KeywordAction::ManifestDread` lower to
 //! `KeywordAct::Manifest` (CR 701.40a, 701.58a, 701.62a): the acting player
-//! takes the top of their own library, a number of times. The samples are
+//! takes the top of their own library or of another player's, a number of times. The samples are
 //! written by hand in the parser's shape: no card text.
 
 gx_alloc::install!();
 
 use gx_front::ir::effect::{Effect, KeywordAct, ManifestKind};
-use gx_front::ir::filter::{ObjRef, PlayerRef};
+use gx_front::ir::filter::{ObjRef, ObjSet, PlayerRef};
+use gx_front::ir::library::{Chosen, Dest, FaceDown, Library, Turned};
 use gx_front::ir::value::Value as Num;
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability::effects_of;
@@ -34,6 +35,7 @@ fn top(count: &str, player: &str) -> String {
 fn act(who: PlayerRef, kind: ManifestKind, n: i32) -> Effect {
     Effect::KeywordAct(Box::new(KeywordAct::Manifest {
         who,
+        library: None,
         kind,
         count: Num::Fixed(n),
     }))
@@ -81,9 +83,38 @@ fn a_counted_number_is_read_by_last_known_information() {
 }
 
 #[test]
-fn another_players_library_refuses() {
+fn another_players_library_is_named() {
     let v = manifest(&one(YOU), false, INERT, &top(ONE, THEIRS));
-    assert!(effects_of(&v).is_err());
+    let want = Effect::KeywordAct(Box::new(KeywordAct::Manifest {
+        who: PlayerRef::You,
+        library: Some(PlayerRef::ControllerOf(ObjRef::Target(0))),
+        kind: ManifestKind::Manifest,
+        count: Num::Fixed(1),
+    }));
+    assert_eq!(effects_of(&v), Ok(vec![want]));
+}
+
+/// CR 701.40a, 701.58a: chosen cards are put face down under the actor's control; a counter is not read.
+#[test]
+fn chosen_cards_are_put_face_down() {
+    let cards = format!(r#"{{"Cards":{}}}"#, one(r#"{"kind":"Source"}"#));
+    let put = |to, tapped| {
+        Effect::Library(Box::new(Library::Put {
+            from: Chosen::Set(ObjSet::One(ObjRef::Source)),
+            to: Dest::BattlefieldTurned(Turned::FaceDown(to)),
+            tapped,
+            controller: PlayerRef::You,
+        }))
+    };
+    let of = |cloak, entry: &str| effects_of(&manifest(&one(YOU), cloak, entry, &cards));
+    assert_eq!(of(false, INERT), Ok(vec![put(FaceDown::Manifested, false)]));
+    let tapped = INERT.replace("false", "true");
+    assert_eq!(of(true, &tapped), Ok(vec![put(FaceDown::Cloaked, true)]));
+    let marked = INERT.replace(
+        r#""counters":[]"#,
+        r#""counters":[[{"PowerToughness":[1,1]},{"kind":"Constant","args":1}]]"#,
+    );
+    assert!(of(false, &marked).is_err());
 }
 
 #[test]
@@ -115,6 +146,7 @@ fn a_manifest_dread_is_one_card() {
 }
 
 #[test]
-fn a_manifest_dread_with_a_count_refuses() {
-    assert!(effects_of(&dread(ONE)).is_err());
+fn a_manifest_dread_with_a_count_lowers() {
+    let want = act(PlayerRef::You, ManifestKind::Dread, 1);
+    assert_eq!(effects_of(&dread(ONE)), Ok(vec![want]));
 }

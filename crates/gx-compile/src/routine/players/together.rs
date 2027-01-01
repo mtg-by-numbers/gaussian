@@ -33,7 +33,7 @@
 //!
 //! "Each player may discard their hand and draw" (CR 608.2e) has a round for each step: the seats
 //! answer, the hands of all that said yes are discarded as one batch, then they draw one after the
-//! other (CR 121.2c).
+//! other (CR 121.2c). So have a hand every player discards, and tokens each of them may create.
 //!
 //! `sP` (`s2` to `s5`: `s1` is the look's) is a set register no earlier line names: each seat's pick waits there
 //! while the next seat chooses, in its library (a search suspends the
@@ -47,9 +47,9 @@ use super::super::{Compiled, Text, each_seat, line as effect, sacrifice};
 use super::{bind, cond, gather, kept};
 use crate::filter::Refusal;
 use crate::walk;
-use gx_ir::discard::Discard;
+use gx_ir::arith::Expr;
 use gx_ir::effect::{Destination, Effect};
-use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::players::{ForEach, Seats};
@@ -116,9 +116,9 @@ fn asked(x: &ForEach) -> (Option<&Cond>, bool, &[Effect]) {
 fn shape(x: &ForEach) -> Option<Found<'_>> {
     let me = PlayerRef::Bound(x.binding);
     let (only, may, body) = asked(x);
-    if may && body.len() > 1 && body.iter().all(|e| unasked(e, me)) {
+    if let Some(steps) = rounds(may, only.is_some(), body, me) {
         return Some(Found {
-            search: &body[0],
+            search: &steps[0],
             into: Into::Rounds,
             may,
             shuffles: false,
@@ -191,16 +191,42 @@ fn shape(x: &ForEach) -> Option<Found<'_>> {
     })
 }
 
-/// Whether `e` is a draw of player `me` of a printed number of cards, or the discard of their hand: no
-/// choice of theirs. An amount that reads the discard would count what all discarded: not taken here.
+/// The steps `body` when each is one round of the seats that act: nothing in them is asked. A lone
+/// draw is `draws`'s, which asks every seat first too, but for one that `some` seats alone may do.
+fn rounds(may: bool, some: bool, body: &[Effect], me: PlayerRef) -> Option<&[Effect]> {
+    let theirs = matches!(body, [Effect::Draw(..)]) && !some;
+    let takes = !theirs && !body.is_empty() && body.iter().all(|e| unasked(e, me));
+    (takes && (may || discards(body, me))).then_some(body)
+}
+
+/// Whether `e` asks nothing of player `me`: a draw, the discard of their hand, tokens they create, or
+/// one more in a count of the players. A draw is of a printed number of cards, or of the greatest
+/// number among cards no discard or draw moves ([`stays`]). An amount that reads the discard would
+/// count what all discarded: not taken here.
 fn unasked(e: &Effect, me: PlayerRef) -> bool {
-    let own = |z: &ObjSet| matches!(z, ObjSet::Zone { zone: Zone::Hand, players: Some(PlayerSet::One(p)), filter: Filter::Card } if *p == me);
-    let hand = |n: &Value| matches!(n, Value::Count(z) if own(z));
     match e {
         Effect::Draw(PlayerSet::One(p), Value::Fixed(_)) => *p == me,
-        Effect::Discard(d) => {
-            matches!(&**d, Discard::Cards { players: PlayerSet::One(p), count, .. } if *p == me && hand(count))
+        Effect::Draw(PlayerSet::One(p), Value::Expr(n)) => {
+            *p == me && matches!(&**n, Expr::Most(_, z) if stays(z))
         }
+        Effect::CreateTokens(x) => x.who == me,
+        Effect::CreateTokenCopies(x) => x.who == me,
+        Effect::BindValue(..) => true,
+        e => gather::whole_hand(e, &PlayerSet::One(me)),
+    }
+}
+
+/// Whether one of `steps` is the discard of the hand of `me`.
+fn discards(steps: &[Effect], me: PlayerRef) -> bool {
+    let hand = |e: &Effect| gather::whole_hand(e, &PlayerSet::One(me));
+    steps.iter().any(hand)
+}
+
+/// Whether `z` holds objects of the battlefield and the command zone only.
+fn stays(z: &ObjSet) -> bool {
+    match z {
+        ObjSet::Zone { zone, .. } => matches!(zone, Zone::Battlefield | Zone::Command),
+        ObjSet::Union(arms) => arms.iter().all(stays),
         _ => false,
     }
 }
@@ -210,17 +236,60 @@ fn one(s: &Library) -> bool {
     matches!(s, Library::Search { max: 1, .. })
 }
 
-/// Refuses the loop `x` that [`line`] left when each player looks at their own library in it: the
-/// plain loop would let one act before the next has looked (CR 101.4, 701.22c).
+/// Refuses the loop `x` that [`line`] left when each player looks at their own library in it, or
+/// answers and then discards their hand or pays, or chooses a permanent and puts counters on it: the plain loop would
+/// let one act before the next
+/// has chosen (CR 101.4, 608.2e, 701.22c).
 pub(super) fn left(x: &ForEach) -> Result<(), Refusal> {
+    // The wrong compiles of the choices are the plain loop's to write.
+    if [
+        "each-search-in-turn",
+        "split-found-choice-skipped",
+        "may-by-controller-decides",
+    ]
+    .iter()
+    .any(|w| crate::toggle::on(w))
+    {
+        return Ok(());
+    }
     let me = PlayerRef::Bound(x.binding);
     let looks = |e: &&Effect| {
         matches!(e, Effect::Library(l)
             if matches!(&**l, Library::Scry(p, _) | Library::Surveil(p, _) if *p == me))
     };
-    match walk::all(&x.body).iter().any(looks) {
-        true => Err("engine:several players look at once".into()),
-        false => Ok(()),
+    if walk::all(&x.body).iter().any(looks) {
+        return Err("engine:several players look at once".into());
+    }
+    let steps = walk::all(&x.body);
+    if steps
+        .iter()
+        .any(|e| matches!(e, Effect::ChoosePermanent(..)))
+        && steps.iter().any(|e| {
+            matches!(
+                e,
+                Effect::AddCounters {
+                    on: ObjSet::One(gx_ir::filter::ObjRef::Picked(_)),
+                    ..
+                }
+            )
+        })
+    {
+        return Err("engine:each player picks".into());
+    }
+    let (only, may, steps) = asked(x);
+    if (may || only.is_some()) && discards(steps, me) {
+        return Err("engine:several players discard their hands at once".into());
+    }
+    match &x.body[..] {
+        [
+            Effect::PayBy(p),
+            Effect::If {
+                cond: Cond::Not(k), ..
+            },
+        ] if p.payer == me && matches!(**k, Cond::Paid(_)) => {
+            Err("engine:several players pay at once".into())
+        }
+        _ => Ok(()),
     }
 }
 
@@ -255,7 +324,11 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
     } else {
         None
     };
-    choose(x, &found, (code, picks), yes, c, t)?;
+    match (found.into, yes) {
+        // Nobody is asked, and no seat is passed over.
+        (Into::Rounds, None) => t.lines.push(format!("SET_OP s{picks}, s{picks}, #0")),
+        _ => choose(x, &found, (code, picks), yes, c, t)?,
+    }
     match found.into {
         Into::Look(n) => looks(x, &found, n, (code, picks), yes, c, t)?,
         Into::Rounds => {
@@ -284,6 +357,12 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
     }
     if matches!(found.into, Into::Top) {
         t.lines.push(format!("MOVE_SET s{picks}, #0, #0"));
+        // Each one stays known to the player who found it, in their own library (CR 701.24a).
+        if !crate::toggle::on("found-card-lost-in-shuffle") {
+            let (o, seat) = (t.reg()?, t.reg()?);
+            let see = format!("GET r{seat}, {{o}}, #5\nLOOK_AT {{o}}, r{seat}");
+            super::super::library::look::each_in(picks, o, &see, t);
+        }
         t.clear_found();
     }
     t.release(mark, c);
@@ -335,10 +414,7 @@ fn choose(
         false => None,
     };
     if !matches!(found.into, Into::Look(_) | Into::Rounds) {
-        t.bound.push((x.binding, s));
-        let done = effect(&bind(found.search, x.binding, s), c, t);
-        t.bound.pop();
-        done?;
+        seated(found.search, (x.binding, s), c, t)?;
         t.release(body_mark, c);
         t.lines.push(format!("SET_OP s{picks}, s0, #2"));
     }
@@ -392,14 +468,15 @@ fn to_hand(revealed: bool, picks: u8, c: &mut Compiled, t: &mut Text<'_>) -> Res
         let o = t.reg()?;
         each_in(picks, o, &format!("REVEAL {{o}}, #{}", reveal_mask()), t);
     }
-    t.lines.push(format!("MOVE_SET s{picks}, #1, #0"));
+    let cause = u16::from(revealed) * gx_prog::op::SHOWN_MOVE;
+    t.lines.push(format!("MOVE_SET s{picks}, #1, #{cause}"));
     t.clear_found();
     t.release(mark, c);
     Ok(())
 }
 
 /// `GET` of the bit of the seat in `s` into `bit`.
-fn seat_bit(bit: u8, s: u8) -> String {
+pub(super) fn seat_bit(bit: u8, s: u8) -> String {
     format!("GET r{bit}, r{s}, #{}", prop::SEAT_BIT)
 }
 
@@ -436,7 +513,21 @@ fn round(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     if !matches!(step, Effect::Discard(_)) {
-        return each_yes(code, yes, c, t, |s, c, t| effect(&bind(step, me, s), c, t));
+        // The tokens of all are created at once.
+        let batch = super::makes_or_moves(step) || matches!(step, Effect::CreateTokenCopies(_));
+        if batch {
+            t.lines.push("BATCH_OPEN".into());
+            t.after_batch.clear();
+        }
+        t.batched = batch;
+        let done = each_yes(code, yes, c, t, |s, c, t| seated(step, (me, s), c, t));
+        t.batched = false;
+        done?;
+        if batch {
+            t.lines.push("BATCH_CLOSE".into());
+            super::super::dest::flush_after_batch(t)?;
+        }
+        return Ok(());
     }
     each_yes(code, yes, c, t, |s, c, t| {
         gather::hold_hands(&PlayerSet::One(PlayerRef::Target(s)), set, c, t)
@@ -445,9 +536,22 @@ fn round(
     Ok(())
 }
 
+/// Compiles `e` for the looped player `k`, who is in register `s`.
+pub(super) fn seated(
+    e: &Effect,
+    (k, s): (u8, u8),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    t.bound.push((k, s));
+    let done = effect(&bind(e, k, s), c, t);
+    t.bound.pop();
+    done
+}
+
 /// What `act` writes for the seat in a register, for each seat whose bit of `mask` is set, or for
 /// each seat of `code` when there is no mask.
-fn each_yes(
+pub(super) fn each_yes(
     code: u16,
     mask: Option<u8>,
     c: &mut Compiled,

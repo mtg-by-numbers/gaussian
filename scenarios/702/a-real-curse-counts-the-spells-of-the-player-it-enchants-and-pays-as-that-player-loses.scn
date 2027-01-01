@@ -1,0 +1,90 @@
+# Four seats. p1 casts a real Aura (b9b1c644-041a-4b61-9d6d-bc73a3a95bb8) that enchants p2. A spell p1 casts puts no counter on it, two
+# spells p2 casts put two. Then p2 leaves the game, which is a loss (CR 104.3a): p1 gains 2 life and draws two cards,
+# though the player the Aura enchanted is gone.
+scenario a-real-curse-counts-the-spells-of-the-player-it-enchants-and-pays-as-that-player-loses
+cites 702.5d
+source cr-rule 702.5d
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Spite" oracle b9b1c644-041a-4b61-9d6d-bc73a3a95bb8
+def "Card Kob" oracle 61023b48-0433-4993-9534-308c08cef07e
+def "Card Kol" oracle 93fdcc49-e3c8-4f8c-a3bc-064c6392b4ca
+
+[setup]
+card p1 hand "Card Spite" as @c
+card p1 hand "Card Kob" as @k1
+card p2 hand "Card Kob" as @k2
+card p2 hand "Card Kol" as @k3
+card p1 library "Filler Card" x 8
+mana p1 {B}
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @k1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c battlefield
+stack 0
+counter @c spite 0
+
+[actions]
+p1 pass-to p2 main1
+p2 cast @k2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0
+counter @c spite 1
+
+[actions]
+p2 cast @k3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+counter @c spite 2
+stack 0
+count p1 hand 0
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0
+life p1 42
+count p1 hand 2

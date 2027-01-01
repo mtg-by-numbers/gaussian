@@ -1,0 +1,39 @@
+# A creature is sacrificed: this turn a nontoken creature that would enter and wasn't cast is exiled instead. The effect
+# stays though its source is gone, for each player's cards (CR 614.1a, 611.2a).
+scenario a-sacrificed-creature-says-what-was-not-cast-is-exiled-this-turn
+cites 614.1a
+source cr-rule 614.1a
+seats 2
+format duel
+tag replace entry counter oracle
+def "Harbor Call" oracle e43e8c00-f1e7-49d2-bb27-f1c16d85cc22
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Caller" oracle 808d5a67-8c38-42f5-9413-8771d8b4ae38
+
+[setup]
+card p2 battlefield "Caller" as @caller
+card p1 graveyard "Bear" as @dead
+card p1 hand "Bear" as @bear
+card p1 hand "Harbor Call" as @rescue
+mana p1 {W}{G}{4}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 activate @caller
+p2 pass
+p1 pass
+p1 cast @rescue target @dead
+p1 pass
+p2 pass
+p1 cast @bear
+p1 pass
+p2 pass
+
+[expect]
+zone @caller graveyard
+zone @dead exile
+zone @bear battlefield

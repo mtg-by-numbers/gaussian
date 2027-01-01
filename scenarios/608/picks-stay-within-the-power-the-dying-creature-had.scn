@@ -1,0 +1,55 @@
+# Four seats. A real creature (Oracle id f687a746-4807-41d5-848d-4053ddef6a76) of power 4 dies and
+# returns any number of other creature cards with total power 4 or less: with one of 3 picked, one of 1
+# still fits and one of 2 does not. The card itself is not offered.
+scenario picks-stay-within-the-power-the-dying-creature-had
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag oracle choice trigger dies graveyard
+def "The Card" oracle f687a746-4807-41d5-848d-4053ddef6a76
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Ridge Bruiser" oracle 2457a9f7-8a46-4c7a-b35e-bcbf4a79c365
+def "Pale Wisp" oracle 1bbddbd2-9c85-4a1d-87aa-0c2eb2e0fb73
+
+[setup]
+card p1 battlefield "The Card" as @t damage 4
+card p1 graveyard "Moss Bear" as @a
+card p1 graveyard "Ridge Bruiser" as @b
+card p1 graveyard "Pale Wisp" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+offered choose @c
+not-offered choose @t
+
+[actions]
+p1 choose @b
+
+[expect]
+not-offered choose @a
+offered choose @c
+offered choose done
+
+[actions]
+p1 choose @c
+
+[expect]
+zone @b battlefield
+zone @c battlefield
+zone @a graveyard
+zone @t exile

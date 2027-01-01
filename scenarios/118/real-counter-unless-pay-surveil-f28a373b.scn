@@ -1,0 +1,55 @@
+# CR 118.12, 701.25a: a real {1}{U} instant (Oracle id
+# f28a373b-4a8d-40a5-ace1-3bbd8489ad36) counters a target spell unless its
+# controller pays {2}; if they pay, its controller surveils 2. Both options
+# are played.
+scenario real-counter-unless-pay-surveil-f28a373b
+cites 118.12
+source cr-rule 118.12
+seats 2
+format duel
+tag oracle spell counter surveil
+def "Stand-in Deny" oracle f28a373b-4a8d-40a5-ace1-3bbd8489ad36
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Deny" as @d1
+card p1 hand "Stand-in Deny" as @d2
+card p2 hand "Stand-in Bear" as @b1
+card p2 hand "Stand-in Bear" as @b2
+card p1 library "Stand-in Bear" as @top1
+card p1 library "Stand-in Bear" as @top2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {1}{U}{1}{U}
+mana p2 {1}{G}{1}{G}{2}
+turn p2 main1
+priority p2
+
+[actions]
+# Spell 1: p2 declines to pay {2} -> countered, no surveil.
+p2 cast @b1
+p2 pass
+p1 cast @d1 target @b1
+p1 pass
+p2 pass
+p2 choose 0
+
+[expect]
+zone @b1 graveyard
+zone @top1 library
+zone @top2 library
+
+[actions]
+# Spell 2: p2 pays {2} -> resolves, p1 surveils 2.
+p2 cast @b2
+p2 pass
+p1 cast @d2 target @b2
+p1 pass
+p2 pass
+p2 choose 1
+p1 choose @top1
+p1 choose done
+
+[expect]
+zone @top1 graveyard
+zone @top2 library

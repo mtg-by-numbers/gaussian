@@ -1,0 +1,49 @@
+# fbf27d1b-2b2a-49f3-abcd-20a6c79c44ee: beside the Dragon there is one more card, so that one pays for the
+# black mana and the Dragon is shown. The caster gains 4.
+scenario a-real-spell-shows-one-card-and-discards-another-for-the-mana
+cites 601.2g
+source cr-rule 601.2g
+seats 4
+format duel
+tag cast mana discard reveal oracle multiplayer
+def "Stand-in Edict" oracle fbf27d1b-2b2a-49f3-abcd-20a6c79c44ee
+def "Stand-in Whelp" oracle 3f48f6a7-906d-4287-8440-06bfabc93b89
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Imp" oracle ba95f24d-42da-48ce-bcf1-1b7c4b3c45b5
+
+[setup]
+life p1 20
+card p1 hand "Stand-in Edict" as @s
+card p1 hand "Stand-in Whelp" as @d
+card p1 hand "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Imp" as @i
+card p2 battlefield "Stand-in Bear" as @t
+mana p1 {2}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s kick 1 target p2
+
+[expect]
+offered activate @i 0
+
+[actions]
+p1 activate @i ability 0 discard @b
+p1 choose done
+p1 choose @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @t
+
+[expect]
+life p1 24
+zone @d hand
+zone @b graveyard
+zone @t graveyard

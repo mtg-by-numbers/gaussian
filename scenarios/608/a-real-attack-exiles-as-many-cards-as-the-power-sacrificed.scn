@@ -1,0 +1,74 @@
+# Four seats. p1's real attacker (Oracle id 37f6bbb8-2136-4f03-966c-85d72180e71f) has its controller
+# sacrifice any number of other creatures. A 2/2 with a counter counts as 3 as it last was (CR 608.2h),
+# so three cards go to exile; one of the two is a sorcery, cast for nothing. The creature not given up
+# counts for nothing, and the land stays in exile.
+scenario a-real-attack-exiles-as-many-cards-as-the-power-sacrificed
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag sacrifice exile library cast combat trigger multiplayer oracle
+def "Tinker Lizard" oracle 37f6bbb8-2136-4f03-966c-85d72180e71f
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Calm Hour" oracle 195837b4-e5e4-479d-8dab-6ac77f9fcd83
+
+[setup]
+card p1 battlefield "Tinker Lizard" as @k
+card p1 battlefield "Moss Bear" as @a counter +1/+1 1
+card p1 battlefield "Moss Bear" as @b
+card p1 library "Green Grove" as @x1
+card p1 library "Calm Hour" as @x2
+card p1 library "Moss Bear" as @x3
+card p1 library "Calm Hour" as @x4
+card p1 library "Green Grove" x 5
+card p2 library "Green Grove" x 5
+card p3 library "Green Grove" x 5
+card p4 library "Green Grove" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @k p4
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+not-offered choose @k
+
+[actions]
+p1 choose @a
+p1 choose done
+
+[expect]
+zone @a graveyard
+zone @b battlefield
+zone @x1 exile
+zone @x2 exile
+zone @x3 exile
+zone @x4 library
+decision p1 choose
+offered choose @x2
+not-offered choose @x1
+not-offered choose @x3
+
+[actions]
+p1 choose @x2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 45
+zone @x2 graveyard

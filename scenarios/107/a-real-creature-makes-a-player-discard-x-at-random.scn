@@ -1,0 +1,55 @@
+# A real creature (Oracle id 2b84a10e) for {X}{B}, a tap and two cards: a target player discards X cards at
+# random, two of three.
+scenario a-real-creature-makes-a-player-discard-x-at-random
+cites 107.3a 701.9b 602.2b
+source cr-rule 107.3a
+seats 4
+format commander
+tag activate x cost discard random target oracle
+def "Stand-in Source" oracle 2b84a10e-4c5c-407f-8b5b-a23d402f0529
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Walker" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Black Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Source" as @x
+card p1 hand "Stand-in Bear" as @c1
+card p1 hand "Stand-in Bear" as @c2
+card p3 hand "Stand-in Bear" as @h1
+card p3 hand "Stand-in Bolt" as @h2
+card p3 hand "Stand-in Walker" as @h3
+card p1 battlefield "Black Fen" as @s1
+card p1 battlefield "Black Fen" as @s2
+card p1 battlefield "Black Fen" as @s3
+tape pick 3 0
+tape pick 2 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @x 0
+
+[actions]
+p1 activate @s1
+p1 activate @s2
+p1 activate @s3
+p1 activate @x ability 0 x 2 target p3 discard @c1 discard @c2
+
+[expect]
+zone @c1 graveyard
+zone @c2 graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @h1 graveyard
+count p3 hand 1

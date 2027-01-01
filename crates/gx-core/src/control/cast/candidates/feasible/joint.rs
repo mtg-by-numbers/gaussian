@@ -60,7 +60,7 @@ pub(crate) fn all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     for k in 0..specs.len() {
         let found = has_candidate(cx, specs, k, (me, by_source))?;
         // CR 601.2c: an "up to" target may be left unchosen.
-        if !found && !upto::optional(cx.env.derive.prog.up_to_targets(routine), k) {
+        if !found && !upto::optional(upto::mask(cx, (specs, routine), by_source.0), k) {
             return Ok(false);
         }
     }
@@ -73,8 +73,20 @@ pub(crate) fn all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     Ok(true)
 }
 
-/// Bitmask of inactive targets (`gift_only`, kick-gated opposite `kicked`, or `m`).
-pub(crate) fn inactive_mask(specs: &[Target], skip_gift: bool, kicked: bool, mut m: u8) -> u8 {
+/// Whether the spell with its optional extra (a kick, CR 702.33g, or a promised gift, CR 702.174m), or
+/// without it, whichever `extra` says, does not choose target `t`.
+#[inline(always)]
+pub(crate) fn not_with(t: &Target, extra: bool) -> bool {
+    if extra {
+        t.unkicked_only
+    } else {
+        t.kicked_only || t.gift_only
+    }
+}
+
+/// Bitmask of inactive targets: `m`, and those only for a spell with its optional extra (a kick, CR
+/// 702.33g, or a promised gift, CR 702.174m) or only for one without it, whichever `extra` is not.
+pub(crate) fn inactive_mask(specs: &[Target], extra: bool, mut m: u8) -> u8 {
     if !specs
         .last()
         .is_some_and(|t| t.gift_only || t.kicked_only || t.unkicked_only)
@@ -82,7 +94,7 @@ pub(crate) fn inactive_mask(specs: &[Target], skip_gift: bool, kicked: bool, mut
         return m;
     }
     for (i, t) in specs.iter().take(8).enumerate() {
-        if (skip_gift && t.gift_only) || (kicked && t.unkicked_only) || (!kicked && t.kicked_only) {
+        if not_with(t, extra) {
             m |= 1 << i;
         }
     }
@@ -208,13 +220,9 @@ fn words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(true)
 }
 
-/// The specs a filter's earlier-target atoms ([`Atom::earlier`], CR 115.3) name, as a bit set.
+/// The specs a filter names ([`Filter::target_places`], CR 115.3), as a bit set.
 fn reads(f: &Filter) -> u8 {
-    f.atoms
-        .iter()
-        .take(usize::from(f.atoms_n))
-        .filter_map(Atom::earlier)
-        .fold(0, |m, i| m | 1 << (i & 7))
+    f.target_places()
 }
 
 /// Whether spec `k` of `specs` has a candidate for some choice of the earlier
@@ -433,10 +441,7 @@ pub(crate) fn distinct<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let mut chosen = [0u32; MAX_TARGET_REFS];
     distinct_from(
         cx,
-        (
-            specs,
-            up_to | u16::from(inactive_mask(specs, true, false, 0)),
-        ),
+        (specs, up_to | u16::from(inactive_mask(specs, false, 0))),
         0,
         (me, by_source),
         (&mut taken, &mut chosen),
@@ -604,7 +609,8 @@ fn base(t: &Target, drop: u8) -> Target {
 }
 
 /// The first `n` targets the divided spell in slot `me` has chosen (`None`
-/// for anything else: an ability, a spell that does not divide).
+/// for anything else: an ability, a spell that does not divide, a target `n` of another word
+/// than the one it divides over).
 #[inline(never)]
 fn divided_taken<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -615,7 +621,9 @@ fn divided_taken<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if zone::kind(s.zone, cx.layout_seats()) != zone::ZoneKind::Stack {
         return None;
     }
-    if cx.env.derive.prog.spell(s.card, s.face)?.divide == 0 {
+    let prog = cx.env.derive.prog;
+    let sp = prog.spell(s.card, s.face)?;
+    if sp.divide == 0 || sp.modes == 0 && n >= upto::divided_end(prog.up_to_targets(sp.routine)) {
         return None;
     }
     let o = ObjRef {

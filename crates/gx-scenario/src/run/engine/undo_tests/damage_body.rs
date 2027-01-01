@@ -1,7 +1,7 @@
 //! Undo, fork, save and load between two questions of one combat damage event, when what a
 //! permanent does in place of the first damage is staged already (CR 510.2, 614.6, 615.5, 616.1).
 
-use super::undone_and_forked;
+use super::{each_action_undone_and_forked, undone_and_forked};
 
 /// Two blocked attackers of p1: one has the damage prevented, loses that many counters and makes
 /// that many tokens, one gets counters instead. All damage is doubled, so p1 orders each.
@@ -59,4 +59,54 @@ damage @plant 0
 #[test]
 fn an_order_with_what_replaces_damage_is_undone_and_forked() {
     undone_and_forked(GAME, 2);
+}
+
+/// Damage that becomes N, or is only for so much of it, shuffles in, heals or trades counters
+/// (CR 614.1a, 615.5, 616.1). The games are the scenario files'.
+#[test]
+fn what_damage_becomes_is_undone_saved_and_loaded() {
+    for name in [
+        "616/a-real-ruling-makes-four-or-more-damage-three-before-or-after-a-doubling",
+        "616/a-real-giant-prevents-small-damage-unless-it-is-doubled-first",
+        "614/a-real-instant-makes-every-damage-of-the-turn-two",
+        "614/a-real-mutant-heals-what-it-was-dealt-before-as-it-is-dealt-damage",
+        "615/a-real-hydra-trades-a-counter-for-each-damage-while-it-has-one",
+        "701/a-real-angel-shuffles-the-creature-it-fights-into-its-owners-library",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}
+
+/// A draw its player may replace, asked before the card moves (CR 614.11).
+#[test]
+fn a_draw_you_may_replace_is_undone_saved_and_loaded() {
+    for name in [
+        "614/a-real-lizards-player-skips-a-draw-only-by-choice",
+        "614/a-real-enchantment-takes-a-counter-in-place-of-a-draw-by-choice",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}
+
+/// A second draw of the turn that can't happen, and one that may again (CR 121.2b).
+#[test]
+fn a_limit_of_one_draw_a_turn_is_undone_saved_and_loaded() {
+    for name in [
+        "121/a-real-spirit-lets-every-player-draw-one-card-in-each-turn",
+        "121/a-real-offer-of-more-draws-than-the-turn-allows-is-not-made",
+        "121/a-real-number-of-draws-stops-at-what-each-player-may-draw",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}
+
+/// Texts after damage of a mana ability run in the middle of a payment (CR 605.3b, 615.5).
+#[test]
+fn texts_in_a_payment_are_undone_forked_and_saved() {
+    for board in [
+        "605/a-real-text-after-prevented-damage-exiles-cards-while-a-spell-is-paid-for",
+        "605/a-real-ability-of-damage-prevented-while-a-spell-is-paid-for-waits-for-the-cast",
+    ] {
+        each_action_undone_and_forked(board);
+    }
 }

@@ -338,7 +338,7 @@ fn group_lki_resolves_for_pending_row_or_live_stack_ability() {
     w.cease(ab);
     assert!(!w.ok(&stk, None), "ceased stack ability");
 
-    let bad_cause = row(K::GroupLki).with_cause(8).with_c(0);
+    let bad_cause = row(K::GroupLki).with_cause(16).with_c(0);
     assert!(!w.ok(&bad_cause, None), "invalid cause");
     // The facts bit rides beside a valid cause (D-ARCH1).
     let with_facts = row(K::GroupLki)

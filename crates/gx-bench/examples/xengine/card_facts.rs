@@ -388,6 +388,8 @@ pub fn format_deck_error(stem: &str, linked: &Linked, err: DeckError) -> String 
         DeckError::Chosen(id) => ("*", format!("format:chosen:{}", id.bits()).into()),
         DeckError::Size(n) => ("*", format!("format:size:{n}").into()),
         DeckError::Sideboard(n) => ("*", format!("format:sideboard:{n}").into()),
+        DeckError::Attractions(n) => ("*", format!("format:attractions:{n}").into()),
+        DeckError::StickerSheets(n) => ("*", format!("format:sticker_sheets:{n}").into()),
         DeckError::Copies(c) => (name(c), "format:copies".into()),
         DeckError::NotLegal(c) => (name(c), "format:not_legal".into()),
         DeckError::Banned(c) => (name(c), "format:banned".into()),

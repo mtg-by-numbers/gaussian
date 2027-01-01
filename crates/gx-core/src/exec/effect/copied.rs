@@ -3,9 +3,44 @@
 
 use super::super::{Exec, ExecError};
 use super::{CeRecord, EmitStore, Event, K, REGS, ce_scope, free};
-use gx_state::event::emit::dur;
+use gx_prog::chosen::given;
+use gx_state::event::Regions;
 use gx_state::event::emit::patch::{PatchBody, copy_val};
+use gx_state::event::emit::{dur, record_layer};
 use gx_view::ce::part::layer;
+use gx_view::chars::chosen::EFFECT_NUMBER;
+
+/// Whether the copy effect of the number `n` ([`EFFECT_NUMBER`]) has not ended.
+pub(in crate::exec) fn lasts<B: ?Sized>(r: &Regions<'_, B>, n: u16) -> bool {
+    let mut all = (0..r.ce.len()).filter(|&k| !free(r.ce_free, k));
+    all.any(|k| {
+        (r.ce.get(k)).is_some_and(|o| o.layer == layer::L1A && o.regs[EFFECT_NUMBER] as u16 == n)
+    })
+}
+
+/// The number of a copy effect made now ([`EFFECT_NUMBER`]): the smallest that no live copy effect has, nor an ability
+/// one gave, nor a card such an ability exiled, nor a choice one kept. So what the pair of an ended effect exiled is never another's
+/// (CR 607.5), and a number is free again when nothing names it.
+#[cold]
+#[inline(never)]
+fn number<G: EmitStore + ?Sized>(g: &mut G) -> u16 {
+    let r = g.regions();
+    let row = |n: u16| {
+        // Engine point (CR 607.5): wrong, the number of an effect is free as soon as the effect has ended.
+        !gx_state::mutant::on("copied-pair-numbered-as-an-ended-one")
+            && crate::marks::used_rows(r.links_free, r.links.len())
+                .filter_map(|i| r.links.get(i))
+                .any(|l| match l.link {
+                    crate::marks::link::MADE_UNLINKED => l.value == n,
+                    given::LINK => given::read(l.value).2 == n,
+                    _ => false,
+                })
+    };
+    // Fewer effects and rows than numbers, so one is free.
+    (1..u16::MAX)
+        .find(|&n| !lasts(&r, n) && !row(n))
+        .unwrap_or(u16::MAX)
+}
 
 impl Exec<'_> {
     /// The copy value that `COPY_VALUE` left in registers `lo` and `hi`, as a record's `regs`; the third is the
@@ -27,8 +62,17 @@ impl Exec<'_> {
         rec: &mut CeRecord,
         pc: u16,
     ) -> Result<(), ExecError> {
-        if rec.layer == layer::L1A {
+        if record_layer(rec) == layer::L1A {
             rec.regs = self.copy_except(g, rec, pc)?;
+            // What the register holds goes by the kind of the record: here it is free.
+            debug_assert!(
+                rec.regs[EFFECT_NUMBER] == 0,
+                "a copy effect has a third register"
+            );
+            // Only a program with abilities linked to cards in exile asks for the number.
+            if self.work.derive.prog.rare() & gx_prog::rare::LINKED != 0 {
+                rec.regs[EFFECT_NUMBER] = number(g) as i16;
+            }
         }
         Ok(())
     }
@@ -73,7 +117,7 @@ impl Exec<'_> {
         rec: &CeRecord,
         pc: u16,
     ) -> Result<(), ExecError> {
-        if rec.layer != layer::L1A {
+        if record_layer(rec) != layer::L1A {
             return Ok(());
         }
         self.end_copies_under(g, rec, pc)
@@ -98,7 +142,7 @@ impl Exec<'_> {
             // A record with a second part does more than copy.
             let old = r.ce.get(k).is_some_and(|o| {
                 let more = || prog.part(o.routine, o.part.wrapping_add(1)).is_some();
-                o.layer == layer::L1A && o.scope == rec.scope && !more()
+                record_layer(o) == layer::L1A && o.scope == rec.scope && !more()
             });
             let ending = |e: &Event| e.event_kind() == Some(K::CeEnd) && e.c() as usize == k;
             let staged = self.work.staged.iter().take(self.staged);

@@ -1,0 +1,45 @@
+# The target opponent of a sorcery (Oracle id 0127c13f-7b0f-44c3-8b35-97f306c5f239) picks one of their
+# creatures; it and each card of their graveyard are exiled at once, no other creature and no other
+# player's graveyard (CR 701.13a, 608.2c).
+scenario a-real-target-exiles-a-creature-they-choose-and-their-graveyard
+cites 701.13a
+source cr-rule 701.13a
+seats 3
+format commander
+tag exile choice oracle multiplayer
+def "Card A" oracle 0127c13f-7b0f-44c3-8b35-97f306c5f239
+def "Card Two" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+def "Four Bear" oracle 18202185-f9d4-446a-b34e-fae9800240f9
+
+[setup]
+card p1 hand "Card A" as @s
+card p2 battlefield "Four Bear" as @a
+card p2 battlefield "Four Bear" as @b
+card p2 graveyard "Card Two" as @g
+card p2 graveyard "Four Bear" as @h
+card p3 graveyard "Four Bear" as @k
+mana p1 {B}{C}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target p2
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @b
+
+[expect]
+zone @b exile
+zone @g exile
+zone @h exile
+zone @a battlefield
+zone @k graveyard

@@ -1,0 +1,60 @@
+# Oracle id c180f21b-f553-4839-80c7-a3ce2fae9b5a: X is 4 and three counters are removed, so it gets +3/+0, not +4/+0 (CR 122.1, 107.3a,
+# 608.2c).
+scenario a-real-activated-ability-removes-up-to-x-counters-and-grows-for-each
+cites 107.1
+source cr-rule 107.1
+seats 4
+format commander
+tag oracle counter target multiplayer
+def "Card A" oracle c180f21b-f553-4839-80c7-a3ce2fae9b5a
+def "Card O" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+
+[setup]
+card p1 battlefield "Card A" as @d
+card p2 battlefield "Card O" as @x counter +1/+1 3 counter charge 2
+mana p1 {4}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @d x 4
+p1 choose 0
+p1 choose target @x
+
+[expect]
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 3
+not-offered mode 4
+
+[actions]
+p1 choose 2
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 2
+not-offered mode 3
+
+[actions]
+p1 choose 1
+
+[expect]
+counter @x +1/+1 1
+counter @x charge 1
+life p1 40
+power @d 4
+stack 0

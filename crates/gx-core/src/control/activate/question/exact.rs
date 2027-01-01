@@ -13,19 +13,19 @@
 
 use gx_prog::filter::{Filter, prop, seats};
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::op::spec::chars_field as cf;
+use gx_prog::op::spec::facet;
 use gx_prog::op::{Arg, Ctx as OpCtx, Instr, Opcode};
-use gx_prog::spell::Ability;
+use gx_prog::spell::{Ability, tally};
 use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::ce::part::zone_bit;
 
-use super::super::potential::{fold_end, others_end, resolved};
+use super::super::potential::{fold_end, others_end, picked, resolved};
 use super::super::{Ctx, GameStore};
 use super::counted::of_cards;
 use super::lost;
-use crate::control::question::steady::{by, of_filter, of_tally};
+use crate::control::question::steady::ANYTHING;
 use crate::judge::Yield;
 
 /// The mana `ab` of the object in `slot` adds for `seat`, and the life it can take besides; `None`
@@ -89,6 +89,15 @@ pub(in crate::control::activate) fn whole<
     at: (u8, u16),
     ab: &Ability<'_>,
 ) -> Option<(Yield, u16, Gives)> {
+    if let Some(e) = picked(cx, at, ab) {
+        let add = Yield {
+            key: e.key,
+            mask: e.mask,
+            n: e.n,
+            ..Yield::default()
+        };
+        return Some((add, 0, Gives::default()));
+    }
     let (ops, consts) = (ab.effect.ops, ab.effect.consts);
     let (mut hurts, mut gives) = (0u16, None);
     let mut give = |g: Gives| gives.replace(g).is_none().then_some(());
@@ -138,6 +147,14 @@ fn each_seat(ops: &[Op], consts: &[u32], pc: usize) -> Option<(Gives, usize)> {
     plain.then_some((Gives { own, others }, end))
 }
 
+/// The life that `op` gives a player, `u32::MAX` where that is worked out.
+pub(in crate::control::activate) fn given(op: Op, consts: &[u32]) -> u32 {
+    match Instr::decode(op).map(|i| (i.op, i.args)) {
+        Ok((Opcode::GainLife, [_, n, _])) => number(n, consts).unwrap_or(u32::MAX),
+        _ => 0,
+    }
+}
+
 /// The number `n` of an instruction, none below 0 (CR 107.1b); `None` for one that is worked out.
 fn number(n: Arg, consts: &[u32]) -> Option<u32> {
     match n {
@@ -167,24 +184,20 @@ fn stays(op: Op, consts: &[u32], yard: bool) -> bool {
             | Opcode::Le,
             _,
         ) => true,
-        (Opcode::Count | Opcode::ForEachObj, [_, Arg::Imm(k), _]) => {
+        (Opcode::Count | Opcode::CountDistinct | Opcode::ForEachObj, [_, Arg::Imm(k), _]) => {
             let f = consts.get(usize::from(k)..).and_then(Filter::decode);
             f.is_some_and(|f| kept(&f) || yard && of_cards(&f))
         }
         (Opcode::CountCounters, [_, Arg::Ctx(OpCtx::Source), _]) => true,
         (Opcode::Get, [_, Arg::Ctx(OpCtx::Source), Arg::Imm(p)]) => p == u16::from(prop::POWER),
         (Opcode::GetTally, [_, Arg::Ctx(OpCtx::Controller), Arg::Imm(id)]) => {
-            of_tally(id) == by::MOVE
+            !tally::touch(id).but(facet::ZONE).meets(ANYTHING)
         }
         _ => false,
     }
 }
 
-/// Whether `f` passes only permanents, by what they keep while nothing moves: their size too.
+/// Whether `f` passes only permanents, by what they keep while nothing moves.
 fn kept(f: &Filter) -> bool {
-    let sizes = Filter {
-        chars_reads: f.chars_reads & !cf::CHARS_PT,
-        ..*f
-    };
-    f.only_zone(zone_bit::BATTLEFIELD) && of_filter(&sizes) & !(by::MOVE | by::COUNTER) == 0
+    f.only_zone(zone_bit::BATTLEFIELD) && !f.moved_by(ANYTHING.but(facet::COUNTERS))
 }

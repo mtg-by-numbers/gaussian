@@ -1,0 +1,39 @@
+# CR 614.6: The real planeswalker (Oracle id c3dfa1e2) surveils 1, and if a noncreature, nonland card
+# was put into the graveyard this way, puts it into its owner's hand. p2's enchantment exiles it instead,
+# so no card was put into the graveyard this way.
+scenario a-real-surveil-gives-back-no-card-that-was-exiled-instead
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag surveil graveyard hand planeswalker oracle multiplayer
+def "Stand-in Walker" oracle c3dfa1e2-6785-49a0-a194-fb842a8eb63c
+def "Stand-in Salve" oracle 30870ee5-6ad7-48a9-983e-d3b018f2344f
+def "Stand-in Kill" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Stand-in Leyline" oracle f4e32fc1-1b8d-441e-8e76-71f19f98e925
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @w counter loyalty 4
+card p1 graveyard "Stand-in Salve" as @o
+card p1 library "Stand-in Kill" as @x
+card p2 battlefield "Stand-in Leyline" as @l
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @x
+
+[expect]
+zone @x exile
+count p1 hand 0
+zone @o graveyard
+count p1 stack 0

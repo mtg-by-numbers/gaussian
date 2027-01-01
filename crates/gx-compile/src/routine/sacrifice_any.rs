@@ -96,6 +96,8 @@ pub(super) fn line(
         t.lines.push(format!("SET_OP s{reg}, s0, #1"));
         t.lines.push(format!("SET_OP s0, s{pick}, #1"));
     }
+    // "Their total power" is what each had as it last was on the battlefield (CR 608.2h).
+    super::results::capture(reg, true, t)?;
     t.lines.push(format!("MOVE_SET s{reg}, #3, #2"));
     record_this_way(t);
     Ok(())

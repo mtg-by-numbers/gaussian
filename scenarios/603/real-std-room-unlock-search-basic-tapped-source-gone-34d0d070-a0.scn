@@ -1,0 +1,75 @@
+# CR 603.3, 113.7a (ruling 2024-09-20): a real Room enchantment (Oracle id
+# 34d0d070-fcaf-410e-a002-012cbe104fb7) triggers when its {2}{G} left door
+# unlocks to search p1's library for a basic land card, put it onto the
+# battlefield tapped, and shuffle. Casting the left half unlocks it on entry;
+# destroying the Room in response does not stop the trigger, which offers only
+# the basic land (not a nonbasic land) and puts it onto the battlefield tapped.
+# Four seats.
+scenario real-std-room-unlock-search-basic-tapped-source-gone-34d0d070-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger room unlock search basic-land source-gone
+def "Stand-in Room" oracle 34d0d070-fcaf-410e-a002-012cbe104fb7
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Citadel" oracle 8dc067bf-f78f-4ac4-b6e7-b305c42cf0bc
+def "Stand-in Disench" oracle a7e97fa9-4b72-4548-b854-5be5f18a6f1a
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7 8 9
+card p1 hand "Stand-in Room" as @room
+card p1 library "Stand-in Wood" as @basic
+card p1 library "Stand-in Citadel" as @nonbasic
+card p1 library "Filler Card" x 8
+card p2 hand "Stand-in Disench" as @dis
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{G}
+mana p2 {1}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @room face 1 as half
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @room battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 cast @dis target @room
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @room graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @basic
+not-offered choose @nonbasic
+offered choose done
+
+[actions]
+p1 choose @basic
+
+[expect]
+zone @basic battlefield
+tapped @basic
+zone @nonbasic library

@@ -1,0 +1,56 @@
+# CR 601.2f, 614.1c. With the creature of Oracle id 35ae7b25 a snow land of an opponent enters tapped, a noncreature
+# spell of theirs of mana value 5 costs {2} more, and one of mana value 1 does not.
+scenario a-real-god-taxes-dear-noncreature-spells-of-opponents-and-taps-their-snow-lands
+cites 601.2f 614.1c
+source cr-rule 601.2f
+seats 4
+format commander
+tag static cost replacement oracle multiplayer
+def "Card A" oracle 35ae7b25-6d0f-49f8-a40d-dd2cf88e6f44
+
+def "Card C" oracle 29d828fa-a813-48f6-8dcb-43f6047b88a3
+
+def "Card D" oracle 31a49fb9-1081-46c3-a352-0444869afdc9
+
+def "Card F" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Stand-in Bear" as @x
+card p3 battlefield "Stand-in Bear" as @y
+card p2 hand "Card C" as @c
+card p2 hand "Card D" as @d
+card p2 hand "Card F" as @f
+mana p2 {U}{U}{5}{U}
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p2 play @f
+[expect]
+events TriggerPend 0
+tapped @f
+
+[actions]
+p2 cast @d target @x target @y
+[expect]
+events TriggerPend 0
+zone @d stack
+count p2 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @c target p1
+[expect]
+events TriggerPend 0
+zone @c stack
+zone @x hand

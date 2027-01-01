@@ -1,0 +1,48 @@
+# An enchantment exiles the creature that is sacrificed for the spell's own cost (CR 614.6). Three other cards lie in
+# the graveyard and pay for escape: the cast is offered, and each is exiled.
+scenario a-creature-card-exiled-instead-leaves-given-escape-its-three-others
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Lock Warden" oracle 37dc566e-a91a-448c-9967-b178a93ffb62
+def "Taken Form" oracle e4fb97b5-0d4a-4c9a-bd51-42ff723b5854
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dark Border" oracle f4e32fc1-1b8d-441e-8e76-71f19f98e925
+
+[setup]
+autopay
+card p1 battlefield "Lock Warden" as @giver
+card p1 graveyard "Taken Form" as @a
+card p1 battlefield "Plain Cub" as @c
+card p2 battlefield "Dark Border" as @l
+card p2 battlefield "Moss Cub" as @host
+card p1 graveyard "Filler Card" as @y1
+card p1 graveyard "Filler Card" as @y2
+card p1 graveyard "Filler Card" as @y3
+mana p1 {U}{U}{U}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a as given-escape target @host
+p1 choose @c
+p1 choose @y1
+p1 choose @y2
+p1 choose @y3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c exile
+zone @y3 exile
+controller @host p1
+pool p1 0

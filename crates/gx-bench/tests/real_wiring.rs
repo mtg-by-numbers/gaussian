@@ -28,14 +28,13 @@ const KNOWN_GAPS: &[&str] = &[];
 
 /// A casting record with its table-relative subtype id reduced to "names a
 /// subtype" (0 or 1). Two compilations number a program's subtypes from their
-/// own table (02 "Subtypes in faces and filters"), so a graveyard cast
-/// permission's id (CR 601.3, 113.6) differs between the pool-wide table and
+/// own table (02 "Subtypes in faces and filters"), so a cost
+/// record's subtype (CR 702.41a) differs between the pool-wide table and
 /// the book's while the record means the same; `Row.subtypes` and the filter
 /// words are table-relative the same way and are not compared here either.
 /// `gx-compile`'s own test pins the id a card gets.
 fn table_free(c: &Casting) -> Casting {
     let mut out = Casting {
-        yard_subtype: c.yard_subtype.min(1),
         subtype: c.subtype.min(1),
         ..*c
     };
@@ -135,7 +134,7 @@ const CLASSES: &[Class] = &[
     Class {
         name: "morph_flex",
         has: |row| !row.morph_legs.is_empty(),
-        served: |book, id, row| book.morph_flex(id) == row.morph_legs.as_slice(),
+        served: |book, id, row| legs(book.morph_flex(id)) == legs(&row.morph_legs),
     },
     Class {
         name: "plot_flex",
@@ -226,7 +225,40 @@ fn given_cond_served(book: &RealBook, id: u16, i: usize) -> bool {
     })
 }
 
-fn check_class(class: &Class, pool: &[(&Lowered, Row)]) -> Option<String> {
+/// `of` with each subtype a filter asks for left open: its number is the place in the table of the release or of
+/// the few cards of a [`RealBook`], so one word has two ([`same_subtypes`] compares the words).
+fn legs(of: &[gx_prog::spell::Leg]) -> Vec<gx_prog::spell::Leg> {
+    let mut of = of.to_vec();
+    let atoms = of.iter_mut().flat_map(|l| &mut l.filter.atoms);
+    for a in atoms.filter(|a| a.kind == atom::SUBTYPE) {
+        a.value = 0;
+    }
+    of
+}
+
+/// Whether the subtypes that card `id`'s morph cost asks for are the same words in `book` as in `row`, whose
+/// numbers `names` tells.
+fn same_subtypes(book: &RealBook, id: u16, row: &Row, names: &[(String, u16)]) -> bool {
+    let of = |legs: &[gx_prog::spell::Leg]| -> Vec<u16> {
+        let atoms = legs.iter().flat_map(|l| l.filter.atoms);
+        atoms
+            .filter(|a| a.kind == atom::SUBTYPE)
+            .map(|a| a.value.cast_unsigned())
+            .collect()
+    };
+    let (got, want) = (of(book.morph_flex(id)), of(&row.morph_legs));
+    got.len() == want.len()
+        && got.iter().zip(&want).all(|(g, w)| {
+            let word = names.iter().find(|(_, n)| n == w).map(|(s, _)| s.as_str());
+            word.is_some() && book.subtype_name(*g) == word
+        })
+}
+
+fn check_class(
+    class: &Class,
+    pool: &[(&Lowered, Row)],
+    names: &[(String, u16)],
+) -> Option<String> {
     let sample: Vec<(&Lowered, &Row)> = pool
         .iter()
         .filter(|(_, row)| (class.has)(row))
@@ -258,7 +290,7 @@ fn check_class(class: &Class, pool: &[(&Lowered, Row)]) -> Option<String> {
             "real_wiring: {}: card id {id} matches compiled row",
             class.name
         );
-        if !(class.served)(&book, id, row) {
+        if !(class.served)(&book, id, row) || !same_subtypes(&book, id, row, names) {
             unserved += 1;
         }
     }
@@ -299,9 +331,10 @@ fn compiled_card_data_reaches_the_real_program() {
         .filter(|l| !another_face_refuses(l, &st))
         .filter_map(|l| compile_row(l, &st).ok().map(|r| (l, r)))
         .collect();
+    let names = st.names();
     let failures: Vec<String> = CLASSES
         .iter()
-        .filter_map(|c| check_class(c, &pool))
+        .filter_map(|c| check_class(c, &pool, &names))
         .collect();
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
 }
@@ -353,8 +386,12 @@ fn printed_ability_masks_matches_ability_walk() {
         .iter()
         .filter(|l| !another_face_refuses(l, &st))
         .filter(|l| compile_row(l, &st).is_ok())
-        .take(SAMPLE_CAP)
         .collect();
+    // The first faces, and each face of more than eight abilities: under the 1,024 rows of a book.
+    let long = |l: &Lowered| compile_row(l, &st).is_ok_and(|r| r.abilities.len() > 8);
+    let (far, near): (Vec<&Lowered>, Vec<&Lowered>) = sample.into_iter().partition(|l| long(l));
+    assert!(!far.is_empty(), "no face of more than eight abilities");
+    let sample: Vec<&Lowered> = far.into_iter().chain(near).take(SAMPLE_CAP / 2).collect();
     let book = RealBook::of(&sample).expect("RealBook::of");
     let mut with_abilities = 0usize;
     for card in 0..=(sample.len() as u16 + 1) {
@@ -369,7 +406,7 @@ fn printed_ability_masks_matches_ability_walk() {
                     break;
                 };
                 want_own = i + 1;
-                let bit = 1u8 << i;
+                let bit = 1u8.checked_shl(u32::from(i)).unwrap_or(0);
                 if ab.mana {
                     want_masks[1] |= bit;
                 } else {
@@ -378,6 +415,10 @@ fn printed_ability_masks_matches_ability_walk() {
                 if ab.tap {
                     want_masks[2] |= bit;
                 }
+            }
+            // A face of more than eight has no masks: each says "ask".
+            if want_own > 8 {
+                want_masks = [0xFF, 0xFF, 0];
             }
             assert_eq!(
                 (got_masks, got_own),

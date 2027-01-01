@@ -230,6 +230,11 @@ fn that_one(index: u32, result: u32) -> String {
     )
 }
 
+/// [`SACRIFICE`] by the ability's controller alone.
+fn one_sacrifices() -> String {
+    SACRIFICE.replace("OpponentsOf", "One")
+}
+
 /// CR 608.2c, 608.2h: "sacrifices a creature. You gain life equal to that
 /// creature's toughness" reads the sacrificed creature's toughness as the sum
 /// over the one-member set the sacrifice moved.
@@ -240,12 +245,26 @@ fn that_creatures_toughness_reads_the_moved_set() {
         ("Power", "Sum(Power, Moved(0))"),
         ("ManaValue", "Sum(ManaValue, Moved(0))"),
     ] {
-        let Some(r) = judge(&[SACRIFICE, &gain_equal(prop, &that_one(0, 0))]) else {
+        let Some(r) = judge(&[&one_sacrifices(), &gain_equal(prop, &that_one(0, 0))]) else {
             return;
         };
         let l = r.expect("the sacrifice and the property of what it moved lower");
         assert!(shown(&l).contains(want), "{}", shown(&l));
     }
+}
+
+/// "That creature" after each opponent sacrificed one: the reading does not say whose it is, and
+/// the sum over all of them is no creature's toughness (CR 608.2c).
+#[test]
+fn that_creature_of_several_players_refuses() {
+    let Some(r) = judge(&[SACRIFICE, &gain_equal("Toughness", &that_one(0, 0))]) else {
+        return;
+    };
+    let why = r.expect_err("one of several");
+    assert!(
+        why.iter().any(|w| w == "shape:this way one of several"),
+        "{why:?}"
+    );
 }
 
 /// A property of a member past the first, or of a reference no earlier
@@ -256,7 +275,7 @@ fn another_query_of_a_moved_set_refuses() {
         (that_one(1, 0), "Expr::ObjectProperty"),
         (that_one(0, 9), "Expr::ObjectProperty"),
     ] {
-        let Some(r) = judge(&[SACRIFICE, &gain_equal("Toughness", &object)]) else {
+        let Some(r) = judge(&[&one_sacrifices(), &gain_equal("Toughness", &object)]) else {
             return;
         };
         let why = r.expect_err("not the one moved object");
@@ -408,6 +427,22 @@ fn a_group_total_over_a_move_lowers_to_the_moved_sum() {
     }
 }
 
+/// CR 108.2b, 111.6: subtypes alone, with no zone named, are asked of the cards that permanents
+/// became, and a token is none. With the zone named the text asks about the permanents.
+#[test]
+fn subtypes_of_exiled_permanents_with_no_zone_ask_for_cards() {
+    let god = r#"{"args":"God","kind":"Subtype"}"#;
+    let there = r#"{"args":[{"args":"God","kind":"Subtype"},{"args":{"Shared":"Exile"},"kind":"InZone"}],"kind":"AllOf"}"#;
+    for (filter, card) in [(god, true), (there, false)] {
+        let count = matching(filter).replace("Before", "After");
+        let Some(r) = judge(&[EXILE_CREATURES, &gain_amount(&count)]) else {
+            return;
+        };
+        let l = r.expect("the count of the exiled Gods lowers");
+        assert_eq!(shown(&l).contains("Card]"), card, "{}", shown(&l));
+    }
+}
+
 /// The new object's characteristics (CR 400.7j) are not the last-known ones the
 /// set form captures: the "after" total keeps the refusal.
 #[test]
@@ -451,4 +486,44 @@ fn a_loop_over_the_controllers_of_what_a_move_moved_lowers() {
     let s = shown(&l);
     assert!(s.contains("ForEachPlayer"), "{s}");
     assert!(s.contains("MovedBefore(0, Controller(Bound(0)))"), "{s}");
+}
+
+/// Its owner may put a target on top of their library; "if they do" one thing, "if they don't" the bottom.
+const ON_TOP_OR_NOT: &str = r#"{"args":{"announcement":{"modes":null,"targets":[{"chooser":null,"constraints":[],"count":{"Exactly":{"args":1,"kind":"Constant"}},"distribute":null,"filter":{"args":{"args":"Land","kind":"CardType"},"kind":"Not"},"kind":{"Object":{"kind":"Permanent","zones":["Battlefield"]}},"players":null,"slot":0}]},"body":{"instructions":[{"args":{"body":{"instructions":[{"args":{"operation":{"args":{"action":{"args":{"destination":{"Library":{"arrival":{"counters":[],"states":[]},"order":"DestinationDefault","position":"Top"}},"objects":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"},"qualifiers":[]},"kind":"Move"},"players":{"args":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"OwnerOf"},"kind":"One"}},"kind":"EachPlayer"},"result":0},"kind":"Effect"}]},"decider":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"OwnerOf"}},"kind":"Optional"},{"args":{"condition":{"args":{"end":"Top","result":0},"kind":"MovedToOwnersLibrary"},"otherwise":{"instructions":[{"args":{"operation":{"args":{"action":{"args":{"destination":{"Library":{"arrival":{"counters":[],"states":[]},"order":"DestinationDefault","position":"Bottom"}},"objects":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"},"qualifiers":[]},"kind":"Move"},"players":{"args":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"OwnerOf"},"kind":"One"}},"kind":"EachPlayer"},"result":4294967294},"kind":"Effect"}]},"then":{"instructions":[{"args":{"operation":{"args":{"additional":[],"amount":{"args":2,"kind":"Constant"},"preventable":true,"recipients":{"args":{"args":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"OwnerOf"},"kind":"One"},"kind":"Players"},"rider":null,"source":{"kind":"Source"}},"kind":"DealDamage"},"result":4294967295},"kind":"Effect"}]}},"kind":"If"}]}},"kind":"Spell"}"#;
+
+/// CR 608.2c, 400.7j: "if they do" counts what the move put into a library, and "if they don't" also moves on
+/// what went to another zone instead.
+#[test]
+fn if_they_put_it_on_top_counts_what_got_there() {
+    use gx_ir::effect::{Destination, Effect};
+    use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
+    let v = json::parse(ON_TOP_OR_NOT.as_bytes()).expect("sample JSON parses");
+    let gx_ir::ability::Ability::Spell(x) = lower::ability::ability(&v).expect("lowers") else {
+        panic!("a spell");
+    };
+    let e = x.effects;
+    let it = || ObjSet::One(ObjRef::Target(0));
+    let [Effect::MayBy(_, may), Effect::If { cond, otherwise, .. }] = &e[..] else {
+        panic!("{e:?}");
+    };
+    assert_eq!(may[..], [Effect::Move(it(), Destination::LibraryTop)]);
+    let there = ObjSet::MovedWhere(0, Box::new(Filter::Zone(Zone::Library)));
+    assert!(format!("{cond:?}").contains(&format!("Count({there:?}), Gt, Fixed(0)")), "{cond:?}");
+    let bottom = |s| Effect::Move(s, Destination::LibraryBottom);
+    assert_eq!(otherwise[..], [bottom(it()), bottom(ObjSet::Moved(0))]);
+}
+
+/// CR 608.2c: a reference the rewrite can't resolve (who performed an instruction that no one
+/// performs, here) is refused. It used to be lowered again from the same tree, for ever.
+#[test]
+fn a_reference_the_rewrite_cannot_resolve_refuses() {
+    let a = json::parse(
+        r#"{"args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":[{"args":{"operation":{"args":{"choice":{"OnePerColor":{"PowerToughness":[1,1]}},"objects":{"args":{"filter":{"args":[{"args":"Dragon","kind":"Subtype"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}],"kind":"AllOf"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}},"kind":"PutChosenCounters"},"result":0},"kind":"Effect"},{"args":{"condition":{"args":{"left":{"args":{"args":0,"kind":"Affected","effect":0,"earlier":"all"},"kind":"CountObjects"},"test":{"args":{"comparison":"Equal","value":{"args":5,"kind":"Constant"}},"kind":"Compare"}},"kind":"Compare"},"otherwise":{"instructions":[]},"then":{"instructions":[{"args":{"operation":{"args":{"action":"WinGame","actor":{"args":{"args":{"index":0,"phase":"Before","result":0},"kind":"Result"},"kind":"One"}},"kind":"Keyword"},"result":4294967295},"kind":"Effect"}]}},"kind":"If"}]},"event":{"Turn":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"point":"UpkeepBegins"}},"intervening_if":null,"limits":{"per_turn":null,"total":null},"resolution_exception":null},"kind":"Triggered"}"#
+        .as_bytes(),
+    )
+    .expect("json");
+    assert_eq!(
+        lower::ability::ability(&a).err(),
+        Some("shape:this way source".into())
+    );
 }

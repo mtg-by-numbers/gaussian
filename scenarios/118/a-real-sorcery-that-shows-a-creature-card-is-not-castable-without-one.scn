@@ -1,0 +1,30 @@
+# A real sorcery (Oracle id 3322c865-bb2a-4201-9115-979883cd7894) can't be cast by a player with no
+# creature card in hand to show, though its mana is there and creatures are on the battlefield and
+# in the graveyard.
+scenario a-real-sorcery-that-shows-a-creature-card-is-not-castable-without-one
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Evidence Stand-in" oracle 3322c865-bb2a-4201-9115-979883cd7894
+def "Grey Howler" oracle 02847b0d-03a1-4e30-902e-60bdf6952c58
+def "Dark Removal" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 hand "Evidence Stand-in" as @spell
+card p1 hand "Dark Removal" as @kill
+card p1 battlefield "Grey Howler" as @mine
+card p1 graveyard "Grey Howler" as @old
+card p2 battlefield "Grey Howler" as @their
+mana p1 {R}{R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 priority
+not-castable @spell

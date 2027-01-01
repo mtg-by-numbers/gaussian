@@ -471,6 +471,16 @@ impl Sel {
 }
 
 impl Filt {
+    /// Whether a number of the test is the announced X (CR 601.2b).
+    pub(in crate::proof) fn reads_x(&self) -> bool {
+        match self {
+            Filt::All(v) | Filt::Some(v) => v.iter().any(Filt::reads_x),
+            Filt::Not(f) => f.reads_x(),
+            Filt::Measure(_, _, n) | Filt::Counters(_, _, n) => *n == Num::X,
+            _ => false,
+        }
+    }
+
     pub fn has(&self, p: &impl Fn(&Filt) -> bool) -> bool {
         p(self) || matches!(self, Filt::All(all) if all.iter().any(|x| x.has(p)))
     }

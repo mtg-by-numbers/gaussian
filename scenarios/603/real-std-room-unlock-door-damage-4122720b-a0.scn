@@ -1,0 +1,57 @@
+# Four seats. CR 603.3, 709.5e (ruling 2024-09-20): a real red Room enchantment
+# (Oracle id 4122720b-cad9-4ebb-b458-be71411c21e3) triggers when its {2}{R} left
+# door is unlocked, dealing 4 damage to target creature an opponent controls.
+# Casting the {4}{R} right door enters with the left door locked and does not
+# trigger; unlocking the left door as a special action triggers the damage
+# ability, refusing p1's own creature as a target and killing p2's 4/4.
+scenario real-std-room-unlock-door-damage-4122720b-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger room unlock damage multiplayer
+def "Stand-in Room" oracle 4122720b-cad9-4ebb-b458-be71411c21e3
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Beast" oracle 51af8662-07e6-4771-8ff2-c54364987698
+
+[setup]
+card p1 hand "Stand-in Room" as @room
+card p1 battlefield "Stand-in Bear" as @own
+card p2 battlefield "Stand-in Beast" as @foe
+mana p1 {6}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @room face 2 as half
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @room battlefield
+stack 0
+playable @room unlock-left
+
+[actions]
+p1 play @room unlock-left
+
+[expect]
+offered target @foe
+not-offered target @own
+
+[actions]
+p1 choose target @foe
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @foe graveyard
+zone @own battlefield

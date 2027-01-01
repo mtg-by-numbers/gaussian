@@ -150,7 +150,7 @@ pub(super) fn abilities(
 
 /// The face's unmutated attachment kind (`face::mutate` applies
 /// `AuraNotAura` and `EquipmentAsAura` afterwards). An Aura's enchant
-/// restriction is its target's card types (CR 303.4a).
+/// restriction is its target's card types, or a player (CR 303.4a, 303.4b).
 pub(super) fn face(face: &mut Face, a: &AttachWords, targets: &[Target]) {
     use gx_view::ce::part::attach;
     face.attach = match a.kind {
@@ -159,7 +159,8 @@ pub(super) fn face(face: &mut Face, a: &AttachWords, targets: &[Target]) {
         3 => attach::FORTIFICATION,
         _ => attach::NONE,
     };
-    face.enchant = targets.first().map_or(0, |t| t.types);
+    let player = |t: &Target| u16::from(t.players) * attach::ENCHANT_PLAYER;
+    face.enchant = targets.first().map_or(0, |t| t.types | player(t));
 }
 
 /// `control-enchanted`'s static, the row's first (routine `i` 0).

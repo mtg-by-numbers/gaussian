@@ -1,0 +1,61 @@
+# p1 casts a blue spell at p2's creature. p2 answers with a permanent that keeps blue spells and what blue sources do
+# from targeting p2's creatures (CR 608.2b, 109.5). As the spell resolves its only target is illegal, so the creature
+# stays; p3's creature is still a target.
+scenario a-real-spell-whose-target-cant-be-its-target-any-more-does-nothing
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag target static resolve multiplayer oracle
+def "Stand-in Recall" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+def "Stand-in Herd" oracle 81de0cb1-6665-41eb-8dfc-bb30192e1359
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Tide" oracle edfc0a46-414e-467d-9f27-e42d08ec127a
+
+[setup]
+card p1 hand "Stand-in Recall" as @one
+card p1 hand "Stand-in Recall" as @two
+mana p1 {U}{U}
+card p2 battlefield "Stand-in Bear" as @bear
+card p2 hand "Stand-in Herd" as @herd
+mana p2 {G}{2}
+card p3 battlefield "Stand-in Tide" as @tide
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one
+p1 choose target @bear
+p1 pass
+p2 cast @herd
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @herd battlefield
+zone @bear battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @one graveyard
+zone @bear battlefield
+
+[actions]
+p1 cast @two
+
+[expect]
+offered target @tide
+not-offered target @bear
+not-offered target @herd
+decision p1 choose

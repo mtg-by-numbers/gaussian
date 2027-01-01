@@ -32,7 +32,7 @@ fn compile(change: Change, source: Filter) -> Result<StaticRow, String> {
 
 fn counters(n: i32) -> Filter {
     Filter::Counters {
-        kind: 0xff,
+        kind: gx_ir::effect::Counter::EachKind,
         cmp: Cmp::Ge,
         value: Value::Fixed(n),
     }

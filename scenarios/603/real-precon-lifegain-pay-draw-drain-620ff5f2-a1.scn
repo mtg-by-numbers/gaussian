@@ -1,0 +1,97 @@
+# CR 603.3 (ruling 2013-10-17): a real {3}{W}{U}{B} 4/5 Legendary Giant
+# Soldier (Oracle id 620ff5f2-7d3f-467f-943d-3b62c2135023) triggers once per
+# life-gaining event by its controller, optionally paying {1} on resolution to
+# draw a card and make each opponent lose 1 life. In a four-seat game gaining
+# 5 life triggers once and paying {1} draws one card while all three opponents
+# lose 1 life; declining a second trigger draws nothing and drains nobody, and
+# an opponent gaining life does not trigger it.
+scenario real-precon-lifegain-pay-draw-drain-620ff5f2-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger lifegain draw multiplayer
+def "Stand-in Ascetic" oracle 620ff5f2-7d3f-467f-943d-3b62c2135023
+def "Stand-in Balm" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+
+[setup]
+card p1 battlefield "Stand-in Ascetic" as @giant
+card p1 hand "Stand-in Balm" as @gain1
+card p1 hand "Stand-in Balm" as @gain2
+card p2 hand "Stand-in Balm" as @p2_gain
+card p1 library "Filler Card" as @top
+card p1 library "Filler Card" x 7
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{W}{W}
+mana p2 {1}{W}
+turn p1 main1
+priority p1
+
+[actions]
+# First lifegain event (5 life): triggers once; pay {1} to draw @top and drain all 3 opponents.
+p1 cast @gain1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 45
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @top hand
+count p1 hand 2
+life p1 45
+life p2 39
+life p3 39
+life p4 39
+
+[actions]
+# Second lifegain event: decline paying {1}.
+p1 cast @gain2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 50
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+count p1 hand 1
+life p1 50
+life p2 39
+life p3 39
+life p4 39
+
+[actions]
+# Opponent gaining life does not trigger p1's ability.
+p1 pass
+p2 cast @p2_gain
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p2 44
+count p1 hand 1
+decision p1 priority main1

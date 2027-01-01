@@ -114,7 +114,6 @@ _FILE_TO_CRATE = {
     "statics.rs": "gx_front",
     "tokens.rs": "gx_front",
     "mech.rs": "gx_front",
-    "families.rs": "gx_front",
     "class.rs": "gx_front",
     "proto.rs": "gx_front",
     "card.rs": "gx_ir",

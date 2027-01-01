@@ -1,0 +1,42 @@
+# CR 608.2h, 107.1b, 101.4: e6f2ba06 with two instants in the graveyard. p2 has no creature and is passed over,
+# p3 exiles one of negative power and neither loses nor gains life, p4 exiles a 4/4 and is dealt 4.
+scenario a-real-each-opponent-exile-skips-who-has-none-and-negative-power-deals-none
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag exile spell-mastery lki damage oracle multiplayer
+def "Card A" oracle e6f2ba06-2c92-48b7-a95f-ea6bf35aa0fe
+def "Card N" oracle 758aeca5-6ef3-4463-a65a-66b39289cc86
+def "Card T" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Card S" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 hand "Card A" as @s
+card p1 graveyard "Card S" as @i1
+card p1 graveyard "Card S" as @i2
+card p3 battlefield "Card N" as @p3neg
+card p4 battlefield "Card T" as @p4big
+mana p1 {2}{R}{W}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p3 choose @p3neg
+p4 choose @p4big
+
+[expect]
+zone @p3neg exile
+zone @p4big exile
+life p2 40
+life p3 40
+life p4 36

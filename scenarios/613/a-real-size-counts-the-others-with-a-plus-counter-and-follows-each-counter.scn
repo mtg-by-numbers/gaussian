@@ -1,0 +1,64 @@
+# Four seats. A real 3/4 gets +1/+1 for each other creature its controller controls with a +1/+1 counter on it (Oracle
+# id f0e7d147). Its own counter makes it bigger but is not counted; a creature with two counters counts once; one with
+# another kind of counter, a bare one and an opponent's do not (CR 122.1, 613.4c). Its own ability puts a counter on a
+# bare creature, which then counts; the last counter removed, a creature phased out or gone ends it.
+scenario a-real-size-counts-the-others-with-a-plus-counter-and-follows-each-counter
+cites 613.4c
+source cr-rule 613.4c
+seats 4
+format commander
+tag static count counters oracle multiplayer
+def "Stand-in Bird" oracle f0e7d147-379e-45b7-bfc4-d926637e060d
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Bird" as @bird counter +1/+1 1
+card p1 battlefield "Moss Bear" as @two counter +1/+1 2
+card p1 battlefield "Moss Bear" as @other counter charge 1
+card p1 battlefield "Moss Bear" as @bare
+card p2 battlefield "Moss Bear" as @theirs counter +1/+1 1
+mana p1 {W}{3}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+stats @bird 5 6
+
+[actions]
+p1 activate @bird target @bare
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @bare +1/+1 1
+stats @bird 6 7
+
+[actions]
+p1 op REMOVE_COUNTERS @bare +1/+1 1
+
+[expect]
+stats @bird 5 6
+
+[actions]
+p1 op PHASE_OUT @two
+
+[expect]
+stats @bird 4 5
+
+[actions]
+p1 op PHASE_IN @two
+
+[expect]
+stats @bird 5 6
+
+[actions]
+p1 op DESTROY @two
+
+[expect]
+stats @bird 4 5

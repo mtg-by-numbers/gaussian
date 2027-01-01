@@ -1,0 +1,71 @@
+# Four seats, p1's turn. Creatures of p2 and p3 enter together. That of p2 devours a creature, which is exiled and
+# makes a token for p1, and p2 orders two effects on its counters. Then the creature of p3 enters as a copy of an
+# artifact creature: the copy is chosen before what else changes how it enters is looked at, so it enters tapped
+# as a creature (CR 101.4, 616.1, 707.5).
+scenario a-later-players-copy-behind-a-token-is-chosen-before-its-other-effects
+cites 101.4 616.1 707.5
+source cr-rule 101.4
+seats 4
+format commander
+tag replace choose oracle multiplayer
+def "Card A" oracle b83a3ba0-249e-4c39-bbf0-cb005413f7d2
+def "Card B" oracle f2126eb9-892c-4788-95cc-6f3e59f0375d
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle ca0cc02b-b106-4eca-9388-d4b48dd3be49
+def "Card E" oracle a1f3da21-af6d-450e-bf0b-985d158418e6
+def "Card F" oracle 6c85271c-c711-49b0-a72e-9e576c33714d
+def "Card G" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+def "Card H" oracle 4bba3663-7f3c-4589-88aa-cf0bfe36b171
+def "Card I" oracle e1cfd1cb-44a5-429f-a5c1-e6d29bad1c71
+
+[setup]
+card p1 hand "Card A" as @s
+mana p1 {2}{U}
+card p2 hand "Card B" as @d
+card p2 battlefield "Card C" as @c
+card p2 battlefield "Card D" as @n
+card p2 battlefield "Card E" as @q
+card p3 hand "Card F" as @x
+card p4 battlefield "Card G" as @w
+card p4 battlefield "Card H" as @t
+card p1 battlefield "Card I" as @k
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @d
+p3 choose @x
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @c
+p2 choose done
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @n
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose @w
+
+[expect]
+decision p1 priority
+now-counter @d +1/+1 3
+tapped @d
+tapped @x

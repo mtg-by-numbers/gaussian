@@ -1,0 +1,45 @@
+# Two real permanents of p1 (Oracle ids 52791629-0f22-4023-bb04-c829d1600568 and
+# ff5502d2-37f5-4ad5-bee2-3a03ec973268) ask at each end step whether p1 put a counter on a creature this
+# turn. A counter p2 puts is not p1's, and one p1 puts on an artifact is on no creature: nothing
+# triggers. In p2's turn p1 puts one on p2's creature: both do.
+scenario a-real-end-step-trigger-asks-whether-you-put-a-counter-on-a-creature
+cites 122.6 122.6a
+source cr-rule 122.6
+seats 2
+format duel
+tag history oracle
+def "Card A" oracle 52791629-0f22-4023-bb04-c829d1600568
+def "Card B" oracle ff5502d2-37f5-4ad5-bee2-3a03ec973268
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @a sick
+card p1 battlefield "Card B" as @b
+card p2 battlefield "Card C" as @x sick
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p2 op ADD_COUNTERS @x +1/+1 1
+p1 op ADD_COUNTERS @b charge 1
+p1 pass-to p1 end
+
+[expect]
+stack 0
+
+[actions]
+p1 pass-to p2 main1
+p1 op ADD_COUNTERS @x stun 1
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p2 main2
+p2 pass
+p1 pass
+p1 order 0
+
+[expect]
+stack 2

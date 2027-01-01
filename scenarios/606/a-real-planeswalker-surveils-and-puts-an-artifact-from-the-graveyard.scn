@@ -1,0 +1,43 @@
+# Its first ability adds one counter and surveils 2. Its last, for six, puts an artifact card from the hand or the graveyard
+# onto the battlefield: both are offered, a creature card that is no artifact is not.
+scenario a-real-planeswalker-surveils-and-puts-an-artifact-from-the-graveyard
+cites 606.4
+source cr-rule 606.4
+seats 2
+format duel
+tag entry counters oracle
+def "Blade Sage" oracle 335b5302-2272-405a-b2b8-3943b3df335f
+def "Iron Frame" oracle f54111c8-9c20-4a73-a7c4-24d216e7de07
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Blade Sage" as @w counter loyalty 6
+card p1 battlefield "Blade Sage" as @v counter loyalty 2 controller p2
+card p1 graveyard "Iron Frame" as @old
+card p1 graveyard "Plain Bear" as @dead
+card p1 hand "Iron Frame" as @new
+card p1 hand "Plain Bear" as @young
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @old
+offered choose @new
+not-offered choose @dead
+not-offered choose @young
+
+[actions]
+p1 choose @old
+
+[expect]
+zone @old battlefield
+zone @new hand
+zone @w graveyard

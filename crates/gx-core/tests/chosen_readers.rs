@@ -482,6 +482,10 @@ fn a_departed_sources_atom_matches_nothing() {
 
     // CR 702.136a: riot's mark and its haste answer, read by `gx_view::ce::riot`.
     assert_eq!(gx_view::ce::riot::RIOT_LINK, chosen::RIOT_LINK);
+    assert_eq!(
+        gx_view::ce::riot::ENTERED_LINK,
+        gx_core::marks::link::ENTERED_KEYWORD
+    );
     assert_eq!(gx_view::ce::riot::RIOT_HASTE, chosen::RIOT_HASTE);
     // CR 105.3, 607.2d, 613.1e: the chosen-colour mask bit shared by compile and view.
     assert_eq!(

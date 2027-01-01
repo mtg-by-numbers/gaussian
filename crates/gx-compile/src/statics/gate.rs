@@ -27,19 +27,43 @@
 
 use super::{Op, PartRow};
 use crate::filter::{Refusal, Site, Subtypes};
-use gx_ir::filter::{Filter, Relation};
+use gx_ir::filter::{ColourAmong, Filter, Relation};
+use gx_ir::statics::StaticCond;
 use gx_prog::op::spec::chars_field::{self as cf, FieldMask};
 use gx_prog::op::spec::facet as f;
+use gx_prog::static_cond as cond;
 
 /// The characteristics a gate filter may read: final after layer 5.
-const CHARS: FieldMask =
-    cf::CHARS_TYPES | cf::CHARS_SUBTYPES | cf::CHARS_COPY | cf::CHARS_COLORS | cf::CHARS_CONTROLLER;
+const CHARS: FieldMask = EARLY | cf::CHARS_TYPES | cf::CHARS_SUBTYPES | cf::CHARS_COLORS;
+
+/// Those of them that no effect of layer 4 or later changes: a name, a mana value, who controls it
+/// (CR 613.1a to 613.1c).
+const EARLY: FieldMask = cf::CHARS_COPY | cf::CHARS_CONTROLLER | cf::CHARS_NAME;
+
+/// The characteristics that are final besides [`CHARS`] when `parts` apply: a part of the rules layer
+/// alone applies after every other effect, so it may ask for a size or a keyword (CR 613.11, 613.4, 613.1f).
+fn last(parts: &[PartRow]) -> FieldMask {
+    if parts.iter().all(|p| matches!(p.op, Op::Rule(_))) {
+        cf::CHARS_PT | cf::CHARS_ABILITIES
+    } else {
+        0
+    }
+}
+
+/// Whether every characteristic of `reads` is final when each of `parts` applies (CR 613.1, 613.8): any
+/// of them in layer 6, those of [`EARLY`] alone where a part adds card types in layer 4.
+fn settled(parts: &[PartRow], reads: FieldMask) -> bool {
+    let types = |op| matches!(op, Op::AddTypes(_));
+    (parts.iter()).all(|p| late(p.op) || types(p.op) && reads & !EARLY == 0)
+}
 
 /// Whether `op` applies in layer 6 or later (CR 613.1f, 613.4).
 pub(super) fn late(op: Op) -> bool {
     !matches!(
         op,
         Op::Control
+            | Op::MonarchControls
+            | Op::SetName(_)
             | Op::AddTypes(_)
             | Op::SetTypes(_)
             | Op::RemoveTypes(_)
@@ -49,8 +73,10 @@ pub(super) fn late(op: Op) -> bool {
             | Op::AddSubtypes(_)
             | Op::SetSubtypes(_)
             | Op::AddChosenType
+            | Op::SetChosenLand
             | Op::AddTypesLinked(_)
             | Op::SetCreatureTypes(_)
+            | Op::ClearLandTypes
             | Op::Copy { .. }
     )
 }
@@ -65,11 +91,50 @@ fn names_controller(f: &Filter) -> bool {
     }
 }
 
+/// Whether `f` asks at any depth for a sticker (CR 123.4), the one mark a count fills.
+fn asks_for_stickers(f: &Filter) -> bool {
+    match f {
+        Filter::Stickered(_) => true,
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(asks_for_stickers),
+        Filter::Not(x) => asks_for_stickers(x),
+        _ => false,
+    }
+}
+
+/// The mark a count fills for `f`: that of a sticker alone.
+fn sticker_mark(f: &Filter) -> u16 {
+    if asks_for_stickers(f) {
+        gx_prog::filter::needs::MARK
+    } else {
+        0
+    }
+}
+
+/// Whether `f` asks a host for the most common colour among all permanents (CR 105.1, 611.3a), a count of the
+/// layer walk with a row of its own: the flag of that row's negation, or `None` for any other filter.
+pub(super) fn host_colour(f: &Filter) -> Option<u8> {
+    match f {
+        Filter::SharesColourAmong(ColourAmong::MostCommonPermanents) => Some(0),
+        Filter::Not(x) => host_colour(x).map(|not| not ^ cond::NOT),
+        _ => None,
+    }
+}
+
+/// The code and argument of a test `f` of the host (CR 303.4): of its own filter, or of the colours counted.
+pub(super) fn host_test(f: &Filter) -> (u8, (u16, u8)) {
+    host_colour(f).map_or((cond::HOST_MATCHES, (0, 0)), |not| {
+        (cond::COLOURS_AMONG, (cond::OF_THE_HOST, not))
+    })
+}
+
 /// Refuses a filter that compares colours with the most common one or with a creature you control:
 /// only a resolving effect counts those, and the layer walk would never say yes (CR 105.2, 611.3a).
 fn no_common_colour(f: &Filter, what: &str) -> Result<(), Refusal> {
     match f {
         Filter::SharesColourAmong(_) => Err(format!("engine:static {what} common colour")),
+        Filter::SharesWithSet(..) | Filter::SharesWithOther(..) => {
+            Err(format!("engine:static {what} shares with a set"))
+        }
         Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().try_for_each(|x| no_common_colour(x, what)),
         Filter::Not(x) => no_common_colour(x, what),
         _ => Ok(()),
@@ -116,26 +181,98 @@ fn history_reads(pf: &gx_prog::filter::Filter) -> f::FacetSet {
     }
 }
 
-/// Whether a gate may read the counters its filter asks for: those of what it counts, never an
-/// attachment too, which does not make the walk count again as it moves.
-fn counts_counters(pf: &gx_prog::filter::Filter, counted: bool) -> bool {
-    counted && !pf.reads_worn() && !pf.reads_host()
+/// [`f::LINK`] of a filter that asks for a link row of the object it tests which the walk reads and
+/// which wakes it as it is written (`gx-view::derive::dynamic`): the counters put on it this turn (CR
+/// 122.6), its pair (CR 702.95b) the last turns it attacked in (CR 508.1) and the damage it has dealt (CR 120.2a). Else `0`.
+fn link_reads(pf: &gx_prog::filter::Filter) -> f::FacetSet {
+    if pf.reads_counters_put()
+        || pf.reads_pair()
+        || pf.last_attack().is_some()
+        || pf.has_dealt() != 0
+    {
+        f::LINK
+    } else {
+        0
+    }
+}
+
+/// Whether `pf` asks for a mark that nothing fills: a count fills that of a sticker alone, the walk only those of
+/// [`link_reads`].
+fn unread_mark(pf: &gx_prog::filter::Filter, counted: bool) -> bool {
+    let sticker = pf.stickers() != 0 && !pf.reads_counters_put() && !pf.reads_pair();
+    pf.reads_mark() && (counted && !sticker || crate::filter::sites::unwalked(pf).is_some())
+}
+
+/// What the filter of a count may read of the permanents it counts, beside their zone and
+/// characteristics, and of its context. The walk counts again when a status moves while such a gate
+/// is live (`gx-view` `ce::head::special::STATUS_SCOPE`; CR 110.5), when a counter comes or goes (CR
+/// 122.1, `chars::seed::COUNT_READS`) and when any permanent is attached or comes off (CR 700.9): the
+/// gate's source is in every walk, and it reads the attachments as they are. The commander mark
+/// never moves (CR 903.3). A sticker comes with a change the count is taken again for (CR 123.4).
+fn counted_reads(pf: &gx_prog::filter::Filter) -> f::FacetSet {
+    let worn = if pf.reads_worn() {
+        f::ATTACH | f::CONTROLLER
+    } else {
+        0
+    };
+    // CR 301.5, 303.4: what a counted attachment is on, whose types and controller layer 6 finds final.
+    let host = if pf.reads_host() {
+        f::ATTACH | f::CONTROLLER | f::COMBAT | f::PHASING
+    } else {
+        0
+    };
+    let mark = if pf.reads_commander() {
+        f::DESIGNATION
+    } else {
+        0
+    };
+    let sticker = if pf.stickers() != 0 { f::STICKERS } else { 0 };
+    f::TAPPED | f::COUNTERS | worn | host | mark | sticker
+}
+
+/// The condition code and argument of a number of cards in exile, in the controller's library or hand, or
+/// linked to the source, or of the colours of permanents; any other condition refuses.
+pub(super) fn counted_cond(c: &StaticCond) -> Result<(u8, (u16, u8)), Refusal> {
+    Ok(match *c {
+        // CR 611.3a, 406.1: counted in the walk, by the filter beside the row ([`filter`]).
+        StaticCond::ExileAtLeast { n, .. } => (cond::EXILE_AT_LEAST, (0, n)),
+        // CR 607.2a, 205.2a: the types stand where a creature card has none.
+        StaticCond::LinkedTypes { link, n: n @ 1.. } => {
+            (cond::LINKED_CREATURE_CARD, (n.into(), link))
+        }
+        // CR 607.2a: the same row counts the cards themselves.
+        StaticCond::LinkedAtLeast { link, n } => {
+            let least = cond::CARDS_THEMSELVES | u16::from(n);
+            (cond::LINKED_CREATURE_CARD, (least, link))
+        }
+        // CR 611.3a, 401.3: the number of cards in a library is known to all.
+        // CR 611.3a, 106.4: read from the pool in the walk.
+        StaticCond::UnspentAtLeast(n) => (cond::UNSPENT_AT_LEAST, (0, n)),
+        StaticCond::LibraryAtLeast(n) => (cond::LIBRARY_AT_LEAST, (0, n)),
+        StaticCond::LibraryTopMatches(_) => {
+            (cond::LIBRARY_AT_LEAST, (cond::LIBRARY_TOP_MATCHES, 0))
+        }
+        // CR 611.3a, 402.1: the controller's hand is counted in the walk.
+        StaticCond::HandAtLeast(n) => (cond::HAND_AT_LEAST, (0, n)),
+        // CR 611.3a, 402.3: every player's hand is counted in the walk.
+        StaticCond::MostCardsInHand => (cond::HAND_AT_LEAST, (cond::MORE_THAN_EACH_OPPONENT, 0)),
+        // CR 611.3a, 105.1, 105.2: the colours are counted in the walk.
+        StaticCond::MostCommonColour(c) => (cond::COLOURS_AMONG, (c as u16, 0)),
+        StaticCond::ShareColour(_) => (cond::COLOURS_AMONG, (cond::SHARED_BY_ALL, 0)),
+        _ => return Err("engine:static cards".into()),
+    })
 }
 
 /// The compiled gate filter of a `ControlsWhere` static (`what` is
-/// "controls where") or a `HostMatches` one ("host matches", the filter the
-/// host passes, CR 611.3a, 303.4) whose parts are `parts`, or its refusal
-/// `engine:static <what> layer` or `engine:static <what> reads` (CR 109.4,
-/// 613.8).
+/// "controls where"), an `ExileAtLeast` one ("exile where", the cards there), a `ShareColour` one
+/// ("colours of") or a `HostMatches` one ("host matches", the filter the host passes, CR 611.3a, 303.4) whose parts are `parts`, or its
+/// refusal `engine:static <what> layer` or `engine:static <what> reads` (CR 109.4, 613.8).
 pub(super) fn filter(
     filter: &Filter,
     parts: &[PartRow],
     st: &Subtypes,
     what: &str,
 ) -> Result<gx_prog::filter::Filter, Refusal> {
-    if !parts.iter().all(|p| late(p.op)) {
-        return Err(format!("engine:static {what} layer"));
-    }
     // The layer walk counts every controller's permanents and lets the filter
     // pick them, so a filter that names no controller is "yours" (CR 109.4).
     let yours;
@@ -146,44 +283,74 @@ pub(super) fn filter(
         filter
     };
     no_common_colour(filter, what)?;
-    let counted = what == "controls where";
-    // A count reads the tapped status of the permanents it counts (CR 110.5):
-    // `chars` walks again when a status moves while such a gate is live
-    // (`gx-view` `ce::head::special::STATUS_SCOPE`), and when a counter comes or goes
-    // (CR 122.1, `chars::seed::COUNT_READS`).
-    let (fills, moves) = if counted {
-        (crate::filter::fills::GATE, f::TAPPED | f::COUNTERS)
-    } else {
-        (0, 0)
+    let counted = matches!(what, "controls where" | "exile where" | "colours of");
+    let fills = match what {
+        "controls where" => crate::filter::fills::GATE | sticker_mark(filter),
+        "exile where" => crate::filter::fills::EXILE_GATE,
+        "colours of" => crate::filter::fills::COUNTERS_THERE,
+        // CR 122.1: the walk counts the counters of the host as they stand.
+        _ => gx_prog::filter::needs::MARK | crate::filter::fills::COUNTERS_THERE,
     };
     let pf = crate::filter::compile_with(filter, Site::Static, st, fills)?;
-    let host_history = if what == "host matches" {
-        history_reads(&pf)
-    } else {
-        0
+    // A host is asked in layer 6 or later alone: which one it is can hang on its types (CR 301.5, 303.4).
+    let reads = if counted { pf.chars_reads } else { CHARS };
+    if !settled(parts, reads) {
+        return Err(format!("engine:static {what} layer"));
+    }
+    let moves = match what {
+        "controls where" => counted_reads(&pf),
+        // CR 108.3: who owns a card never changes.
+        "exile where" => f::OWNER,
+        // CR 110.5, 506.4: the host's own status, which the walk reads again as it moves (`gx-view`
+        // `ce::cond::reads_status`).
+        "host matches" => {
+            history_reads(&pf) | link_reads(&pf) | f::TAPPED | f::COMBAT | f::COUNTERS
+        }
+        _ => 0,
     };
-    // A rules-layer part reads power and toughness final (CR 613.11, 613.4).
-    let pt = if counted && parts.iter().all(|p| matches!(p.op, Op::Rule(_))) {
-        cf::CHARS_PT
-    } else {
-        0
-    };
-    let reads_ok = pf.chars_reads & !(CHARS | pt) == 0
-        && pf.self_reads & !(f::ZONE | f::CHARS_BASE | host_history | moves) == 0
-        && !(what == "controls where" && pf.reads_turn_history())
+    let reads_ok = !pf.reads_abilities_printed()
+        && pf.chars_reads & !(CHARS | last(parts)) == 0
+        && pf.self_reads & !(f::ZONE | f::CHARS_BASE | moves) == 0
+        && !(counted && pf.reads_turn_history())
         && !pf.reads_combat_defender()
         && !pf.reads_defending()
-        && pf.ctx_reads & !(f::ZONE | f::CONTROLLER) == 0
-        && !pf.reads_mark()
-        && !pf.reads_chosen()
-        && !(pf.reads_counters() && !counts_counters(&pf, counted));
+        && pf.ctx_reads & !(f::ZONE | f::CONTROLLER | moves & f::ATTACH) == 0
+        && !unread_mark(&pf, counted)
+        && !(pf.reads_counters() && !counted && (pf.reads_host() || pf.reads_worn()));
     if !reads_ok {
-        let kind = if what == "controls where" {
-            ""
-        } else {
-            read_kind(&pf)
-        };
+        let kind = if counted { "" } else { read_kind(&pf) };
         return Err(format!("engine:static {what} reads{kind}"));
+    }
+    Ok(pf)
+}
+
+/// The compiled filter `f` of the permanents a static size counts (`gx_prog::count::of_it::FILTERED`,
+/// CR 107.1a, 613.4c). The count is taken in layer 7, so what a [`filter`] may read is final, and so
+/// is what is attached (CR 700.9). A filter that names no controller counts everybody's. One that asks
+/// for a tapped permanent, a size or a keyword refuses `engine:static count filter reads`: the
+/// questions a payment asks about sizes read those from the count word alone.
+pub(in crate::statics) fn size(
+    f: &Filter,
+    st: &Subtypes,
+) -> Result<gx_prog::filter::Filter, Refusal> {
+    let what = "count filter";
+    no_common_colour(f, what)?;
+    let pf = crate::filter::compile_with(f, Site::Static, st, crate::filter::fills::SIZE)?;
+    let worn = if pf.reads_worn() || pf.reads_attached() {
+        f::ATTACH | f::CONTROLLER
+    } else {
+        0
+    };
+    if pf.chars_reads & !CHARS != 0
+        || pf.self_reads & !(f::ZONE | f::CHARS_BASE | f::COUNTERS | worn) != 0
+        || pf.ctx_reads & !(f::ZONE | f::CONTROLLER | worn & f::ATTACH) != 0
+        || pf.reads_host()
+        || pf.reads_turn_history()
+        || pf.reads_combat_defender()
+        || pf.reads_defending()
+        || pf.reads_mark()
+    {
+        return Err(format!("engine:static {what} reads{}", read_kind(&pf)));
     }
     Ok(pf)
 }
@@ -194,7 +361,7 @@ pub(super) fn filter(
 /// filter reads) its characteristics. A filter that reads a characteristic
 /// needs every part in layer 6 or later and reads only [`CHARS`]
 /// (`engine:static source matches layer` / `reads`, CR 613.1, 613.8); one that
-/// reads the history of the turn, a mark or a choice refuses
+/// reads damage dealt this turn or a choice refuses
 /// `engine:static source matches reads`.
 pub(super) fn source_filter(
     filter: &Filter,
@@ -203,12 +370,20 @@ pub(super) fn source_filter(
 ) -> Result<gx_prog::filter::Filter, Refusal> {
     let what = "source matches";
     no_common_colour(filter, what)?;
-    let pf = crate::filter::compile_with(filter, Site::Other, st, crate::filter::fills::SCOPE)?;
-    let status = f::TAPPED | f::COMBAT | f::COUNTERS | f::ATTACH | history_reads(&pf);
-    if pf.chars_reads & !CHARS != 0
+    let fills = crate::filter::fills::SCOPE | gx_prog::filter::needs::MARK;
+    let pf = crate::filter::compile_with(filter, Site::Other, st, fills)?;
+    let host_phase = if pf.reads_host() { f::PHASING } else { 0 };
+    let status = link_reads(&pf)
+        | f::TAPPED
+        | f::COMBAT
+        | f::COUNTERS
+        | f::ATTACH
+        | host_phase
+        | history_reads(&pf);
+    if crate::filter::sites::unwalked(&pf).is_some()
+        || pf.chars_reads & !(CHARS | last(parts)) != 0
         || pf.self_reads & !(f::ZONE | f::CHARS_BASE | f::CONTROLLER | status) != 0
         || pf.ctx_reads & !(f::ZONE | f::CONTROLLER) != 0
-        || pf.reads_mark()
         || pf.reads_chosen()
         || pf.reads_defending()
         || (pf.reads_defender() && !pf.reads_turn_history())
@@ -242,4 +417,34 @@ pub(super) fn yard_cond(filter: &Filter, n: u8, st: &Subtypes) -> Result<(u8, (u
         _ => return Err(refuse()),
     };
     Ok((super::cond::YARD_AT_LEAST, (mask, n)))
+}
+
+/// The code and argument of "during <a step> of <whose turn>" (CR 500.1, 611.3a).
+pub(super) fn step_window(
+    step: gx_ir::ability::Step,
+    turns: gx_ir::casting::Turns,
+) -> (u8, (u16, u8)) {
+    let whose = match turns {
+        gx_ir::casting::Turns::Any => 0u16,
+        gx_ir::casting::Turns::Yours => 1,
+        gx_ir::casting::Turns::Opponents => 2,
+    };
+    let step = u16::from(crate::layout::parts::step_id(step));
+    (cond::DURING_STEP, (step | (whose << 8), 0))
+}
+
+/// The code and argument of a count over permanents, whose filter rides beside the row (CR 109.4, 611.3a).
+pub(super) fn among(c: &StaticCond) -> Result<(u8, (u16, u8)), Refusal> {
+    Ok(match *c {
+        StaticCond::ControlsWhere { n, .. } => (cond::CONTROLS_AT_LEAST, (0, n)),
+        // CR 122.1: the counters on them, by the same row and filter.
+        StaticCond::CountersAmong { n, .. } => {
+            (cond::CONTROLS_AT_LEAST, (cond::COUNTERS_ON_THEM, n))
+        }
+        // CR 122.1: the kinds of counters among them, in their own row and filter.
+        StaticCond::CounterKindsAmong { n, .. } => (cond::COUNTER_KINDS_AMONG, (0, n)),
+        // CR 709.5: the unlocked doors of them, the same way.
+        StaticCond::DoorsAmong { n, .. } => (cond::CONTROLS_AT_LEAST, (cond::DOORS_ON_THEM, n)),
+        _ => return Err("engine:static condition".into()),
+    })
 }

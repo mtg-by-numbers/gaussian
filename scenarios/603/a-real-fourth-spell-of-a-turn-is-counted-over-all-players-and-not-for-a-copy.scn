@@ -1,0 +1,60 @@
+# Four seats. "The fourth spell of a turn" (Oracle id d83bb32d-f409-421a-9d93-bd7ea3240b47) is
+# counted over all players (CR 603.1). p1 casts a bolt and a spell that copies it; the copy isn't
+# cast and doesn't count (CR 707.10). p2's bolt is the third, p3's the fourth: the permanent flips.
+scenario a-real-fourth-spell-of-a-turn-is-counted-over-all-players-and-not-for-a-copy
+cites 603.1 707.10
+source cr-rule 603.1
+seats 4
+format commander
+tag trigger cast copy multiplayer oracle
+def "Stand-in Sage" oracle d83bb32d-f409-421a-9d93-bd7ea3240b47
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Echo" oracle 8f878efc-850f-43d2-a6fe-5ea8d1dd5afb
+
+[setup]
+card p1 battlefield "Stand-in Sage" as @s
+card p1 hand "Stand-in Bolt" as @a
+card p1 hand "Stand-in Echo" as @e
+card p2 hand "Stand-in Bolt" as @b
+card p3 hand "Stand-in Bolt" as @c
+mana p1 {R}{U}{U}
+mana p2 {R}
+mana p3 {R}
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a target p4
+p1 cast @e target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p4
+p1 pass
+p2 cast @b target p4
+
+[expect]
+events TriggerPend 0
+has-type @s creature
+
+[actions]
+p2 pass
+p3 cast @c target p4
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+not-type @s creature
+live @s

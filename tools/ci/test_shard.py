@@ -17,6 +17,10 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 import shard  # noqa: E402
 
+QUERY = shard.query_targets
+# No test here starts Bazel: every split crate has the same two made-up targets.
+shard.query_targets = lambda root, dirs: {d: [f"//{d}:one", f"//{d}:two"] for d in dirs}
+
 FIXTURE = [("crates/a", 5), ("crates/b", 3), ("crates/c", 3), ("crates/d", 0), ("crates/e", 1), ("crates/f", 9), ("crates/g", 2)]
 
 
@@ -106,6 +110,9 @@ class Deal(unittest.TestCase):
     def test_recorded_cost_names_real_crates_and_rows(self):
         cost = shard.load_cost()
         crates = {d[len("crates/"):] for d, _ in shard.crate_weights(ROOT)}
+        for label, sec in cost["targets"].items():
+            self.assertIn(label.split(":")[0][len("//crates/"):], crates)
+            self.assertGreaterEqual(sec, 0)
         self.assertTrue(cost["test"])
         for name, sec in cost["test"].items():
             self.assertIn(name, crates)
@@ -118,10 +125,132 @@ class Deal(unittest.TestCase):
             self.assertIn(row, dealt)
 
     def test_missing_cost_file_is_empty(self):
-        self.assertEqual(shard.load_cost(os.path.join(HERE, "no-such-cost.json")), {"test": {}, "bench": {}})
+        self.assertEqual(shard.load_cost(os.path.join(HERE, "no-such-cost.json")), {"test": {}, "targets": {}, "bench": {}})
 
     def test_empty_shard_prints_nothing(self):
         self.assertEqual(shard.test_patterns([("crates/a", 1)], 2, 3), [])
+
+
+class ByTarget(unittest.TestCase):
+    W = [("crates/big", 100), ("crates/a", 10), ("crates/b", 10)]
+    T = {"crates/big": ["//crates/big:fresh", "//crates/big:h1", "//crates/big:h2", "//crates/big:l"]}
+    S = {"//crates/big:h1": 60, "//crates/big:h2": 50, "//crates/big:l": 5}
+
+    def run_by(self, k, only=None):
+        return [shard.test_patterns(self.W, i, k, only, self.T, self.S) for i in range(1, k + 1)]
+
+    def ran(self, outs):
+        """Every unit each shard runs; shard 1's `//...` is everything it does not take out."""
+        every = [u if u.startswith("//") else "//%s/..." % u for u, _ in shard.units(self.W, self.T, self.S)]
+        got = []
+        for out in outs:
+            if out[:1] == ["//..."]:
+                got += [u for u in every if "-" + u not in out]
+            else:
+                got += out
+        return sorted(got), sorted(every)
+
+    def test_every_target_once_and_an_unrecorded_one_runs(self):
+        for k in range(1, 8):
+            got, every = self.ran(self.run_by(k))
+            self.assertEqual(got, every, k)
+        self.assertIn("//crates/big:fresh", self.ran(self.run_by(3))[0])
+
+    def test_one_shard_is_everything(self):
+        self.assertEqual(self.run_by(1), [["//..."]])
+        self.assertEqual(shard.heavy_crates(self.W, 1), [])
+
+    def test_only_the_heavy_crate_is_split(self):
+        self.assertEqual(shard.heavy_crates(self.W, 3), ["crates/big"])
+
+    def test_heavy_targets_are_apart(self):
+        for out in self.run_by(3):
+            self.assertFalse("//crates/big:h1" in out and "//crates/big:h2" in out)
+
+    def test_unrecorded_weighs_the_median(self):
+        w = dict(shard.units(self.W, self.T, self.S))
+        self.assertEqual(w["//crates/big:fresh"], 51)
+        self.assertEqual(dict(shard.units(self.W, self.T, {}))["//crates/big:h1"], shard.UNRECORDED + 1)
+
+    def check_only(self, labels, k):
+        """Which shard builds the split crate, after every label is run exactly once."""
+        t = {"crates/big": labels}
+        outs = [shard.test_patterns(self.W, i, k, {"//crates/big/...", "//tools/x/..."}, t, self.S) for i in range(1, k + 1)]
+        self.assertIn("//tools/x/...", outs[0])
+        got, hosts = [], []
+        for n, out in enumerate(outs):
+            if "//crates/big/..." in out:
+                hosts.append(n)
+                ran = [u for u in labels if "-" + u not in out]
+                self.assertTrue(ran, "a shard that builds a crate has a test of it")
+                got += ran
+                minus = [x.startswith("-") for x in out]
+                self.assertEqual(minus, sorted(minus), "minus lines last")
+            else:
+                got += [u for u in out if u in labels]
+                self.assertFalse([u for u in out if u.startswith("-")])
+        self.assertEqual(sorted(got), sorted(labels), k)
+        self.assertEqual(shard.misrun(outs, labels), [], k)
+        return hosts
+
+    def test_a_target_run_by_no_shard_or_two_is_found(self):
+        label = "//crates/big/sub:x"
+        self.assertEqual(shard.misrun([["//crates/big/sub/..."], []], [label]), [])
+        self.assertEqual(shard.misrun([["//crates/big/...", "-" + label], []], [label]), [(label, 0)])
+        self.assertEqual(shard.misrun([["//..."], [label]], [label]), [(label, 2)])
+
+    def test_the_script_is_red_when_a_target_is_in_no_shard(self):
+        real = shard.test_patterns
+        shard.test_patterns = lambda *a: []
+        try:
+            self.assertEqual(run_main(["test", "1/2"])[0], 1)
+        finally:
+            shard.test_patterns = real
+
+    def test_only(self):
+        for k in range(2, 8):
+            self.assertEqual(len(self.check_only(self.T["crates/big"], k)), 1, k)
+
+    def test_only_runs_a_package_below_a_split_crate(self):
+        for k in range(2, 6):
+            self.check_only(["//crates/big/sub:x", "//crates/big:h1", "//crates/big:h2"], k)
+
+    def test_only_builds_a_split_crate_whose_tests_shard_one_does_not_hold(self):
+        w = [("crates/a", 500), ("crates/big", 400)]
+        t = {"crates/big": ["//crates/big:h1", "//crates/big:h2"]}
+        s = {"//crates/big:h1": 200, "//crates/big:h2": 100}
+        outs = [shard.test_patterns(w, i, 3, {"//crates/big/..."}, t, s) for i in (1, 2, 3)]
+        self.assertEqual(outs, [[], ["//crates/big/...", "-//crates/big:h2"], ["//crates/big:h2"]])
+
+    def test_query_leaves_manual_targets_out_and_a_failed_one_is_an_error(self):
+        with tempfile.TemporaryDirectory() as root:
+            os.mkdir(os.path.join(root, ".bin"))
+            tool = os.path.join(root, ".bin", "bazelisk")
+            with open(tool, "w") as fh:
+                fh.write('#!/bin/sh\necho "$@" >asked\necho //crates/big:h1\necho //crates/big/sub:x\n')
+            os.chmod(tool, 0o755)
+            self.assertEqual(QUERY(root, ["crates/big"]), {"crates/big": ["//crates/big/sub:x", "//crates/big:h1"]})
+            with open(os.path.join(root, "asked")) as fh:
+                self.assertIn('except attr("tags", "manual", set(//crates/big/...))', fh.read())
+            with open(tool, "w") as fh:
+                fh.write("#!/bin/sh\nexit 7\n")
+            with self.assertRaises(subprocess.CalledProcessError):
+                QUERY(root, ["crates/big"])
+
+    def test_record(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cost, bep, log = (os.path.join(tmp, n) for n in ("cost.json", "bep.json", "job.log"))
+            with open(cost, "w") as fh:
+                json.dump({"test": {"x": 9, "y": 7}, "targets": {"//crates/x:old": 4}, "bench": {}}, fh)
+            label = {"testResult": {"label": "//crates/x:t"}}
+            with open(bep, "w") as fh:
+                fh.write(json.dumps({"id": label, "testResult": {"status": "PASSED", "testAttemptDurationMillis": "20400"}}))
+            with open(log, "w") as fh:
+                fh.write("Z [1 / 2] Testing //crates/x:t; 31s linux-sandbox\nZ [1 / 2] Testing //crates/x:u; 90s disk-cache\n")
+            shard.record([bep, log], cost)
+            doc = shard.load_cost(cost)
+            self.assertEqual(doc["targets"], {"//crates/x:old": 4, "//crates/x:t": 31})
+            self.assertEqual(doc["test"], {"x": 35, "y": 7})
 
 
 class Only(unittest.TestCase):
@@ -268,7 +397,7 @@ class Bench(unittest.TestCase):
 
     def test_cli_missing_cost_exits_1(self):
         real = shard.load_cost
-        shard.load_cost = lambda path=shard.COST: {"test": {}, "bench": {}}
+        shard.load_cost = lambda path=shard.COST: {"test": {}, "targets": {}, "bench": {}}
         try:
             rc, _ = run_main(["bench-all", "1/80"])
         finally:

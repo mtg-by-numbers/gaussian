@@ -7,7 +7,7 @@
 use super::super::{Refusal, args, kind, null};
 use super::kw2;
 use crate::json::Value;
-use gx_ir::ability::{Ability, Limits, TriggerEvent};
+use gx_ir::ability::{Ability, AbilitySort, Limits, TriggerEvent};
 use gx_ir::casting::Casting;
 use gx_ir::cost::{Cost, CostPart, ManaCost};
 use gx_ir::effect::{Body, Counter, Destination, Effect, Players, Target, TargetKind};
@@ -158,7 +158,10 @@ pub(super) fn ninjutsu(
                     },
                 ],
             },
-            limits: Limits::default(),
+            limits: Limits {
+                sort: Some(AbilitySort::Ninjutsu),
+                ..Limits::default()
+            },
             body: Body {
                 targets: Vec::new(),
                 effects: vec![Effect::PutSelfAttacking { paid: 1 }],

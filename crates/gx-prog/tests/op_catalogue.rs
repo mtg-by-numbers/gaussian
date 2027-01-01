@@ -138,6 +138,21 @@ fn rows_match_the_op_table() {
     }
 }
 
+/// CR 400.7, 608.2b, 608.2h: `OpInfo::idle` names object operands alone. The source of damage is none of them (its last
+/// looks are asked, CR 608.2h), and neither is what an exile moves (CR 400.7e: it is found where it went).
+#[test]
+fn an_idle_operand_is_an_object() {
+    for info in TABLE.iter() {
+        for (i, s) in info.slots.iter().enumerate() {
+            let idle = info.idle >> i & 1 != 0;
+            assert!(!idle || *s == Slot::Obj, "{}: operand {i}", info.name);
+        }
+        assert_eq!(info.idle >> 3, 0, "{}: three operands", info.name);
+    }
+    assert_eq!(Opcode::DealDamage.info().idle, 2);
+    assert_eq!(Opcode::Exile.info().idle, 0);
+}
+
 #[test]
 fn group_chart_counts_the_table() {
     let s = section();
@@ -162,4 +177,18 @@ fn group_chart_counts_the_table() {
     }
     let total = format!("{} ops, against", TABLE.len());
     assert!(s.contains(&total), "the catalogue's op total is stale");
+}
+
+/// CR 609.7a: a body row names one of the last three registers for its chosen source, and keeps the rest of its form.
+#[test]
+fn a_body_row_names_the_register_of_its_chosen_source() {
+    use gx_prog::op::{SHIELD_BODY_ONCE, SHIELD_PLAIN, body_chosen_reg, body_ends, with_body_chosen_reg, with_body_ends};
+    let form = with_body_ends(5 | SHIELD_BODY_ONCE, 3).expect("a body row");
+    assert_eq!(body_chosen_reg(form), None);
+    for reg in 5..8 {
+        let with = with_body_chosen_reg(form, reg).expect("one of the last three");
+        assert_eq!((body_chosen_reg(with), body_ends(with), with & !(3 << 8)), (Some(reg), Some(3), form));
+    }
+    assert_eq!((with_body_chosen_reg(form, 4), with_body_chosen_reg(form, 8)), (None, None));
+    assert_eq!((with_body_chosen_reg(SHIELD_PLAIN, 5), body_chosen_reg(SHIELD_PLAIN | 3 << 8)), (None, None));
 }

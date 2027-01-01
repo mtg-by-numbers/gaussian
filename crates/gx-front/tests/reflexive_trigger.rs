@@ -120,3 +120,18 @@ fn a_reflexive_trigger_of_no_instruction_refuses() {
     let Some(why) = refused(&card) else { return };
     assert!(why.iter().any(|w| w == "shape:reflexive index"), "{why:?}");
 }
+
+/// A trigger without its members (no card of the release has one) is refused by name and
+/// is not read again and again.
+#[test]
+fn a_reflexive_trigger_without_members_refuses() {
+    let (head, rest) = DIES_AND_RETURNS
+        .split_once(r#"{"operation":{"args":{"announcement""#)
+        .expect("the trigger");
+    let (_, tail) = rest
+        .split_once(r#""kind":"ReflexiveTrigger"}"#)
+        .expect("its kind");
+    let bare = format!(r#"{head}{{"operation":{{"kind":"ReflexiveTrigger"}}{tail}"#);
+    let Some(why) = refused(&bare) else { return };
+    assert!(why.iter().any(|w| w == "shape:reflexive index"), "{why:?}");
+}

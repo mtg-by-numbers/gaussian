@@ -1,0 +1,30 @@
+# The creature the ability was used on leaves: the source, still there, is sacrificed (CR 603.7c).
+scenario a-real-creature-goes-when-the-one-it-lifted-goes
+cites 603.7c
+source cr-rule 603.7c
+seats 2
+format duel
+tag trigger delayed sacrifice oracle
+def "Dream Horse" oracle 8c7723a5-04c7-4241-b0ba-6a821449ca43
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Dream Horse" as @horse
+card p1 battlefield "Plain Bear" as @named
+card p1 battlefield "Plain Bear" as @other
+card p1 library "Plain Bear" x 12
+card p2 library "Plain Bear" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @horse ability 0 target @named
+p1 pass
+p2 pass
+p1 op DESTROY @named
+p1 pass
+p2 pass
+
+[expect]
+zone @horse graveyard
+zone @other battlefield

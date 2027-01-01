@@ -1,0 +1,103 @@
+# One trigger names damage from a red creature and from a red spell (CR 603.1b): each does as much
+# damage to the source's controller, once, also to the controller of the trigger. A source without a colour
+# does nothing.
+# Real Oracle cards:
+# - Stand-in Verdict (0586fdc7-3025-4040-8eaf-f8a57a21aff0): an enchantment that deals as much damage as a red creature or spell dealt to that source's controller.
+# - Stand-in Zapper (a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d): an instant, 2 damage to any target.
+# - Stand-in Sparker (29b3cb3e-aeb1-43eb-8095-9f7881aa34bd): a red 1/1 creature, {T}: 1 damage to any target.
+# - Stand-in Rod (c29a04ab-4e14-45d8-a993-3fffd0e2f6eb): an artifact, {3}, {T}: 1 damage to any target.
+scenario a-real-red-creature-or-spell-that-deals-damage-hits-its-controller-as-hard
+cites 603.1b
+source cr-rule 603.1b
+seats 4
+format commander
+tag trigger damage oracle multiplayer
+def "Stand-in Verdict" oracle 0586fdc7-3025-4040-8eaf-f8a57a21aff0
+def "Stand-in Zapper" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Stand-in Sparker" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Stand-in Rod" oracle c29a04ab-4e14-45d8-a993-3fffd0e2f6eb
+
+[setup]
+card p1 battlefield "Stand-in Verdict" as @law
+card p1 hand "Stand-in Zapper" as @mine
+card p2 hand "Stand-in Zapper" as @jolt
+card p2 battlefield "Stand-in Sparker" as @spark
+card p2 battlefield "Stand-in Rod" as @rod
+mana p1 {R}
+mana p2 {R}{3}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 activate @rod ability 0 target p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p3 39
+events TriggerPend 0
+
+[actions]
+p1 pass
+p2 activate @spark ability 0 target p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p3 38
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+
+[actions]
+p1 pass
+p2 cast @jolt target p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p3 36
+events TriggerPend 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+
+[actions]
+p1 cast @mine target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 34
+life p1 38
+life p2 37

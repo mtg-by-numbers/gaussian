@@ -1,0 +1,44 @@
+# A creature enters with a flying counter or a first strike counter, as its controller chooses before it enters: the one
+# has flying and no first strike, the other the reverse (CR 614.12a, 122.1b).
+scenario a-creature-enters-with-the-kind-of-counter-its-controller-chooses
+cites 614.12a
+source cr-rule 614.12a
+seats 2
+format duel
+tag replace entry counter oracle
+def "Squirrel" oracle 8bcdb107-3827-4280-9e5e-7f1e771ef0c5
+
+[setup]
+card p1 hand "Squirrel" as @one
+card p1 hand "Squirrel" as @two
+mana p1 {W}{W}{4}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+zone @one stack
+
+[actions]
+p1 choose 0
+p1 cast @two
+p1 pass
+p2 pass
+p1 choose 1
+
+[expect]
+counter @one flying 1
+counter @one first-strike 0
+has-keyword @one flying
+not-keyword @one first-strike
+counter @two flying 0
+counter @two first-strike 1
+has-keyword @two first-strike
+not-keyword @two flying

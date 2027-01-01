@@ -1,0 +1,56 @@
+# Four seats. p2 exiles cards from the top of the library until a creature card: two lands go
+# to the bottom, the creature card is assimilated by p1, and the card under it is not touched.
+# Artifact creatures p1 controls get +2/+2.
+scenario a-real-queen-assimilates-the-first-creature-card-of-a-library
+cites 701.72b
+source cr-rule 701.72b
+seats 4
+format commander
+tag trigger exile library counter types oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Leech" oracle 84bb960c-c34e-4979-8c0f-893c85cee27d
+def "Stand-in Queen" oracle b03d6bc2-d9f1-4d03-b1b3-77993bec6547
+
+[setup]
+card p1 hand "Stand-in Queen" as @q
+card p2 library "Stand-in Forest" as @f
+card p2 library "Stand-in Island" as @i
+card p2 library "Stand-in Leech" as @l
+card p2 library "Stand-in Bear" as @b
+mana p1 {4}{W}{U}{B}
+tape pick 2 0
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @q
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l battlefield
+controller @l p1
+counter @l +1/+1 1
+has-type @l artifact
+has-type @l creature
+subtype @l Borg
+power @l 5
+toughness @l 5
+not-subtype @l Human
+zone @f library
+zone @i library
+zone @b library
+count p2 exile 0

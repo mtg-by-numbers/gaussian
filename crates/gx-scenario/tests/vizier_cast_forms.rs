@@ -382,9 +382,9 @@ fn an_optional_cost_named_as_a_mode_of_a_spell_with_no_modes_drives() {
     ok(&rich, agree, "$created_token_1.zone = battlefield");
     let (code, out) = once(&rich, "A cast $s choosing { mode_group 1 = [mode 2]; choice 0 = false; };");
     assert_eq!(code, Code::Illegal, "{out}");
-    // A third mode does not exist, and the cost needs its mana.
+    // The engine asks this spell for no mode, so it never judges a third one; the cost needs its mana.
     let (code, out) = once(&rich, "A cast $s choosing { mode_group 1 = [mode 3]; };");
-    assert_eq!(code, Code::Illegal, "{out}");
+    assert_eq!(code, Code::Unsupported, "{out}");
     let poor = c(OFFSPRING, "hand", "green: 1, colorless: 2");
     ok(&poor, m1(), "$s.zone = battlefield");
     let (code, out) = once(&poor, m2());

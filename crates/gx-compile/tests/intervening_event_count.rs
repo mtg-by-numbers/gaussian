@@ -69,6 +69,6 @@ fn an_object_event_still_refuses() {
     let dies = TriggerEvent::Attacks(Filter::Type(CardType::Creature));
     assert_eq!(
         layout::compile(&card(dies, 2), &Subtypes::default()).err(),
-        Some("engine:set of another player's zone".to_owned())
+        Some("engine:intervening if of that player".to_owned())
     );
 }

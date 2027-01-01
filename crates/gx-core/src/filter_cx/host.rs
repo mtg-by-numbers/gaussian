@@ -2,7 +2,6 @@
 //! ([`atom::HOST_REF`](gx_prog::filter::atom::HOST_REF); CR 301.5, 303.4, 608.2h).
 
 use gx_prog::filter::{Filter, host_ref::HostRef};
-use gx_state::store::{ObjRef, resolve};
 
 /// The object `source` is attached to now or, once it left the battlefield, the
 /// one it was last attached to (CR 608.2h), with its creature types (CR 205.3m,
@@ -31,8 +30,7 @@ pub(super) fn fill<G: gx_state::event::EmitStore + ?Sized>(
             },
         }
     };
-    let live = resolve(g.regions().slots, ObjRef::from_u32(host))
-        .and_then(|si| gx_view::chars::get(v, usize::from(si)));
+    let live = crate::act::lki::here(g, None, host).and_then(|si| gx_view::chars::get(v, si));
     let held = match live {
         Some(e) => Some((host, e)),
         None if gx_state::mutant::on("departed-host-types-unread") => None,
@@ -52,5 +50,6 @@ pub(super) fn fill<G: gx_state::event::EmitStore + ?Sized>(
         obj: host,
         creature_types: types,
         name: 0,
+        sig: 0,
     }
 }

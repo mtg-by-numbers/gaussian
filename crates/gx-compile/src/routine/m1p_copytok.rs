@@ -75,6 +75,10 @@ pub(crate) fn compile_except(e: &CopyExcept, st: &Subtypes) -> Result<ProgCopyEx
             b => out.add_keywords |= b,
         }
     }
+    if e.if_creature {
+        out.flags |= copy::flag::IF_CREATURE;
+    }
+    out.embalmed = e.embalmed;
     if e.add_subtypes.len() > out.add_subtypes.len() {
         return Err("engine:copy exception subtypes".into());
     }
@@ -128,6 +132,21 @@ fn push_except(c: &mut Compiled, ex: ProgCopyExcept, name: &str) -> Result<u16, 
     Ok(id)
 }
 
+/// The operand of the object `of` that is copied: a target that the body moved before is copied as it
+/// last existed, not as the card its register follows (CR 608.2h, 707.2).
+pub(crate) fn copied_operand(of: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
+    match of {
+        ObjRef::Target(i) => Ok(format!("r{}", t.copy(i))),
+        // CR 400.7j, 608.2h, 707.2: the object an activation cost moved, which its payment wrote to
+        // choice word 0 (`RECORD_PAID`).
+        ObjRef::Paid(_) if !t.trigger && crate::toggle::on("paid-copy-of-source") => {
+            Ok("ctx.self".to_owned())
+        }
+        ObjRef::Paid(_) if !t.trigger => Ok("ctx.event_a".to_owned()),
+        of => resolve_obj(of, t),
+    }
+}
+
 /// Compiles `Effect::CreateTokenCopies`.
 pub(crate) fn line(k: &CopyTokens, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     // CR 603.2, 608.2h: "a copy of that creature" copies the event's object,
@@ -135,15 +154,9 @@ pub(crate) fn line(k: &CopyTokens, c: &mut Compiled, t: &mut Text<'_>) -> Result
     if k.of == ObjRef::EventSubject {
         return crate::routine::evmember::each(c, t, |c, t, of| make(k, of, c, t));
     }
-    // CR 400.7j, 608.2h, 707.2: a copy of the object an activation cost moved,
-    // written to choice word 0 (`RECORD_PAID` + `BECAME`, read as `ctx.event_a`).
     if matches!(k.of, ObjRef::Paid(_)) && !t.trigger {
-        let of = if crate::toggle::on("paid-copy-of-source") {
-            "ctx.self"
-        } else {
-            "ctx.event_a"
-        };
-        return make(k, of, c, t);
+        let of = copied_operand(k.of, t)?;
+        return make(k, &of, c, t);
     }
     // CR 603.10a, 608.2h, 707.2: a token copy of the enchanted or equipped
     // permanent reads the host as the source left, even when that host left too.
@@ -158,9 +171,15 @@ pub(crate) fn line(k: &CopyTokens, c: &mut Compiled, t: &mut Text<'_>) -> Result
         ));
         format!("r{r}")
     } else {
-        resolve_obj(k.of, t)?
+        copied_operand(k.of, t)?
     };
-    make(k, &of, c, t)
+    // CR 608.2d, 609.3: no copy where nothing could be picked.
+    crate::routine::if_there(&of, t, |t| make(k, &of, c, t))?;
+    // The pick made for this copy alone (CR 608.2d): the body's later picks are numbered without it.
+    if k.of == ObjRef::Picked(u8::MAX) {
+        t.picked.pop();
+    }
+    Ok(())
 }
 
 /// The copies of the object `of` names.
@@ -199,37 +218,7 @@ fn make(k: &CopyTokens, of: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<
         let packed = copy::pack_op(d, k.tapped, tmpl);
         format!("CREATE_TOKEN_COPY_EXCEPT #{packed}, {of}, {who}")
     };
-    let alone = t.batched;
-    let open = |t: &mut Text<'_>, s: &str| {
-        if !alone {
-            t.lines.push(s.into());
-        }
-    };
-    match fixed {
-        Some(1) => t.lines.push(op),
-        Some(n) if n <= UNROLL => {
-            open(t, "BATCH_OPEN");
-            for _ in 0..n {
-                t.lines.push(op.clone());
-            }
-            open(t, "BATCH_CLOSE");
-        }
-        _ => {
-            let from = from.unwrap_or_else(|| "#0".to_owned());
-            let left = t.reg()?;
-            let done = t.reg()?;
-            open(t, "BATCH_OPEN");
-            t.lines.push(format!("LOAD r{left}, {from}"));
-            let head = t.pc();
-            t.lines.push(format!("LE r{done}, r{left}, #0"));
-            t.lines.push(format!("JUMP_IF r{done}, #{}", head + 5));
-            t.lines.push(op);
-            t.lines.push(format!("SUB r{left}, r{left}, #1"));
-            t.lines.push(format!("JUMP #{head}"));
-            open(t, "BATCH_CLOSE");
-        }
-    }
-    Ok(())
+    crate::routine::tokens::copies(op, d, (fixed, from), t)
 }
 
 /// Compiles `Effect::CreateTokenCopiesEach`: one `CREATE_TOKEN_COPY` per member of the

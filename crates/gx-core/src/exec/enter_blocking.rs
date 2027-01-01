@@ -12,6 +12,9 @@
 //!   - `attacker` is attacking `creature`'s layer-2 controller, a live
 //!     planeswalker that player controls, or a live battle that player protects
 //!     (CR 506.3e, 310.9c).
+//! - `ENTER_BLOCKING -, attacker, #1` says it of what the ops after it make: a marker behind their rows
+//!   (`act::joins`) puts them onto the block as they enter. The creatures of one batch need it: they are not
+//!   there before it closes.
 //! - Blocking requirements and restrictions (tapped status, flying, menace,
 //!   "can't block", etc.) are not checked (CR 509.4b).
 //! - Because `DeclareBlocker` carries the `entered` flag, `fold_declare_blocker`
@@ -32,6 +35,7 @@ use gx_view::derive::{Buffer, Source, ViewId};
 use super::super::{Exec, ExecError, SEAT_LIMIT, derive_err, live};
 use super::At;
 use crate::control::combat::{self, ty};
+use gx_prog::op::Arg;
 
 /// `DeclareBlocker` `flags` bit 1: entered blocking, not declared (CR 509.4).
 const ENTERED_BLOCKER: u8 = 2;
@@ -51,81 +55,126 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         let (op, pc) = (at.ins.op, at.pc);
-        let [a, b, _] = at.ins.args;
+        let [a, b, c] = at.ins.args;
+        if matches!(c, Arg::Imm(_)) {
+            return self.next_blocks(g, at);
+        }
         let (Some(o), Some(atk)) = (
             self.val(at.routine, a, pc, op)?,
             self.val(at.routine, b, pc, op)?,
         ) else {
             return Ok(());
         };
-        let (Some(si), Some(ai)) = (live(g, o), live(g, atk)) else {
-            return Ok(());
-        };
-        // Engine point (CR 509.4a): a creature that is not attacking is blocked too,
-        // as the first attacker.
-        let wrong = gx_state::mutant::on("non-attacker-blocked");
-        let found = attacker_row(g, atk).or_else(|| wrong.then(|| first_attacker(g)).flatten());
-        let Some((arow, target)) = found else {
-            return Ok(());
-        };
-        let atk = if wrong {
-            g.regions().combatants.get(arow).map_or(atk, |c| c.obj)
-        } else {
-            atk
-        };
-        if already_paired(g, o, arow) {
-            return Ok(());
-        }
         self.work
             .derive
             .pull(&*g, d, ViewId::Chars)
             .map_err(derive_err(pc))?;
-        let bf = zone::battlefield(g.regions().n);
-        if !on_field_phased_in(g, ai, bf) || !on_field_phased_in(g, si, bf) {
-            return Ok(());
+        let flags = self.work.derive.prog.side_flags();
+        for ev in entered_blocker(g, d, (o, atk), flags).into_iter().flatten() {
+            self.stage(ev, pc)?;
         }
-        let st = g.regions().slots.get(si).map_or(0, |s| s.status);
-        if st & status::ATTACKING != 0 {
-            return Ok(());
-        }
-        let Some((ctl, types)) = chars_ctl_types(d, si) else {
-            return Ok(());
-        };
-        // CR 506.3, 506.3a, 506.3f/g: a creature (and no battle) may block.
-        // Engine point (CR 506.3g): a creature battle may be made to block.
-        let battle = types & ty::BATTLE != 0 && !gx_state::mutant::on("battle-creature-blocks");
-        if types & ty::CREATURE == 0 || battle {
-            return Ok(());
-        }
-        // CR 506.3e, 310.9c: attacker must be attacking blocker's controller,
-        // a planeswalker that player controls, or a battle that player protects.
-        // Engine point (CR 506.3e): a creature blocks an attacker that is not
-        // attacking its controller.
-        if attacked_seat(g, (arow, target), bf) != Some(ctl)
-            && !crate::control::combat::foreign_blocker_blocks()
-        {
-            return Ok(());
-        }
-        // Engine point (CR 509.4b): a creature put onto the block never blocks.
-        if gx_state::mutant::on("entered-blocker-dropped") {
-            return Ok(());
-        }
-        let before = live_blocker_count(g, arow);
-        self.stage(
-            Event::new(K::DeclareBlocker, 0)
-                .with_a(o)
-                .with_b(atk)
-                .with_flags(ENTERED_BLOCKER),
-            pc,
-        )?;
-        // CR 509.3e: an effect that adds a blocker can trigger a count ability.
-        let seat = crate::control::step::active(g);
-        // Engine point (CR 509.3e): the added blocker stages no count row.
-        if gx_state::mutant::on("entered-blocker-count-unstaged") {
-            return Ok(());
-        }
-        self.stage(blockers_changed(atk, before, before + 1, seat), pc)
+        Ok(())
     }
+
+    /// `ENTER_BLOCKING -, attacker, #NEXT` (CR 509.4): what the ops after it put onto the battlefield in this
+    /// batch blocks `attacker` as it enters, until the next op of this kind.
+    #[cold]
+    #[inline(never)]
+    fn next_blocks<G: EmitStore>(&mut self, g: &mut G, at: &At<'_, '_>) -> Result<(), ExecError> {
+        if self.arriving.kind != 0 {
+            self.mark_arrivals(g);
+        }
+        self.arriving = Event::ZERO;
+        let atk = self.val(at.routine, at.ins.args[1], at.pc, at.ins.op)?;
+        // Engine point (CR 509.4): what a batch makes enters without blocking.
+        let dropped = gx_state::mutant::on("batch-blocker-dropped");
+        if let Some(atk) = atk.filter(|&a| !dropped && attacker_row(g, a).is_some()) {
+            self.arriving = crate::act::joins::blocks(atk);
+        }
+        Ok(())
+    }
+}
+
+/// The rows that put creature `o`, on the battlefield, onto the block of `atk` without declaring it, none
+/// for one that enters but never blocks (CR 506.3, 509.4).
+/// Caller pulled `ViewId::Chars`.
+pub(crate) fn entered_blocker<G: EmitStore + Source>(
+    g: &mut G,
+    d: &G::Derived,
+    (o, atk): (u32, u32),
+    flags: u32,
+) -> [Option<Event>; 3]
+where
+    G::Derived: Buffer,
+{
+    let [block, count] = pair(g, d, o, atk).unwrap_or([None; 2]);
+    let noted = block.and_then(|b| combat::history::made_blocked(g, flags, b.b));
+    [block, count, noted]
+}
+
+/// [`entered_blocker`], with `None` for no block.
+fn pair<G: EmitStore + Source>(
+    g: &mut G,
+    d: &G::Derived,
+    o: u32,
+    atk: u32,
+) -> Option<[Option<Event>; 2]>
+where
+    G::Derived: Buffer,
+{
+    let (si, ai) = (live(g, o)?, live(g, atk)?);
+    // Engine point (CR 509.4a): a creature that is not attacking is blocked too,
+    // as the first attacker.
+    let wrong = gx_state::mutant::on("non-attacker-blocked");
+    let found = attacker_row(g, atk).or_else(|| wrong.then(|| first_attacker(g)).flatten());
+    let (arow, target) = found?;
+    let atk = if wrong {
+        g.regions().combatants.get(arow).map_or(atk, |c| c.obj)
+    } else {
+        atk
+    };
+    if already_paired(g, o, arow) {
+        return None;
+    }
+    let bf = zone::battlefield(g.regions().n);
+    if !on_field_phased_in(g, ai, bf) || !on_field_phased_in(g, si, bf) {
+        return None;
+    }
+    let st = g.regions().slots.get(si).map_or(0, |s| s.status);
+    if st & status::ATTACKING != 0 {
+        return None;
+    }
+    let (ctl, types) = chars_ctl_types(d, si)?;
+    // CR 506.3, 506.3a, 506.3f/g: a creature (and no battle) may block.
+    // Engine point (CR 506.3g): a creature battle may be made to block.
+    let battle = types & ty::BATTLE != 0 && !gx_state::mutant::on("battle-creature-blocks");
+    if types & ty::CREATURE == 0 || battle {
+        return None;
+    }
+    // CR 506.3e, 310.9c: attacker must be attacking blocker's controller,
+    // a planeswalker that player controls, or a battle that player protects.
+    // Engine point (CR 506.3e): a creature blocks an attacker that is not
+    // attacking its controller.
+    if attacked_seat(g, (arow, target), bf) != Some(ctl)
+        && !crate::control::combat::foreign_blocker_blocks()
+    {
+        return None;
+    }
+    // Engine point (CR 509.4b): a creature put onto the block never blocks.
+    if gx_state::mutant::on("entered-blocker-dropped") {
+        return None;
+    }
+    let before = live_blocker_count(g, arow);
+    let block = Event::new(K::DeclareBlocker, 0)
+        .with_a(o)
+        .with_b(atk)
+        .with_flags(ENTERED_BLOCKER);
+    // CR 509.3e: an effect that adds a blocker can trigger a count ability.
+    let seat = crate::control::step::active(g);
+    // Engine point (CR 509.3e): the added blocker stages no count row.
+    let count = (!gx_state::mutant::on("entered-blocker-count-unstaged"))
+        .then(|| blockers_changed(atk, before, before + 1, seat));
+    Some([Some(block), count])
 }
 
 impl Exec<'_> {
@@ -183,6 +232,10 @@ impl Exec<'_> {
             // Engine point (CR 509.3c): the effect announces nothing.
             if !gx_state::mutant::on("become-blocked-unannounced") {
                 self.stage(blockers_changed(m.obj, 0, 1, seat), pc)?;
+            }
+            let flags = self.work.derive.prog.side_flags();
+            if let Some(ev) = combat::history::made_blocked(g, flags, m.obj) {
+                self.stage(ev, pc)?;
             }
         }
         Ok(())

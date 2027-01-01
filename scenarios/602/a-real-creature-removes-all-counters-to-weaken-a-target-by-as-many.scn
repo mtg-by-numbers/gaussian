@@ -1,0 +1,36 @@
+# A real creature (Oracle id ba3bfe0c) removes both its +1/+1 counters: the target gets -1/-1 for each (CR 608.2h).
+# No one announces the number of "all counters": it is what the source has as the cost is paid (CR 122.8, 601.2h), and the
+# effect reads it (CR 608.2h).
+scenario a-real-creature-removes-all-counters-to-weaken-a-target-by-as-many
+cites 602.2b 608.2h
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost counter x oracle multiplayer
+def "Stand-in Device A" oracle ba3bfe0c-2bd6-469c-802c-440b7caf7fb5
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Device A" as @s counter +1/+1 2
+card p2 battlefield "Stand-in Bear" as @t counter +1/+1 2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 1 target @t
+
+[expect]
+stats @s 5 5
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @t 2 2

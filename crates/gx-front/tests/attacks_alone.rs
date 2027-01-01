@@ -6,7 +6,7 @@
 
 gx_alloc::install!();
 
-use gx_front::ir::ability::{Ability, TriggerEvent};
+use gx_front::ir::ability::{Ability, Alone, TriggerEvent};
 use gx_front::ir::filter::{CardType, Filter, ObjRef};
 use gx_front::json;
 use gx_front::lower;
@@ -31,7 +31,6 @@ fn card(event: &str) -> FaceRec {
     }
 }
 
-
 fn event(ev: &str) -> Result<TriggerEvent, String> {
     let c = lower::lower(&card(ev))?;
     match &c.abilities[..] {
@@ -50,7 +49,10 @@ fn the_source_attacking_alone_lowers() {
     let got = event(&alone(r#"{"kind":"SameObject","args":{"kind":"Source"}}"#));
     assert_eq!(
         got,
-        Ok(TriggerEvent::AttacksAlone(Filter::SameObject(ObjRef::Source)))
+        Ok(TriggerEvent::AttacksAlone(
+            Filter::SameObject(ObjRef::Source),
+            Alone::Combat
+        ))
     );
 }
 
@@ -60,7 +62,10 @@ fn a_creature_attacking_alone_lowers() {
     let got = event(&alone(r#"{"kind":"CardType","args":"Creature"}"#));
     assert_eq!(
         got,
-        Ok(TriggerEvent::AttacksAlone(Filter::Type(CardType::Creature)))
+        Ok(TriggerEvent::AttacksAlone(
+            Filter::Type(CardType::Creature),
+            Alone::Combat
+        ))
     );
 }
 
@@ -96,13 +101,41 @@ fn source_or_commander_attacking_alone_splits_without_overlap() {
     let any = format!(r#"{{"AnyOf":[{},{}]}}"#, alone(cmd), alone(SELF));
     let c = lower::lower(&card(&any)).expect("lowers");
     let [
-        Ability::Triggered { event: TriggerEvent::AttacksAlone(first), .. },
-        Ability::Triggered { event: TriggerEvent::AttacksAlone(second), .. },
+        Ability::Triggered {
+            event: TriggerEvent::AttacksAlone(first, Alone::Combat),
+            ..
+        },
+        Ability::Triggered {
+            event: TriggerEvent::AttacksAlone(second, Alone::Combat),
+            ..
+        },
     ] = &c.abilities[..]
     else {
         panic!("two attack-alone triggers expected, got {:?}", c.abilities)
     };
     assert_eq!(*second, Filter::SameObject(ObjRef::Source));
-    let Filter::AllOf(parts) = first else { panic!("{first:?}") };
+    let Filter::AllOf(parts) = first else {
+        panic!("{first:?}")
+    };
     assert!(parts.contains(&Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)))));
+}
+
+/// "Attacks a player alone": alone against the player it attacks, whatever else attacks (CR 508.1b).
+/// Any narrower set of players refuses.
+#[test]
+fn a_creature_attacking_a_player_alone() {
+    let of = |defenders: &str| {
+        event(&format!(
+            r#"{{"Attack":{{"attackers":{{"kind":"CardType","args":"Creature"}},
+                "by":null,"defenders":{{"PlayersAttackedAlone":{defenders}}}}}}}"#
+        ))
+    };
+    assert_eq!(
+        of(r#"{"kind":"All"}"#),
+        Ok(TriggerEvent::AttacksAlone(
+            Filter::Type(CardType::Creature),
+            Alone::Player
+        ))
+    );
+    assert!(of(r#"{"kind":"One","args":{"kind":"AbilityController"}}"#).is_err());
 }

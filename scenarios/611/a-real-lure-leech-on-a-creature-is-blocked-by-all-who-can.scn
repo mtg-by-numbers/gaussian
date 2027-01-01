@@ -1,0 +1,45 @@
+# CR 611.1, 509.1c: every creature of p2 that can block the bear with the Aura has to.
+scenario a-real-lure-leech-on-a-creature-is-blocked-by-all-who-can
+cites 611.1
+source cr-rule 611.1
+seats 4
+format commander
+tag continuous effect aura special-action block oracle multiplayer
+def "Lure Leech" oracle 3b2206ed-55e9-4735-b969-59d9e089bb10
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Lure Leech" as @l
+card p1 battlefield "Plain Bear" as @bear
+card p2 battlefield "Hill Brute" as @a
+card p2 battlefield "Hill Brute" as @b
+mana p1 {G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @l target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered block @a @bear
+offered block @b @bear
+decision p2 blockers

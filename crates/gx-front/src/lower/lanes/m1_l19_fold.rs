@@ -16,9 +16,6 @@ use super::m1_thisway::with;
 use crate::json::Value;
 use crate::lower::{args, empty, kind};
 
-/// The parser kinds this lane lowers: none.
-pub const KINDS: &[&str] = &[];
-
 /// This lane's hooks: none; [`fold_optional`] is asked by `m1_l19`.
 pub const HOOKS: Hooks = Hooks::NONE;
 

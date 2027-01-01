@@ -1,0 +1,72 @@
+# p1 exiles a card from hand as a cost (Oracle id 4421ab7d-6d9b-4edd-b5a0-53a8ed84da6f) and gives a land
+# a mana ability until that card is cast from exile. The card goes to the graveyard and then to p1's
+# hand without being cast. Cast from there it is not cast from exile, so the land keeps the ability
+# (CR 611.2a, 400.7). What a second card gave it ends as that one is cast from exile.
+scenario a-real-ability-of-a-land-stays-for-good-once-the-exiled-card-has-left-exile-uncast
+cites 611.2a
+source cr-rule 611.2a
+seats 4
+format commander
+tag exile cast mana layers oracle multiplayer
+def "Stand-in Doom" oracle 4421ab7d-6d9b-4edd-b5a0-53a8ed84da6f
+def "Green Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Doom" as @doom
+card p1 hand "Stand-in Doom" as @twin
+card p1 battlefield "Green Grove" as @land
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+mana p1 {26}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @doom target @land
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op MOVE @doom graveyard
+
+[expect]
+zone @doom graveyard
+offered activate @land 1
+
+[actions]
+p1 op MOVE @doom hand
+p1 cast @doom
+
+[expect]
+zone @doom stack
+offered activate @land 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @twin target @land
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @twin exile
+offered activate @land 1
+offered activate @land 2
+
+[actions]
+p1 cast @twin as impulse
+
+[expect]
+zone @twin stack
+offered activate @land 1
+not-offered activate @land 2

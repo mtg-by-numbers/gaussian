@@ -1,0 +1,82 @@
+# Four seats. CR 603.3 (ruling 2019-07-12): a real hexproof land (Oracle id
+# 134d5b82-7940-4b33-a922-7f9d1f403e50) enters tapped and triggers to sacrifice
+# two lands. When p1 plays it controlling two other lands and a creature, the
+# lands are offered (not the creature) and sacrificing the two other lands keeps
+# it on the battlefield. When p2 plays a copy controlling only one other land, p2
+# must sacrifice both lands including itself (ruling 2019-07-12).
+scenario real-precon-enters-sacrifice-two-lands-134d5b82-a2
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle land trigger sacrifice multiplayer
+def "Stand-in Field" oracle 134d5b82-7940-4b33-a922-7f9d1f403e50
+def "Stand-in Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Field" as @f1
+card p1 battlefield "Stand-in Meadow" as @l1
+card p1 battlefield "Stand-in Meadow" as @l2
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 hand "Stand-in Field" as @f2
+card p2 battlefield "Stand-in Meadow" as @p2_l1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @f1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @l1
+offered choose @l2
+offered choose @f1
+not-offered choose @bear
+
+[actions]
+p1 choose @l1
+p1 choose @l2
+
+[expect]
+zone @l1 graveyard
+zone @l2 graveyard
+zone @f1 battlefield
+tapped @f1
+zone @bear battlefield
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 play @f2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @p2_l1
+offered choose @f2
+not-offered choose done
+
+[actions]
+p2 choose @p2_l1
+p2 choose @f2
+
+[expect]
+zone @p2_l1 graveyard
+zone @f2 graveyard

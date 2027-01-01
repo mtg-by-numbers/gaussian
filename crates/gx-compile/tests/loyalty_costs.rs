@@ -189,6 +189,7 @@ fn every_pool_loyalty_ability_is_a_stack_ability() {
     let st = Subtypes::default();
     let (mut seen, mut adding, mut ids) = (0, 0, Vec::new());
     for l in all.iter() {
+        st.next_judged();
         let Ok(row) = layout::compile(&l.card, &st) else {
             continue;
         };

@@ -1,0 +1,68 @@
+# Whenever this creature or another Spirit its controller controls becomes the target of a spell, it
+# phases out (CR 702.26b): the Spirit that was targeted does, and the source, targeted by nothing,
+# stays. The spell then has no legal target (CR 608.2b), and a Spirit of another player hears nothing.
+scenario a-real-creature-that-becomes-a-target-phases-out-and-another-does-not
+cites 702.26b
+source cr-rule 702.26b
+seats 2
+format duel
+tag trigger target phasing oracle
+def "Stand-in King" oracle 3ee451e7-2b2f-4ce7-af96-540bba555c60
+def "Stand-in Spirit" oracle bddb6b9b-5120-48d2-a57f-eb5d46d38cec
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Stand-in King" as @king
+card p1 battlefield "Stand-in Spirit" as @mine
+card p2 battlefield "Stand-in Spirit" as @theirs
+card p2 hand "Stand-in Growth" as @a
+card p2 hand "Stand-in Growth" as @b
+mana p2 {G}{G}
+turn p2 main2
+priority p2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+
+[actions]
+p2 cast @b target @theirs
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+power @theirs 4
+
+[actions]
+p2 cast @a target @mine
+
+[expect]
+stack 2
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+stack 1
+phased-out @mine
+phased-in @king
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+zone @a graveyard
+
+[actions]
+p2 pass-to p1 upkeep
+p1 pass
+p2 pass
+
+[expect]
+phased-in @mine
+count p1 battlefield 3

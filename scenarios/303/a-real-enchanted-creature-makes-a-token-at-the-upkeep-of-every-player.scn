@@ -1,0 +1,62 @@
+# Four seats. A real creature (db2af2b0-a5aa-4e4a-b5bc-52a5ac3968fc) with an Aura (090d88a9-7f2d-4bd1-a30a-7c48d05068be) makes a token at p2's upkeep and one at p3's. One
+# without an Aura makes none.
+scenario a-real-enchanted-creature-makes-a-token-at-the-upkeep-of-every-player
+cites 303.4
+source cr-rule 303.4
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Druid" oracle db2af2b0-a5aa-4e4a-b5bc-52a5ac3968fc
+def "Card Aura" oracle 090d88a9-7f2d-4bd1-a30a-7c48d05068be
+
+[setup]
+card p1 battlefield "Card Druid" as @w
+card p1 battlefield "Card Druid" as @v
+card p1 battlefield "Card Aura" attached @w as @u
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0
+tokens p1 1
+
+[actions]
+p2 pass-to p3 upkeep
+
+[expect]
+stack 1
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+stack 0
+tokens p1 2

@@ -1,0 +1,39 @@
+# 0d2fa39a-9cac-4a1f-bb1e-b6162e6d5169 exiles a creature card of a graveyard and makes a token
+# copy of it, with what the text changes (CR 608.2h, 707.2, 707.9).
+scenario a-real-token-copy-of-a-card-exiled-from-a-graveyard-is-that-card-0d2fa39a
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag copy token oracle multiplayer
+def "Maker" oracle 0d2fa39a-9cac-4a1f-bb1e-b6162e6d5169
+def "Quick Raider" oracle 29f22168-21aa-4ca9-ab72-b09396a12c76
+
+[setup]
+card p1 battlefield "Maker" as @s
+card p1 graveyard "Quick Raider" as @x
+await-copy @t @x
+mana p1 {W}{W}{W}{W}{W}{W}
+mana p1 {U}{U}{U}{U}{U}{U}
+mana p1 {B}{B}{B}{B}{B}{B}
+mana p1 {R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 6 x 2 target @x
+p1 choose @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x exile
+tokens p1 1 creature
+stats @t 4 4
+subtype @t Zombie

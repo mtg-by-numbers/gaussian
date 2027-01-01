@@ -1,0 +1,25 @@
+# A permanent (Oracle id 09c96077) makes every spell cost {1} more. p1 has two mana, enough for the evoke
+# cost of a creature (Oracle id 52867cdd) but not for the tax beside it: no cast is offered (CR 118.9d,
+# 601.2f).
+scenario a-real-evoke-cost-is-not-payable-under-a-tax-without-the-mana-for-it
+cites 702.74a 601.2f
+source cr-rule 702.74a
+seats 4
+format commander
+tag oracle cost multiplayer
+def "Twin Ember" oracle 52867cdd-8bf2-4cae-bb8d-0f16a18a455b
+def "Tax Orb" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+
+[setup]
+card p1 hand "Twin Ember" as @s
+card p3 battlefield "Tax Orb"
+mana p1 {R}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered cast @s

@@ -1,0 +1,48 @@
+# A token made as a copy of a face-down creature is a face-up 2/2 with no name or cost; the creature
+# stays unknown to the others and turns up as the 7/6 on the card, the token doesn't change
+# (CR 707.2, 708.2, 708.5).
+scenario a-token-copy-of-a-face-down-creature-is-a-plain-two-two
+cites 708.5 708.8
+source cr-rule 708.5
+seats 3
+format duel
+tag face-down copy multiplayer oracle
+def "Hidden Giant" oracle 3607d700-5a05-4e68-8863-3514c68566ef
+def "Echo" oracle 9e2adca5-f39c-4a09-bcce-8238ebac2c4a
+
+[setup]
+card p2 hand "Hidden Giant" as @down
+card p2 hand "Echo" as @echo
+mana p2 {3}{U}{U}{U}{6}{G}
+await-copy @tok @down
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @down as face-down
+p2 pass
+p3 pass
+p1 pass
+p2 cast @echo target @down
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+tokens p2 1 creature
+stats @tok 2 2
+face-up @tok
+mana-value @tok 0
+face-down @down
+not-known @down p1
+not-known @down p3
+
+[actions]
+p2 play @down up
+
+[expect]
+stats @down 7 6
+stats @tok 2 2

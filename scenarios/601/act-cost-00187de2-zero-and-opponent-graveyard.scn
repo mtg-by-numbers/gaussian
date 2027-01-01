@@ -1,0 +1,36 @@
+# CR 601.2f, 701.46a: 0 instants or sorceries in p1's graveyard (only 3 in p2's and 2 creatures in p1's) leave 00187de2 at {7}{U}.
+scenario act-cost-00187de2-zero-and-opponent-graveyard
+cites 601.2f 701.46a
+source cr-rule 601.2f
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle 00187de2-bc48-4137-97d8-a9a0fafc76c1
+def "Plain Spell One" oracle 0544b707-ec67-43e3-a25d-fd7005ab673d
+def "Plain Scorpion" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 battlefield "Cost Subject" as @src
+card p1 graveyard "Plain Scorpion" x 2
+card p2 graveyard "Plain Spell One" x 3
+mana p1 {7}{U}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+offered activate @src 0
+
+[actions]
+p1 activate @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+counter @src +1/+1 4

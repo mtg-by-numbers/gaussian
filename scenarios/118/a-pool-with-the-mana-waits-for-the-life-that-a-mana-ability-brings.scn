@@ -1,0 +1,37 @@
+# A pool holds the mana of an ability that costs two life too (Oracle id 1cfc7b12), and its player has one. An
+# artifact (Oracle id 1b3d7fce) that is tapped for mana nobody needs gives the other.
+scenario a-pool-with-the-mana-waits-for-the-life-that-a-mana-ability-brings
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost mana life oracle
+def "Stand-in Ruler" oracle 1cfc7b12-a595-492d-81ee-bd100ba7de6a
+def "Stand-in Charm" oracle 1b3d7fce-e9fe-4176-9d9a-472415826cdd
+
+[setup]
+card p1 battlefield "Stand-in Ruler" as @s
+card p1 battlefield "Stand-in Charm" as @charm
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+life p1 1
+mana p1 {1}{B}
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @s 0
+
+[actions]
+p1 activate @s ability 0
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 activate @charm
+
+[expect]
+life p1 0

@@ -21,6 +21,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     &[
         "each-player-loses-life-for-the-creatures-they-control",
         "a-real-spell-has-each-opponent-sacrifice-the-greatest-of-their-own",
+        "a-real-enchantment-has-opponents-sacrifice-and-those-who-cannot-discard",
+    ],
+), (
+    M::BoundCountIsControllers,
+    &["608.2h"],
+    &[
+        "a-real-sorcery-damages-each-player-and-their-creatures-by-their-own-number",
+        "a-real-sorcery-makes-two-faeries-for-each-opponent-who-lost-a-creature",
     ],
 )];
 

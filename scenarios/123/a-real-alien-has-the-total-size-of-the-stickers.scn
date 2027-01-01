@@ -1,0 +1,94 @@
+# A 5/1 and a 3/6 sticker are on two permanents of its controller, one of them no creature, and another 5/1 on a creature
+# that an opponent controls. It becomes 8/7 as combat begins, for as long as it is there.
+scenario a-real-alien-has-the-total-size-of-the-stickers
+cites 123.8a
+source cr-rule 123.8a
+seats 4
+format commander
+tag sticker oracle multiplayer
+def "Stand-in Sheet" oracle eb980d94-2860-4fe5-85e0-2757985721f1
+def "Stand-in Sheet Two" oracle eb980d94-2860-4fe5-85e0-2757985721f1
+def "Stand-in Wall" oracle 41b05346-8531-4086-96a5-e973aff150cb
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Stand" oracle 85abdc70-6fab-4d44-b286-b044eb839c5e
+def "Stand-in Alien" oracle 183a9488-e21f-448b-8b69-e53b56fa0a56
+def "Trade Pact" oracle 68227969-39cf-42cf-b3b8-cf8a04647d7e
+
+[setup]
+card p1 command "Stand-in Sheet" as @s
+card p1 command "Stand-in Sheet Two" as @s2
+card p1 battlefield "Stand-in Wall" as @w1
+card p1 battlefield "Stand-in Wall" as @w2
+card p1 battlefield "Stand-in Wall" as @w3
+card p1 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Bear" as @x
+card p1 battlefield "Stand-in Stand" as @t
+card p1 battlefield "Stand-in Alien" as @a
+card p1 hand "Trade Pact" as @p
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}{G}{9}{9}
+tickets p1 20
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 activate @w1 ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @b
+p1 choose 18
+p1 cast @p target @b target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @w2 ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @t
+p1 choose 8
+p1 activate @w3 ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @w3
+p1 choose 9
+
+[expect]
+controller @b p2
+stats @w3 3 6
+stats @a 3 3
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+stats @a 8 7
+stats @b 5 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+stats @a 8 7

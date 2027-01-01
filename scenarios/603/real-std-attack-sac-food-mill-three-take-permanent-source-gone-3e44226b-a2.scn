@@ -1,0 +1,91 @@
+# CR 603.3, 113.7a (rulings 2024-04-12, 2024-11-08): a real {2}{G}{G} 5/5
+# trample Plant Druid (Oracle id 3e44226b-51a2-4099-aff8-a5befab720cb) triggers
+# on attack to optionally sacrifice a Food, mill three cards, and optionally
+# put a permanent card from among them into hand. Destroyed in response to its
+# attack trigger, p1 still sacrifices a non-token Food artifact creature, mills
+# a Bear, Forest, and instant Bolt, and is offered only the two permanents (not
+# Bolt), putting Bear into hand. Four seats.
+scenario real-std-attack-sac-food-mill-three-take-permanent-source-gone-3e44226b-a2
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger attack sacrifice food mill permanent source-gone
+def "Stand-in Druid" oracle 3e44226b-51a2-4099-aff8-a5befab720cb
+def "Stand-in Food" oracle 10b8d4c7-7553-4d76-b643-d98b80701e13
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Druid" as @druid
+card p1 battlefield "Stand-in Food" as @food tapped
+card p1 library "Stand-in Bear" as @m1
+card p1 library "Stand-in Bolt" as @m2
+card p1 library "Stand-in Wood" as @m3
+card p1 library "Filler Card" x 8
+card p2 battlefield "Stand-in Swamp" as @s1
+card p2 battlefield "Stand-in Swamp" as @s2
+card p2 battlefield "Stand-in Swamp" as @s3
+card p2 hand "Stand-in Doom" as @kill
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @druid p2
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 activate @s1
+p2 activate @s2
+p2 activate @s3
+p2 cast @kill target @druid
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @druid graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @food
+
+[actions]
+p1 choose @food
+
+[expect]
+zone @food graveyard
+decision p1 choose
+offered choose @m1
+offered choose @m3
+not-offered choose @m2
+offered choose done
+
+[actions]
+p1 choose @m1
+
+[expect]
+zone @m1 hand
+zone @m2 graveyard
+zone @m3 graveyard

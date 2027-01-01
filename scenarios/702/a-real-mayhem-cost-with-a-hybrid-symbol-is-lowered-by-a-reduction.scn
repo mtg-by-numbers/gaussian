@@ -1,0 +1,41 @@
+# A permanent (Oracle id f2fcef65) makes every spell cost {1} less: the mayhem cost of a discarded creature
+# card (Oracle id b5b43d01) takes two mana, the hybrid symbol and one generic (CR 118.9d, 601.2f).
+scenario a-real-mayhem-cost-with-a-hybrid-symbol-is-lowered-by-a-reduction
+cites 702.187b 601.2f
+source cr-rule 702.187b
+seats 4
+format commander
+tag oracle cost multiplayer
+def "Roof Raider" oracle b5b43d01-fce6-4a00-9c19-7a7e2a09d833
+def "Pit Hound" oracle 64aa732c-d939-48c7-b1d6-c73fa1eedb40
+def "Ease Orb" oracle f2fcef65-4873-4b1f-a257-b8648097c990
+
+[setup]
+card p1 hand "Roof Raider" as @s
+card p1 battlefield "Pit Hound" as @hound
+card p3 battlefield "Ease Orb"
+mana p1 {G}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @hound discard @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable-as @s yard-cost
+
+[actions]
+p1 cast @s as yard-cost
+p1 choose 1
+
+[expect]
+zone @s stack
+pool p1 0

@@ -117,7 +117,7 @@ fn the_events_amount_still_refuses() {
             3,
         )
         .err(),
-        Some("engine:intervening if Compare".to_owned())
+        Some("engine:intervening if reads Le".to_owned())
     );
 }
 

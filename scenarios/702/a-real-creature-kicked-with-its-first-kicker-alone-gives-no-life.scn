@@ -1,0 +1,40 @@
+scenario a-real-creature-kicked-with-its-first-kicker-alone-gives-no-life
+cites 702.33f 614.1c
+source cr-rule 702.33f
+seats 2
+format duel
+tag cast kicker entry ability trigger oracle
+def "Dusk Volver" oracle 639d16ed-daa4-4c8d-8550-5c9a29f4d9fe
+
+[setup]
+card p1 hand "Dusk Volver" as @e
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e kick 1 kick 0
+p1 pass
+p2 pass
+
+[expect]
+stats @e 4 4
+has-keyword @e trample
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @e p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p2 16
+life p1 20
+stack 0

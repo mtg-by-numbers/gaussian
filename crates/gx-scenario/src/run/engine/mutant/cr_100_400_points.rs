@@ -37,6 +37,29 @@ group! {
     InstantCardEnters,
     /// Every zone is public (CR 400.2).
     EveryZonePublic,
+    /// Nobody knows a card once it is put into a library, though every player saw it go to its place
+    /// there (CR 400.2).
+    PublicCardLost,
+    /// Every player knows the order of cards put into a library together (CR 401.4).
+    TogetherSeen,
+    /// A card that every player saw moved in a library, or out of a revealed hand, is lost to who
+    /// knew it (CR 401.2).
+    ShownCardLost,
+    /// A card known to all stays known to them on the bottom of a library though its owner looked at it with
+    /// others and took one of them unseen (wrong, CR 401.2).
+    LeftCardStaysKnown,
+    /// A card its owner picks out of sight for their library is followed there by who knew it in
+    /// their hand (CR 401.2).
+    UnseenPickFollowed,
+    /// A token put under a library beside a card hides which place the card has (CR 401.4).
+    TokenHidesCard,
+    /// A card that every player saw go to a hand is known there to its owner alone (CR 400.2).
+    ReturnedCardLostInHand,
+    /// A hand that a card left unseen stays known to who had seen it, so what is missing names the
+    /// card (CR 402.3).
+    HandKnownAfterUnseenLeft,
+    /// The only card of a hand, put into a library, is lost to who knew the hand (CR 402.3).
+    OnlyCardOfHandLost,
     /// A card bound for a library, hand or graveyard goes to its last
     /// controller's, not its owner's (CR 400.3).
     MoveToController,
@@ -87,6 +110,15 @@ pub const POINTS: &[(M, &str)] = &[
     (M::SiegeProtectedByController, "siege-protected-by-controller"),
     (M::InstantCardEnters, "instant-card-enters"),
     (M::EveryZonePublic, "every-zone-public"),
+    (M::PublicCardLost, "public-card-lost-in-library"),
+    (M::TogetherSeen, "cards-put-together-seen-by-all"),
+    (M::ShownCardLost, "shown-card-lost-in-library"),
+    (M::LeftCardStaysKnown, "card-left-unseen-stays-known"),
+    (M::UnseenPickFollowed, "unseen-pick-followed-into-library"),
+    (M::TokenHidesCard, "token-hides-the-card-beside-it"),
+    (M::ReturnedCardLostInHand, "returned-card-lost-in-hand"),
+    (M::HandKnownAfterUnseenLeft, "hand-known-after-an-unseen-card-left"),
+    (M::OnlyCardOfHandLost, "only-card-of-a-hand-lost-in-library"),
     (M::MoveToController, "move-to-controllers-zone"),
     (M::PermanentForgetsItsKicks, "permanent-forgets-its-kicks"),
     (M::CastPermissionDroppedOnStack, "cast-permission-dropped-on-stack"),
@@ -121,6 +153,86 @@ pub const ALL: &[(M, &[&str])] = &[
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::PublicCardLost,
+        &["400.2"],
+        &[
+            "a-real-card-put-from-a-graveyard-on-top-of-a-library-is-known-to-all",
+            "a-real-creature-put-under-its-owners-library-is-known-to-all",
+            "one-real-exiled-card-put-under-a-library-is-known-to-all",
+            "a-real-sweep-under-the-libraries-hides-the-order-of-two-and-not-a-card-alone",
+        ],
+    ),
+    (
+        M::TogetherSeen,
+        &["401.4"],
+        &["two-cards-put-on-a-library-together-are-known-to-their-owner-alone"],
+    ),
+    (
+        M::ShownCardLost,
+        &["401.2"],
+        &[
+            "a-real-top-card-all-know-is-followed-to-the-bottom-until-a-shuffle",
+            "a-real-card-picked-from-a-revealed-hand-is-known-third-from-the-top",
+            "a-real-top-card-all-know-that-is-not-taken-is-known-on-the-bottom",
+            "a-real-land-revealed-and-put-on-top-is-known-there",
+            "real-revealed-top-cards-put-on-the-bottom-are-known-until-a-shuffle",
+            "a-real-top-card-revealed-as-an-opponent-casts-is-known-on-the-bottom",
+            "one-real-card-left-of-those-revealed-is-known-on-the-bottom-and-of-two-the-order-is-not",
+            "one-real-card-left-in-a-random-order-is-known-on-the-bottom-and-two-are-not",
+            "a-real-end-steps-revealed-top-card-is-known-on-the-bottom",
+            "real-cards-of-a-clash-put-on-the-bottom-are-known-to-all",
+            "the-one-real-card-a-player-looked-at-is-known-to-them-on-the-bottom",
+        ],
+    ),
+    (
+        M::LeftCardStaysKnown,
+        &["401.2"],
+        &["the-one-real-card-left-when-another-was-taken-unseen-is-known-to-its-owner-alone"],
+    ),
+    (
+        M::UnseenPickFollowed,
+        &["401.2"],
+        &["a-real-card-shown-in-a-hand-is-lost-when-its-owner-puts-one-on-top"],
+    ),
+    (
+        M::TokenHidesCard,
+        &["401.4"],
+        &["a-real-token-put-under-a-library-beside-a-card-hides-nothing"],
+    ),
+    (
+        M::ReturnedCardLostInHand,
+        &["400.2"],
+        &[
+            "a-real-creature-returned-to-a-hand-is-known-there-to-all",
+            "a-real-top-card-all-know-is-known-in-the-hand-that-draws-it",
+            "a-real-card-searched-for-and-revealed-is-known-in-the-hand",
+            "real-cards-revealed-from-the-top-are-known-in-the-hand",
+            "the-other-real-card-of-a-revealed-search-is-known-in-the-hand",
+            "a-real-card-an-opponent-picks-of-those-revealed-is-known-in-the-hand",
+            "a-real-card-of-one-kind-revealed-from-a-look-is-known-in-the-hand",
+            "a-real-top-card-that-may-be-revealed-is-known-in-the-hand",
+            "a-revealed-real-card-that-could-have-entered-is-known-in-the-hand",
+        ],
+    ),
+    (
+        M::HandKnownAfterUnseenLeft,
+        &["402.3"],
+        &[
+            "a-real-hand-that-loses-a-card-unseen-is-known-to-its-owner-alone",
+            "a-real-shown-hand-that-loses-a-card-unseen-hides-which-is-left",
+            "a-real-card-exiled-face-down-from-a-shown-hand-hides-which-is-left",
+            "a-real-card-cast-face-down-from-a-shown-hand-hides-which-it-is",
+        ],
+    ),
+    (
+        M::OnlyCardOfHandLost,
+        &["402.3"],
+        &[
+            "the-only-real-card-of-a-hand-is-known-on-top-of-the-library",
+            "the-only-real-card-of-a-shown-hand-is-known-face-down-in-exile",
+        ],
+    ),
     (
         M::ProtectorMayAttack,
         &["310.9b"],
@@ -210,6 +322,15 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SiegeProtectedByController, "gx-core::control::sba"),
     (M::InstantCardEnters, "gx-core::act::entering"),
     (M::EveryZonePublic, "gx-state::zone"),
+    (M::PublicCardLost, "gx-state::zone"),
+    (M::TogetherSeen, "gx-core::act"),
+    (M::ShownCardLost, "gx-state::zone"),
+    (M::LeftCardStaysKnown, "gx-core::exec"),
+    (M::UnseenPickFollowed, "gx-state::zone"),
+    (M::TokenHidesCard, "gx-core::act"),
+    (M::ReturnedCardLostInHand, "gx-state::zone"),
+    (M::HandKnownAfterUnseenLeft, "gx-core::act"),
+    (M::OnlyCardOfHandLost, "gx-core::act"),
     (M::MoveToController, "gx-core::exec"),
     (M::PermanentForgetsItsKicks, "gx-state::zone"),
     (M::CastPermissionDroppedOnStack, "gx-state::event"),

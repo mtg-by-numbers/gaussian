@@ -7,8 +7,9 @@ use gx_core::control::{DecisionKind, Topic};
 use gx_core::marks::link;
 use gx_encode::facts::CardFacts;
 use gx_encode::kit::{permute, restore};
+use gx_prog::chosen::kind;
 use gx_encode::view::{ActiveCe, Board, CeScope, ChosenMarks, GrantedAbility, LinkedObject, Named, ObjectMark, Pending, SeatView};
-use gx_state::event::emit::{RECORD_WORDS, ce_flag, ce_scope, dur, face_change, record_to_words, with_protector};
+use gx_state::event::emit::{RECORD_WORDS, ce_flag, ce_scope, combat_at, dur, face_change, record_to_words, with_protector};
 use gx_state::event::{Event, EventKind as K, emit};
 use gx_state::journal::NoJournal;
 use gx_state::scratch::n4::Scratch;
@@ -160,6 +161,112 @@ fn granted_abilities_and_continuous_effects() {
     }
 }
 
+/// CR 611.2a: of an effect "until the end of your next turn" a seat sees whether it was made this turn, so
+/// that this turn does not end it, and never the number of a turn.
+#[test]
+fn an_effect_until_the_end_of_your_next_turn_shows_whether_it_was_made_this_turn() {
+    let mut w = World::new();
+    let o = w.mk(0, zone::battlefield(N), 0, BEAR);
+    w.em(Event::new(K::TurnBegin, 1).with_seat(0), &[]);
+    let now = w.0.turn_plan.turn_no;
+    assert!(now > 0);
+    for until in [now, now - 1] {
+        let mut r = World::rec(o, o, 105, layer::L6, 0, dur::END_OF_YOUR_NEXT_TURN);
+        r.until = until;
+        w.ce(r, &[]);
+    }
+    w.pull();
+    for seat in 0..2 {
+        let mut seen = Vec::new();
+        SeatView::new(Board::new(&mut *w.0, Some(w.1.view())), seat)
+            .continuous_effects(|c| seen.push((c.dur_kind, c.until_num, c.until_object)));
+        let row = |n| (dur::END_OF_YOUR_NEXT_TURN, n, Named::None);
+        assert_eq!(seen, [row(1), row(0)]);
+    }
+}
+
+/// CR 611.2a, 511.3: of an effect "until the next combat phase of that player ends" a seat sees whose combat
+/// phase it is, counted from itself, and whether the one it was made in goes on, which does not end it.
+#[test]
+fn an_effect_until_a_players_next_combat_ends_shows_whose_and_whether_this_one_counts() {
+    let mut w = World::new();
+    let o = w.mk(0, zone::battlefield(N), 0, BEAR);
+    w.em(Event::new(K::TurnBegin, 1).with_seat(1), &[]);
+    let (turn, phase) = (w.0.turn_plan.turn_no, w.0.combat[combat_at::PHASE_IX]);
+    let active = w.0.turn_plan.active;
+    for until in [
+        dur::combat_phase(active, phase, turn),
+        dur::OF_ITS_CONTROLLER,
+    ] {
+        let mut r = World::rec(o, o, 105, layer::L6, 0, dur::END_OF_COMBAT_OF);
+        r.until = until;
+        w.ce(r, &[]);
+    }
+    w.pull();
+    for seat in [0, 1] {
+        let mut seen = Vec::new();
+        SeatView::new(Board::new(&mut *w.0, Some(w.1.view())), seat)
+            .continuous_effects(|c| seen.push((c.dur_kind, c.until_num, c.until_object)));
+        let row = |n| (dur::END_OF_COMBAT_OF, n, Named::None);
+        assert_eq!(seen, [row(1), row(0)]);
+    }
+}
+
+/// CR 611.2a: of an effect that waits for the next turn of a player a seat sees whose turn, counted from itself.
+#[test]
+fn an_effect_for_a_players_next_turn_shows_whose() {
+    let mut w = World::new();
+    let o = w.mk(0, zone::battlefield(N), 0, BEAR);
+    let mut r = World::rec(o, o, 105, layer::L6, 0, dur::DURING_NEXT_TURN_OF);
+    r.until = 1;
+    w.ce(r, &[]);
+    w.pull();
+    for (seat, whose) in [(0, 1), (1, 0)] {
+        let mut seen = Vec::new();
+        SeatView::new(Board::new(&mut *w.0, Some(w.1.view())), seat)
+            .continuous_effects(|c| seen.push((c.dur_kind, c.until_num, c.until_object)));
+        assert_eq!(seen, [(dur::DURING_NEXT_TURN_OF, whose, Named::None)]);
+    }
+    // Of its object's controller, whoever that is by then: each seat sees that.
+    let mut w = World::new();
+    let o = w.mk(0, zone::battlefield(N), 0, BEAR);
+    r = World::rec(o, o, 105, layer::L6, 0, dur::DURING_NEXT_TURN_OF);
+    r.until = dur::OF_ITS_CONTROLLER;
+    w.ce(r, &[]);
+    w.pull();
+    for seat in [0, 1] {
+        let mut seen = Vec::new();
+        SeatView::new(Board::new(&mut *w.0, Some(w.1.view())), seat)
+            .continuous_effects(|c| seen.push((c.dur_kind, c.until_num)));
+        assert_eq!(seen, [(dur::DURING_NEXT_TURN_OF, dur::OF_ITS_CONTROLLER)]);
+    }
+}
+
+/// CR 607.2d, 614.12a, 708.2: every kind of choice that a permanent keeps is shown to each seat, a player as the
+/// viewer counts them, and of a face-down permanent to the seat alone that may look at it.
+#[test]
+fn every_kind_of_choice_a_permanent_keeps_is_shown() {
+    for (i, row) in gx_prog::chosen::ROWS.iter().enumerate() {
+        let k = i as u8 + 1;
+        assert_eq!(gx_prog::chosen::row(k).map(|r| r.link), Some(row.link));
+        let mut w = World::new();
+        let (open, down) = (w.mk(0, zone::battlefield(N), 1, BEAR), w.mk(1, zone::battlefield(N), 1, SECRET));
+        w.em(Event::new(K::TurnFaceDown, 0).with_a(down).with_cause(face_down::PLAIN), &[]);
+        for o in [open, down] {
+            w.link(o, row.link, 1);
+        }
+        w.pull();
+        for seat in 0..N as u8 {
+            let v = SeatView::new(Board::new(&mut *w.0, Some(w.1.view())), seat);
+            // Seat 1 is so many seats after the viewer.
+            let player = (1 + N as u16 - u16::from(seat)) % N as u16;
+            let value = Some(if k == kind::PLAYER { player } else { 1 });
+            assert_eq!(v.chosen_marks(0).of(k), value, "kind {k}, seat {seat}");
+            assert_eq!(v.chosen_marks(1).of(k), value.filter(|_| seat == 1), "kind {k} face down, seat {seat}");
+        }
+    }
+}
+
 #[test]
 fn links_marks_extra_faces_and_zero_alloc() {
     let mut w = World::new();
@@ -183,7 +290,7 @@ fn links_marks_extra_faces_and_zero_alloc() {
         (perm, link::CHOSEN_TYPE, 42), (perm, link::CHOSEN_COLOUR, 3), (perm, link::CHOSEN_WORD, 1),
         (perm, link::CHOSEN_SIZE, 1), (perm, link::CHOSEN_PLAYER, 2), (perm, link::EXERT, (1 << 1) | SKIP_UNTAP_BIT),
         (perm, link::DAMAGE_SEAT, 1 << 2), (perm, link::DAMAGE_SEAT_ANY, 1 << 2), (perm, link::FORETOLD, 1 | (5 << 3)),
-        (perm, link::CAST_THIS_TURN, 2), (perm, link::PLAY_PERMIT, 1 | (1 << 3) | (3 << 5)),
+        (perm, link::PLAY_PERMIT, 1 | (1 << 3) | (3 << 5)),
         (perm, link::HELD, 7), (perm, 3, link::tag(ex_pub)), (ex_pub, 4, link::tag(perm)),
         (ex_hid, 5, link::tag(perm)), (ex_hid, link::CHOSEN_TYPE, 99), (ex_hid, link::FORETOLD, 1 | (2 << 3)),
     ] { w.link(o, k, v); }
@@ -195,18 +302,20 @@ fn links_marks_extra_faces_and_zero_alloc() {
         (v.chosen_marks(0), v.chosen_marks(4), lo, ms)
     };
     let (cm0, cm_h0, lo0, ms0) = snap(&mut w, 0);
-    assert_eq!(cm0, ChosenMarks { creature_type: 42, colour: Some(3), word: Some(1), size: Some(1), player: Some(2) });
+    let of = |player| [(kind::TYPE, 42), (kind::COLOUR, 3), (kind::WORD, 1), (kind::SIZE, 1), (kind::PLAYER, player)].map(|(k, v)| (k, Some(v)));
+    let chose = |cm: &ChosenMarks| of(0).map(|(k, _)| (k, cm.of(k)));
+    assert_eq!((chose(&cm0), cm0.of(kind::NAME)), (of(2), None));
     assert_eq!(cm_h0, ChosenMarks::default());
     assert_eq!(lo0, vec![LinkedObject { source: Named::Object(0), linked: Named::Object(3), link_id: 3 }, LinkedObject { source: Named::Object(0), linked: Named::Object(3), link_id: 4 }]);
     let (cm1, cm_h1, lo1, ms1) = snap(&mut w, 1);
-    assert_eq!(cm1, ChosenMarks { player: Some(1), ..cm0 });
-    assert_eq!((cm_h1.creature_type, lo1.len()), (99, 3));
+    assert_eq!(chose(&cm1), of(1));
+    assert_eq!((cm_h1.of(kind::TYPE), lo1.len()), (Some(99), 3));
     assert!(ms0.iter().all(|m| m.kind > link::CARD.1 && m.kind != link::HELD));
     let mv = |ms: &[ObjectMark], k| ms.iter().find(|m| m.kind == k).unwrap().value;
     for (k, v0, v1) in [
         (link::EXERT, (1 << 1) | SKIP_UNTAP_BIT, 1 | SKIP_UNTAP_BIT), (link::DAMAGE_SEAT, 1 << 2, 1 << 1),
         (link::DAMAGE_SEAT_ANY, 1 << 2, 1 << 1),
-        (link::FORETOLD, 1 | (5 << 3), 5 << 3), (link::CAST_THIS_TURN, 2, 1),
+        (link::FORETOLD, 1 | (5 << 3), 5 << 3),
         (link::PLAY_PERMIT, 1 | (1 << 3) | (3 << 5), (1 << 3) | (3 << 5)),
     ] { assert_eq!((mv(&ms0, k), mv(&ms1, k)), (v0, v1)); }
     for seed in 1..=4u64 {

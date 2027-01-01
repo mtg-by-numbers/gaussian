@@ -7,14 +7,14 @@
 //! | `Transition { phase: Before, result: r }` over a sacrifice, a destroy or a `Move` to any zone but the battlefield | `ObjSet::Moved(i)`, `i` the mover's effect index | 608.2c, 400.7j, 608.2h |
 //! | `CountObjects` of `Transition { phase: After, result: r }` over a `Move` to any zone but the battlefield | `ObjSet::Moved(i)` | 608.2c, 400.7j |
 //! | `CountObjects` of `Matching { card types, Transition { phase: Before, result: r } }` over a `Move` of graveyard cards | `ObjSet::MovedWhere(i, filter)` | 608.2c, 400.7j |
-//! | `Transition { phase: After, result: r }` over an exile, read by a `ReturnAfter` (also inside the one `Optional` body the exile is first in, and inside a `ReflexiveTrigger`'s own body, whose effects count from 0; `exile_read`) | `ObjSet::Moved(i)` | 610.3a, 608.2d |
-//! | `InZone { zone: Exile, objects: Transition { phase: After, result: r } }` over an exile | `ObjSet::MovedWhere(i, Filter::Zone(Zone::Exile))` | 400.7, 406.1, 608.2c |
 //! | `Matching { filter, Transition { .. } }` the mover's own filter implies | the same `ObjSet::Moved(i)` (the filter adds nothing) | 608.2c |
 //! | `Matching { filter, Transition { phase: Before, .. } }` over a move of battlefield permanents, the tests the mover does not imply being up to three of a controller, a card type, its absence and "nontoken" (`thisway_lki`) | `ObjSet::MovedBefore(i, rest)` | 608.2h, 111.7 |
 //! | `Matching { filter, Transition { phase: After, result: r } }` over a `Mill` ("a land card was milled this way") | `ObjSet::MovedWhere(i, filter)` | 608.2c, 400.7j, 701.17a |
 //! | `Transition { phase: Before or After, result: r }` over a `Discard`, bare or in a `Matching { filter, .. }` | `ObjSet::Moved(i)`, or `ObjSet::MovedWhere(i, filter)` | 608.2c, 400.7j, 701.9a |
+//! | `CountObjects` of `Matching { subtypes only, Transition { phase: After, result: r } }` over a `Move` of permanents ("if the exiled card is a God card") | `ObjSet::MovedWhere(i, AllOf[subtypes, Card])`: the card where it is now | 108.2b, 111.6, 400.7 |
 //! | the same reads inside a spree mode's own `Spell`, whose effects count from 0 (`lower::spree`) | the same | 702.172a, 608.2c |
 //! | `Performed(r)` of a life loss, a life gain, a draw or damage | `Expr::Performed(i)`, `i` the mover's effect index | 608.2c, 119.3, 121.1 |
+//! | `CountersRemoved(r)` of a removal, `SurveilKeptOnTop(r)` of a surveil | the same: the counters that came off, the cards that stayed on top | 608.2c, 122.1, 701.25a |
 //! | `CountManaSymbols { colors, permanents you control }` | `Expr::Devotion(mask)`, bits W U B R G | 700.5 |
 //!
 //! The release names the earlier instruction by its `result` id; the IR names
@@ -29,36 +29,27 @@
 //! hands the shared lowering a copy of the ability whose nodes carry that
 //! index in an `effect` member. The `set` hook then reads the member; a node
 //! without one (no such instruction, a mover that is not a sacrifice, a
-//! destroy or a move that stays off the battlefield, a reference inside a nested body other than an `Optional`'s or a `ReflexiveTrigger`'s own, or the "after" phase of any
-//! move but an exile a `ReturnAfter` reads) refuses
+//! destroy or a move that stays off the battlefield) is `result_set`'s, or refuses
 //! `shape:this way source`. A `Matching` the mover's filter does not imply
 //! refuses `shape:matching this way`. A devotion count over any other objects
 //! refuses `shape:mana symbols`.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use super::m1_t4::raw;
+use crate::lower::total_word::raw;
 use super::entered_ref::moved;
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::ability as lower_ability;
 use crate::lower::exile_read;
 use crate::lower::result_set;
+use crate::lower::results::mover;
+use crate::lower::thisway_lki::{moves_permanents, one_permanent};
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
 use gx_ir::filter::{Filter, ObjSet, Zone};
 use gx_ir::value::Value as Num;
-
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[
-    "ObjectSet::Transition",
-    "ObjectSet::TransitionWhere",
-    "ObjectSet::Matching",
-    "ObjectSet::InZone",
-    "Expr::Performed",
-    "Expr::CountManaSymbols",
-];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
@@ -88,7 +79,7 @@ fn ability(a: &Value) -> Answer<Ability> {
         .then(|| crate::lower::ability::trigger_event(args(a).get("event")?).ok())
         .flatten();
     let mapped = || match &event {
-        Some(e) => crate::lower::evsubj::body(e, mapped),
+        Some(e) => crate::lower::evsubj::body(e, || crate::lower::dmgtrig::body(e, mapped)),
         None => mapped(),
     };
     crate::lower::thisway_lki::with_targets(a, || match mapped() {
@@ -108,18 +99,43 @@ fn ability(a: &Value) -> Answer<Ability> {
 /// (#3536).
 pub(in crate::lower) fn lowered_copy(a: &Value, copy: &Value) -> Result<Ability, Refusal> {
     let since = crate::fields::mark();
-    let lowered = lower_ability(copy);
+    let lowered = lower_ability(changed(a, copy)?);
     if lowered.is_ok() {
         crate::fields::read_rewritten(since, a, copy);
         let (ins, new) = (own_ins(a), own_ins(copy));
         crate::lower::players::willing::credit_given(since, ins, new);
-        // A first step that became two (`took::who_drew`): the steps after it line up from the end.
-        if ins.len() != new.len() {
-            let pairs = ins.iter().rev().zip(new.iter().rev());
-            pairs.for_each(|(x, y)| crate::fields::read_rewritten(since, x, y));
-        }
+        credit_steps(since, ins, new);
     }
     lowered
+}
+
+/// `copy`, when the rewrite of `a` changed something. A rewrite that names a reference it cannot
+/// resolve answers with the tree it was given: lowering that would meet the same hook again, for
+/// ever, so it is refused (CR 608.2c: the reference has no earlier instruction to read).
+fn changed<'a>(a: &Value, copy: &'a Value) -> Result<&'a Value, Refusal> {
+    if a == copy {
+        return Err(shape("this way source"));
+    }
+    Ok(copy)
+}
+
+/// Credits the steps after one that became two (`took::who_drew`) or two that became one
+/// (`m1p_choose::before_reflexive`), in this list and in those a "you may" holds: they line up
+/// from the end.
+fn credit_steps(since: crate::fields::Mark, ins: &[Value], new: &[Value]) {
+    fn held(v: &Value) -> &[Value] {
+        let body = args(v)
+            .get("body")
+            .filter(|_| kind(v) == Some("Optional"));
+        body.and_then(|b| b.get("instructions")?.arr())
+            .unwrap_or(&[])
+    }
+    for (x, y) in ins.iter().rev().zip(new.iter().rev()) {
+        if ins.len() != new.len() {
+            crate::fields::read_rewritten(since, x, y);
+        }
+        credit_steps(since, held(x), held(y));
+    }
 }
 
 /// The instructions of ability `a`'s own body (through a presentation wrapper).
@@ -138,7 +154,7 @@ pub(in crate::lower) fn lowered_trigger_copy(
     ev: &Value,
 ) -> Result<Ability, Refusal> {
     let since = crate::fields::mark();
-    let lowered = crate::lower::ability::triggered(copy, ev);
+    let lowered = crate::lower::ability::triggered(changed(x, copy)?, ev);
     if lowered.is_ok() {
         crate::fields::read_rewritten(since, x, copy);
     }
@@ -242,15 +258,16 @@ fn set(v: &Value) -> Answer<ObjSet> {
 /// A number that reads what an earlier instruction did, or devotion.
 fn number(v: &Value) -> Answer<Num> {
     match kind(v) {
-        // Of a destroy it is how many moved (`super::m1_earlier`).
-        Some("Performed") if !super::m1_earlier::marked(v) => {
+        // Of a destroy it is how many moved (`crate::lower::results`).
+        Some("Performed") if !crate::lower::results::marked(v) => {
             Some(index(v).map(|i| Num::Expr(Box::new(Expr::Performed(i)))))
         }
-        // "Each counter removed this way" is what the removal did (CR 608.2c),
+        // "Each counter removed (put) this way" is what the instruction did (CR 608.2c),
         // not what the object held: unmarked, it keeps its kind refusal.
-        Some("CountersRemoved") if v.get(EFFECT).is_some() => {
+        Some("CountersRemoved" | "CountersPlaced" | "SurveilKeptOnTop") if v.get(EFFECT).is_some() => {
             Some(index(v).map(|i| Num::Expr(Box::new(Expr::Performed(i)))))
         }
+        Some("ExcessDamage") if v.get(EFFECT).is_some() => Some(crate::lower::excess::number(v)),
         Some("CountManaSymbols") => Some(devotion(v)),
         _ => None,
     }
@@ -357,11 +374,13 @@ pub(in crate::lower) fn names_result(v: &Value) -> bool {
 pub(in crate::lower) fn refers(v: &Value) -> bool {
     match v {
         Value::Obj(m) => {
-            (matches!(kind(v), Some("Transition" | "Performed" | "CountersRemoved"))
+            ((matches!(kind(v), Some("Transition" | "CountersPlaced" | "MovedToOwnersLibrary"))
+                || doers(v).is_some())
                 && v.get(EFFECT).is_none())
                 || is_result_prop(v)
                 || crate::lower::found_read::is_read(v)
-                || super::m1_earlier::is_read(v)
+                || crate::lower::excess::is_read(v)
+                || crate::lower::results::is_read(v)
                 || result_set::is_read(v)
                 || crate::lower::players::willing::gives(v)
                 || m.iter().any(|(_, x)| refers(x))
@@ -432,6 +451,8 @@ pub(in crate::lower) type Rewrite<'a> = &'a dyn Fn(&[Value], usize) -> Swap<Vec<
 /// counted from the ability's first effect, so it is raised by `lead`
 /// (CR 603.4, 608.2c). A body reading nothing is left alone.
 pub(in crate::lower) fn shifted(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
+    let owners = by_its_owner(ins);
+    let ins = owners.as_deref().unwrap_or(ins);
     let each = super::choose_act::one_for_each(ins)
         .or_else(|| crate::lower::players::took::who_drew(ins))
         .or_else(|| crate::lower::players::willing::together(ins));
@@ -446,6 +467,124 @@ pub(in crate::lower) fn shifted(ins: &[Value], lead: usize) -> Swap<Vec<Value>> 
     Ok(Some(
         ins.iter().zip(&new).map(|(old, new)| raise(old, new, to)).collect(),
     ))
+}
+
+/// `ins` with "its owner puts it on top of their library" (`EachPlayer` of the one object's owner) as that
+/// move, and "if they do" (`MovedToOwnersLibrary`) as the count of what the move put into a library, where
+/// it is still (CR 608.2c): another zone in its place is no such move (CR 614.6). `None` when no
+/// instruction asks that of a move to the same end.
+fn by_its_owner(ins: &[Value]) -> Option<Vec<Value>> {
+    let mut asked = false;
+    let out = ins.iter().map(|x| owner_plain(x, ins, &mut asked)).collect();
+    asked.then_some(out)
+}
+
+/// A parser node.
+fn tagged(k: &str, a: Value) -> Value {
+    Value::Obj(vec![("kind".into(), Value::Str(k.into())), ("args".into(), a)])
+}
+
+/// A parser node with named members.
+fn node_of(k: &str, a: Vec<(&str, Value)>) -> Value {
+    let a = a.into_iter().map(|(k, v)| (k.to_owned(), v)).collect();
+    tagged(k, Value::Obj(a))
+}
+
+/// The move that `v` is, by the owner of the one object it moves.
+fn owned_move(v: &Value) -> Option<&Value> {
+    let a = args(v);
+    let by = a.get("players").filter(|p| kind(p) == Some("One"))?;
+    let (act, who) = (a.get("action")?, args(by));
+    let one = kind(act) == Some("Move") && kind(who) == Some("OwnerOf");
+    let of = args(act).get("objects").filter(|_| kind(v) == Some("EachPlayer"))?;
+    (one && kind(of) == Some("One") && args(of) == args(who)).then_some(act)
+}
+
+/// The end of a library that the [`owned_move`] with result `r` in `v` puts its object on.
+fn library_end(v: &Value, r: i64) -> Option<&str> {
+    let own = || {
+        let to = args(owned_move(v.get("operation")?)?).get("destination")?;
+        to.get("Library")?.get("position")?.str()
+    };
+    match v {
+        Value::Obj(m) => (v.get("result").and_then(Value::int) == Some(r))
+            .then(own)
+            .flatten()
+            .or_else(|| m.iter().find_map(|(_, x)| library_end(x, r))),
+        Value::Arr(xs) => xs.iter().find_map(|x| library_end(x, r)),
+        _ => None,
+    }
+}
+
+/// The result `r` that `c`, the condition of an `If` in `ins`, asks of a move to that end of a library.
+fn end_asked(c: &Value, ins: &[Value]) -> Option<i64> {
+    let a = args(c);
+    let r = a.get("result").filter(|_| kind(c) == Some("MovedToOwnersLibrary"))?.int()?;
+    let end = a.get("end")?.str()?;
+    (ins.iter().find_map(|x| library_end(x, r)) == Some(end)).then_some(r)
+}
+
+/// What the instruction with result `r` moved, as it is now.
+fn after(r: i64) -> Value {
+    let a = vec![("phase", Value::Str("After".into())), ("result", Value::Int(r))];
+    node_of("Transition", a)
+}
+
+/// Whether the instruction with result `r` put something into a library.
+fn put_there(r: i64) -> Value {
+    let there = vec![("zone", Value::Str("Library".into())), ("objects", after(r))];
+    // Wrong lowering (scenario mutant): the move is taken as done.
+    let test = match crate::toggle::on("earlier-put-on-top-assumed") {
+        true => "GreaterOrEqual",
+        false => "Greater",
+    };
+    let zero = tagged("Constant", Value::Int(0));
+    let more = vec![("comparison", Value::Str(test.into())), ("value", zero)];
+    let count = tagged("CountObjects", node_of("InZone", there));
+    node_of("Compare", vec![("left", count), ("test", node_of("Compare", more))])
+}
+
+/// `body` with each move of one object done as well to what the instruction with result `r` moved: a
+/// replacement may have sent the object to another public zone, where "it" is still found (CR 400.7j).
+fn and_moved(body: &Value, r: i64) -> Value {
+    let list = body.get("instructions").and_then(Value::arr).unwrap_or(&[]);
+    let mut out = list.to_vec();
+    // Wrong lowering (scenario mutant): the object is not looked for where the replacement put it.
+    let lost = crate::toggle::on("earlier-replaced-move-lost");
+    for i in list.iter().filter(|_| !lost) {
+        let Some(op) = args(i).get("operation").filter(|o| kind(o) == Some("Move")) else {
+            continue;
+        };
+        let op = with(op, "args", with(args(op), "objects", after(r)));
+        let own = with(&with(args(i), "operation", op), "result", Value::Null);
+        out.push(with(i, "args", own));
+    }
+    with(body, "instructions", Value::Arr(out))
+}
+
+/// `v` as [`by_its_owner`] reads it; `asked` is set when a condition was read.
+fn owner_plain(v: &Value, ins: &[Value], asked: &mut bool) -> Value {
+    if let Some(m) = owned_move(v) {
+        return m.clone();
+    }
+    let r = args(v).get("condition").and_then(|c| end_asked(c, ins));
+    let new = match v {
+        Value::Obj(m) => {
+            let m = m.iter().map(|(k, x)| (k.clone(), owner_plain(x, ins, asked)));
+            Value::Obj(m.collect())
+        }
+        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| owner_plain(x, ins, asked)).collect()),
+        _ => return v.clone(),
+    };
+    let Some(r) = r else {
+        return new;
+    };
+    *asked = true;
+    let mut a = with(args(&new), "condition", put_there(r));
+    if let Some(no) = args(&new).get("otherwise") {
+        a = with(&a, "otherwise", and_moved(no, r));
+    }
+    with(&new, "args", a)
 }
 
 /// `new` with each `effect` mark `old` did not have raised by `by`.
@@ -490,10 +629,20 @@ pub(in crate::lower) fn with(v: &Value, k: &str, new: Value) -> Value {
 }
 
 /// The body's instructions with every resolvable reference marked.
-fn rewrite(ins: &[Value]) -> Swap<Vec<Value>> {
+pub(in crate::lower) fn rewrite(ins: &[Value]) -> Swap<Vec<Value>> {
+    // First, since the references are resolved by lowering the instructions before them.
+    let excess = crate::lower::excess::marked(ins)?;
+    Ok(resolved(excess.as_deref().unwrap_or(ins))?.or(excess))
+}
+
+/// [`rewrite`] of the references the lane resolves by their places.
+fn resolved(ins: &[Value]) -> Swap<Vec<Value>> {
     let mut out = ins.to_vec();
     let mut changed = false;
     for (j, inst) in ins.iter().enumerate() {
+        if crate::lower::chosen::spans(ins, j) {
+            continue;
+        }
         if kind(inst) == Some("If") {
             if let Some(new) = branch(ins, j, inst)? {
                 out[j] = new;
@@ -504,8 +653,12 @@ fn rewrite(ins: &[Value]) -> Swap<Vec<Value>> {
         // CR 608.2c: the objects a loop runs over; its body reads them by their binding.
         if kind(inst) == Some("ForEachObject") {
             let set = args(inst).get("objects").unwrap_or(&Value::Null);
-            if let Some(new) = map_node(set, &mut |n| resolve(ins, j, n))? {
-                out[j] = with(inst, "args", with(args(inst), "objects", new));
+            let new = match map_node(set, &mut |n| resolve(ins, j, n))? {
+                Some(new) => Some(with(inst, "args", with(args(inst), "objects", new))),
+                None => result_set::resolve(ins, j, inst, by_place)?,
+            };
+            if let Some(new) = new {
+                out[j] = new;
                 changed = true;
             }
             continue;
@@ -536,7 +689,7 @@ fn branch(ins: &[Value], j: usize, inst: &Value) -> Swap<Value> {
         hit = true;
     }
     for arm in ["then", "otherwise"] {
-        if let Some(new) = body_arm(ins, j, a.get(arm).unwrap_or(&Value::Null), false)? {
+        if let Some(new) = body_arm(ins, j, a.get(arm).unwrap_or(&Value::Null))? {
             a = with(&a, arm, new);
             hit = true;
         }
@@ -564,24 +717,19 @@ fn effect_at(ins: &[Value], j: usize, inst: &Value) -> Swap<Value> {
         };
         return Ok(new.map(|new| with(inst, "args", with(a, "operation", new))));
     }
-    if let Some(new) = exile_read::play_cards_exiled(ins, j, op)? {
-        return Ok(Some(with(inst, "args", with(a, "operation", new))));
-    }
     let new = map_node(op, &mut |n| resolve(ins, j, n))?;
     Ok(new.map(|new| with(inst, "args", with(a, "operation", new))))
 }
 
 /// A nested body (`then` or `otherwise` of an `If`, or an `Optional`'s body) at
-/// position `j` of `ins`, its effects' references to earlier outer instructions
-/// marked. When `self_exile` is true, also marks `InZone(Exile, Transition)`
-/// naming `nested[0]`'s exile at outer effect index `base` (CR 608.2c, 608.2d).
-pub(in crate::lower) fn body_arm(ins: &[Value], j: usize, body: &Value, self_exile: bool) -> Swap<Value> {
+/// position `j` of `ins`, its effects' references to earlier instructions, outer or of
+/// the same body, marked (CR 608.2c, 608.2d).
+pub(in crate::lower) fn body_arm(ins: &[Value], j: usize, body: &Value) -> Swap<Value> {
     let Some(nested) = body.get("instructions").and_then(Value::arr) else {
         return Ok(None);
     };
     let mut out = nested.to_vec();
     let mut changed = false;
-    let mut base = None;
     for (k, x) in out.iter_mut().enumerate() {
         // An arm in the arm reads the same earlier instructions (CR 608.2c).
         let inner = match kind(x) {
@@ -592,11 +740,32 @@ pub(in crate::lower) fn body_arm(ins: &[Value], j: usize, body: &Value, self_exi
         if let Some(new) = inner.map_or_else(|| effect_at(ins, j, x), |new| Ok(Some(new)))? {
             *x = new;
             changed = true;
-        } else if self_exile
-            && k > 0
-            && let Some(new) = exile_read::exiled_in_optional(ins, j, nested, x, &mut base)?
+            continue;
+        }
+        // CR 608.2c: a later step of an optional body may read `Performed(r)` of an earlier step
+        // of the same body (e.g. `Optional { ExchangeLife(0); Draw(Performed(0)) }`), stamped
+        // with the `Optional`'s own effect index `start(&ins[..j])`.
+        if k > 0
+            && let Some(new) = map_node(x, &mut |n| {
+                if kind(n) == Some("Performed") {
+                    resolve(nested, k, n)
+                } else {
+                    Ok(None)
+                }
+            })?
         {
-            *x = new;
+            let shift = i64::try_from(crate::lower::results::start(&ins[..j])?)
+                .map_err(|_| shape("this way source"))?;
+            *x = if shift == 0 {
+                new
+            } else {
+                map_node(&new, &mut |n| {
+                    Ok(n.get(EFFECT)
+                        .and_then(Value::int)
+                        .map(|i| with(n, EFFECT, Value::Int(i + shift))))
+                })?
+                .unwrap_or(new)
+            };
             changed = true;
         }
     }
@@ -653,7 +822,7 @@ fn by_place(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     if let Some(m) = crate::lower::found_read::resolve(ins, j, n)? {
         return Ok(Some(m));
     }
-    if let Some(m) = super::m1_earlier::resolve(ins, j, n)? {
+    if let Some(m) = crate::lower::results::resolve(ins, j, n)? {
         return Ok(Some(m));
     }
     if let Some(m) = result_set::affected(ins, j, n)? {
@@ -668,16 +837,14 @@ fn by_place(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     if let Some(m) = counted_after(ins, j, n)? {
         return Ok(Some(m));
     }
-    if let Some(m) = exile_read::exiled_in_zone(ins, j, n, None)?
-        .or(super::entered_ref::run(ins, j, n)?)
+    if let Some(m) = super::entered_ref::run(ins, j, n)?
         .or(super::while_source::tapped_ref(ins, j, n)?)
     {
         return Ok(Some(m));
     }
     let (t, filter, movers): (&Value, Option<&Value>, &[&str]) = match kind(n) {
         Some("Transition") => (n, None, MOVERS),
-        Some("Performed") => (n, None, DOERS),
-        Some("CountersRemoved") => (n, None, REMOVERS),
+        Some(_) if let Some(by) = doers(n) => (n, None, by),
         Some("Matching") => {
             let t = args(n).get("objects").unwrap_or(&Value::Null);
             if kind(t) != Some("Transition") {
@@ -691,18 +858,14 @@ fn by_place(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
         }
         _ => return Ok(None),
     };
-    // CR 610.3a: "until this leaves", the objects an exile moved, read only
-    // by the return ([`returns_after`]).
     let phase = args(t).get("phase").and_then(Value::str);
-    let exile = kind(n) == Some("Transition") && phase == Some("After") && returns_after(&ins[j]);
-    let named = if matches!(kind(t), Some("Performed" | "CountersRemoved")) {
+    let named = if doers(t).is_some() {
         Some(args(t))
-    } else if phase == Some("Before") || exile {
+    } else if phase == Some("Before") {
         args(t).get("result")
     } else {
         None
     };
-    let movers = if exile { EXILERS } else { movers };
     if t.get(EFFECT).is_some() {
         return Ok(None);
     }
@@ -712,9 +875,6 @@ fn by_place(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     let Some((idx, op)) = mover(ins, j, r, movers)? else {
         return Ok(None);
     };
-    if exile && !exiles(op) {
-        return Ok(None);
-    }
     if let Some(g) = filter
         && !implied(g, op)
     {
@@ -787,7 +947,6 @@ fn credit_result_prop(n: &Value, r: i64, idx: i64) -> Value {
     let _ = kind(rnode);
     let ra = args(rnode);
     let _ = ra.get("index");
-    let _ = ra.get("phase");
     let _ = ra.get("result");
     let q = Value::Obj(vec![
         ("kind".into(), Value::Str("Query".into())),
@@ -827,10 +986,12 @@ fn milled_ref(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     };
     // A mill is read after it (CR 701.17a); a discard in either phase, the
     // release writes both (CR 701.9a, 400.7j).
-    let after = args(t).get("phase").and_then(Value::str) == Some("After");
     if kind(t) != Some("Transition") || t.get(EFFECT).is_some() {
         return Ok(None);
     }
+    let Some(after) = crate::lower::before(args(t)).map(|b| !b) else {
+        return Ok(None);
+    };
     let Some(r) = args(t).get("result").and_then(Value::int) else {
         return Ok(None);
     };
@@ -889,9 +1050,31 @@ fn counted_after(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     }
     let marked = with(t, EFFECT, Value::Int(idx));
     Ok(Some(match filter {
-        Some(_) => with(n, "args", with(a, "args", with(args(a), "objects", marked))),
+        Some(f) => {
+            let mut m = with(args(a), "objects", marked);
+            let moved = op.get("objects").unwrap_or(&Value::Null);
+            if subtypes(f) && (moves_permanents(moved) || one_permanent(moved)) {
+                m = with(&m, "filter", a_card(f));
+            }
+            with(n, "args", with(a, "args", m))
+        }
         None => with(n, "args", marked),
     }))
+}
+
+/// Whether `f` is subtypes only and names no zone: the text asks about the card a permanent became
+/// (the release names the zone when it asks about the permanent).
+fn subtypes(f: &Value) -> bool {
+    atoms(f).iter().all(|a| kind(a) == Some("Subtype"))
+}
+
+/// `f` and "is a card": a token is none (CR 108.2b, 111.6).
+fn a_card(f: &Value) -> Value {
+    let card = Value::Obj(vec![("kind".into(), Value::Str("IsCard".into()))]);
+    Value::Obj(vec![
+        ("args".into(), Value::Arr(vec![f.clone(), card])),
+        ("kind".into(), Value::Str("AllOf".into())),
+    ])
 }
 
 /// Whether `f` is card types only (an `AllOf` of `CardType` tests).
@@ -927,13 +1110,8 @@ fn enters(op_args: &Value) -> bool {
             && !crate::lower::thisway_lki::is_target_word(objects))
 }
 
-/// The operation whose moved objects a `ReturnAfter` names.
+/// The operations that may send their objects to exile.
 pub(in crate::lower) const EXILERS: &[&str] = &["Move"];
-
-/// Whether instruction `inst` is a `ReturnAfter` (CR 610.3a).
-fn returns_after(inst: &Value) -> bool {
-    kind(args(inst).get("operation").unwrap_or(&Value::Null)) == Some("ReturnAfter")
-}
 
 /// Whether a `Move`'s arguments send its objects to exile.
 pub(in crate::lower) fn exiles(op_args: &Value) -> bool {
@@ -942,63 +1120,41 @@ pub(in crate::lower) fn exiles(op_args: &Value) -> bool {
         .is_some_and(|d| d.get("Exile").is_some())
 }
 
-/// The operations whose amount a `Performed` names (damage: CR 120.2, 120.3a).
-const DOERS: &[&str] = &["LoseLife", "GainLife", "Draw", "PayCost", "PayAnyAmount", "DealDamage", "MoveCounters"];
+/// The operations whose amount a `Performed` names (damage: CR 120.2, 120.3a; life exchange: CR 701.12c).
+const DOERS: &[&str] = &[
+    "LoseLife",
+    "GainLife",
+    "Draw",
+    "PayCost",
+    "PayAnyAmount",
+    "DealDamage",
+    "MoveCounters",
+    "TowardPlayer",
+];
+
+/// The operations whose number the node `n` reads, when it names one by its result alone: what was
+/// done, the counters removed, or the cards a surveil kept on top (CR 608.2c, 701.25a).
+fn doers(n: &Value) -> Option<&'static [&'static str]> {
+    match kind(n)? {
+        "Performed" => Some(DOERS),
+        "CountersRemoved" => Some(REMOVERS),
+        "SurveilKeptOnTop" => Some(&["Surveil"]),
+        _ => None,
+    }
+}
 
 /// The instruction whose removed counters a later one counts.
-const REMOVERS: &[&str] = &["RemoveCounters"];
+pub(in crate::lower) const REMOVERS: &[&str] = &["RemoveCounters"];
 
 /// The discard of picked cards (`super::picked_discard`).
 const PICKED: &str = "DiscardObjects";
 
-/// The one instruction of a "for each player" loop `x`, or of the "may" that is all of its
-/// body, and `x` itself when it is no such loop: the loop is one effect, and what it moved is
-/// what every player's pass moved (CR 101.4, 608.2c).
-pub(super) fn step(x: &Value) -> &Value {
-    fn only<'a>(x: &'a Value, k: &str) -> Option<&'a Value> {
-        let body = args(x).get("body").filter(|_| kind(x) == Some(k))?;
-        match body.get("instructions").and_then(Value::arr)? {
-            [one] => Some(one),
-            _ => None,
-        }
-    }
-    let one = only(x, "ForEachPlayer").unwrap_or(x);
-    if std::ptr::eq(one, x) {
-        return x;
-    }
-    only(one, "Optional").unwrap_or(one)
-}
-
-/// The instruction before `j` whose `result` id is `r` when its operation is
-/// one of `kinds` and lowers to exactly one effect (so its effect index names
-/// it): that index and its operation.
-pub(in crate::lower) fn mover<'a>(
-    ins: &'a [Value],
-    j: usize,
-    r: i64,
-    kinds: &[&str],
-) -> Result<Option<(i64, &'a Value)>, Refusal> {
-    let is = |x: &Value| {
-        kind(x) == Some("Effect") && args(x).get("result").and_then(Value::int) == Some(r)
-    };
-    let Some(i) = ins[..j].iter().position(|x| is(step(x))) else {
-        return Ok(None);
-    };
-    let op = args(step(&ins[i])).get("operation").unwrap_or(&Value::Null);
-    if !kind(op).is_some_and(|k| kinds.contains(&k)) {
-        return Ok(None);
-    }
-    // Checked before the prefix lowers: a refusal there is not this read's.
-    // A `Move` of `Selected` objects is a choice lane's pair (`m1p_choose`):
-    // that lane marks its own reads.
-    if (kinds == MOVERS && enters(args(op)))
-        || (kinds == EXILERS && kind(args(op).get("objects").unwrap_or(&Value::Null)) == Some("Selected"))
-    {
-        return Ok(None);
-    }
-    // CR 608.2d: a discard of picked cards lowers together with its pick.
-    let from = i - usize::from(kinds.contains(&PICKED) && super::m1_t12::chose(ins, i));
-    Ok(crate::lower::results::index(&ins[..from], &ins[..=i])?.map(|idx| (idx, args(op))))
+/// Whether another lane marks the reads of a move with members `a`, asked for as one of `kinds`:
+/// a `Move` of `Selected` objects is the pair of `m1p_choose`.
+pub(in crate::lower) fn paired(kinds: &[&str], a: &Value) -> bool {
+    (kinds == MOVERS && enters(a))
+        || (kinds == EXILERS && a.get("objects").and_then(kind) == Some("Selected"))
+        || (kinds == DOERS && a.get("action").is_some_and(|act| act.str() != Some("ExchangeLife")))
 }
 
 /// Whether the moving operation's own object filter implies `g`: every atom of

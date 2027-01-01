@@ -1,0 +1,64 @@
+# 380c367f-73ea-485f-a37b-5af0ba160893 grants a dies trigger that returns the permanent tapped and creates a
+# Wicked Role token attached to it. On a melded permanent, both cards return tapped and one Wicked Role token
+# is created attached to each returning creature (CR 713.8c, ruling 2023-09-01).
+scenario a-real-return-with-role-token-creates-one-attached-to-each-card-of-a-melded-permanent
+cites 713.8c
+source cr-rule 713.8c
+seats 4
+format commander
+tag meld zones trigger token attach oracle multiplayer
+def "Meld Rats" oracle 852edc00-9d98-427c-9869-7d0c8c121118
+def "Meld Scavengers" oracle 1c29ae09-cc93-4a2a-b432-3c78ae01c1ed
+def "Whole Host" oracle 6923cf6b-7d3e-4d95-abaf-1df1a04ac7c1
+def "Black Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Return Role" oracle 380c367f-73ea-485f-a37b-5af0ba160893
+
+[setup]
+card p1 battlefield "Meld Rats" as @rats
+card p1 battlefield "Meld Scavengers" as @scav
+await @whole "Whole Host"
+card p1 hand "Return Role" as @r
+card p1 battlefield "Black Bog" as @l1
+card p1 battlefield "Black Bog" as @l2
+card p1 battlefield "Black Bog" as @l3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @scav
+p1 activate @l1
+p1 activate @l2
+p1 activate @l3
+p1 cast @r target @whole
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DESTROY @whole
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @rats battlefield
+zone @scav battlefield
+tapped @rats
+tapped @scav
+count p1 battlefield 7
+power @rats 4
+power @scav 5

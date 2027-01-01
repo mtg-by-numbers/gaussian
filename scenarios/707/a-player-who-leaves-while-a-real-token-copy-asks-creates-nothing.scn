@@ -1,0 +1,53 @@
+# p2's token copy of a7ff1b64-8eab-4309-892c-17a619cd302e asks what to enter as, and p2 leaves the game. The token is not created,
+# nobody else is asked, and the game goes on (CR 707.5).
+scenario a-player-who-leaves-while-a-real-token-copy-asks-creates-nothing
+cites 707.5
+source cr-rule 707.5
+seats 4
+format commander
+tag copy token entry oracle multiplayer
+def "Quick Mimic" oracle a7ff1b64-8eab-4309-892c-17a619cd302e
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Copy Dryad" oracle 5e26a688-67d7-48a5-8862-653851bf3784
+def "Banner" oracle 3754dce0-3e97-406f-8807-a4942a222c41
+
+[setup]
+card p1 battlefield "Copy Dryad" as @d
+card p2 battlefield "Banner" as @a
+card p3 battlefield "Moss Bear" as @bear
+card p2 hand "Quick Mimic" as @m
+mana p2 {U}{U}{9}
+mana p1 {U}{U}{W}{W}{G}{G}{R}{R}{9}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @m
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+tokens p2 0 creature
+decision p2 choose
+
+[actions]
+p2 concede
+
+[expect]
+tokens p1 0 creature
+tokens p3 0 creature
+decision p1 priority main1
+count p1 stack 0

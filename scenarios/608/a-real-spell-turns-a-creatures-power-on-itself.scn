@@ -1,0 +1,75 @@
+# A real instant (Oracle id e9c9a445) makes a creature deal damage equal to its power to itself, and deals 2
+# to its controller only when it is attacking: cast on p1's attacker, then on a creature at home.
+scenario a-real-spell-turns-a-creatures-power-on-itself
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag cast damage combat target multiplayer oracle
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Jest" oracle e9c9a445-4386-4616-ad00-f08064d73dcd
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Giant" as @a
+card p3 battlefield "Stand-in Giant" as @h
+card p2 hand "Stand-in Jest" as @s
+card p2 hand "Stand-in Jest" as @t
+card p2 battlefield "Red Peak" as @r1
+card p2 battlefield "Red Peak" as @r2
+card p2 battlefield "Red Peak" as @r3
+card p2 battlefield "Red Peak" as @r4
+card p2 battlefield "Red Peak" as @r5
+card p2 battlefield "Red Peak" as @r6
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p3
+
+[expect]
+decision p1 priority
+
+[actions]
+p1 pass
+p2 activate @r1
+p2 activate @r2
+p2 activate @r3
+p2 cast @s
+
+[expect]
+offered target @a
+offered target @h
+
+[actions]
+p2 choose target @a
+p2 choose done
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @a graveyard
+life p1 38
+
+[actions]
+p1 pass
+p2 cast @t target @h pay @r4 pay @r5 pay @r6
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @h graveyard
+life p3 40
+life p2 40

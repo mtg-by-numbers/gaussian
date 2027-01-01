@@ -1,0 +1,30 @@
+# 813c19f5 is a creature too in its own turn, and 4a17fb46 on it has its loyalty ability ask {3}. 3 mana are there.
+scenario a-loyalty-ability-of-a-real-bonded-planeswalker-costs-three-mana-too
+cites 606.4 601.2f
+source cr-rule 606.4
+seats 4
+format commander
+tag oracle costs activate multiplayer loyalty
+def "Stand-in Bond" oracle 4a17fb46-70db-4c9a-ac0e-dfc774345673
+def "Stand-in Captain" oracle 813c19f5-3580-488d-9eee-c7a563def532
+
+[setup]
+card p1 battlefield "Stand-in Captain" as @a counter loyalty 4
+card p2 battlefield "Stand-in Bond" as @x attached @a
+mana p1 {C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @a
+
+[actions]
+p1 activate @a
+
+[expect]
+pool p1 0
+counter @a loyalty 5

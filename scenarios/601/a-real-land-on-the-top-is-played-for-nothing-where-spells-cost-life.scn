@@ -1,0 +1,30 @@
+# The land on the top is played as from the hand, and no life is paid.
+scenario a-real-land-on-the-top-is-played-for-nothing-where-spells-cost-life
+cites 601.3b
+source cr-rule 601.3b
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Stand-in Citadel" oracle 2bd111bb-ce02-414c-b5b7-e0e037d8d96b
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Citadel" as @src
+card p1 library "Stand-in Forest" as @t
+card p1 library "Stand-in Bear" as @u
+life p1 20
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @t
+
+[expect]
+zone @t battlefield
+life p1 20
+castable-as @u top-limited

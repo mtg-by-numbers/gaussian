@@ -49,7 +49,7 @@ fn start(art: Option<PathBuf>) -> Option<SocketAddr> {
         return None;
     };
     let pool = Pool::get().unwrap_or_else(|e| panic!("{e}"))?;
-    let s = table::commander_session(r, 5, true, None).unwrap_or_else(|e| panic!("{e}"));
+    let s = table::commander_session(r, table::Seeds::named(5), true, None).unwrap_or_else(|e| panic!("{e}"));
     let t = Table::new(s, cfg("premade")).unwrap_or_else(|e| panic!("{e}"));
     let make = table::lobby_creator(pool, cfg("unused"), || Ok(1), || Ok("0".repeat(32)));
     let lobby = Lobby::open(None, None, art);

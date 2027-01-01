@@ -1,0 +1,57 @@
+# As it enters, a creature exiles a target instant or sorcery card of an opponent's graveyard, which its controller may cast
+# this turn with mana of any type; that spell is exiled instead of going to its owner's graveyard (Oracle id
+# 7a3e50a5-c163-4c41-b62d-d52c233c55b7; CR 614.1a, 609.4b).
+scenario a-real-card-of-an-opponents-graveyard-is-exiled-cast-and-exiled-again
+cites 614.1a
+source cr-rule 614.1a
+seats 3
+format commander
+tag exile permission graveyard cast mana oracle multiplayer
+def "Stand-in Daredevil" oracle 7a3e50a5-c163-4c41-b62d-d52c233c55b7
+def "Stand-in Denial" oracle cc187110-1148-4090-bbb8-e205694a39f5
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Stand-in Daredevil" as @d
+card p1 graveyard "Stand-in Bolt" as @own
+card p2 graveyard "Stand-in Bolt" as @b2
+card p3 graveyard "Stand-in Bolt" as @b3
+mana p1 {R}{R}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @d
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+not-offered target @own
+offered target @b2
+offered target @b3
+
+[actions]
+p1 choose target @b2
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @b2 exile
+castable-as @b2 held-any
+
+[actions]
+p1 cast @b2 as held-any target p2
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+life p2 37
+zone @b2 exile
+zone @b3 graveyard
+pool p1 0

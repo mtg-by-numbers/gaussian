@@ -28,6 +28,7 @@ use crate::layout::{AbilityRow, MAX_ABILITIES, Row};
 use crate::tokens;
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
+use gx_ir::cost::CostPart;
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef};
 use gx_ir::library::{Chosen, Library};
@@ -51,8 +52,7 @@ pub const COMMAND_OR_BATTLEFIELD: u8 = 4;
 /// (CR 113.6b, 903.6): a permanent lists none of these.
 pub const COMMAND_ALONE: u8 = 5;
 
-/// `TriggerRow.zone` of a trigger its card works from exile (CR 113.6b): only
-/// a suspend card's ([`exile_ok`]), so `Program::has_suspend` gates the listing.
+/// `TriggerRow.zone` of a trigger its card works from exile (CR 113.6b).
 pub const EXILE: u8 = 6;
 
 /// The bit of `AbilityRow.zone` that adds the command zone to a hand ability
@@ -76,18 +76,91 @@ pub const REINFORCE: u8 = 1 << 6;
 pub const CYCLING: u8 = 1 << 7;
 
 /// Compiles a scoped ability `x` into `row`'s ability rows and returns its
-/// row-aligned token and continuous-effect tables.
+/// row-aligned token and continuous-effect tables. An ability its effect gives another object
+/// joins the card's `granted` ones (CR 113.10).
 pub fn row(
     x: &Scoped,
     st: &Subtypes,
     row: &mut Row,
+    granted: &mut Vec<crate::layout::granted::Granted>,
 ) -> Result<(Vec<tokens::Face>, effects::Table), Refusal> {
-    let Ability::Activated { .. } = &x.ability else {
-        return Err("engine:scoped ability".into());
-    };
     if row.abilities.len() == MAX_ABILITIES {
         return Err("engine:ability count".into());
     }
+    let (a, tok, eff) = ability(x, st, granted)?;
+    row.abilities.push(a);
+    Ok((tok, eff))
+}
+
+/// A scoped ability that is given: cycling, that a static gives to cards of a hand (CR 702.29a, 113.10, 613.1f), and
+/// one of a graveyard card whose cost is the card's own mana cost ([`own_cost`]): the printed row, its zone marked
+/// [`GRANTED`], so that the giver has none itself.
+pub(crate) fn given(
+    x: &Scoped,
+    st: &Subtypes,
+) -> Result<(AbilityRow, Vec<tokens::Face>, effects::Table), Refusal> {
+    let mut more = Vec::new();
+    let own = own_cost(x);
+    let (mut a, tok, eff) = ability(own.as_ref().unwrap_or(x), st, &mut more)?;
+    if own.is_some() {
+        pay_own_cost(&mut a);
+    }
+    if !(x.cycling || own.is_some()) || !more.is_empty() {
+        return Err("engine:granted ability kind".into());
+    }
+    if !crate::toggle::on("given-cycling-is-the-givers-too") {
+        a.zone |= GRANTED;
+    }
+    if crate::toggle::on("given-cycling-is-a-plain-discard") {
+        a.zone &= !CYCLING;
+    }
+    Ok((a, tok, eff))
+}
+
+/// A graveyard card's activated ability `x` whose cost starts with the card's own mana cost (CR 118.6, 702.128a),
+/// without that part: [`pay_own_cost`] puts it back on the row. `None` for any other ability.
+fn own_cost(x: &Scoped) -> Option<Scoped> {
+    let mut x = x.clone();
+    let Ability::Activated { cost, .. } = &mut x.ability else {
+        return None;
+    };
+    let own = matches!(
+        cost.parts.first(),
+        Some(CostPart::ManaCostOf(ObjRef::Source))
+    );
+    if x.zone != ScopeZone::Graveyard || !own {
+        return None;
+    }
+    cost.parts.remove(0);
+    Some(x)
+}
+
+/// Adds the leg that is the source's mana cost, ahead of the legs that move the card: it is read while the card is
+/// still in the graveyard (CR 601.2f, 602.2b).
+fn pay_own_cost(a: &mut AbilityRow) {
+    // Wrong compile (scenario mutant, CR 702.128a): the given embalm costs nothing.
+    if crate::toggle::on("granted-embalm-cost-free") {
+        return;
+    }
+    a.legs.insert(
+        0,
+        gx_prog::spell::Leg {
+            kind: gx_prog::spell_legs::MANA_COST_OF_SOURCE,
+            n: 0,
+            filter: gx_prog::filter::Filter::ANY,
+        },
+    );
+}
+
+/// The row of the scoped activated ability `x` ([`row`]).
+fn ability(
+    x: &Scoped,
+    st: &Subtypes,
+    granted: &mut Vec<crate::layout::granted::Granted>,
+) -> Result<(AbilityRow, Vec<tokens::Face>, effects::Table), Refusal> {
+    let Ability::Activated { body, .. } = &x.ability else {
+        return Err("engine:scoped ability".into());
+    };
     let mut ability = x.ability.clone();
     if x.zone == ScopeZone::Graveyard {
         owner_returns(&mut ability);
@@ -96,10 +169,16 @@ pub fn row(
         abilities: vec![ability],
         ..Card::default()
     };
-    let one = crate::layout::compile(&face, st)?;
+    let mut one = crate::layout::compile(&face, st)?;
+    // The rows after its own are those it gives, which the card's own list holds below.
+    let gives = usize::from(one.granted_abilities);
+    one.abilities
+        .truncate(one.abilities.len().saturating_sub(gives));
     let [mut a] = <[AbilityRow; 1]>::try_from(one.abilities)
         .map_err(|_| Refusal::from("engine:scoped ability"))?;
-    if !one.triggers.is_empty() {
+    // Those after its own are what its effect makes later (CR 603.7a), which the card's own list holds too.
+    let later = one.triggers.len();
+    if one.own_triggers != 0 {
         return Err("engine:scoped triggers".into());
     }
     if a.mana {
@@ -118,14 +197,18 @@ pub fn row(
         // CR 113.6b, 903.6: the command zone alone, for a commander its owner has there.
         ScopeZone::Command => COMMAND,
         // Only a triggered ability is scoped to both zones or to exile ([`yard_triggers`]).
-        ScopeZone::CommandOrBattlefield | ScopeZone::Exile => {
+        ScopeZone::CommandOrBattlefield | ScopeZone::Exile | ScopeZone::Stack => {
             return Err("engine:scoped ability".into());
         }
     };
-    row.abilities.push(a);
     let tok = one.tokens.abilities.into_iter().next().unwrap_or_default();
-    let eff = one.effects.abilities.into_iter().next().unwrap_or_default();
-    Ok((tok, eff))
+    // Wrong compile (scenario mutant, CR 603.7a): the later trigger keeps the place it had in the text alone.
+    let later = later * usize::from(!crate::toggle::on("scoped-later-trigger-is-the-first"));
+    let eff = match gives + later + usize::from(one.granted_statics) {
+        0 => one.effects.abilities.into_iter().next().unwrap_or_default(),
+        _ => effects::table_with(body, st, granted)?,
+    };
+    Ok((a, tok, eff))
 }
 
 /// The row of a scoped static: a graveyard static ([`yard_static`]), or the
@@ -141,10 +224,41 @@ pub fn scoped_static(
     let Ability::CostMod(m) = &x.ability else {
         return yard_static(x, st, row, granted);
     };
-    if x.zone != ScopeZone::CommandOrBattlefield || x.cycling || x.reinforce {
+    if x.cycling || x.reinforce {
+        return Err("engine:scoped cost".into());
+    }
+    // CR 113.6b, 601.2f: a spell that works it from the stack alone.
+    if x.zone == ScopeZone::Stack {
+        return crate::costred::row_on_stack(m, st, row.types, &mut row.cost_mods);
+    }
+    if x.zone != ScopeZone::CommandOrBattlefield {
         return Err("engine:scoped cost".into());
     }
     crate::costred::row_in_command(m, st, &mut row.cost_mods)
+}
+
+/// A graveyard-scoped entry grant (CR 113.6b, 614.1c): the grant rows of the
+/// face, plus a static row with no parts whose `yard` flag says the grant works
+/// from its owner's graveyard alone.
+pub fn scoped_enter(x: &Scoped, st: &Subtypes, row: &mut Row) -> Result<(), Refusal> {
+    let Ability::Enter(e) = &x.ability else {
+        return Err("engine:scoped enter".into());
+    };
+    if x.zone != ScopeZone::Graveyard || x.cycling || x.reinforce || e.grants.is_empty() {
+        return Err("engine:scoped enter".into());
+    }
+    if crate::toggle::on("yard-enter-grant-dropped") {
+        return Ok(());
+    }
+    crate::enter::row_with_filters(e, st, &mut row.enter, &mut row.repl_filters)?;
+    if row.statics.len() == crate::statics::MAX_STATICS {
+        return Err("engine:static count".into());
+    }
+    row.statics.push(crate::statics::StaticRow {
+        yard: true,
+        ..Default::default()
+    });
+    Ok(())
 }
 
 /// The static of a graveyard scope as the face's static row, flagged
@@ -191,11 +305,13 @@ pub fn yard_triggers(c: &Card) -> Option<(Card, Vec<u8>)> {
             ScopeZone::CommandOrBattlefield => COMMAND_OR_BATTLEFIELD,
             ScopeZone::Command => COMMAND_ALONE,
             ScopeZone::Exile => EXILE,
-            ScopeZone::Hand | ScopeZone::HandOrCommand => 0,
+            ScopeZone::Hand | ScopeZone::HandOrCommand | ScopeZone::Stack => 0,
         },
         // CR 702.29c, 113.6b: a trigger on its own card's discard works where
         // the discard put the card.
         Ability::Triggered { event, .. } if crate::discard::own(event) => GRAVEYARD,
+        // CR 702.170a, 113.6b: a plotted card is in exile.
+        Ability::Triggered { event, .. } if plotted(event) => EXILE,
         _ => 0,
     };
     if !c.abilities.iter().any(|a| zone(a) != 0) {
@@ -216,15 +332,20 @@ pub fn yard_triggers(c: &Card) -> Option<(Card, Vec<u8>)> {
     Some((plain, flags))
 }
 
-/// An exile-scoped trigger (CR 113.6b) compiles only on a card with suspend
-/// (CR 702.62a): the engine lists exiled sources while some card has suspend.
-pub fn exile_ok(c: &Card) -> Result<(), Refusal> {
-    let exile = |a: &Ability| matches!(a, Ability::Scoped(x) if x.zone == ScopeZone::Exile);
-    let suspend = |a: &Ability| matches!(a, Ability::Keyword(gx_ir::keyword::Keyword::Suspend(..)));
-    if c.abilities.iter().any(exile) && !c.abilities.iter().any(suspend) {
-        return Err("engine:exile trigger without suspend".into());
+/// A trigger on its card becoming plotted compiles only on a card with plot (CR 702.170a).
+pub fn plotted_ok(c: &Card) -> Result<(), Refusal> {
+    let hears = |a: &Ability| matches!(a, Ability::Triggered { event, .. } if plotted(event));
+    let plot = |a: &Ability| matches!(a, Ability::Keyword(gx_ir::keyword::Keyword::Plot(..)));
+    if c.abilities.iter().any(hears) && !c.abilities.iter().any(plot) {
+        return Err("engine:plotted trigger without plot".into());
     }
     Ok(())
+}
+
+/// Whether `event` is "when this card becomes plotted" (CR 702.170a).
+fn plotted(event: &gx_ir::ability::TriggerEvent) -> bool {
+    use gx_ir::filter::{Filter, ObjRef};
+    *event == gx_ir::ability::TriggerEvent::BecomesPlotted(Filter::SameObject(ObjRef::Source))
 }
 
 /// A graveyard ability is activated by the card's owner alone (CR 113.6b,
@@ -290,13 +411,31 @@ pub fn hand_mask(abilities: &[AbilityRow]) -> u8 {
 /// the matching bit, a card in any zone (CR 702.29b, 702.77b).
 pub fn printed_mask(abilities: &[AbilityRow]) -> u8 {
     let mut mask = 0;
-    if abilities.iter().any(|a| a.zone & CYCLING != 0) {
+    let own = |a: &&AbilityRow| a.zone & GRANTED == 0;
+    if abilities.iter().filter(own).any(|a| a.zone & CYCLING != 0) {
         mask |= gx_prog::filter::atom::printed::CYCLING;
     }
     if abilities.iter().any(|a| a.zone & REINFORCE != 0) {
         mask |= gx_prog::filter::atom::printed::REINFORCE;
     }
     mask
+}
+
+/// [`printed_mask`] of the face `row`, and whether it has any ability (CR 113.1a).
+pub fn printed_of(row: &crate::layout::Row) -> u8 {
+    let any = if row.has_ability {
+        gx_prog::filter::atom::printed::ANY
+    } else {
+        0
+    };
+    printed_mask(&row.abilities) | any
+}
+
+/// Whether some row of `abilities` is one that is given to a card in a hand (`Program::gives_hand_abilities`).
+pub fn gives_hand(abilities: &[AbilityRow]) -> bool {
+    abilities
+        .iter()
+        .any(|a| a.zone & GRANTED != 0 && a.zone & HAND != 0)
 }
 
 /// Whether some row of `abilities` works from a graveyard, a [`GRANTED`] one

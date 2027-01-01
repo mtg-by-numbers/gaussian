@@ -1,0 +1,43 @@
+# p1's instant makes a delayed ability that waits for a creature to die, and p1 leaves the game while it waits. The
+# creature dies later: a triggered ability of a player who left is not put on the stack (CR 800.4d, 603.7d), and its
+# controller loses no life.
+scenario a-delayed-ability-of-a-caster-who-left-is-not-put-on-the-stack
+cites 800.4d
+source cr-rule 800.4d
+seats 4
+format commander
+tag delayed damage leave multiplayer oracle
+def "Card S" oracle 902b82fd-bb18-4833-b427-af8c9751f870
+def "Card G" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 hand "Card S" as @b
+card p2 battlefield "Card G" as @k
+mana p1 {R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b target @k
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @k 2
+stack 0
+
+[actions]
+p1 concede
+p2 op DESTROY @k
+
+[expect]
+zone @k graveyard
+stack 0
+life p2 40
+decision p2 priority main1

@@ -1,0 +1,32 @@
+# With no creature and no other card in hand, 4 life is the one way of three left: nothing is asked. With 3 life, and a card to
+# discard, that way is gone and the card is named at once (CR 118.3, 119.4, 601.2b).
+scenario the-ways-of-three-that-cannot-be-paid-are-not-offered
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost choice oracle multiplayer
+def "Card Under Test" oracle 74de3356-9779-40f9-9881-fe795a1d5bbd
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card Under Test" as @a
+card p2 hand "Card Under Test" as @b
+card p2 hand "Filler Card" as @f
+mana p1 {B}{B}{B}{B}{B}{B}{B}
+mana p2 {B}{B}{B}{B}{B}{B}{B}
+life p1 20
+life p2 20
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+
+[expect]
+decision p1 priority
+life p1 16

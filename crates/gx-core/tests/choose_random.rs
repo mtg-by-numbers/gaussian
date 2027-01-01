@@ -143,7 +143,7 @@ fn any() -> gx_prog::filter::Filter {
 /// "With power 2 or less".
 fn small() -> gx_prog::filter::Filter {
     let f = Filter::Compare(Prop::Power, Cmp::Le, Value::Fixed(2));
-    compile_regs(&f, &Subtypes::default(), &[]).expect("compiles")
+    compile_regs(&f, &Subtypes::default(), &[], None).expect("compiles")
 }
 
 /// The pick is the store generator's own `Pick` draw over the hand in zone

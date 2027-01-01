@@ -58,7 +58,7 @@ pub(super) fn of_source() -> Vec<Lit> {
 
 /// The refusal of a read of what a spell or ability targets at a site that does not
 /// look at its targets.
-pub(crate) const TARGETS_SITE: &str = "engine:filter spell targets site";
+pub const TARGETS_SITE: &str = "engine:filter spell targets site";
 
 /// The literal of one [`stack_fact`](atom::stack_fact) mask; `neg`: none of its bits.
 pub(super) const fn fact(bits: u8, neg: bool) -> Lit {

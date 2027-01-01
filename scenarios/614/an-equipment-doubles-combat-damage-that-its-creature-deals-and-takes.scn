@@ -1,0 +1,53 @@
+# Card A (Oracle id a89ae357) on a creature doubles the combat damage it deals and the combat damage another creature deals to it, not damage
+# of a spell. Two on one creature double twice (CR 616.1).
+scenario an-equipment-doubles-combat-damage-that-its-creature-deals-and-takes
+cites 614.5
+source cr-rule 614.5
+seats 2
+format duel
+tag replacement damage equipment combat oracle
+def "Card A" oracle a89ae357-b5aa-4256-beb3-a2e5e7f43200
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Wall" oracle cd4cadb4-3156-49bd-b36e-12ba5c85938b
+def "Jab" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+autopay
+card p1 battlefield "Bear" as @twice
+card p1 battlefield "Bear" as @plain
+card p1 battlefield "Card A" as @a1 attached @twice
+card p1 battlefield "Card A" as @a2 attached @twice
+card p2 battlefield "Wall" as @wall
+card p2 battlefield "Card A" as @b attached @wall
+card p1 hand "Jab" as @jab
+mana p1 {R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @jab target @wall
+p1 pass
+p2 pass
+
+[expect]
+damage @wall 2
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @twice p2
+p1 attack @plain p2
+p1 pass
+p2 pass
+p2 block @wall @plain
+p1 pass
+p2 pass
+p1 pass-to p1 main2
+
+[expect]
+life p2 12
+damage @wall 6
+damage @plain 0

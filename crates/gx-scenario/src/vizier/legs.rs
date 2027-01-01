@@ -16,7 +16,7 @@ impl Driver<'_> {
     #[cold]
     #[inline(never)]
     pub(super) fn probe(&self) -> Option<Driver<'_>> {
-        let mut probe = Driver::new(self.case, self.salt).ok()?;
+        let mut probe = self.fresh().ok()?;
         for (i, a) in self.case.actions[..self.at].iter().enumerate() {
             probe.act(i, a).ok()?;
         }
@@ -24,7 +24,7 @@ impl Driver<'_> {
         Some(probe)
     }
 
-    fn zones_of(&mut self, slots: &[usize]) -> Vec<Option<crate::dsl::Zone>> {
+    pub(super) fn zones_of(&mut self, slots: &[usize]) -> Vec<Option<crate::dsl::Zone>> {
         let Ok(r) = self.read() else {
             return Vec::new();
         };
@@ -43,6 +43,18 @@ impl Driver<'_> {
             .pending_choice()?
             .is_some_and(|p| p.topic == "yesno" && p.ckind == Some(ckind::FLOW));
         Ok(yes_no && self.yes_asks_more(by))
+    }
+
+    /// Whether a yes to the open question pairs `handle` with no more asked: soulbond with one creature to pair
+    /// with (CR 702.95a, 702.95b).
+    #[cold]
+    #[inline(never)]
+    pub(super) fn yes_pairs(&self, by: usize, handle: &str) -> bool {
+        self.probe().is_some_and(|mut probe| {
+            !probe.eng.is_paired(handle)
+                && (probe.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])).is_ok()
+                && probe.eng.is_paired(handle)
+        })
     }
 
     /// Whether a yes to the open question goes on to a choice of the same
@@ -75,37 +87,15 @@ impl Driver<'_> {
             return Ok(false);
         }
         let named: Vec<Target> = match self.later(at).next() {
-            Some(Act::Choose { by: b, value }) if *b == by => vec![value.clone()],
+            Some(Act::Choose { by: b, value, .. }) if *b == by => vec![value.clone()],
             Some(Act::ChooseMany {
                 by: b,
                 picks: PickList::Targets(ts),
             }) if *b == by && !ts.is_empty() => ts.clone(),
             _ => return Ok(false),
         };
-        let slots = self.object_slots(&named);
-        let here = self.zones_of(&slots);
-        let offered = |words: &[&str]| -> Option<bool> {
-            let mut probe = self.probe()?;
-            for w in words {
-                if probe.pay_state().ok()? != PaymentPending::Ask(by as u8) {
-                    return None;
-                }
-                probe
-                    .apply(by, Verb::Choose, vec![Arg::Word((*w).into())])
-                    .ok()?;
-            }
-            let slots = probe.object_slots(&named);
-            let Some(p) = probe
-                .pending_choice()
-                .ok()?
-                .filter(|p| matches!(p.topic, "permanent" | "hand"))
-            else {
-                // The one card a way could take is taken with no question.
-                return Some(probe.zones_of(&slots) != here);
-            };
-            Some(!slots.is_empty() && slots.iter().all(|&s| super::ordinals::offers(&p, s)))
-        };
-        Ok(offered(&["yes"]) == Some(false) && offered(&["no", "yes"]) == Some(true))
+        Ok(self.way_takes(by, &named, 0) == Some(false)
+            && self.way_takes(by, &named, 1) == Some(true))
     }
 
     /// The case pays "any number of times" or an X while a trigger resolves
@@ -152,16 +142,45 @@ impl Driver<'_> {
     /// The `N`th way (from 0) of a payment offered in several, asked one after
     /// the other: no to those before it; past the last, no to all (CR 118.12a).
     pub(super) fn choose_leg(&mut self, by: usize, n: usize) -> Result<(), Refusal> {
+        let table = |d: &mut Self| -> Result<String, Refusal> {
+            let r = d.read()?;
+            Ok(format!("{:?} {:?}", r.seats, r.zones))
+        };
+        let before = table(self)?;
+        // When an earlier leg was unpayable and skipped by the engine, the open
+        // ask is already the leg whose pick the case names next (CR 118.12, 608.2d). Both ways to forage
+        // are numbered, so there the number is the way (CR 701.61a).
+        let n = if n > 0 && !self.forage_asked(by) && self.first_leg_takes_next(by) {
+            0
+        } else {
+            n
+        };
         for _ in 0..n {
             if !self.pay_ask_for(by)? {
-                return Ok(());
+                return Err(Refusal::illegal("no such way to pay"));
             }
             self.apply(by, Verb::Choose, vec![Arg::Word("no".into())])?;
+        }
+        // Once the refusal has cost something, the next question is a new offer ("repeat this process").
+        if table(self)? != before {
+            return Ok(());
         }
         if self.pay_ask_for(by)? {
             self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])?;
         }
         Ok(())
+    }
+
+    fn first_leg_takes_next(&mut self, by: usize) -> bool {
+        let named: Vec<Target> = match self.later(self.at).next() {
+            Some(Act::Choose { by: b, value, .. }) if *b == by => vec![value.clone()],
+            Some(Act::ChooseMany {
+                by: b,
+                picks: PickList::Targets(ts),
+            }) if *b == by && !ts.is_empty() => ts.clone(),
+            _ => return false,
+        };
+        self.way_takes(by, &named, 0) == Some(true)
     }
 
     /// Whether the case's next action names an object the open optional pick
@@ -175,7 +194,7 @@ impl Driver<'_> {
         if !p.done || !matches!(p.topic, "permanent" | "library") {
             return Ok(false);
         }
-        let Some(Act::Choose { by: b, value }) = self.later(self.at).next() else {
+        let Some(Act::Choose { by: b, value, .. }) = self.later(self.at).next() else {
             return Ok(false);
         };
         if *b != by {
@@ -232,6 +251,73 @@ impl Driver<'_> {
         }
         self.note_explicit_slots(&here);
         Ok(true)
+    }
+
+    /// The case gives each target word a list of its own (CR 601.2c, 603.3d), and the engine asks one
+    /// question for all of them, or stops asking when a list ends: the picks leave the word open
+    /// when the case's next list then fits and after a closed one does not. `true` when answered.
+    pub(super) fn word_before_another(
+        &mut self,
+        at: usize,
+        by: usize,
+        now: &[Target],
+    ) -> Result<bool, Refusal> {
+        let next = match self.later(at).next() {
+            Some(Act::ChooseMany {
+                by: b,
+                picks: PickList::Targets(next),
+            }) if *b == by => next.clone(),
+            _ => return Ok(false),
+        };
+        if now.is_empty()
+            || next.is_empty()
+            || self.pending_choice()?.is_none_or(|p| p.topic != "target")
+        {
+            return Ok(false);
+        }
+        let closed = self.probe().is_some_and(|mut p| {
+            p.choose_targets(by, now, false).is_ok() && p.choose_targets(by, &next, false).is_ok()
+        });
+        let open = !closed
+            && self.probe().is_some_and(|mut p| {
+                p.pick_each(by, now).is_ok() && p.choose_targets(by, &next, false).is_ok()
+            });
+        if !open {
+            return Ok(false);
+        }
+        self.pick_each(by, now)?;
+        let slots = self.object_slots(now);
+        self.note_explicit_slots(&slots);
+        Ok(true)
+    }
+
+    /// One list for target words that follow each other, a target of each (CR 601.2c): taken in
+    /// order where the open word does not take the list and nothing is left to target after it.
+    pub(super) fn one_for_each_word(&mut self, by: usize, now: &[Target]) -> Result<bool, Refusal> {
+        let target = |p: &PendingChoice| p.topic == "target" && !p.done;
+        if now.len() < 2 || !self.pending_choice()?.as_ref().is_some_and(target) {
+            return Ok(false);
+        }
+        let listed = (self.probe()).is_some_and(|mut p| p.choose_targets(by, now, false).is_ok());
+        let each = !listed
+            && self.probe().is_some_and(|mut p| {
+                p.pick_each(by, now).is_ok()
+                    && matches!(p.pending_choice(), Ok(next) if !next.as_ref().is_some_and(target))
+            });
+        if each {
+            self.pick_each(by, now)?;
+            let slots = self.object_slots(now);
+            self.note_explicit_slots(&slots);
+        }
+        Ok(each)
+    }
+
+    fn pick_each(&mut self, by: usize, now: &[Target]) -> Result<(), Refusal> {
+        for t in now {
+            let v = self.target(t)?;
+            self.apply(by, Verb::Choose, vec![v])?;
+        }
+        Ok(())
     }
 
     /// Whether amount `n` takes all the mana that the payment lines make.

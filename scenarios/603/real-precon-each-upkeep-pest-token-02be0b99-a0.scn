@@ -1,0 +1,91 @@
+# Four seats. CR 603.4, 603.3: a real green Dryad Druid (Oracle id
+# 02be0b99-d40b-4287-989b-12eb2701115c; rulings 2026-03-20) has an
+# intervening-if trigger at the beginning of each upkeep that creates a 1/1
+# Pest token (which gains 1 life on death) if p1 controls no Pest creature
+# token. It triggers on p1's upkeep, does not trigger on p2's upkeep while the
+# Pest token is alive, and after p2 destroys the Pest (gaining p1 2 life with
+# the replacement), it triggers again on p3's upkeep.
+scenario real-precon-each-upkeep-pest-token-02be0b99-a0
+cites 603.4 603.3
+source cr-rule 603.4
+seats 4
+format commander
+tag oracle precon multiplayer trigger upkeep token lifegain
+def "Stand-in Dryad" oracle 02be0b99-d40b-4287-989b-12eb2701115c
+def "Stand-in Doom" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Dryad" as @dryad
+card p2 hand "Stand-in Doom" as @doom
+card p2 battlefield "Stand-in Swamp" as @sw1
+card p2 battlefield "Stand-in Swamp" as @sw2
+card p2 battlefield "Stand-in Swamp" as @sw3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+token @pest "1/1 Pest"
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+decision p2 priority upkeep
+stack 0
+tokens p1 1 creature
+
+[actions]
+p2 pass-to p2 main1
+p2 cast @doom target @pest pay @sw1 pay @sw2 pay @sw3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+tokens p1 0 creature
+life p1 42
+
+[actions]
+p2 pass-to p3 upkeep
+
+[expect]
+stack 1
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 creature
+token @pest2 "1/1 Pest"

@@ -37,50 +37,48 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
             | CostPart::PayEnergyAnyAmount
             | CostPart::PayEnergyOneOrMore
             | CostPart::CollectEvidence(_)
+            | CostPart::GetCounters { .. }
             | CostPart::Blight(_) => {}
             // Counters on the source name no target (CR 118.3).
             CostPart::PutCountersOnSource { .. } => {}
-            CostPart::Sacrifice { set, .. }
-            | CostPart::SacrificeX { set }
-            | CostPart::SacrificeAll { set } => obj_set(set, seen),
+            CostPart::Announced { part, .. } | CostPart::Together { part, .. } => cost(
+                &Cost {
+                    parts: vec![(**part).clone()],
+                },
+                seen,
+            ),
+            CostPart::Sacrifice { set, .. } | CostPart::SacrificeAll { set } => obj_set(set, seen),
             CostPart::Discard { filter: f, .. }
-            | CostPart::DiscardX { filter: f }
-            | CostPart::RemoveCountersFrom { filter: f, .. } => filter(f, seen),
-            CostPart::PayLife(v) | CostPart::ManaCounted { x: v, .. } => value(v, seen),
-            CostPart::RemoveCounters { from, .. } => obj_ref(*from, seen),
-            // The object whose mana cost is paid (CR 118.6).
-            CostPart::ManaCostOf(r) => obj_ref(*r, seen),
+            | CostPart::Helped { by: f, .. }
+            | CostPart::RemoveCountersFrom { filter: f, .. }
+            | CostPart::PutCountersOn { filter: f, .. } => filter(f, seen),
+            CostPart::PayLife(v)
+            | CostPart::PayEnergyValue(v)
+            | CostPart::ManaCounted { x: v, .. } => value(v, seen),
+            CostPart::RemoveCounters { from, .. } => obj_set(from, seen),
+            // The object whose mana cost is paid (CR 118.6), and the one unattached (CR 701.3d).
+            CostPart::ManaCostOf(r) | CostPart::Unattach(r) => obj_ref(*r, seen),
             // A tap of other permanents reads its set, so a target the set
             // names is a target the activation announces (CR 602.2b,
             // 702.122a).
             CostPart::TapUntapped { set, .. }
             | CostPart::TapPower { set, .. }
-            | CostPart::TapX { set }
-            | CostPart::ExileX { set }
+            | CostPart::UntapTapped { set, .. }
+            | CostPart::MoveAll { set, .. }
             | CostPart::Move { set, .. } => {
                 obj_set(set, seen);
             }
-            CostPart::ReduceGenericEach { filter: f, .. }
-            | CostPart::ReduceGenericIf {
-                opponent_controls: (_, f),
-                ..
-            } => filter(f, seen),
+            CostPart::ManaChange { by, .. } => value(by, seen),
             // M1P-0b (seam M1P): costs of the loyalty and additional-cost lanes.
-            CostPart::Loyalty(_) | CostPart::LoyaltyX => {}
+            CostPart::Loyalty(_) | CostPart::LoyaltyX | CostPart::LeastX(_) | CostPart::XOf(_) => {}
             CostPart::OneOf(v) => {
                 for x in v {
                     cost(x, seen);
                 }
             }
-            CostPart::Behold(f) => filter(f, seen),
+            CostPart::Behold(f, _) | CostPart::RevealCards { filter: f, .. } => filter(f, seen),
         }
     }
-}
-
-/// The held player is the controller, which names no target (compile refuses another).
-fn held(owner: gx_ir::filter::PlayerRef, n: &Value, seen: &mut Seen) {
-    player_ref(owner, seen);
-    value(n, seen);
 }
 
 /// The filters a pair reads.
@@ -141,7 +139,10 @@ fn reveal_reads(l: &Library, seen: &mut Seen) {
             player_set(players, seen);
             value(n, seen);
         }
-        Library::RevealAtRandom { player } => player_ref(*player, seen),
+        Library::RevealAtRandom { player, n, .. } => {
+            player_ref(*player, seen);
+            value(n, seen);
+        }
         _ => {}
     }
 }
@@ -161,7 +162,7 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
         Library::SearchPair { .. } | Library::SearchUpTo { .. } | Library::SearchZones(_) => {
             pair_reads(l, seen)
         }
-        Library::Shuffle(p) => player_set(p, seen),
+        Library::Shuffle(p) | Library::ShuffleIfSearched(p) => player_set(p, seen),
         Library::Put { .. } | Library::PutAttacking { .. } => put_reads(l, seen),
         Library::Scry(p, n) | Library::Surveil(p, n) => {
             player_ref(*p, seen);
@@ -177,24 +178,22 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
         Library::RevealUntil { .. }
         | Library::RevealUntilRest { .. }
         | Library::ExileUntil { .. } => until_reads(l, seen),
-        Library::RevealFound(_) | Library::RevealTop { .. } => {}
+        Library::RevealFound(_) => {}
         Library::RevealMatching { .. }
         | Library::RevealTops { .. }
         | Library::RevealAtRandom { .. } => reveal_reads(l, seen),
-        Library::RevealPiles { player, .. } | Library::RevealPilesChosen { player, .. } => {
-            player_ref(*player, seen)
-        }
         // CR 702.75a: `n` and `link` are numbers, so no target is named.
         Library::Hideaway { .. } => {}
         // M1P-0b (seam M1P): the lanes refuse these in compile; the walk reads the
         // players, values and filters they name.
-        Library::ExilePlayable { player, n, .. }
+        Library::ExilePlayable {
+            owner: player, n, ..
+        }
         | Library::ExileTop { player, n }
         | Library::ExileTopFaceDown { player, n } => {
             player_ref(*player, seen);
             value(n, seen);
         }
-        Library::ExileHeld { owner, n, .. } => held(*owner, n, seen),
         Library::LookArrange { .. } | Library::RevealArrange { .. } | Library::LookOther { .. } => {
             arrange_reads(l, seen)
         }
@@ -211,7 +210,6 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             filter(pick, seen);
         }
         Library::PutFoundOnTop(_) | Library::SplitFound { .. } => {}
-        Library::SeparateSet(s) => separate_reads(s, seen),
         Library::MayPlayUntil { card, .. } => obj_ref(*card, seen),
         Library::MayPlayLinked { .. } => {}
     }
@@ -241,8 +239,11 @@ fn until_reads(l: &Library, seen: &mut Seen) {
         }
         Library::ExileUntil { player, stop, .. } => {
             player_ref(*player, seen);
-            if let ExileStop::Found(f) = stop {
+            if let ExileStop::Found(f) | ExileStop::FoundMany(f, _) = stop {
                 filter(f, seen);
+            }
+            if let ExileStop::FoundMany(_, n) = stop {
+                value(n, seen);
             }
         }
         _ => {}
@@ -271,12 +272,6 @@ fn arrange_reads(l: &Library, seen: &mut Seen) {
     }
 }
 
-/// The set and the chooser a `SeparateSet` names.
-fn separate_reads(s: &gx_ir::library::SeparateSet, seen: &mut Seen) {
-    obj_set(&s.set, seen);
-    s.chooser.iter().for_each(|p| player_ref(*p, seen));
-}
-
 fn put_reads(l: &Library, seen: &mut Seen) {
     let (from, controller, returned, counters, at) = match l {
         Library::Put {
@@ -289,7 +284,7 @@ fn put_reads(l: &Library, seen: &mut Seen) {
             *controller,
             matches!(
                 *to,
-                Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTransformed
+                Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTurned(_)
             ),
             None,
             None,
@@ -355,25 +350,26 @@ pub(super) fn read_controller(p: PlayerRef, i: u8, seen: &mut Seen) {
     seen.ctl.read |= u8::from(i < 8 && matches!(p, PlayerRef::ControllerOf(_))) << (i & 7);
 }
 
-/// The object a token copies: an operand, and one [`copied_gone`] notes.
+/// The object that is copied (CR 707.2): an operand. A target that an instruction before moved is
+/// copied as it last existed, which is information about it (CR 608.2h).
 pub(super) fn copied(o: ObjRef, seen: &mut Seen) {
     obj_ref(o, seen);
-    copied_gone(o, seen);
-}
-
-/// Notes that object `o` is copied (CR 707.2): a target that an instruction before moved is copied
-/// as it last existed (CR 608.2h).
-fn copied_gone(o: ObjRef, seen: &mut Seen) {
-    if let ObjRef::Target(i @ 0..8) = o {
-        seen.copied_gone |= seen.moved_any & (1 << i);
+    if let ObjRef::Target(i @ 0..8) = o
+        && seen.moved_any & (1 << i) != 0
+    {
+        note_info(i, seen);
     }
 }
 
 /// A continuous effect's recipients and its computed pumps.
 pub(super) fn continuous(ce: &gx_ir::continuous::Continuous, seen: &mut Seen) {
     for c in &ce.changes {
-        if let gx_ir::change::Change::CopyOf(of, _) = c {
-            copied_gone(*of, seen);
+        match c {
+            gx_ir::change::Change::CopyOf(ObjRef::Paid(k @ 0..8), _) => {
+                super::seam::held_paid(*k, true, seen);
+            }
+            gx_ir::change::Change::CopyOf(of, _) => copied(*of, seen),
+            _ => {}
         }
     }
     recipient(&ce.on, seen);
@@ -393,11 +389,15 @@ pub(super) fn continuous(ce: &gx_ir::continuous::Continuous, seen: &mut Seen) {
         }
     }
     for ch in &ce.changes {
-        if let gx_ir::change::Change::PumpExpr { power, toughness }
-        | gx_ir::change::Change::SetBasePtExpr { power, toughness } = ch
-        {
-            value(power, seen);
-            value(toughness, seen);
+        match ch {
+            gx_ir::change::Change::PumpExpr { power, toughness } => {
+                value(power, seen);
+                value(toughness, seen);
+            }
+            gx_ir::change::Change::SetBasePtExpr { power, toughness } => {
+                power.iter().chain(toughness).for_each(|v| value(v, seen));
+            }
+            _ => {}
         }
         if let gx_ir::change::Change::Rule(r) = ch {
             match &**r {

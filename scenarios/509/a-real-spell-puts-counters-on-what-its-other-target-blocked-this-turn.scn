@@ -1,0 +1,77 @@
+# CR 509.1g, 115.3, 122.1: the second target has to be a creature that the Wall blocked this turn, though it left combat; one blocked by another Wall
+# or by nobody can't be. It gets two counters, stays tapped in its controller's next untap step and loses one of them in the upkeep.
+scenario a-real-spell-puts-counters-on-what-its-other-target-blocked-this-turn
+cites 509.1g
+source cr-rule 509.1g
+seats 4
+format commander
+tag combat counter oracle multiplayer
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Wall" oracle cd4cadb4-3156-49bd-b36e-12ba5c85938b
+def "Glyph" oracle e23ba169-4eb5-4083-a199-ac7e3026e67f
+
+[setup]
+card p1 battlefield "Bear" as @a
+card p1 battlefield "Bear" as @b
+card p1 battlefield "Bear" as @free
+card p2 battlefield "Wall" as @w
+card p2 battlefield "Wall" as @w2
+card p2 hand "Glyph" as @glyph
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 attack @free p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @w @a
+p2 block @w2 @b
+p1 op REMOVE_FROM_COMBAT @a
+p1 pass
+p2 op ADD_MANA p2 598272
+p2 cast @glyph
+p2 choose target @w
+
+[expect]
+offered target @a
+not-offered target @b
+not-offered target @free
+not-offered target @w
+
+[actions]
+p2 choose target @a
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+counter @a glyph 2
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @a
+untapped @free
+counter @a glyph 1

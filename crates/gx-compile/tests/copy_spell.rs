@@ -59,6 +59,7 @@ fn copy(spell: ObjRef, controller: PlayerRef, n: i32, retarget: bool) -> Effect 
         controller,
         times: Num::Fixed(n),
         retarget,
+        except: gx_ir::tokens::CopyExcept::default(),
     }))
 }
 
@@ -129,6 +130,28 @@ fn what_the_op_cannot_do_refuses_by_name() {
     }
 }
 
+/// CR 707.9, 707.10: a copy with exceptions is one op that holds the register, whether new targets may
+/// be chosen, and the template; an ability among them refuses by name.
+#[test]
+fn a_copy_with_an_exception_names_its_template_in_the_op() {
+    let with = |retarget, edit: fn(&mut gx_ir::tokens::CopyExcept)| {
+        let mut e = copy(ObjRef::Target(0), PlayerRef::You, 1, retarget);
+        if let Effect::CopySpell(x) = &mut e {
+            edit(&mut x.except);
+        }
+        e
+    };
+    for retarget in [true, false] {
+        let packed = gx_prog::copy::pack_op(1, retarget, 1);
+        let text = format!("COPY_STACK_OBJECT_EXCEPT #{packed}, r0, ctx.controller\nRET");
+        assert_eq!(compile(vec![with(retarget, |x| x.remove_supertypes = vec![gx_ir::filter::Supertype::Legendary])]), Ok(want(&text)));
+    }
+    assert_eq!(
+        compile(vec![with(true, |x| x.this_ability = true)]),
+        Err("engine:copy spell exceptions".to_string())
+    );
+}
+
 /// CR 608.2h, 707.10: the spell may have left the stack when its own trigger
 /// resolves, and the op makes no copy of it then: refused. The resolving spell
 /// itself, and a trigger that copies its target, compile.
@@ -170,6 +193,7 @@ fn the_own_cast_trigger_copies_its_spell_by_a_count() {
             controller: PlayerRef::You,
             times: counted.clone(),
             retarget: true,
+            except: gx_ir::tokens::CopyExcept::default(),
         }))]);
         let [Ability::Spell(body)] = c.abilities.as_slice() else {
             panic!("one spell");
@@ -202,6 +226,7 @@ fn a_cast_trigger_copies_the_triggering_spell() {
             controller: PlayerRef::You,
             times,
             retarget,
+            except: gx_ir::tokens::CopyExcept::default(),
         }))]);
         let [Ability::Spell(body)] = c.abilities.as_slice() else {
             panic!("one spell");
@@ -256,9 +281,10 @@ fn a_copy_that_takes_its_target_is_one_op_for_one_object_or_each_of_a_set() {
         filter: Filter::Any,
     };
     let each = copy_to(ObjRef::Target(0), PlayerRef::You, CopyTo::Each(set));
-    // The copies made are counted and ordered after the loop (CR 707.10d).
-    let ops = "LOAD r2, #0\nFOR_EACH_OBJ r4, #0, #7\nCOPY_STACK_OBJECT_TO r1, r0, r4\n\
-        LOAD r3, #0\nEQ r3, r1, r1\nADD r2, r2, r3\nNEXT #1\nORDER_COPIES r2\nRET";
+    // The copies made are counted, a member that got none is passed over, and they are
+    // ordered after the loop (CR 707.10d).
+    let ops = "LOAD r2, #0\nFOR_EACH_OBJ r3, #0, #7\nCOPY_STACK_OBJECT_TO r1, r0, r3\n\
+        JUMP_IF r1, #5\nJUMP #6\nADD r2, r2, #1\nNEXT #1\nORDER_COPIES r2\nRET";
     assert_eq!(compile(vec![each]), Ok(want(ops)));
 }
 

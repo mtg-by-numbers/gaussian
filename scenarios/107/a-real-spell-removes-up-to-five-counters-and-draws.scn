@@ -1,0 +1,52 @@
+# Oracle id e9ece3c6-81c2-441a-acce-c109aaa9026b: four of one kind and one of another are five, and its controller draws (CR 122.1).
+scenario a-real-spell-removes-up-to-five-counters-and-draws
+cites 107.1
+source cr-rule 107.1
+seats 4
+format commander
+tag oracle counter target multiplayer
+def "Card A" oracle e9ece3c6-81c2-441a-acce-c109aaa9026b
+def "Card O" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @s
+card p2 battlefield "Card O" as @x counter +1/+1 4 counter charge 4
+card p1 library "Card B" x 3
+mana p1 {2}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered mode 4
+not-offered mode 5
+
+[actions]
+p1 choose 4
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 1
+not-offered mode 2
+
+[actions]
+p1 choose 1
+
+[expect]
+counter @x +1/+1 0
+counter @x charge 3
+count p1 hand 1
+stack 0

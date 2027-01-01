@@ -1,0 +1,54 @@
+# Four seats. While the equipped creature attacks it has first strike and must
+# be blocked if able, so the lone blocker may block only it; another attacker
+# is not forced on the blocker. While not attacking the equipped creature has
+# neither (CR 509.1c, 611.3a).
+scenario an-equipment-forces-blocks-only-while-its-creature-attacks
+cites 509.1c
+source cr-rule 509.1c
+seats 4
+format commander
+tag equipment combat oracle multiplayer
+def "Stand-in Blade" oracle 89eb4c39-35ae-405b-8af4-779880cb11c9
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @att
+card p1 battlefield "Stand-in Bear" as @other
+card p1 battlefield "Stand-in Blade" as @eq attached @att
+card p2 battlefield "Stand-in Bear" as @guard
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[expect]
+not-keyword @att first-strike
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @att p2
+p1 attack @other p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @att first-strike
+decision p2 blockers blockers
+done-not-offered
+offered block @guard @att
+not-offered block @guard @other
+
+[actions]
+p2 block @guard @att
+
+[expect]
+blocking @guard
+blocked @att
+zone @att battlefield

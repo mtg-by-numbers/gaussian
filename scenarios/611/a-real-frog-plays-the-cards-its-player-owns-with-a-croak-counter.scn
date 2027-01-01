@@ -1,0 +1,57 @@
+# CR 611.3a, 305.1. Four seats. A creature card put into p1's graveyard from the library is exiled with a croak counter
+# (Oracle id 53029460), and p1 may play lands and cast spells from among such cards they own: not p2's with the same counter.
+# Another player who comes to control the Frog plays the cards that player owns.
+scenario a-real-frog-plays-the-cards-its-player-owns-with-a-croak-counter
+cites 611.3a 305.1
+source cr-rule 611.3a
+seats 4
+format commander
+tag exile permission cast oracle multiplayer
+def "Stand-in Frog" oracle 53029460-50a0-4934-8fa9-0271517cd5d0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Frog" as @f
+card p1 battlefield "Green Grove" x 3
+card p1 library "Stand-in Bear" as @bear
+card p1 library "Green Grove" as @land
+card p2 exile "Stand-in Bear" as @theirs counter croak 1
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MILL p1 2
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear exile
+zone @land exile
+castable-impulse @bear
+playable @land
+not-castable-impulse @theirs
+
+[actions]
+p1 cast @bear as impulse
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 play @land
+
+[expect]
+zone @bear battlefield
+zone @land battlefield

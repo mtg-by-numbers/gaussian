@@ -1,0 +1,106 @@
+# The text of a gift spell (Oracle id 37c06f89) gives its controller and their permanents hexproof
+# whether the gift was promised or not, and with the promise their permanents are indestructible too
+# (CR 702.174j). p1 promises the first to p2, who draws a card and can aim at neither p1 nor the bear,
+# and p2's sweep leaves the bear. p1 promises nothing for the second.
+scenario a-real-gift-spell-gives-hexproof-once-and-more-if-it-was-promised
+cites 702.174j 702.11c
+source cr-rule 702.174j
+seats 4
+format commander
+tag keyword gift hexproof indestructible oracle multiplayer
+def "Stand-in Cover" oracle 37c06f89-db36-4937-9404-2b07cd22e1a6
+def "Stand-in Dart" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Sweep" oracle 0230de18-8d15-4cfa-9d42-7ccddd9f9570
+
+[setup]
+card p1 hand "Stand-in Cover" as @cover
+card p1 hand "Stand-in Cover" as @plain
+card p1 battlefield "Moss Bear" as @bear
+card p2 battlefield "Moss Bear" as @theirs
+card p2 hand "Stand-in Dart" as @dart
+card p2 hand "Stand-in Sweep" as @sweep
+card p3 hand "Stand-in Sweep" as @last
+mana p1 {1}{W}
+mana p2 {R}{1}{W}{W}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 cast @cover gift p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cover graveyard
+count p2 hand 3
+has-keyword @bear hexproof
+has-keyword @bear indestructible
+
+[actions]
+p2 cast @dart
+
+[expect]
+offered choose p3
+offered target @theirs
+not-offered choose p1
+not-offered target @bear
+
+[actions]
+p2 choose target p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @sweep
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @theirs graveyard
+zone @bear battlefield
+
+[actions]
+p2 pass-to p3 main1
+
+[expect]
+not-keyword @bear hexproof
+
+[actions]
+p3 op ADD_MANA p3 75008
+p3 op ADD_MANA p3 139264
+p3 op ADD_MANA p3 73984
+p3 cast @last
+p3 pass
+p4 pass
+p1 op ADD_MANA p1 75008
+p1 op ADD_MANA p1 73728
+p1 cast @plain gift none
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @bear hexproof
+not-keyword @bear indestructible
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @bear graveyard

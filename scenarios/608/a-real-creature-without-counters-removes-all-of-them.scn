@@ -1,0 +1,36 @@
+# A real creature (Oracle id cd5bc95d) with no +1/+1 counter can still pay "remove all" (CR 118.3, 122.8): it deals no
+# damage.
+scenario a-real-creature-without-counters-removes-all-of-them
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag cost counter x oracle multiplayer
+def "Stand-in Device A" oracle cd5bc95d-4915-4c5a-9b57-2730adf69797
+
+[setup]
+card p1 battlefield "Stand-in Device A" as @s
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @s 1
+
+[actions]
+p1 activate @s ability 1 target p2
+
+[expect]
+tapped @s
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 40

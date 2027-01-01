@@ -154,8 +154,8 @@ fn a_granted_choice_of_mana_types_is_one_row_per_type() {
 }
 
 #[test]
-fn own_and_granted_abilities_past_eight_refuse_by_name() {
-    let mut abilities: Vec<Ability> = (0..8).map(|_| tap_ability(false)).collect();
+fn own_and_granted_abilities_past_twelve_refuse_by_name() {
+    let mut abilities: Vec<Ability> = (0..12).map(|_| tap_ability(false)).collect();
     abilities.push(Ability::Static(creatures_have(tap_ability(false))));
     let e = compile(&creature(abilities), &Subtypes::default()).expect_err("refused");
     assert_eq!(e, "engine:granted abilities");

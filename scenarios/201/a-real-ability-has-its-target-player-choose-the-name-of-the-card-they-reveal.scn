@@ -1,0 +1,54 @@
+# Oracle id 2fd5b7e5-496c-4f6d-85e0-256afb7544d1: the target player chooses, not the controller (CR 608.2d). The named card goes to that player's
+# hand; with another name it goes to the graveyard and the artifact deals 2 damage to that player.
+scenario a-real-ability-has-its-target-player-choose-the-name-of-the-card-they-reveal
+cites 201.2a
+source cr-rule 201.2a
+seats 4
+format commander
+tag oracle choice names library
+def "Card A" oracle 2fd5b7e5-496c-4f6d-85e0-256afb7544d1
+def "Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p1 battlefield "Card A" as @t
+mana p1 {6}
+card p2 library "Ox" as @first
+card p2 library "Giant" as @second
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 0 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose "Ox"
+
+[expect]
+zone @first hand
+life p2 40
+
+[actions]
+p1 activate @t ability 0 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose "Ox"
+
+[expect]
+zone @second graveyard
+life p2 38
+life p1 40

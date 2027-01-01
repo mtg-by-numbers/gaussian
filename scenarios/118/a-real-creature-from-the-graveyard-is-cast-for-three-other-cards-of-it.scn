@@ -1,0 +1,68 @@
+# Once in each of their turns p1 may cast a creature spell from the graveyard and exile three other cards of it: not the
+# spell itself, not a card of another graveyard. The creature cast from there gives two counters. Then two cards are left.
+scenario a-real-creature-from-the-graveyard-is-cast-for-three-other-cards-of-it
+cites 118.3 601.3b
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Stand-in Champ" oracle 0177b410-b559-491f-b393-ac3ed774653c
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Champ" as @src
+card p1 graveyard "Stand-in Bear" as @a
+card p1 graveyard "Stand-in Bear" as @b
+card p1 graveyard "Stand-in Bolt" as @c
+card p1 graveyard "Stand-in Ring" as @d
+card p1 graveyard "Stand-in Forest" as @e
+card p1 graveyard "Stand-in Forest" as @f
+card p2 graveyard "Stand-in Bear" as @other
+card p1 battlefield "Stand-in Bear" as @own
+mana p1 {G}{G}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @a grave-limited
+castable-as @b grave-limited
+not-castable-as @c grave-limited
+not-castable-as @other grave-limited
+
+[actions]
+p1 cast @a as grave-limited
+
+[expect]
+offered choose @b
+offered choose @c
+not-offered choose @a
+not-offered choose @other
+not-offered choose @own
+
+[actions]
+p1 choose @c @d @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+zone @c exile
+zone @d exile
+zone @e exile
+zone @b graveyard
+counter @src +1/+1 2
+pool p1 2
+not-castable-as @b grave-limited

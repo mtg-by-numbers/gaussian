@@ -7,7 +7,7 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::routine::{self, Compiled};
-use gx_ir::effect::{Body, Counter, Effect, Players, Target, TargetKind};
+use gx_ir::effect::{Body, Counter, Effect, OwnNumber, Players, Target, TargetKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Prop, Zone};
 use gx_prog::op::Opcode;
 
@@ -19,7 +19,7 @@ fn creature_target() -> Target {
     }
 }
 
-fn compile(targets: usize, on: ObjSet, count: Prop) -> Compiled {
+fn compile(targets: usize, on: ObjSet, count: OwnNumber) -> Compiled {
     let body = Body {
         targets: (0..targets).map(|_| creature_target()).collect(),
         effects: vec![Effect::AddCountersEach { on, counter: Counter::PlusOne, count }],
@@ -49,7 +49,7 @@ fn one_batch(c: &Compiled, adds: usize) {
 #[test]
 fn the_targets_get_their_own_numbers_in_one_batch() {
     let on = ObjSet::Union(vec![ObjSet::One(ObjRef::Target(0)), ObjSet::One(ObjRef::Target(1))]);
-    let c = compile(2, on, Prop::ColorCount);
+    let c = compile(2, on, OwnNumber::Prop(Prop::ColorCount));
     one_batch(&c, 2);
     assert_eq!(at(&c, Opcode::Get).len(), 2);
 }
@@ -63,7 +63,7 @@ fn a_set_is_read_and_staged_in_one_batch() {
         players: None,
         filter: Filter::Type(CardType::Creature),
     };
-    let c = compile(0, on, Prop::Toughness);
+    let c = compile(0, on, OwnNumber::Prop(Prop::Toughness));
     one_batch(&c, 1);
     let (open, get) = (at(&c, Opcode::BatchOpen)[0], at(&c, Opcode::Get)[0]);
     assert!(open < get && get < at(&c, Opcode::AddCounters)[0]);

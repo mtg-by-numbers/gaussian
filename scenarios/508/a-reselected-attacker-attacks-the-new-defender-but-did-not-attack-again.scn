@@ -58,10 +58,12 @@ p4 pass
 
 [expect]
 decision p1 choose
+not-offered choose p1
+offered choose p3
 life p1 40
 
 [actions]
-p1 choose 1
+p1 choose p3
 p1 pass
 p2 pass
 p3 pass

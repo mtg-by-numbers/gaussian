@@ -1,0 +1,31 @@
+# When it attacks its controller looks at the top card and may put a land from there onto the battlefield tapped;
+# if they put none, they make a 1/1 (Oracle id 741dc9c3; CR 608.2c).
+scenario a-real-goblin-makes-no-token-when-the-land-went-in
+cites 118.12
+source cr-rule 118.12
+seats 2
+format duel
+tag choice trigger oracle
+def "Stand-in Digger" oracle 741dc9c3-1998-4f4c-9c07-6f34fea2bae4
+def "Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Digger" as @x
+card p1 library "Isle" as @top
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @x p2
+p1 pass
+p2 pass
+p1 choose @top
+
+[expect]
+zone @top battlefield
+tapped @top
+count p1 battlefield 2

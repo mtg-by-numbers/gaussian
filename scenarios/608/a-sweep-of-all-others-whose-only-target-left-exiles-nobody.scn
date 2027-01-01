@@ -1,0 +1,47 @@
+# A real sorcery (Oracle id e3431dae-969c-4896-9f9e-a80e7bec4bdf) takes up to one target
+# creature, then exiles all the others. Its one target leaves before it resolves, so it does
+# not resolve: the others stay, and it goes to the graveyard, not to exile.
+# The same for an instant (47f5ea79) that taps its targets and draws a card: with its target gone, no card is drawn.
+scenario a-sweep-of-all-others-whose-only-target-left-exiles-nobody
+cites 608.2b
+source cr-rule 608.2b
+seats 2
+format duel
+tag target resolve oracle
+def "Gale Verdict" oracle e3431dae-969c-4896-9f9e-a80e7bec4bdf
+def "Pin Pair" oracle 47f5ea79-2bf2-4e17-9c6d-e1cbcd9d30d1
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Gale Verdict" as @sweep
+card p1 hand "Pin Pair" as @pin
+card p1 battlefield "Ash Bear" as @mine
+card p2 battlefield "Ash Bear" as @theirs
+card p2 battlefield "Ash Bear" as @other
+mana p1 {5}{W}{W}{W}
+card p1 library "Ash Bear" x 5
+card p2 library "Ash Bear" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sweep target @theirs
+p1 op EXILE @theirs
+p1 pass
+p2 pass
+
+[expect]
+zone @theirs exile
+zone @mine battlefield
+zone @other battlefield
+zone @sweep graveyard
+
+[actions]
+p1 cast @pin target @other target done
+p1 op EXILE @other
+p1 pass
+p2 pass
+
+[expect]
+zone @pin graveyard
+count p1 library 5

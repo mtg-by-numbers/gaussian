@@ -1,0 +1,80 @@
+# Four seats. CR 602.2b (ruling 2023-11-10): a real transforming black
+# enchantment (Oracle id 522a4b02-24c7-45d2-9097-2803cc9fffad) adds dread
+# counters when a creature attacks alone and transforms at three counters into
+# a Cave land keeping its dread counters, with a {B}, {T}, remove a dread
+# counter ability that draws a card and loses 1 life. Attacking with two
+# creatures does not trigger it; attacking alone next turn adds the third dread
+# counter and transforms it, after which activating the back face removes a
+# dread counter upfront and draws a card while losing 1 life on resolution.
+scenario real-std-transform-cave-remove-dread-draw-522a4b02-a1
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle activated transform counter draw multiplayer
+def "Stand-in Shadows" oracle 522a4b02-24c7-45d2-9097-2803cc9fffad
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Shadows" as @sh counter dread 2
+card p1 battlefield "Stand-in Bear" as @b1
+card p1 battlefield "Stand-in Bear" as @b2
+card p1 battlefield "Stand-in Bog" as @bog
+card p1 library "Stand-in Bear" as @top
+card p1 library "Filler Card" x 7
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b1 p2
+p1 attack @b2 p3
+
+[expect]
+stack 0
+counter @sh dread 2
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b1 p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @sh dread 3
+has-type @sh land
+offered activate @sh 1
+
+[actions]
+p1 activate @bog ability 0
+p1 activate @sh ability 1
+
+[expect]
+tapped @sh
+counter @sh dread 2
+life p1 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 39
+count p1 hand 2

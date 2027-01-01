@@ -1,0 +1,82 @@
+# Four seats. A creature of p4 has to attack in the next combat phase of its controller (Oracle id dc2b1863), and p2 takes it for
+# good (Oracle id 77db8db4). The controller is whoever has it as such a phase goes on (CR 611.2a, 109.4): it has to attack in
+# the turn of p2, and in the next one it may stay home.
+scenario a-real-order-to-attack-is-for-the-combat-of-the-player-who-has-the-creature-by-then
+cites 611.2a
+source cr-rule 611.2a
+seats 4
+format commander
+tag combat requirement duration control oracle multiplayer
+def "Deep Ram" oracle dc2b1863-b45c-4213-ad89-5e39432daca7
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Quick Theft" oracle 77db8db4-9fe4-478e-b919-5348b0b87b0d
+
+[setup]
+card p1 battlefield "Deep Ram"
+card p1 hand "Pale Field" as @field
+card p2 hand "Quick Theft" as @theft
+mana p2 {3}{U}{U}
+card p4 battlefield "Moss Bear" as @bear
+turn p1 main1 number 5
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 play @field
+p1 choose target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @theft x 2 target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @bear p2
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 attackers attackers
+done-not-offered
+offered attack @bear p3
+
+[actions]
+p2 attack @bear p3
+p2 pass-to p3 upkeep
+p3 pass-to p4 upkeep
+p4 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 attackers attackers
+done-offered
+offered attack @bear p3

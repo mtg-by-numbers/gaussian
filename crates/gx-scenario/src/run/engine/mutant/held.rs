@@ -22,6 +22,10 @@ group! {
     HeldNotOnce,
     /// A delayed trigger forgets an object that was gone before the trigger was made (CR 608.2h).
     HeldGoneObjectForgotten,
+    /// A delayed trigger does not remember its source that has left (CR 603.7d, 608.2h).
+    DelayedSourceForgotten,
+    /// A record that returns an exiled melded permanent holds one of its two cards (CR 713.8c).
+    HeldPileIsOneCard,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -31,6 +35,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::HeldRowsKept, "held-rows-kept"),
     (M::HeldNotOnce, "held-not-once"),
     (M::HeldGoneObjectForgotten, "held-gone-object-forgotten"),
+    (M::DelayedSourceForgotten, "delayed-source-forgotten"),
+    (M::HeldPileIsOneCard, "held-pile-is-one-card"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -68,6 +74,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-delayed-copy-is-of-the-token-that-was-sacrificed",
         ],
     ),
+    (
+        M::DelayedSourceForgotten,
+        &["608.2h"],
+        &[
+            "a-red-spells-delayed-damage-is-dealt-by-a-red-source",
+            "a-permanent-that-died-deals-its-delayed-damage-as-the-red-creature-it-was",
+        ],
+    ),
+    (
+        M::HeldPileIsOneCard,
+        &["713.8c"],
+        &[
+            "a-real-attacker-returns-both-cards-of-the-melded-permanent-it-exiled",
+            "a-real-exile-of-a-melded-commander-that-stays-in-exile-returns-both-cards",
+            "a-real-exile-of-a-melded-permanent-that-comes-back-is-exiled-again-as-both-cards",
+            "a-real-exile-of-a-stolen-melded-permanent-returns-both-cards-to-their-owner",
+            "a-real-exile-until-its-source-leaves-returns-both-cards-of-a-melded-permanent",
+            "a-real-exile-until-the-next-end-step-returns-both-cards-of-a-melded-permanent",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -77,4 +103,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HeldRowsKept, "gx-core::trigger::held"),
     (M::HeldNotOnce, "gx-core::trigger"),
     (M::HeldGoneObjectForgotten, "gx-core::exec::delay"),
+    (M::DelayedSourceForgotten, "gx-core::trigger::held"),
+    (M::HeldPileIsOneCard, "gx-core::exec::delay"),
 ];

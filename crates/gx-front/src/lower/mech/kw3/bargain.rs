@@ -14,8 +14,8 @@ use gx_ir::casting::Casting;
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::filter::{CardType, Filter, ObjSet, Zone};
 
-/// Refuses a face that prints bargain beside another keyword that holds kick
-/// bits, or twice, so the bits never mean two things on one face.
+/// Refuses a face that prints bargain, teamwork or an optional additional cost with no name beside
+/// another keyword that holds kick bits, or two of them, so the bits never mean two things on one face.
 pub fn check_face(abs: &[Value]) -> Result<(), Refusal> {
     let name = |a: &Value| {
         let mut a = a;
@@ -26,6 +26,10 @@ pub fn check_face(abs: &[Value]) -> Result<(), Refusal> {
         match kind(a)? {
             "Mechanic" => x.get("mechanic").and_then(Value::str).map(str::to_owned),
             "CostBranch" => x.get("keyword").and_then(Value::str).map(str::to_owned),
+            "Casting" => (x.get("AdditionalCost"))
+                .and_then(crate::lower::casting::optional_part)
+                .or_else(|| crate::lower::casting::paid_less_once(a))
+                .map(|_| "AdditionalCost".to_owned()),
             _ => None,
         }
     };
@@ -36,9 +40,12 @@ pub fn check_face(abs: &[Value]) -> Result<(), Refusal> {
             "Kicker" | "Multikicker" | "Entwine" | "Buyback" | "Squad" | "Offspring" | "Casualty"
         )
     };
-    let own = names.iter().filter(|n| *n == "Bargain").count();
-    if own > 0 && (own > 1 || names.iter().any(holds)) {
-        return Err("engine:mechanic Bargain".to_owned());
+    let own = |n: &&String| matches!(n.as_str(), "Bargain" | "Teamwork" | "AdditionalCost");
+    let mut mine = names.iter().filter(own);
+    if let Some(first) = mine.next()
+        && (mine.next().is_some() || names.iter().any(holds))
+    {
+        return Err(format!("engine:mechanic {first}"));
     }
     Ok(())
 }

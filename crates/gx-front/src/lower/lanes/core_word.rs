@@ -29,16 +29,8 @@ use crate::lower::statics::is_inert;
 use crate::lower::{Refusal, args, empty, kind, shape};
 use gx_ir::ability::Ability;
 use gx_ir::enter::{Choose, Entry};
+use gx_ir::statics::StaticCond;
 use std::cell::RefCell;
-
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &[
-    // The entry choice of two words, and the words themselves (CR 607.2f).
-    "ValueKind::Word",
-    "Operand::Text",
-    // The abilities preceded by one of the words (CR 607.2m).
-    "Condition::ChosenWord",
-];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
@@ -148,14 +140,10 @@ pub fn anchored_split(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
         } else {
             usize::MAX
         };
-        Ok(abs
-            .into_iter()
+        abs.into_iter()
             .take(keep)
-            .map(|ability| Ability::Anchored {
-                word,
-                ability: Box::new(ability),
-            })
-            .collect())
+            .map(|ability| of_word(word, ability))
+            .collect()
     }))
 }
 
@@ -172,6 +160,11 @@ fn word_choice(x: &Value) -> Option<&Value> {
         (kind(op) == Some("ChooseValue") && a.get("kind").and_then(Value::str) == Some("Word"))
             .then_some(a)
     })
+}
+
+/// Whether the result number `r` is one no instruction reads: the word kept is named by its text.
+fn unread(r: &Value) -> bool {
+    r.int().is_some_and(|r| r >= 0x8000_0000)
 }
 
 /// The entry a `Word` choice `op` of replacement `x` lowers to (CR 614.12b,
@@ -201,7 +194,7 @@ fn entry(x: &Value, op: &Value) -> Result<Ability, Refusal> {
         x.get("body")
             .and_then(|b| b.get("instructions"))
             .and_then(Value::arr),
-        Some([i]) if kind(i) == Some("Effect")
+        Some([i]) if kind(i) == Some("Effect") && args(i).get("result").is_some_and(unread)
     );
     if !one || !plain || !by_you || !sole {
         return Err(refuse());
@@ -235,9 +228,21 @@ fn anchored(x: &Value) -> Result<Ability, Refusal> {
     let Some([one]) = x.get("then").and_then(Value::arr) else {
         return Err(shape("anchor then list"));
     };
-    let ability = super::super::ability::ability(one)?;
-    Ok(Ability::Anchored {
-        word,
-        ability: Box::new(ability),
-    })
+    of_word(word, super::super::ability::ability(one)?)
+}
+
+/// `ability` for the word of index `word` alone (CR 607.2m): a static ability is one under the condition that
+/// the word was chosen (CR 611.3a), any other is anchored to it.
+fn of_word(word: u8, ability: Ability) -> Result<Ability, Refusal> {
+    let Ability::Static(mut s) = ability else {
+        return Ok(Ability::Anchored {
+            word,
+            ability: Box::new(ability),
+        });
+    };
+    // A second condition has no place yet.
+    if s.cond.replace(StaticCond::ChosenWord(word)).is_some() {
+        return Err(shape("anchor word on Static"));
+    }
+    Ok(Ability::Static(s))
 }

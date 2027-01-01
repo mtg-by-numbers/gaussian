@@ -1,0 +1,74 @@
+# CR 702.19b (ruling 2024-06-07): a real {2}{G} Lhurgoyf (Oracle id
+# 6021f2e3-f915-428c-8289-2aa675b5bc78) has trample and sizes equal to card
+# types across all graveyards. With four distinct card types across the four
+# seats' graveyards it is a 4/5; blocked by a 2/2, its controller is offered
+# damage splits from 2 to 4 and assigns 3 to the blocker and 1 trample to the
+# defending player.
+scenario real-precon-trample-goyf-6021f2e3-a0
+cites 702.19b
+source cr-rule 702.19b
+seats 4
+format commander
+tag oracle keyword trample combat multiplayer
+def "Stand-in Goyf" oracle 6021f2e3-f915-428c-8289-2aa675b5bc78
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bauble" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+
+[setup]
+card p1 battlefield "Stand-in Goyf" as @goyf
+card p2 battlefield "Stand-in Bear" as @blocker
+card p1 graveyard "Stand-in Bolt" as @g1
+card p2 graveyard "Stand-in Bear" as @g2
+card p3 graveyard "Stand-in Woods" as @g3
+card p4 graveyard "Stand-in Bauble" as @g4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[expect]
+power @goyf 4
+toughness @goyf 5
+has-keyword @goyf trample
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @goyf p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+p1 choose no
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @blocker @goyf
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered amount 2..4
+
+[actions]
+p1 choose 3
+
+[expect]
+zone @blocker graveyard
+zone @goyf battlefield
+damage @goyf 2
+life p2 39
+life p1 40
+life p3 40
+life p4 40

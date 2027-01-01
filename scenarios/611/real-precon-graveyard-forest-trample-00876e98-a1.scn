@@ -1,0 +1,85 @@
+# Four seats. CR 611.3a: a real green Incarnation (Oracle id
+# 00876e98-d062-4a12-85e6-86a2b20cf867) gives creatures its controller controls
+# trample while it is in their graveyard and they control a Forest. Without a
+# Forest, a 4/4 attacker blocked by p2's 2/2 deals no excess damage to p2;
+# after playing a Forest on the next turn, it tramples 2 excess damage past
+# p3's 2/2 blocker.
+scenario real-precon-graveyard-forest-trample-00876e98-a1
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag oracle precon multiplayer trample graveyard combat
+def "Stand-in Incarnation" oracle 00876e98-d062-4a12-85e6-86a2b20cf867
+def "Stand-in Beast" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 graveyard "Stand-in Incarnation" as @inc
+card p1 battlefield "Stand-in Beast" as @att
+card p1 hand "Stand-in Forest" as @for
+card p2 battlefield "Stand-in Bear" as @blk2
+card p3 battlefield "Stand-in Bear" as @blk3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @att p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @blk2 @att
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @blk2 graveyard
+life p2 40
+
+[actions]
+p1 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack done
+p3 pass-to p1 main1
+p1 play @for
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @att p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p3 block @blk3 @att
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered amount 2..4
+
+[actions]
+p1 choose 2
+
+[expect]
+zone @blk3 graveyard
+zone @att battlefield
+life p3 38

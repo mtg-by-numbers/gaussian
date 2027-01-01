@@ -16,6 +16,8 @@ group! {
     BoastReductionNotCounted,
     /// A boast cost reduction never applies (wrong, CR 601.2f, 118.7).
     BoastReductionIgnored,
+    /// Of two rules about players in one static ability the second is lost (wrong, CR 604.1, 601.3e).
+    SecondPlayerRuleLost,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -48,6 +50,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2f"],
         &["a-real-boast-cost-is-reduced-by-the-dragons-its-controller-has"],
     ),
+    (
+        M::SecondPlayerRuleLost,
+        &["601.3e", "601.3"],
+        &[
+            "a-real-permanent-discounts-sorceries-and-gives-them-flash",
+            "a-real-limit-of-one-spell-a-turn-stands-beside-play-from-a-graveyard",
+        ],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -56,6 +66,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SetTypesErasesSupertypes, "gx-view::chars"),
     (M::BoastReductionNotCounted, "gx-front::lower::player_rule"),
     (M::BoastReductionIgnored, "gx-core::control::activate"),
+    (M::SecondPlayerRuleLost, "gx-front::lower::player_rule"),
 ];
 
 /// The compile toggle a wrong compile of this group turns on.
@@ -63,6 +74,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::EmblemKeepsFirstAbility => Some("emblem-keeps-first-ability"),
         M::BoastReductionNotCounted => Some("boast-reduction-not-counted"),
+        M::SecondPlayerRuleLost => Some("second-player-rule-lost"),
         M::SetTypesErasesSupertypes | M::BoastReductionIgnored => None,
     }
 }

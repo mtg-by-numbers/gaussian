@@ -117,6 +117,9 @@ pub enum Act {
         by: usize,
         source: String,
         ability: u32,
+        /// `ability granted $g slot N`: the object that gives the source its ability, whose N-th
+        /// one `ability` is (CR 113.10a).
+        granted: Option<String>,
         /// Optional alias from `creating $alias` (stack ability with `hold`,
         /// otherwise the created token).
         creating: Option<String>,
@@ -129,6 +132,8 @@ pub enum Act {
         divisions: Vec<u32>,
         costs: Vec<(&'static str, String)>,
         producing: Option<String>,
+        /// `producing white blue`: the colour of each mana after the first (CR 106.1b).
+        more: Vec<String>,
         x: Option<u32>,
         /// `choice N = color C`: the colour a later `choose` gives it.
         colour: Option<String>,
@@ -162,6 +167,8 @@ pub enum Act {
     },
     Choose {
         by: usize,
+        /// As for [`Act::ChooseWord`].
+        of: String,
         value: Target,
     },
     /// A list answer (`[]`, `[$a, $b]`, `[1, 3]`): one pick-list choice (CR 608.2d, 700.2).
@@ -180,6 +187,8 @@ pub enum Act {
     /// A number answer: an announced value, a count, a number to name.
     ChooseNumber {
         by: usize,
+        /// As for [`Act::ChooseWord`].
+        of: String,
         n: i64,
     },
     /// A word answer: a colour, a type, an option's name, or `true` / `false`.
@@ -201,6 +210,11 @@ pub enum Act {
         by: usize,
         words: Vec<String>,
     },
+    /// `dungeon "NAME"`: the dungeon a venture begins (CR 701.49a).
+    ChooseDungeon {
+        by: usize,
+        name: String,
+    },
     /// `division [$a:1, B:2]`: shares of a divided amount (CR 601.2d, 603.3d).
     ChooseDivision {
         by: usize,
@@ -211,6 +225,8 @@ pub enum Act {
         by: usize,
         card: String,
     },
+    /// `P take special_action`: the end of an effect that lasts until its cost is paid (CR 116.2c).
+    EndEffect(usize),
     Concede(usize),
     /// `P keep opening_hand` and `P mulligan`: the opening-hand decision (CR 103.5).
     Keep(usize),
@@ -252,6 +268,8 @@ pub struct Case {
     pub priority: usize,
     /// Consecutive passes before `priority` in turn order (CR 117.3d, 117.4).
     pub priority_passed: u8,
+    /// `priority { available = false; }`: the game has not begun, the opening hands are held (CR 103.5).
+    pub opening: bool,
     pub actions: Vec<Act>,
 }
 
@@ -425,9 +443,11 @@ impl Reader<'_> {
             (Some("mana"), Some(b)) if a.get(2) == Some(&Tok::Sym("=")) => {
                 let p = self.player(a.get(1))?;
                 let mut units = Vec::new();
-                for it in items(b) {
+                // The entries are a list (`white: 1, red: 2`) or fields (`white = 1; red = 2;`).
+                let entries = b.split(|t| matches!(t, Tok::Sym("," | ";")));
+                for it in entries.filter(|it| !it.is_empty()) {
                     match it {
-                        [Tok::Word(c), Tok::Sym(":"), Tok::Int(n)]
+                        [Tok::Word(c), Tok::Sym(":" | "="), Tok::Int(n)]
                             if COLOURS.contains(&c.as_str()) && *n >= 0 =>
                         {
                             units.push((
@@ -457,6 +477,9 @@ impl Reader<'_> {
                                     _ => return Err(Refusal::invalid("priority passed")),
                                 }
                             }
+                        }
+                        (Some("available"), Some(Tok::Word(w))) if w == "true" || w == "false" => {
+                            self.case.opening = w == "false";
                         }
                         (Some(k), _) => {
                             return Err(Refusal::unsupported("state:priority", k.to_string()));
@@ -488,7 +511,7 @@ impl Reader<'_> {
                     let blk = kv.block.as_deref().ok_or(Refusal::invalid("counters"))?;
                     for (k, v) in parse_counter_map(blk)? {
                         let kind = k.to_ascii_lowercase();
-                        if !matches!(kind.as_str(), "poison" | "energy" | "rad") {
+                        if !matches!(kind.as_str(), "poison" | "energy" | "rad" | "experience") {
                             return Err(Refusal::unsupported(
                                 "state:player",
                                 format!("counter {k}"),
@@ -732,7 +755,7 @@ fn resolve_controlled_since(case: &mut Case, entries: &[(usize, i64)]) -> Result
 /// Orders each player's standalone `card ... { zone = library; }` entries
 /// descending by alias so bottom-to-top canonical alias order becomes
 /// top-to-bottom setup insertion order, without disturbing explicit
-/// `zone P.library bottom_to_top` blocks.
+/// `zone P.library bottom_to_top` blocks. They lie on top of the cards of a block (CR 401.2).
 fn order_standalone_libraries(cards: &mut [Card], indices: &[usize]) {
     let mut by_owner: std::collections::BTreeMap<usize, Vec<usize>> =
         std::collections::BTreeMap::new();
@@ -742,7 +765,16 @@ fn order_standalone_libraries(cards: &mut [Card], indices: &[usize]) {
     for idxs in by_owner.into_values() {
         let mut group: Vec<Card> = idxs.iter().map(|&i| cards[i].clone()).collect();
         group.sort_by(|a, b| b.alias.cmp(&a.alias));
-        for (i, c) in idxs.into_iter().zip(group) {
+        let owner = group[0].owner;
+        let all: Vec<usize> = (0..cards.len())
+            .filter(|&i| cards[i].owner == owner && cards[i].zone == Zone::Library)
+            .collect();
+        group.extend(
+            all.iter()
+                .filter(|i| !idxs.contains(i))
+                .map(|&i| cards[i].clone()),
+        );
+        for (i, c) in all.into_iter().zip(group) {
             cards[i] = c;
         }
     }

@@ -10,6 +10,20 @@ group! {
     /// "Choose one that hasn't been chosen" compiles with no mode memory:
     /// a mode chosen before is offered again (wrong, CR 700.2b).
     UnchosenModesForgotten,
+    /// "Each mode must target a different player" compiles without that rule: two modes may
+    /// target one player (wrong, CR 700.2b, 601.2c).
+    ModesShareAPlayer,
+    /// "You may choose two" compiles as "choose two" (wrong, CR 700.2b, 603.3c).
+    ModesNotDeclined,
+    /// "Choose one at random" compiles as "choose one": its controller names the mode
+    /// (wrong, CR 700.2b, 603.3c).
+    RandomModeIsNamed,
+    /// "If you did, you choose one instead" compiles without its condition: chance or the
+    /// controller decides, one of them always (wrong, CR 700.2b).
+    ModeDeciderIgnoresCondition,
+    /// "If you controlled one as you cast this spell" is asked as the spell resolves (wrong,
+    /// CR 601.2i).
+    AsCastAskedAsItResolves,
     /// "Each opponent other than that player" compiles with no skip of the
     /// named seat: the damaged player takes the damage too (wrong, CR 102.3).
     OtherOpponentsIncludeNamed,
@@ -33,8 +47,56 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::UnchosenModesForgotten,
+        &["700.2a", "700.2b"],
+        &[
+            "a-mode-chosen-before-is-not-offered-again",
+            "a-real-ability-offers-a-mode-once-for-each-object",
+            "a-real-ability-offers-a-mode-once-each-turn-for-each-source",
+        ],
+    ),
+    (
+        M::ModesShareAPlayer,
+        &["700.2b", "603.3c"],
+        &[
+            "a-real-pair-of-modes-each-with-a-player-of-its-own",
+            "a-real-pair-of-modes-uses-both-players-of-a-two-player-game",
+            "a-real-pair-of-modes-without-two-players-to-target-is-removed",
+            "a-real-dying-creature-has-one-mode-for-its-one-opponent",
+            "a-real-dying-creature-gives-each-of-three-opponents-a-mode",
+            "a-real-entry-grows-one-players-creature-and-returns-anothers-card",
+            "a-real-entry-lets-one-player-draw-and-another-return-a-card",
+            "a-real-entry-gives-one-player-a-token-and-grows-anothers-creatures",
+            "a-real-entry-lets-one-player-play-a-card-and-gives-another-treasures",
+            "a-real-attack-and-a-death-give-opponents-modes",
+            "a-real-copy-of-modes-with-a-player-each-keeps-them-apart",
+        ],
+    ),
+    (
+        M::ModesNotDeclined,
+        &["603.3c"],
+        &["a-real-pair-of-modes-may-be-declined"],
+    ),
+    (
+        M::RandomModeIsNamed,
         &["700.2b"],
-        &["a-mode-chosen-before-is-not-offered-again"],
+        &[
+            "a-real-mode-chosen-at-random-is-known-before-it-resolves",
+            "a-real-attack-draws-one-of-four-modes",
+        ],
+    ),
+    (
+        M::ModeDeciderIgnoresCondition,
+        &["700.2b"],
+        &["a-real-attack-after-a-discard-lets-its-controller-choose-the-mode"],
+    ),
+    (
+        M::AsCastAskedAsItResolves,
+        &["608.2i", "707.10"],
+        &[
+            "a-real-spell-keeps-what-was-controlled-as-it-was-cast",
+            "a-real-copy-of-a-spell-was-not-cast-so-nothing-was-controlled-as-it-was",
+            "a-real-spell-adds-two-for-a-creature-modified-as-it-was-cast",
+        ],
     ),
     (
         M::OtherOpponentsIncludeNamed,
@@ -63,7 +125,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::SetBasePtClamps,
         &["107.1b"],
-        &["a-real-attack-trigger-sets-the-others-base-size-to-a-negative-power"],
+        &["a-real-attack-trigger-sets-the-others-base-size-to-a-negative-power", "a-real-base-power-is-set-to-one-more-than-a-greatest-power-below-zero"],
     ),
 ];
 
@@ -73,6 +135,11 @@ pub const HOMES: &[(M, &str)] = &[
         M::UnchosenModesForgotten,
         "gx-compile::routine::m1p_fight",
     ),
+    (M::ModesShareAPlayer, "gx-front::lower::modal"),
+    (M::ModesNotDeclined, "gx-compile::layout::parts"),
+    (M::RandomModeIsNamed, "gx-compile::layout::parts"),
+    (M::ModeDeciderIgnoresCondition, "gx-front::lower::modal"),
+    (M::AsCastAskedAsItResolves, "gx-front::lower::modal"),
     (M::OtherOpponentsIncludeNamed, "gx-compile::routine::seats"),
     (M::WinGameLosesInstead, "gx-compile::routine::m1p_fight"),
     (M::SetBasePtIsAPump, "gx-compile::effects::dynamic"),
@@ -83,6 +150,11 @@ pub const HOMES: &[(M, &str)] = &[
 pub const fn toggle(m: M) -> &'static str {
     match m {
         M::UnchosenModesForgotten => "unchosen-modes-forgotten",
+        M::ModesShareAPlayer => "modes-may-share-a-player",
+        M::ModesNotDeclined => "modes-may-not-be-declined",
+        M::RandomModeIsNamed => "random-mode-is-named",
+        M::ModeDeciderIgnoresCondition => "mode-decider-ignores-condition",
+        M::AsCastAskedAsItResolves => "as-cast-asked-as-it-resolves",
         M::OtherOpponentsIncludeNamed => "other-opponents-include-named",
         M::WinGameLosesInstead => "win-game-loses-instead",
         M::SetBasePtIsAPump => "set-base-pt-is-a-pump",

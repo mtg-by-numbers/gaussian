@@ -1,0 +1,43 @@
+# The Aura db616096 may return attached to a creature that shares a creature type with the one that died. No creature
+# does, so nothing can be done and its controller is not asked (CR 608.2d, 303.4i).
+scenario a-real-aura-is-not-returned-with-no-creature-of-the-type-that-died
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag attach choice trigger oracle
+def "Stand-in Reins" oracle db616096-ce15-4c32-b8ff-0fda4dd3b0de
+def "Stand-in Blow" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Squire" oracle 4a1db129-cc7c-410a-a41e-d633e30cfdad
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Reins" as @a attached @b
+card p1 battlefield "Stand-in Squire"
+card p3 battlefield "Stand-in Squire"
+card p2 hand "Stand-in Blow" as @k
+mana p2 {B}{B}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @k target @b
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+stack 0
+zone @a graveyard

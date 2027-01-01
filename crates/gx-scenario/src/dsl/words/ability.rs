@@ -129,6 +129,9 @@ pub enum LegWord {
     /// `cost remove-counter KIND N`: remove N counters of KIND from the source
     /// as a cost (CR 118.3, 602.2b, 122.6), unpayable while it has fewer.
     RemoveCountersSelf(u8, u8),
+    /// `cost remove-counter KIND all`: every counter of KIND the source has as the cost is paid, how
+    /// many being the ability's X (CR 122.8, 601.2h, 608.2h).
+    RemoveAllCounters(u8),
     /// `cost pay life N` (CR 119.4).
     Life(u16),
     /// `cost pay energy N`: N energy counters leave the activator (CR 107.14).
@@ -161,11 +164,10 @@ pub enum LegWord {
     /// `activate-only-if-total power|powers|yard N "FILTER"` (CR 602.5b): the
     /// leg kind, the count and the filter; never paid.
     RequiresTotal(u8, u16, FilterWords),
-    /// `reduce-each "FILTER" N`: N generic less per permanent (CR 601.2f, 118.7).
-    ReduceEach(u8, FilterWords),
-    /// `reduce-if "FILTER" K N`: N generic less while one opponent has K such; `power-up`, with
-    /// neither, less by the source's mana cost (`leg::BY_OWN_COST`, CR 702.193a).
-    ReduceIf(u8, u8, FilterWords),
+    /// `cost-changes less|more N`: the `n` of its `leg::MANA_CHANGE` (CR 601.2f, 118.7).
+    ManaChange(u16),
+    /// `power-up`: less by the source's mana cost (`leg::LESS_BY_OWN_COST`, CR 702.193a).
+    LessByOwnCost,
 }
 
 /// One `triggered EVENT [batch] [this|another] [from "FILTER"] "ASM"` ability (CR 603.1): a
@@ -228,7 +230,7 @@ pub struct Activated {
     pub does: String,
     /// The constant pool: one mana word per `adds` (`{R}`, `{G}{G}`).
     pub adds: Vec<String>,
-    /// Spending restriction class of `adds` (`gx_ir::mana::ManaMore::class`,
+    /// Spending restriction class of `adds` (`gx-compile::routine::mana::class`,
     /// 0 = unrestricted; CR 106.6).
     pub class: u8,
     /// Cost parts past mana and `{T}` (CR 602.2b): `cost ...` words.

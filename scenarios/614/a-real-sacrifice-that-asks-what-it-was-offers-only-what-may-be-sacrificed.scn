@@ -1,0 +1,43 @@
+# Oracle id d9c1c4d5-cc60-4762-9fc1-c768a1f61539 has a player sacrifice a creature and then asks what it was. Oracle id 81c6c4f0-81ad-463c-a42b-60a73e6d70f3
+# can't be sacrificed, so it is no choice and doesn't spare the other one (CR 614.17b).
+scenario a-real-sacrifice-that-asks-what-it-was-offers-only-what-may-be-sacrificed
+cites 614.17b
+source cr-rule 614.17b
+seats 4
+format commander
+tag static oracle multiplayer choice
+def "Stand-in Weirding" oracle d9c1c4d5-cc60-4762-9fc1-c768a1f61539
+def "Stand-in Deimos" oracle 81c6c4f0-81ad-463c-a42b-60a73e6d70f3
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Stand-in Deimos" as @x
+card p2 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Bear" as @c
+card p1 hand "Stand-in Weirding" as @h
+mana p1 {1}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @b
+offered choose @c
+not-offered choose @x
+
+[actions]
+p2 choose @b
+
+[expect]
+zone @b graveyard
+zone @x battlefield

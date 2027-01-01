@@ -6,7 +6,7 @@ use gx_core::mana::typed;
 use gx_core::payment::board::Board;
 use gx_core::payment::search::Ask;
 use gx_core::payment::table::{
-    FEES, Fee, Goes, Own, Plain, Play, Row, Seat, State, Yield, Zone, flag, how,
+    FEES, Fee, Goes, Near, OBJS, Own, Plain, Play, Row, Seat, Set, State, Sum, Yield, Zone, flag, how,
 };
 use gx_prog::spell::Pips;
 use gx_state::event::mana;
@@ -25,10 +25,31 @@ pub struct Table {
     pub life: u16,
     pub energy: u16,
     pub own: Vec<Own>,
+    pub sum: Option<Sum>,
+    pub near: Option<Near>,
     pub delve: u32,
     help: u64,
+    most: u8,
     pub keep: u32,
     pub taps_only: bool,
+}
+
+/// Whether the objects `set` go together for `p` and pay it.
+pub fn meets(p: &Sum, set: Set) -> bool {
+    let beside = |x: usize| set >> x & 1 == 0 || set & !p.with[x] & !(1 << x) == 0;
+    p.pays(set) && (0..OBJS).all(beside)
+}
+
+/// Whether some of the objects `set` pay `p`.
+fn can(p: &Sum, set: Set) -> bool {
+    let mut x = set;
+    while !meets(p, x) {
+        if x == 0 {
+            return false;
+        }
+        x = (x - 1) & set;
+    }
+    true
 }
 
 /// Numbers from a seed (splitmix64).
@@ -92,8 +113,8 @@ impl Deck {
     }
     fn admit(&mut self) -> u128 {
         if self.rarely(15) {
-            let ability = self.often(50);
-            typed::bits([7 + self.below(2)], false, ability).expect("one rank")
+            let kind = if self.often(50) { typed::ABILITY } else { typed::SPELL };
+            typed::bits([7 + self.below(2)], false, Some(kind)).expect("one rank")
         } else if self.rarely(15) {
             1 << 3 | 1 << 77
         } else if self.often(40) {
@@ -117,9 +138,13 @@ impl Table {
             life: self.life,
             energy: self.energy,
             own: &self.own,
+            sum: self.sum.as_ref(),
+            near: self.near,
             split: None,
             delve: self.delve,
+            late: true,
             help: self.help,
+            most: self.most,
             keep: self.keep,
         }
     }
@@ -141,8 +166,12 @@ impl Table {
             life: self.life,
             energy: self.energy,
             owns: self.own.len() as u8,
+            sum: self.sum,
+            near: self.near,
             delve: self.delve,
+            late: true,
             help: self.help,
+            most: self.most,
             keep: self.keep,
             ..Board::NONE
         };
@@ -175,6 +204,17 @@ impl Table {
         }
         a.pick.iter_mut().for_each(|p| *p = set(*p));
         t.own.iter_mut().for_each(|p| p.set = set(p.set));
+        if let Some(p) = &mut t.sum {
+            p.set = set(p.set);
+            p.of[..n as usize].reverse();
+            p.with[..n as usize].reverse();
+            p.with.iter_mut().for_each(|w| *w = set(*w));
+        }
+        t.near = t.near.map(|p| Near {
+            now: set(p.now),
+            tapped: set(p.tapped),
+            ..p
+        });
         a.slots[..n as usize].reverse();
         let rows = usize::from(a.rows);
         a.row[..rows]
@@ -219,8 +259,11 @@ impl Table {
             life: 0,
             energy: 0,
             own: Vec::new(),
+            sum: None,
+            near: None,
             delve: 0,
             help: if d.often(90) { !0 } else { !1 },
+            most: u8::MAX,
             keep: 0,
             taps_only: d.often(15),
         };
@@ -232,7 +275,28 @@ impl Table {
         if dig {
             t.dig(d);
         }
+        t.cap(d);
         t
+    }
+
+    /// Some of what helps pays a generic pip of so many alone (CR 701.67a, 701.67b).
+    fn cap(&mut self, d: &mut Deck) {
+        let seat = &mut self.seat;
+        if seat.add[3].mask & how::BITS != how::HELP || d.often(50) {
+            return;
+        }
+        seat.add[4] = Yield {
+            key: how::CAPPED,
+            n: 1,
+            mask: how::HELP,
+            ..Yield::default()
+        };
+        seat.yields = 5;
+        for r in seat.row.iter_mut().filter(|r| r.add == 4) {
+            r.add += d.below(3).min(1);
+        }
+        self.most = d.below(4);
+        self.total[7] += d.below(4);
     }
 
     /// Cards in the graveyard that pay generic pips, and two parts that take from there too.
@@ -582,6 +646,47 @@ impl Table {
         if d.often(10) {
             self.keep = self.seat.field & 1 << d.below(self.seat.objs.into());
         }
+        if d.often(8) {
+            let taps = d.often(50);
+            self.sum = Some(Sum {
+                set: d.some(self.seat.objs) | d.some(self.seat.objs),
+                from: if taps { Zone::Field } else { Zone::Yard },
+                goes: if taps { Goes::Stays } else { Goes::Away },
+                taps: taps && d.often(60),
+                need: 1 + u16::from(d.below(5)),
+                of: [(); OBJS].map(|()| d.below(4)),
+                with: [Set::MAX; OBJS],
+            });
+        } else if d.often(8) {
+            // So many that go together, as cards with different names do.
+            let mut with = [0; OBJS];
+            for (x, y) in (0..OBJS).flat_map(|x| (0..x).map(move |y| (x, y))) {
+                if d.often(55) {
+                    with[x] |= 1 << y;
+                    with[y] |= 1 << x;
+                }
+            }
+            self.sum = Some(Sum {
+                set: d.some(self.seat.objs) | d.some(self.seat.objs),
+                from: [Zone::Field, Zone::Hand, Zone::Yard][usize::from(d.below(3))],
+                goes: Goes::Away,
+                taps: false,
+                need: 2 + u16::from(d.below(2)),
+                of: [1; OBJS],
+                with,
+            });
+        }
+        if d.often(6) {
+            let now = d.some(self.seat.objs);
+            // Some parts untap what they pick: those take a permanent that is tapped, then or now.
+            let untaps = d.often(2);
+            let tapped = self.seat.field & !self.state.tapped;
+            self.near = Some(Near {
+                now: if untaps { now & self.state.tapped } else { now },
+                tapped: if untaps { d.some(self.seat.objs) & tapped } else { 0 },
+                n: 1 + d.below(2),
+            });
+        }
     }
 
     /// Uses rows at will and then asks for exactly what is there: it can be paid. `None` where a
@@ -632,6 +737,13 @@ impl Table {
             *(if stays { &mut taps } else { &mut gone }) |= take;
             p.n != 0
         });
+        self.sum = (self.sum)
+            .filter(|p| can(p, p.there(&s) & !if p.taps { taps } else if p.spares() { 0 } else { gone }));
+        let near = |n: &Near| {
+            let there = n.now & (s.field | s.hand) | n.tapped & s.field & s.tapped;
+            there.count_ones() >= n.n.into()
+        };
+        self.near = self.near.filter(near);
         self.state = at;
         (self.total != [0; 8]).then_some(self)
     }
@@ -690,6 +802,9 @@ impl Table {
         with(&|t| (t.life, t.energy) = (0, 0));
         with(&|t| t.delve = 0);
         with(&|t| t.keep = 0);
+        with(&|t| t.most = u8::MAX);
+        with(&|t| t.sum = None);
+        with(&|t| t.near = None);
         with(&|t| (t.seat.tap_open, t.seat.go_open) = (0, 0));
         with(&|t| t.state.tapped = 0);
         with(&|t| (t.admit, t.fees) = (0, [0; FEES]));
@@ -741,7 +856,7 @@ impl fmt::Display for Table {
         writeln!(f, "{:x?}", self.state)?;
         writeln!(
             f,
-            "total {:?} admit {:x} fees {:x?} plain {:x?} life {} energy {} own {:?} delve {:b} help {:x} keep {:b} taps only {}",
+            "total {:?} admit {:x} fees {:x?} plain {:x?} life {} energy {} own {:?} sum {:?} near {:?} delve {:b} help {:x} most {} keep {:b} taps only {}",
             self.total,
             self.admit,
             self.fees,
@@ -749,8 +864,11 @@ impl fmt::Display for Table {
             self.life,
             self.energy,
             self.own,
+            self.sum,
+            self.near,
             self.delve,
             self.help,
+            self.most,
             self.keep,
             self.taps_only
         )

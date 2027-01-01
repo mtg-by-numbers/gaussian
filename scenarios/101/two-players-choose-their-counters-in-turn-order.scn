@@ -1,0 +1,52 @@
+# In p1's turn a spell lets each player put a permanent card onto the battlefield, all at the same time. p2 and p3 each
+# put a creature that enters with a counter of the kind its controller chooses. p2 comes first in turn order and answers
+# first, then p3 (CR 101.4); each creature has the counter of its own controller's answer.
+scenario two-players-choose-their-counters-in-turn-order
+cites 101.4 614.12a
+source cr-rule 101.4
+seats 4
+format commander
+tag replace choose oracle multiplayer
+def "Card Put" oracle b83a3ba0-249e-4c39-bbf0-cb005413f7d2
+def "Squirrel" oracle 8bcdb107-3827-4280-9e5e-7f1e771ef0c5
+def "Fang" oracle e6337404-2978-47a8-a5ae-4a70add2df69
+
+[setup]
+card p1 hand "Card Put" as @put
+card p2 hand "Squirrel" as @a
+card p3 hand "Fang" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{U}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @put
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @a
+p3 choose @b
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 1
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose 0
+
+[expect]
+decision p1 priority main1
+counter @a flying 0
+counter @a first-strike 1
+counter @b deathtouch 1
+counter @b lifelink 0

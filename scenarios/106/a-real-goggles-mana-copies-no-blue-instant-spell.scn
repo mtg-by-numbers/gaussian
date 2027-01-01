@@ -1,0 +1,34 @@
+# {R} of f76bcbfe-483f-4e63-8425-76feca1abf3e pays the generic part of a blue instant spell, which
+# is no red one: no trigger is made (CR 106.6, 105.2).
+scenario a-real-goggles-mana-copies-no-blue-instant-spell
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Goggles" oracle f76bcbfe-483f-4e63-8425-76feca1abf3e
+def "Stand-in Scatter" oracle 46665089-aa3d-44c3-964d-6638dfbb5782
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Goggles" as @g
+card p1 battlefield "Stand-in Isle" as @i
+card p1 hand "Stand-in Scatter" as @s
+card p1 hand "Stand-in Bear" as @b
+mana p1 {G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b
+p1 activate @g
+p1 activate @i
+p1 cast @s target @b
+
+[expect]
+stack 2

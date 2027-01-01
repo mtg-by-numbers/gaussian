@@ -1,0 +1,49 @@
+# Four seats. p1 begins the game with a creature and then with the permanent that hears creatures enter (CR 103.6: in
+# any order): the creature was there already, so nothing triggers.
+scenario a-real-permanent-does-not-see-the-creature-its-player-began-with-before-it
+cites 103.6 103.6a
+source cr-rule 103.6
+seats 4
+format duel
+start game
+tag game start oracle multiplayer
+def "Stand-in Tower" oracle cbf2b19e-32a3-489f-9979-ba2748c52845
+def "Stand-in Runner" oracle b76ce131-e51a-445e-8216-00df5904ab93
+
+[setup]
+card p1 library "Stand-in Tower" as @t
+card p1 library "Stand-in Runner" as @r
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p4 1 2 3 4 5 6 7 8 9 10 11 12
+
+[actions]
+p1 keep
+p2 keep
+p3 keep
+p4 keep
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @r
+
+[expect]
+zone @r battlefield
+decision p1 choose
+
+[actions]
+p1 choose @t
+
+[expect]
+zone @t battlefield
+stats @r 1 2
+count p1 stack 0
+decision p1 priority upkeep

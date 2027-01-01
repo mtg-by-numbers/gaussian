@@ -1,0 +1,49 @@
+# A permanent of p3 (Oracle id 6a7d6bb7) lets creatures with forestwalk be blocked as though they
+# didn't have it (CR 609.4). p1, who has a land of either kind, may block that attacker and not the
+# one with islandwalk (CR 702.14c).
+scenario a-real-permanent-lets-forestwalkers-be-blocked-6a7d6bb7
+cites 609.4
+source cr-rule 609.4
+seats 4
+format commander
+tag combat evasion oracle multiplayer
+def "Stand-in Gate" oracle 6a7d6bb7-d6ad-48a4-8923-4083e0c90786
+def "Stand-in Cat" oracle cee3d8e5-f26f-4f47-8a7b-9ac07ebf9025
+def "Stand-in Wader" oracle 568c4d02-501e-44ce-871c-adf9e4b9d8d6
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p3 battlefield "Stand-in Gate" as @gate
+card p1 battlefield "Stand-in Forest" as @land
+card p1 battlefield "Stand-in Island" as @land2
+card p1 battlefield "Stand-in Bear" as @blocker
+card p2 battlefield "Stand-in Cat" as @walker
+card p2 battlefield "Stand-in Wader" as @other
+card p2 battlefield "Stand-in Bear" as @plain
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @walker p1
+p2 attack @other p1
+p2 attack @plain p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 blockers
+offered block @blocker @walker
+not-offered block @blocker @other
+offered block @blocker @plain

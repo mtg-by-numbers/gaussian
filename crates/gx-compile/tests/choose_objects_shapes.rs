@@ -72,8 +72,8 @@ fn any_number_move_then_count_reads_the_moved_set() {
     let got = routine::compile(&b, &Subtypes::default()).expect("compiles");
     let text = format!("{:?}", got.ops);
     let want = assemble_text(
-        "ADD r0, ctx.controller, k10\nCHOOSE_OBJS r1, #0, r0\nMOVE_SET s0, #1, #0\n\
-         COUNT_SET r0, s0, #0\nDRAW ctx.controller, r0\nRET",
+        "ADD r0, ctx.controller, k10\nCHOOSE_OBJS r1, #0, r0\nMOVE_SET s0, #1, #8192\n\
+         COUNT_SET r0, s0, #1\nDRAW ctx.controller, r0\nRET",
     )
     .expect("assembles");
     assert_eq!(text, format!("{want:?}"));
@@ -137,10 +137,33 @@ fn exile_until_the_source_leaves_guards_and_holds_the_picks() {
     ]);
     same(
         &b,
-        "BASE_PT r0, ctx.self, #0\nADD r0, r0, #1\nJUMP_IF r0, #4\nJUMP #8\n\
+        "BASE_PT r0, ctx.self, #2\nADD r0, r0, #1\nJUMP_IF r0, #4\nJUMP #8\n\
          ADD r1, ctx.controller, k10\nCHOOSE_OBJS r2, #0, r1\nMOVE_SET s0, #5, #3\n\
          DELAY #32572, #8, #32896\nRET",
     );
+}
+
+/// CR 610.3: a card goes back to the zone it was exiled from, and the return is to the battlefield: the
+/// creature cards of a graveyard refuse where the creatures of the battlefield compile.
+#[test]
+fn a_set_of_a_graveyard_exiled_until_the_source_leaves_refuses() {
+    let of = |zone| {
+        let set = ObjSet::Zone {
+            zone,
+            players: None,
+            filter: Filter::Type(CardType::Creature),
+        };
+        let b = body(vec![
+            Effect::Move(set, Destination::Exile),
+            Effect::ReturnAfter {
+                objects: ObjSet::Moved(0),
+                until: ObjRef::Source,
+            },
+        ]);
+        routine::compile(&b, &Subtypes::default()).map(|_| ())
+    };
+    assert_eq!(of(Zone::Battlefield), Ok(()));
+    assert_eq!(of(Zone::Graveyard), Err("compile:return after".into()));
 }
 
 /// "Return any number, creatures you control get +X/+X, X the number returned":
@@ -273,9 +296,9 @@ fn a_reflexive_exile_until_the_source_leaves_follows_a_counter() {
 
 /// CR 603.4, 610.3a: "exile that creature until this leaves" under an
 /// intervening "if" (effect 0) exiles each creature of the trigger event's
-/// group, guarded on the source, and links each one that reached exile.
+/// group, guarded on the source, with a return record for each one that reached exile.
 #[test]
-fn an_event_group_exile_until_the_source_leaves_links_each_object() {
+fn an_event_group_exile_until_the_source_leaves_returns_each_object() {
     use gx_ir::flow::Cond;
     let b = body(vec![
         Effect::Intervening(Cond::All(Vec::new())),
@@ -290,7 +313,7 @@ fn an_event_group_exile_until_the_source_leaves_links_each_object() {
         .iter()
         .map(|o| gx_prog::op::Instr::decode(*o).expect("valid op").op)
         .collect();
-    for want in [Opcode::ForEachObj, Opcode::Exile, Opcode::Link, Opcode::Delay] {
+    for want in [Opcode::ForEachObj, Opcode::CollectNext, Opcode::Exile, Opcode::Delay] {
         assert!(codes.contains(&want), "{want:?} in {codes:?}");
     }
 }

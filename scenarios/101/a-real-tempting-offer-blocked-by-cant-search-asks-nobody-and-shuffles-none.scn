@@ -1,0 +1,42 @@
+# While an artifact stops players from searching libraries, a tempting-offer land search
+# asks no opponent whether to search, puts no lands onto the battlefield, and causes no
+# player to shuffle (CR 101.2, 608.2d, 701.23a).
+scenario a-real-tempting-offer-blocked-by-cant-search-asks-nobody-and-shuffles-none
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag oracle
+def "Stand-in Offer" oracle 4baa6145-216e-476b-b178-aaaa1e633701
+def "Shut Books" oracle 5794b58e-f3b6-4637-b288-283b3a72a718
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p4 battlefield "Shut Books" as @orb
+card p1 hand "Stand-in Offer" as @s
+mana p1 {3}{G}
+card p1 library "Stand-in Forest" as @l1
+card p2 library "Stand-in Forest" as @l2
+card p3 library "Stand-in Forest" as @l3
+card p4 library "Stand-in Forest" as @l4
+turn p1 main1
+priority p1
+tape shuffle p1 1
+tape shuffle p2 1
+tape shuffle p3 1
+tape shuffle p4 1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l1 library
+zone @l2 library
+zone @l3 library
+zone @l4 library
+events Shuffle 0
+decision p1 priority

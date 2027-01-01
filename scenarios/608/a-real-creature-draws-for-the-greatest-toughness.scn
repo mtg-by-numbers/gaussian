@@ -1,0 +1,39 @@
+# A real creature (Oracle id aab463bb) draws a card in its controller's upkeep if they have the creature with
+# the greatest toughness or one tied for it.
+scenario a-real-creature-draws-for-the-greatest-toughness
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger upkeep draw oracle
+def "Stand-in Source" oracle aab463bb-e790-403b-a88d-06ef81c7302b
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Stand-in Source" as @x
+card p1 battlefield "Stand-in Giant" as @g
+card p2 battlefield "Stand-in Giant" as @o
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1

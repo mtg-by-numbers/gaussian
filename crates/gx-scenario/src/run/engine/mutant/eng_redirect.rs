@@ -50,12 +50,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-damage-to-a-player-is-dealt-to-the-redirecting-creature-instead",
             "a-real-aura-redirects-damage-to-you-to-the-enchanted-creature",
+            "a-real-aura-sends-its-creatures-damage-to-the-player-who-controls-it",
+            "a-real-creature-does-not-take-what-the-chosen-source-deals-to-another-creature",
+            "a-real-samurai-takes-what-a-chosen-source-deals-to-another-creature-less-its-shield",
         ],
     ),
     (
         M::DepartedSourceStillHit,
         &["614.9"],
-        &["a-damage-redirected-to-a-source-that-is-no-longer-a-creature-is-not-redirected"],
+        &[
+            "a-damage-redirected-to-a-source-that-is-no-longer-a-creature-is-not-redirected",
+            "a-real-samurai-that-left-takes-no-damage-of-the-chosen-source",
+        ],
     ),
     (
         M::RedirectAppliesTwice,
@@ -75,7 +81,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::RedirectChosenSourceIgnored,
         &["614.9"],
-        &["a-real-chosen-source-redirect-sends-only-that-sources-next-damage-to-you"],
+        &[
+            "a-real-chosen-source-redirect-sends-only-that-sources-next-damage-to-you",
+            "a-real-creature-takes-the-damage-of-the-one-chosen-spell-of-two-alike",
+            "a-real-creature-takes-the-next-damage-of-a-chosen-permanent-once",
+        ],
     ),
 ];
 

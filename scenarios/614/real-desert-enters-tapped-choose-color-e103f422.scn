@@ -1,0 +1,71 @@
+# CR 614.1c, 605.1a: a real Desert land (Oracle id
+# e103f422-85c0-43f8-8a2f-8b7863e503fa) enters tapped, chooses a colour as it
+# enters, and taps for one mana of the chosen colour. Played by p1 choosing blue
+# and by p2 choosing red to prove each copy enters tapped and produces only its
+# own chosen colour.
+scenario real-desert-enters-tapped-choose-color-e103f422
+cites 614.1c
+source cr-rule 614.1c
+seats 2
+format duel
+tag oracle land replacement mana choice
+def "Stand-in Desert" oracle e103f422-85c0-43f8-8a2f-8b7863e503fa
+def "Stand-in Blue" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Stand-in Red" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Stand-in Desert" as @d1
+card p2 hand "Stand-in Desert" as @d2
+card p1 hand "Stand-in Blue" as @p1_blue
+card p1 hand "Stand-in Red" as @p1_red
+card p2 hand "Stand-in Blue" as @p2_blue
+card p2 hand "Stand-in Red" as @p2_red
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+# p1 plays Desert choosing blue (U) -> enters tapped.
+p1 play @d1
+p1 choose U
+
+[expect]
+zone @d1 battlefield
+tapped @d1
+subtype @d1 Desert
+chosen-colour @d1 U
+
+[actions]
+# p2 plays Desert choosing red (R) -> enters tapped.
+p1 pass-to p2 main1
+p2 play @d2
+p2 choose R
+
+[expect]
+zone @d2 battlefield
+tapped @d2
+subtype @d2 Desert
+chosen-colour @d2 R
+
+[actions]
+# Turn 3 (p1): @d1 untaps and adds {U}, enabling @p1_blue but not @p1_red.
+p2 pass-to p1 main1
+p1 activate @d1
+
+[expect]
+tapped @d1
+pool p1 1
+castable @p1_blue
+not-castable @p1_red
+
+[actions]
+# Turn 4 (p2): @d2 untaps and adds {R}, enabling @p2_red but not @p2_blue.
+p1 pass-to p2 main1
+p2 activate @d2
+
+[expect]
+tapped @d2
+pool p2 1
+castable @p2_red
+not-castable @p2_blue

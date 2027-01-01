@@ -1,0 +1,54 @@
+# Four seats. CR 602.1c: a real blue legendary artifact (Oracle id
+# f8d2a94f-7be1-4b17-8556-398dde531360) adds 4 to each opponent's mill and has
+# a {4}{U}{U} tap activated ability causing each opponent to mill cards equal
+# to its controller's hand size. Holding two cards and activating on p2's turn,
+# it uses the stack and mills p2, p3, and p4 for 2 + 4 = 6 cards each while p1
+# mills nothing.
+scenario real-std-crystal-tap-each-opp-mills-hand-f8d2a94f-a2
+cites 602.1c
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle activated mill opponents hand-size multiplayer
+def "Stand-in Crystal" oracle f8d2a94f-7be1-4b17-8556-398dde531360
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Crystal" as @crys
+card p1 hand "Stand-in Bear" x 2
+mana p1 {4}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @crys 0
+
+[actions]
+p1 activate @crys ability 0
+
+[expect]
+tapped @crys
+pool p1 0
+count p1 stack 1
+count p2 graveyard 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 graveyard 0
+count p2 graveyard 6
+count p3 graveyard 6
+count p4 graveyard 6

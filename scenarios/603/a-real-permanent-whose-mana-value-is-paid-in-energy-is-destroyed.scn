@@ -1,0 +1,48 @@
+# CR 603.12, 107.14, 608.2c. As the creature dies p1 pays four energy counters for a target of mana value 4. The "when you do" has no
+# target of its own: it destroys that same permanent.
+scenario a-real-permanent-whose-mana-value-is-paid-in-energy-is-destroyed
+cites 603.3d 107.14
+source cr-rule 603.3d
+seats 4
+format commander
+tag trigger energy destroy oracle multiplayer
+def "Old Vault" oracle 7d05ffe2-e52b-42af-87ca-6aae488b9f41
+def "Card Twice" oracle 7246d45b-2185-4cdd-981b-5419b7d52bce
+def "High Wing" oracle 4b7ac066-e5c7-43e6-9e7e-2739b24a905d
+
+[setup]
+card p1 battlefield "Old Vault" as @v
+energy p1 4
+card p2 battlefield "Card Twice" as @t
+card p2 battlefield "High Wing" as @w
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 op DESTROY @v
+p1 choose target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+energy p1 0
+stack 1
+zone @t battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @t graveyard
+zone @w battlefield
+stack 0

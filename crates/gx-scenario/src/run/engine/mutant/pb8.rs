@@ -98,7 +98,7 @@ mod tests {
         let m = Mutation::by_name("EarlierPicksHidden").expect("mutant registered");
         let (line, msg) = kills("101/each-seat-sees-the-earlier-seats-picks.scn", m);
         assert_eq!(
-            msg, "expected Picked([Card(\"a1\")]), engine has picked 0: ",
+            msg, "expected Picked([Card(\"a1\", 0)]), engine has picked 0: ",
             "line {line}"
         );
         assert_eq!(line, 59, "the `picked @a1` fact at p2's decision");

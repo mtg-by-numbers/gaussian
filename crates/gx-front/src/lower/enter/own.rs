@@ -17,14 +17,15 @@ pub(super) fn amount(v: &Value) -> Option<Result<Num, Refusal>> {
             let a = args(v);
             let src = kind(a.get("object").unwrap_or(&Value::Null)) == Some("Source");
             let current = a.get("information").and_then(Value::str) == Some("CurrentOrLastKnown");
-            let toughness = a.get("property").and_then(Value::str) == Some("Toughness");
-            if !(src && current && toughness) {
+            let of = match a.get("property").and_then(Value::str) {
+                Some("Toughness") => Prop::Toughness,
+                Some("Power") => Prop::Power,
+                _ => return Some(Err(shape("entry grant"))),
+            };
+            if !(src && current) {
                 return Some(Err(shape("entry grant")));
             }
-            Some(Ok(Num::Expr(Box::new(Expr::Of(
-                Prop::Toughness,
-                ObjRef::Source,
-            )))))
+            Some(Ok(Num::Expr(Box::new(Expr::Of(of, ObjRef::Source)))))
         }
         "CountCounters" => {
             let a = args(v);

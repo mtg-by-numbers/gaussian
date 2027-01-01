@@ -1,0 +1,100 @@
+# Four seats. CR 603.3 (rulings 2023-09-01): a real {2}{R} 0/4 defender
+# Construct (Oracle id b2b0a5d0-0084-43a4-b6dc-e893ef42cdb7) triggers whenever
+# its controller casts an instant or sorcery spell to untap itself, resolving
+# above the triggering spell. After tapping to ping each opponent, casting a
+# creature spell does not trigger; casting an instant triggers and untaps the
+# Construct while the instant is still on the stack, allowing a second tap ping
+# before the instant resolves.
+scenario real-std-catapult-instant-untap-mid-stack-b2b0a5d0-a2
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger cast-instant untap before-spell-resolves
+def "Stand-in Engine" oracle b2b0a5d0-0084-43a4-b6dc-e893ef42cdb7
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Engine" as @eng
+card p1 hand "Stand-in Bear" as @bear
+card p1 hand "Stand-in Bolt" as @bolt
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{G}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @eng ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @eng
+life p2 39
+life p3 39
+life p4 39
+
+[actions]
+p1 cast @bear
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @eng
+zone @bear battlefield
+
+[actions]
+p1 cast @bolt target p2
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+untapped @eng
+stack 1
+life p2 39
+
+[actions]
+p1 activate @eng ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @eng
+life p2 38
+life p3 38
+life p4 38
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 35
+life p3 38
+life p4 38
+stack 0

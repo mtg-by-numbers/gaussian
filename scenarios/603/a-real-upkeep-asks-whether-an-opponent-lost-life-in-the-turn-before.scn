@@ -1,0 +1,63 @@
+# p1's real enchantment puts a counter on a creature at the beginning of each upkeep if an opponent
+# lost life in the turn before. p1 alone loses life in p1's turn: nothing. Two opponents do in p2's:
+# one counter. Nobody does in p3's: nothing.
+scenario a-real-upkeep-asks-whether-an-opponent-lost-life-in-the-turn-before
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag oracle multiplayer
+def "Long Table" oracle 8ce9afd9-0c96-42a2-a534-d92ae04f0151
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Long Table" as @e
+card p1 battlefield "Moss Bear" as @b
+turn p1 main2
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 op LOSE_LIFE p1 4
+p1 pass-to p2 upkeep
+
+[expect]
+count p1 stack 0
+
+[actions]
+p2 op LOSE_LIFE p3 2
+p2 op LOSE_LIFE p4 1
+p2 pass-to p2 end
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose target @b
+
+[expect]
+decision p3 priority upkeep
+count p1 stack 1
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+counter @b +1/+1 1
+
+[actions]
+p3 pass-to p3 end
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p4 priority upkeep
+count p1 stack 0
+counter @b +1/+1 1

@@ -1,0 +1,67 @@
+# Four seats. Each player may discard their hand and draw as many cards as the greatest mana value of
+# a commander they own on the battlefield or in the command zone (CR 903.3, 608.2h). One player's
+# five-mana commander is on the battlefield, another's is in the command zone, the third has a five-
+# mana commander and declines, and the fourth's is in the graveyard: that one discards and draws none.
+# A six-mana creature that is no commander counts for nobody. All of them choose, in turn order, before
+# anyone discards: while the second player decides, the first still holds their card (CR 101.4).
+scenario a-real-number-reads-a-commander-on-the-battlefield-or-in-the-command-zone
+cites 608.2h 101.4
+source cr-rule 608.2h
+seats 4
+format commander
+tag commander draw discard oracle multiplayer
+def "Stand-in Wheel" oracle c9ef02d6-717d-4f2a-aa10-0af717d6360f
+def "Stand-in Nine" oracle ed66cd31-958f-4b28-82a3-e04acc819afc
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Wurm" oracle 03ad624e-71f6-4f72-8ce0-7700e83458d9
+
+[setup]
+commander p1 "Stand-in Nine" battlefield as @c1
+commander p2 "Stand-in Nine" as @c2
+commander p3 "Stand-in Nine" as @c3
+commander p4 "Stand-in Nine" graveyard as @c4
+card p1 hand "Stand-in Wheel" as @spell
+card p1 hand "Stand-in Bear" as @h1
+card p2 hand "Stand-in Bear" as @h2
+card p3 hand "Stand-in Bear" as @h3
+card p4 hand "Stand-in Bear" as @h4
+card p1 battlefield "Stand-in Wurm" as @w1
+card p2 battlefield "Stand-in Wurm" as @w2
+mana p1 {R}{R}{R}{R}{R}
+card p1 library "Stand-in Bear" x 9
+card p2 library "Stand-in Bear" x 9
+card p3 library "Stand-in Bear" x 9
+card p4 library "Stand-in Bear" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @h1 hand
+count p1 hand 1
+
+[actions]
+p2 choose yes
+
+[expect]
+zone @h2 hand
+
+[actions]
+p3 choose no
+p4 choose yes
+
+[expect]
+zone @h1 graveyard
+count p1 hand 5
+count p2 hand 5
+zone @h2 graveyard
+zone @h3 hand
+zone @h4 graveyard
+count p4 hand 0

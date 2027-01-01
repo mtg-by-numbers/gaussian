@@ -1,0 +1,61 @@
+# CR 702.6a, 608.2d. 05ac6e5c equips a creature for two generic mana (only at sorcery speed) and gives it +2/+2.
+# When that creature dies and its controller has no creature card in hand, nothing is asked.
+scenario a-real-equipment-equips-and-asks-nothing-with-no-creature-in-hand
+cites 702.6a
+source cr-rule 702.6a
+seats 4
+format commander
+tag oracle triggers equipment
+def "Fox Blade" oracle 05ac6e5c-b773-45ed-9c74-3cd4b05bc287
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dark Word" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 battlefield "Plain Cub" as @c
+card p1 battlefield "Fox Blade" as @e
+card p1 hand "Plain Forest" as @l
+mana p1 {4}
+card p2 hand "Dark Word" as @m
+mana p2 {1}{B}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1 number 5
+priority p1
+
+[actions]
+p1 activate @e ability 0 target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @e @c
+stats @c 4 4
+
+[actions]
+p1 pass
+p2 cast @m target @c
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered activate @e 0
+
+[actions]
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+zone @c graveyard
+zone @l hand
+unattached @e
+stack 0

@@ -1,0 +1,75 @@
+# CR 603.7a (ruling 2024-04-12): a real {2}{U} Clue artifact (Oracle id
+# 0752fe67-9b8a-42c0-90e3-087d426b2f3b) triggers whenever its controller
+# sacrifices it or another artifact to optionally pay {2}; if they do, a
+# delayed trigger at the beginning of the next end step creates a token copy of
+# that artifact. Sacrificing itself tapped with a counter still triggers it,
+# and the end-step token enters untapped with 0 counters. Four seats.
+scenario real-std-sac-self-artifact-delayed-copy-token-0752fe67-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger delayed sacrifice copy
+def "Stand-in Clue" oracle 0752fe67-9b8a-42c0-90e3-087d426b2f3b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Clue" as @clue tapped counter charge 2
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @clue ability 0
+
+[expect]
+zone @clue graveyard
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+pool p1 0
+count p1 battlefield 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @d1 hand
+count p1 battlefield 0
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @copy "Clue"
+untapped @copy
+counter @copy charge 0

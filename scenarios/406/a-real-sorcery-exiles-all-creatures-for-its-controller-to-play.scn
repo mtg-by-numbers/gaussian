@@ -1,0 +1,56 @@
+# A sorcery exiles all creatures and then itself (Oracle id cb9b317b-bb31-4c19-8b78-0fb9a61324b3). p1 may
+# play each creature card exiled this way, whoever owns it, with mana of any type: p2's {1}{G} creature for
+# {U}{U} (CR 406.1, 609.4b). The sorcery in exile is no such card, and a creature exiled before isn't one.
+scenario a-real-sorcery-exiles-all-creatures-for-its-controller-to-play
+cites 406.1
+source cr-rule 406.1
+seats 4
+format commander
+tag exile permission mana cast oracle multiplayer
+def "Stand-in Draft" oracle cb9b317b-bb31-4c19-8b78-0fb9a61324b3
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 hand "Stand-in Draft" as @draft
+card p1 battlefield "Stand-in Bear" as @b1
+card p2 battlefield "Stand-in Bear" as @b2
+card p3 battlefield "Stand-in Bear" as @b3
+card p3 exile "Stand-in Bear" as @old
+mana p1 {6}{B}{B}{U}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @draft
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b1 exile
+zone @b2 exile
+zone @b3 exile
+zone @draft exile
+castable-as @b1 held-any
+castable-as @b2 held-any
+castable-as @b3 held-any
+not-castable-as @draft held-any
+not-castable-as @old held-any
+
+[actions]
+p1 cast @b2 as held-any
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b2 battlefield
+controller @b2 p1
+zone @b3 exile
+pool p1 0

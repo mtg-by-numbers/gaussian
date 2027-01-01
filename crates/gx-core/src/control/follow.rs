@@ -184,7 +184,7 @@ fn settled<D: Buffer + ?Sized>(d: &mut D, waits: bool) {
     }
 }
 
-/// Emits one batch of `ControlChange` rows (plus echo/suspend updates),
+/// Emits one batch of `ControlChange` rows (plus echo updates),
 /// observing triggers when `trig_index` can hear `ControlChange` (CR 603.10d).
 fn emit_changes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -253,12 +253,8 @@ fn emit_change_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         if echo_face(cx, ev.a) {
             echo::regain(cx, ev.a, ev.seat(), b)?;
         }
-        let prog = cx.env.derive.prog;
-        if let Some(ev) = super::cast::suspend::haste_lost(cx.g, prog, (ev.a, b)) {
-            cx.emit_with(&ev, &[])?;
-        }
     }
-    Ok(())
+    super::pairs::taken(cx, changes)
 }
 
 /// Proposes the `n` staged 800.4c exiles as one batch through `act`, so the

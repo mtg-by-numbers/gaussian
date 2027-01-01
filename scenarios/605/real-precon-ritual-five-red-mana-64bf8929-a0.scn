@@ -1,0 +1,60 @@
+# CR 605.5b: a real {2}{R} instant (Oracle id
+# 64bf8929-f5f2-4d50-8667-13b1d007bcfc) adds {R}{R}{R}{R}{R} when it resolves.
+# Because a spell is never a mana ability, it uses the stack rather than adding
+# mana immediately; upon resolution the five red mana enable casting a
+# {2}{R}{R}{R} creature while leaving a {4}{G}{G} creature uncastable.
+scenario real-precon-ritual-five-red-mana-64bf8929-a0
+cites 605.5b
+source cr-rule 605.5b
+seats 4
+format commander
+tag oracle spell mana multiplayer
+def "Stand-in Ritual" oracle 64bf8929-f5f2-4d50-8667-13b1d007bcfc
+def "Stand-in Elemental" oracle 30d961f7-aae2-4e5a-8f83-9dc17c7dee47
+def "Stand-in Wurm" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+
+[setup]
+card p1 hand "Stand-in Ritual" as @ritual
+card p1 hand "Stand-in Elemental" as @elem
+card p1 hand "Stand-in Wurm" as @wurm
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{R}
+turn p1 main1
+priority p1
+
+[expect]
+castable @ritual
+not-castable @elem
+
+[actions]
+p1 cast @ritual
+
+[expect]
+zone @ritual stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ritual graveyard
+pool p1 5
+castable @elem
+not-castable @wurm
+
+[actions]
+p1 cast @elem
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @elem battlefield
+pool p1 0

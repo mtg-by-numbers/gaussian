@@ -39,14 +39,14 @@ p4 pass
 decision p1 choose
 
 [actions]
-p1 choose 1
+p1 choose done
 
 [expect]
 decision p1 choose
 hidden-from @shore p2
 
 [actions]
-p1 choose 0
+p1 choose @shore
 
 [expect]
 decision p1 priority main1

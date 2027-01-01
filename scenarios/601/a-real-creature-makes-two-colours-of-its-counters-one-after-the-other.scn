@@ -1,0 +1,39 @@
+# A creature turns X ki counters into X mana of one colour for {1}, as often as wanted (CR 602.2b). With two counters and two
+# mana a spell for {G}{U} is offered: one counter becomes {G}, the other {U}. All of them at once would make one colour.
+scenario a-real-creature-makes-two-colours-of-its-counters-one-after-the-other
+cites 601.2g 107.3a
+source cr-rule 601.2g
+seats 4
+format commander
+tag mana counters oracle multiplayer
+def "Pale Spirit" oracle f73f8eca-55fe-418f-a244-29ef82cfc47c
+def "River Adept" oracle 001c6369-df13-427d-89df-718d5c09f382
+
+[setup]
+card p1 battlefield "Pale Spirit" as @c counter ki 2
+mana p1 {C}{C}
+card p1 hand "River Adept" as @s
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable @s
+
+[actions]
+p1 cast @s pay @c 4
+p1 choose 1
+p1 activate @c ability 1
+p1 choose 1
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c ki 0
+zone @s battlefield

@@ -3,12 +3,14 @@
 //! for one shield that its affected player decides.
 
 use super::{
-    Apply, Chosen, Contest, DECLINE, Event, K, NIL, Reads, ReplEntry, ReplError, ReplIndex, Rows,
-    SHIELD_ALL, View, amount, flags, result, source, with_amount,
+    Apply, Bits, Chosen, Contest, DECLINE, Event, K, NIL, Reads, ReplEntry, ReplError, ReplIndex,
+    Rows, SHIELD_ALL, View, amount, flags, narrow, probe, repl_index, result, routine, source,
+    with_amount,
 };
 use gx_state::event::EmitStore;
 use gx_state::event::emit::{DEALT_UNPREVENTABLE, SHIELD_WORDS, shield_flag, shield_to_words};
 use gx_state::store::d07_replacement::Shield;
+use gx_view::ce::part::Program;
 use gx_view::derive::Source;
 
 /// Whether `ev` is damage that can't be prevented (CR 615.12): a
@@ -19,6 +21,52 @@ pub(super) fn unpreventable(ev: Option<&Event>) -> bool {
             && r.flags() & DEALT_UNPREVENTABLE != 0
             && !gx_state::mutant::on("unpreventable-prevented")
     })
+}
+
+/// Damage row `ev` as damage that can't be prevented.
+pub(super) fn made_unpreventable(ev: &Event) -> Event {
+    ev.with_flags(ev.flags() | DEALT_UNPREVENTABLE)
+}
+
+/// Whether entry `e` says that damage can't be prevented (CR 615.12).
+pub(super) fn not_prevented(e: &ReplEntry) -> bool {
+    e.routine == routine::code(routine::NONE, routine::NOT_PREVENTED)
+}
+
+/// Whether an entry of `set` says that damage can't be prevented.
+pub(super) fn says_so(idx: &ReplIndex<'_>, set: &Bits) -> bool {
+    // Engine point (CR 615.7, 615.12): wrong, a later row is held for damage a shield can prevent.
+    if !idx.has_cant(K::DamageDealt)
+        || gx_state::mutant::on("shield-kept-for-damage-it-cant-prevent")
+    {
+        return false;
+    }
+    let mut m = *set;
+    while let Some(i) = repl_index::first(&m) {
+        repl_index::remove(&mut m, i);
+        if not_prevented(&idx.entry(i)) {
+            return true;
+        }
+    }
+    false
+}
+
+/// The entry that says that the damage of row `ev` can't be prevented, where one does: it is applied
+/// before anything prevents it, protection included, and asks nobody (CR 615.12, 702.16e).
+#[cold]
+#[inline(never)]
+pub(super) fn settles<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    (idx, ch): (&ReplIndex<'_>, &View<'_>),
+    (ev, applied, staged): (&Event, &Bits, &[Event]),
+) -> Option<usize> {
+    // Engine point (CR 615.12): wrong, what is always there comes first.
+    if unpreventable(Some(ev)) || gx_state::mutant::on("protection-before-cant-be-prevented") {
+        return None;
+    }
+    let (first, cant) = narrow(idx, &probe(g, prog, idx, ch, ev, applied, staged));
+    repl_index::first(&first).filter(|_| cant)
 }
 
 /// The amount `ShieldUse` rows already staged in `rows` take from shield
@@ -82,10 +130,17 @@ fn serves<G: Source + ?Sized>(g: &G, e: &ReplEntry, staged: &[Event], ev: &Event
         return true;
     }
     let src = source(ev);
+    let one_only = gx_state::mutant::on("made-next-enter-one-only");
     staged
         .iter()
         .filter(|r| r.event_kind() == Some(K::ShieldUse) && r.c() == u32::from(e.shield))
-        .all(|r| Some(r.a) == src)
+        .all(|r| {
+            if ev.event_kind() == Some(K::ZoneMove) && !one_only {
+                r.batch == ev.batch
+            } else {
+                Some(r.a) == src
+            }
+        })
 }
 
 /// Engine point `prevented-damage-triggers` (CR 120.8, 603.2g; wrong): fully
@@ -115,20 +170,33 @@ pub(super) fn use_shield<G: Source + ?Sized>(
     use_shield_as(g, rows, at, e, chosen_amount, false)
 }
 
-/// Stages the use of a made row "the next time" that changed damage row `at` without
-/// spending an amount: it ends with that damage, all of one source's at once (CR 614.1a).
+/// Whether prevention `e` leaves damage row `ev` as it is (CR 609.7b): half of 1, rounded down, or
+/// all but more than is dealt. One whose text follows it says no amount, so it is no such one.
+#[inline(always)]
+pub(super) fn prevents_none(e: &ReplEntry, ev: &Event) -> bool {
+    // Engine point (CR 609.7b): wrong, it is used up all the same.
+    ev.event_kind() == Some(K::DamageDealt)
+        && routine::form(e.routine) == routine::PREVENT
+        && !gx_state::mutant::on("next-time-ends-with-none-prevented")
+        && super::values::amount_after(K::DamageDealt, e.routine, amount(ev)) == Some(amount(ev))
+}
+
+/// Stages the use of a made row "the next time" that changed damage or draw row `at`, or replaced it by a text, without
+/// spending an amount: it ends with that draw, or that damage, all of one source's at once (CR
+/// 614.1a). `gone` is the row itself when it is no longer there: all of its damage was prevented.
 #[inline(always)]
 pub(super) fn end_once<G: Source + ?Sized>(
     g: &G,
     rows: &mut Rows<'_>,
     at: usize,
     e: &ReplEntry,
+    gone: Option<Event>,
 ) -> Result<(), ReplError> {
     // Engine point (CR 614.1a, wrong): the row stays after its first use.
     if e.shield == NIL || gx_state::mutant::on("made-next-time-stays") {
         return Ok(());
     }
-    ended(g, rows, at, e)
+    ended(g, rows, at, e, gone)
 }
 
 #[cold]
@@ -138,20 +206,30 @@ fn ended<G: Source + ?Sized>(
     rows: &mut Rows<'_>,
     at: usize,
     e: &ReplEntry,
+    gone: Option<Event>,
 ) -> Result<(), ReplError> {
-    let Some(ev) = rows.ev.get(at).copied() else {
+    let Some(ev) = gone.or_else(|| rows.ev.get(at).copied()) else {
         return Ok(());
     };
-    let damage = ev.event_kind() == Some(K::DamageDealt);
+    let once = match ev.event_kind() {
+        Some(K::DamageDealt | K::Draw | K::ZoneMove) => true,
+        // A loss replaced by a text ends nothing by itself (CR 614.6).
+        Some(K::SeatLeaves) => super::body::is_body(e.routine),
+        _ => false,
+    };
     let staged = |r: &Event| r.event_kind() == Some(K::ShieldUse) && r.c() == u32::from(e.shield);
-    if !damage || !shield_once(g, e) || rows.rows().iter().any(staged) {
+    if !once || !shield_once(g, e) || rows.rows().iter().any(staged) {
         return Ok(());
     }
     let row = Event::new(K::ShieldUse, ev.batch)
         .with_a(source(&ev).unwrap_or(0))
         .with_c(u32::from(e.shield))
         .with_b(1);
-    rows.insert_child(at, row)
+    if gone.is_some() {
+        rows.insert_row(at, row, super::EMPTY)
+    } else {
+        rows.insert_child(at, row)
+    }
 }
 
 /// The amount shield entry `e` takes from row `at` (CR 615.7). A redirect
@@ -250,7 +328,7 @@ pub(super) fn use_shield_as<G: Source + ?Sized>(
 /// What candidate entry `i` may do on row `at` (CR 614.1, 615.7, 616.1): apply
 /// or not, for which amounts, and whether it can be declined. `contest` is the
 /// row's ([`Contest::weigh`]), `None` when there are no shields to weigh.
-pub(crate) fn offered<G: EmitStore + ?Sized>(
+pub(crate) fn offered<G: EmitStore + Source + ?Sized>(
     reads: &mut Reads<'_, G>,
     (idx, ch): (&ReplIndex<'_>, &View<'_>),
     rows: &Rows<'_>,

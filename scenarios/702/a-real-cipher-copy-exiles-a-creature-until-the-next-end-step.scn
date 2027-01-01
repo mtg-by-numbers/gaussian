@@ -1,0 +1,104 @@
+# Four seats. The card exiles p2's creature and its copy p4's. Both come back at the next end
+# step under their owners.
+scenario a-real-cipher-copy-exiles-a-creature-until-the-next-end-step
+cites 702.99a
+source cr-rule 702.99a
+seats 4
+format commander
+tag keyword cipher exile delayed oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Walk" oracle 6706ebe4-4f96-4788-a934-f9b9aac5746f
+
+[setup]
+card p1 hand "Stand-in Walk" as @c
+card p1 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Bear" as @x
+card p4 battlefield "Stand-in Bear" as @w
+await-copy @y @c
+mana p1 {3}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x exile
+
+[actions]
+p1 choose @b
+
+[expect]
+count p1 exile 1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @y
+p1 choose target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w exile
+zone @x exile
+stack 0
+
+[actions]
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w battlefield
+zone @x battlefield
+controller @w p4
+controller @x p2
+zone @c exile

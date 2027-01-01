@@ -1,0 +1,39 @@
+# CR 608.2b, 603.12. The permanent to give is destroyed in response: p1 can give nothing, isn't asked, and gets no token.
+scenario a-real-gift-that-left-the-battlefield-makes-no-ally
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag trigger control token target oracle multiplayer
+def "Tea Elder" oracle 87adda41-113b-4126-8978-25a258b31bdd
+def "Round Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Tea Elder" as @t
+card p1 battlefield "Round Ring" as @r
+card p1 battlefield "Green Wood" as @g
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p2
+p1 choose target @r
+p1 op DESTROY @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @r graveyard
+stack 0
+count p1 battlefield 2

@@ -1,0 +1,77 @@
+# CR 603.3: a real {3}{B} 4/4 Zombie Noble (Oracle id
+# 626a979f-bed7-4cb1-9ab7-c3f2bbe37781) triggers at the beginning of its
+# controller's second main phase if a player was dealt combat damage by a
+# Zombie that turn, milling three cards and optionally returning a creature
+# card from graveyard to hand. After a Zombie deals combat damage to p2, p1
+# mills three and returns only a creature card (not the milled land or
+# instant); on a later turn without Zombie combat damage, nothing triggers.
+scenario real-precon-zombie-combat-main2-mill-626a979f-a2
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger combat mill graveyard multiplayer
+def "Stand-in Noble" oracle 626a979f-bed7-4cb1-9ab7-c3f2bbe37781
+def "Stand-in Ghoul" oracle 17ae652c-b1c7-4dde-ae9e-50b9e286776c
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Noble" as @noble
+card p1 battlefield "Stand-in Ghoul" as @ally_z
+card p1 library "Stand-in Bear" as @m_bear
+card p1 library "Stand-in Bog" as @m_bog
+card p1 library "Stand-in Bolt" as @m_bolt
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @ally_z p2
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+zone @m_bear graveyard
+zone @m_bog graveyard
+zone @m_bolt graveyard
+decision p1 choose
+offered choose @m_bear
+not-offered choose @m_bog
+not-offered choose @m_bolt
+offered choose done
+
+[actions]
+p1 choose @m_bear
+
+[expect]
+zone @m_bear hand
+zone @m_bog graveyard
+zone @m_bolt graveyard
+count p1 graveyard 2
+
+[actions]
+# Next turn of p1 without Zombie combat damage: second main phase does not trigger.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main2
+
+[expect]
+count p1 graveyard 2
+decision p1 priority main2

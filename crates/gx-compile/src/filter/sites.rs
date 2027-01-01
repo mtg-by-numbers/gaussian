@@ -138,6 +138,8 @@ pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
             atom::ATTACHED | atom::ATTACHED_TO_SOURCE | atom::ATTACHED_TO_TARGET => "an attachment",
             atom::ATTACKING_SEAT
             | atom::ATTACKING_SEAT_OR_WALKER
+            | atom::ATTACKING_EVENT_PLAYER
+            | atom::ATTACKING_CHOSEN_PLAYER
             | atom::ATTACKED_CONTROLLER_THIS_COMBAT => "the attacked player",
             atom::UNBLOCKED => "unblocked attackers",
             atom::HAD_TO_ATTACK => "attackers that had to attack",
@@ -147,11 +149,22 @@ pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
                 "creatures blocking an object"
             }
             atom::CONVOKED_SOURCE => "convoking creatures",
-            atom::CHOSEN_TYPE | atom::CHOSEN_COLOUR => "a chosen value",
+            atom::CHOSEN_TYPE
+            | atom::CHOSEN_COLOUR
+            | atom::CHOSEN_PLAYER
+            | atom::CHOSEN_QUALITY => "a chosen value",
             atom::DEALT_TO_CONTROLLER
             | atom::WAS_DEALT_DAMAGE_BY_SOURCE
             | atom::DEALT_DAMAGE_TO_EVENT_OBJECT
             | atom::DEALT_DAMAGE_TO_PLAYER => "damage by the source",
+            atom::CREWED => "what crewed a permanent",
+            atom::COUNTERS_PUT => "counters put this turn",
+            atom::PAIRED => "paired creatures",
+            atom::ATTACKED_LAST_TURN => "attackers of a last turn",
+            atom::HAS_DEALT => "what has dealt damage",
+            atom::DONE_THIS_TURN | atom::COMBAT_HISTORY => "what a creature did in combat",
+            atom::STICKERED => "what has a sticker",
+            atom::EXILED_WITH => "cards exiled with the source",
             atom::EVENT_OBJECT => "the event's object",
             atom::SEAT_OFFSET | atom::DEFENDING_PLAYER | atom::EVENT_PLAYER | atom::PROTECTOR => {
                 "a named player"
@@ -165,10 +178,10 @@ pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
     })
 }
 
-/// The first combat fact `f` reads that the layer walk does not fill, by its
-/// name. The walk (`gx-view::chars::scope`) shares [`Fact::Defender`]'s bit
-/// with these and fills whom a member attacks and what it blocks only, so
-/// each of them would read as false there (CR 509.1h, 506.7, 701.15b).
+/// The first fact `f` reads that the layer walk does not fill though it fills others of the same
+/// bit, by its name. Of [`Fact::Defender`] the walk (`gx-view::chars::scope`) fills whom a member
+/// attacks and what it blocks, and of [`Fact::Mark`] the counters put this turn (CR 122.6), so
+/// each of these would read as false there (CR 509.1h, 506.7, 701.15b, 120.3a, 702.51c).
 pub fn unwalked(f: &gx_prog::filter::Filter) -> Option<&'static str> {
     use gx_prog::filter::atom;
     [
@@ -176,6 +189,14 @@ pub fn unwalked(f: &gx_prog::filter::Filter) -> Option<&'static str> {
         (atom::BLOCKED, "blocked"),
         (atom::HAD_TO_ATTACK, "had to attack"),
         (atom::GOADED, "goaded"),
+        (atom::DEALT_TO_CONTROLLER, "damage history"),
+        (atom::WAS_DEALT_DAMAGE_BY_SOURCE, "damage history"),
+        (atom::DEALT_DAMAGE_TO_EVENT_OBJECT, "damage history"),
+        (atom::DEALT_DAMAGE_TO_PLAYER, "damage history"),
+        (atom::CREWED, "crewed or saddled"),
+        (atom::COMBAT_HISTORY, "combat history"),
+        (atom::CONVOKED_SOURCE, "convoked"),
+        (atom::EXILED_WITH, "exiled with"),
     ]
     .into_iter()
     .find_map(|(kind, name)| f.holds(kind).then_some(name))
@@ -255,15 +276,15 @@ pub const SITES: &[Row] = &[
         name: "cost",
         site: Site::Cost,
         fills: fills::COST,
-        facts: &[X, Attached, SourceCard, Defender, Chosen],
+        facts: &[X, Counters, Attached, SourceCard, Defender, Chosen],
     },
     // A blocking check builds its candidate and context from the declaration
-    // alone: no choice, no attacked player.
+    // and its source: no attacked player.
     Row {
         name: "combat",
         site: Site::Combat,
         fills: fills::COMBAT,
-        facts: &[Operands, Attached],
+        facts: &[Operands, Attached, Chosen],
     },
     // A restriction a resolving effect makes has no source permanent.
     Row {
@@ -290,6 +311,13 @@ pub const SITES: &[Row] = &[
             Chosen,
         ],
     },
+    // The objects a number of a spell's cost counts, before the cast (`routine::m1p::castcond`).
+    Row {
+        name: "cost number",
+        site: Site::Routine,
+        fills: fills::NUMBER,
+        facts: &[Counters, Printed, Defender],
+    },
     // A trigger subject's candidate (`fill_subject`) holds the combat read
     // (`defender_code`: whom it attacks, had to attack).
     Row {
@@ -304,15 +332,15 @@ pub const SITES: &[Row] = &[
         name: "scope",
         site: Site::Static,
         fills: fills::SCOPE,
-        facts: &[Counters, Attached, Defender, Chosen],
+        facts: &[Counters, Printed, Attached, Defender, Chosen],
     },
-    // The replacement probe reads no attachment (`ProgFilters::code`) and no
-    // combat state; the entry's choice and the damage pair are filled (`program_filter`).
+    // The replacement probe reads no combat state; the source's attachment, the entry's
+    // choice and the damage pair are filled (`program_filter`).
     Row {
         name: "replacement",
         site: Site::Other,
         fills: fills::REPLACEMENT,
-        facts: &[Counters, Chosen, Mark],
+        facts: &[Counters, Attached, Chosen, Mark],
     },
     // The combat damage source of a row an effect makes (`ProgFilters::made_source`).
     Row {
@@ -336,7 +364,9 @@ pub const SITES: &[Row] = &[
         name: "trigger condition",
         site: Site::Other,
         fills: fills::COND,
-        facts: &[Defender, Defending, Chosen, Operands, Counters],
+        facts: &[
+            Printed, Defender, Defending, Chosen, Operands, Counters, Mark,
+        ],
     },
     // The same count for a permanent that enters (`act::entering`).
     Row {
@@ -345,11 +375,25 @@ pub const SITES: &[Row] = &[
         fills: fills::ENTRY_COND,
         facts: &[Counters],
     },
+    // What a permanent may enter as a copy of (`control::replace::entry::copy`).
+    Row {
+        name: "entry copy",
+        site: Site::Other,
+        fills: fills::ENTRY_COPY,
+        facts: &[Operands],
+    },
     // What an "as long as you control" gate counts (`chars::scope::count_gate`).
     Row {
         name: "gate",
         site: Site::Static,
         fills: fills::GATE,
+        facts: &[Counters, Chosen],
+    },
+    // The cards in exile that a permanent lets its player play (`cast::origin::exile_rule`).
+    Row {
+        name: "exiled",
+        site: Site::Other,
+        fills: fills::EXILED,
         facts: &[Counters],
     },
     // The potential scan skips an activation filter that reads a choice.
@@ -369,6 +413,6 @@ pub const SITES: &[Row] = &[
         name: "intervening",
         site: Site::Other,
         fills: fills::INTERVENING,
-        facts: &[Counters, Mark, EventPlayer],
+        facts: &[Counters, Mark, EventPlayer, Defending],
     },
 ];

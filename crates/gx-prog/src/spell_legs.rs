@@ -4,7 +4,7 @@
 //! the sacrificed object's power, toughness or mana value as the ability's X
 //! (CR 400.7j); a leg that may take the source lets it pay for itself unless
 //! its filter excludes it (CR 109.2). The self-move legs
-//! ([`MOVE_SELF`], [`MOVE_SELF_EXILE`]) take the ability's own source away as
+//! ([`MOVE_SELF`], [`MOVE_SELF_EXILE`], [`MOVE_SELF_BOTTOM`]) take the ability's own source away as
 //! the cost is paid (CR 118.3, 602.2b), so its effect reads the source's
 //! last-known information (CR 608.2h).
 
@@ -13,6 +13,9 @@
 /// their hand; a chosen card in hand is revealed to every player, and
 /// nothing moves. The same object is never chosen twice for one leg.
 pub use crate::part::BEHOLD;
+/// "Behold a [quality] and exile it" (CR 701.4a, 406.2): each of the `n` objects is picked as for
+/// [`BEHOLD`], and then exiled.
+pub use crate::part::BEHOLD_EXILE;
 /// Exile `n` cards from the activator's own graveyard as a cost (CR 118.3,
 /// 602.2b, 406.2): one `Choose` decision per card, each a card of that
 /// graveyard that passes the filter, whoever controls nothing (a card in a
@@ -40,6 +43,8 @@ pub use crate::part::LOYALTY_REMOVE_X;
 /// no filter, so no `Choose` decision; the source is gone before the ability
 /// resolves, which reads its last-known information (CR 608.2h).
 pub use crate::part::MOVE_SELF;
+/// [`MOVE_SELF`], to the bottom of its owner's library (CR 118.3, 401.7).
+pub use crate::part::MOVE_SELF_BOTTOM;
 /// [`MOVE_SELF`], to exile (CR 118.3, 406.2).
 pub use crate::part::MOVE_SELF_EXILE;
 /// Activate only once (CR 602.5b): tracked per object and ability for the
@@ -127,6 +132,8 @@ pub use crate::part::TAP_UNTAPPED_X;
 /// types among the activator's graveyard cards passing the filter, at least
 /// `n & 0xFF` of them, not the cards (delirium; CR 602.5b, 205.2a).
 pub const YARD_TYPES: u16 = 0x8000;
+/// Set in a [`YARD_TYPES`] leg: only permanent types count (CR 110.4).
+pub const YARD_PERMANENT_TYPES: u16 = 0x1000;
 /// The bit of a [`REQUIRES_YARD`] leg's `n` that counts the activator's
 /// phased-in permanents passing the filter with their graveyard's cards that
 /// do, at least `n & 0xFF` together (CR 602.5b, 404.1).
@@ -137,6 +144,25 @@ pub const DIFF_NAMES: u16 = 0x8000;
 /// The bit of a [`REQUIRES_POWERS`] leg's `n` that counts colours (CR 105.2),
 /// at least `n & 0xFF`, not powers; colourless adds none.
 pub const DIFF_COLOURS: u16 = 0x4000;
+/// The bit of a [`REQUIRES_POWERS`] or [`REQUIRES_YARD`] leg's `n` for an ability that adds one mana of
+/// "any colour among" the objects passing the filter (CR 105.2, 106.1): bits 0 to 4 are colours, W U B R G,
+/// and the leg holds while one of them is there. It is part of what the ability does, not of when it may be
+/// activated, so what the permanent could produce depends on it (CR 106.7). A [`REQUIRES_YARD`] whose filter
+/// asks for the cards exiled with the source reads those, and nothing else of the filter (CR 607.2a).
+pub const AMONG: u16 = 0x2000;
+/// With [`AMONG`]: the leg holds while none of the colours is there, for the ability that then adds
+/// nothing (CR 106.5).
+pub const AMONG_NONE: u16 = 0x0100;
+
+/// Whether `l` asks which colours are [`AMONG`] some objects.
+#[must_use]
+pub const fn among(l: &crate::spell::Leg) -> bool {
+    (l.kind == REQUIRES_POWERS || l.kind == REQUIRES_YARD) && l.n & AMONG != 0
+}
+/// With `leg::YOUR_TURN` and nothing else in `n`: the turn is not read, and the condition holds for every player but the
+/// source's controller (CR 602.2, 102.3).
+pub const NOT_CONTROLLER: u16 = 0x0004;
+
 /// Set in the `n` of a `leg::REQUIRES_CONTROL` permanent count (no mode bit;
 /// `leg::EXACT`'s bit, which only `leg::CARDS_IN` reads): the count must stay
 /// below `n & 0xFF` (CR 602.5b: "only if you control no creatures").
@@ -161,6 +187,9 @@ pub const HOST_MATCHES: u16 = 0x0004;
 /// ability, not the [`MAX_PER_TURN_N`] marks of a fixed most, so the count is
 /// not capped.
 pub const MAX_PER_COUNT: u16 = 0x8000;
+/// With [`MAX_PER_COUNT`]: the uses are counted and nothing limits them (CR 602.2), for an ability
+/// whose text asks how often it was activated this turn. The filter is not read.
+pub const COUNT_ONLY: u16 = 0x4000;
 /// Blight `n` as a cost (CR 701.68a): one `Choose` decision over the
 /// creatures the activator controls, the chosen one gaining `n` -1/-1 counters
 /// at once. `n` is the counters, never the picks (one creature): see
@@ -180,6 +209,9 @@ pub use crate::part::EXERT_SELF;
 /// exiled only graveyard cards are offered; a graveyard card passes whatever
 /// the filter says, which only tests a permanent (CR 701.61a).
 pub use crate::part::FORAGE;
+/// Get counters as a player (CR 122.1f, 122.6): how many in the low byte of [`Leg::n`](crate::spell::Leg::n), the
+/// kind in the high one.
+pub use crate::part::GET_COUNTERS;
 /// Activate no more than `n` times each turn (CR 602.5, 602.5b): tracked on
 /// the object and the ability, freed when the turn ends, and paid as the
 /// ability is activated by one more use. `n` is 1 to
@@ -189,6 +221,9 @@ pub use crate::part::MAX_PER_TURN;
 /// activator, a payment that cannot be made in full is never offered (CR 107.14,
 /// 118.3, 602.2b).
 pub use crate::part::PAY_ENERGY;
+/// Remove so many counters from among the permanents of the filter, the payer saying how many come off each (CR
+/// 118.3, 602.2b): `n` as [`REMOVE_COUNTERS_FROM`] packs it, the amount being that of all together.
+pub use crate::part::REMOVE_COUNTERS_AMONG;
 /// Remove counters from one permanent the activator controls and chooses, as a
 /// cost (CR 118.3, 602.2b, 122.8): one `Choose` decision over the permanents
 /// passing the filter that hold the counters. `n` is the amount in bits 0 to 7
@@ -198,8 +233,35 @@ pub use crate::part::REMOVE_COUNTERS_FROM;
 /// Sacrifice as many permanents of the filter as the announced X (CR 602.2b,
 /// 107.3a, 701.21a), which no mana symbol shows. `n` is how many each X
 /// sacrifices (1); the cost stage pays it as the [`crate::spell::leg::SACRIFICE`]
-/// leg of `n` times X.
+/// leg of `n` times X. Bits 8 to 15 are the least X ([`least_x`]).
 pub use crate::part::SACRIFICE_X;
+
+/// Remove from the source as many counters as the announced X (CR 107.3a, 122.8, 602.2b): `n` has
+/// the kind in bits 8 to 15, as [`crate::spell::leg::REMOVE_COUNTERS_SELF`] has it, and in bits 0 to
+/// 7 the least X that can be announced, or [`ALL_COUNTERS`].
+pub use crate::part::REMOVE_COUNTERS_SELF_X;
+
+/// The least X that may be announced for `l`, a leg of an activated ability's cost that X is announced for
+/// (CR 107.3a, 601.2b, 602.2b): "X can't be 0" or "one or more" in the high byte of an `{X}`, a
+/// sacrifice of X or an exile of X cards, "one or more" in the low bits of a removal of counters; 0 where the text says neither.
+#[inline]
+pub fn least_x(l: &crate::spell::Leg) -> u8 {
+    match l.kind {
+        crate::part::X_MANA | SACRIFICE_X | EXILE_GY_X => (l.n >> 8) as u8,
+        REMOVE_COUNTERS_SELF_X if !takes_all_counters(l) => (l.n & 63) as u8,
+        _ => 0,
+    }
+}
+
+/// Bits 0 to 7 of a [`REMOVE_COUNTERS_SELF_X`] that takes every counter of its kind: no one announces
+/// the number, which is what the source has as the part is paid (CR 122.8, 601.2h).
+pub const ALL_COUNTERS: u8 = u8::MAX;
+
+/// Whether `l` removes every counter of its kind from the source ([`ALL_COUNTERS`]).
+#[must_use]
+pub fn takes_all_counters(l: &crate::spell::Leg) -> bool {
+    l.kind == REMOVE_COUNTERS_SELF_X && l.n & 0xFF == ALL_COUNTERS as u16
+}
 /// The most activations a [`MAX_PER_TURN`] leg counts (one engine mark id each).
 pub const MAX_PER_TURN_N: u16 = 8;
 /// Pay `n` life for each unit of the amount a resolving payment reads as it is
@@ -213,18 +275,23 @@ pub use crate::part::LIFE_VALUE;
 /// while the source is attached to nothing or the host is tapped, phased out
 /// or cannot be tapped (CR 614.17b). `n` unused.
 pub use crate::part::TAP_HOST;
+/// [`TAP_POWER_SADDLE`] for an ability that is neither crew nor saddle (CR 602.2b): its picks crewed
+/// and saddled nothing (CR 702.122b, 702.171c).
+pub use crate::part::TAP_POWER_PLAIN;
 /// [`leg::TAP_POWER`] for saddle (CR 702.171a): any number of untapped creatures
 /// other than the source, total power `n` or more, each pick a `Choose`
 /// decision. Unlike crew's, its picks never take the "crews Vehicles as though
 /// its power were 2 greater" bonus (CR 702.122a), which is crew's alone.
 pub use crate::part::TAP_POWER_SADDLE;
 
-/// Pay life equal to the X the caster announces for a spell, though no `{X}`
-/// of its mana cost shows it (CR 107.3a, 601.2b, 119.4): an additional cost of
-/// a spell. Read at the cost stage as a [`crate::spell::leg::LIFE`] of that
-/// many; `n` unused.
-pub const LIFE_X: u8 = LIFE_VALUE;
+/// Pay life equal to the X that is announced for a spell or an ability (CR 107.3a, 601.2b, 602.2b, 119.4): an
+/// additional cost of a spell, whether or not an `{X}` of its mana cost shows it, or a part of an activation
+/// cost. Read at the cost stage as a [`crate::spell::leg::LIFE`] of that many; `n` is 1.
+pub use crate::part::LIFE_X;
 
+/// Blight X, the X announced with the spell and at most the greatest toughness among the caster's creatures (CR
+/// 107.3a, 701.68a).
+pub use crate::part::BLIGHT_X;
 /// Discard as many cards as the X the caster announces for a spell, though no
 /// `{X}` of its mana cost shows it (CR 107.3a, 601.2b, 701.9a): an additional
 /// cost of a spell. Read at the cost stage as a [`crate::spell::leg::DISCARD`]
@@ -235,6 +302,18 @@ pub use crate::part::DISCARD_X;
 /// 107.3a, 601.2b, 406.2): an additional cost of a spell. Read at the cost
 /// stage as an [`EXILE_FROM_GRAVEYARD`] of that many; `n` unused.
 pub use crate::part::EXILE_GY_X;
+
+/// Waterbend (CR 701.67a, 701.67b): nothing to pay of its own. For each of at most `n` generic mana of
+/// the whole cost, which its mana is part of, the payer may tap an untapped artifact or creature they
+/// control rather than pay that mana. The filter is unused.
+pub use crate::part::HELPED;
+
+/// The number of a [`HELPED`] part of an ability by which an untapped creature is tapped for any mana of the total,
+/// as convoke has it for a spell (CR 702.51a), and nothing else helps.
+pub const EACH_MANA: u16 = 0x00FF;
+
+/// Waterbend {X} (CR 107.3a, 701.67a): a [`HELPED`] of `n` times the X that is announced.
+pub use crate::part::HELPED_X;
 
 /// Reveals every card in the caster's hand at once as a casting cost, asking
 /// nothing; an empty hand pays it (CR 118.3, 118.9, 601.2b, 701.16a).
@@ -250,14 +329,24 @@ pub use crate::part::PUT_FROM_HAND_TOP;
 /// 406.2, 702.167a): craft's materials. One `Choose` decision per object.
 pub use crate::part::CRAFT_EXILE;
 
+/// Whether what pays a leg of kind `k` is material of a craft ability (CR 702.167a, 702.167c).
+#[must_use]
+pub const fn crafts(k: u8) -> bool {
+    k == CRAFT_EXILE
+}
+
 /// The mana cost of the ability's own source is part of the ability's mana
 /// cost (CR 118.6, 202.1, 602.2b): the granted-ability decode adds that face's
 /// printed mana cost to `Ability::cost` before the total is locked, so
 /// reductions and increases apply after it (CR 601.2f); `{X}` in it is 0 (CR
 /// 107.3g), its hybrid and Phyrexian symbols are announced as the ability's
 /// own (CR 107.4e, 107.4f), and a source with no mana cost cannot pay it (CR
-/// 118.6). Not paid at the cost stage; `n` unused.
+/// 118.6). Not paid at the cost stage; `n` is 0, or [`OF_ITS_CARD`].
 pub use crate::part::MANA_COST_OF_SOURCE;
+
+/// `n` of a [`MANA_COST_OF_SOURCE`] leg: the mana cost printed on the source's card, though the permanent is face down
+/// (CR 701.40b, 701.58b). Only the engine's own turn-up ability has it.
+pub const OF_ITS_CARD: u16 = 1;
 
 /// Never paid: activate only if some opponent of the activator still in the
 /// game passes the [`crate::spell::leg::REQUIRES_CONTROL`] test of the same `n`
@@ -277,17 +366,24 @@ pub const OPP_POISON: u16 = 0x0100;
 /// With [`REQUIRES_OPPONENT`]: the opponent controls more phased-in permanents
 /// passing the filter than the activator does (CR 602.5b, 109.5: "an opponent
 /// controls more lands than you"). The bit is `REQUIRES_CONTROL`'s life mode,
-/// which no opponent leg carries; the rest of `n` is unused.
+/// which no opponent leg carries; `n & 0xFF` is the lead that is not enough yet, 0 for "more".
 pub const OPP_MORE: u16 = 0x8000;
+/// With [`REQUIRES_OPPONENT`] and `leg::CARDS_IN`: the activator is asked too, "a player has one or fewer
+/// cards in hand" (CR 602.5, 102.1). The bit is the tally mode's, which a card count never reads.
+pub const ANYONE: u16 = 0x0200;
 
 /// Whether `k` is an additional-cost leg that pays the X announced with the
 /// spell, though no `{X}` of its mana cost shows it (CR 107.3a): life, cards,
-/// or permanents sacrificed ([`SACRIFICE_X`] in an additional-cost record).
+/// permanents sacrificed ([`SACRIFICE_X`] in an additional-cost record), counters ([`BLIGHT_X`]), or mana with helpers ([`HELPED_X`]).
 pub const fn pays_x(k: u8) -> bool {
-    k == LIFE_X || k == DISCARD_X || k == EXILE_GY_X || k == SACRIFICE_X
+    matches!(
+        k,
+        HELPED_X | LIFE_X | DISCARD_X | EXILE_GY_X | SACRIFICE_X | BLIGHT_X
+    )
 }
 
-/// Whether `k` is a tap-for-total-power leg, crew's or saddle's (CR 702.122a, 702.171a).
+/// Whether `k` is a tap-for-total-power leg: crew's, saddle's or another ability's (CR 702.122a,
+/// 702.171a).
 pub const fn taps_power(k: u8) -> bool {
-    k == crate::spell::leg::TAP_POWER || k == TAP_POWER_SADDLE
+    k == crate::spell::leg::TAP_POWER || k == TAP_POWER_SADDLE || k == TAP_POWER_PLAIN
 }

@@ -1,0 +1,59 @@
+# 14221c18-7801-49c9-a2c8-53b8c5181d63 makes a flying creature a copy of a 6/4 creature with no abilities until end of turn, and then a card is
+# merged under it. What it copies is on top, 6/4, with the flash of the card under it (CR 613.2a, 702.140e). As the turn ends so does the copy effect,
+# and the permanent is its own two cards: the flying creature on top with flash from under it.
+scenario a-real-card-merged-under-a-creature-that-is-a-copy-until-end-of-turn-stays-as-the-copy-ends
+cites 613.2a 731.2a 702.140e
+source cr-rule 613.2a
+seats 4
+format commander
+tag faces oracle
+def "Sky Dove" oracle 57d8d656-ccbd-4deb-abf1-a7fde4e7d691
+def "Plain Wurm" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Tide Lurker" oracle 0b718d21-6873-4613-ad15-660d30527fcd
+def "Brief Likeness" oracle 14221c18-7801-49c9-a2c8-53b8c5181d63
+
+[setup]
+card p1 battlefield "Sky Dove" as @b
+card p1 battlefield "Plain Wurm" as @c
+card p1 hand "Tide Lurker" as @u
+card p1 hand "Brief Likeness" as @k
+mana p1 {1}{U}{1}{G}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @c
+p1 cast @u face 1 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+stats @b 6 4
+not-keyword @b flying
+has-keyword @b flash
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+stats @b 1 1
+has-keyword @b flying
+has-keyword @b flash

@@ -1,0 +1,60 @@
+# A loyalty ability of a planeswalker (Oracle id 781162c4-9c0f-436c-b9a5-214e60e009e4) makes a creature
+# unblockable, and a delayed trigger returns it to its owner's hand when it deals damage. Another creature
+# that deals damage beside it stays (CR 603.7c).
+scenario a-real-creature-that-dealt-damage-returns-to-its-owners-hand
+cites 603.7c 509.1b
+source cr-rule 603.7c
+seats 3
+format commander
+tag delayed damage hand planeswalker oracle multiplayer
+def "Card A" oracle 781162c4-9c0f-436c-b9a5-214e60e009e4
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Five Bear" oracle a13b02c2-7ec1-4032-99cc-c76fe512914e
+
+[setup]
+card p1 battlefield "Card A" as @s counter loyalty 4
+card p1 battlefield "Bear" as @a
+card p1 battlefield "Bear" as @b
+card p2 battlefield "Five Bear" as @w
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 0 target @a
+p1 pass
+p2 pass
+p3 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+not-offered block @w @a
+
+[actions]
+p2 block done
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+life p2 36
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @a hand
+zone @b battlefield

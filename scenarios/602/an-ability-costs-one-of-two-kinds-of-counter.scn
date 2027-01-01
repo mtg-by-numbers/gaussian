@@ -1,0 +1,64 @@
+# "Remove a +1/+1 counter or a charge counter from a permanent you control" is a cost that is paid one way of two (CR
+# 602.2b, 601.2b). Each is offered while a permanent of its player has such a counter.
+scenario an-ability-costs-one-of-two-kinds-of-counter
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Artifact A" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Card A" oracle 448e0cf2-c97c-4dc0-96ef-91f1eb75d97c
+def "Creature A" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Creature A" as @x counter +1/+1 1
+card p1 battlefield "Artifact A" as @y counter charge 1
+card p2 battlefield "Creature A" as @z counter +1/+1 1
+card p1 battlefield "Land" as @l1
+card p1 battlefield "Land" as @l2
+card p1 battlefield "Land" as @l3
+card p1 battlefield "Land" as @l4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @a 0
+offered activate @a 1
+
+[actions]
+p1 activate @l1
+p1 activate @l2
+p1 activate @a ability 0 target p2
+p1 choose @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @x +1/+1 0
+counter @y charge 1
+life p2 38
+not-offered activate @a 0
+offered activate @a 1
+
+[actions]
+p1 activate @l3
+p1 activate @l4
+p1 activate @a ability 1 target p3
+p1 choose @y
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @y charge 0
+counter @z +1/+1 1
+life p3 38

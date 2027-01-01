@@ -59,6 +59,35 @@ pub mod flag {
 /// `ts` instead of stamping (a keep re-emit).
 pub const ADD_KEEP_TS: u8 = 1;
 
+/// `CeAdd` row flag: the row indexes no staged words, it is the record itself ([`made_record`]).
+pub const ADD_MADE: u8 = 2;
+
+/// The bit of an [`ADD_MADE`] row's `b`, above the layer: its effect lasts until end of turn (CR 514.2).
+pub const MADE_THIS_TURN: u32 = 1 << 31;
+
+/// The record of the [`ADD_MADE`] row `ev`: the parts from `b` (the routine, the part, the layer) on the
+/// object `a`, for as long as that is on the battlefield, controlled by the row's seat (CR 611.2, 614.1c);
+/// [`MADE_THIS_TURN`] in `b` ends it with the turn.
+pub fn made_record(ev: &Event) -> CeRecord {
+    let mut rec = CeRecord {
+        src: ev.a,
+        until: ev.a,
+        scope: ev.a,
+        routine: ev.b as u16,
+        part: (ev.b >> 16) as u8,
+        layer: (ev.b >> 24) as u8 & 0x7F,
+        dur_kind: if ev.b & MADE_THIS_TURN == 0 {
+            dur::WHILE_ON_BATTLEFIELD
+        } else {
+            dur::END_OF_TURN
+        },
+        ..CeRecord::ZERO
+    };
+    rec.set_controller(ev.seat());
+    rec.set_flags(flag::LOCKED);
+    rec
+}
+
 /// `CeRecord.dur_kind` (CR 611.2a, 611.2b; 06 "Durations").
 pub mod dur {
     /// No duration: lasts until something ends it.
@@ -88,6 +117,108 @@ pub mod dur {
     /// For as long as an object stays on the battlefield and phased in: `until` is its ObjRef
     /// (CR 611.2b, 702.26f).
     pub const WHILE_PHASED_IN: u8 = 10;
+    /// Until the card in exile whose ObjRef is `until` is cast from there (CR 611.2a): the cast ends it
+    /// as the spell becomes cast (CR 601.2i), no check does. A stale `until` proves nothing: a card that
+    /// left exile another way was not cast, and the effect goes on.
+    pub const UNTIL_CAST: u8 = 11;
+    /// For as long as the card in exile whose ObjRef is `until` stays there, on the one object in
+    /// `scope` (CR 702.99c): "encoded". It ends with either object, whoever controls the other.
+    pub const WHILE_IN_EXILE: u8 = 12;
+    /// Until the end of the record's controller's next turn (CR 611.2a, 514.2): `until` is the number of
+    /// the turn it was made in, which is never that turn. It ends in the cleanup step; when that
+    /// player has left the game, as the turn would have begun (CR 800.4m).
+    pub const END_OF_YOUR_NEXT_TURN: u8 = 13;
+    /// For as long as the record's controller controls an object and it remains tapped: `until` is its
+    /// ObjRef. It ends with the first of [`WHILE_CONTROLLED`] and [`WHILE_TAPPED`] that would (CR 611.2b).
+    pub const WHILE_CONTROLLED_AND_TAPPED: u8 = 14;
+
+    /// Whether `kind` ends as another seat than the record's controls the object in `until`.
+    pub const fn needs_control(kind: u8) -> bool {
+        matches!(kind, WHILE_CONTROLLED | WHILE_CONTROLLED_AND_TAPPED)
+    }
+
+    /// Whether `kind` ends as the object in `until` is untapped.
+    pub const fn needs_tapped(kind: u8) -> bool {
+        matches!(kind, WHILE_TAPPED | WHILE_CONTROLLED_AND_TAPPED)
+    }
+
+    /// Until the next combat phase of whoever controls the one object in `scope` by then ends (CR 611.2a, 109.4,
+    /// 511.3). Made in a combat phase, `until` is that phase ([`combat_phase`]), which is not the next; else
+    /// [`OF_ITS_CONTROLLER`]. It ends with its object too (CR 400.7).
+    pub const END_OF_COMBAT_OF: u8 = 15;
+
+    /// Until the record's controller pays for its end (CR 116.2c, 611.2a): a special action ends it, no check
+    /// does while its one object is there. The cost is the program's, by the record's routine and part.
+    pub const UNTIL_PAID: u8 = 19;
+
+    /// During the next turn of the seat in `until`, never the turn it was made in (CR 611.2a, 500.7). Made, it
+    /// waits ([`asleep`]). As that turn begins the record is written again as [`END_OF_TURN`] with its own
+    /// timestamp; a turn that is skipped is not that turn, and when that player has left the game it ends as
+    /// the turn would have begun (CR 800.4m).
+    pub const DURING_NEXT_TURN_OF: u8 = 20;
+
+    /// During the added combat phase it was made with (CR 500.8, 611.2a). Made, it waits ([`asleep`]); `until` is how
+    /// many added combat phases of the turn waited then, that one among them. They run newest first, so it is the one
+    /// that begins as that many wait. The record is then written again as [`END_OF_COMBAT`] with its own timestamp;
+    /// it ends with a phase that is skipped (CR 500.11), and in the cleanup step of a turn that has none any more.
+    pub const DURING_ADDED_COMBAT: u8 = 21;
+
+    /// For as long as the one object in `scope` remains tapped on the battlefield: `until` is 0
+    /// (CR 611.2b, 400.7). Ends permanently as soon as that object untaps or leaves; tapping it
+    /// again does not resume the effect.
+    pub const WHILE_AFFECTED_TAPPED: u8 = 22;
+
+    /// During the extra turn that was added alongside it (CR 500.7, 611.2a). Made, it waits
+    /// ([`asleep`]); `until` is the extra turn's tag (`1..=15`, `turn_plan.extra_turns`). When
+    /// that turn begins the record is written again as [`END_OF_TURN`] with its own timestamp;
+    /// when that turn is skipped or dropped (CR 500.11, 800.4j) the record ends.
+    pub const DURING_EXTRA_TURN: u8 = 23;
+
+    /// The `until` of [`DURING_NEXT_TURN_OF`] for "its controller's next turn" (CR 611.2a, 109.4), and of an
+    /// [`END_OF_COMBAT_OF`] that no combat phase saw made: the turn of
+    /// whoever controls the one object in `scope` as that turn begins, not as the effect is made.
+    pub const OF_ITS_CONTROLLER: u32 = 0xFF;
+
+    /// Whether an effect of duration `kind` is made and does nothing yet (CR 611.2a): the one answer that
+    /// each reader of the records asks.
+    #[inline]
+    pub fn asleep(kind: u8) -> bool {
+        // Engine point (CR 611.2a): wrong, it applies from the moment it is made.
+        kind == DURING_NEXT_TURN_OF && !crate::mutant::on("next-turn-effect-applies-at-once")
+            || kind == DURING_ADDED_COMBAT
+            || kind == DURING_EXTRA_TURN
+    }
+
+    /// The name of the combat phase numbered `phase` (from 1) of turn `turn`, in which `seat` is active.
+    pub const fn combat_phase(seat: u8, phase: u8, turn: u32) -> u32 {
+        seat as u32 | (phase as u32) << 8 | turn << 16
+    }
+
+    /// The seat that is active in the combat phase named `phase` ([`combat_phase`]).
+    pub const fn combat_seat(phase: u32) -> u8 {
+        phase as u8
+    }
+
+    /// Whether the turn of seat `active` is the "your next turn" of `seat` (CR 611.2a), for what was made
+    /// in this same turn (`made_now`) or an earlier one. An extra turn is one (CR 500.7).
+    pub const fn is_your_next_turn(seat: u8, active: u8, made_now: bool) -> bool {
+        seat == active && !made_now
+    }
+
+    /// Whether `kind` is a "for as long as" duration, which ends as soon as its condition is false (CR 611.2b).
+    pub const fn is_while(kind: u8) -> bool {
+        matches!(
+            kind,
+            WHILE_ON_BATTLEFIELD
+                | WHILE_CONTROLLED
+                | WHILE_COUNTER
+                | WHILE_TAPPED
+                | WHILE_CONTROLLED_AND_TAPPED
+                | WHILE_AFFECTED_TAPPED
+                | WHILE_PHASED_IN
+                | WHILE_IN_EXILE
+        )
+    }
 
     /// Whether a record of `kind` ends only at a named point (the cleanup,
     /// a step or a turn beginning, the end of combat), never at a plain
@@ -97,7 +228,16 @@ pub mod dur {
     pub const fn is_clock(kind: u8) -> bool {
         matches!(
             kind,
-            END_OF_TURN | UNTIL_STEP | UNTIL_YOUR_NEXT_TURN | END_OF_COMBAT | NEXT_TURN_OF
+            END_OF_TURN
+                | UNTIL_STEP
+                | UNTIL_YOUR_NEXT_TURN
+                | END_OF_COMBAT
+                | NEXT_TURN_OF
+                | END_OF_YOUR_NEXT_TURN
+                | END_OF_COMBAT_OF
+                | DURING_NEXT_TURN_OF
+                | DURING_ADDED_COMBAT
+                | DURING_EXTRA_TURN
         )
     }
 }
@@ -113,6 +253,36 @@ const fn live_at(clock: bool) -> usize {
 
 /// u16 words of a staged record.
 pub const RECORD_WORDS: usize = CeRecord::SIZE / 2;
+
+/// Bit of [`CeRecord`]'s `layer`: `regs[2]` names the keywords the effect gives none of its objects,
+/// which could not have them as it was made (CR 113.11; `gx_prog::cant_have::code`).
+pub const LEAVES_OUT: u8 = 1 << 7;
+
+/// The layer code of `r`: the one reader of its `layer`.
+#[inline(always)]
+pub const fn record_layer(r: &CeRecord) -> u8 {
+    r.layer & !LEAVES_OUT
+}
+
+/// The code of the keywords `r` leaves out, 0 for a record that gives all it says (CR 113.11).
+#[inline(always)]
+pub const fn left_out(r: &CeRecord) -> u8 {
+    if r.layer & LEAVES_OUT != 0 {
+        r.regs[2] as u8
+    } else {
+        0
+    }
+}
+
+/// `r` without the keywords of `code`; with nothing left out it is `r` to the byte.
+#[must_use]
+pub const fn leaving_out(mut r: CeRecord, code: u8) -> CeRecord {
+    if code != 0 {
+        r.layer |= LEAVES_OUT;
+        r.regs[2] = code as i16;
+    }
+    r
+}
 
 /// The record as its 28 spec bytes (field order is byte order).
 pub fn record_to_bytes(r: &CeRecord) -> [u8; CeRecord::SIZE] {
@@ -221,7 +391,7 @@ fn set_bit(words: &mut [u32], i: usize, on: bool) {
 }
 
 impl<B: MarkOps> Regions<'_, B> {
-    fn save_ce(&mut self, k: usize, ev: u16) -> Result<(), EmitError> {
+    pub(super) fn save_ce(&mut self, k: usize, ev: u16) -> Result<(), EmitError> {
         if !self.mb.is_open() {
             return Ok(());
         }
@@ -283,7 +453,11 @@ impl<B: MarkOps> Regions<'_, B> {
             return Err(bad);
         }
         let at = ev.a as usize;
-        let mut rec = payload.get(at..).and_then(record_from_words).ok_or(bad)?;
+        let mut rec = if ev.flags() & ADD_MADE != 0 {
+            made_record(ev)
+        } else {
+            payload.get(at..).and_then(record_from_words).ok_or(bad)?
+        };
         let words = self.set_words();
         let set = scope::set(rec.scope);
         if let Some(s) = set

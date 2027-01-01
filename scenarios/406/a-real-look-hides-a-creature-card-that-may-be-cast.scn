@@ -1,0 +1,54 @@
+# Four seats. p1 exiles a creature card of their own library face down; the others go to the
+# bottom in the order p1 picks. The creature may be cast from exile.
+scenario a-real-look-hides-a-creature-card-that-may-be-cast
+cites 406.3
+source cr-rule 406.3
+seats 4
+format commander
+tag exile look planeswalker cast oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Walker" oracle 146eb8c8-93d5-4dd5-af7a-46d5acd4a89d
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @c counter loyalty 4
+mana p1 {1}{G}{R}
+card p1 library "Stand-in Bear" as @a
+card p1 library "Stand-in Bolt" as @b
+card p1 library "Stand-in Forest" as @l
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+p1 choose @b
+
+[expect]
+zone @a exile
+face-down @a
+known-to @a p1
+hidden-from @a p2
+hidden-from @a p3
+hidden-from @a p4
+zone @b library
+castable-impulse @a
+
+[actions]
+p1 cast @a as impulse
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield

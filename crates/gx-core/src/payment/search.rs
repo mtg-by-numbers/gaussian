@@ -26,11 +26,12 @@
 use gx_state::event::mana;
 
 use super::step::{May, bit};
-use super::table::{OBJS, OWN, PLAIN, Play, ROWS, Row, Seat, Set, State, flag, how};
+use super::table::{Feeds, OBJS, OWN, PLAIN, Play, ROWS, Row, Seat, Set, State, flag, how};
 
 mod ahead;
 mod deep;
 mod divide;
+mod eased;
 mod end;
 mod fit;
 mod like;
@@ -44,8 +45,9 @@ pub use plan::{Move, Plan, STEPS, USES, Use};
 
 use ahead::Ahead;
 use deep::Run;
+use eased::or_eased;
 use end::End;
-use fit::There;
+use fit::{There, serves};
 use like::Like;
 use unit::{Bill, Bills, GROUPS, Gain, KINDS, Kinds, NONE, TOTAL, at, bits, group, mask_of};
 
@@ -111,7 +113,7 @@ pub struct Told {
 
 /// Whether `ask` can be paid. On a yes, `plan` is how.
 pub fn search(ask: &Ask, mut plan: Option<&mut Plan>) -> Told {
-    divide::each(ask, |ask| one_way(ask, plan.as_deref_mut()))
+    divide::each(ask, |ask| or_eased(ask, plan.as_deref_mut(), one_way))
 }
 
 /// [`search`] with every part of its own cost settled.
@@ -168,7 +170,7 @@ fn split(ask: &Ask) -> (u64, u64, Answer) {
     }
     let none = if ask.seat.full != 0 {
         Answer::Limit(Why::Table)
-    } else if odd {
+    } else if odd || matches!(ask.play.feeds(ask.seat), Feeds::More) {
         Answer::Limit(Why::Size)
     } else if open {
         Answer::Limit(Why::Open)
@@ -183,7 +185,7 @@ fn plain(ask: &Ask) -> (There, u32) {
     let bill = Bill::new(ask.play.total, 0, ask.play.admit);
     let (mut there, mut units) = (There::EMPTY, 0);
     each_unit(ask, |key, mask, n| {
-        there.add(bill.reach(key, mask), n);
+        there.add(serves(bill.reach(key, mask)), n);
         units += u32::from(n);
     });
     (there, units)
@@ -268,7 +270,7 @@ impl Pos {
             s.life as u32,
             u32::from(self.owe) << 16 | u32::from(s.energy),
         ));
-        mix(self.left.into());
+        mix(two(self.left, s.again));
         for c in s.left.chunks(8) {
             mix(c.iter().fold(0, |w, &b| w << 8 | u64::from(b)));
         }
@@ -293,6 +295,8 @@ struct Turn {
     /// Its place in the path.
     depth: u8,
     picks: Set,
+    /// The mana before it, where it changes nothing else but life ([`Search::idle`]).
+    before: Option<[u16; KINDS]>,
 }
 
 /// A search on its way.
@@ -526,7 +530,7 @@ impl Search<'_, '_> {
         let order = [blank, first, !(blank | first)];
         for i in order.into_iter().flat_map(|of| bits(rows & of)) {
             let r = at(&self.seat.row, i);
-            if self.can_be_next(p, i, &r)
+            if self.can_be_next(p, (i, depth), &r)
                 && self.may(&r, &p.s) != May::No
                 && !self.like.later(self.seat, &p.s, r.obj)
                 && self.pick(p, i, (self.seat.can_pick(&r, &p.s), r.n), 0, depth)
@@ -538,6 +542,18 @@ impl Search<'_, '_> {
             }
         }
         false
+    }
+
+    /// Whether `r`, `depth` steps on, was tried before all steps of the way, and need not be after one: only its own tap uses it, and
+    /// all that it does besides its mana is to the life of others. What is used before it can be used after it, or
+    /// [`Self::go_on`] has said that it can't.
+    fn was_first(&self, r: &Row, depth: u8) -> bool {
+        depth != 0
+            && self.run.is_some()
+            && self.guess.is_none()
+            && self.next.none()
+            && r.far()
+            && r.only_taps()
     }
 
     /// Whether `r` can be used in `s`, but for its mana cost.
@@ -585,7 +601,8 @@ impl Search<'_, '_> {
         false
     }
 
-    /// Whether a use of `r` can be good for anything: its mana, life, or a card that it moves.
+    /// Whether a use of `r` can be good for anything: its mana, life, a card that it moves, or an object that it taps
+    /// for a part which untaps it.
     fn useful(&self, r: &Row) -> bool {
         let picks = at(&self.seat.pick, usize::from(r.pick).wrapping_sub(1));
         r.has(flag::OPEN) && self.guess.is_none()
@@ -594,6 +611,12 @@ impl Search<'_, '_> {
             || self.like.life && r.takes() < 0
             || self.like.moves(self.seat, r.own(), bit(r.obj))
             || r.n != 0 && self.like.moves(self.seat, r.picked(), picks)
+            || self.seat.heeds && self.open
+            || self
+                .ask
+                .play
+                .near
+                .is_some_and(|n| n.tapped & r.taps(picks) != 0)
     }
 
     /// Tries row `i` with every choice of `n` more of `set`, `got` chosen. Of objects that are alike
@@ -626,7 +649,7 @@ impl Search<'_, '_> {
             return false;
         }
         let r = at(&self.seat.row, i);
-        let turn = Turn {
+        let mut turn = Turn {
             row: i as u8,
             fee: r.fee,
             add: r.add,
@@ -634,12 +657,30 @@ impl Search<'_, '_> {
             unsure: self.may(&r, &p.s) == May::Unsure,
             depth,
             picks,
+            before: None,
         };
         let mut q = *p;
         self.seat.make(&r, picks, &mut q.s);
         self.follow(&mut q, i, depth);
         self.like.trim(&mut q.s);
+        turn.before = self.idle(p, &q, &turn).then_some(p.units);
         self.pay(&mut q, &turn, (0, None), 0)
+    }
+
+    /// Whether the step `t` from `p` to `q`, but for its mana, only costs mana and maybe life: where it adds the
+    /// mana that it cost, nothing is won, and one mana could be changed for its like once for each life there is.
+    fn idle(&self, p: &Pos, q: &Pos, t: &Turn) -> bool {
+        let first = t.depth == 0 && self.next.first.is_some();
+        t.fee != 0
+            && !t.open
+            && !first
+            && q.s.life <= p.s.life
+            && (q.owe, q.left) == (p.owe, p.left)
+            && State {
+                life: p.s.life,
+                again: p.s.again,
+                ..q.s
+            } == p.s
     }
 
     /// Pays the fee of `t` from group `g` on, `left` pips of it, with units of kind `from` or later,
@@ -734,7 +775,7 @@ impl Search<'_, '_> {
                 guess => {
                     self.guess = guess.map(|n| n - u8::from(t.open));
                     gain.add(&mut q.units, set);
-                    let paid = self.go(q, t.depth + 1);
+                    let paid = t.before != Some(q.units) && self.go(q, t.depth + 1);
                     self.guess = guess;
                     paid
                 }
@@ -762,7 +803,7 @@ impl Search<'_, '_> {
     fn there(&self, p: &Pos) -> (There, u32) {
         let (mut there, mut units) = (There::EMPTY, 0);
         for (k, &n) in p.units.iter().enumerate().filter(|k| *k.1 != 0) {
-            there.add((self.kinds.reach(k as u8) & TOTAL) as u16, n);
+            there.add(serves((self.kinds.reach(k as u8) & TOTAL) as u16), n);
             units += u32::from(n);
         }
         (there, units)

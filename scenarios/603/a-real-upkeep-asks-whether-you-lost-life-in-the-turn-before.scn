@@ -1,0 +1,64 @@
+# A real enchantment makes a creature at the beginning of each upkeep if its controller lost life in
+# the turn before. p1 loses 2 life in p1's turn and gains 5, so p2's upkeep makes one; p3's makes
+# none, for no life was lost in p2's turn. p1 loses life again in p3's turn, and p4's upkeep makes
+# one. p2, who has the same enchantment and lost nothing, makes none.
+scenario a-real-upkeep-asks-whether-you-lost-life-in-the-turn-before
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag oracle multiplayer
+def "Quick Answer" oracle 0fe66bc0-8eda-4625-a068-6a5de826466f
+
+[setup]
+card p1 battlefield "Quick Answer" as @e
+card p2 battlefield "Quick Answer"
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 op LOSE_LIFE p1 2
+p1 op GAIN_LIFE p1 5
+p1 pass-to p2 upkeep
+
+[expect]
+count p1 stack 1
+count p2 stack 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+tokens p1 1 creature
+tokens p2 0
+
+[actions]
+p2 pass-to p3 upkeep
+
+[expect]
+count p1 stack 0
+tokens p1 1
+
+[actions]
+p3 op LOSE_LIFE p1 1
+p3 op LOSE_LIFE p1 1
+p3 pass-to p4 upkeep
+
+[expect]
+count p1 stack 1
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+tokens p1 2 creature
+tokens p2 0

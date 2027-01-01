@@ -1,0 +1,52 @@
+# A creature that has two ki counters at the beginning of the end step may flip, and its controller says yes. It keeps the
+# counters and its colour, and the lower half's own ability spends one of them (CR 710.1b, 710.1c). It is the only flip card
+# in the game.
+scenario a-real-ki-creature-flips-vigil
+cites 710.1b
+source cr-rule 710.1b
+seats 4
+format commander
+tag faces oracle multiplayer
+def "Vigil" oracle 2358ffc2-6663-4ef3-b3a4-b036a4733ac6
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Leafling" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+
+[setup]
+card p1 battlefield "Vigil" as @vigil counter ki 2
+card p1 battlefield "Bear" as @bear
+card p2 battlefield "Leafling" as @leaf
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+stats @vigil 3 4
+colour @vigil W
+mana-value @vigil 3
+counter @vigil ki 2
+
+[actions]
+p1 activate @vigil ability 0 target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DEAL_DAMAGE @leaf @bear 1
+
+[expect]
+damage @bear 0
+counter @vigil ki 1

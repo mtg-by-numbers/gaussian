@@ -35,7 +35,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if take {
             self.free_word::<{ region::PENDING }>(target::MARKS_FREE, row / 32, ev)?;
         }
-        self.save_row::<{ region::PENDING }>(
+        self.save_row::<{ region::PENDING }, _>(
             target::MARKS,
             TrigMark::SIZE * row,
             &mark_to_bytes(&prior),

@@ -1,0 +1,38 @@
+# A token copy of a creature that enters under the control of an opponent has that ability too (CR 707.2, 614.12): the player
+# who creates it chooses, and another opponent than before controls it (CR 616.1b).
+scenario a-token-copy-enters-under-the-control-of-the-opponent-its-maker-chose
+cites 616.1b
+source cr-rule 616.1b
+seats 3
+format commander
+tag replace entry counter oracle multiplayer
+def "Sleeper" oracle 0f0f3712-8d13-41a5-b332-2ab34e48d79d
+def "Rite" oracle fb60739e-1dc3-481d-a056-ad72e665c680
+
+[setup]
+card p1 battlefield "Sleeper" as @s
+card p1 hand "Rite" as @r
+mana p1 {U}{U}{9}
+card p3 library "Filler Card" x 9
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @r kick 0 target @s
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 choose
+offered choose p2
+
+[actions]
+p1 choose p2
+
+[expect]
+tokens p2 1 creature
+tokens p1 0 creature
+controller @s p1

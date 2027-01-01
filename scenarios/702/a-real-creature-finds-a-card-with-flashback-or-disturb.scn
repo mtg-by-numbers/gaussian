@@ -1,0 +1,56 @@
+# CR 702.146a: the library of p1 holds a card with disturb, one with flashback, one with another cast from
+# the graveyard and one with none: the first two may be found. p1 takes the one with disturb, which goes to the
+# graveyard.
+scenario a-real-creature-finds-a-card-with-flashback-or-disturb
+cites 702.146a
+source cr-rule 702.146a
+seats 4
+format commander
+tag keyword search graveyard oracle multiplayer
+def "Ghost Coach" oracle d95e7282-b298-4410-baac-01766d6852e3
+def "Dawn Watcher" oracle 600db821-4210-4996-a3f7-e05a143e50c2
+def "Day Vision" oracle 094c4486-6cae-4268-850e-ff0082e5ad10
+def "Web Citizen" oracle 2d1a15dc-3123-4425-b036-a3b5a83fcdf8
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Blue Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+card p1 hand "Ghost Coach" as @car
+card p1 battlefield "Blue Shore" x 6
+card p1 library "Dawn Watcher" as @dis
+card p1 library "Day Vision" as @fb
+card p1 library "Web Citizen" as @may
+card p1 library "Plain Bear" as @bear
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @car
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+offered choose @dis
+offered choose @fb
+not-offered choose @may
+not-offered choose @bear
+
+[actions]
+p1 choose @dis
+
+[expect]
+zone @dis graveyard
+zone @fb library

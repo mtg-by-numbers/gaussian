@@ -1,0 +1,93 @@
+# "You may choose new targets for that spell", of the spell that targeted the creature (CR 115.7d): the
+# trigger's controller picks for a spell of another player, or leaves the target as it is; the creature
+# gets +2/+2 each time.
+# Real Oracle cards:
+# - Stand-in Hero (53d3ef8f-8e0f-4119-8cdc-a0bf076b4e91): a 2/2 that gets +2/+2 when a player casts a spell that targets it; its controller may choose new targets for that spell.
+# - Stand-in Zapper (a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d): an instant, 2 damage to any target.
+# - Stand-in Bear (14c8f55d-d177-4c25-a931-ebeb9e6062a0): a 2/2 with no abilities.
+scenario a-real-spell-aimed-at-a-creature-grows-it-and-may-get-a-new-target
+cites 115.7d
+source cr-rule 115.7d
+seats 4
+format commander
+tag trigger target change stack oracle multiplayer
+def "Stand-in Hero" oracle 53d3ef8f-8e0f-4119-8cdc-a0bf076b4e91
+def "Stand-in Zapper" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Hero" as @hero
+card p2 battlefield "Stand-in Bear" as @his
+card p2 hand "Stand-in Zapper" as @one
+card p2 hand "Stand-in Zapper" as @two
+card p2 hand "Stand-in Zapper" as @other
+mana p2 {R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @other target p3
+
+[expect]
+events TriggerPend 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @one target @hero
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+offered target @his
+offered choose p2
+
+[actions]
+p1 choose target @his
+
+[expect]
+power @hero 4
+zone @one stack
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @his graveyard
+zone @hero battlefield
+
+# The second time the target stays.
+[actions]
+p2 cast @two target @hero
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose target @hero
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+power @hero 6
+zone @hero battlefield
+life p2 40
+life p3 38

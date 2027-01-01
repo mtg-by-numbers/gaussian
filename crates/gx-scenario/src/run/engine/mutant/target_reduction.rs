@@ -72,6 +72,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-spell-that-only-a-creature-target-makes-payable-is-offered-no-player",
             "a-real-spell-with-up-to-two-targets-must-take-the-one-that-makes-it-payable",
             "a-real-x-that-only-a-creature-target-makes-payable-is-offered-no-player",
+            "a-reduction-for-a-target-reads-one-of-up-to-two",
         ],
     ),
     (

@@ -6,7 +6,7 @@ gx_alloc::install!();
 use gx_front::json::parse;
 use gx_front::lower::ability;
 use gx_ir::arith::Expr;
-use gx_ir::effect::Effect;
+use gx_ir::effect::{Dice, Effect};
 use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value};
@@ -81,11 +81,28 @@ fn what_is_added_to_a_roll_is_kept_with_it() {
     assert_eq!(e[1], e[2]);
 }
 
+/// CR 706.1: several dice of one instruction are one roll, and nothing is kept that nothing reads.
+#[test]
+fn several_dice_of_one_instruction_are_one_roll() {
+    let two = r#"{"kind":"Constant","args":2}"#;
+    let e = lower(&[roll(two), gain(two)]).expect("lowers");
+    let dice = Dice {
+        who: PlayerRef::You,
+        sides: 20,
+        times: Value::Fixed(2),
+        keep: Vec::new(),
+    };
+    assert_eq!(e, vec![Effect::RollDice(Box::new(dice)), life(Value::Fixed(2))]);
+}
+
 #[test]
 fn other_rolls_are_refused_by_name() {
     let two = r#"{"kind":"Constant","args":2}"#;
-    let twice = lower(&[roll(two), gain(two)]);
-    assert_eq!(twice, Err("shape:roll several dice".into()));
+    // How many dice there are is read from another roll, and a roll that follows several dice.
+    let counted = lower(&[roll(r#"{"kind":"Dice","args":"Total"}"#)]);
+    assert_eq!(counted, Err("shape:roll several dice".into()));
+    let again = lower(&[roll(two), roll("null")]);
+    assert_eq!(again, Err("shape:roll after a roll".into()));
     // Two modifiers of one roll, and a modified roll read without its own.
     for other in [row(&plus(4), two), row(RESULT, two), gain(RESULT)] {
         let e = lower(&[roll("null"), row(&plus(3), two), other]);

@@ -82,6 +82,7 @@ fn embalm_lowers_to_a_white_zombie_copy_from_the_graveyard() {
                 set_colours: Some(vec![Colour::W]),
                 add_subtypes: vec!["Zombie".to_owned()],
                 no_mana_cost: true,
+                embalmed: true,
                 ..CopyExcept::default()
             },
             tapped: false,

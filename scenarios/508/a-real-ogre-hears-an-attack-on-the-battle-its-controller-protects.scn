@@ -1,0 +1,47 @@
+# f8bf3d91 (ruling of 2023-07-28): p1 protects a battle that p3 controls, and p3 protects one that p1
+# controls. p2 attacks both. p1 is the defending player for the first alone, so one ability triggers.
+scenario a-real-ogre-hears-an-attack-on-the-battle-its-controller-protects
+cites 508.5 310.9
+source cr-rule 508.5
+seats 4
+format commander
+tag player-choice oracle multiplayer
+def "Card A" oracle f8bf3d91-cb50-48ce-88c6-cdcb37b64b57
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 1abcdddd-0022-4dfe-8c15-eb1fa86de614
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p2 battlefield "Card B" as @a
+card p2 battlefield "Card B" as @b
+card p3 battlefield "Card C" as @w counter defense 3
+protector @w p1
+card p1 battlefield "Card C" as @v counter defense 3
+protector @v p3
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a @w
+p2 attack @b @v
+
+[expect]
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+tokens p1 1
+tokens p3 0

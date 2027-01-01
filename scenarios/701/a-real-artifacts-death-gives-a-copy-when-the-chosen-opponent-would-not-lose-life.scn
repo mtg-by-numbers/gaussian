@@ -1,0 +1,50 @@
+# Oracle id e5e2e4ef-1d78-41eb-b634-1a90d4cb7125: the opponent p1 chose, p3, takes the other option, so p1 creates a token that's a copy of
+# the exiled card (CR 701.55b) and nobody loses life. The copy is a token: its death triggers nothing.
+scenario a-real-artifacts-death-gives-a-copy-when-the-chosen-opponent-would-not-lose-life
+cites 701.55b
+source cr-rule 701.55b
+seats 4
+format commander
+tag static oracle multiplayer choice trigger villainous
+def "Stand-in Lord" oracle e5e2e4ef-1d78-41eb-b634-1a90d4cb7125
+def "Stand-in Memnite" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+
+[setup]
+card p1 battlefield "Stand-in Lord" as @l
+card p1 battlefield "Stand-in Memnite" as @m
+life p1 60
+life p2 30
+life p3 40
+life p4 40
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @m
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @m exile
+decision p1 choose
+offered choose p3
+offered choose p4
+not-offered choose p1
+not-offered choose p2
+
+[actions]
+p1 choose p3
+p3 choose 1
+
+[expect]
+life p3 40
+life p4 40
+tokens p1 1 creature
+decision p1 priority

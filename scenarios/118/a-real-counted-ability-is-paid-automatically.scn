@@ -1,0 +1,46 @@
+# CR 118.3: automatic payment of the real
+# creature's ability (Oracle id 705a1985) asks nothing: it takes the two lands, and there is no third time.
+scenario a-real-counted-ability-is-paid-automatically
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag activate count cost oracle multiplayer
+def "Stand-in Whelp" oracle 705a1985-ed39-4a4b-812e-a677170b596e
+def "Stand-in Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Whelp" as @w
+card p1 battlefield "Stand-in Ridge" as @m0
+card p1 battlefield "Stand-in Ridge" as @m1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered activate @w
+
+[actions]
+p1 activate @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered activate @w
+stats @w 4 3
+tapped @m0
+tapped @m1
+decision p1 priority

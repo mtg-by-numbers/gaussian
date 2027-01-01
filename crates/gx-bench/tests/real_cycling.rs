@@ -239,7 +239,8 @@ fn a_real_cycling_ability_is_listed_from_a_hand_and_cycles() {
 
 /// CR 702.29b, 702.77b: `RealBook::printed_abilities` reports `CYCLING` for a
 /// real cycling card, `REINFORCE` for a real reinforce card, and 0 for a plain
-/// card (no signature bit; read by `atom::PRINTED` in any zone).
+/// card (no signature bit; read by `atom::PRINTED` in any zone). The other bits say which kinds of ability
+/// a face has (CR 113.1a), and are not asked here.
 #[test]
 fn real_book_reports_printed_cycling_and_reinforce() {
     use gx_prog::filter::atom::printed;
@@ -258,7 +259,8 @@ fn real_book_reports_printed_cycling_and_reinforce() {
     let cyc = by_id(&pool, CYCLING_CARD);
     let rnf = by_id(&pool, REINFORCE_CARD);
     let book = RealBook::of(&[land, cyc, rnf]).expect("the program");
-    assert_eq!(book.printed_abilities(1, 0), 0);
-    assert_eq!(book.printed_abilities(2, 0), printed::CYCLING);
-    assert_eq!(book.printed_abilities(3, 0), printed::REINFORCE);
+    let signs = |card| book.printed_abilities(card, 0) & (printed::CYCLING | printed::REINFORCE);
+    assert_eq!(signs(1), 0);
+    assert_eq!(signs(2), printed::CYCLING);
+    assert_eq!(signs(3), printed::REINFORCE);
 }

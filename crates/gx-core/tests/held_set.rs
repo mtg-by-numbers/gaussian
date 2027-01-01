@@ -22,7 +22,7 @@ use gx_prog::delayed;
 use gx_prog::filter::{Atom, Filter, SUBTYPE_CELLS, Subtypes, atom, cmp};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Ctx as OpCtx, Opcode, assemble};
-use gx_prog::spell::{On, Spell, Trigger, seat, tally};
+use gx_prog::spell::{Cond, On, Spell, Trigger, cond, seat, tally};
 use gx_state::event::emit::{
     COLLECT_NONE, NO_BODY, RESOLVE_KIND, RESOLVE_OBJ, frame_bytes, frame_set, open_mark, rollback,
     set_tail,
@@ -47,6 +47,8 @@ const SOURCE_CARD: u16 = 2;
 const ROUTINE_ACT: u16 = 100;
 const ROUTINE_TRIG_END: u16 = 200;
 const ROUTINE_TRIG_REPEAT: u16 = 201;
+/// The end step's trigger that asks whether it still holds something (`cond::HOLDS`).
+const ROUTINE_TRIG_HOLDS: u16 = 202;
 /// `Delayed.flags` bit 4 (`gx_core::trigger::link::HELD`).
 const FLAG_HELD: u8 = 16;
 
@@ -116,6 +118,7 @@ impl Program for Guide {
         let target = match i {
             0 => ROUTINE_TRIG_END,
             1 => ROUTINE_TRIG_REPEAT,
+            2 => ROUTINE_TRIG_HOLDS,
             _ => return None,
         };
         Some(Part {
@@ -137,7 +140,16 @@ impl Program for Guide {
         }
     }
     fn trigger_by_routine(&self, routine: u16) -> Option<Trigger<'_>> {
-        matches!(routine, ROUTINE_TRIG_END | ROUTINE_TRIG_REPEAT).then(|| self.trigger_row(routine))
+        matches!(routine, ROUTINE_TRIG_END..=ROUTINE_TRIG_HOLDS).then(|| self.trigger_row(routine))
+    }
+    fn trigger_cond(&self, routine: u16) -> Cond {
+        match routine {
+            ROUTINE_TRIG_HOLDS => Cond {
+                kind: cond::HOLDS,
+                ..Cond::NONE
+            },
+            _ => Cond::NONE,
+        }
     }
 }
 
@@ -325,6 +337,11 @@ impl World {
             &[],
         )
         .unwrap();
+        self.pending_groups()
+    }
+
+    /// The event group of every pending trigger, in the order of their rows.
+    fn pending_groups(&self) -> Vec<Vec<ObjRef>> {
         used_rows(&self.g.pending_free, self.g.pending.len())
             .map(|i| {
                 let p = self.g.pending[i];
@@ -379,6 +396,22 @@ impl World {
             other => panic!("expected decision, got {other:?}"),
         }
     }
+}
+
+/// CR 603.12, 608.2c: each REFLEX of one resolution takes along the live objects of the set register
+/// its second operand names, as they are then. Whether there is a trigger is the guard before it.
+#[test]
+fn reflex_takes_its_set_along() {
+    let mut w = World::new();
+    let src = w.put(SOURCE_CARD, 0, zone::battlefield(4));
+    let many: Vec<ObjRef> = (0..40).map(|_| w.put(FILL, 0, zone::exile(4))).collect();
+    let part = delayed::PART;
+    let asm = format!(
+        "REFLEX #{part}, #1\nSET_OP s0, s0, #0\nREFLEX #{part}, #1\nSET_ADD s0, ctx.self, #0\n\
+         REFLEX #{part}, #1\nREFLEX #{part}\nRET"
+    );
+    w.run_delay(src, 0, &many, &asm).unwrap();
+    assert_eq!(w.pending_groups(), [many, vec![], vec![src], vec![]]);
 }
 
 #[test]
@@ -521,6 +554,41 @@ fn once_fire_and_expiry_and_seat_leave_clear_held_rows() {
     }
 }
 
+/// CR 603.4, 603.7c, 400.7: a trigger that asks "if any of them is still there" is silent once none
+/// is, and its record ends at the next cleanup; one that still holds a card waits for its step.
+#[test]
+fn a_record_that_asks_for_what_it_holds_ends_when_it_holds_nothing() {
+    for left in [0usize, 1] {
+        let mut w = World::new();
+        while w.current().kind != DecisionKind::Priority {
+            w.pass();
+        }
+        let turn1 = w.g.turn_plan.turn_no;
+        let other = (w.g.turn_plan.active + 1) % 4;
+        let src = w.put(SOURCE_CARD, other, zone::battlefield(4));
+        let cards = [0, 0].map(|_| w.put(FILL, other, zone::exile(4)));
+        let key = delayed::held(0) | delayed::ONCE;
+        let asm = format!("DELAY #2, #{}, #{key}\nRET", delayed::PROGRAM);
+        w.run_delay(src, other, &cards, &asm).unwrap();
+        for c in &cards[left..] {
+            w.with(|cx| {
+                let b = cx.batch().unwrap();
+                let to = pack_dest(zone::hand(usize::from(other)), Pos::Top);
+                let mv = Event::zone_move(b, c.to_u32(), to, Cause::Effect);
+                cx.emit_with(&mv, &[]).unwrap();
+            });
+        }
+        w.dec = None;
+        while w.g.turn_plan.turn_no == turn1 {
+            w.pass();
+        }
+        assert_eq!(w.used_delayed_rows().len(), left, "{left} card left");
+        let fired = w.fire_end_step(other);
+        assert_eq!(fired.len(), left, "{left} card left");
+        assert_eq!(w.all_held_rows(), 0);
+    }
+}
+
 /// A delayed trigger is about every object of its set (CR 603.7c), past 32 too.
 #[test]
 fn a_held_set_past_32_is_whole() {
@@ -538,20 +606,16 @@ fn a_held_set_past_32_is_whole() {
 }
 
 #[test]
-fn held_with_named_is_an_operand_error() {
+fn a_wrong_held_key_is_an_operand_error() {
     let mut w = World::new();
     let src = w.put(SOURCE_CARD, 0, zone::battlefield(4));
     let c1 = w.put(FILL, 0, zone::exile(4));
 
-    let bad_named = delayed::held(0) | delayed::NAMED | delayed::ONCE;
-    let asm = format!("DELAY #0, #{}, #{bad_named}\nRET", delayed::PROGRAM);
-    assert_eq!(
-        w.run_delay(src, 0, &[c1], &asm),
-        Err(ExecError::Operand {
-            pc: 0,
-            op: Opcode::Delay
-        })
-    );
+    let named = delayed::held(0) | delayed::NAMED | delayed::ONCE;
+    let asm = format!("DELAY #0, #{}, #{named}\nRET", delayed::PROGRAM);
+    // CR 603.7c: nothing is linked for the event to be about, so no trigger is made.
+    assert_eq!(w.run_delay(src, 0, &[c1], &asm).map(|_| ()), Ok(()));
+    assert_eq!(w.all_held_rows(), 0);
 
     // Out-of-range set register (6) is also an operand error.
     let bad_reg = delayed::HELD | (6 << delayed::HELD_SHIFT) | delayed::ONCE;
@@ -564,8 +628,8 @@ fn held_with_named_is_an_operand_error() {
         })
     );
 
-    // PROGRAM bit combined with extra filter bits is also an operand error.
-    let bad_flt = delayed::PROGRAM | 1;
+    // PROGRAM bit combined with a filter bit it does not know is also an operand error.
+    let bad_flt = delayed::PROGRAM | 8;
     let key = delayed::held(0) | delayed::ONCE;
     let asm_flt = format!("DELAY #0, #{bad_flt}, #{key}\nRET");
     assert_eq!(
@@ -747,4 +811,30 @@ fn a_remembered_token_that_is_gone_is_listed_behind_the_members() {
         );
         assert_eq!(w.all_held_rows(), 0);
     }
+}
+
+/// CR 603.7c, 608.2h: `DELAY` keeps the number in the register its key names, one below 0 as 0
+/// (CR 107.1b); one the record has no room for fails by name, never cut off, and leaves no record.
+#[test]
+fn a_kept_number_rides_in_the_record_and_is_never_cut_off() {
+    use delayed::{NUMBER, PROGRAM, number_of, with_number};
+    let key = with_number(delayed::ONCE, 3);
+    assert_eq!((number_of(key), number_of(key & !NUMBER)), (Some(3), None));
+    assert_eq!(number_of(key | delayed::PLAYER), None, "a seat register fills the bits");
+    let made = |lines: &str| {
+        let mut w = World::new();
+        let src = w.put(SOURCE_CARD, 0, zone::battlefield(4));
+        let r = w.run_delay(src, 0, &[], &format!("{lines}\nDELAY #0, #{PROGRAM}, #{key}\nRET"));
+        let kept: Vec<u16> = w
+            .used_delayed_rows()
+            .iter()
+            .map(|&i| w.g.delayed[i].number)
+            .collect();
+        r.map(|_| kept).map_err(|_| w.used_delayed_rows().len())
+    };
+    assert_eq!(made("LOAD r3, #7"), Ok(vec![7]));
+    let half = "LOAD r3, #32768";
+    assert_eq!(made(&format!("{half}\nADD r3, r3, #32767")), Ok(vec![u16::MAX]));
+    assert_eq!(made("LOAD r3, #0\nSUB r3, r3, #2"), Ok(vec![0]));
+    assert_eq!(made(&format!("{half}\nADD r3, r3, #32768")), Err(0));
 }

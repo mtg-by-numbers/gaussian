@@ -1,42 +1,30 @@
 //! `gx-compile::count::cda::filtered`: extended CDA object counts that share
-//! `EXT_DISTINCT_TYPES` + `COUNT_DISTINCT_SHIFT` modes (`COUNT_EXILE..=COUNT_SUBTYPES_SUM`):
-//! exile, exile+graveyard, conjunction of card types, negated supertype, negated
-//! subtype, named permanents, chosen colour, subtype disjunction (2–3 subtypes),
-//! and subtype-count sum (CR 105.3, 107.1a, 201.2, 205.2a, 205.3m, 205.4, 406.1,
-//! 604.3, 607.2d).
+//! `EXT_DISTINCT_TYPES` + `COUNT_DISTINCT_SHIFT` modes: exile, exile+graveyard and the sum of two
+//! subtype counts (CR 107.1a, 205.3m, 406.1, 604.3). Any other set of permanents is counted by the
+//! filter beside the static (`count::by_filter`).
 
 use super::super::{
     COUNT_DISTINCT_SHIFT, COUNT_YARD, EXT_DISTINCT_TYPES, REL_OPPONENT, REL_YOU, ZoneCount, ext_of,
     pack, walk, zone_of,
 };
-use crate::filter::{Subtypes, type_bit};
+use crate::filter::Subtypes;
 use gx_ir::arith::Expr;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation, Zone};
+use gx_ir::filter::{Filter, KeywordFamily, ObjSet, Relation, Zone};
 use gx_ir::value::Value;
 use gx_prog::count::{
-    COUNT_ALL_TYPES, COUNT_CHOSEN_COLOUR, COUNT_EXILE, COUNT_EXILE_PLUS_YARD, COUNT_NAMED,
-    COUNT_NOT_SUBTYPE, COUNT_NOT_SUPERTYPES, COUNT_SUBTYPES_ANY, COUNT_SUBTYPES_SUM,
+    COUNT_EXILE, COUNT_EXILE_PLUS_YARD, COUNT_SUBTYPES_SUM, COUNT_YARD_PLUS_EXILE_FLASHBACK,
 };
 
-/// Special battlefield predicate carried in `EXT_DISTINCT_TYPES` + `COUNT_DISTINCT_SHIFT`.
-enum Special {
-    AllTypes,
-    NotSupertypes(u8),
-    NotSubtype(u16),
-    Named(u16),
-    ChosenColour,
-    SubtypesAny(Vec<u16>),
-}
-
-/// Packs extended CDA counts (exile, exile+yard, subtype sums, and special
-/// battlefield filters) that plain `count::packed` does not carry.
+/// Packs extended CDA counts (exile, exile+yard and subtype sums) that plain `count::packed` does
+/// not carry.
 pub(super) fn pack_cda(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
     match v {
-        Value::Count(set) => exile_single(set, st).or_else(|| battlefield_special(set, st)),
+        Value::Count(set) => exile_single(set, st),
         Value::Expr(e) => match &**e {
-            Expr::Add(Value::Count(a), Value::Count(b)) => {
-                exile_plus_yard(a, b, st).or_else(|| subtypes_sum(a, b, st))
-            }
+            Expr::Add(Value::Count(a), Value::Count(b)) => exile_plus_yard(a, b, st)
+                .or_else(|| yard_plus_flashback(a, b, st))
+                .or_else(|| yard_plus_flashback(b, a, st))
+                .or_else(|| subtypes_sum(a, b, st)),
             _ => None,
         },
         _ => None,
@@ -125,6 +113,41 @@ fn exile_plus_yard(a: &ObjSet, b: &ObjSet, st: &Subtypes) -> Option<(u64, u16)> 
     })
 }
 
+/// CR 107.1a, 404.1, 406.1, 702.34a: matching cards in graveyards plus the cards with flashback in exile that
+/// the same players own.
+fn yard_plus_flashback(yard: &ObjSet, exile: &ObjSet, st: &Subtypes) -> Option<(u64, u16)> {
+    let ObjSet::Zone {
+        zone: Zone::Exile,
+        players: None,
+        filter: Filter::AllOf(parts),
+    } = exile
+    else {
+        return None;
+    };
+    let gy = zone_of(yard, st).filter(|c| c.zone == Some(Zone::Graveyard) && c.keyword == 0)?;
+    let (mut rest, mut flashbacks) = (ZoneCount::default(), 0);
+    let mut left: Vec<&Filter> = parts.iter().collect();
+    while let Some(f) = left.pop() {
+        match f {
+            Filter::AllOf(v) => left.extend(v),
+            Filter::HasFamily(KeywordFamily::Flashback) => flashbacks += 1,
+            f => walk_exile(f, &mut rest, st)?,
+        }
+    }
+    // Nothing but the owner is asked of the cards in exile, and it is the graveyard's.
+    let owner = ZoneCount {
+        rel: gy.rel,
+        ..ZoneCount::default()
+    };
+    let plain = pack(rest) == pack(owner) && ext_of(rest) == 0;
+    (plain && flashbacks == 1).then(|| {
+        (
+            pack(gy) | COUNT_YARD_PLUS_EXILE_FLASHBACK << COUNT_DISTINCT_SHIFT,
+            ext_of(gy) | EXT_DISTINCT_TYPES,
+        )
+    })
+}
+
 /// CR 107.1a, 205.3m, 604.3: sum of two battlefield subtype counts (e.g.
 /// "Forests you control plus Treefolk you control"); a permanent with both
 /// subtypes counts twice.
@@ -154,121 +177,4 @@ fn subtypes_sum(a: &ObjSet, b: &ObjSet, st: &Subtypes) -> Option<(u64, u16)> {
             ext_of(a0) | EXT_DISTINCT_TYPES,
         )
     })
-}
-
-fn set_special(slot: &mut Option<Special>, s: Special) -> Option<()> {
-    if slot.is_some() {
-        return None;
-    }
-    *slot = Some(s);
-    Some(())
-}
-
-/// Walks a battlefield filter allowing at most one [`Special`] predicate.
-fn walk_special(
-    f: &Filter,
-    c: &mut ZoneCount,
-    sp: &mut Option<Special>,
-    st: &Subtypes,
-) -> Option<()> {
-    match f {
-        Filter::AllOf(v) => v.iter().try_for_each(|x| walk_special(x, c, sp, st)),
-        Filter::Type(t) => {
-            let bit = 1u16 << type_bit(*t);
-            if c.types == 0 || c.types == bit {
-                c.types = bit;
-            } else {
-                if !matches!(sp, None | Some(Special::AllTypes)) {
-                    return None;
-                }
-                c.types |= bit;
-                *sp = Some(Special::AllTypes);
-            }
-            Some(())
-        }
-        Filter::AnyOf(v) if !v.is_empty() && v.iter().all(|x| matches!(x, Filter::Subtype(_))) => {
-            if v.len() > 3 {
-                return None;
-            }
-            let mut ids = Vec::with_capacity(v.len());
-            for x in v {
-                let Filter::Subtype(name) = x else {
-                    return None;
-                };
-                ids.push(st.id(name).ok()?);
-            }
-            set_special(sp, Special::SubtypesAny(ids))
-        }
-        Filter::Not(b) => match &**b {
-            Filter::Supertype(s) => {
-                let bit = 1u8 << (*s as u8);
-                match sp {
-                    Some(Special::NotSupertypes(m)) => {
-                        *m |= bit;
-                        Some(())
-                    }
-                    None => {
-                        *sp = Some(Special::NotSupertypes(bit));
-                        Some(())
-                    }
-                    _ => None,
-                }
-            }
-            Filter::Subtype(name) => set_special(sp, Special::NotSubtype(st.id(name).ok()?)),
-            _ => walk(f, c, st).ok(),
-        },
-        Filter::Named(name) => set_special(sp, Special::Named(st.resolve_card_name(name)?)),
-        Filter::SharesNameWith(ObjRef::Source) => set_special(sp, Special::Named(0)),
-        Filter::ChosenColour => set_special(sp, Special::ChosenColour),
-        other => walk(other, c, st).ok(),
-    }
-}
-
-/// Packs special battlefield CDA filters (`AllTypes`, `NotSupertypes`,
-/// `NotSubtype`, `Named`, `ChosenColour`, `SubtypesAny`).
-fn battlefield_special(set: &ObjSet, st: &Subtypes) -> Option<(u64, u16)> {
-    let ObjSet::Zone {
-        zone: Zone::Battlefield,
-        players: None,
-        filter,
-    } = set
-    else {
-        return None;
-    };
-    let mut c = ZoneCount {
-        zone: Some(Zone::Battlefield),
-        ..ZoneCount::default()
-    };
-    let mut sp = None;
-    walk_special(filter, &mut c, &mut sp, st)?;
-    if c.keyword != 0 {
-        return None;
-    }
-    let ext = ext_of(c) | EXT_DISTINCT_TYPES;
-    match sp? {
-        Special::AllTypes => Some((pack(c) | COUNT_ALL_TYPES << COUNT_DISTINCT_SHIFT, ext)),
-        Special::NotSupertypes(mask) if c.supers == 0 => Some((
-            pack(c) | COUNT_NOT_SUPERTYPES << COUNT_DISTINCT_SHIFT,
-            ext | u16::from(mask),
-        )),
-        Special::NotSubtype(id) if c.subtype == 0 => Some((
-            pack(c) | (u64::from(id) << 32) | COUNT_NOT_SUBTYPE << COUNT_DISTINCT_SHIFT,
-            ext,
-        )),
-        Special::Named(id) if c.subtype == 0 => Some((
-            pack(c) | (u64::from(id) << 32) | COUNT_NAMED << COUNT_DISTINCT_SHIFT,
-            ext,
-        )),
-        Special::ChosenColour => Some((pack(c) | COUNT_CHOSEN_COLOUR << COUNT_DISTINCT_SHIFT, ext)),
-        Special::SubtypesAny(ids) if c.types == 0 && c.not_types == 0 && c.subtype == 0 => {
-            let s1 = u64::from(*ids.first().unwrap_or(&0));
-            let s2 = u64::from(*ids.get(1).unwrap_or(&0));
-            let s3 = u64::from(*ids.get(2).unwrap_or(&0));
-            Some((
-                pack(c) | s1 | (s2 << 32) | (s3 << 48) | COUNT_SUBTYPES_ANY << COUNT_DISTINCT_SHIFT,
-                ext,
-            ))
-        }
-        _ => None,
-    }
 }

@@ -1,0 +1,26 @@
+# A card of the library is offered where one mana ability puts the card there that another exiles.
+scenario library-cast-listed-when-sac-mana-feeds-graveyard-exile
+cites 601.2g
+source cr-rule 601.2g
+seats 4
+format commander
+tag payment oracle multiplayer
+def "Top Perm" oracle 10758aa7-0f64-499f-8010-514e8fc31b7e
+def "Test Treasure" oracle 56f5ed8d-ef53-4766-9ef3-1e24a10e267b
+def "Test Exiler" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+def "Test Myr" oracle f62cabf0-df0d-4c4f-a93a-9340967d1775
+
+[setup]
+card p1 battlefield "Top Perm"
+card p1 battlefield "Test Treasure"
+card p1 battlefield "Test Exiler"
+card p1 library "Test Myr" as @sp
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @sp top

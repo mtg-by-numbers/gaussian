@@ -1,0 +1,37 @@
+# A real creature (Oracle id b6b4c459) can be cast for {1}{W} and one creature card of the graveyard rather than its mana
+# cost. An artifact (Oracle id 8d02b297) sacrifices a creature for that mana, which is the card then (CR 118.3, 118.9,
+# 601.2g, 601.2h).
+scenario a-creature-given-up-for-mana-is-the-card-that-an-alternative-cost-exiles
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost mana oracle
+def "Stand-in Altar" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Angel" oracle b6b4c459-9c8b-4b95-8706-05d972b8daea
+
+[setup]
+card p1 battlefield "Stand-in Altar" as @altar
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 hand "Stand-in Angel" as @s
+mana p1 {W}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+castable @s
+
+[actions]
+p1 cast @s
+p1 activate @altar ability 0
+p1 choose @bear
+p1 choose @bear
+
+[expect]
+zone @s stack
+zone @bear exile

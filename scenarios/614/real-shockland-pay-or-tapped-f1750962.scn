@@ -1,0 +1,55 @@
+# CR 614.1c, 614.12: a real dual land (Oracle id
+# f1750962-a87c-49f6-b731-02ae971ac6ea) enters tapped unless its controller
+# pays 2 life, and taps for {W} or {U}. Both choices are played.
+scenario real-shockland-pay-or-tapped-f1750962
+cites 614.1c 614.12
+source cr-rule 614.1c
+seats 2
+format duel
+tag oracle land replacement mana
+def "Stand-in Shock" oracle f1750962-a87c-49f6-b731-02ae971ac6ea
+
+[setup]
+card p1 hand "Stand-in Shock" as @s1
+card p1 hand "Stand-in Shock" as @s2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @s1
+p1 choose 1
+
+[expect]
+zone @s1 battlefield
+tapped @s1
+life p1 20
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 play @s2
+p1 choose 0
+
+[expect]
+zone @s2 battlefield
+untapped @s2
+life p1 18
+
+[actions]
+# Both lands untap on p1's next turn; one makes each colour.
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 activate @s2 ability 0
+
+[expect]
+tapped @s2
+pool p1 1
+
+[actions]
+p1 activate @s1 ability 1
+
+[expect]
+tapped @s1
+pool p1 2

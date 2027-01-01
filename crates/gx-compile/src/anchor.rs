@@ -12,7 +12,10 @@
 //! anchored trigger whose source left before it resolves still resolves (it
 //! is not an intervening "if", CR 603.4).
 //!
-//! Refused by name: an anchored ability that is not a triggered ability
+//! An anchored ability that makes others trigger an additional time (CR 603.2d) is its own row
+//! with the word in [`Again::word`](gx_prog::again::Again::word).
+//!
+//! Refused by name: any other anchored ability that is not a triggered ability
 //! (`shape:anchor word on <kind>`; the release's static-anchored cards stay
 //! refused), and an anchored trigger that already has two trigger-time
 //! conditions of its own (`shape:anchor word with several conditions`); one stands beside the word's.
@@ -20,6 +23,7 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use gx_ir::ability::Ability;
+use gx_ir::again::TriggersAgain;
 use gx_prog::spell::{self, Cond, cond};
 
 use crate::filter::{Refusal, Subtypes};
@@ -40,7 +44,7 @@ fn kind_of(a: &Ability) -> &'static str {
         Ability::Casting(_) => "Casting",
         Ability::Prototype { .. } => "Prototype",
         Ability::Replacement(_) => "Replacement",
-        Ability::CantBeCountered => "CantBeCountered",
+        Ability::CantBeCountered(_) => "CantBeCountered",
         Ability::Anchored { .. } => "Anchored",
         Ability::ColourIndicator(_) => "ColourIndicator",
         Ability::CounterBand(_) => "CounterBand",
@@ -66,20 +70,23 @@ pub const fn anchored_cond(word: u8) -> Cond {
 /// inner triggered ability, with [`cond::CHOSEN_WORD`] and `word` as its
 /// trigger-time condition.
 pub fn row(word: u8, ability: &Ability, st: &Subtypes, row: &mut Row) -> Result<(), Refusal> {
-    let Ability::Triggered { event, body } = ability else {
-        return Err(format!("shape:anchor word on {}", kind_of(ability)));
+    // Wrong compile: the ability tests the other word (CR 614.12c).
+    let word = if toggle::on("anchor-tests-other-word") {
+        1 - word
+    } else {
+        word
+    };
+    let (event, body) = match ability {
+        Ability::Triggered { event, body } => (event, body),
+        Ability::TriggersAgain(x) => return again(word, x, st, row),
+        _ => return Err(format!("shape:anchor word on {}", kind_of(ability))),
     };
     crate::layout::paid::none(body)?;
     if row.triggers.len() == usize::from(spell::MAX_TRIGGERS) {
         return Err("engine:triggers per face".into());
     }
     let mut r = trigger_row(event, body, st)?;
-    // Wrong compile: the trigger tests the other word (CR 614.12c).
-    let anchored = anchored_cond(if toggle::on("anchor-tests-other-word") {
-        1 - word
-    } else {
-        word
-    });
+    let anchored = anchored_cond(word);
     // CR 603.4: the trigger's own condition is a second test at the same moment.
     (r.cond, r.members) = match r.cond.kind {
         cond::NONE => (anchored, r.members),
@@ -95,5 +102,14 @@ pub fn row(word: u8, ability: &Ability, st: &Subtypes, row: &mut Row) -> Result<
         ),
     };
     row.triggers.push(r);
+    Ok(())
+}
+
+/// Compiles the anchored `x` into its [`Again`](gx_prog::again::Again) row, which `word` gates.
+fn again(word: u8, x: &TriggersAgain, st: &Subtypes, row: &mut Row) -> Result<(), Refusal> {
+    crate::layout::again_row(x, st, &mut row.again)?;
+    if let Some(r) = row.again.last_mut() {
+        r.word = Some(word);
+    }
     Ok(())
 }

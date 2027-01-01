@@ -1,5 +1,6 @@
 # The caster of a spell that raises the creatures of a type of their choice leaves the game at that choice.
-# The spell leaves with them, and the turn goes on with the next player (CR 800.4a, 800.4j).
+# The spell leaves with them, but its text goes on (CR 608.2m, 800.4a): the next player makes the choice
+# (CR 800.4g, 800.4h), and the turn goes on with that player (CR 800.4j).
 scenario a-caster-leaves-at-the-type-choice-of-their-spell-and-the-game-goes-on
 cites 800.4
 source cr-rule 800.4j
@@ -36,7 +37,13 @@ p1 concede
 [expect]
 lost p1
 stale @s
-zone @bear battlefield
+decision p2 choose
+
+[actions]
+p2 choose Bear
+
+[expect]
+stats @bear 2 6
 decision p2 priority main1
 
 [actions]

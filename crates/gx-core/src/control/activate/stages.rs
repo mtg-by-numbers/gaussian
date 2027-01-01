@@ -14,6 +14,7 @@ use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::FramePriority;
 use gx_view::derive::Program;
 
+use super::potential::each::{Counted, counted};
 use super::{
     CURSOR, MARK, MAX_MANA_OPS, PART, PLAN, X_AT, costs, flex, identity, mana_trigger, marked,
     stage, targets, xcost,
@@ -33,22 +34,37 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     slot: u16,
     ab: &Ability<'_>,
 ) -> Result<Flow, StepError> {
-    let mut cost = costs::reduce::reduced_total(cx, seat, slot, ab)?;
+    let target = targets::priced::chosen(cx, f, ab);
+    let mut cost = costs::reduce::locked(cx, seat, slot, ab, target)?;
     if flex::any(ab) {
         flex::total(cx, f, ab, &mut cost);
     }
     if xcost::count(ab) > 0 {
         xcost::total(cx, f, ab, &mut cost);
     }
+    if ab.floor_cut() != 0 {
+        let x = xcost::announced(cx, f);
+        costs::reduce::refloor(&xcost::kept_at(ab, x), &mut cost);
+    }
     if cost != [0; 8] {
         cx.set(f.at as usize + PLAN, 8, u64::from_le_bytes(cost))?;
     } else {
         debug_assert_eq!(cx.read(f.at as usize + PLAN, 8), 0);
     }
+    // CR 107.3a: for so many as the X that was said.
+    if let Some(n) = xcost::at_costs(cx, f, ab, |_, ab| helps(ab)) {
+        crate::control::cast::total::set_help(cx, f, n)?;
+    }
+    // CR 702.177b: a mana ability has begun, though it has no place on the stack. One announced without an undo
+    // mark counts as it takes it ([`super::room::mark`]), so that all of it is taken back together.
+    if ab.mana && (super::planned(cx, f) || marked(cx, f)) {
+        let b = cx.batch()?;
+        exhaust_tally(cx, (b, seat), ab)?;
+    }
     // CR 605.3a: a mana ability begun with priority, or let in by a window,
     // that the pool does not pay has a window of its own ([`super::afford::fed`]).
     let pays = cost != [0; 8] || (!ab.mana && zero_mana(cx.env.derive.prog, ab));
-    let next = if (!ab.mana && windowed(cx, f, seat, pays)?)
+    let next = if (!ab.mana && windowed(cx, (f, seat), pays)?)
         || (ab.mana && super::afford::fed::opens(cx, f, seat, ab)?)
         || (ab.mana
             && cost != [0; 8]
@@ -63,6 +79,13 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     cx.set_pc(f.at, next).map(|()| Flow::Continue)
 }
 
+/// How many generic mana of the cost of `ab` permanents may be tapped for ([`spell_legs::HELPED`], CR
+/// 701.67a, 701.67b).
+pub(super) fn helps(ab: &Ability<'_>) -> Option<u8> {
+    let n = ab.costs.iter().map(crate::control::cast::convoke::helped);
+    n.max().filter(|&n| n != 0)
+}
+
 /// Whether the cost of `ab`, whose total came to no mana, still has a mana payment, of
 /// `{0}` (CR 118.5, 601.2g, 602.2b): a mana cost a reduction or an X of 0 brought to
 /// it, or an ability of a permanent that has no other cost, so `{0}` is the one it
@@ -75,6 +98,7 @@ fn zero_mana(prog: &dyn Program, ab: &Ability<'_>) -> bool {
         return false;
     }
     ab.cost != [0; 8]
+        || ab.priced() & gx_prog::spell::priced::HAD_MANA != 0
         || xcost::count(ab) > 0
         || (!ab.tap && ab.zone == 0 && ab.costs.iter().all(|l| costs::no_payment(l.kind)))
         // Engine point (wrong): `{0}` beside other parts of the cost is no payment.
@@ -89,8 +113,7 @@ fn zero_mana(prog: &dyn Program, ab: &Ability<'_>) -> bool {
 /// the window then, as it does for a cost paid while something resolves.
 fn windowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    seat: u8,
+    (f, seat): (FrameRef, u8),
     mana: bool,
 ) -> Result<bool, StepError> {
     if !mana {
@@ -101,7 +124,13 @@ fn windowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let asks = resolving
         || crate::control::cast::autopay::autopay_on(cx.g)
         || gx_state::mutant::on("pool-skips-activation-window");
-    Ok(!asks || !crate::control::pay::pool_pays(cx, f, seat)?)
+    if !asks {
+        return Ok(true);
+    }
+    // The question is about a payment that stands at its window.
+    cx.set_pc(f.at, stage::MANA)?;
+    let f = cx.frame(f.at).unwrap_or(f);
+    Ok(!crate::control::pay::pool_pays(cx, f, seat)?)
 }
 
 /// 602.2a: the ability becomes a stack object on the lowest free slot,
@@ -132,12 +161,17 @@ pub(super) fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         .with_flags(gx_state::event::push_ability::ACTIVATED_FLAG);
     let obj = cx.emit_with(&ev, &[])?;
     save_defender(cx, b, src, obj)?;
-    // CR 607.5a: no choice was made for an ability a copy effect gave.
-    if crate::chosen::makes_unlinked(cx.g, src.to_u32()) {
-        cx.emit_with(&crate::chosen::unlinked_row(obj.to_u32(), b), &[])?;
+    // CR 607.5, 607.5a: no choice was made for an ability a copy effect gave, and nothing its source
+    // exiled before is linked to it.
+    let may = cx.env.derive.prog.rare() & gx_prog::rare::LINKED != 0;
+    let made = crate::chosen::made_unlinked(cx.g, src.to_u32(), may, || ab.is_linked());
+    if let Some(effect) = made {
+        cx.emit_with(&crate::chosen::unlinked_row(obj.to_u32(), effect, b), &[])?;
     }
     yard_tally(cx, b, seat, src)?;
     activated(cx, b, seat, src)?;
+    loyalty_tally(cx, (b, seat), ab)?;
+    exhaust_tally(cx, (b, seat), ab)?;
     // CR 702.49b: a hand ability that leaves its card in the hand shows it.
     super::hand::reveal_source(cx, src, ab)?;
     Ok(obj)
@@ -237,6 +271,84 @@ fn activated<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
+/// CR 606.2, 602.2a: a loyalty ability put on the stack is counted for its activator, for a program that
+/// watches them (`edge::LOYALTY_ACTIVATED`).
+fn loyalty_tally<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (batch, seat): (u16, u8),
+    ab: &Ability<'_>,
+) -> Result<(), StepError> {
+    use gx_prog::spell::tally::edge::LOYALTY_ACTIVATED;
+    let Some(k) = watch_of(cx, LOYALTY_ACTIVATED) else {
+        return Ok(());
+    };
+    let loyalty = |l: &gx_prog::spell::Leg| l.part().does == gx_prog::part::Does::Loyalty;
+    // Engine point (CR 606.2): wrong, any activated ability is a loyalty ability.
+    if !ab.costs.iter().any(loyalty) && !gx_state::mutant::on("any-ability-is-a-loyalty-ability") {
+        return Ok(());
+    }
+    count_watch(cx, (batch, seat), k)
+}
+
+/// CR 702.177b: an exhaust ability `seat` has begun to activate is counted for them, for a program that watches
+/// them (`edge::EXHAUST_BEGUN`).
+#[inline]
+pub(super) fn exhaust_tally<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (batch, seat): (u16, u8),
+    ab: &Ability<'_>,
+) -> Result<(), StepError> {
+    use gx_prog::spell::{ability_sort::EXHAUST, tally::edge::EXHAUST_BEGUN};
+    let Some(k) = watch_of(cx, EXHAUST_BEGUN) else {
+        return Ok(());
+    };
+    // Engine points (CR 702.177b): wrong, none is counted, or a mana ability is no exhaust ability begun.
+    if gx_state::mutant::on("exhaust-begun-uncounted")
+        || cx.env.derive.prog.ability_sort(ab.effect.routine) != EXHAUST
+        || ab.mana && gx_state::mutant::on("exhaust-mana-ability-uncounted")
+    {
+        return Ok(());
+    }
+    count_watch(cx, (batch, seat), k)
+}
+
+/// Whether what is there to pay for `ab` may be less once it is begun: an exhaust ability with a mana cost, in a
+/// game with a rule that lets spent ones be activated (CR 702.177b, `loyalty::EXHAUST_UNUSED`).
+#[inline]
+pub(super) fn ends_a_freedom<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ab: &Ability<'_>,
+) -> bool {
+    use gx_prog::spell::{ability_sort::EXHAUST, tally::edge::EXHAUST_BEGUN};
+    let prog = cx.env.derive.prog;
+    prog.has_loyalty_grants()
+        && ab.cost != [0; 8]
+        && prog.ability_sort(ab.effect.routine) == EXHAUST
+        && watch_of(cx, EXHAUST_BEGUN).is_some()
+}
+
+/// The place of the program's watch of `edge`, if it has one.
+fn watch_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    edge: u8,
+) -> Option<usize> {
+    let watches = cx.env.derive.prog.history_watches();
+    watches.iter().position(|w| w.edge == edge)
+}
+
+/// Counts one more of the watch at place `k` for `seat`.
+fn count_watch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (batch, seat): (u16, u8),
+    k: usize,
+) -> Result<(), StepError> {
+    use gx_prog::spell::tally::WATCH_FROM;
+    let ev = Event::new(K::Tally, batch)
+        .with_seat(seat)
+        .with_c((u32::from(WATCH_FROM) + k as u32) | (1 << 8));
+    cx.emit_with(&ev, &[]).map(|_| ())
+}
+
 /// 605.3b: a mana ability's effect runs in the frame, from the op in
 /// `cursor` past the `part` batches it emitted; then the frame pops and,
 /// activated with priority, the pass counter resets (D17).
@@ -258,26 +370,24 @@ pub(super) fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     // CR 106.12a: the pool before the routine runs is what its mana is
     // measured against, for the "tapped for mana" triggers below; with none
     // in the program `tap_for_mana` does nothing, so neither is read.
-    let heard = ab.tap && cx.env.derive.prog.has_mana_trigger();
+    let asked = gx_prog::rare::MANA_TRIGGER | gx_prog::rare::ACTIVATED;
+    let heard = ab.tap && cx.env.derive.prog.rare() & asked != 0;
     let pool = heard.then(|| crate::mana::pool(cx.g, seat));
     // `ctx.active` is the active seat (CR 102.1), not the priority holder.
     let active = crate::control::step::active(cx.g);
-    let mut ctx = Context::seats(seat, active);
-    if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::Source as usize) {
-        *s = src.to_u32();
+    if ab.effect.routine == crate::control::special::end_effect::COST_KEY_END_EFFECT {
+        crate::control::special::end_effect::end(cx, (seat, src))?;
+        return finish(cx, f, seat, src);
     }
-    // CR 107.3a, 400.7j: `ctx.x` is the X the activation recorded, which for
-    // a mana ability is the frame's cost plan `x` rather than a stack
-    // object's `cast_x` (605.3b: a mana ability never becomes one).
-    if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::X as usize) {
-        *s = cx.read(at + X_AT, 2) as u32;
-    }
+    let ctx = context(cx, at, (seat, active, src));
     let rt = Routine {
         ops: ab.effect.ops,
         consts: ab.effect.consts,
     };
     let source_snow = cx.read(at + super::FLAGS, 1) as u8 & super::flag::SOURCE_SNOW != 0;
+    let source_from = cx.read(at + super::ROW, 1) as u8;
     let (answer, earlier) = resumed(cx, at)?;
+    let more = units_left(cx, at, ab, pc);
     let env = &mut *cx.env;
     let mut ex = Exec::new(
         ctx,
@@ -293,16 +403,20 @@ pub(super) fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     ex.pc = pc;
     ex.iter = iter;
     // The answer to the option this run goes on from, if it stopped for one.
-    if let Some((reg, v)) = answer {
+    for (reg, v) in answer.into_iter().chain(more) {
         ex.set(gx_prog::op::Arg::Reg(reg), v);
     }
     ex.source_snow = Some(source_snow);
+    ex.source_from = Some(source_from);
     // CR 605.3b: a mana ability never uses the stack (`stack_obj == 0`), so
     // carry its routine id explicitly for `DELAY`, `REFLEX`, `ADD_EFFECT` and
     // `SHIELD` (CR 603.7, 611.2).
     ex.explicit_routine = Some(ab.effect.routine);
     let r = ex.run::<J, L, G, C>(cx.g, cx.d, cx.log, &mut *env.chance, &rt, 256);
     let (pc, iter) = (ex.pc, ex.iter);
+    if let Some(n) = units_now(ab, pc, &ex.regs.r) {
+        cx.set(at + X_AT, 2, u64::from(n))?;
+    }
     match r {
         Ok(_) => {}
         // A replacement choice (07): the `Replace` frame finishes the batch,
@@ -314,6 +428,13 @@ pub(super) fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             }
             cx.set(at + CURSOR, 1, u64::from(pc))?;
             cx.set(at + PART, 1, u64::from(iter))?;
+            // Engine point (CR 106.12a): the mana made before the choice is forgotten.
+            if let Some(pool) = pool
+                && !gx_state::mutant::on("mana-before-a-replacement-choice-forgotten")
+            {
+                let made = earlier | mana_trigger::produced(cx.g, seat, &pool);
+                cx.set(at + super::HEARD, 1, u64::from(made))?;
+            }
             return Ok(Flow::Continue);
         }
         Err(e) => return stopped(cx, f, e, (pc, earlier), pool.map(|p| (seat, p))),
@@ -324,6 +445,7 @@ pub(super) fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     // continues.
     if let Some(pool) = pool {
         let produced = earlier | mana_trigger::produced(cx.g, seat, &pool);
+        crate::trigger::tapped::heard(cx, src, seat, produced != 0)?;
         if produced != 0 && cx.env.derive.prog.has_mana_trigger() {
             // The rows run in a stage of their own, so one that chooses a type
             // can stop for the option and go on from it.
@@ -335,7 +457,48 @@ pub(super) fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             return Ok(Flow::Continue);
         }
     }
-    finish(cx, f, seat)
+    finish(cx, f, seat, src)
+}
+
+/// The context of the effect of the mana ability of `src` in the frame at `at`.
+fn context<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    (seat, active, src): (u8, u8, ObjRef),
+) -> Context {
+    let mut ctx = Context::seats(seat, active);
+    if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::Source as usize) {
+        *s = src.to_u32();
+    }
+    // CR 107.3a, 400.7j: `ctx.x` is the X the activation recorded, which for
+    // a mana ability is the frame's cost plan `x` rather than a stack
+    // object's `cast_x` (605.3b: a mana ability never becomes one).
+    if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::X as usize) {
+        *s = cx.read(at + X_AT, 2) as u32;
+    }
+    ctx
+}
+
+/// The loop of `ab` that adds a unit at a time (CR 106.1), if it has begun before op `pc`.
+fn begun(ab: &Ability<'_>, pc: u16) -> Option<Counted> {
+    let units = (pc != 0).then(|| counted(ab, false)).flatten();
+    units.filter(|c| usize::from(pc) > c.head)
+}
+
+/// The register of such a loop and the units it has still to add, which the frame at `at` keeps in place of the X.
+fn units_left<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    ab: &Ability<'_>,
+    pc: u16,
+) -> Option<(u8, u32)> {
+    let c = begun(ab, pc).filter(|_| !gx_state::mutant::on("mana-pick-loop-ends-early"))?;
+    Some((c.left, cx.read(at + X_AT, 2) as u32))
+}
+
+/// What the registers `regs` have of them where `ab` stopped before op `pc`.
+fn units_now(ab: &Ability<'_>, pc: u16, regs: &[u32]) -> Option<u32> {
+    regs.get(usize::from(begun(ab, pc)?.left)).copied()
 }
 
 /// The "tapped for mana" rows that heard the tap of the mana ability in `f`
@@ -356,7 +519,7 @@ pub(super) fn rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if let Some(flow) = mana_trigger::tap_for_mana(cx, f, (seat, src), produced, (done, resume))? {
         return Ok(flow);
     }
-    finish(cx, f, seat)
+    finish(cx, f, seat, src)
 }
 
 /// The end of a mana ability's activation, once its effect and its rows ran.
@@ -364,11 +527,18 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     seat: u8,
+    src: ObjRef,
 ) -> Result<Flow, StepError> {
     let at = f.at as usize;
     // CR 605.1b, 605.4a: the sacrifice rows the ability's own sacrifices pended
     // run now, after the mana it made was read for "tapped for mana" above.
     mana_trigger::sacrificed_for_mana(cx, seat)?;
+    // CR 602.2, 605.3b: a trigger may name a sort of ability that a mana ability can be of.
+    if cx.env.derive.prog.rare() & gx_prog::rare::ACTIVATED != 0
+        && let Some(ab) = super::frame_ability(cx, f)
+    {
+        crate::trigger::activated::mana_heard(cx, src, seat, ab.effect.routine)?;
+    }
     // Every part is paid and the mana is added: the activation stands (CR
     // 605.3b), so a marked mana ability's mark closes.
     if marked(cx, f) {

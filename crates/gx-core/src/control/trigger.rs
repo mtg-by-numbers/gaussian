@@ -51,8 +51,8 @@ pub(crate) mod targets;
 mod until;
 
 pub(super) use until::{
-    exile_spell as myriad_exile_spell, sacrifice_spell as encore_sac_spell,
-    spell as until_return_spell,
+    exile_spell as myriad_exile_spell, returns as until_returns,
+    sacrifice_spell as encore_sac_spell, spell as until_return_spell,
 };
 
 /// The used rows of the pending area, ascending: one step per used row,
@@ -83,6 +83,8 @@ struct Census {
     departed: Option<usize>,
     /// A live row waits for the next round (see [`bound`]).
     held: bool,
+    /// Whether an "until" return waits (CR 610.3; [`until::returns`]).
+    once: bool,
 }
 
 /// The frame byte of the round's bound: the batch of the round's first put,
@@ -133,10 +135,12 @@ fn census<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         first: [u16::MAX; 16],
         departed: None,
         held: false,
+        once: false,
     };
     for i in used(r.pending_free, r.pending.len()) {
         let Some(p) = r.pending.get(i) else { continue };
         let s = usize::from(p.controller & 15);
+        c.once |= p.flags & pflag::ONE_SHOT != 0;
         // A departed seat's "until" return still happens (CR 610.3, 800.4a):
         // it is no trigger to drop (CR 800.4d); `until::returns` does it.
         if live & (1 << s) == 0 && p.flags & pflag::ONE_SHOT != 0 {
@@ -283,6 +287,24 @@ pub fn hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(Some(Flow::Continue))
 }
 
+/// The reference of the next ability put on the stack: the lowest free slot, a word at a time (08
+/// "Placement").
+pub(super) fn free_slot<G: GameStore>(g: &mut G) -> Result<ObjRef, StepError> {
+    let r = g.regions();
+    let slot = (r.free.iter().enumerate())
+        .find_map(|(k, &w)| (w != 0).then(|| 32 * k + w.trailing_zeros() as usize))
+        .filter(|&i| i < r.slots.len())
+        .ok_or(StepError::Stall(gx_state::journal::CapacityExceeded {
+            what: gx_state::journal::Capacity::TrigSlot,
+            need: 1,
+            free: 0,
+        }))?;
+    Ok(ObjRef {
+        slot: slot as u16,
+        incarnation: r.slots.get(slot).map_or(0, |s| s.incarnation),
+    })
+}
+
 /// Puts pending row `row` on the stack (CR 603.3): `PushAbility` of a new
 /// object on the lowest free slot, controlled by the row's controller,
 /// naming its source and ability, then `TriggerPut` of the row (329-F13).
@@ -292,17 +314,9 @@ fn put_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     row: usize,
 ) -> Result<(), StepError> {
-    let (p, slot) = {
+    let p = {
         let r = cx.g.regions();
-        let p = r.pending.get(row).copied().ok_or(StepError::OutOfRange)?;
-        // The lowest free slot, a word at a time (08 "Placement").
-        let slot = r
-            .free
-            .iter()
-            .enumerate()
-            .find_map(|(k, &w)| (w != 0).then(|| 32 * k + w.trailing_zeros() as usize))
-            .filter(|&i| i < r.slots.len());
-        (p, slot)
+        r.pending.get(row).copied().ok_or(StepError::OutOfRange)?
     };
     // A stub row's `ability` is an index on its source, never a routine id.
     // Only a compiled row has a target stage.
@@ -323,15 +337,7 @@ fn put_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if program && !targets::viable(cx, p.ability, (p.controller, p.source))? {
         return drop_row(cx, row);
     }
-    let slot = slot.ok_or(StepError::Stall(gx_state::journal::CapacityExceeded {
-        what: gx_state::journal::Capacity::TrigSlot,
-        need: 1,
-        free: 0,
-    }))?;
-    let obj = ObjRef {
-        slot: slot as u16,
-        incarnation: cx.g.regions().slots.get(slot).map_or(0, |s| s.incarnation),
-    };
+    let obj = free_slot(cx.g)?;
     // With no mark open nothing journals, so no write can stall on undo
     // bytes: what the three writes can still refuse is checked up front (the
     // row is pending, the slot is free, the frame's pc is in range) and they
@@ -343,14 +349,22 @@ fn put_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let r = cx.g.regions();
         super::step::none_used(r.links_free, r.links.len())
     };
-    let marks = if none {
-        0
+    let prog = cx.env.derive.prog;
+    let may = program && prog.rare() & gx_prog::rare::LINKED != 0;
+    let marks = if none && !may {
+        None
     } else {
-        let unlinked = crate::chosen::makes_unlinked(cx.g, p.source);
-        u32::from(unlinked) << 16 | u32::from(while_over::waited(cx.g, p.source, p.batch))
+        let linked = || targets::compiled(prog, p.ability).is_some_and(|t| t.effect.is_linked());
+        let made = crate::chosen::made_unlinked(cx.g, p.source, may, linked);
+        let over = if none {
+            0
+        } else {
+            while_over::waited(cx.g, p.source, p.batch)
+        };
+        (made.is_some() || over != 0).then_some((made, over))
     };
     let r = cx.g.regions();
-    if !r.mb.is_open() && p.group_at == 0 && marks == 0 {
+    if !r.mb.is_open() && p.group_at == 0 && marks.is_none() {
         let used = r
             .pending_free
             .get(row / 32)
@@ -380,13 +394,14 @@ fn put_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     row: usize,
     obj: ObjRef,
     p: &gx_state::store::d08_triggers::Pending,
-    (program, marks): (bool, u32),
+    (program, marks): (bool, Option<Marked>),
 ) -> Result<(), StepError> {
     let b = cx.batch()?;
     // CR 603.3b: what triggers from here until the round's last trigger is
     // on the stack waits for the next round.
     if bound_word(cx, f) & BOUND_SET == 0 {
         cx.set(f.at as usize + BOUND_AT, 4, BOUND_SET | u64::from(b))?;
+        super::priority::triggers_put(cx, f.below)?;
     }
     // A compiled trigger's object says so: its `stack_ability` is a routine
     // id, never resolved as a stub's index.
@@ -407,7 +422,7 @@ fn put_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .with_c(row as u32)
         .with_cause(trig_put::PUT);
     cx.emit_with(&tp, &[])?;
-    if marks != 0 {
+    if let Some(marks) = marks {
         mark(cx, r.to_u32(), p, marks, b)?;
     }
     if p.defending() != 0 {
@@ -428,21 +443,24 @@ fn put_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
-/// Writes `marks` on the ability `obj` that was the trigger `p`: above the low half, that no choice was made
-/// for it (CR 607.5a, an ability a copy effect gave); in it, its durations that are over (CR 611.2b).
+/// What is kept beside a trigger put on the stack: the copy effect ([`crate::chosen::made_unlinked`]) and its
+/// durations that are over.
+type Marked = (Option<u16>, u16);
+
+/// Writes `marks` on the ability `obj` that was the trigger `p`: the copy effect its source was under, when it
+/// is linked to nothing the source had before (CR 607.5), and its durations that are over (CR 611.2b).
 #[cold]
 #[inline(never)]
 fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     obj: u32,
     p: &gx_state::store::d08_triggers::Pending,
-    marks: u32,
+    (made, over): Marked,
     b: u16,
 ) -> Result<(), StepError> {
-    if marks >> 16 != 0 {
-        cx.emit_with(&crate::chosen::unlinked_row(obj, b), &[])?;
+    if let Some(effect) = made {
+        cx.emit_with(&crate::chosen::unlinked_row(obj, effect, b), &[])?;
     }
-    let over = marks as u16;
     if over != 0 {
         let from = (p.source, p.batch, over);
         while_over::put::<J, L, G>((&mut *cx.g, &mut *cx.d, &mut *cx.log), obj, from, b)?;
@@ -531,7 +549,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     // CR 610.3, 610.3d: "until" returns are done, together, before any
     // trigger is placed; none is ordered or put on the stack.
-    if until::returns(cx)? {
+    if c.once && until::returns(cx)? {
         return Ok(Flow::Continue);
     }
     match placing(cx, &c) {
@@ -643,14 +661,14 @@ fn placing_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Stages from row `n` a `DelayedEnd` for every delayed record whose
-/// `expires` turn is this turn or earlier (0xFFFF: none); returns the new
-/// row count. A free-mask word at a time: a game with no delayed record
+/// `expires` turn is this turn or earlier (0xFFFF: none), or that can't trigger
+/// any more ([`spent`]); returns the new row count. A free-mask word at a time: a game with no delayed record
 /// pays one word test per 32 rows, once per cleanup.
 pub(super) fn expire_delayed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     n: usize,
 ) -> Result<usize, StepError> {
-    end_delayed(cx, n, None)
+    end_delayed(cx, n, When::Cleanup)
 }
 
 /// Stages from row `n` a `DelayedEnd` for every delayed record that lasts
@@ -664,17 +682,101 @@ pub(super) fn expire_until_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     if gx_state::mutant::on("delayed-until-turn-lasts") {
         return Ok(n);
     }
-    end_delayed(cx, n, Some(seat))
+    end_delayed(cx, n, When::TurnBegins(seat))
 }
 
-/// The one scan: `None` ends the records whose `expires` turn has come, `Some(seat)`
-/// those of `seat` that last until its next turn.
+/// Stages from row `n` a `DelayedEnd` for every delayed record made for "this combat", which ends now
+/// (CR 511.3, 603.7b); returns the new row count.
+pub(super) fn expire_combat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    n: usize,
+) -> Result<usize, StepError> {
+    let r = cx.g.regions();
+    if super::step::none_used(r.delayed_free, r.delayed.len()) {
+        return Ok(n);
+    }
+    end_delayed(cx, n, When::CombatEnds)
+}
+
+/// When [`end_delayed`] runs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum When {
+    /// A turn is cleaned up (CR 514.2).
+    Cleanup,
+    /// The turn of this seat begins (CR 611.2a).
+    TurnBegins(u8),
+    /// A combat phase ends (CR 511.3).
+    CombatEnds,
+}
+
+/// Whether record `d` ends `at` a point of turn `turn`.
+fn ends_at(
+    prog: &dyn gx_view::derive::Program,
+    d: &gx_state::store::d08_triggers::Delayed,
+    at: When,
+    turn: u32,
+) -> bool {
+    let before = |t: u32| d.expires != u16::MAX && u32::from(d.expires) < t;
+    // Engine point (CR 511.3, 603.7b): wrong, one for this combat lasts into another.
+    let combat = d.expires == gx_prog::delayed::COMBAT_ENDS
+        && !gx_state::mutant::on("delayed-this-combat-lasts");
+    match at {
+        // CR 725.1d: one of a combat phase that is over in any way never lasts past the turn.
+        When::Cleanup => combat || before(turn + 1) && !hears_the_ends(prog, d),
+        // The last turn is over as the next one begins, and is not yet at its own clean-up step.
+        When::TurnBegins(seat) => {
+            before(turn) || d.flags & crate::trigger::link::UNTIL_TURN != 0 && d.controller == seat
+        }
+        When::CombatEnds => combat,
+    }
+}
+
+/// Whether delayed record `row` can't trigger any more. One that triggers only while it holds something
+/// (`cond::HOLDS`) and holds nothing now would wait for the rest of the game: an object that left is
+/// never the same again (CR 400.7, 603.4). One that waits for a turn (`cond::ITS_TURN`) ends with it.
+fn spent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    row: usize,
+) -> bool {
+    let Some(d) = cx.g.regions().delayed.get(row).copied() else {
+        return false;
+    };
+    if d.subject_filter & gx_prog::delayed::PROGRAM == 0 {
+        return false;
+    }
+    let c = cx.env.derive.prog.trigger_cond(d.routine);
+    match c.kind {
+        gx_prog::spell::cond::HOLDS => {
+            d.flags & crate::trigger::link::HELD != 0
+                && !crate::trigger::held::any_left(cx.g, row as u16)
+        }
+        gx_prog::spell::cond::ITS_TURN => crate::trigger::its_turn::over(cx.g, &d, &c),
+        _ => false,
+    }
+}
+
+/// Whether delayed record `d` waits for a player to lose control of an object: an ability that lasts for the turn
+/// looks back in time, so it hears what the control effects that end with it bring about (CR 603.10d, 514.2;
+/// ruling of 2025-06-06). It ends as the next turn begins.
+fn hears_the_ends(
+    prog: &dyn gx_view::derive::Program,
+    d: &gx_state::store::d08_triggers::Delayed,
+) -> bool {
+    // Engine point (CR 603.10d): wrong, it is gone before control changes.
+    d.subject_filter & gx_prog::delayed::PROGRAM != 0
+        && !gx_state::mutant::on("loss-of-control-as-the-turn-ends-unheard")
+        && (prog.trigger_by_routine(d.routine))
+            .is_some_and(|t| t.on == gx_prog::spell::On::ControlChange)
+}
+
+/// The one scan: it ends the records that end `at` that point ([`ends_at`]), and at a cleanup the [`spent`] ones.
 fn end_delayed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     mut n: usize,
-    turn_start: Option<u8>,
+    at: When,
 ) -> Result<usize, StepError> {
     let words = cx.g.regions().delayed_free.len();
+    let prog = cx.env.derive.prog;
     for w in 0..words {
         let (mut used, turn) = {
             let r = cx.g.regions();
@@ -684,16 +786,14 @@ fn end_delayed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         while used != 0 {
             let row = 32 * w + used.trailing_zeros() as usize;
             used &= used - 1;
+            let spent = at == When::Cleanup && spent(cx, row);
             let (ends, held) = cx.g.regions().delayed.get(row).map_or((false, false), |d| {
-                let ends = match turn_start {
-                    None => d.expires != u16::MAX && u32::from(d.expires) <= turn,
-                    Some(seat) => {
-                        d.flags & crate::trigger::link::UNTIL_TURN != 0 && d.controller == seat
-                    }
-                };
-                (ends, d.flags & crate::trigger::link::HELD != 0)
+                (
+                    ends_at(prog, d, at, turn),
+                    d.flags & crate::trigger::link::HELD != 0,
+                )
             });
-            if ends {
+            if ends || spent {
                 super::step::stage(cx, n, Event::new(K::DelayedEnd, 0).with_c(row as u32))?;
                 n += 1;
                 if held {

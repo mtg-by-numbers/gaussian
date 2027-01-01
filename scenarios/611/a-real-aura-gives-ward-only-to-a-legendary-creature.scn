@@ -1,0 +1,47 @@
+# The aura gives +1/+1 and ward {1} while the creature it is on is legendary. A spell aimed at a creature that is not
+# resolves, and one aimed at the legend is countered unless its caster pays (CR 611.3a, 702.21a).
+scenario a-real-aura-gives-ward-only-to-a-legendary-creature
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag keyword ward static oracle multiplayer
+def "Plain Legend" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Legend Aura" oracle fbfd7f38-be9a-49bf-8769-79e1e7e8dfdc
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Swell" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Plain Legend" as @yes
+card p1 battlefield "Legend Aura" attached @yes
+card p1 battlefield "Plain Bear" as @no
+card p1 battlefield "Legend Aura" attached @no
+card p2 hand "Swell" as @s
+card p2 hand "Swell" as @t
+mana p2 {G}{G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @s target @no
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @t target @yes
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+not-keyword @no ward
+has-keyword @yes ward
+stats @no 5 5
+stats @yes 3 3
+count p2 stack 0
+zone @t graveyard

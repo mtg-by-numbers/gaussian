@@ -1,0 +1,69 @@
+# CR 701.30d (ruling 2007-10-01): a real {3}{B} sorcery (Oracle id
+# 60040023-7bf0-42e0-ab30-46a730675564) makes its controller lose 2 life, draw
+# two cards, and clash with a chosen opponent, automatically repeating until
+# its controller does not win the clash. In a four-seat game p1 chooses p3,
+# wins round one (mana value 6 over 0) and bottoms the revealed card, then
+# automatically repeats, loses round two (mana value 0 versus 0), and stops
+# with 4 life lost and 4 cards drawn.
+scenario real-precon-clash-repeat-draw-60040023-a0
+cites 701.30d
+source cr-rule 701.30d
+seats 4
+format commander
+tag oracle clash multiplayer draw
+def "Stand-in Dark Draw" oracle 60040023-7bf0-42e0-ab30-46a730675564
+def "Stand-in Wurm" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Stand-in Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Dark Draw" as @spell
+card p1 library "Filler Card" as @d1
+card p1 library "Filler Card" as @d2
+card p1 library "Stand-in Wurm" as @wurm
+card p1 library "Filler Card" as @d3
+card p1 library "Filler Card" as @d4
+card p1 library "Stand-in Woods" as @p1_land
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 6
+card p3 library "Stand-in Woods" as @p3_land
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+mana p1 {3}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+# Round 1: p1 loses 2 life, draws 2 cards, and chooses an opponent to clash with.
+life p1 38
+count p1 hand 2
+decision p1 choose
+
+[actions]
+p1 choose p3
+p1 choose yes
+p3 choose no
+# Round 2 repeats automatically: p1 loses 2 more, draws @d3 and @d4, clashes with p3 (0 vs 0, no win).
+p1 choose p3
+p1 choose no
+p3 choose no
+
+[expect]
+zone @spell graveyard
+life p1 36
+life p2 40
+life p3 40
+life p4 40
+count p1 hand 4
+zone @d1 hand
+zone @d2 hand
+zone @d3 hand
+zone @d4 hand
+library p1 @p1_land
+library p3 @p3_land

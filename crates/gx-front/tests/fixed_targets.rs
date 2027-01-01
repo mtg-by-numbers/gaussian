@@ -1,5 +1,5 @@
 //! Fixed multi-target counts (`Exactly(Constant(n))`, `2 <= n <= 4`, CR 115.1,
-//! 115.3, 601.2c, 608.2c): `m1_t4` spreads a plain object target spec into `n`
+//! 115.3, 601.2c, 608.2c): `total_word` spreads a plain object target spec into `n`
 //! required distinct target slots with pairwise `Not(WordPlace(k))` filters (the
 //! word's own exclusions, #6522), rewrites `Targets(s)` into a union, and shifts
 //! later target slots.
@@ -10,7 +10,7 @@ gx_alloc::install!();
 
 use gx_front::ir::ability::Ability;
 use gx_front::ir::effect::{Body, Effect, TargetKind};
-use gx_front::ir::filter::{CardType, Filter, ObjRef, ObjSet, Zone};
+use gx_front::ir::filter::{CardType, Filter, ObjRef, ObjSet, Relation, Zone};
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability;
 
@@ -332,7 +332,7 @@ fn out_of_scope_fixed_counts_keep_their_refusal() {
         &[perm_spec(0, r#"{"Exactly":{"kind":"CountPlayers"}}"#, CREATURE)],
         &[destroy(&targets(0))],
     );
-    assert_eq!(refusal(&var), "shape:cost count");
+    assert_eq!(refusal(&var), "shape:target count");
 
     let with_chooser = perm_spec(0, &exactly(2), CREATURE)
         .replace(r#""chooser":null"#, r#""chooser":{"kind":"Opponent"}"#);
@@ -416,4 +416,58 @@ fn out_of_scope_fixed_counts_keep_their_refusal() {
     let mb = lowered_body(&modal);
     assert_eq!(mb.targets.len(), 3);
     assert_eq!(mb.targets[2].filter, Filter::AllOf(vec![Filter::Type(CardType::Creature), word_place(1)]));
+}
+
+/// CR 601.2c, 108.4a: "two target creatures controlled by different players": the second is not
+/// controlled by the controller of the first; "any number", over graveyards, is one place for each
+/// player. Permanents of any number of players are compared with each other, for a place would be one
+/// player's though the permanent changed hands (CR 608.2b).
+#[test]
+fn targets_of_different_players_compare_or_have_a_place_each() {
+    let with = |spec: String, c: &str| spec.replace(r#""constraints":[]"#, c);
+    let apart = |spec| with(spec, r#""constraints":["DifferentControllers"]"#);
+    let owners = |spec| with(spec, r#""constraints":["DifferentOwners"]"#);
+    let of_first = Filter::Controller(Relation::ControllerOf(ObjRef::Target(0)));
+    let b = lowered_body(&spell(
+        &[apart(perm_spec(0, &exactly(2), CREATURE))],
+        &[destroy(&targets(0))],
+    ));
+    assert_eq!(b.targets.len(), 2);
+    let text = format!("{:?}", b.targets[1].filter);
+    assert!(text.contains(&format!("Not({of_first:?})")), "{text}");
+    assert!(!format!("{:?}", b.targets[0].filter).contains("ControllerOf"));
+    let any = r#""AnyNumber""#;
+    let b = lowered_body(&spell(
+        &[owners(card_spec(0, any, "Graveyard"))],
+        &[regenerate(&targets(0))],
+    ));
+    assert_eq!(b.targets.len(), 8);
+    assert_eq!(b.targets[0].filter, Filter::Controller(Relation::You));
+    let last = Filter::Controller(Relation::OpponentSeat(6));
+    assert_eq!(b.targets[7].filter, last);
+    let b = lowered_body(&spell(
+        &[apart(perm_spec(0, any, CREATURE))],
+        &[destroy(&targets(0))],
+    ));
+    use gx_ir::effect::{TotalCap, TotalProp};
+    let [row] = b.totals.as_slice() else {
+        panic!("one rule about the targets together: {:?}", b.totals);
+    };
+    let rule = (row.start, row.places, row.prop, row.cap);
+    assert_eq!(rule, (0, 8, TotalProp::Controller, TotalCap::Apart));
+}
+
+/// CR 115.3: "any other target" is a target of its own that is not the first one.
+#[test]
+fn any_other_target_is_not_the_first_target() {
+    let other = perm_spec(1, &exactly(1), CREATURE).replace(
+        r#""constraints":[]"#,
+        r#""constraints":[{"DifferentFromTarget":0}]"#,
+    );
+    let first = perm_spec(0, &exactly(1), CREATURE);
+    let ins = [destroy(&targets(0)), destroy(&targets(1))];
+    let b = lowered_body(&spell(&[first, other.clone()], &ins));
+    assert_eq!(b.targets.len(), 2);
+    let text = format!("{:?}", b.targets[1].filter);
+    assert!(text.contains(&format!("{:?}", not_target(0))), "{text}");
 }

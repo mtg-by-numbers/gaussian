@@ -1,0 +1,54 @@
+# "Time travel three times" of a real creature (Oracle id 23af0a0a-1d12-47c7-b191-2bd3f84eea93) is one
+# time travel after another (CR 701.56a, 608.2c): each asks again, over what has a time counter by then.
+# The permanent with one counter loses it in the first and is not offered in the second; the other gets
+# three, one each time. Four seats.
+scenario a-real-ability-time-travels-three-times
+cites 701.56a
+source cr-rule 701.56a
+seats 4
+format commander
+tag oracle counters activate multiplayer
+def "Card D" oracle 23af0a0a-1d12-47c7-b191-2bd3f84eea93
+def "Plain Raider" oracle 50608184-90d3-43d2-a221-deb186c78323
+
+[setup]
+card p1 battlefield "Card D" as @d
+card p1 battlefield "Plain Raider" as @a counter time 1
+card p1 battlefield "Plain Raider" as @b counter time 1
+mana p1 {7}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+p1 choose done
+p1 choose @b
+
+[expect]
+decision p1 choose
+offered choose @a
+not-offered choose @b
+
+[actions]
+p1 choose @a
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @a
+
+[expect]
+decision p1 priority
+now-counter @a time 4
+now-counter @b time 0
+count p1 stack 0

@@ -16,9 +16,13 @@ pub(super) fn subject_of<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, back: boo
     if !names_object(ev) {
         return 0;
     }
-    // CR 701.50b, 701.44c: a permanent that left still connived or explored.
+    // CR 701.50b, 701.44c, 113.7a: a permanent that left still connived or explored, and an ability is still
+    // one of what was sacrificed for it.
     let held = kind_of(ev.kind) == Some(K::Act)
-        && matches!(ev.cause, act_kind::CONNIVED | act_kind::EXPLORED);
+        && matches!(
+            ev.cause,
+            act_kind::CONNIVED | act_kind::EXPLORED | act_kind::ACTIVATED
+        );
     if back || held {
         return ev.a;
     }
@@ -61,6 +65,13 @@ pub(super) fn event_object(ev: &Event) -> u32 {
     }
 }
 
+/// Whether `ev` writes the plot mark of a card in exile, "becomes plotted" (CR 702.170a, 702.170d).
+pub(super) fn plotted(ev: &Event) -> bool {
+    kind_of(ev.kind) == Some(K::LinkSet)
+        && ev.b as u16 == crate::marks::link::PLOTTED
+        && !gx_state::mutant::on("plotted-not-heard")
+}
+
 /// Whether an event's row names an object in `a`.
 #[inline]
 fn names_object(ev: &Event) -> bool {
@@ -72,18 +83,12 @@ fn names_object(ev: &Event) -> bool {
     // CR 508.3f, 509.3g: the declaration of blockers names the attacker it
     // counts `a`; the other `Act` actions are seat-only (CR 701.54d, 701.62b).
     if kind_of(ev.kind) == Some(K::Act) {
-        return matches!(
-            ev.cause,
-            act_kind::BLOCKERS_DECLARED
-                | act_kind::BECOMES_TARGET
-                | act_kind::CONNIVED
-                | act_kind::EXPLORED
-                | act_kind::EXERTED
-                | act_kind::EXPLOITED
-                | act_kind::FOUGHT
-                | act_kind::CREWED
-                | act_kind::FULLY_UNLOCKED
-        ) && ev.a != 0;
+        // CR 701.62a: a manifested dread names the card it put into the graveyard.
+        let card = ev.cause == gx_state::event::emit::act_kind::MANIFEST_DREAD;
+        return (card || super::program::declared_cause(ev.cause)) && ev.a != 0;
+    }
+    if kind_of(ev.kind) == Some(K::LinkSet) {
+        return plotted(ev);
     }
     if kind_of(ev.kind) == Some(K::Designate) {
         return ev.seat() == SEAT_NONE && ev.a != 0;

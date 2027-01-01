@@ -1,0 +1,40 @@
+# Four seats. p2 leaves the game while the mulligans go on (CR 800.4a), so nobody asks it about its opening hand; p3
+# acts with its own (CR 103.6).
+scenario a-player-who-left-in-the-mulligans-acts-with-no-opening-hand
+cites 103.6
+source cr-rule 103.6
+seats 4
+format duel
+start game
+tag game start oracle multiplayer
+def "Stand-in Ward" oracle 492e0e6c-8c27-4376-938b-f8a8b6205810
+
+[setup]
+card p1 library "Filler Card" x 12
+card p2 library "Stand-in Ward" as @b
+card p2 library "Filler Card" x 11
+card p3 library "Stand-in Ward" as @c
+card p3 library "Filler Card" x 11
+card p4 library "Filler Card" x 12
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10 11 12
+tape shuffle p4 1 2 3 4 5 6 7 8 9 10 11 12
+
+[actions]
+p1 keep
+p2 concede
+p3 keep
+p4 keep
+
+[expect]
+decision p3 choose
+offered choose @c
+
+[actions]
+p3 choose @c
+
+[expect]
+zone @c battlefield
+decision p1 priority upkeep

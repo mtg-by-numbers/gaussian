@@ -1,0 +1,53 @@
+# 9b8f6c6a-49a1-4061-a2c4-5be612e138fa: the second blue mana comes only from a land that takes one energy
+# for it. With three energy X is at most 2.
+scenario energy-that-a-land-needs-is-not-paid-as-x
+cites 118.3 107.14 601.2g
+source cr-rule 118.3
+seats 4
+format duel
+tag activate x cost energy mana oracle multiplayer
+def "Stand-in Sphinx" oracle 9b8f6c6a-49a1-4061-a2c4-5be612e138fa
+def "Stand-in Hub" oracle 61c89b11-65c9-4fda-bbcd-d84de25df801
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "White Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Sphinx" as @m
+card p1 battlefield "Stand-in Hub" as @h
+card p1 battlefield "Blue Isle" as @i
+card p1 battlefield "White Plain" as @p
+energy p1 3
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @m 0
+
+[actions]
+p1 activate @m ability 0
+
+[expect]
+offered amount 2
+not-offered amount 3
+
+[actions]
+p1 choose 2
+p1 activate @h ability 2
+
+[expect]
+energy p1 0
+tapped @h
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 2

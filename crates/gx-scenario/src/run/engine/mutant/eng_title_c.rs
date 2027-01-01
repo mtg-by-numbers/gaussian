@@ -9,8 +9,8 @@
 group! {
     EngTitleC;
     /// A departed seat's question whether to pay a cost passes on to another
-    /// player like any other choice, instead of staying unpaid (CR 800.4f,
-    /// 800.4g).
+    /// player like any other choice, instead of staying unpaid, and so do how much
+    /// to pay and which card to cast (CR 800.4f, 800.4g).
     DepartedPayerChoicePassesOn,
 }
 
@@ -22,11 +22,21 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::DepartedPayerChoicePassesOn,
-    &["800.4f"],
-    &["a-ward-payment-owed-by-a-departed-seat-is-not-paid"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::DepartedPayerChoicePassesOn,
+        &["800.4f"],
+        &[
+            "a-ward-payment-owed-by-a-departed-seat-is-not-paid",
+            "how-much-energy-a-departed-player-pays-is-asked-of-nobody",
+        ],
+    ),
+    (
+        M::DepartedPayerChoicePassesOn,
+        &["800.4"],
+        &["a-card-is-cast-by-nobody-once-the-spells-controller-left"],
+    ),
+];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[(

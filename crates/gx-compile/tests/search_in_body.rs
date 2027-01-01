@@ -111,9 +111,9 @@ fn a_found_card_put_to_a_hand_or_graveyard_is_read() {
     }
 }
 
-/// A search for several cards read afterward refuses: one register holds one card.
+/// Several cards a search put onto the battlefield are read as the set they entered as (CR 608.2c).
 #[test]
-fn a_found_read_of_several_cards_refuses() {
+fn a_found_read_of_several_cards_is_of_the_set_put() {
     let Effect::Library(l) = search() else {
         unreachable!()
     };
@@ -122,8 +122,8 @@ fn a_found_read_of_several_cards_refuses() {
     };
     let many = Effect::Library(Box::new(Library::Search { searcher, owner, filter, max: 2, exact, into }));
     let b = body(vec![many, put(), untap_found(1)]);
-    assert_eq!(
-        routine::compile(&b, &Subtypes::default()).unwrap_err(),
-        "engine:found read of several cards"
-    );
+    let got = routine::compile(&b, &Subtypes::default()).expect("compiles");
+    let at = |code: Opcode| got.ops.iter().position(|op| op.code() == code as u16);
+    let (put, untap) = (at(Opcode::PutOntoBattlefield), at(Opcode::Untap));
+    assert!(put.is_some() && put < untap, "{:?}", got.ops);
 }

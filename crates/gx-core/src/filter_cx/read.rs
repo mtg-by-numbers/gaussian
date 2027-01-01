@@ -16,23 +16,32 @@ use gx_view::derive::{Buffer, ViewId};
 use crate::control::{Ctx, GameStore, StepError};
 use crate::exec::SEAT_LIMIT;
 
+/// The number of what isn't there: the atom that asks for it fails.
+const NO_NUMBER: i32 = i32::MIN;
+
 /// Fills the operand values `f` reads into `fx`: operand slot 0 into
 /// [`FilterCx::x`], slot 1 into [`FilterCx::x1`]. A routine register is
 /// filled by its routine, and the announced X by [`super::prepare`]; neither
 /// is read here. A value is never left [`gx_prog::filter::X_UNANNOUNCED`],
 /// which would make its atom hold: it is clamped inside `i16`.
-pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: &Filter,
     fx: &mut FilterCx,
     q: u32,
 ) -> Result<(), StepError> {
     for (i, o) in f.ops.iter().take(usize::from(f.ops_n)).enumerate() {
-        if matches!(o.kind, kind::NONE | kind::X | kind::REG) {
+        // An earlier target's property is set with the targets ([`super::targets::set_targets`]).
+        if matches!(o.kind, kind::NONE | kind::X | kind::REG | kind::SET) || o.of_target().is_some()
+        {
             continue;
         }
         let v = read(cx, fx, o, q)?;
-        let v = v.clamp(i32::from(gx_prog::filter::X_DEAD) + 1, i32::from(i16::MAX)) as i16;
+        let v = if v == NO_NUMBER {
+            gx_prog::filter::X_DEAD
+        } else {
+            v.clamp(i32::from(gx_prog::filter::X_DEAD) + 1, i32::from(i16::MAX)) as i16
+        };
         if i == 0 {
             fx.x = v;
         } else {
@@ -40,6 +49,21 @@ pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         }
     }
     Ok(())
+}
+
+/// The number `o` as it is now, with `ctl` as "you" and `src` as the source (CR 109.5).
+pub(crate) fn number<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: &Operand,
+    (ctl, src): (u8, ObjRef),
+) -> Result<i32, StepError> {
+    let source = src.to_u32();
+    let fx = FilterCx {
+        controller: ctl,
+        source,
+        ..FilterCx::EMPTY
+    };
+    read(cx, &fx, o, source)
 }
 
 /// The value of computed operand `o` for the scan whose source is
@@ -57,13 +81,13 @@ fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if gx_state::mutant::on("count-operand-reads-zero") {
                 return Ok(0);
             }
-            let who = whose(cx, fx);
+            let who = whose(cx.g.regions().slots, fx);
             let (prog, facts, view) = (cx.env.derive.prog, cx.g.facts(), cx.d.view());
             count::count(prog, &facts, &view, o.arg, o.ext, who)
         }
         // CR 608.2f: the greatest value over the battlefield permanents.
         kind::MOST => {
-            let who = whose(cx, fx);
+            let who = whose(cx.g.regions().slots, fx);
             let (prog, facts, view) = (cx.env.derive.prog, cx.g.facts(), cx.d.view());
             count::most(prog, &facts, &view, o.arg, o.ext, o.prop, who)
         }
@@ -92,9 +116,20 @@ fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             i32::from(seat_counters(cx.g, fx.controller, o.arg as u8))
         }
         kind::COUNTERS_OF => source_counters(cx, fx.source, o.arg as u8),
+        // CR 301.5, 303.4: attached to nothing, there is no such object, and no number.
+        // Engine point: wrong, the source's own number.
+        kind::PROP_OF if o.of_host() && !gx_state::mutant::on("host-number-of-the-source") => {
+            let host = crate::trigger::attached_of(cx.g.regions().slots, fx.source);
+            if host < SEAT_LIMIT {
+                return Ok(NO_NUMBER);
+            }
+            source_prop(cx, host, host, o.prop)
+        }
         kind::PROP_OF => source_prop(cx, fx.source, q, o.prop),
         // CR 603.2c, 608.2h: the total over the trigger's event group.
         kind::SUM_GROUP => group_sum(cx, o.prop, q),
+        // CR 603.2, 608.2h: "that much", as `ctx.event_n` reads it (`control::resolve`).
+        kind::EVENT_AMOUNT => event_amount(cx.g, q),
         // The kinds filled elsewhere: compile never stores them here, and 0 is
         // a value, never "not yet announced".
         _ => 0,
@@ -103,11 +138,10 @@ fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Whom a count is for: the scan's controller, its source and the object the
 /// source is attached to, as slots.
-fn whose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
+pub(crate) fn whose(
+    slots: &[gx_state::store::d01_store_identity_zones::Slot],
     fx: &FilterCx,
 ) -> Whose {
-    let slots = cx.g.regions().slots;
     let slot = |o: u32| (o >= SEAT_LIMIT).then(|| store::resolve(slots, ObjRef::from_u32(o)));
     let source = slot(fx.source).flatten().map(usize::from);
     let attached = slot(crate::trigger::attached_of(slots, fx.source))
@@ -133,9 +167,9 @@ fn source_prop<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if src < SEAT_LIMIT {
         return 0;
     }
-    let live = store::resolve(cx.g.regions().slots, ObjRef::from_u32(src));
+    let live = crate::act::lki::source_here(cx.g, (None, q), src);
     let entry = match live {
-        Some(si) => gx_view::chars::get(&cx.d.view(), usize::from(si)),
+        Some(si) => gx_view::chars::get(&cx.d.view(), si),
         None if gx_state::mutant::on("prop-of-drops-lki") => None,
         // CR 603.3d, 603.10a: the ability the scan serves may not be on the
         // stack yet (a pending trigger's targets are checked before it is
@@ -211,17 +245,27 @@ fn source_counters<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if src < SEAT_LIMIT || counters_zeroed() {
         return 0;
     }
-    if let Some(si) = store::resolve(cx.g.regions().slots, ObjRef::from_u32(src)) {
-        return i32::from(live_counters(cx.g, Some(usize::from(si)), kind));
+    if let Some(si) = crate::act::lki::here(cx.g, None, src) {
+        return i32::from(live_counters(cx.g, Some(si), kind));
     }
     let id = if kind == atom::ANY_COUNTER { 0 } else { kind };
     crate::act::held_lki_counters(cx.g, None, src, id).map_or(0, |n| n.min(i32::MAX as u32) as i32)
 }
 
+/// The amount of the event that triggered the ability on the stack `q`; 0 for anything else.
+fn event_amount<G: GameStore>(g: &mut G, q: u32) -> i32 {
+    let r = g.regions();
+    if gx_state::mutant::on("event-amount-operand-reads-zero") {
+        return 0;
+    }
+    store::resolve(r.slots, ObjRef::from_u32(q))
+        .and_then(|si| r.slots.get(usize::from(si)))
+        .map_or(0, |s| (s.counters_1 & 0xFFFF) as i32)
+}
+
 /// The total of characteristic `prop` over the event group the stack ability
 /// `q` holds (CR 603.2c, 603.10a): a member still in the game is read as it is
-/// now, one that has left as it last existed (CR 608.2h), and a phased-out one
-/// is not counted (CR 702.26b). An object that is not an ability holding a
+/// now, one that has left or phased out as it last was (CR 608.2h, 702.26b). An object that is not an ability holding a
 /// group has no total: 0.
 fn group_sum<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -248,7 +292,7 @@ fn group_sum<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         };
         let raw = m.to_u32();
-        let live = store::resolve(cx.g.regions().slots, m).map(usize::from);
+        let live = crate::act::lki::here(cx.g, Some(at), raw);
         let v = match live {
             Some(l) => {
                 let r = cx.g.regions();

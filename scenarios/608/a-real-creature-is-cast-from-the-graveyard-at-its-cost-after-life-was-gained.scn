@@ -1,0 +1,67 @@
+# Four seats. At the end step of a turn in which p1 gained 5 life, a real creature in the
+# graveyard of p1 may be cast from there at its cost, which is {5} less: {2}{G}{G}.
+scenario a-real-creature-is-cast-from-the-graveyard-at-its-cost-after-life-was-gained
+cites 608.2g
+source cr-rule 608.2g
+seats 4
+format commander
+tag cast graveyard life oracle
+def "Stand-in Balm" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "Stand-in Beast" oracle d9826660-0f34-4d82-8915-cf2796ab8d9a
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 graveyard "Stand-in Beast" as @c
+card p1 hand "Stand-in Balm" as @l
+card p1 battlefield "Stand-in Forest" as @l1
+card p1 battlefield "Stand-in Forest" as @l2
+card p1 battlefield "Stand-in Forest" as @l3
+card p1 battlefield "Stand-in Forest" as @l4
+mana p1 {1}{W}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @l
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 45
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @c
+offered choose done
+
+[actions]
+p1 choose @c
+p1 activate @l1
+p1 activate @l2
+p1 activate @l3
+p1 activate @l4
+
+[expect]
+zone @c stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c battlefield

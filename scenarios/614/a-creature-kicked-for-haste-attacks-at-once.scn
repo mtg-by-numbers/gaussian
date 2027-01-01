@@ -1,0 +1,33 @@
+# A creature that was kicked enters with haste and attacks in the turn it came, for its size with the two counters (CR
+# 614.1c, 702.10b, 702.33d).
+scenario a-creature-kicked-for-haste-attacks-at-once
+cites 614.1c 702.33d
+source cr-rule 614.1c
+seats 2
+format duel
+tag replace entry counter oracle
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Raider" oracle 5f9a968d-cc23-46d3-b28f-3779dd89c531
+
+[setup]
+card p1 hand "Raider" as @k
+card p1 battlefield "Bear" as @bear
+mana p1 {R}{R}{3}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k kick 1
+p1 pass
+p2 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @k p2
+p1 attack done
+p1 pass-to p1 main2
+
+[expect]
+life p2 17

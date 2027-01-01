@@ -5,7 +5,7 @@
 //! graveyard, a pick each, or sacrifice one permanent passing the leg's
 //! filter, a Food, in one pick that ends the leg. The cost's cursor counts the
 //! cards exiled: once one is, only graveyard cards are offered ([`narrow`]), a
-//! Food that is sacrificed sets the cursor to `n` ([`ends`]). The leg is
+//! Food that is sacrificed is the last of the `n` ([`last`]). The leg is
 //! payable with a Food, or with `n` cards ([`count`]).
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
@@ -118,16 +118,28 @@ pub(super) fn count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     Ok(if food { l.n } else { cards })
 }
 
-/// After a pick of leg `l` was paid: a Food ends the forage, so every pick it
-/// owes is counted (CR 701.61a).
-pub(super) fn ends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Before a pick of leg `l` is paid: a Food is the last pick the forage owes (CR 701.61a). It is counted as any
+/// pick is, once it is paid, also where a player first chooses between two effects that replace it (CR 616.1).
+pub(super) fn last<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     l: &Leg,
     food: bool,
 ) -> Result<(), StepError> {
-    if l.kind == FORAGE && food {
-        cx.set(f.at as usize + CURSOR, 1, u64::from(l.n))?;
+    if food {
+        cx.set(f.at as usize + CURSOR, 1, u64::from(l.n.saturating_sub(1)))?;
+    }
+    Ok(())
+}
+
+/// Wrong engine: a Food whose payment waits on a choice is one of the forage's picks, and not its last.
+pub(super) fn stays_open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    food: bool,
+) -> Result<(), StepError> {
+    if food && gx_state::mutant::on("cast-forage-open-after-a-choice") {
+        cx.set(f.at as usize + CURSOR, 1, 0)?;
     }
     Ok(())
 }

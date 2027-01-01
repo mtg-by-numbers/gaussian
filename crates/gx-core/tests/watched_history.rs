@@ -30,6 +30,8 @@ fn watch(edge: u8, t: CardType) -> Watch {
     Watch {
         edge,
         filter: compile(&Filter::Type(t), Site::Other, &st).expect("compiles"),
+        batches: false,
+        span: 0,
     }
 }
 
@@ -446,4 +448,109 @@ fn a_swarm_marks_each_and_a_full_pool_is_a_stall() {
     let res = act::act::<J, (), St>(&mut r.g, &mut r.d, &mut (), &mut pcx, &all, &[], &[]);
     assert!(matches!(res, Err(act::ActError::Replace(gx_core::replace::ReplError::Staging))), "{res:?}");
     assert!(*r.g == before, "nothing was written");
+}
+
+/// `n` damage that is no combat damage, from `by` to `to`.
+fn hurt(by: ObjRef, to: ObjRef, n: u32) -> Event {
+    Event::new(gx_state::event::EventKind::DamageDealt, 0)
+        .with_a(by.to_u32())
+        .with_b(to.to_u32())
+        .with_c(n)
+}
+
+/// The rows of sum `k`: whose, by which seat's sources, how many points.
+fn sums(r: &Rig, k: u16) -> Vec<(u32, u8, u16)> {
+    use gx_core::marks::link::DAMAGE_SUM;
+    use gx_prog::spell::tally::damage_sum_parts;
+    let of = |l: &gx_state::store::d05_cast_resolve::LinkedAbilityRecord| {
+        let (seat, n) = damage_sum_parts(l.value);
+        (l.link == DAMAGE_SUM + k).then_some((l.owner, seat, n))
+    };
+    let mut rows: Vec<_> = r.g.links.iter().filter_map(of).collect();
+    rows.sort_unstable();
+    rows
+}
+
+/// CR 120.3, 109.4: a permanent keeps the points it was dealt, apart for each player who controlled a
+/// source, in the sum of each watch the source passes: more in one batch and in later ones are added,
+/// a land that is dealt damage keeps none (CR 120.1a), and undo takes the points back.
+#[test]
+fn a_permanent_keeps_the_damage_it_was_dealt_by_each_players_sources() {
+    let mut r = Rig::new(vec![
+        watch(edge::DEALT_TO, CardType::Creature),
+        watch(edge::DIED, CardType::Creature),
+        watch(edge::DEALT_TO, CardType::Artifact),
+    ]);
+    let bf = zone::battlefield(n4::N);
+    let (a, b) = (r.put(0, BEAR, 0, bf), r.put(1, BEAR, 1, bf));
+    let (hit, land) = (r.put(2, BEAR, 1, bf), r.put(3, FOREST, 1, bf));
+    r.act(&[hurt(a, hit, 1), hurt(b, hit, 2), hurt(a, hit, 3), hurt(a, land, 9), hurt(land, hit, 5)]);
+    assert_eq!(sums(&r, 0), [(hit.to_u32(), 0, 4), (hit.to_u32(), 1, 2)]);
+    assert_eq!(sums(&r, 1), [], "no source is an artifact");
+    let snap = *r.g;
+    let m = open_mark::<J, (), St>(&mut r.g, &()).unwrap();
+    r.act(&[hurt(b, hit, 9000), hurt(hit, a, 1)]);
+    let most = gx_prog::spell::tally::MAX_POINTS;
+    assert_eq!(sums(&r, 0), [(a.to_u32(), 1, 1), (hit.to_u32(), 0, 4), (hit.to_u32(), 1, most)]);
+    rollback::<J, (), St>(&mut r.g, &mut r.d, &mut (), m, &mut [], &[]).unwrap();
+    assert!(*r.g == snap, "the points are undone with the damage");
+    let marks = 0..gx_prog::spell::tally::MAX_SUMS as u16;
+    assert!(marks.into_iter().all(|k| gx_core::marks::link::is_per_turn(gx_core::marks::link::DAMAGE_SUM + k)));
+}
+
+/// 200 permanents hurt in one batch keep a row each, and 200 sources of one player are one row. With no
+/// room for one more row the batch is a capacity stall before anything is written, never a sum that
+/// is too small; a permanent that has its row is still hurt.
+#[test]
+fn a_full_pool_stalls_the_damage_that_a_sum_would_leave_out() {
+    let summed = || Rig::new(vec![watch(edge::DEALT_TO, CardType::Creature)]);
+    let bears = |r: &mut Rig, n: u16| -> Vec<ObjRef> {
+        (0..n).map(|i| r.put(i, BEAR, 0, zone::battlefield(n4::N))).collect()
+    };
+    let mut r = summed();
+    let all = bears(&mut r, 201);
+    r.act(&all[1..].iter().map(|&o| hurt(all[0], o, 1)).collect::<Vec<_>>());
+    assert_eq!(sums(&r, 0).len(), 200);
+    r.act(&all[1..].iter().map(|&o| hurt(o, all[0], 1)).collect::<Vec<_>>());
+    assert_eq!(sums(&r, 0).len(), 201);
+    assert!(sums(&r, 0).contains(&(all[0].to_u32(), 0, 200)));
+
+    let mut r = summed();
+    let room = r.g.links.len() as u16;
+    let all = bears(&mut r, room + 1);
+    let rows: Vec<Event> = all[..usize::from(room)].iter().map(|&o| hurt(all[0], o, 1)).collect();
+    for part in rows.chunks(100) {
+        r.act(part);
+    }
+    assert_eq!(sums(&r, 0).len(), usize::from(room), "the pool is full");
+    let before = *r.g;
+    let mut pcx = PullCx::new(&r.prog, &mut *r.x);
+    let one = [hurt(all[0], all[usize::from(room)], 1)];
+    let res = act::act::<J, (), St>(&mut r.g, &mut r.d, &mut (), &mut pcx, &one, &[], &[]);
+    assert!(matches!(res, Err(act::ActError::Replace(gx_core::replace::ReplError::Staging))), "{res:?}");
+    assert!(*r.g == before, "nothing was written");
+    r.act(&[hurt(all[1], all[2], 1)]);
+    assert!(sums(&r, 0).contains(&(all[2].to_u32(), 0, 2)));
+}
+
+/// CR 120.4, 510.2, 400.7: a source keeps the points it dealt, to players and permanents alike, for the
+/// player who controlled it, and in a sum of combat damage only those a player was dealt. Two sources of
+/// one batch have a row each.
+#[test]
+fn a_source_keeps_the_damage_it_dealt() {
+    let mut r = Rig::new(vec![
+        watch(edge::DEALT_BY, CardType::Creature),
+        watch(edge::COMBAT_DEALT_BY, CardType::Creature),
+        watch(edge::DEALT_TO, CardType::Creature),
+    ]);
+    let bf = zone::battlefield(n4::N);
+    let (a, b) = (r.put(0, BEAR, 0, bf), r.put(1, BEAR, 1, bf));
+    let land = r.put(2, FOREST, 0, bf);
+    let player = |by: ObjRef, seat: u32, n: u32, combat: bool| {
+        hurt(by, a, n).with_b(seat).with_flags(u8::from(combat))
+    };
+    r.act(&[player(a, 1, 2, true), player(b, 0, 3, false), hurt(a, b, 4).with_flags(1), player(land, 1, 9, false)]);
+    assert_eq!(sums(&r, 0), [(a.to_u32(), 0, 6), (b.to_u32(), 1, 3)]);
+    assert_eq!(sums(&r, 1), [(a.to_u32(), 0, 2)]);
+    assert_eq!(sums(&r, 2), [(b.to_u32(), 0, 4)], "kept on what was dealt it");
 }

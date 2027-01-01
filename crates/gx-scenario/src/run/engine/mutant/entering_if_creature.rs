@@ -8,16 +8,10 @@ group! {
     /// "If it's a creature" on an entering effect over a returned permanent is
     /// ignored, attaching the effect unconditionally (wrong, CR 608.2c, 611.2e).
     EnteringIfCreatureIgnored,
-    /// "If it's a creature" reads the returned card's printed types alone,
-    /// ignoring continuous effects on entry such as devotion (wrong, CR 614.12).
-    EnteringIfCreatureReadsPrinted,
 }
 
-/// The `gx_state::mutant::on` name the engine point turns on.
-pub const POINTS: &[(M, &str)] = &[(
-    M::EnteringIfCreatureReadsPrinted,
-    "entering-if-creature-reads-printed",
-)];
+/// No engine point here: the test itself is `gx-core::act::entering::when`'s (`enters_when`).
+pub const POINTS: &[(M, &str)] = &[];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
 pub const ALL: &[(M, &[&str])] = &[];
@@ -33,24 +27,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-returned-vehicle-and-a-returned-creature-are-judged-each-on-its-own",
         ],
     ),
-    (
-        M::EnteringIfCreatureReadsPrinted,
-        &["614.12"],
-        &["a-returned-god-without-devotion-is-not-a-zombie-when-devotion-rises"],
-    ),
 ];
 
 /// The module each mutation breaks.
-pub const HOMES: &[(M, &str)] = &[
-    (M::EnteringIfCreatureIgnored, "gx-compile::routine::entering"),
-    (M::EnteringIfCreatureReadsPrinted, "gx-core::act::entering::changed"),
-];
+pub const HOMES: &[(M, &str)] = &[(M::EnteringIfCreatureIgnored, "gx-compile::routine::entering")];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is
-/// built (`None` for the engine point).
+/// built.
 pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::EnteringIfCreatureIgnored => Some("entering-if-creature-ignored"),
-        M::EnteringIfCreatureReadsPrinted => None,
     }
 }

@@ -1,0 +1,74 @@
+# Card A (Oracle id 1a89c623) of p1 blocks and is blocked: combat damage it would deal to a creature is prevented and
+# the creature's owner shuffles it into their library (CR 615.5). A commander's owner puts it into the command zone
+# instead, and the library is shuffled all the same (CR 701.24c, 903.9b). An indestructible creature is not destroyed but
+# shuffled in, and a token goes there and is no more (CR 111.7). Damage to a player is dealt.
+scenario a-real-angel-shuffles-the-creature-it-fights-into-its-owners-library
+cites 701.24c 615.5 903.9b
+source cr-rule 701.24c
+seats 4
+format commander
+tag prevention damage combat shuffle oracle multiplayer
+def "Stand-in Seraph" oracle 1a89c623-c9c3-443c-bbd3-834767b6bdb8
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Chief" oracle 4bbc5df9-60d7-46c1-8856-91c9c74abf18
+def "Stand-in Titan" oracle f90fe86c-5cca-483b-93c2-6e856fa01c88
+
+[setup]
+card p1 battlefield "Stand-in Seraph" as @s1
+card p1 battlefield "Stand-in Seraph" as @s2
+card p1 battlefield "Stand-in Seraph" as @s3
+card p1 battlefield "Stand-in Seraph" as @s4
+card p1 battlefield "Stand-in Seraph" as @s5
+card p2 battlefield "Stand-in Bear" as @tok token
+card p2 battlefield "Stand-in Titan" as @iron
+tape shuffle p2 12 11 10 9 8 7 6 5 4 3 2 1
+tape shuffle p3 9 8 7 6 5 4 3 2 1
+commander p3 "Stand-in Chief" battlefield as @chief
+card p2 battlefield "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s1 p2
+p1 attack @s2 p3
+p1 attack @s3 p4
+p1 attack @s4 p2
+p1 attack @s5 p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @bear @s1
+p2 block @tok @s4
+p2 block @iron @s5
+p3 block @chief @s2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose @chief
+
+[expect]
+zone @bear library
+zone @iron library
+stale @tok
+zone @chief command
+count p2 library 11
+count p3 library 9
+count p2 graveyard 0
+life p4 38
+damage @s1 0

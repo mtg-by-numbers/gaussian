@@ -15,11 +15,16 @@ const TARGET: &str = r#"{"kind":"One","args":{"kind":"Target","args":{"slot":0,"
 
 /// A keyword given to target 0 for `duration`.
 fn grant(duration: &str) -> Value {
+    grant_and(duration, "")
+}
+
+/// [`grant`], with the changes `first` before the keyword, each with its comma.
+fn grant_and(duration: &str, first: &str) -> Value {
     parse(
         format!(
             r#"{{"source":{{"kind":"Source"}},"duration":{duration},"evaluation":"Snapshot",
             "affected":{{"Objects":{TARGET}}},
-            "changes":[{{"kind":"GrantKeyword","args":{{"kind":"Reach"}}}}]}}"#
+            "changes":[{first}{{"kind":"GrantKeyword","args":{{"kind":"Reach"}}}}]}}"#
         )
         .as_bytes(),
     )
@@ -48,14 +53,14 @@ fn another_object_staying_stays_refused() {
 }
 
 /// Lower: a control change, a loss of abilities and a play permission for as
-/// long as the source stays. Stay refused, each by its own reader: the other containers.
-const LOWER: [&str; 3] = [
+/// long as the source stays, and permanents phased out until it leaves (CR 610.4). Stay refused, each by its own reader: the other containers.
+const LOWER: [&str; 4] = [
     "5881aac2-4f31-45cb-bdb5-64a29ec23316",
     "5ad8963b-8091-4787-9147-20a1fe7bf0fb",
     "6e51a0b2-e07f-4c9d-b055-dd1dcd2e29d4",
-];
-const REFUSE: [&str; 3] = [
     "8491de1e-dc37-4a89-b4f7-56a2c668f0fc",
+];
+const REFUSE: [&str; 2] = [
     "d9f01177-2237-475e-ad91-114bfae077ce",
     "00bf9859-d5bf-455a-a4be-965ea4250c7e",
 ];
@@ -122,7 +127,12 @@ fn the_affected_object_having_a_counter_lowers_to_its_own_duration() {
     }
     for d in [
         when(r#"{"kind":"Source"}"#, "Greater", 0, "PageCounter"),
-        when(r#"{"kind":"Target","args":{"slot":1,"index":0}}"#, "Greater", 0, "PageCounter"),
+        when(
+            r#"{"kind":"Target","args":{"slot":1,"index":0}}"#,
+            "Greater",
+            0,
+            "PageCounter",
+        ),
         when(r#"{"kind":"Affected"}"#, "Less", 0, "PageCounter"),
         when(r#"{"kind":"Affected"}"#, "Greater", 1, "PageCounter"),
         when(r#"{"kind":"Affected"}"#, "Greater", 0, "NoSuchCounter"),
@@ -135,7 +145,8 @@ fn the_affected_object_having_a_counter_lowers_to_its_own_duration() {
 /// player's control, or another object, stays refused (CR 611.2b, 800.4a).
 #[test]
 fn you_controlling_the_source_lowers_to_its_own_duration() {
-    let ok = r#"{"WhileControlled":{"object":{"kind":"Source"},"player":{"kind":"AbilityController"}}}"#;
+    let ok =
+        r#"{"WhileControlled":{"object":{"kind":"Source"},"player":{"kind":"AbilityController"}}}"#;
     let r = effect(&grant(ok));
     let Ok(Effect::Continuous(Continuous { duration, .. })) = r else {
         panic!("lowers: {r:?}");
@@ -160,10 +171,63 @@ fn the_source_staying_tapped_lowers_to_its_own_duration() {
         panic!("lowers: {r:?}");
     };
     assert_eq!(duration, Duration::WhileSourceTapped);
+    let tgt = r#"{"WhileMatches":{"object":{"kind":"Target","args":{"slot":0,"index":0}},"filter":{"kind":"Tapped"}}}"#;
+    let Ok(Effect::Continuous(Continuous { duration: tdur, .. })) = effect(&grant(tgt)) else {
+        panic!("target tapped lowers");
+    };
+    assert_eq!(tdur, Duration::WhileAffectedTapped);
     for d in [
-        r#"{"WhileMatches":{"object":{"kind":"Target","args":{"slot":0,"index":0}},"filter":{"kind":"Tapped"}}}"#,
         r#"{"WhileMatches":{"object":{"kind":"Source"},"filter":{"kind":"Untapped"}}}"#,
         r#"{"WhileMatches":null}"#,
+    ] {
+        assert!(effect(&grant(d)).is_err(), "{d}");
+    }
+}
+
+/// "You may pay to end this effect" lowers with its cost, for an effect that takes the ability itself away; one
+/// that keeps the ability, another payer and a cost that is not mana are refused (CR 116.2c, 611.2a, 613.1f).
+#[test]
+fn a_payment_that_ends_the_effect_lowers_with_its_cost() {
+    const GONE: &str = r#"{"kind":"LosesAbility","args":{"kind":"Term","args":{"family":"CheckHasable","form":"ThisAbility","operands":[]}}},"#;
+    let mana = r#"{"parts":[{"Mana":[{"Color":"White"}]}]}"#;
+    let node = |lost: &str, who: &str, cost: &str| {
+        let until = format!(r#"{{"UntilPaid":{{"cost":{cost},"player":{{"kind":"{who}"}}}}}}"#);
+        grant_and(&until, lost)
+    };
+    let r = effect(&node(GONE, "AbilityController", mana));
+    let Ok(Effect::Continuous(x)) = r else {
+        panic!("lowers: {r:?}");
+    };
+    let Duration::UntilPaid(cost) = x.duration else {
+        panic!("{:?}", x.duration);
+    };
+    assert_eq!((cost.pips, cost.generic), ([1, 0, 0, 0, 0, 0], 0));
+    assert_eq!(x.changes.len(), 1, "the loss is the duration's: {x:?}");
+    let life = r#"{"parts":[{"PayLife":1}]}"#;
+    for (lost, who, cost) in [
+        ("", "AbilityController", mana),
+        (GONE, "ActivePlayer", mana),
+        (GONE, "AbilityController", life),
+    ] {
+        assert!(
+            effect(&node(lost, who, cost)).is_err(),
+            "{lost} {who} {cost}"
+        );
+    }
+}
+
+/// "Until this card is cast from exile" lowers to its own duration; until another card is cast stays
+/// refused (CR 611.2a).
+#[test]
+fn the_source_being_cast_lowers_to_its_own_duration() {
+    let r = effect(&grant(r#"{"UntilCast":{"kind":"Source"}}"#));
+    let Ok(Effect::Continuous(Continuous { duration, .. })) = r else {
+        panic!("lowers: {r:?}");
+    };
+    assert_eq!(duration, Duration::UntilSourceCast);
+    for d in [
+        r#"{"UntilCast":{"kind":"Target","args":{"slot":0,"index":0}}}"#,
+        r#"{"UntilCast":null}"#,
     ] {
         assert!(effect(&grant(d)).is_err(), "{d}");
     }

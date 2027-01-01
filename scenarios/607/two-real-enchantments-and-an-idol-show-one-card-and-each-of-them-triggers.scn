@@ -1,0 +1,66 @@
+# One creature card is shown once, for all three: each has an ability of its own that hears it (ruling of 2004-10-04). Two cards are drawn
+# and 3 damage is dealt, and none of the cards drawn for them is shown (CR 701.20a).
+scenario two-real-enchantments-and-an-idol-show-one-card-and-each-of-them-triggers
+cites 607.2d
+source cr-rule 607.2d
+seats 4
+format commander
+tag oracle multiplayer draw reveal trigger
+def "Green Tutor" oracle dddda9a2-dc59-446d-bfc4-3240d12a3654
+def "Storm Idol" oracle 2bd6f13a-ae02-426d-8f99-c20c5c08cf55
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Green Tutor" as @e
+card p1 battlefield "Green Tutor" as @f
+card p1 battlefield "Storm Idol" as @g
+card p1 library "Plain Bear" as @c1
+card p1 library "Plain Bear" as @c2
+card p1 library "Plain Bear" as @c3
+card p1 library "Plain Bear" as @c4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+known @c1 p3
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 order 1
+p1 choose p2
+
+[expect]
+stack 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+life p2 37
+zone @c3 hand
+not-known @c2 p2
+not-known @c3 p2
+zone @c4 library

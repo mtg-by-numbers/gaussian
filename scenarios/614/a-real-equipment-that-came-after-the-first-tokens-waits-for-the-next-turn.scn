@@ -1,0 +1,74 @@
+# Attached to nothing it changes no token. Tokens made before it was attached were the first of the turn, so it
+# asks nothing until the next one (CR 614.1a, 614.4), here an opponent's.
+# Real Oracle cards:
+# - Card E (353db389-b829-4e66-85d5-6018bc87c3e0): an Equipment, equip {2}: the same of the equipped creature.
+# - Card G (7efd5d62-6da2-428a-98e3-5b842f668656): a 1/1 creature that is no artifact.
+# - Card P (bc71ebf6-2056-41f7-be35-b2e5c34afa99): a basic Plains.
+# - Card S (76a6ddc2-f894-4331-89a9-87ca16efd0c0): a sorcery: two artifact creature tokens.
+# - Card W (a79e21fc-89bd-4547-8bef-5510554e1431): an instant: two 1/1 creature tokens with flying.
+scenario a-real-equipment-that-came-after-the-first-tokens-waits-for-the-next-turn
+cites 614.4
+source cr-rule 614.4
+seats 2
+format duel
+tag replace token copy oracle equipment
+def "Card E" oracle 353db389-b829-4e66-85d5-6018bc87c3e0
+def "Card G" oracle 7efd5d62-6da2-428a-98e3-5b842f668656
+def "Card P" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Card S" oracle 76a6ddc2-f894-4331-89a9-87ca16efd0c0
+def "Card W" oracle a79e21fc-89bd-4547-8bef-5510554e1431
+
+[setup]
+card p1 battlefield "Card G" as @g
+card p1 battlefield "Card E" as @e
+card p1 battlefield "Card P"
+card p1 battlefield "Card P"
+card p1 battlefield "Card P"
+card p1 hand "Card S" as @s1
+card p1 hand "Card S" as @s2
+card p1 hand "Card W" as @w
+await @c "Card G"
+autopay
+mana p1 {W}{W}{4}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main2
+priority p1
+[actions]
+p1 cast @s1
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main2
+tokens p1 2 artifact
+
+[actions]
+p1 activate @e target @g
+p1 pass
+p2 pass
+p1 cast @s2
+p1 pass
+p2 pass
+
+[expect]
+attached @e @g
+decision p1 priority main2
+tokens p1 4 artifact
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass
+p1 cast @w
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @e
+
+[expect]
+tokens p1 6 creature
+not-keyword @c flying

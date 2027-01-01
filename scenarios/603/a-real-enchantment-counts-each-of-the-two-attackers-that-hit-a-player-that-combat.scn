@@ -1,0 +1,81 @@
+# CR 603.7c, 603.7b, 511.3. p1 attacks with exactly two creatures: they gain first strike and p1 draws. Whichever of
+# the two deals combat damage to a player that combat gets a counter: the blocked one gets none, the other gets one. In a
+# second combat of the turn all three attack, which is not exactly two, and the trigger of the first combat is over.
+scenario a-real-enchantment-counts-each-of-the-two-attackers-that-hit-a-player-that-combat
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag trigger combat damage counter extra oracle multiplayer
+def "Twin Oath" oracle 645dbd86-fe30-4897-a3ca-633f07ec5b54
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Low Wall" oracle 08e6c786-d553-4c23-9137-cfad84146739
+
+[setup]
+card p1 battlefield "Twin Oath" as @e
+card p1 battlefield "Plain Cub" as @a
+card p1 battlefield "Plain Cub" as @b
+card p1 battlefield "Plain Cub" as @c
+card p2 battlefield "Low Wall" as @w
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p3
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-keyword @a first-strike
+has-keyword @b first-strike
+not-keyword @c first-strike
+count p1 hand 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @w @a
+p1 op ADD_STEP 33410 p1
+p1 pass-to p1 end-combat
+
+[expect]
+life p3 38
+counter @b +1/+1 1
+counter @a +1/+1 0
+
+[actions]
+p1 op UNTAP @a
+p1 op UNTAP @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p4
+p1 attack @b p4
+p1 attack @c p4
+p1 pass-to p1 end-combat
+
+[expect]
+life p4 33
+counter @a +1/+1 0
+counter @b +1/+1 1
+counter @c +1/+1 0
+count p1 hand 1

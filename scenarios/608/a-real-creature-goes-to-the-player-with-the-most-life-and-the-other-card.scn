@@ -1,0 +1,34 @@
+# The upkeep ability of 711cda97: p3 has 41 life, the others 40, so p3 gains control of it, and keeps it.
+scenario a-real-creature-goes-to-the-player-with-the-most-life-and-the-other-card
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag control players oracle multiplayer
+def "Card A" oracle 711cda97-bf57-4b22-b9c1-854ef448d27a
+
+[setup]
+card p1 battlefield "Card A" as @e
+life p3 41
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @e p3
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+controller @e p3

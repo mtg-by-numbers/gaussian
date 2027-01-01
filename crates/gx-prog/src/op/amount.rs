@@ -12,7 +12,7 @@
 use super::Opcode;
 
 /// Ops whose `val` operand at the index is an amount: a negative number is 0 (CR 107.1b).
-pub const AMOUNTS: [(Opcode, usize); 18] = [
+pub const AMOUNTS: [(Opcode, usize); 19] = [
     (Opcode::Discard, 1),
     (Opcode::Mill, 1),
     (Opcode::Draw, 1),
@@ -31,10 +31,19 @@ pub const AMOUNTS: [(Opcode, usize); 18] = [
     (Opcode::ImpulseExile, 1),
     (Opcode::Roll, 1),
     (Opcode::Shield, 1),
+    (Opcode::CopyCard, 1),
 ];
 
 /// Ops with a `val` operand that is not an amount, each with the reason.
-pub const NOT_AMOUNTS: [(Opcode, &str); 28] = [
+pub const NOT_AMOUNTS: [(Opcode, &str); 32] = [
+    (
+        Opcode::ForEachSeat,
+        "a set of players: its code, or the word that keeps who was in it",
+    ),
+    (
+        Opcode::CopyOfCard,
+        "the number of a card, which a record kept",
+    ),
     (
         Opcode::Reselect,
         "a seat plus one, 0 for every defender, and a bit for who chooses",
@@ -68,11 +77,16 @@ pub const NOT_AMOUNTS: [(Opcode, &str); 28] = [
         "sets life: the CR 107.1b exception, a negative total is real (CR 119.5)",
     ),
     (Opcode::AddMana, "a mana word"),
+    (Opcode::ChooseSticker, "the kinds of sticker to choose from"),
+    (
+        Opcode::PutSticker,
+        "a sheet, and the number of a sticker on it",
+    ),
     (Opcode::PoolCount, "a mana type"),
     (Opcode::Designate, "a designation's value"),
     (
         Opcode::Cast,
-        "a mana value cap, 0xFFFF for none, or with `FACE_FILTER` a filter",
+        "a mana value cap, 0xFFFF for none, with `FACE_FILTER` a filter, or with `BY` a seat",
     ),
     (
         Opcode::ChooseNumber,

@@ -26,10 +26,8 @@ pub(super) fn apply(p: &Part, x: &mut ChEntry, (ctl, left): (u8, u8), regs: Opti
     let kw = field(s, sig::KEYWORDS, 48);
     match p.op {
         Op::Control => {
-            let seat = match (p.arg, p.from_regs, regs) {
-                (_, true, Some(r)) => r[0] as u8,
-                (Part::EFFECT_CONTROLLER, _, _) => ctl,
-                (a, _, _) => a as u8,
+            let Some(seat) = p.control_seat(ctl, regs) else {
+                return;
             };
             // CR 800.4a, 800.4b: a control effect for a departed seat changes
             // nothing; keep the prior layer-2 controller.
@@ -82,22 +80,17 @@ pub(super) fn apply(p: &Part, x: &mut ChEntry, (ctl, left): (u8, u8), regs: Opti
             }
         }
         Op::RemoveAll => remove_all(x, &mut s, kw),
-        Op::SetPt => (x.power, x.toughness) = (pp, tt),
+        Op::SetPt => set_size(x, pp, tt, types),
         Op::SetPower => x.power = pp,
         Op::SetToughness => x.toughness = tt,
-        Op::ModPt => {
-            x.power = x.power.saturating_add(pp);
-            // Engine point (CR 613.1g): a layer-7 change loses its toughness half.
-            if !gx_state::mutant::on("pump-toughness-dropped") {
-                x.toughness = x.toughness.saturating_add(tt);
-            }
-        }
+        Op::ModPt => pump(x, pp, tt),
         // CR 613.4c, 613.8b: each side doubles the value the walk holds for
         // this object, including what the earlier 7c effects made it.
         Op::Double => {
             x.power = x.power.saturating_mul(2);
             x.toughness = x.toughness.saturating_mul(2);
         }
+        Op::SetName => set_name(x, p.arg as u32),
         Op::Switch => (x.power, x.toughness) = (x.toughness, x.power),
         // Rules effects: the object's rule bits (CR 613.11).
         // Engine point (CR 701.60c): wrong, a suspect's rule part (`p` 2,
@@ -108,6 +101,41 @@ pub(super) fn apply(p: &Part, x: &mut ChEntry, (ctl, left): (u8, u8), regs: Opti
         _ => {}
     }
     x.signature = s.to_le_bytes();
+}
+
+/// Layer 7b: power and toughness are these (CR 613.4b), for an object of the card types `types`.
+#[inline(always)]
+fn set_size(x: &mut ChEntry, power: i16, toughness: i16, types: u64) {
+    // Engine point (CR 301.7b): wrong, an artifact that is a creature keeps its printed size
+    // against an effect that sets another.
+    if gx_state::mutant::LIVE
+        && gx_state::mutant::on("vehicle-size-stays-printed")
+        && types & u64::from(gx_prog::subtype_kinds::ty::ARTIFACT) != 0
+    {
+        return;
+    }
+    (x.power, x.toughness) = (power, toughness);
+}
+
+/// Layer 7c: power and toughness change by these (CR 613.4c).
+#[inline(always)]
+fn pump(x: &mut ChEntry, power: i16, toughness: i16) {
+    x.power = x.power.saturating_add(power);
+    // Engine point (CR 613.1g): a layer-7 change loses its toughness half.
+    if !gx_state::mutant::on("pump-toughness-dropped") {
+        x.toughness = x.toughness.saturating_add(toughness);
+    }
+}
+
+/// Layer 3: the object has this name and no other (CR 612.8, 201.2). Engine point: wrong, a second
+/// name stays.
+fn set_name(x: &mut ChEntry, name: u32) {
+    let kept = if gx_state::mutant::on("set-name-keeps-a-second-name") {
+        x.name & 0xFFFF_0000
+    } else {
+        0
+    };
+    x.name = kept | name;
 }
 
 /// Layer 6 `RemoveAll` (CR 613.1f): the keywords, protection and rule bits go,
@@ -187,7 +215,7 @@ impl Walk<'_, '_> {
     /// goes on, since a later part reads what its first one fixed (CR 613.6),
     /// and so does a traced walk, which reports every entry.
     pub(super) fn part_reaching(&self, e: &CeEntry) -> Option<Part> {
-        let p = ce::part_of(self.prog, e.routine, e.part)?;
+        let p = ce::entry_part(self.prog, e)?;
         let goes_on = e.flags & flag::MULTI != 0 || self.visit.is_some();
         (goes_on || !self.reaches_none(e, &p)).then_some(p)
     }

@@ -1,0 +1,78 @@
+# A sorcery destroys all nonbasic lands; for each one its controller may search for a basic land
+# (Oracle id 3e229329-65e4-4240-959a-b97b26908c0e; CR 608.2h, 400.7j). The set stays known while one player after the other
+# searches: p1 lost one land that p3 owns, p2 a card and a token, p3 none that they controlled.
+scenario a-real-destruction-of-nonbasic-lands-gives-each-controller-a-search-for-each
+cites 608.2h 400.7j
+source cr-rule 608.2h
+seats 3
+format commander
+tag destroy search land oracle multiplayer
+def "Stand-in Vortex" oracle 3e229329-65e4-4240-959a-b97b26908c0e
+def "Stand-in Gate" oracle 00b34fab-5a80-4a4d-b6cf-72479197677a
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+tape shuffle p1 11 10 9 8 7 6 5 4 3 2 1
+tape shuffle p2 10 9 8 7 6 5 4 3 2 1
+card p1 hand "Stand-in Vortex" as @s
+card p3 battlefield "Stand-in Gate" as @n1 controller p1
+card p2 battlefield "Stand-in Gate" as @n2
+card p2 battlefield "Stand-in Gate" as @n3 token
+card p3 battlefield "Stand-in Mountain" as @basic
+card p1 library "Stand-in Forest" as @f1
+card p1 library "Stand-in Gate" as @no
+card p1 library "Stand-in Mountain" as @f2
+card p2 library "Stand-in Forest" as @g1
+card p2 library "Stand-in Forest" as @g2
+card p2 library "Stand-in Forest" as @g3
+card p3 library "Stand-in Forest" as @h1
+mana p1 {R}{3}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @n1 graveyard
+zone @n2 graveyard
+zone @basic battlefield
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+offered choose @f1
+offered choose @f2
+not-offered choose @no
+
+[actions]
+p1 choose @f1
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose yes
+p2 choose @g1
+p2 choose @g2
+
+[expect]
+zone @f1 battlefield
+controller @f1 p1
+zone @f2 library
+zone @g1 battlefield
+zone @g2 battlefield
+zone @g3 library
+controller @g1 p2
+zone @h1 library
+events Shuffle 2
+decision p1 priority main1

@@ -6,6 +6,17 @@
 #[allow(unused_imports)]
 use super::*;
 
+/// Which other declared attackers end "attacks alone" ([`TriggerEvent::AttacksAlone`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Alone {
+    /// Any other (CR 506.5).
+    Combat,
+    /// One declared as attacking the same player: "attacks a player alone". Attackers of other
+    /// players, of a planeswalker and of a battle don't count, and an attack on one of those is no
+    /// such attack (CR 508.1b; ruling of 2026-08-21).
+    Player,
+}
+
 /// The event a triggered ability waits for (CR 603.1, 603.2). Object
 /// filters may hold `SameObject(Source)` ("this") or its negation
 /// ("another").
@@ -70,6 +81,7 @@ pub enum TriggerEvent {
     /// each turn" (CR 603.2): "whenever you draw your second card each turn",
     /// "whenever you gain life for the first time each turn". A count of one
     /// event's own points (life gained) is that gain's amount (CR 119.9).
+    /// Around a permanent's own event, [`BecomesTapped`](Self::BecomesTapped), it counts each permanent's own.
     NthEachTurn(Box<TriggerEvent>, u8),
     /// One or more counters of `counter` are put on an object of `objects`, by
     /// a player of `by` (any when `None`): "whenever one or more +1/+1
@@ -86,10 +98,10 @@ pub enum TriggerEvent {
         by: Option<PlayerSet>,
     },
     // CHUNK-m1state (M1L-27) (seam M1-IR2)
-    /// A state condition (CR 603.8): the state of the objects the filter
-    /// names, tested when the state-based action pass runs; `SameObject(Source)`
-    /// in the filter names the source's own state.
-    State(Filter),
+    /// A state of the game (CR 603.8): whatever a condition can ask, "when you control no Islands",
+    /// "when you have 10 or less life", tested after each batch of events. An intervening "if" of the
+    /// ability is the body's own ([`crate::effect::Effect::Intervening`]).
+    State(Box<crate::flow::Cond>),
     // #845 Class (seam M1-IR2)
     /// A Class passing `objects` becomes level `level` (CR 717.2a, 603.2):
     /// "when this Class becomes level N". The level-up bar that raises it is
@@ -247,11 +259,6 @@ pub enum TriggerEvent {
         /// The least number of such attackers of one player, 1 or more.
         min: u8,
     },
-    // CHUNK-m1state (#2120, D-LABEL, appended)
-    /// A state condition over a count of permanents (CR 603.8): the objects of
-    /// the set, compared with the number, tested when the state-based action
-    /// pass runs: "when you control no Islands" is `(set, Eq, 0)`.
-    StateCount(Box<ObjSet>, Cmp, i32),
     /// A player of the set commits a crime (CR 700.13, 603.2): "whenever you
     /// commit a crime". One occurrence however many targets qualify.
     CommitsCrime(PlayerSet),
@@ -269,8 +276,8 @@ pub enum TriggerEvent {
     /// only creature declared as an attacker in that declaration. A creature
     /// put onto the battlefield attacking was never declared (CR 508.4): it
     /// neither ends "alone" nor is alone. Tested once, as attackers are
-    /// declared; one that leaves afterwards undoes nothing.
-    AttacksAlone(Filter),
+    /// declared; one that leaves afterwards undoes nothing. [`Alone`] says among whom.
+    AttacksAlone(Filter, Alone),
     /// A player of a set puts a copy of a spell on the stack (CR 707.10, 603.2):
     /// the set is who controls the copy, the filter what the copy must be. A copy
     /// is never cast, so a cast event does not hear it; a copied ability is no
@@ -369,8 +376,8 @@ pub enum TriggerEvent {
     /// planeswalker they control": once for each player the declaration
     /// attacks, a planeswalker's controller included when `walkers`, with
     /// `min` or more attackers passing `attackers` against that player
-    /// (CR 508.3b, 603.2c). `opponents` leaves out the trigger's controller and
-    /// their planeswalkers. A battle is never a defender here (CR 310.9d), and
+    /// (CR 508.3b, 603.2c). Only the defenders in `players` and their planeswalkers
+    /// are heard. A battle is never a defender here (CR 310.9d), and
     /// a creature put onto the battlefield attacking was never declared (CR
     /// 508.4). `AttacksPlayer` is this with neither flag.
     AttacksEachDefender {
@@ -378,8 +385,8 @@ pub enum TriggerEvent {
         attackers: Filter,
         /// The least number of such attackers of one player, 1 or more.
         min: u8,
-        /// Only the controller's opponents count as defenders.
-        opponents: bool,
+        /// Which players count as defenders: all, your opponents, or you.
+        players: PlayerSet,
         /// A planeswalker's controller is attacked when it is.
         walkers: bool,
     }, // SIGN: #4969 part 1 (D-LABEL append)
@@ -482,6 +489,9 @@ pub enum TriggerEvent {
         cards: Filter,
         /// Only a card that was cycled.
         cycled: bool,
+        /// In a [`Self::Batch`]: "a player discards one or more cards", once for each player who
+        /// does (CR 603.2c), not once for them all.
+        by_player: bool,
     },
     // SIGN: gx-4e1d exploit (D-LABEL, appended)
     /// A creature passing the filter exploits a creature (CR 702.110b, 603.2):
@@ -509,11 +519,13 @@ pub enum TriggerEvent {
     // fam-events
     /// The source and at least `min - 1` other creatures attack: the source
     /// is declared and at least `min` declared attackers pass `attackers`, the
-    /// source counted (CR 508.3a, 603.2c).
+    /// source counted unless the filter leaves it out (CR 508.3a, 603.2c).
     AttacksTogether {
+        /// The source, or the creature it is attached to.
+        this: Filter,
         /// What each counted attacker must be; the source passes by it.
         attackers: Filter,
-        /// The least number of such attackers, 2 or more.
+        /// The least number of such attackers.
         min: u8,
     },
     // fam-records
@@ -529,6 +541,8 @@ pub enum TriggerEvent {
         players: PlayerSet,
         /// What the land must be, as it entered.
         objects: Filter,
+        /// Out of which zone; "from anywhere other than your hand" is any but that player's own hand.
+        from: PlayedFrom,
     },
     // fam-counters
     /// The Nth counter of a kind is put on an object (CR 122.7, 603.2): "when the fourth plan
@@ -543,4 +557,220 @@ pub enum TriggerEvent {
         /// N, 1 or more.
         nth: u8,
     },
+    // fam-events
+    /// A player taps an untapped permanent (CR 701.26a, 603.2): by the effect of a spell or an
+    /// ability they control, or their own permanent for a cost or an attack.
+    /// [`BecomesTapped`](Self::BecomesTapped) hears the same event whoever tapped it.
+    Taps {
+        /// Who taps it, whoever controls the permanent.
+        players: PlayerSet,
+        /// What the permanent must be.
+        objects: Filter,
+    },
+    /// A permanent leaves the battlefield without dying: for any zone but a graveyard (CR 603.6c,
+    /// 700.4).
+    LeavesAlive(Filter),
+    /// A player turns a permanent face up (CR 701.40b, 708.7): by the special action, or by the effect of a
+    /// spell or an ability they control. [`TurnedFaceUp`](Self::TurnedFaceUp) hears the same event whoever
+    /// did it.
+    TurnsFaceUp {
+        /// Who turns it, whoever controls the permanent.
+        players: PlayerSet,
+        /// What the permanent must be, face up.
+        objects: Filter,
+    },
+    /// A card becomes plotted (CR 702.170a, 702.170d).
+    BecomesPlotted(Filter),
+    /// No event: what a player may do with this card in their opening hand once every player has
+    /// kept (CR 103.6). `reveal`: the card is revealed and the body happens at once (CR 103.6b); else
+    /// the game begins with it on the battlefield and the body is empty (CR 103.6a). Not a triggered
+    /// ability: the row is only where the program keeps it, as for [`TriggerEvent::Room`].
+    OpeningHand {
+        /// Whether the card is revealed.
+        reveal: bool,
+    },
+    /// A player mills a card (CR 701.17a, 603.2), each card an occurrence of its own; a card an effect
+    /// puts into a graveyard from a library in any other way is not milled. The card is read where the
+    /// mill put it (CR 701.17c).
+    Mills {
+        /// Whose library the card is milled from.
+        players: PlayerSet,
+        /// What the milled card must be.
+        cards: Filter,
+        /// In a [`Self::Batch`]: "a player mills one or more cards", once for each player who does.
+        by_player: bool,
+    },
+    /// A player of `players` becomes the target of a spell or ability passing `of` (CR 603.2, 115.1), once
+    /// for each such player a spell or ability targets. The body's one object is that spell or ability, and
+    /// the event's player the one who controls it.
+    PlayerBecomesTarget {
+        /// Who must be targeted, relative to the trigger's controller.
+        players: PlayerSet,
+        /// What the spell or ability must be.
+        of: Filter,
+    },
+    /// A player of `players` activates an ability (CR 602.2), heard once its costs are paid, and one that is
+    /// no mana ability (CR 605.1a) unless `mana`. The body's one object is that ability and the event's player who activated it.
+    Activated {
+        /// Who activates it, relative to the trigger's controller.
+        players: PlayerSet,
+        /// What the ability's source must be, as it is or as it last existed (CR 113.7a).
+        source: Filter,
+        /// Only an ability of this sort.
+        sort: Option<super::AbilitySort>,
+        /// A mana ability too.
+        mana: bool,
+        /// What the ability must target (CR 115.9b), a [`Filter::HasTargetMatching`] or that and a player.
+        targets: Option<Filter>,
+    },
+    /// A player of the set does `deed` (CR 603.2), an occurrence of its own each time. No object.
+    Does(PlayerDeed, PlayerSet),
+    /// The Nth time in a turn that the inner event occurs, whoever does it (CR 603.2): "whenever the
+    /// first noncreature spell of a turn is cast". One count for all players, where
+    /// [`NthEachTurn`](Self::NthEachTurn) keeps one for each.
+    NthOfTurn(Box<TriggerEvent>, u8),
+    /// An object becomes attached to a permanent (CR 701.3a): moved onto it, or as it enters (CR 303.4f, 608.3c).
+    BecomesAttached {
+        /// What the attached object must be.
+        objects: Filter,
+        /// What the permanent must be; the body names it [`ObjRef::EventOther`](crate::filter::ObjRef).
+        hosts: Filter,
+    },
+    /// An object ceases to be attached to a permanent (CR 701.3d, 603.10c): it is moved to another, one of the two
+    /// leaves the battlefield, or an effect takes it off.
+    BecomesUnattached(Filter),
+    /// A declaration of attackers as a whole, once (CR 508.1, 508.3a, 603.2c): "whenever you attack with exactly two
+    /// creatures", "whenever all creatures you control attack". An attacker put onto the battlefield
+    /// attacking was never declared (CR 508.4).
+    AttacksWhole {
+        /// What each counted creature must be, whose it is included.
+        attackers: Filter,
+        /// What the count must be.
+        test: WholeAttack,
+    },
+    /// An object becomes renowned (CR 702.112b).
+    BecomesRenowned(Filter),
+    /// A creature evolves (CR 702.100b).
+    Evolves(Filter),
+    /// A creature does `deed` to another object (CR 603.2), an occurrence of its own for each creature.
+    ActsOn {
+        /// What it does.
+        deed: ObjectDeed,
+        /// What the creature must be.
+        objects: Filter,
+        /// What the other object must be; the body names it [`ObjRef::EventOther`](crate::filter::ObjRef).
+        others: Filter,
+    },
+    /// An Attraction is visited (CR 701.52a, 702.159a): one of its lit-up numbers was the result as its controller
+    /// rolled to visit; the event's amount is that number.
+    Visited(Filter),
+    /// A player puts a sticker on an object they own (CR 123.3, 123.3b). The event's amount is the kind of sticker:
+    /// 0 a name, 1 art, 2 an ability, 3 a power and toughness.
+    Stickered {
+        /// The kind it must be, `None` for any.
+        kind: Option<StickerKind>,
+        /// What the object must be, whose it is included.
+        on: Filter,
+    },
+    /// A permanent that is not saddled becomes so (CR 702.171b), the first time each turn: it stays saddled until the
+    /// turn ends.
+    BecomesSaddled(Filter),
+    /// "This ability triggers only once" around the inner event (CR 603.2h): an occurrence triggers it unless it has
+    /// triggered since its source became the object it is.
+    OnceEver(Box<TriggerEvent>),
+}
+
+/// A kind of sticker (CR 123.1) that a trigger of [`TriggerEvent::Stickered`] hears.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum StickerKind {
+    /// A name sticker.
+    Name,
+    /// An art sticker.
+    Art,
+    /// An ability sticker.
+    Ability,
+}
+
+/// What a creature does to another object that a trigger of [`TriggerEvent::ActsOn`] hears.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ObjectDeed {
+    /// It crews a Vehicle: it is tapped for the cost of its crew ability (CR 702.122b).
+    Crews,
+    /// It saddles a permanent: it is tapped for the cost of its saddle ability (CR 702.171c).
+    Saddles,
+    /// It enlists a creature: that one is tapped for its enlist cost (CR 702.154c).
+    Enlists,
+    /// It has its controller reveal a card as they draw it ([`Rule::RevealFirstDraw`](crate::rule::Rule), CR
+    /// 607.2d).
+    RevealsDrawn,
+    /// Its controller uses its [`Change::PlayLimited`](crate::change::Change) (CR 603.12); the other object is the
+    /// card played or cast.
+    LendsPlay,
+}
+
+/// What a player does or has happen to them that a trigger of [`TriggerEvent::Does`] hears.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PlayerDeed {
+    /// The Ring tempts them (CR 701.54d).
+    RingTempts,
+    /// They proliferate (CR 701.34a), also when they choose nothing.
+    Proliferates,
+    /// They complete a dungeon (CR 309.7).
+    CompletesDungeon,
+    /// They shuffle their library (CR 701.24a), also one of no card or one card (CR 701.24e).
+    Shuffles,
+    /// They win a coin flip (CR 705.2): one that they called, or that an effect says they win (CR 705.3).
+    WinsFlip,
+    /// They roll one or more dice (CR 706.1), once for each instruction to roll; the event's amount is the
+    /// highest result.
+    RollsDice,
+    /// They search their own library (CR 701.23a), whatever they find.
+    SearchesLibrary,
+    /// They discover (CR 701.57b); the event's amount is the number.
+    Discovers,
+    /// They investigate (CR 701.16a), once for each time.
+    Investigates,
+    /// They win a clash, with their own effect or another player's (CR 701.30d).
+    WinsClash,
+    /// They give a gift (CR 702.174c).
+    GivesGift,
+    /// They choose a creature as their Ring-bearer (CR 701.54a).
+    ChoosesRingBearer,
+    /// They become the monarch, who they were not (CR 726.1).
+    BecomesMonarch,
+    /// They collect evidence (CR 701.59a), as an instruction or as a cost.
+    CollectsEvidence,
+    /// They roll a die (CR 706.1), an occurrence for each die; the event's amount is its result.
+    RollsADie,
+    /// They roll to visit their Attractions (CR 701.52a); the event's amount is the result.
+    RollsToVisit,
+    /// They open an Attraction (CR 701.51c).
+    OpensAttraction,
+    /// They claim the prize of an Attraction (CR 702.159b).
+    ClaimsPrize,
+    /// They forage (CR 701.61a), as an instruction or as a cost.
+    Forages,
+    /// They manifest dread (CR 701.62b), whatever of it was done; the event's objects are the cards they put into
+    /// their graveyard as they did.
+    ManifestsDread,
+}
+
+/// Where a [`TriggerEvent::PlaysLand`] takes the land from (CR 305.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PlayedFrom {
+    /// Any zone.
+    Anywhere,
+    /// Exile.
+    Exile,
+    /// Any zone but the player's own hand.
+    NotHand,
+}
+
+/// The test of a [`TriggerEvent::AttacksWhole`], one attacker of the kind or more beside it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum WholeAttack {
+    /// So many attack, no more and no fewer.
+    Exactly(u8),
+    /// None of the kind stays out of the attack.
+    All,
 }

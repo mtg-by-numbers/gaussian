@@ -90,6 +90,8 @@ pub enum RedirectTo {
     // fam-replace (appended)
     /// The object this names as the effect is made (CR 611.2c, 614.9).
     Object(crate::filter::ObjRef),
+    /// The controller of the permanent the replacement's source is attached to (CR 614.9).
+    HostController,
 }
 
 /// Which damage a prevention applies to (CR 120.2, 510.2). M1P-0d.
@@ -120,6 +122,11 @@ pub enum DamageHow {
     // fam-replace (appended)
     /// All but so much of it is prevented (CR 615.1).
     PreventAllBut(u8),
+    /// It can't be prevented (CR 615.12): no replacement, but settled before any of them.
+    CantBePrevented,
+    // numbers (appended)
+    /// Half of it is prevented, rounded down; the rest is dealt (CR 615.1).
+    PreventHalfDown,
 }
 
 /// A static change of damage of one class, over any source filter and
@@ -189,8 +196,56 @@ pub struct MadeReplacement {
     pub until: crate::continuous::Duration,
     /// Its first use ends it: "the next time" (CR 615.8).
     pub once: bool,
-    /// It is used up by that much damage: "the next N damage" (CR 615.7).
+    /// That one use is all the damage of one time, whatever its sources are, not the damage of one of
+    /// them: "the next time damage would be dealt to this creature" (CR 614.1a, 616.1).
+    pub whole: bool,
+    /// It is used up by that much damage: "the next N damage" (CR 615.7); of [`MadeChange::More`], what is added.
     pub amount: Option<crate::value::Value>,
+    /// The damage sources its controller chooses the one source of the event among as the effect is made
+    /// (CR 609.7a); `event` then names it as the pick just made. `None` when nothing is chosen.
+    pub chosen: Option<crate::filter::Filter>,
+    /// What its controller does right after damage was prevented this way, beside `change`, which is then a
+    /// prevention alone (CR 615.5); `None` when the change says all of it.
+    pub then: Option<Box<ShieldText>>,
+}
+
+/// The text that follows damage a [`MadeReplacement`] prevented, whose amount is its event's (CR 615.5).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ShieldText {
+    /// What is done.
+    pub text: crate::effect::Body,
+    /// The object or player that the text calls [`ObjRef::EventOther`](crate::filter::ObjRef::EventOther).
+    pub about: ShieldTextOf,
+}
+
+/// Whom a [`ShieldText`] is about, and how often it is followed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ShieldTextOf {
+    /// The target of this number, as the effect was made: once for all the damage of one time.
+    Target(u8),
+    /// The source of the damage: once for each source.
+    DamageSource,
+}
+
+/// A replacement worded as a permanent's own is ("if you would draw a card, ... instead"), made by
+/// a resolving spell or ability ([`Effect::MakePrinted`](crate::effect::Effect::MakePrinted);
+/// CR 611.2, 614.1).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct MadePrinted {
+    /// What a permanent with these words has.
+    pub repl: crate::ability::Repl,
+    /// The one player the effect names, whom [`repl`](Self::repl) then calls an opponent; `None`
+    /// when it names nobody but its controller.
+    pub on: Option<crate::filter::PlayerRef>,
+    /// The one object the effect names as the effect is made, which [`repl`](Self::repl) then calls its own
+    /// source (CR 611.2c); `None` when it names none.
+    pub it: Option<crate::filter::ObjRef>,
+    /// When it ends (CR 611.2a).
+    pub until: crate::continuous::Duration,
+    /// Its first use ends it: "the next time".
+    pub once: bool,
+    /// That one use is all the damage of one time ([`MadeReplacement::whole`]).
+    pub whole: bool,
 }
 
 /// The event a [`MadeReplacement`] replaces.
@@ -244,6 +299,8 @@ pub enum MadeChange {
     Edit(DamageHow),
     /// It is dealt to this instead (CR 614.9).
     Redirect(RedirectTo),
+    /// That much damage plus [`MadeReplacement::amount`] is dealt, each time (CR 614.1a).
+    More,
 }
 
 /// What follows damage a [`MadeReplacement`] prevented (CR 615.5).
@@ -271,10 +328,28 @@ pub struct DamageBody {
     pub players: Option<crate::filter::PlayerSet>,
     /// Combat damage, noncombat damage or both (CR 120.2).
     pub kind: DamageClass,
-    /// The damage is prevented (CR 615.1); otherwise something else happens instead (CR 614.6).
+    /// Which damage of these it applies to, of one source to one recipient.
+    pub when: BodyWhen,
+    /// The damage is prevented (CR 615.1), all of it but for a [`BodyAct::PreventSome`]; otherwise
+    /// something else happens instead (CR 614.6).
     pub prevents: bool,
     /// What happens, in printed order.
     pub steps: Vec<BodyStep>,
+}
+
+/// A fact of the damage itself that a [`DamageBody`] asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum BodyWhen {
+    /// None: any damage.
+    Always,
+    /// That much damage or more.
+    AtLeast(u8),
+    /// That much damage or less.
+    AtMost(u8),
+    /// Damage to an object by another one that shares a colour with it (CR 105.2).
+    SharesColour,
+    /// Less damage than the number its [`BodyAct::SetTo`] makes of it.
+    BelowSet,
 }
 
 /// One step of a [`DamageBody`], done `times` times the damage plus `fixed`.
@@ -307,6 +382,37 @@ pub enum BodyAct {
     Draw,
     /// The controller gains life (CR 119.3).
     GainLife,
+    /// That much damage plus the number is dealt (CR 614.1a).
+    More(BodyNumber),
+    /// The number of the damage is prevented, the rest is dealt (CR 615.1).
+    PreventSome(BodyNumber),
+    /// The damage becomes the step's fixed number (CR 614.1a).
+    Set,
+    /// What the damage would be dealt to is shuffled into its owner's library (CR 701.24).
+    ShuffleIn,
+    /// The damage is dealt, and what was marked on the object before is removed (CR 120.6).
+    Heal,
+    /// The controller of the damage's source draws cards (CR 121.1).
+    DealerDraws,
+    // fam-replace (appended)
+    /// The controller follows this text right after the damage of that time, whose amount is its event's
+    /// (CR 615.5): it may ask a player and read what it did. The step is the only one of its body.
+    Run(Box<crate::effect::Body>),
+    /// What the damage would be dealt to is destroyed (CR 701.8a).
+    Destroy,
+    /// The damage becomes the number (CR 614.1a).
+    SetTo(BodyNumber),
+}
+
+/// A number read as the damage would be dealt (CR 614.6, 615.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum BodyNumber {
+    /// The counters of a kind on the permanent the replacement belongs to (CR 122.1).
+    Counters(crate::effect::Counter),
+    /// The power of that permanent (CR 208.1).
+    Power,
+    /// The creatures its controller controls (CR 109.2).
+    Creatures,
 }
 
 /// Whom or what a [`BodyAct`] is about.

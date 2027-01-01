@@ -1,0 +1,73 @@
+# Four seats. CR 614.12: a real {3}{U} 0/0 flash creature (Oracle id
+# 6c540822-4ceb-4ebf-b777-da172ada3f1b) may enter as a copy of an artifact or
+# creature its controller controls. Flashed in on p2's turn, it offers p1's
+# noncreature artifact (not p2's creature), enters as a noncreature artifact
+# copy without dying as 0/0, while a second copy declining to copy dies to
+# state-based actions.
+scenario real-std-flash-clone-own-artifact-only-6c540822-a1
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag oracle replacement clone flash artifact sba multiplayer
+def "Stand-in Mimic" oracle 6c540822-4ceb-4ebf-b777-da172ada3f1b
+def "Stand-in Bauble" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Bauble" as @art
+card p1 battlefield "Stand-in Shore" as @u1
+card p1 battlefield "Stand-in Shore" as @u2
+card p1 battlefield "Stand-in Shore" as @u3
+card p1 battlefield "Stand-in Shore" as @u4
+card p1 battlefield "Stand-in Shore" as @u5
+card p1 battlefield "Stand-in Shore" as @u6
+card p1 battlefield "Stand-in Shore" as @u7
+card p1 battlefield "Stand-in Shore" as @u8
+card p1 hand "Stand-in Mimic" as @c1
+card p1 hand "Stand-in Mimic" as @c2
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c1 pay @u1 pay @u2 pay @u3 pay @u4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @art
+not-offered choose @foe
+
+[actions]
+p1 choose @art
+
+[expect]
+zone @c1 battlefield
+has-type @c1 artifact
+not-type @c1 creature
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c2 pay @u5 pay @u6 pay @u7 pay @u8
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+zone @c2 graveyard

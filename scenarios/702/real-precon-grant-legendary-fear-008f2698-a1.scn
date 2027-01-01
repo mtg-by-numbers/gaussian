@@ -1,0 +1,70 @@
+# Four seats. CR 702.36a: a real legendary land (Oracle id
+# 008f2698-1721-45a3-8353-10f2f400dc8f) has an activated ability that grants
+# target legendary creature fear until end of turn. Nonlegendary creatures
+# cannot be targeted; once granted fear, the legendary attacker cannot be
+# blocked by a green nonartifact creature, while black and artifact creatures
+# can block it.
+scenario real-precon-grant-legendary-fear-008f2698-a1
+cites 702.36a
+source cr-rule 702.36a
+seats 4
+format commander
+tag oracle precon multiplayer fear activated combat
+def "Stand-in Land" oracle 008f2698-1721-45a3-8353-10f2f400dc8f
+def "Stand-in Hero" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Cleric" oracle a4fed66f-ef3c-4547-8612-46e65d63ef1f
+def "Stand-in Golem" oracle 7d592d5b-95cf-4416-9ade-1c23a8ba01d1
+
+[setup]
+card p1 battlefield "Stand-in Land" as @land
+card p1 battlefield "Stand-in Hero" as @leg
+card p1 battlefield "Stand-in Bear" as @plain
+card p2 battlefield "Stand-in Bear" as @g_blk
+card p2 battlefield "Stand-in Cleric" as @b_blk
+card p2 battlefield "Stand-in Golem" as @a_blk
+mana p1 {B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @land ability 1
+
+[expect]
+offered target @leg
+not-offered target @plain
+
+[actions]
+p1 choose target @leg
+
+[expect]
+stack 1
+tapped @land
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @leg p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+not-offered block @g_blk @leg
+offered block @b_blk @leg
+offered block @a_blk @leg

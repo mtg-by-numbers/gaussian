@@ -1,0 +1,36 @@
+# The loss of abilities was there before the creature that gives instants and sorceries lifelink (3ca07da2):
+# a spell cast after it deals damage without lifelink.
+scenario a-real-given-lifelink-is-not-on-a-spell-under-an-older-loss-of-abilities
+cites 611.3a 613.8a
+source cr-rule 611.3a
+seats 4
+format commander
+tag oracle multiplayer
+def "Bright Knight" oracle 3ca07da2-29a1-40ce-a7f3-4838e95ca1d9
+def "Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Grey Quiet" oracle c1cbbda0-e02b-4b9c-8669-ea87ca629520
+
+[setup]
+autopay
+card p1 battlefield "Grey Quiet" as @hush
+card p1 battlefield "Bright Knight" as @giver
+card p1 hand "Spark" as @one
+mana p1 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @one graveyard
+life p3 37
+life p1 40

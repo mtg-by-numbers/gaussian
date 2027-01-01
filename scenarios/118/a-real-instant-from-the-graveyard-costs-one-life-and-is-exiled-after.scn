@@ -1,0 +1,60 @@
+# In p1's turn an instant card of the graveyard is cast for one life more, and is exiled rather than put there again. A
+# creature card is not cast, nor an instant card in the turn of another player.
+scenario a-real-instant-from-the-graveyard-costs-one-life-and-is-exiled-after
+cites 118.3 614.6
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Stand-in Ember" oracle 2de138b0-3159-4a0c-a474-a4e5600b2e51
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Ember" as @src
+card p1 graveyard "Stand-in Bolt" as @a
+card p1 graveyard "Stand-in Bolt" as @b
+card p1 graveyard "Stand-in Bear" as @c
+card p2 graveyard "Stand-in Bolt" as @d
+mana p1 {R}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @a grave-limited
+castable-as @b grave-limited
+not-castable-as @c grave-limited
+not-castable-as @d grave-limited
+
+[actions]
+p1 cast @a as grave-limited target p2
+
+[expect]
+life p1 39
+pool p1 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a exile
+life p2 37
+castable-as @b grave-limited
+
+[actions]
+p1 activate @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @src exile
+not-castable-as @b grave-limited

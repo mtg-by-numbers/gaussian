@@ -14,7 +14,7 @@ use gx_state::zone::status;
 use gx_view::derive::{Buffer, ViewId};
 
 use super::super::spend::{self, Way};
-use super::super::{Ctx, Flow, FrameRef, GameStore, StepError, question};
+use super::super::{Ctx, Flow, FrameRef, GameStore, StepError, player_rules, question};
 use super::{PLAN, stage};
 use crate::{act, mana};
 
@@ -22,7 +22,12 @@ use crate::{act, mana};
 /// and a creature not summoning sick unless it has haste (302.6, 702.10c).
 /// Reads the current `chars` view; callers pull `chars` first.
 #[inline]
-pub(super) fn can_tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control) fn can_tap<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
 ) -> bool {
@@ -45,6 +50,17 @@ pub(super) fn can_tap_status<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     can_tap_slow(cx, slot, st)
 }
 
+/// Whether the source in `slot` of an ability under way still pays its `{T}`: untapped. Whether it is summoning sick
+/// was asked as the ability was activated, and is not asked again when what gave it haste went for mana (CR 302.6,
+/// 602.2b, 602.5a).
+fn still_taps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> bool {
+    let st = (cx.g.regions().slots.get(usize::from(slot))).map(|s| s.status);
+    st.is_some_and(|st| can_tap_status(cx, slot, st & !status::SICK))
+}
+
 #[inline(never)]
 fn can_tap_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -54,14 +70,55 @@ fn can_tap_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if st & status::TAPPED != 0 && !tapped_haste_point(&cx.d.view(), usize::from(slot)) {
         return false;
     }
-    if st & status::SICK == 0 {
-        return true;
-    }
-    let v = cx.d.view();
-    gx_view::chars::sig_at(&v, slot as usize).is_none_or(|sig| {
+    settled(cx, slot, st)
+}
+
+/// Whether the permanent in `slot`, of status `st`, may pay `{T}` or `{Q}` as its ability is activated: no creature that
+/// is summoning sick, unless it has haste (CR 302.6, 702.10c) or its player may as though it had.
+#[inline]
+pub(super) fn settled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    st: u16,
+) -> bool {
+    st & status::SICK == 0 || awake(cx, slot)
+}
+
+/// Whether the permanent in `slot` can pay `{T}` now and needs no haste for it: a creature that came under its
+/// controller's control this turn can only as long as something lets it (CR 302.6, 702.10c).
+#[inline]
+pub(super) fn stays_ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> bool {
+    let s = cx.g.regions().slots.get(usize::from(slot));
+    let sick = s.is_some_and(|s| s.status & status::SICK != 0);
+    let creature = || {
+        gx_view::chars::sig_at(&cx.d.view(), usize::from(slot)).is_none_or(|sig| {
+            (sig >> gx_view::chars::sig::TYPES) as u16 & super::super::combat::ty::CREATURE != 0
+        })
+    };
+    !(sick && creature()) && can_tap(cx, slot)
+}
+
+/// [`settled`] of a permanent that came under its controller's control this turn.
+#[inline(never)]
+fn awake<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> bool {
+    // As [`player_rules::activates_hasty`], which most programs have no rule for.
+    let hasty = || {
+        cx.env.derive.prog.rare() & gx_prog::rare::WIDE_RULE != 0 && {
+            let (v, si) = (cx.d.view(), usize::from(slot));
+            player_rules::activates_hasty(cx.env.derive.prog, &*cx.g, &v, si)
+        }
+    };
+    gx_view::chars::sig_at(&cx.d.view(), usize::from(slot)).is_none_or(|sig| {
         let types = ((sig >> gx_view::chars::sig::TYPES) & 0xffff) as u16;
         types & super::super::combat::ty::CREATURE == 0
             || ((sig >> gx_view::chars::sig::KEYWORDS) as u64) & gx_view::chars::kw::HASTE != 0
+            || hasty()
     })
 }
 
@@ -90,7 +147,7 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 ) -> Result<bool, StepError> {
     if ab.tap || ab.cost != [0; 8] || !ab.costs.is_empty() {
         cx.pull(ViewId::Chars)?;
-        if ab.tap && (!can_tap(cx, src.slot) || super::costs::gone(cx, src)) {
+        if ab.tap && (!still_taps(cx, src.slot) || super::costs::gone(cx, src)) {
             return Ok(false);
         }
     }
@@ -154,6 +211,11 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     src: ObjRef,
     ab: &Ability<'_>,
 ) -> Result<Option<Flow>, StepError> {
+    // Engine point (CR 601.2f): the total is counted again as it is paid.
+    if gx_state::mutant::on("activation-total-counted-again") {
+        let t = super::costs::reduce::total(cx, seat, src.slot, ab)?;
+        cx.set(f.at as usize + PLAN, 8, u64::from_le_bytes(t))?;
+    }
     if asks(cx, f, src, ab)? {
         return Ok(Some(Flow::Decide(super::super::Ask {
             seat,
@@ -181,7 +243,7 @@ fn asks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     cx.pull(ViewId::Chars)?;
-    if ab.tap && !can_tap(cx, src.slot) {
+    if ab.tap && !still_taps(cx, src.slot) {
         return Ok(false);
     }
     if !ab.mana && question::packed::window::payable(cx, f) == Some(false) {
@@ -209,7 +271,7 @@ pub(in crate::control) fn pay_with<
         return Ok(false);
     };
     cx.pull(ViewId::Chars)?;
-    if ab.tap && !can_tap(cx, src.slot)
+    if ab.tap && !still_taps(cx, src.slot)
         || super::costs::needs_source(&ab) && super::costs::gone(cx, src)
     {
         return Ok(false);

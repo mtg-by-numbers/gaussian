@@ -153,6 +153,9 @@ macro_rules! forward_program {
         fn role_subtype(&$s) -> u16 {
             $inner.role_subtype()
         }
+        fn face_down_subtype(&$s, profile: u8) -> u16 {
+            $inner.face_down_subtype(profile)
+        }
         fn attachment_subtypes(&$s) -> [u16; 2] {
             $inner.attachment_subtypes()
         }
@@ -192,6 +195,9 @@ macro_rules! forward_program {
         fn has_entry_grants(&$s) -> bool {
             $inner.has_entry_grants()
         }
+        fn has_yard_entry_grants(&$s) -> bool {
+            $inner.has_yard_entry_grants()
+        }
         fn entry_grants(&$s, card: u16, face: u8) -> &[gx_prog::enter::Grant] {
             $inner.entry_grants(card, face)
         }
@@ -225,6 +231,9 @@ macro_rules! forward_program {
         fn cast_extra(&$s, card: u16, face: u8, record: u8) -> Option<&gx_prog::side::CastExtra> {
             $inner.cast_extra(card, face, record)
         }
+        fn words(&$s, card: u16, face: u8) -> u16 {
+            $inner.words(card, face)
+        }
         fn pick_rules(&$s, routine: u16) -> Option<&gx_prog::side::PickRules> {
             $inner.pick_rules(routine)
         }
@@ -254,6 +263,9 @@ macro_rules! forward_program {
         }
         fn prints_zero_mana(&$s, routine: u16) -> bool {
             $inner.prints_zero_mana(routine)
+        }
+        fn ability_sort(&$s, routine: u16) -> u8 {
+            $inner.ability_sort(routine)
         }
         fn mana_with_prev(&$s, routine: u16) -> bool {
             $inner.mana_with_prev(routine)
@@ -294,8 +306,14 @@ macro_rules! forward_program {
         fn once_with_prev(&$s, routine: u16) -> bool {
             $inner.once_with_prev(routine)
         }
+        fn once_ever(&$s, routine: u16) -> bool {
+            $inner.once_ever(routine)
+        }
         fn has_target_totals(&$s) -> bool {
             $inner.has_target_totals()
+        }
+        fn gives_split_second(&$s) -> bool {
+            $inner.gives_split_second()
         }
         fn has_hand_stack_reads(&$s) -> bool {
             $inner.has_hand_stack_reads()
@@ -317,6 +335,9 @@ macro_rules! forward_program {
         }
         fn has_graveyard_abilities(&$s) -> bool {
             $inner.has_graveyard_abilities()
+        }
+        fn gives_hand_abilities(&$s) -> bool {
+            $inner.gives_hand_abilities()
         }
         fn has_graveyard_triggers(&$s) -> bool {
             $inner.has_graveyard_triggers()
@@ -360,6 +381,9 @@ macro_rules! forward_program {
         fn has_plot(&$s) -> bool {
             $inner.has_plot()
         }
+        fn plots_from_top(&$s) -> bool {
+            $inner.plots_from_top()
+        }
         fn plot_cost(&$s, card: u16) -> Option<gx_prog::spell::Pips> {
             $inner.plot_cost(card)
         }
@@ -393,11 +417,23 @@ macro_rules! forward_program {
         fn madness_x(&$s, card: u16, face: u8) -> u8 {
             $inner.madness_x(card, face)
         }
+        fn has_first_tap(&$s) -> bool {
+            $inner.has_first_tap()
+        }
+        fn has_first_counter(&$s) -> bool {
+            $inner.has_first_counter()
+        }
+        fn has_activated_trigger(&$s) -> bool {
+            $inner.has_activated_trigger()
+        }
         fn has_miracle(&$s) -> bool {
             $inner.has_miracle()
         }
         fn miracle(&$s, card: u16, face: u8) -> bool {
             $inner.miracle(card, face)
+        }
+        fn gives_miracle(&$s, card: u16, face: u8) -> bool {
+            $inner.gives_miracle(card, face)
         }
         fn has_rebound(&$s) -> bool {
             $inner.has_rebound()
@@ -417,14 +453,26 @@ macro_rules! forward_program {
         fn casting(&$s, card: u16, face: u8) -> &[gx_prog::casting::Casting] {
             $inner.casting(card, face)
         }
+        fn added_cost(&$s, n: u8) -> Option<(u16, u8, u8)> {
+            $inner.added_cost(n)
+        }
         fn has_restricted_mana(&$s) -> bool {
             $inner.has_restricted_mana()
         }
-        fn mana_subtypes(&$s) -> &[u16] {
-            $inner.mana_subtypes()
+        fn mana_only(&$s) -> &[gx_prog::mana_only::Row] {
+            $inner.mana_only()
+        }
+        fn mana_tells_copies_apart(&$s) -> bool {
+            $inner.mana_tells_copies_apart()
         }
         fn mana_riders(&$s) -> &[gx_prog::mana_rider::Row] {
             $inner.mana_riders()
+        }
+        fn rare_counters(&$s) -> &[u8] {
+            $inner.rare_counters()
+        }
+        fn mana_sources(&$s) -> &[gx_prog::filter::Filter] {
+            $inner.mana_sources()
         }
         fn has_rules(&$s) -> bool {
             $inner.has_rules()
@@ -447,11 +495,17 @@ macro_rules! forward_program {
         fn has_player_rules(&$s) -> bool {
             $inner.has_player_rules()
         }
+        fn has_search_top(&$s) -> bool {
+            $inner.has_search_top()
+        }
         fn has_turn_rules(&$s) -> bool {
             $inner.has_turn_rules()
         }
         fn has_play_permits(&$s) -> bool {
             $inner.has_play_permits()
+        }
+        fn has_loyalty_grants(&$s) -> bool {
+            $inner.has_loyalty_grants()
         }
         fn has_retain_mana(&$s) -> bool {
             $inner.has_retain_mana()
@@ -465,16 +519,25 @@ macro_rules! forward_program {
         fn has_spell_copy(&$s) -> bool {
             $inner.has_spell_copy()
         }
+        fn links_cards(&$s) -> bool {
+            $inner.links_cards()
+        }
+        fn some_routine(&$s, is: &mut dyn FnMut(u16) -> bool) -> bool {
+            $inner.some_routine(is)
+        }
         fn has_source_pick(&$s) -> bool {
             $inner.has_source_pick()
         }
         fn has_source_while(&$s) -> bool {
             $inner.has_source_while()
         }
+        fn has_delayed_source(&$s) -> bool {
+            $inner.has_delayed_source()
+        }
         fn player_rules(&$s, card: u16, face: u8) -> &[gx_prog::player_rule::PlayerRule] {
             $inner.player_rules(card, face)
         }
-        fn cant_be_countered(&$s, card: u16, face: u8) -> bool {
+        fn cant_be_countered(&$s, card: u16, face: u8) -> Option<&gx_prog::spell::Cond> {
             $inner.cant_be_countered(card, face)
         }
         fn trigger_cant_be_countered(&$s, routine: u16) -> bool {
@@ -513,8 +576,14 @@ macro_rules! forward_program {
         fn creature_rank(&$s, id: u16) -> u8 {
             $inner.creature_rank(id)
         }
+        fn typed_mana_asks(&$s) -> u8 {
+            $inner.typed_mana_asks()
+        }
         fn chosen_type_mana(&$s) -> bool {
             $inner.chosen_type_mana()
+        }
+        fn typed_mana(&$s) -> &[gx_prog::mana_only::Typed] {
+            $inner.typed_mana()
         }
         fn is_creature_subtype(&$s, id: u16) -> bool {
             $inner.is_creature_subtype(id)
@@ -549,11 +618,26 @@ macro_rules! forward_program {
         fn granted_protection_filter(&$s, id: u8) -> Option<&gx_prog::filter::Filter> {
             $inner.granted_protection_filter(id)
         }
+        fn granted_protection_keeps(&$s, id: u8) -> u8 {
+            $inner.granted_protection_keeps(id)
+        }
         fn granted_static(&$s, routine: u16) -> Option<$crate::ce::part::GrantedStatic<'_>> {
             $inner.granted_static(routine)
         }
         fn gives_cast_ban(&$s) -> bool {
             $inner.gives_cast_ban()
+        }
+        fn gives_wide_rule(&$s) -> bool {
+            $inner.gives_wide_rule()
+        }
+        fn effects_bar_targets(&$s) -> bool {
+            $inner.effects_bar_targets()
+        }
+        fn gives_replacement(&$s) -> bool {
+            $inner.gives_replacement()
+        }
+        fn gives_spell_cost(&$s) -> bool {
+            $inner.gives_spell_cost()
         }
         fn trigger_batch(&$s, routine: u16) -> bool {
             $inner.trigger_batch(routine)
@@ -588,6 +672,9 @@ macro_rules! forward_program {
         fn has_trigger_again(&$s) -> bool {
             $inner.has_trigger_again()
         }
+        fn has_made_trigger_rule(&$s) -> bool {
+            $inner.has_made_trigger_rule()
+        }
         fn trigger_again(&$s, card: u16, face: u8, k: u8) -> Option<gx_prog::again::Again> {
             $inner.trigger_again(card, face, k)
         }
@@ -597,8 +684,20 @@ macro_rules! forward_program {
         fn name_count(&$s) -> u32 {
             $inner.name_count()
         }
+        fn named_face(&$s, id: u32) -> Option<$crate::ce::part::Face> {
+            $inner.named_face(id)
+        }
+        fn numbered_name(&$s, number: u32) -> u32 {
+            $inner.numbered_name(number)
+        }
         fn has_cant_move(&$s) -> bool {
             $inner.has_cant_move()
+        }
+        fn has_cant_enter(&$s) -> bool {
+            $inner.has_cant_enter()
+        }
+        fn has_whole_draws(&$s) -> bool {
+            $inner.has_whole_draws()
         }
         fn has_repl_defs(&$s) -> bool {
             $inner.has_repl_defs()
@@ -636,6 +735,27 @@ macro_rules! forward_program {
         fn rare_scan(&$s) -> u32 {
             $inner.rare_scan()
         }
+        fn attraction_subtype(&$s) -> u16 {
+            $inner.attraction_subtype()
+        }
+        fn lights(&$s, card: u16, face: u8) -> u8 {
+            $inner.lights(card, face)
+        }
+        fn has_stickers(&$s) -> bool {
+            $inner.has_stickers()
+        }
+        fn counts_stickers(&$s) -> bool {
+            $inner.counts_stickers()
+        }
+        fn sticker_sheet(&$s, card: u16) -> Option<&gx_prog::sticker::Sheet> {
+            $inner.sticker_sheet(card)
+        }
+        fn name_words(&$s, name: u32) -> &[u16] {
+            $inner.name_words(name)
+        }
+        fn name_of(&$s, words: &[u16]) -> u32 {
+            $inner.name_of(words)
+        }
         fn has_sagas(&$s) -> bool {
             $inner.has_sagas()
         }
@@ -663,6 +783,12 @@ macro_rules! forward_program {
         fn trigger_door(&$s, card: u16, face: u8, i: u8) -> u8 {
             $inner.trigger_door(card, face, i)
         }
+        fn has_end_costs(&$s) -> bool {
+            $inner.has_end_costs()
+        }
+        fn end_cost(&$s, routine: u16, part: u8) -> Option<gx_prog::spell::Pips> {
+            $inner.end_cost(routine, part)
+        }
         fn has_bands(&$s) -> bool {
             $inner.has_bands()
         }
@@ -681,17 +807,14 @@ macro_rules! forward_program {
         fn has_damage_pairs(&$s) -> bool {
             $inner.has_damage_pairs()
         }
+        fn reads_combat_seats(&$s) -> bool {
+            $inner.reads_combat_seats()
+        }
         fn has_crimes(&$s) -> bool {
             $inner.has_crimes()
         }
         fn has_prevented_trigger(&$s) -> bool {
             $inner.has_prevented_trigger()
-        }
-        fn has_mutate(&$s) -> bool {
-            $inner.has_mutate()
-        }
-        fn mutate_target(&$s, card: u16) -> Option<&gx_prog::filter::Filter> {
-            $inner.mutate_target(card)
         }
         fn copy_except(&$s, id: u16) -> gx_prog::copy::CopyExcept {
             $inner.copy_except(id)
@@ -701,6 +824,33 @@ macro_rules! forward_program {
         }
         fn history_watches(&$s) -> &[gx_prog::spell::tally::Watch] {
             $inner.history_watches()
+        }
+        fn history_kept(&$s) -> &[gx_prog::spell::tally::Kept] {
+            $inner.history_kept()
+        }
+        fn reads_counters_put(&$s) -> bool {
+            $inner.reads_counters_put()
+        }
+        fn reads_fought(&$s) -> bool {
+            $inner.reads_fought()
+        }
+        fn reads_crewed(&$s) -> bool {
+            $inner.reads_crewed()
+        }
+        fn reads_base_size(&$s) -> bool {
+            $inner.reads_base_size()
+        }
+        fn reads_was_cast(&$s) -> bool {
+            $inner.reads_was_cast()
+        }
+        fn shares_target_types(&$s) -> bool {
+            $inner.shares_target_types()
+        }
+        fn reads_pairs(&$s) -> bool {
+            $inner.reads_pairs()
+        }
+        fn keeps_choices(&$s) -> bool {
+            $inner.keeps_choices()
         }
         fn reads_arrivals(&$s) -> bool {
             $inner.reads_arrivals()

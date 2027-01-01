@@ -17,7 +17,7 @@
 //! control" record, a `chars` pull only when one is live, and one watch
 //! walk. The fix adds one compare per round.
 
-use gx_state::event::{Event, EventKind as K};
+use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d06_layers::CeRecord;
@@ -69,8 +69,13 @@ fn stage_ends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Whether `rec`, stored with a "for as long as" duration, is no such effect and goes on while the
 /// permanent it tracks is phased out: the Ring-bearer designation, which ends only as the
-/// permanent leaves or changes controller (CR 701.54a, 702.26d).
-pub(in crate::control) fn outlasts_phasing(prog: &dyn Program, rec: &CeRecord) -> bool {
+/// permanent leaves or changes controller (CR 701.54a, 702.26d), and the haste of a creature cast by
+/// suspend, "until you lose control of" it (CR 702.62a): the only haste given with that duration.
+pub(crate) fn outlasts_phasing(prog: &dyn Program, rec: &CeRecord) -> bool {
+    if rec.routine == ce::BUILTIN_RIOT_HASTE_ROUTINE {
+        // Engine point (CR 702.26d): wrong, phasing out is a loss of control.
+        return !gx_state::mutant::on("phasing-ends-suspend-haste");
+    }
     // Engine point (CR 702.26d): wrong, it ends as well.
     !gx_state::mutant::on("phasing-ends-ring-bearer")
         && prog
@@ -81,7 +86,7 @@ pub(in crate::control) fn outlasts_phasing(prog: &dyn Program, rec: &CeRecord) -
 /// Engine point (CR 702.26f): wrong, an effect on a phased-out permanent,
 /// or that tracks one, waits for it to phase in rather than end. Debug builds only.
 #[cold]
-fn waits_point<G: GameStore>(g: &mut G, k: u16) -> bool {
+pub(crate) fn waits_point<G: EmitStore + ?Sized>(g: &mut G, k: u16) -> bool {
     if !gx_state::mutant::on("phased-out-effects-wait") {
         return false;
     }
@@ -93,7 +98,10 @@ fn waits_point<G: GameStore>(g: &mut G, k: u16) -> bool {
     };
     let source = matches!(
         rec.dur_kind,
-        dur::WHILE_PHASED_IN | dur::WHILE_CONTROLLED | dur::WHILE_TAPPED
+        dur::WHILE_PHASED_IN
+            | dur::WHILE_CONTROLLED
+            | dur::WHILE_TAPPED
+            | dur::WHILE_CONTROLLED_AND_TAPPED
     );
     [Some(rec.scope), source.then_some(rec.until)]
         .into_iter()
@@ -118,8 +126,9 @@ fn can_end<G: GameStore>(g: &mut G, at: Point) -> bool {
 }
 
 /// [`can_end`] for a turn that begins: a clock record can end there only as
-/// this seat's "until your next turn" (the one clock kind `ends_at` matches at
-/// `TurnBegins`, CR 611.2b), known from the `ce` header's seat mask unless a
+/// this seat's "until your next turn" or "until the end of your next turn" (the
+/// clock kinds `ends_at` matches at `TurnBegins`, CR 611.2b, 800.4m), or as a wait for the combat phase
+/// of a seat that has left; known from the `ce` header's seat mask unless a
 /// record was written since `ce` last built; a watched kind always can.
 #[inline]
 fn turn_can_end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -223,6 +232,112 @@ pub fn end_turn_start<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     end_rows(cx, f, n, Point::TurnBegins(seat))
 }
 
+/// CR 611.2a, 500.7: the effects made for the next turn of `seat`, which begins now, apply from here to the
+/// end of this turn; asked once what ended as it began has, a change of control too. Each is written again in its place, with the set it locked and the timestamp it had
+/// (CR 611.2c, 613.7b). The turn of a player who left does not begin: those end with it (CR 800.4m).
+///
+/// Cost: [`turn_can_end`] where nothing waits.
+pub fn wake<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<(), StepError> {
+    match turn_can_end(cx, seat) {
+        true => wake_all(cx, seat),
+        false => Ok(()),
+    }
+}
+
+/// [`wake`] where a record can wait for this turn.
+#[cold]
+#[inline(never)]
+fn wake_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<(), StepError> {
+    if cx.live_mask() & 1u8.checked_shl(u32::from(seat)).unwrap_or(0) == 0 {
+        return Ok(());
+    }
+    write_again(cx, |g, from| ce::wakes(g, seat, from))
+}
+
+/// Writes each record that `next` gives, from an index on, again in its place as what it gives, with the set it locked
+/// and the timestamp it had (CR 611.2c, 613.7b).
+fn write_again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    next: impl Fn(&G, usize) -> Option<(usize, gx_state::store::d06_layers::CeRecord)>,
+) -> Result<(), StepError> {
+    use gx_state::event::emit::{CE_ADD_KEEP_TS, RECORD_WORDS, ce_scope, record_to_words};
+    let (mut batch, mut from) = (None, 0);
+    while let Some((k, now)) = next(&*cx.g, from) {
+        let mut words = [0u16; RECORD_WORDS + 2 * crate::exec::effect::LOCKED_WORDS_MAX];
+        record_to_words(&now, &mut words);
+        let mut used = RECORD_WORDS;
+        if let Some(s) = ce_scope::set(now.scope) {
+            let r = cx.g.regions();
+            let n = r.locked.len() / ce_scope::SETS as usize;
+            let held = r.locked.get(s * n..(s + 1) * n).unwrap_or(&[]);
+            let halves = held.iter().flat_map(|&w| [w as u16, (w >> 16) as u16]);
+            for (to, half) in words.iter_mut().skip(used).zip(halves) {
+                *to = half;
+            }
+            used += 2 * n;
+        }
+        let b = match batch {
+            Some(b) => b,
+            None => cx.batch()?,
+        };
+        batch = Some(b);
+        cx.emit_with(&Event::new(K::CeEnd, b).with_c(k as u32), &[])?;
+        let add = Event::new(K::CeAdd, b).with_c(k as u32);
+        let staged = words.get(..used).ok_or_else(|| full(used))?;
+        cx.emit_with(&add.with_flags(CE_ADD_KEEP_TS), staged)?;
+        from = k + 1;
+    }
+    Ok(())
+}
+
+/// CR 500.8, 611.2a: the effects made for the added combat phase that comes now, the one of `waiting`, apply from here
+/// to its end as it `begins`, and end with it when it is skipped (CR 500.11).
+#[cold]
+#[inline(never)]
+pub fn added_combat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    waiting: u32,
+    begins: bool,
+) -> Result<(), StepError> {
+    if begins {
+        return write_again(cx, |g, from| ce::wakes_in_combat(g, waiting, from));
+    }
+    let mut from = 0;
+    while let Some((k, _)) = ce::wakes_in_combat(&*cx.g, waiting, from) {
+        let b = cx.batch()?;
+        cx.emit_with(&Event::new(K::CeEnd, b).with_c(k as u32), &[])?;
+        from = k + 1;
+    }
+    Ok(())
+}
+
+/// CR 500.7, 611.2a: the effects made for the extra turn with `tag` apply from here to its end as
+/// it `begins`, and end with it when it is skipped or dropped (CR 500.11, 800.4j).
+#[cold]
+#[inline(never)]
+pub fn added_extra_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    tag: u32,
+    begins: bool,
+) -> Result<(), StepError> {
+    if begins {
+        return write_again(cx, |g, from| ce::wakes_in_extra_turn(g, tag, from));
+    }
+    let mut from = 0;
+    while let Some((k, _)) = ce::wakes_in_extra_turn(&*cx.g, tag, from) {
+        let b = cx.batch()?;
+        cx.emit_with(&Event::new(K::CeEnd, b).with_c(k as u32), &[])?;
+        from = k + 1;
+    }
+    Ok(())
+}
+
 /// Stages from row `n` a `LinkClear` for each player-rule row that lasts until
 /// its seat's next turn (`marks::turn_rule::UNTIL_TURN`) and belongs to `seat`
 /// (every seat for `None`); returns the new row count. One free-mask test with
@@ -301,30 +416,6 @@ fn end_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Err(full(MAX_END_ROUNDS * ENDS))
 }
 
-/// [`end_durations`] at a check, again until nothing more ends: with the control of a permanent
-/// also ends what lasts for as long as that is controlled (CR 611.2b, 502.3). The state-based
-/// checks do this by being repeated; the untap step has none.
-///
-/// Every round but the last ends a live record, so there are no more rounds than records and
-/// one; past that is a counted stall.
-pub(super) fn end_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: u16,
-) -> Result<(), StepError> {
-    let rounds = cx.g.regions().ce.len() + 1;
-    for _ in 0..rounds {
-        if !can_end(cx.g, Point::Check) {
-            return Ok(());
-        }
-        let (waits, ended) = end_rows(cx, f, 0, Point::Check)?;
-        // Engine point (CR 611.2b): wrong, the first round is the only one.
-        if waits || !ended || gx_state::mutant::on("phasing-ends-one-link") {
-            return Ok(());
-        }
-    }
-    Err(full(rounds))
-}
-
 /// Bound on [`end_after`]'s rounds: every live record, [`ENDS`] at a time,
 /// plus the round the first rows may fill.
 const MAX_END_ROUNDS: usize = 65;
@@ -359,12 +450,19 @@ pub(super) fn wear_off<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     // The header's damaged count (D-P3): with no slot damaged or marked,
     // the battlefield walk is skipped; otherwise it is as before.
     if cx.g.regions().header.damaged != 0 {
+        let may_stay = cx.env.derive.prog.rare() & gx_prog::rare::WIDE_RULE != 0;
+        if may_stay {
+            cx.pull(ViewId::Chars)?;
+        }
         let bf = zone::battlefield(cx.layout_seats());
         let mut i = 0;
         while let Some((o, st, _, dmg)) = entry(cx.g, bf, i) {
             i += 1;
             // Engine point (CR 703.4p): wrong, the cleanup removes no marked damage.
             if dmg == 0 && st & status::DEATHTOUCHED == 0 || gx_state::mutant::on("damage-kept") {
+                continue;
+            }
+            if may_stay && stays_damaged(cx, usize::from(o.slot)) {
                 continue;
             }
             stage(cx, n, Event::new(K::ClearDamage, 0).with_a(o.to_u32()))?;
@@ -378,7 +476,28 @@ pub(super) fn wear_off<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         n = stage_rule_ends(cx, n, None)?;
     }
     n = stage_attack_row_ends(cx, n)?;
-    end_after(cx, f, n, Point::Cleanup)
+    let at = cleanup(cx.g);
+    end_after(cx, f, n, at)
+}
+
+/// Whether a permanent says that the damage marked on the one in slot `si` isn't removed now (CR 101.2, 514.2). One
+/// that is phased out says nothing (CR 702.26b). The caller has pulled `chars`.
+#[cold]
+#[inline(never)]
+fn stays_damaged<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    si: usize,
+) -> bool {
+    use gx_prog::player_rule::kind::DAMAGE_STAYS;
+    let (prog, v) = (cx.env.derive.prog, cx.d.view());
+    // Engine point (CR 514.2): wrong, the damage is removed all the same.
+    !gx_state::mutant::on("damage-that-stays-is-removed")
+        && crate::control::player_rules::names_object(prog, cx.g, &v, DAMAGE_STAYS, si)
+}
+
+/// The cleanup step of this turn, as a point where durations end.
+pub(super) fn cleanup<G: GameStore>(g: &mut G) -> Point {
+    Point::Cleanup(g.regions().turn_plan.turn_no)
 }
 
 /// CR 514.2, 611.2a: as the turn is cleaned up, the active seat's `ATTACK_NEXT_TURN`
@@ -412,6 +531,34 @@ fn stage_attack_row_ends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     }
 }
 
+/// CR 511.3, 702.154c: as the combat phase ends, clears [`marks::link::ENLISTED_BY`]
+/// rows so a later combat phase in the same turn starts fresh.
+fn stage_enlist_ends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    mut n: usize,
+) -> Result<usize, StepError> {
+    let r = cx.g.regions();
+    if none_used(r.links_free, r.links.len()) || crate::control::combat::history::any_combat() {
+        return Ok(n);
+    }
+    let mut from = 0;
+    loop {
+        let r = cx.g.regions();
+        let next = crate::marks::used_rows(r.links_free, r.links.len()).find(|&i| {
+            i >= from
+                && r.links
+                    .get(i)
+                    .is_some_and(|rec| rec.link == crate::marks::link::ENLISTED_BY)
+        });
+        let Some(i) = next else {
+            return Ok(n);
+        };
+        stage(cx, n, Event::new(K::LinkClear, 0).with_c(i as u32))?;
+        n += 1;
+        from = i + 1;
+    }
+}
+
 /// CR 511.3: as the combat phase ends, every combatant is removed from
 /// combat and "until end of combat" effects, shields among them, end, in one
 /// batch through `act`.
@@ -420,6 +567,9 @@ pub(super) fn end_combat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     f: u16,
 ) -> Result<bool, StepError> {
     let n = combat::end_rows(cx, 0)?;
+    let n = super::super::trigger::expire_combat(cx, n)?;
     let n = stage_shield_ends(cx, n, Ends::EndOfCombat)?;
-    end_after(cx, f, n, Point::EndOfCombat)
+    let n = stage_enlist_ends(cx, n)?;
+    let at = super::combat_ends(cx.g);
+    end_after(cx, f, n, at)
 }

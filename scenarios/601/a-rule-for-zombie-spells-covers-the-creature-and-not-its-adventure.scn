@@ -1,0 +1,46 @@
+# Its controller may cast Zombie spells from their graveyard this turn (Oracle id
+# 4f66489c-5a19-40ad-9126-461fa8231f1b). The creature card is a Zombie (Oracle id
+# 10c0f814-e302-49ff-aded-1b8d8424fd60); its Adventure is an instant that is none (CR 601.3e, 716.3).
+# Neither half of a split card is one (Oracle id ae92942b-919c-4ea9-b693-85fcef765d5a).
+scenario a-rule-for-zombie-spells-covers-the-creature-and-not-its-adventure
+cites 601.3e
+source cr-rule 601.3e
+seats 2
+format duel
+tag cast graveyard adventure loyalty oracle
+def "Stand-in Walker" oracle 4f66489c-5a19-40ad-9126-461fa8231f1b
+def "Grave Knight" oracle 10c0f814-e302-49ff-aded-1b8d8424fd60
+def "Burn Freeze" oracle ae92942b-919c-4ea9-b693-85fcef765d5a
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @walker counter loyalty 3
+card p1 graveyard "Grave Knight" as @knight
+card p1 graveyard "Burn Freeze" as @fi
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @walker ability 2
+p1 pass
+p2 pass
+p1 op ADD_MANA p1 139264
+p1 op ADD_MANA p1 139520
+p1 op ADD_MANA p1 139776
+p1 op ADD_MANA p1 140032
+p1 op ADD_MANA p1 140288
+
+[expect]
+castable-turn @knight
+not-castable-face @knight 1 inset
+not-castable-face @fi 1 half
+not-castable-face @fi 2 half
+
+[actions]
+p1 cast @knight as turn
+p1 pass
+p2 pass
+
+[expect]
+zone @knight battlefield

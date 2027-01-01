@@ -1,0 +1,36 @@
+# At the beginning of its controller's end step a target opponent may draw four cards (Oracle id ce70f16c).
+# This one says no: it gets two +1/+1 counters, and nothing is cast (CR 118.12, 608.2c).
+scenario a-real-opponent-who-draws-nothing-lets-the-spirit-grow
+cites 118.12
+source cr-rule 118.12
+seats 2
+format duel
+tag choice trigger oracle
+def "Stand-in Spirit" oracle ce70f16c-ea45-4f1d-aafb-34a5d05d31e7
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Spirit" as @spirit
+card p2 hand "Field Hound" as @theirs
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 choose target p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose no
+
+[expect]
+count p2 hand 1
+power @spirit 6
+zone @theirs hand

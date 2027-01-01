@@ -1,0 +1,64 @@
+# p1's artifact (Oracle id 220e3298) has three brick counters. One use exiles the top card of p1's library,
+# and p1 may cast it for nothing this turn. The next exiles a land, which p1 plays.
+scenario a-real-artifact-with-three-counters-lets-the-card-it-exiles-be-played-free
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag oracle permission exile cast multiplayer
+def "Counted Bricks" oracle 220e3298-1663-4731-b50f-247076e1328b
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Counted Bricks" as @v counter brick 3
+card p1 battlefield "Counted Bricks" as @u counter brick 3
+card p1 battlefield "Counted Bricks" as @t counter brick 2
+card p1 library "Moss Bear" as @b
+card p1 library "Red Peak" as @land
+card p1 library "Moss Bear" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @t 1
+
+[actions]
+p1 activate @v ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @u ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+castable-as @b plotted
+playable @land
+not-castable-as @c plotted
+
+[actions]
+p1 cast @b as plotted
+
+[expect]
+zone @b stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 play @land
+
+[expect]
+zone @b battlefield
+zone @land battlefield

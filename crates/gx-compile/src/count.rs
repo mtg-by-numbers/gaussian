@@ -15,12 +15,16 @@
 //! | 16 (with 21) | `COUNT_CMDR_CASTS`: under `COUNT_CMDR_MV`, the times the controller cast a commander from the command zone this game (CR 903.8) |
 //! | 0..8 (with 16, 21, not 17) | the controller's counters of this seat counter kind (CR 122.1) |
 //! | 17 (with 16, 21) | `COUNT_TURN_TALLY`: under `COUNT_CMDR_CASTS`, the controller's this-turn tally whose id is in bits 0..8 (CR 500.4) |
+//! | 9..13 (with 16, 21, not 17) | `COUNT_AMOUNT_SHIFT`: which other amount it is, of players, of the cards exiled with the source, of what is attached to its host, or of the object the part changes ([`amount`]), bits 0..8 its number |
+//! | 9..13 = 15, 0..8 = 4 (with 16, 21) | `of_it::FILTERED`: the permanents that pass the filter beside the static ([`size_filter`]), for a battlefield set no other bit says |
+//! | 9..13 = 15, 0..8 = 5 (with 16, 21) | `of_it::SHARING`: the other creatures with a property in common with the object the part changes; 32..40 the property, 40 "you control" ([`gx_prog::count::sharing_word`]) |
 //! | 23 | `COUNT_UNTAPPED`: the counted objects are untapped (CR 110.5) |
 //! | 24 | `COUNT_OTHER_SOURCE`: the count excludes the effect's source (CR 611.3a) |
 //! | 25 | `COUNT_OTHER_ATTACHED`: the count excludes the object the source is attached to (CR 301.5f, 303.4m) |
 //! | 26..32 | a keyword bit index + 1 the counted objects must have (0 none, CR 702) |
 //! | 32..48 | a subtype id (0 none, CR 205.3) |
 //! | 48..64 | card types the counted object must have none of (0 none, "noncreature") |
+//! | 48..57 (with `ext` bit 6, `EXT_FORM`) | a second form ([`gx_prog::count::form`]): the count is divided, by the number and rounding here (CR 107.1a) |
 //!
 //! `ext` bit 5 (`EXT_DISTINCT_TYPES`), with `COUNT_YARD`, makes the count the
 //! number of different card types among the graveyard cards (CR 205.2a); without
@@ -47,14 +51,19 @@
 //!
 //! Design: [06-layers.md](../../../docs/hld/06-layers.md), [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+pub(crate) mod amount;
 mod cda;
+mod chosen;
 pub use cda::{size_arg, size_arg_scaled};
 
 use crate::filter::{Refusal, Subtypes, type_bit};
 use crate::layout::keyword_bit;
 use crate::statics::{Op, PartRow, Scope};
-use gx_ir::arith::{DistinctProp, Expr};
+use gx_ir::arith::{DistinctProp, Expr, Round};
+use gx_ir::cda::CdaChange;
+use gx_ir::change::Change;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
+use gx_ir::statics::{StaticAbility, StaticCond};
 use gx_ir::value::Value;
 
 pub use gx_prog::count::{
@@ -65,8 +74,8 @@ pub use gx_prog::count::{
 };
 use gx_prog::count::{
     COUNT_DISTINCT_SHIFT, COUNT_FACE_DOWN, DISTINCT_COLOURS, DISTINCT_LAND_TYPES,
-    EXT_ATTACHED_SOURCE, EXT_COLOURS_SHIFT, EXT_COUNTERS, EXT_DISTINCT_TYPES, EXT_FLAGS, EXT_TOKEN,
-    SCALE_EXT, SCALE_MAX, SCALE_MIN, pack_scale,
+    EXT_ATTACHED_SOURCE, EXT_COLOURS_SHIFT, EXT_COUNTERS, EXT_DISTINCT_TYPES, EXT_FLAGS, EXT_FORM,
+    EXT_TOKEN, SCALE_EXT, SCALE_MAX, SCALE_MIN, divided_word, filtered_word, of_it, pack_scale,
 };
 
 /// The `COUNT_OTHER_*` code of a count that excludes the object the source is
@@ -148,9 +157,9 @@ fn distinct_types(set: &ObjSet, st: &Subtypes) -> Option<(u64, u16)> {
 /// permanents one battlefield set names (CR 305.6, 105.2, 604.3, 613.4c: "+1/+1
 /// for each basic land type among lands you control"): [`EXT_DISTINCT_TYPES`]
 /// with the property in `arg` bits 26..32, where a keyword test would be, so a
-/// set that tests a keyword is `None`. A static pump's alone: a
+/// set that tests a keyword is `None`. A static pump's, or a filter operand's: a
 /// characteristic-defining size does not read it.
-fn distinct_on_field(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
+pub(crate) fn distinct_on_field(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
     let Value::Expr(e) = v else {
         return None;
     };
@@ -257,11 +266,11 @@ fn pump_side(v: &Value) -> Option<(i16, i8, Option<&Value>)> {
     Some((i16::try_from(k).ok()?, times, n))
 }
 
-/// The layer-7c parts of a static pump whose sides read one count with signed
+/// The layer-7c parts of a static pump whose sides read a count with signed
 /// multipliers in `-8..=7`, each plus a constant (CR 107.1a, 613.4c): the
-/// constants' part, when there is one, then the count's. The count is any a
+/// constants' part, when there is one, then the count's, one for both sides or one for each. The count is any a
 /// characteristic-defining size packs ([`cda::size_base`]), the counters of one
-/// kind on the source, or the controller's commanders' casts or mana value.
+/// kind or of all on the source, the controller's or the opponents' own counters of a kind, or the controller's commanders' casts or mana value.
 /// `engine:static amount` for any other amount.
 pub fn pump_parts(
     power: &Value,
@@ -272,28 +281,168 @@ pub fn pump_parts(
     let refuse = || Refusal::from("engine:static amount");
     let (fp, sp, pv) = pump_side(power).ok_or_else(refuse)?;
     let (ft, sm, tv) = pump_side(toughness).ok_or_else(refuse)?;
-    let base = match (pv, tv) {
-        (Some(a), Some(b)) if a == b => a,
-        (Some(a), None) | (None, Some(a)) => a,
+    let counts = match (pv, tv) {
+        (Some(a), Some(b)) if a == b => vec![(a, (sp, sm))],
+        // "+X/+Y": one part for each side, both in layer 7c (CR 613.4c).
+        (Some(a), Some(b)) => vec![(a, (sp, 0)), (b, (0, sm))],
+        (Some(a), None) | (None, Some(a)) => vec![(a, (sp, sm))],
         _ => return Err(refuse()),
     };
-    let (op, ext) = counted_op(base, (sp, sm), st).ok_or_else(refuse)?;
     let mut parts = Vec::new();
     if (fp, ft) != (0, 0) {
         parts.push(PartRow::plain(Op::ModPt { p: fp, t: ft }, scope));
     }
-    parts.push(PartRow { op, scope, ext });
+    for (base, scale) in counts {
+        let (op, ext) = counted_op(base, scale, st).ok_or_else(refuse)?;
+        parts.push(PartRow { op, scope, ext });
+    }
     Ok(parts)
+}
+
+/// The filter of `v`, a number over a set of permanents, for a count by the filter beside the static
+/// (`gx_prog::count::of_it::FILTERED`), and the count's word: how many they are, or their mana values
+/// or counters together (CR 107.1a, 122.1, 202.3); `None` for any other number.
+fn by_filter<'a>(v: &'a Value, st: &Subtypes) -> Option<(&'a Filter, u64)> {
+    let (set, word) = match v {
+        Value::Count(set) => (&**set, filtered_word(of_it::EACH_ONE, 0)),
+        Value::Expr(e) => match &**e {
+            Expr::Sum(Prop::ManaValue, set) => (set, filtered_word(of_it::EACH_MANA_VALUE, 0)),
+            Expr::CountersIn(k, set) => {
+                let id = k.map_or(Ok(gx_prog::filter::atom::ANY_COUNTER), |k| {
+                    crate::routine::counter::of(k, st)
+                });
+                (set, filtered_word(of_it::EACH_COUNTERS, id.ok()?))
+            }
+            _ => return None,
+        },
+        _ => return None,
+    };
+    match set {
+        ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter,
+        } => Some((filter, word)),
+        _ => None,
+    }
+}
+
+/// The sizes a change gives, a pump's or a base size's.
+fn sizes(c: &Change) -> Vec<&Value> {
+    match c {
+        Change::PumpExpr { power, toughness } => vec![power, toughness],
+        Change::SetBasePtExpr { power, toughness } => power.iter().chain(toughness).collect(),
+        Change::Cda(x) => match &x.change {
+            CdaChange::SetBasePtCount(v)
+            | CdaChange::SetPowerCount(v)
+            | CdaChange::SetToughnessCount(v) => vec![v],
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    }
+}
+
+/// Adds the filters of the sets in `v` that are counted by one, wherever a multiplier, a divisor or a
+/// constant stands around them.
+fn counted_by_filter<'a>(v: &'a Value, st: &Subtypes, found: &mut Vec<&'a Filter>) {
+    if let Some((arg, _)) = cda::size_base(v, st) {
+        found.extend(by_filter(v, st).filter(|(_, w)| *w == arg).map(|(f, _)| f));
+        return;
+    }
+    let Value::Expr(e) = v else {
+        return;
+    };
+    if let Expr::Add(a, b) | Expr::Mul(a, b) | Expr::Div(a, b, _) = &**e {
+        counted_by_filter(a, st, found);
+        counted_by_filter(b, st, found);
+    }
+}
+
+/// The condition of static `s` that its row needs. Beside a size that counts by a filter, "as long as
+/// enchanted permanent is a creature" says nothing and leaves its place free: a permanent that is no
+/// creature has no power or toughness to change (CR 208.3).
+pub fn needed_cond<'a>(s: &'a StaticAbility, parts: &[PartRow]) -> Option<&'a StaticCond> {
+    let sizes_only = s.scope == gx_ir::statics::Scope::Attached
+        && parts.iter().all(|p| p.op.count_word().is_some());
+    let filtered = |p: &PartRow| p.op.count_word().is_some_and(gx_prog::count::counts_filter);
+    let creature = matches!(&s.cond, Some(StaticCond::HostMatches(f))
+        if **f == Filter::Type(gx_ir::filter::CardType::Creature));
+    let needless = creature && sizes_only && parts.iter().any(filtered);
+    s.cond.as_ref().filter(|_| !needless)
+}
+
+/// The filter that rides beside a static of changes `changes` and parts `parts`, `None` when no part
+/// counts by one. A static has one place for a filter, so a condition `cond` beside it or a second
+/// count refuses `engine:static count filter place`.
+pub fn size_filter(
+    changes: &[Change],
+    parts: &[PartRow],
+    cond: u8,
+    st: &Subtypes,
+) -> Result<Option<gx_prog::filter::Filter>, Refusal> {
+    let counts = |p: &PartRow| p.op.count_word().is_some_and(gx_prog::count::counts_filter);
+    if !parts.iter().any(counts) {
+        return Ok(None);
+    }
+    let mut found: Vec<&Filter> = Vec::new();
+    for v in changes.iter().flat_map(sizes) {
+        counted_by_filter(v, st, &mut found);
+    }
+    found.dedup();
+    match found.as_slice() {
+        [f] if cond == crate::statics::cond::NONE => crate::statics::size_gate(f, st).map(Some),
+        _ => Err("engine:static count filter place".into()),
+    }
+}
+
+/// The layer-7b parts of a static that sets base power and toughness, a side or both to a count or
+/// an amount (CR 613.4b: "has base power and toughness each equal to its mana value"): one part for
+/// both sides when they are one number, else one for each. The count is any [`cda::size_base`]
+/// packs; `engine:static set pt expr` for any other.
+pub fn set_parts(
+    power: Option<&Value>,
+    toughness: Option<&Value>,
+    st: &Subtypes,
+    scope: Scope,
+) -> Result<Vec<PartRow>, Refusal> {
+    let refuse = || Refusal::from("engine:static set pt expr");
+    let part = |v: &Value, sides: (bool, bool)| -> Result<PartRow, Refusal> {
+        if let Value::Fixed(n) = v {
+            let n = i16::try_from(*n).map_err(|_| refuse())?;
+            let op = if sides.0 {
+                Op::SetPower(n)
+            } else {
+                Op::SetToughness(n)
+            };
+            return Ok(PartRow::plain(op, scope));
+        }
+        let (arg, ext) = size_arg_scaled(v, st, sides).ok_or_else(refuse)?;
+        let which = u8::from(sides.0) | u8::from(sides.1) << 1;
+        Ok(PartRow {
+            op: Op::SetBasePtCount(arg, which),
+            scope,
+            ext,
+        })
+    };
+    match (power, toughness) {
+        (Some(p), Some(t)) if p == t => Ok(vec![part(p, (true, true))?]),
+        _ => power
+            .map(|p| part(p, (true, false)))
+            .into_iter()
+            .chain(toughness.map(|t| part(t, (false, true))))
+            .collect(),
+    }
 }
 
 /// The op and `ext` of `(p, t)` times the count `base` (CR 613.4c). The
 /// multipliers and the flag tests share `ext`'s high byte, so a flagged count
 /// carries its multipliers in the op ([`Op::ModPtCountBy`]).
 fn counted_op(base: &Value, (p, t): (i8, i8), st: &Subtypes) -> Option<(Op, u16)> {
-    let (arg, ext) = cda::size_base(base, st)
-        .or_else(|| counters_on_source(base))
+    let (arg, ext) = divided(base, st)
+        .or_else(|| cda::size_base(base, st))
+        .or_else(|| counters_on_source(base, st))
         .or_else(|| commander_casts(base).map(|a| (a, 0)))
-        .or_else(|| seat_counters(base).map(|a| (a, 0)))
+        .or_else(|| speed(base).map(|a| (a, 0)))
         .or_else(|| {
             (p == 1 && t == 1)
                 .then(|| commander_mv(base).map(|a| (a, 0)))
@@ -306,17 +455,42 @@ fn counted_op(base: &Value, (p, t): (i8, i8), st: &Subtypes) -> Option<(Op, u16)
     Some((Op::ModPtCount(arg), ext | scale))
 }
 
-/// The `(arg, ext)` of "the counters of one kind on the source" (CR 122.1,
-/// 604.3): the kind's counter id in `arg` and `EXT_COUNTERS`. A count of every
-/// kind, or of another object, is `None`.
-pub(crate) fn counters_on_source(v: &Value) -> Option<(u64, u16)> {
+/// The `(arg, ext)` of a count divided by a number of `2..=15` (CR 107.1a: "for every seven cards
+/// in your graveyard", "half the number of Forests you control, rounded up"). The divisor stands
+/// where the card types a counted object must lack do, so a count with those is `None`.
+fn divided(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
     let Value::Expr(e) = v else {
         return None;
     };
-    let Expr::CountersOn(Some(k), ObjRef::Source) = &**e else {
+    let Expr::Div(n, Value::Fixed(by @ 2..=15), round) = &**e else {
         return None;
     };
-    let id = crate::routine::counter::of(*k).ok()?;
+    let (arg, ext) = cda::size_base(n, st)?;
+    let free = arg >> COUNT_TYPES_NOT_SHIFT == 0 && ext & (EXT_FORM | SCALE_EXT) == 0;
+    let each = gx_prog::count::amount_each(arg);
+    let up = *round == Round::Up;
+    (free && !each).then(|| (divided_word(arg, *by as u8, up), ext | EXT_FORM))
+}
+
+/// The `(arg, ext)` of "the counters of one kind on the source" (CR 122.1,
+/// 604.3), or of every kind: the kind's counter id, or `ANY_COUNTER`, in `arg` and
+/// `EXT_COUNTERS`; and of a count of the source's name stickers (CR 123.6d), in the same form. A count of
+/// another object's is `None`.
+pub(crate) fn counters_on_source(v: &Value, st: &Subtypes) -> Option<(u64, u16)> {
+    let Value::Expr(e) = v else {
+        return None;
+    };
+    if let Expr::NameStickers(m, ObjRef::Source) = &**e {
+        let what = crate::routine::sticker::measure(*m);
+        return Some((gx_prog::count::stickers_arg(what), EXT_FLAGS | EXT_COUNTERS));
+    }
+    let Expr::CountersOn(k, ObjRef::Source) = &**e else {
+        return None;
+    };
+    let id = match k {
+        Some(k) => crate::routine::counter::of(*k, st).ok()?,
+        None => gx_prog::filter::atom::ANY_COUNTER,
+    };
     Some((u64::from(id), EXT_FLAGS | EXT_COUNTERS))
 }
 
@@ -330,17 +504,34 @@ fn commander_casts(v: &Value) -> Option<u64> {
     matches!(&**e, Expr::CommanderCasts(PlayerRef::You)).then_some(COUNT_CMDR_MV | COUNT_CMDR_CASTS)
 }
 
+/// The `arg` of the controller's speed (CR 702.179f, 604.3): an amount of the effect's
+/// controller, tagged with the fixed property id [`gx_prog::filter::prop::SPEED`].
+fn speed(v: &Value) -> Option<u64> {
+    let Value::Expr(e) = v else {
+        return None;
+    };
+    matches!(&**e, Expr::Speed(PlayerRef::You)).then(|| {
+        gx_prog::count::amount_word(gx_prog::count::amount::OF_IT, gx_prog::filter::prop::SPEED)
+    })
+}
+
 /// The `arg` of "the counters of one kind its controller has" (CR 122.1, 604.3): the kind's
-/// seat counter id in the low byte under the commander-casts word. Any other player is `None`.
+/// seat counter id in the low byte under the commander-casts word, with `COUNT_OPPONENTS` for
+/// "the counters of that kind your opponents have". Any other player is `None`.
 fn seat_counters(v: &Value) -> Option<u64> {
     let Value::Expr(e) = v else {
         return None;
     };
-    let Expr::PlayerCounters(k, PlayerSet::One(PlayerRef::You)) = &**e else {
+    let Expr::PlayerCounters(k, whose) = &**e else {
         return None;
     };
+    let whose = match whose {
+        PlayerSet::One(PlayerRef::You) => 0,
+        PlayerSet::Opponents(PlayerRef::You) => gx_prog::count::COUNT_OPPONENTS,
+        _ => return None,
+    };
     let id = crate::routine::counter::seat_of(*k).ok()?;
-    Some(COUNT_CMDR_MV | COUNT_CMDR_CASTS | u64::from(id))
+    Some(COUNT_CMDR_MV | COUNT_CMDR_CASTS | whose | u64::from(id))
 }
 
 /// The `arg` of "the controller's own this-turn tally" (CR 500.4, 604.3, 613.4c:
@@ -364,16 +555,16 @@ fn turn_tally(v: &Value) -> Option<u64> {
 
 /// The `arg` of the greatest mana value among the effect controller's
 /// commanders in whatever zone they are (CR 202.3, 903.3, 903.3e),
-/// when `v` is exactly `Expr::Most(ManaValue, Union[command, battlefield])`
-/// and each arm is "a commander you own". Any other set, property or
-/// aggregation is `None`.
+/// when `v` is `Expr::Most(ManaValue, Union[all seven zones])` (or the older
+/// two-arm command-and-battlefield union) and each arm is "a commander you
+/// own". Any other set, property or aggregation is `None`.
 ///
 /// The union is how the parser release reads "the greatest mana value among
 /// your commanders", a text that names no zone; the count therefore reads the
 /// commander wherever it is (CR 903.3e). No static pump in the release names
-/// the two zones in its text (CR 903.3d would then hold it to them); when the
-/// release tells the two texts apart, this takes the unzoned set and the
-/// zoned one gets its own bit.
+/// zones in its text (CR 903.3d would then hold it to them); when the release
+/// tells the two texts apart, this takes the unzoned set and the zoned one
+/// gets its own bit.
 fn commander_mv(v: &Value) -> Option<u64> {
     let Value::Expr(e) = v else {
         return None;
@@ -381,18 +572,29 @@ fn commander_mv(v: &Value) -> Option<u64> {
     let Expr::Most(Prop::ManaValue, ObjSet::Union(arms)) = &**e else {
         return None;
     };
-    let [a, b] = arms.as_slice() else {
-        return None;
-    };
-    let (za, zb) = (commander_zone(a)?, commander_zone(b)?);
-    ((za == Zone::Command && zb == Zone::Battlefield)
-        || (za == Zone::Battlefield && zb == Zone::Command))
-        .then_some(COUNT_CMDR_MV)
+    let zones = arms
+        .iter()
+        .map(commander_zone)
+        .collect::<Option<Vec<Zone>>>()?;
+    let mut all = zones;
+    all.sort_unstable();
+    let mut every = [
+        Zone::Library,
+        Zone::Hand,
+        Zone::Battlefield,
+        Zone::Graveyard,
+        Zone::Stack,
+        Zone::Exile,
+        Zone::Command,
+    ];
+    every.sort_unstable();
+    let two = [Zone::Battlefield, Zone::Command];
+    (all == every || all == two).then_some(COUNT_CMDR_MV)
 }
 
-/// The zone a commander set names: a command-zone or battlefield set, over
-/// every player's objects, whose filter is "a commander you own" and the
-/// zone's card or permanent kind (CR 903.3).
+/// The zone a commander set names: a zone set over every player's objects,
+/// whose filter is "a commander you own" and the zone's card or permanent
+/// kind (CR 903.3).
 fn commander_zone(s: &ObjSet) -> Option<Zone> {
     let ObjSet::Zone {
         zone,
@@ -402,7 +604,7 @@ fn commander_zone(s: &ObjSet) -> Option<Zone> {
     else {
         return None;
     };
-    if players.is_some() || !matches!(zone, Zone::Command | Zone::Battlefield) {
+    if players.is_some() {
         return None;
     }
     let mut has = (false, false);
@@ -587,6 +789,7 @@ fn relation(r: &Relation) -> Result<u64, Refusal> {
         Relation::EventSubject => return Err(crate::filter::EVENT_PLAYER_SITE.into()),
         Relation::OpponentSeat(_) => return Err("engine:opponent seat count".into()),
         Relation::Bound(_) => return Err("engine:bound player count".into()),
+        Relation::ChosenPlayer => return Err("engine:chosen player count".into()),
         Relation::EnchantedPlayer => return Err("engine:enchanted player count".into()),
         Relation::ControllerOf(_) => return Err("engine:object controller count".into()),
         Relation::DefendingPlayerOfSource | Relation::DefendingPlayerOf(_) => {

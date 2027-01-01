@@ -343,7 +343,7 @@ flowchart LR
 | **intent** | An engine-neutral record of what a seat does between two sync points (cast card X with these modes, targets and payment; this attacker map), in CIx and Oracle ordinals; each harness translates it into its engine's decisions ([D22](hld/00-decisions.md)). | an engine decision | [12](hld/12-state-blob.md) |
 | **reference engine** | gorge, Forge, XMage or phase.rs, at the pins in `tools/spike/pins.toml`. | | [12](hld/12-state-blob.md) |
 | **family** | Engines that share design lineage with gaussian. Inside the lowering, compile, census and Choose code it is short for a **lowering family** ([D13](hld/00-decisions.md)). | an event group; an SBA check | [12](hld/12-state-blob.md) |
-| **lowering family** | A group of IR kinds that the front end lowers and the pipeline builds together under one version: its kinds and version in its own `gx-front/src/lower/<family>.rs`, registered in `lower/families.rs`; a card's census family (`gx-compile::family`) is the newest lowering family it needs. | an event group; an SBA check | [02](hld/02-ir-program-filters.md) |
+| **lowering family** | A group of IR kinds that the front end lowers and the pipeline builds together: its reader in its own `gx-front/src/lower/<family>.rs`; a card's census family (`gx-compile::family`) is the newest lowering family it needs. | an event group; an SBA check | [02](hld/02-ir-program-filters.md) |
 | **certified A** | gaussian's result equals that of at least two of Forge, XMage and phase.rs on covered facets; gorge counts only beside one of them. | | [12](hld/12-state-blob.md) |
 | **certified B** | gaussian's result equals that of one of Forge, XMage and phase.rs on covered facets, and no second one does (gorge may agree beside it). Reported in the ledger's `cert` column; never counts toward a rule's status. | | [12](hld/12-state-blob.md) |
 | **certified C** | Only gorge agrees with gaussian, or abstentions leave fewer than two engines. Reported in the `cert` column; never counts toward status. | | [12](hld/12-state-blob.md) |
@@ -560,7 +560,7 @@ Every store facet, as named in the write-sets of [03](hld/03-events-journal.md):
 | `CMDR_DAMAGE` | the commander damage matrix | [13](hld/13-multiplayer.md) |
 | `GAME` | game over and restart | [04](hld/04-control-stack.md) |
 | `OWNER` | each slot's owner; the signature's owner byte reads it (reserved writer `OwnerChange`) | [01](hld/01-store-identity-zones.md), [15](hld/15-everything-in.md) |
-| `STICKERS` | the sticker pool (reserved) | [15](hld/15-everything-in.md) |
+| `STICKERS` | the sticker pool | [15](hld/15-everything-in.md) |
 | `TEAM` | the seat reserve's team, range and modifier bytes and the header's options (reserved) | [15](hld/15-everything-in.md) |
 | `MARKERS` | the header's turn markers and removal mask (reserved) | [15](hld/15-everything-in.md) |
 | `NEST` | the header's nest depth and the `Subgame` frame's result (reserved) | [15](hld/15-everything-in.md) |

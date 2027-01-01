@@ -19,6 +19,57 @@ use core::cmp::Ordering;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct NameId(pub u32);
 
+/// The names of an object in one word: a name id in each half, 0 for none (CR 201.2). A split card
+/// and a Room with both doors unlocked have two (CR 709.4a, 709.5); everything else has one, in the
+/// low half, so a word of one name is that name's id.
+pub const fn both(a: u16, b: u16) -> u32 {
+    a as u32 | (b as u32) << 16
+}
+
+/// The high bits of a word that is no name of a card but one made by stickers (CR 123.6b;
+/// [`crate::sticker::joined`]). No name id reaches them: a program refuses more names than that.
+pub const MADE: u32 = 0xF000_0000;
+
+/// Whether the word `names` is one made name ([`MADE`]).
+#[inline]
+pub const fn is_made(names: u32) -> bool {
+    names >= MADE
+}
+
+/// The names in the word `names`, 0 for none.
+#[inline]
+pub const fn each(names: u32) -> [u32; 2] {
+    if is_made(names) {
+        return [names, 0];
+    }
+    [names & 0xFFFF, names >> 16]
+}
+
+/// Whether two objects, by their words of names, have the same name: at least one in common
+/// (CR 201.2a, 709.4a). An object with no name (the word 0) has the same name as nothing.
+#[inline]
+pub const fn shares(a: u32, b: u32) -> bool {
+    a != 0 && (a == b || (a | b) >> 16 != 0 && one_of(a, b))
+}
+
+/// [`shares`] where some object has two names.
+#[cold]
+const fn one_of(a: u32, b: u32) -> bool {
+    let ([a0, a1], [b0, b1]) = (each(a), each(b));
+    a0 != 0 && (a0 == b0 || a0 == b1) || a1 != 0 && (a1 == b0 || a1 == b1)
+}
+
+/// Of two objects that share a name, whether the one with `held` stays in a group with different
+/// names (CR 201.2b) and the one with `other` is left out: the one with one name, which leaves the
+/// other name free, else the first (`first`: `held`'s). So the size of the group does not depend on
+/// the order in which its objects are asked.
+#[inline]
+pub const fn stays(held: u32, other: u32, first: bool) -> bool {
+    let ([_, held], [_, other]) = (each(held), each(other));
+    let (held, other) = (held != 0, other != 0);
+    if held == other { first } else { other }
+}
+
 /// Why a name table was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NameError {

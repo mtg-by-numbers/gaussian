@@ -1,0 +1,54 @@
+# The creature has attacked, and its player casts a spell from their graveyard: it does not gain rebound (CR 702.88a), so nothing triggers at their
+# next upkeep, though flashback exiles it (CR 702.34a).
+scenario a-real-creature-that-attacked-gives-no-rebound-to-a-spell-from-the-graveyard
+cites 702.88a
+source cr-rule 702.88a
+seats 4
+format commander
+tag faces oracle
+def "Storm Rider" oracle e4cf3710-8600-4f95-abb2-faefdc25693d
+def "Think More" oracle fa85c5a2-8e83-4624-a35a-a0bbf17ecbb4
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Storm Rider" as @t
+card p1 graveyard "Think More" as @a
+card p1 battlefield "Blue Isle" as @i0
+card p1 battlefield "Blue Isle" as @i1
+card p1 battlefield "Blue Isle" as @i2
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @t p2
+p1 activate @i0
+p1 activate @i1
+p1 activate @i2
+p1 cast @a as flashback
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a exile
+
+[actions]
+p1 pass-to p1 upkeep
+
+[expect]
+count p1 stack 0

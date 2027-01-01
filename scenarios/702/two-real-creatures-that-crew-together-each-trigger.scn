@@ -1,0 +1,60 @@
+# Four seats. Two creatures (3e6f51ae-7239-4fcc-919f-aa2437e8ef15) crew one Vehicle together, and one creature that has no such
+# ability with them: the 3/2 Vehicle gets +1/+1 twice.
+scenario two-real-creatures-that-crew-together-each-trigger
+cites 702.122b
+source cr-rule 702.122b
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Motor" oracle 3e6f51ae-7239-4fcc-919f-aa2437e8ef15
+def "Card Wagon" oracle 0f1ada92-538b-40cb-9bf3-5c415f5325e6
+
+[setup]
+card p1 battlefield "Card Motor" as @c
+card p1 battlefield "Card Motor" as @d
+card p1 battlefield "Card Bear" as @v
+card p1 battlefield "Card Wagon" as @x
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x
+p1 choose @c
+p1 choose @d
+p1 choose @v
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+stack 3
+tapped @c
+tapped @d
+tapped @v
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+power @x 5
+toughness @x 4

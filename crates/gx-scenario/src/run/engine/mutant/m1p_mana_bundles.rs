@@ -19,7 +19,13 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::ManaBundleFirstOnly,
     &["605.3b"],
-    &["a-real-filter-land-makes-each-pair"],
+    &[
+        "a-real-filter-land-makes-each-pair",
+        "a-real-lake-adds-two-mana-in-any-combination-of-three-colours",
+        "a-real-forest-is-sacrificed-for-three-mana-of-two-colours",
+        "a-real-lumberjack-taps-a-forest-and-then-sacrifices-it",
+        "a-real-bride-adds-green-or-white-for-each-other-creature",
+    ],
 )];
 
 /// The module each wrong compile breaks.

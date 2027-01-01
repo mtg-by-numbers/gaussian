@@ -1,0 +1,56 @@
+# Whenever its controller discards a card they may sacrifice this creature; if they do, they return
+# the discarded card from their graveyard to their hand. Two of them hear one discard. The first
+# returns the card; the second is sacrificed too, and the card, no longer in the graveyard, stays in
+# the hand (CR 608.2c, 400.7).
+scenario a-real-wall-returns-the-discarded-card-only-from-the-graveyard
+cites 400.7
+source cr-rule 400.7
+seats 2
+format duel
+tag trigger discard oracle
+def "Stand-in Wall" oracle da6a9a2e-7bed-46d7-b7dc-18d4a220b81e
+def "Stand-in Flash" oracle 3384606b-7724-4584-89fa-fbe006d5de1f
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Stand-in Wall" as @w1
+card p1 battlefield "Stand-in Wall" as @w2
+card p1 hand "Stand-in Bear" as @x
+card p2 hand "Stand-in Flash" as @spell
+mana p2 {B}
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+
+[actions]
+p2 cast @spell target p1
+p2 pass
+p1 pass
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+stack 2
+
+[actions]
+p2 pass
+p1 pass
+p1 choose yes
+
+[expect]
+zone @x hand
+
+[actions]
+p2 pass
+p1 pass
+p1 choose yes
+
+[expect]
+zone @x hand
+zone @w1 graveyard
+zone @w2 graveyard

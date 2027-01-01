@@ -1,0 +1,41 @@
+# CR 602.2b, 601.2f, ruling 2026-10-07: 0 lands for p1 (4 differently named for p2) keep 5a824931 at {7}{U}{U}.
+scenario act-cost-5a824931-zero-and-opponent-lands
+cites 602.2b 601.2f
+source cr-rule 602.2b
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle 5a824931-2b65-42b1-8653-d4313a6693d2
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Black Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Cost Subject" as @src
+card p2 battlefield "White Field" tapped
+card p2 battlefield "Blue Isle" tapped
+card p2 battlefield "Black Bog" tapped
+card p2 battlefield "Red Peak" tapped
+mana p1 {7}{U}{U}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+offered activate @src 0
+
+[actions]
+p1 activate @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @src graveyard
+pool p1 0
+count p1 hand 2

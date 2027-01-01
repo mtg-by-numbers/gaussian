@@ -1,0 +1,46 @@
+# Four seats. A real Aura (Oracle id a5f5e71e) makes the creature it is on a 1/1 with one set name in place of its own
+# (612.8). A real Saga (Oracle id 0f0282c6) has its controller choose a card name, and draws them a card for each creature of
+# that name whose combat damage reaches a player. Of two creatures of one card the one with the Aura has not that name (201.2a),
+# so one card is drawn and not two.
+scenario a-real-chosen-name-is-not-the-name-a-creature-lost
+cites 612.8
+source cr-rule 612.8
+seats 4
+format commander
+tag aura static name chosen layer oracle multiplayer
+def "Quiet Papers" oracle a5f5e71e-83a7-468d-829a-6392b764c76e
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Chapters" oracle 0f0282c6-aceb-4879-8ec8-482d0501204a
+
+[setup]
+card p1 battlefield "Chapters" as @saga counter lore 2
+card p1 battlefield "Moss Bear" as @a
+card p1 battlefield "Moss Bear" as @plain
+card p1 battlefield "Quiet Papers" as @u attached @a
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 5
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @saga lore 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose "Moss Bear"
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @plain p3
+p1 pass-to p1 main2
+
+[expect]
+life p2 39
+life p3 38
+count p1 hand 1

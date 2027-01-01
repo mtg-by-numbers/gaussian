@@ -1,0 +1,69 @@
+# p2 flashes in a real creature (Oracle id c47050c2) as p1 attacks p2 and p3 with one creature each. p2 reselects for each
+# attacking creature, one after the other (CR 508.7, 608.2c): the first attacks p4, the second is left with p3. The creature that
+# doesn't attack is no part of it.
+scenario a-real-flyer-has-its-controller-reselect-for-every-attacking-creature
+cites 508.7
+source cr-rule 508.7
+seats 4
+format commander
+tag combat oracle multiplayer reselect
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Officer" oracle c47050c2-9b46-427e-85d6-058fd6a61e67
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @a
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Bear" as @home
+card p2 hand "Stand-in Officer" as @o
+card p2 battlefield "Stand-in Plains" as @l1
+card p2 battlefield "Stand-in Plains" as @l2
+card p2 battlefield "Stand-in Plains" as @l3
+card p2 battlefield "Stand-in Plains" as @l4
+card p2 battlefield "Stand-in Plains" as @l5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p3
+p1 attack done
+p1 pass
+p2 cast @o pay @l1 pay @l2 pay @l3 pay @l4 pay @l5
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose p4
+offered choose p2
+not-offered choose p1
+
+[actions]
+p2 choose p4
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose p3
+p1 pass-to p1 main2
+
+[expect]
+life p2 40
+life p3 38
+life p4 38

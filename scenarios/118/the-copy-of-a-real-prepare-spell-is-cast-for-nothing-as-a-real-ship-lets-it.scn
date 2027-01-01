@@ -1,0 +1,52 @@
+# The copy of a prepare spell is cast from exile, and not for an alternative cost (CR 723.3c), so a cost that a
+# permanent gives for spells cast from exile is for it too (CR 118.9). With the Vehicle there and no mana left the
+# copy is offered and cast for {0}, and the creature is prepared no more.
+scenario the-copy-of-a-real-prepare-spell-is-cast-for-nothing-as-a-real-ship-lets-it
+cites 118.9 723.3c
+source cr-rule 118.9
+seats 4
+format commander
+tag cost oracle designation
+def "Test Airship" oracle e7611ef9-e5fc-45eb-bc3f-4358a27107fd
+def "Stand-in Eater" oracle 02125db4-4507-467a-ac0c-406de2c7d533
+
+[setup]
+card p1 battlefield "Test Airship" as @ship
+card p1 hand "Stand-in Eater" as @eater
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {B}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @eater
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+prepared @eater
+pool p1 0
+life p1 40
+castable-as @eater prepared
+
+[actions]
+p1 cast @eater as prepared target @eater
+
+[expect]
+not-prepared @eater
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 41
+counter @eater +1/+1 1

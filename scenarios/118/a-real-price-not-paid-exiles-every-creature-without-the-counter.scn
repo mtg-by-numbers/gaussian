@@ -1,0 +1,44 @@
+# The player whose upkeep it is does not pay for a real artifact (Oracle id
+# b69d2bd6-3e99-4c51-89af-0acedd48739e): the artifact and each creature without a rope counter are exiled,
+# of both players, and then the other creatures lose their rope counters (CR 118.12a).
+scenario a-real-price-not-paid-exiles-every-creature-without-the-counter
+cites 118.12a
+source cr-rule 118.12a
+seats 2
+format duel
+tag counter trigger exile turn oracle
+def "Stand-in Rope" oracle b69d2bd6-3e99-4c51-89af-0acedd48739e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Rope" as @r
+card p1 battlefield "Stand-in Bear" as @x counter rope 1
+card p1 battlefield "Stand-in Bear" as @y
+card p2 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Red Peak" as @m1
+card p2 battlefield "Red Peak" as @m2
+turn p1 end number 3
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+
+[actions]
+p1 pass
+p2 pass
+p2 activate @m1
+p2 activate @m2
+p2 pass
+p1 pass
+p2 choose no
+
+[expect]
+zone @r exile
+zone @a exile
+zone @b exile
+zone @y exile
+zone @x battlefield
+counter @x rope 0
+zone @m1 battlefield
+decision p2 priority upkeep

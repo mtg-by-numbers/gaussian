@@ -1,0 +1,52 @@
+# "Each creature card in your graveyard has unearth" (Oracle id 48054407-b5e1-431c-ad03-c12a31d0d9a8): once another player controls
+# the creature, the cards of that player's graveyard have it, and its owner's have it no more.
+scenario a-real-giver-of-unearth-under-another-players-control-gives-to-their-graveyard
+cites 611.3a 702.84a
+source cr-rule 611.3a
+seats 4
+format commander
+tag keyword multiplayer oracle unearth static control
+def "Grave King" oracle 48054407-b5e1-431c-ad03-c12a31d0d9a8
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Grave King" as @giver
+card p2 battlefield "Moss Bear" as @other
+card p1 graveyard "Moss Bear" as @mine
+card p2 graveyard "Moss Bear" as @theirs
+mana p1 {B}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @mine
+
+[actions]
+p1 op EXCHANGE_CONTROL @giver @other
+
+[expect]
+not-offered activate @mine
+
+[actions]
+p1 pass-to p2 main1
+p2 op ADD_MANA p2 270848
+
+[expect]
+decision p2 priority main1
+offered activate @theirs
+
+[actions]
+p2 activate @theirs
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @theirs battlefield
+has-keyword @theirs haste
+zone @mine graveyard

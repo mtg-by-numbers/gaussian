@@ -208,6 +208,7 @@ propose: batch = Undesignate(owner, CMDR_RETURN) per seat with a decided command
          act(batch)                                 # the four phases of 03; may suspend in phase 1
 leave:   left = losers whose left flag is set in the store                    # never the staged list
          act(800.4a tail of left, or GameOver alone when one seat remains)    # a second batch (#468)
+followed: a text was followed in place of an action of the batch: the pass performed something; goes on as leave
 done:    loop to gather while the pass performed anything (the first two rows are no action)
 ```
 
@@ -248,6 +249,17 @@ compare, and each set bit costs its row, so the stage is O(candidates) plus
 S/64 compares per built check; the rows and their order match a scan of every
 slot for every check in that group order. The legend choice copies only the
 704.5j set.
+
+Each name that two or more legends of one player have is a choice of its own,
+over all legends with it as the pass began (CR 704.5j, 704.3). A legend with
+two names (CR 709.4a) can be in two choices and stays only if it is kept in
+both; legends that share both names, with no other legend that has one of
+them, are one choice. The kept legend's cleared bit says that a choice is made
+as long as its legends have one name each. For the others the head's `count`
+holds the seat and how many of its choices are made; `propose` writes that
+field anew. After a departure the choices that still have a legend with two names
+are made again, for their legends may have changed. One that has none any more is
+a plain choice, and an answer to it stands.
 
 A seat can leave between the gather and the batch (a concession at a
 choice). Its departure can end a control effect and hand a pending legend

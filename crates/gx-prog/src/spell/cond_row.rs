@@ -99,6 +99,39 @@ pub const fn first_targeted(seat: bool) -> Cond {
     obj_turn_nth(TARGETED_TURN, crate::filter::cmp::EQ, seat as i16)
 }
 
+/// The per-turn link id on an object holding what happened to it this turn, a bit each:
+/// `gx_core::marks::link::DONE_THIS_TURN`, restated here as [`ATTACKS_TURN`] is. An
+/// [`cond::OBJ_TURN_NTH`] row of it is a [`first_time`] row, which names its bit.
+pub const DONE_THIS_TURN: u16 = 0x7E93;
+/// The bit of [`DONE_THIS_TURN`] that says that the permanent became tapped (CR 701.26a). Written only in a
+/// program that has a [`first_tapped`] row ([`crate::rare::FIRST_TAP`]).
+pub const BECAME_TAPPED: u16 = 1;
+/// The bits of [`DONE_THIS_TURN`] that say that a counter, a +1/+1 counter and a charge counter was put on
+/// the permanent (CR 122.6). Written only in a program with a [`first_time`] row of one of them
+/// ([`crate::rare::FIRST_COUNTER`]).
+pub const GOT_COUNTER: u16 = 1 << 2;
+/// As [`GOT_COUNTER`]: a +1/+1 counter.
+pub const GOT_PLUS_ONE: u16 = 1 << 3;
+/// As [`GOT_COUNTER`]: a charge counter.
+pub const GOT_CHARGE: u16 = 1 << 4;
+/// The bit of [`DONE_THIS_TURN`] that says that the creature was declared as a blocker (CR 509.1g). Written
+/// only in a program with a filter that asks ([`crate::side::DONE_THIS_TURN`]).
+pub const BLOCKED: u16 = 1 << 6;
+/// As [`BLOCKED`]: the creature became blocked (CR 509.1h).
+pub const WAS_BLOCKED: u16 = 1 << 7;
+/// It, an Attraction, was visited this turn (CR 701.52a): noted only for [`super::tally::edge::VISITED`].
+pub const WAS_VISITED: u16 = 1 << 5;
+/// "For the first time each turn" of the event's permanent (CR 603.2): `bit` of [`DONE_THIS_TURN`], which
+/// the row holds as its value, is not noted from an earlier time, as this one is noted after the rows are
+/// heard.
+pub const fn first_time(bit: u16) -> Cond {
+    obj_turn_nth(DONE_THIS_TURN, crate::filter::cmp::EQ, bit as i16)
+}
+/// "If it's the first time that permanent has become tapped this turn" (CR 603.2).
+pub const fn first_tapped() -> Cond {
+    first_time(BECAME_TAPPED)
+}
+
 /// Mana spent to cast the source (or with `mana_spent::EVENT_SUBJECT`, the
 /// triggering event's subject) compared by `cmp` with `n` (CR 601.2h, 207.2c,
 /// 603.4): `id` carries the `mana_spent` query byte in its low byte and

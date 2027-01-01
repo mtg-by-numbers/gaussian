@@ -8,7 +8,7 @@ use gx_front::ir::ability::{Ability, TriggerEvent};
 use gx_front::ir::dmgtrig::{DamageEvent, Per, Recipients, Subject};
 use gx_front::ir::filter::{CardType, Colour, Filter, ObjRef, PlayerRef, PlayerSet};
 use gx_front::json::{Value, parse};
-use gx_front::lower::{ability, dmgtrig, families};
+use gx_front::lower::{ability, dmgtrig};
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -22,9 +22,11 @@ const BODY: &str = r#"{"instructions":[{"kind":"Effect","args":{"operation":{"ki
 
 /// A damage `EventSpec` with the given members.
 fn spec(sources: &str, recipients: &str, kind: &str, grouping: &str, subject: &str) -> String {
+    // As the card data says it: no word on the source is any source, a kind alone a permanent (CR 109.2).
+    let of = if sources == ANY { "Any" } else { "Permanent" };
     format!(
         r#"{{"Damage":{{"grouping":"{grouping}","kind":"{kind}","recipients":{recipients},
-        "source_kind":"Permanent","sources":{sources},"subject":"{subject}"}}}}"#
+        "source_kind":"{of}","sources":{sources},"subject":"{subject}"}}}}"#
     )
 }
 
@@ -37,21 +39,6 @@ fn lower(ev: &str) -> Result<DamageEvent, String> {
 
 fn refusal(ev: &str) -> String {
     lower(ev).expect_err("refused")
-}
-
-#[test]
-fn registers_its_kinds_and_version() {
-    assert!(dmgtrig::KINDS.contains(&"EventSpec::Damage"));
-    assert!(dmgtrig::KINDS.contains(&"DamageRecipients::Players"));
-    assert!(dmgtrig::KINDS.contains(&"DamageGrouping::Recipient"));
-    assert!(dmgtrig::KINDS.contains(&"DamageGrouping::Source"));
-    assert!(dmgtrig::KINDS.contains(&"Expr::EventAmount"));
-    let f = families::ALL
-        .iter()
-        .find(|f| f.name == "dmgtrig")
-        .expect("the family is registered");
-    assert_eq!(f.kinds, dmgtrig::KINDS);
-    assert_eq!(f.version, dmgtrig::VERSION);
 }
 
 /// CR 603.2, 510.2: "whenever this deals combat damage to a player".
@@ -83,7 +70,10 @@ fn any_damage_to_an_opponent_and_to_objects() {
     ))
     .unwrap();
     assert_eq!(d.kind, gx_ir::dmgtrig::DamageKind::Any);
-    assert_eq!(d.sources, Filter::Type(CardType::Creature));
+    assert_eq!(
+        d.sources,
+        Filter::AllOf(vec![Filter::Permanent, Filter::Type(CardType::Creature)])
+    );
     assert_eq!(
         d.recipients,
         Recipients::Players(PlayerSet::Opponents(PlayerRef::You))
@@ -404,12 +394,25 @@ fn that_creature_is_the_damaged_object() {
     assert!(matches!(&*inner, TriggerEvent::Damage(d) if d.sources == Filter::Any));
 
     let refused = |r: Result<Ability, String>| r.expect_err("refused");
+    // CR 603.2, 608.2h: a source that may be any object is the event's other object, beside the
+    // recipient or alone; damage of several sources names no one of them.
+    let any = r#"{"kind":"Any"}"#;
+    for (sources, sets) in [(beast, &[HIT, DEALER][..]), (any, &[DEALER][..])] {
+        let Ability::Triggered { event, body } =
+            lower(sources, "SourceRecipient", sets).expect("lowers")
+        else {
+            panic!("a trigger");
+        };
+        assert_eq!(
+            sources == beast,
+            matches!(event, TriggerEvent::PairOther(..))
+        );
+        let said = format!("{:?}", body.effects);
+        assert!(said.contains("One(EventOther)"), "{said}");
+        assert_eq!(sources == beast, said.contains("EventGroup"), "{said}");
+    }
     assert_eq!(
-        refused(lower(beast, "SourceRecipient", &[HIT, DEALER])),
-        "shape:damage trigger names both objects"
-    );
-    assert_eq!(
-        refused(lower(r#"{"kind":"Any"}"#, "SourceRecipient", &[DEALER])),
+        refused(lower(any, "Recipient", &[DEALER])),
         "shape:damage trigger names its source"
     );
     // A tested source keeps its event, which has no row in the compiler.

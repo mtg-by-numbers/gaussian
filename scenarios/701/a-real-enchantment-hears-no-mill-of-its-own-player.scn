@@ -1,0 +1,34 @@
+# Four seats. p1 mills four cards of their own: an enchantment (b5018037-cf4e-46d2-86c3-fb8eec6e44d1) hears opponents only.
+scenario a-real-enchantment-hears-no-mill-of-its-own-player
+cites 701.17a
+source cr-rule 701.17a
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Adv" oracle 1adc4691-20cf-4f55-af85-3132fe1ff2a8
+def "Card Advise" oracle b5018037-cf4e-46d2-86c3-fb8eec6e44d1
+
+[setup]
+card p1 battlefield "Card Advise" as @c
+card p1 battlefield "Card Adv" as @w
+mana p1 {2}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c
+p1 choose 1
+p1 choose p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+counter @w +1/+1 0
+count p1 library 8

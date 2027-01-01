@@ -1,0 +1,48 @@
+# p1's real card (Oracle id 3cc6475d-aae9-4592-a26b-0fbb4269759d) has two kickers. Cast with the
+# first alone, it exiles an enchantment as it is cast and returns nothing; with the second alone
+# it returns a creature.
+scenario a-real-cast-trigger-exiles-or-returns-by-the-kicker-paid
+cites 702.33f 603.4
+source cr-rule 702.33f
+seats 2
+format duel
+tag cast kicker trigger flow oracle
+def "Card A" oracle 3cc6475d-aae9-4592-a26b-0fbb4269759d
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle adad1be7-8d3d-4857-a3b0-be33db4c5746
+
+[setup]
+card p1 hand "Card A" as @first
+card p1 hand "Card A" as @second
+card p2 battlefield "Card B" as @bear
+card p2 battlefield "Card C" as @ench
+mana p1 {C}{C}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first kick 1
+p1 choose target @ench
+p1 pass
+p2 pass
+
+[expect]
+zone @ench exile
+zone @bear battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p1 op ADD_MANA p1 206080
+p1 op ADD_MANA p1 73984
+p1 cast @second kick 1
+p1 choose target @bear
+p1 pass
+p2 pass
+
+[expect]
+zone @bear hand
+stack 1

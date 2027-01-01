@@ -16,13 +16,11 @@
 use super::{Refusal, args, kind, replace, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, Repl};
-use gx_ir::arith::{Expr, History};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
+use gx_ir::arith::{DistinctProp, Expr, History};
+use gx_ir::effect::Counter;
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, SeatDesignation};
 use gx_ir::flow::Cond as FlowCond;
 use gx_ir::value::{Cmp, Value as Num};
-
-/// The counter-pool id of the +1/+1 counter (`gx_view::sba_cand::counter::PLUS_ONE`).
-const PLUS_ONE: u8 = 1;
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -37,7 +35,7 @@ fn has_counter(c: &Value) -> bool {
         && matches!(
             super::counter::filter(args(f)),
             Ok(Filter::Counters {
-                kind: PLUS_ONE,
+                kind: Counter::PlusOne,
                 cmp: Cmp::Gt,
                 value: Num::Fixed(0)
             })
@@ -123,7 +121,7 @@ pub fn conditional(x: &Value) -> Option<Result<Ability, Refusal>> {
             objects: Filter::AllOf(vec![
                 Filter::SameObject(ObjRef::Source),
                 Filter::Counters {
-                    kind: PLUS_ONE,
+                    kind: Counter::PlusOne,
                     cmp: Cmp::Gt,
                     value: Num::Fixed(0),
                 },
@@ -131,7 +129,7 @@ pub fn conditional(x: &Value) -> Option<Result<Ability, Refusal>> {
             kind,
             rider,
         })),
-        _ => Err(shape("conditional then")),
+        _ => when_repl(x).unwrap_or_else(|| Err(shape("conditional then"))),
     }))
 }
 
@@ -143,7 +141,11 @@ fn state_cond(c: &FlowCond) -> bool {
         FlowCond::Compare(Num::Expr(e), _, Num::Fixed(_))
         | FlowCond::Compare(Num::Fixed(_), _, Num::Expr(e)) => matches!(
             &**e,
-            Expr::TurnHistory(PlayerSet::One(PlayerRef::You), _)
+            Expr::Distinct(
+                ObjSet::Zone { .. },
+                DistinctProp::Colours | DistinctProp::CardTypes
+            ) | Expr::PartySize(PlayerRef::You)
+                | Expr::TurnHistory(PlayerSet::One(PlayerRef::You), _)
                 | Expr::Life(PlayerRef::You)
                 | Expr::LowestLife
                 | Expr::Sum(Prop::Power, _)
@@ -152,8 +154,8 @@ fn state_cond(c: &FlowCond) -> bool {
         ),
         FlowCond::Is(ObjRef::Source | ObjRef::AttachedToSource, _)
         | FlowCond::MaxSpeed(PlayerRef::You)
-        | FlowCond::Monarch(PlayerRef::You)
-        | FlowCond::CitysBlessing(PlayerRef::You)
+        | FlowCond::Holds(SeatDesignation::Monarch, PlayerRef::You)
+        | FlowCond::Holds(SeatDesignation::CitysBlessing, PlayerRef::You)
         | FlowCond::ActivePlayerIs(PlayerRef::You)
         | FlowCond::Renowned => true,
         FlowCond::Not(inner) => state_cond(inner),

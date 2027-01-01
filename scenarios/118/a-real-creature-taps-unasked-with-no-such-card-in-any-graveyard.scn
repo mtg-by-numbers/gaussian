@@ -1,0 +1,30 @@
+# a1ef35fe: no graveyard has a creature card: p1 is not asked, and the creature is tapped.
+scenario a-real-creature-taps-unasked-with-no-such-card-in-any-graveyard
+cites 118.12 118.3
+source cr-rule 118.12
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Card A" oracle a1ef35fe-46a7-4456-b194-24779b8fde68
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 graveyard "Card C" as @l
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority
+tapped @a

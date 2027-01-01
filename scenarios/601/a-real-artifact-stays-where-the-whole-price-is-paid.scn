@@ -1,0 +1,30 @@
+# Seven mana are there, so the caster may bargain or not: the price is seven, or five with the artifact given up.
+scenario a-real-artifact-stays-where-the-whole-price-is-paid
+cites 601.2f 702.166a
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost oracle
+def "Stand-in Giant" oracle aa1b7cdd-0296-418c-ac3b-7ad3c51f1760
+def "Stand-in Petal" oracle 32e5339e-9e4f-46f8-b305-f9d6d3ba8bb5
+
+[setup]
+autopay
+mana p1 {G}{G}{G}{G}{G}{G}{G}
+card p1 hand "Stand-in Giant" as @s
+card p1 battlefield "Stand-in Petal" as @a
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 choose 0
+
+[expect]
+zone @s stack
+zone @a battlefield
+pool p1 0

@@ -1,0 +1,41 @@
+# The return of a nonland permanent to the hand gives the creature a +1/+1 counter as it enters. Itself and lands are no
+# choice (CR 614.12a, 614.13a).
+scenario a-real-creature-that-returns-a-permanent-as-it-enters-has-none-when-it-returns-nothing
+cites 614.12a 614.13a
+source cr-rule 614.12a
+seats 4
+format commander
+tag entry choice pay oracle multiplayer
+def "Returner" oracle d4c4ad11-7e71-4ad0-aee7-58ac7b1b38f8
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Returner" as @v
+card p1 battlefield "Bear" as @a
+card p1 battlefield "Green Land" as @l
+card p2 battlefield "Bear" as @o
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @v battlefield
+
+[expect]
+decision p1 choose
+offered choose @a
+not-offered choose @l
+not-offered choose @o
+not-offered choose @v
+
+[actions]
+p1 choose done
+
+[expect]
+decision p1 priority main1
+counter @v +1/+1 0
+zone @a battlefield

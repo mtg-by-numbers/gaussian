@@ -1,0 +1,53 @@
+# CR 101.4, 608.2c, 800.4a: branch 1 counts chosen creatures in s0, gains that much life, and ends with RET;
+# a separate branch after RET sacrifices s0 (MOVE_SET s0, #3, #2). When p4 leaves during branch 1, @x returns
+# to p3, but branch 1 does not sacrifice s0 (it ends at RET), so all 3 chosen creatures remain in s0 and p1
+# gains 3 life (40 -> 43).
+scenario a-set-counted-before-ret-keeps-a-lent-pick-despite-a-later-branch
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag multiplayer leave choice
+def "Count Or Toll" sorcery cost {B} does "LOAD r1, #255; CHOOSE_OBJ r0, #0, r1; COUNT_SET r2, s0, #0; GAIN_LIFE ctx.controller, r2; RET; MOVE_SET s0, #3, #2; RET" filter "creature"
+def "Bramble Cub" creature 2/2
+def "Mind Tether" enchantment aura cost {U} target creature control-enchanted
+
+[setup]
+life p1 40
+card p1 hand "Count Or Toll" as @s
+mana p1 {B}
+card p1 battlefield "Bramble Cub" as @a
+card p3 battlefield "Bramble Cub" as @x controller p3
+card p4 battlefield "Mind Tether" attached @x controller p2
+card p2 battlefield "Bramble Cub" as @y
+card p3 battlefield "Bramble Cub" as @c
+card p4 battlefield "Bramble Cub" x 2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+p2 choose @x
+
+[expect]
+controller @x p2
+decision p3 choose
+
+[actions]
+p4 concede
+p3 choose @c
+
+[expect]
+decision p1 priority
+controller @x p3
+zone @x battlefield
+life p1 43

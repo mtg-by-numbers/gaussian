@@ -1,0 +1,66 @@
+# A creature returns from the graveyard flipped: it enters as the lower half, an enchantment that gives +2/+2 and flying.
+# It never was a creature on the way, and it forgets the status once it leaves again (CR 710.2, 110.5b).
+scenario a-real-creature-that-dies-returns-flipped
+cites 710.2
+source cr-rule 710.2
+seats 4
+format commander
+tag faces oracle multiplayer
+def "Ember" oracle fa023c32-2cec-416c-90b7-07b7a19c82d4
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Ember" as @e
+card p1 battlefield "Bear" as @bear
+mana p1 {R}
+card p2 battlefield "Bear" as @theirs
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+stats @e 4 4
+stats @bear 2 2
+
+[actions]
+p1 op DESTROY @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @e battlefield
+untapped @e
+has-type @e enchantment
+not-type @e creature
+colour @e R
+mana-value @e 6
+stats @bear 4 4
+has-keyword @bear flying
+stats @theirs 2 2
+
+[actions]
+p1 activate @bear ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @bear 5 4
+
+[actions]
+p1 op DESTROY @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @e graveyard
+has-type @e creature
+stats @bear 3 2

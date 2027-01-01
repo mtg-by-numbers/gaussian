@@ -1,0 +1,55 @@
+# The copy of an instant in the graveyard is no card (CR 108.2): of {2} more to cast, the one real card there takes {1} off.
+scenario a-copy-of-an-instant-in-my-graveyard-lowers-no-cost-as-an-instant-card
+cites 108.2 601.2f
+source cr-rule 108.2
+seats 4
+format commander
+tag copy cost cast oracle
+
+def "Tax" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+def "Draw" oracle f290c2e4-ab52-44d4-bdeb-31aeb835b18d
+def "Serpent" oracle 0f26c04a-9bf7-4cbd-a95f-73ee4a3b1af1
+def "Stop" oracle e197104f-5382-4cb2-8afe-5ca0594629c2
+def "Twin" oracle 8f878efc-850f-43d2-a6fe-5ea8d1dd5afb
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p2 battlefield "Tax" as @x1
+card p2 battlefield "Tax" as @x2
+card p1 hand "Draw" as @s
+card p1 hand "Twin" as @t
+card p1 hand "Stop" as @k
+card p1 hand "Serpent" as @a
+mana p1 {14}{U}{U}{U}{U}{U}{R}
+await-spell-copy @c @s
+card p1 library "Green Land" x 8
+card p2 library "Green Land" x 8
+card p3 library "Green Land" x 8
+card p4 library "Green Land" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 cast @t target @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @k target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @a
+pool p1 1
+count p1 graveyard 2
+
+[actions]
+p1 choose @a
+
+[expect]
+zone @a stack
+pool p1 0

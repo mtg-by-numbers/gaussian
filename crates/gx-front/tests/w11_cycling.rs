@@ -9,7 +9,7 @@ gx_alloc::install!();
 use gx_front::ir::ability::Ability;
 use gx_front::ir::scoped::ScopeZone;
 use gx_front::json::{Value, parse};
-use gx_front::lower::{ability, cycling, families};
+use gx_front::lower::{ability};
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -45,23 +45,6 @@ fn lower(v: &Value) -> Result<Ability, String> {
 
 fn refusal(v: &Value) -> String {
     lower(v).err().unwrap_or_default()
-}
-
-#[test]
-fn cycling_registers_its_kinds() {
-    for k in [
-        "Ability::Scoped",
-        "ActivationOrigin::Cycling",
-        "DiscardKind::Cycling",
-    ] {
-        assert!(cycling::KINDS.contains(&k), "{k}");
-    }
-    let f = families::ALL
-        .iter()
-        .find(|f| f.name == "cycling")
-        .expect("the family is registered");
-    assert_eq!(f.kinds, cycling::KINDS);
-    assert_eq!(f.version, cycling::VERSION);
 }
 
 /// CR 702.29a: cycling `{2}` is a hand ability that discards the card and
@@ -113,6 +96,16 @@ fn typecycling_is_cycling_and_refuses_by_its_search() {
     assert!(!r.starts_with("shape:scoped"), "{r}");
 }
 
+/// CR 113.6b, 602.2a: a hand ability whose cost leaves the card in the hand keeps the scope.
+#[test]
+fn a_hand_ability_need_not_move_its_card() {
+    let v = scoped(r#"["Hand"]"#, r#""Ordinary""#, &[MANA2], &[DRAW], "null");
+    let Ok(Ability::Scoped(s)) = lower(&v) else {
+        panic!("not scoped");
+    };
+    assert!(s.zone == ScopeZone::Hand && !s.cycling);
+}
+
 /// CR 702.29e (#6229): an origin filter no choice of the search body carries is
 /// a member the lowering would drop, so the card refuses by name.
 #[test]
@@ -140,11 +133,6 @@ fn other_shapes_refuse_by_name() {
         r#"{"kind":"Any"}"#,
     );
     assert_eq!(refusal(&with_cond), "shape:scoped condition");
-    let no_discard = scoped(r#"["Hand"]"#, ord, &[MANA2], &[DRAW], "null");
-    assert_eq!(
-        refusal(&no_discard),
-        "shape:scoped without discarding itself"
-    );
     let tap = scoped(
         r#"["Hand"]"#,
         ord,

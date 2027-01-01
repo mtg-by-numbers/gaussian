@@ -49,7 +49,7 @@ fn start(cap: usize, db: Option<CardDb>, data: Option<PathBuf>) -> Option<(Sh, S
         bot_seed: 6,
         autopay: true,
     };
-    let s = table::commander_session(r, 5, true, None).unwrap_or_else(|e| panic!("{e}"));
+    let s = table::commander_session(r, table::Seeds::named(5), true, None).unwrap_or_else(|e| panic!("{e}"));
     let t = Table::new(s, cfg("premade")).unwrap_or_else(|e| panic!("{e}"));
     let (mut n, mut h) = (100u64, 0u64);
     let make = table::lobby_creator(

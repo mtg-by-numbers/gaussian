@@ -14,6 +14,7 @@
 //! (07 "Shield lifetime").
 
 use super::*;
+use crate::store::d01_store_identity_zones::Lki;
 use crate::store::d07_replacement::Shield;
 
 /// u16 words of a staged shield record (07-shield.toml: 16 bytes = 8 words).
@@ -21,6 +22,47 @@ pub const SHIELD_WORDS: usize = Shield::SIZE / 2;
 
 /// A shield's "prevent all" amount (07-shield.toml).
 const ALL: u16 = 0xFFFF;
+
+/// `ShieldAdd.cause` bits.
+pub mod shield_add {
+    /// No new record: shield row `c` takes the 36-word LKI image that is staged as its
+    /// source's, as the source leaves (CR 608.2h, 615.5).
+    pub const SOURCE: u8 = 1;
+    /// The image is followed by its facts word, 4 u16 words (D-ARCH1).
+    pub const FACTS: u8 = 2;
+}
+
+/// The LKI row the shield row `sh` keeps of the object that made it, which has left (CR 608.2h), [`NO_LKI`] for
+/// none. A body row then has the LKI row + 1 as its `source`, of no incarnation, and one reference to it (D17).
+#[must_use]
+pub const fn shield_lki(sh: &Shield) -> u16 {
+    let made = sh.flags & shield_flag::BODY != 0 || sh.remaining == 0;
+    if made && sh.source != 0 && sh.source <= NO_LKI as u32 {
+        (sh.source - 1) as u16
+    } else {
+        NO_LKI
+    }
+}
+
+/// The object that made the body row `sh` (CR 113.7), which may have left ([`shield_lki`]); 0 for a row that
+/// does not keep it.
+#[must_use]
+pub fn maker(lki: &[Lki], sh: &Shield) -> u32 {
+    if sh.flags & shield_flag::SOURCE_CHOSEN != 0 {
+        return 0;
+    }
+    match shield_lki(sh) {
+        NO_LKI => sh.source,
+        row => lki.get(usize::from(row)).map_or(0, |l| l.old),
+    }
+}
+
+/// Whether the shield row `sh` is used up and stands only for the text that follows its last use, which reads
+/// the object that made it (CR 608.2h, 615.5): it protects nobody.
+#[must_use]
+pub const fn shield_spent(sh: &Shield) -> bool {
+    sh.flags & shield_flag::BODY == 0 && sh.remaining == 0 && shield_lki(sh) != NO_LKI
+}
 
 /// The shield row's `flags` bits (07-shield.toml: regeneration, split
 /// asked, once, body; 07 "Shield lifetime").
@@ -35,6 +77,23 @@ pub mod shield_flag {
     /// A replacement a resolution created: `rider` names its routine, the
     /// program serves its definition (D-M1S-3; CR 614.1).
     pub const BODY: u8 = 8;
+    /// Of a body row: what it keeps is what a text that follows it is about, not whom it protects, so that it
+    /// lasts when that is gone (CR 615.5, 800.4a).
+    pub const KEPT_FOR_TEXT: u8 = 16;
+    /// Of a body row: its `source` is the damage source that was chosen, not the object that made it (CR 609.7a).
+    pub const SOURCE_CHOSEN: u8 = 32;
+}
+
+/// The damage source that was chosen for the body row `sh`, of a row whose definition asks for one (CR 609.7a): it
+/// has its place beside another object that the row keeps, else in place of one.
+pub fn chosen_source(sh: &Shield) -> u32 {
+    // Engine point (CR 609.7a, wrong): the object kept beside it is taken for the source.
+    let unread = crate::mutant::on("shield-source-kept-apart-unread");
+    if sh.flags & shield_flag::SOURCE_CHOSEN != 0 && !unread {
+        sh.source
+    } else {
+        sh.recipient
+    }
 }
 
 /// The shield row's `expires` codes (07-shield.toml; 07 "Shield
@@ -75,12 +134,16 @@ impl<B: MarkOps> Regions<'_, B> {
     /// `ShieldAdd` (CR 615.1a, 615.7; 07 "Shields"): `c` the shield row to
     /// take (must be free), `a` the offset of the staged 8-word `Shield`
     /// record in `payload` (`remaining` must be non-zero unless
-    /// [`shield_flag::BODY`] is set).
+    /// [`shield_flag::BODY`] is set). A record that keeps the last-known row of its source
+    /// ([`shield_lki`]) takes one reference to it (D17).
     pub(super) fn fold_shield_add(
         &mut self,
         ev: &Event,
         payload: &[u16],
     ) -> Result<(ObjRef, Touched), EmitError> {
+        if ev.cause & shield_add::SOURCE != 0 {
+            return self.fold_shield_source(ev, payload);
+        }
         let bad = EmitError::BadOperand(K::ShieldAdd);
         let k = ev.c() as usize;
         let prior = *self.shields.get(k).ok_or(bad)?;
@@ -96,11 +159,27 @@ impl<B: MarkOps> Regions<'_, B> {
             .and_then(shield_from_words)
             .filter(|s| s.remaining != 0 || s.flags & shield_flag::BODY != 0)
             .ok_or(bad)?;
+        let kept = match shield_lki(&sh) {
+            NO_LKI => None,
+            row => {
+                let l = self.lki_used(usize::from(row)).ok_or(bad)?;
+                if l.refs >= u8::MAX - 1 {
+                    return Err(super::triggers::full::lki_full(1));
+                }
+                Some(usize::from(row))
+            }
+        };
         // Journal, then write (a failed emit changes nothing).
+        if let Some(row) = kept {
+            self.lki_save(row, false, ev.batch)?;
+        }
         self.save_word(pool::SHIELD_FREE, k / 32, ev.batch)?;
         if self.mb.is_open() {
             let bytes = row_bytes(&prior);
             self.save::<{ region::POOLS }>(pool::SHIELD_ROW, Shield::SIZE * k, &bytes, ev.batch)?;
+        }
+        if let Some(l) = kept.and_then(|row| self.lki.get_mut(row)) {
+            l.refs += 1;
         }
         if let Some(row) = self.shields.get_mut(k) {
             *row = sh;
@@ -143,6 +222,13 @@ impl<B: MarkOps> Regions<'_, B> {
             // prior row (`SHIELD_ROW`, `remaining` included), so the
             // in-place `remaining` record would only repeat 2 of its bytes
             // (#469): rollback restores both from the row.
+            if self
+                .shields
+                .get(k)
+                .is_some_and(|sh| shield_lki(sh) != NO_LKI)
+            {
+                return self.spend_shield(k, ev.batch);
+            }
             return self.free_shield(k, ev.batch);
         }
         if self.mb.is_open() {
@@ -173,23 +259,45 @@ impl<B: MarkOps> Regions<'_, B> {
         self.free_shield(k, ev.batch)
     }
 
-    /// Frees shield row `k`: the free word and the whole row are journalled
-    /// (`SHIELD_FREE`, `SHIELD_ROW`), then the row is zeroed, so the blob and
-    /// its hash never carry a dead shield's fields.
-    fn free_shield(&mut self, k: usize, batch: u16) -> Result<(ObjRef, Touched), EmitError> {
-        self.save_word(pool::SHIELD_FREE, k / 32, batch)?;
+    /// Journals shield row `k` as it is.
+    pub(super) fn shield_row_save(&mut self, k: usize, batch: u16) -> Result<(), EmitError> {
         if self.mb.is_open()
             && let Some(sh) = self.shields.get(k)
         {
             let prior = row_bytes(sh);
             self.save::<{ region::POOLS }>(pool::SHIELD_ROW, Shield::SIZE * k, &prior, batch)?;
         }
+        Ok(())
+    }
+
+    /// Shield row `k` is used up and keeps the last-known row of its source: it stands, for nobody, until the text
+    /// that follows this use has it (CR 608.2h, 615.5; [`shield_spent`]).
+    #[cold]
+    #[inline(never)]
+    fn spend_shield(&mut self, k: usize, batch: u16) -> Result<(ObjRef, Touched), EmitError> {
+        self.shield_row_save(k, batch)?;
+        if let Some(sh) = self.shields.get_mut(k) {
+            sh.remaining = 0;
+            sh.flags &= !shield_flag::BODY;
+        }
+        Ok((ObjRef::NONE, Touched::default()))
+    }
+
+    /// Frees shield row `k`: the free word and the whole row are journalled
+    /// (`SHIELD_FREE`, `SHIELD_ROW`), then the row is zeroed, so the blob and
+    /// its hash never carry a dead shield's fields.
+    fn free_shield(&mut self, k: usize, batch: u16) -> Result<(ObjRef, Touched), EmitError> {
+        let kept = self.shields.get(k).map_or(NO_LKI, shield_lki);
+        self.image_drop_save(kept, K::ShieldEnd, batch)?;
+        self.save_word(pool::SHIELD_FREE, k / 32, batch)?;
+        self.shield_row_save(k, batch)?;
         if let Some(w) = self.shields_free.get_mut(k / 32) {
             *w |= 1 << (k % 32);
         }
         if let Some(sh) = self.shields.get_mut(k) {
             *sh = Shield::ZERO;
         }
+        self.lki_release_put(kept, 1);
         Ok((ObjRef::NONE, Touched::default()))
     }
 

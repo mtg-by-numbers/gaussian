@@ -22,9 +22,10 @@ use gx_ir::statics::{Scope, StaticAbility};
 /// (annihilator, battle cry, myriad, frenzy: its trigger reads only the attacker;
 /// firebending: the same; melee, rampage, provoke, afflict, training, mentor and dethrone: the
 /// same; poisonous reads the player its damage was dealt to; extort reads no object;
-/// exploit: the grantee enters under the static, CR 603.6a; cumulative upkeep: its "if" and its
-/// counters are the grantee's own). Living weapon and soulshift are refused until their own proofs land.
-const GRANTABLE: [&str; 20] = [
+/// exploit, fabricate and living weapon: the grantee enters under the static, CR 603.6a; cumulative
+/// upkeep and renown: the "if" and the counters are the grantee's own). Soulshift is refused until
+/// its own proof lands.
+const GRANTABLE: [&str; 23] = [
     "Annihilator",
     "Myriad",
     "Persist",
@@ -45,12 +46,15 @@ const GRANTABLE: [&str; 20] = [
     "Poisonous",
     "Extort",
     "CumulativeUpkeep",
+    "Renown",
+    "Fabricate",
+    "LivingWeapon",
 ];
 
 /// The ability under any `WithPresentation` wrapper (CR 207.2c: ability words
 /// and reminder wrappers have no rules meaning), plus whether a wrapper was
 /// peeled off.
-fn unwrap_presentation(mut a: &Value) -> (&Value, bool) {
+pub(super) fn unwrap_presentation(mut a: &Value) -> (&Value, bool) {
     let mut wrapped = false;
     while kind(a) == Some("WithPresentation") {
         let Some(next) = args(a).get("ability") else {
@@ -68,6 +72,20 @@ fn unwrap_presentation(mut a: &Value) -> (&Value, bool) {
 fn mechanic_name(a: &Value) -> Option<&str> {
     let (a, _) = unwrap_presentation(a);
     (kind(a) == Some("Mechanic")).then(|| args(a).get("mechanic").and_then(Value::str))?
+}
+
+/// The keyword that `c` gives, when the IR carries what it means as other abilities: the grantee has
+/// it beside them, as a printed one (CR 613.1f, 113.10; [`super::dedup::printed_marker`]). `Some` of
+/// `None` is the wrong lowering (scenario mutant): what the keyword means is given alone.
+fn given_marker(c: &Value) -> Option<Option<Change>> {
+    if kind(c) != Some("GrantAbility") {
+        return None;
+    }
+    Some(match super::dedup::printed_marker(args(c))? {
+        w @ Keyword::Word(_) => Some(Change::GrantAbility(Box::new(Ability::Keyword(w)))),
+        _ if crate::toggle::on("granted-keyword-marker-dropped") => None,
+        k => Some(Change::GrantKeyword(k)),
+    })
 }
 
 /// The changes one change node `c` of a static or an effect lowers to: `one`
@@ -94,6 +112,26 @@ pub(super) fn expand(
             .map(|x| Change::GrantAbility(Box::new(x)))
             .collect());
     }
+    // CR 702.108a, 613.1f: granted prowess is the triggered ability, one for each grant
+    // (CR 702.108b), beside the bit "a creature with prowess" reads.
+    if kind(c) == Some("GrantKeyword")
+        && kind(super::ability::keyword_node(args(c))) == Some("Prowess")
+    {
+        let mut out = vec![
+            Change::GrantAbility(Box::new(super::mech::prowess())),
+            Change::GrantKeyword(Keyword::Prowess),
+        ];
+        if crate::toggle::on("granted-prowess-is-a-word") {
+            out.remove(0);
+        }
+        return Ok(out);
+    }
+    if let Some(m) = given_marker(c) {
+        return Ok(std::iter::once(one(c)?).chain(m).collect());
+    }
+    if kind(c) == Some("LandTypes") {
+        return super::cda::every_basic(args(c));
+    }
     if kind(c) == Some("GrantAbility")
         && let Some(inner) = self_rules(args(c))
     {
@@ -105,13 +143,14 @@ pub(super) fn expand(
             }]);
         }
         let rules = inner_rules(inner, one)?;
-        // A rule bit stays the grant itself, an ability that a later "loses
-        // all abilities" removes (CR 613.1f, 613.7): `gx-compile` puts it in
-        // layer 6. Any other rule (a combat check) holds as the granter's own.
-        if rules
-            .iter()
-            .all(|r| matches!(r, Change::Rule(x) if !super::rule::is_blocker_check(x)))
-        {
+        // A rule bit or a blocker limit stays the grant itself, an ability that a
+        // later "loses all abilities" removes (CR 613.1f, 613.7): `gx-compile`
+        // puts it in layer 6. Any other rule (a combat check) holds as the
+        // granter's own.
+        if rules.iter().all(|r| {
+            matches!(r, Change::Rule(x)
+                if !super::rule::is_blocker_check(x) || matches!(&**x, Rule::MaxBlockers(_)))
+        }) {
             return Ok(vec![Change::GrantAbility(Box::new(Ability::Static(
                 gx_ir::statics::StaticAbility {
                     scope: gx_ir::statics::Scope::This,
@@ -264,7 +303,8 @@ pub(super) fn change(a: &Value) -> Result<Change, Refusal> {
     let (inner, wrapped) = unwrap_presentation(a);
     match kind(inner) {
         Some(
-            "Activated" | "Triggered" | "Static" | "Conditional" | "Scoped" | "Casting" | "Enchant",
+            "Activated" | "Triggered" | "Static" | "Conditional" | "Scoped" | "Casting" | "Enchant"
+            | "Replacement",
         ) => {
             // CR 207.2c: an ability word or presentation wrapper has no rules
             // meaning; the granted ability lowers like the bare one. Wrong
@@ -294,6 +334,28 @@ pub(super) fn change(a: &Value) -> Result<Change, Refusal> {
             super::ability::ability(inner).map(|x: Ability| Change::GrantAbility(Box::new(x)))
         }
         Some("Mechanic") => granted_mechanic(inner),
+        Some("ProtectionExcept") => {
+            super::mech::protection_except(args(inner)).map(Change::GrantKeyword)
+        }
+        Some("AttackCap") => attack_cap(args(inner)),
+        _ => Err("Change::GrantAbility".to_owned()),
+    }
+}
+
+/// "No more than N creatures can attack this permanent each combat" (CR 508.1c), granted to a permanent.
+fn attack_cap(a: &Value) -> Result<Change, Refusal> {
+    let n = crate::lower::constant(a.get("amount").unwrap_or(&Value::Null))
+        .and_then(|v| u8::try_from(v).ok())
+        .filter(|&v| v > 0);
+    let self_def = a
+        .get("defender")
+        .filter(|d| kind(d) == Some("Objects"))
+        .map(args)
+        .is_some_and(|o| kind(o) == Some("One") && kind(args(o)) == Some("Source"));
+    match (n, self_def) {
+        (Some(n), true) => Ok(Change::Rule(Box::new(
+            gx_ir::rule::Rule::MaxAttackersOnSelf(n),
+        ))),
         _ => Err("Change::GrantAbility".to_owned()),
     }
 }
@@ -311,7 +373,7 @@ fn granted_mechanic(inner: &Value) -> Result<Change, Refusal> {
         }
         Some(Ok(
             ab @ (Ability::Triggered { .. }
-            | Ability::Keyword(Keyword::Annihilator(_) | Keyword::Myriad)),
+            | Ability::Keyword(Keyword::Annihilator(_) | Keyword::Myriad | Keyword::Dethrone)),
         )) => match mechanic_name(inner) {
             Some(n) if GRANTABLE.contains(&n) => Ok(Change::GrantAbility(Box::new(
                 if crate::toggle::on("granted-mechanic-body-dropped") {
@@ -330,11 +392,13 @@ fn granted_mechanic(inner: &Value) -> Result<Change, Refusal> {
             n => Err(format!("shape:granted {}", n.unwrap_or("?"))),
         },
         // CR 614.1c, 702.136a, 702.98a, 702.155a: a granted "as it enters"
-        // choice lowers to the entry the mechanic prints; the compile reads
+        // choice, or bloodthirst (702.54a), lowers to the entry the mechanic prints; the compile reads
         // it as a grant on how the objects of the static enter.
         Some(Ok(ab @ (Ability::Enter(_) | Ability::Keyword(Keyword::ReadAhead)))) => {
             match mechanic_name(inner) {
-                Some("Riot" | "Unleash" | "ReadAhead") => Ok(Change::GrantAbility(Box::new(ab))),
+                Some("Riot" | "Unleash" | "ReadAhead" | "Bloodthirst") => {
+                    Ok(Change::GrantAbility(Box::new(ab)))
+                }
                 n => Err(format!("shape:granted {}", n.unwrap_or("?"))),
             }
         }
@@ -351,11 +415,18 @@ fn granted_mechanic(inner: &Value) -> Result<Change, Refusal> {
         Some(Ok(ab @ (Ability::Activated { .. } | Ability::Keyword(_)))) => {
             unit_or_activated(mechanic_name(inner), ab)
         }
-        // CR 702.81a, 702.138a, 702.89a, 613.1f: granted retrace, escape and
+        // CR 702.128a, 113.6b, 113.10: embalm given to a card of a graveyard.
+        Some(Ok(ab @ Ability::Scoped(_))) if mechanic_name(inner) == Some("Embalm") => {
+            Ok(Change::GrantAbility(Box::new(ab)))
+        }
+        // CR 702.81a, 702.133a, 702.138a, 702.89a, 613.1f: granted retrace, jump-start, escape and
         // umbra armor lower to the granted casting or replacement ability
         // (leaving convoke/improvise on their costred refusal).
         Some(Ok(ab @ Ability::Casting(_)))
-            if matches!(mechanic_name(inner), Some("Retrace" | "Escape")) =>
+            if matches!(
+                mechanic_name(inner),
+                Some("Retrace" | "JumpStart" | "Escape" | "Harmonize" | "Mayhem")
+            ) =>
         {
             Ok(Change::GrantAbility(Box::new(ab)))
         }
@@ -369,9 +440,8 @@ fn granted_mechanic(inner: &Value) -> Result<Change, Refusal> {
 
 /// CR 113.10b, 613.1f: a granted outlast is its activated ability with the
 /// grantee as its source, as a granted activated ability is; granted phasing
-/// is a keyword bit. Any other such mechanic is refused by name: dethrone has
-/// no keyword bit, and split second is not yet read from a static whose scope
-/// is the stack. Granted dredge and encore are their keyword abilities.
+/// is a keyword bit, and so is split second given to the spells on the stack. Any other such mechanic is
+/// refused by name. Granted dredge, encore and unearth are their keyword abilities.
 fn unit_or_activated(name: Option<&str>, ab: Ability) -> Result<Change, Refusal> {
     match (name, ab) {
         (
@@ -411,6 +481,17 @@ fn unit_or_activated(name: Option<&str>, ab: Ability) -> Result<Change, Refusal>
         (Some("Encore"), ab @ Ability::Keyword(Keyword::Encore(_) | Keyword::EncoreCost(_))) => {
             Ok(Change::GrantAbility(Box::new(ab)))
         }
+        // CR 702.84a, 113.6b, 613.1f: a static giving unearth to cards of a graveyard; the cost is
+        // the ability's own.
+        (Some("Unearth"), ab @ Ability::Keyword(Keyword::Unearth(_))) => {
+            Ok(Change::GrantAbility(Box::new(ab)))
+        }
+        // CR 702.94a, 113.10: a static giving miracle to cards of a hand; the cost is the ability's own.
+        (Some("Miracle"), ab @ Ability::Keyword(Keyword::Miracle(_))) => {
+            Ok(Change::GrantAbility(Box::new(ab)))
+        }
+        // CR 702.61a, 613.1f: granted split second is a keyword of the spell on the stack.
+        (Some("SplitSecond"), Ability::Keyword(k)) => Ok(Change::GrantKeyword(k)),
         // CR 702.147a, 613.1f: granted decayed is a layer-6 keyword bit.
         (Some("Decayed"), Ability::Keyword(Keyword::Decayed)) => {
             Ok(Change::GrantKeyword(Keyword::Decayed))

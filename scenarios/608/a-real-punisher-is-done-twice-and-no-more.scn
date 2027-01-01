@@ -1,0 +1,52 @@
+# Four seats. A real sorcery (Oracle id 42e07167-b490-46ad-9b5c-b483a4bb64e3): the target opponent
+# loses 5 life unless they discard two cards or sacrifice a creature or planeswalker, and it is done
+# once again (CR 608.2c). The first time they sacrifice; the second they choose nothing, though they
+# could sacrifice another, and lose 5. There is no third time.
+scenario a-real-punisher-is-done-twice-and-no-more
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag repeat unless sacrifice life cast multiplayer oracle
+def "Stand-in Torment" oracle 42e07167-b490-46ad-9b5c-b483a4bb64e3
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Torment" as @spell
+card p2 battlefield "Moss Bear" as @a
+card p2 battlefield "Moss Bear" as @b
+card p2 battlefield "Moss Bear" as @c
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+mana p1 {3}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose yes
+p2 choose @a
+
+[expect]
+zone @a graveyard
+life p2 40
+
+[actions]
+p2 choose no
+
+[expect]
+life p2 35
+zone @b battlefield
+zone @c battlefield
+decision p1 priority

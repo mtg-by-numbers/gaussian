@@ -1,0 +1,38 @@
+# p1's creature (Oracle id 3f8a8650) lets them cast one instant or sorcery card a turn from the hand without paying its
+# mana cost. A sorcery card with no mana cost (Oracle id 9728dec9) can be cast so (CR 118.6a, 118.9), and only so: the
+# second one waits for the next turn.
+scenario a-real-sorcery-with-no-mana-cost-is-cast-free-once-a-turn-from-a-hand
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost free oracle multiplayer
+def "Free Bard" oracle 3f8a8650-0e38-4926-8f48-526351e6a863
+def "Late Vision" oracle 9728dec9-d482-4c7a-8cdc-44d010dc878d
+
+[setup]
+card p1 battlefield "Free Bard" as @bard
+card p1 hand "Late Vision" as @s
+card p1 hand "Late Vision" as @t
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @s
+castable-as @s hand-limited-free
+
+[actions]
+p1 cast @s as hand-limited-free target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s graveyard
+count p1 hand 4
+not-castable-as @t hand-limited-free

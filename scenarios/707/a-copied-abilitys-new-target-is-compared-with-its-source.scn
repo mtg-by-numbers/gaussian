@@ -1,0 +1,72 @@
+# p1's real creature (Oracle id 4d5fd9f0-ecb3-4b91-ae55-f02336d7cf37) enters with an ability that
+# takes a creature with less power than its own, and then has p1 choose a creature as Ring-bearer. A
+# real artifact (cf751552-156f-4f81-ac94-9814dce099f9) copies the ability, whose source is still the
+# creature: another creature with less power than that one is a legal new target (CR 707.10c,
+# 113.7).
+scenario a-copied-abilitys-new-target-is-compared-with-its-source
+cites 707.10c 113.7
+source cr-rule 707.10c
+seats 4
+format commander
+tag copy target ability oracle multiplayer
+def "Echo Stone" oracle cf751552-156f-4f81-ac94-9814dce099f9
+def "Thief" oracle 4d5fd9f0-ecb3-4b91-ae55-f02336d7cf37
+def "Small Flyer" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+
+[setup]
+card p1 battlefield "Echo Stone" as @k
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}
+mana p1 {U}{U}{U}{U}
+mana p1 {B}{B}{B}{B}
+mana p1 {W}{W}{W}{W}
+card p1 hand "Thief" as @s
+card p2 battlefield "Small Flyer" as @a
+card p2 battlefield "Small Flyer" as @b
+await-ability @t @s
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @a
+p1 activate @k
+p1 choose target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @b
+
+[actions]
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @s
+
+[expect]
+controller @b p1
+controller @a p2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @s
+
+[expect]
+controller @a p1
+controller @b p1

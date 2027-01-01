@@ -1,0 +1,51 @@
+# p1 casts the Ray (4b3d1cfb) at p3's Beast. p3 leaves the game with it. The effect is p1's and goes on (CR 615.5, 800.4a): the 1 damage of
+# p2's Box is prevented.
+scenario a-real-prevention-lasts-when-the-player-its-text-is-about-leaves
+cites 615.5
+source cr-rule 615.5
+seats 4
+format commander
+tag prevention damage leave oracle multiplayer
+def "Slow Ray" oracle 4b3d1cfb-9f1d-4e4e-a15a-2e248ff5bdfc
+def "Dart Box" oracle c29a04ab-4e14-45d8-a993-3fffd0e2f6eb
+def "Old Ash Brute" oracle 13b0a3f3-04a5-465f-898b-13a28f795a16
+def "White Land" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+autopay
+card p1 hand "Slow Ray" as @r
+card p1 battlefield "White Land" x 6
+card p3 battlefield "Old Ash Brute" as @beast
+card p2 battlefield "Dart Box" as @box
+card p2 battlefield "Red Land" x 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1 number 3
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 cast @r target @beast
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p3 concede
+p2 activate @box target p1
+p2 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+life p1 40

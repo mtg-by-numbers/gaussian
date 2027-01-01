@@ -45,10 +45,11 @@ use cond::cond;
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
 use gx_ir::change::{Amount, Change};
-use gx_ir::filter::{CardType, PlayerRef, PlayerSet};
+use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet, Prop};
 use gx_ir::keyword::Keyword;
+use gx_ir::rule::Rule;
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
-use gx_ir::value::Value as Num;
+use gx_ir::value::{Cmp, Value as Num};
 use std::cell::RefCell;
 
 mod cond;
@@ -58,63 +59,8 @@ pub(super) mod lose;
 mod object;
 mod tree;
 pub(super) use tree::asked_of;
+mod affected;
 pub(super) mod yard;
-
-/// The parser kinds this module has a case for (joined to `LOWERED`).
-/// `ObjectRef::AttachedTo` is lowered globally in `lower::filter` (and
-/// listed in `LOWERED`), as is `ObjectRef::AttachedToCurrentOrLastKnown`.
-/// `Expr::StartingLife` is read only as the `Add` base of a `Compare` test
-/// ([`starting_bonus`]); it is never a number expression in the IR (CR
-/// 119.1, 103.4).
-pub const KINDS: [&str; 46] = [
-    // "As long as it's attacking alone" (CR 506.5), `object::matches`.
-    "ObjectState::AttackingAlone",
-    "Ability::Static",
-    "Ability::Conditional",
-    "StaticKind::Ordinary",
-    "EffectSubjects::Objects",
-    "Change::Pump",
-    "Change::GrantKeyword",
-    "Change::GrantAbility",
-    "Change::GainAbilitiesOf",
-    "Change::LosesAbility",
-    "Change::SetController",
-    "Condition::ObjectMatches",
-    "Condition::PlayerIsActive",
-    "Condition::Compare",
-    "Condition::Not",
-    "Expr::StartingLife",
-    "Operand::Term[CheckHasable/Flying]",
-    "Operand::Term[CheckHasable/Reach]",
-    "Operand::Term[CheckHasable/FirstStrike]",
-    "Operand::Term[CheckHasable/DoubleStrike]",
-    "Operand::Term[CheckHasable/Deathtouch]",
-    "Operand::Term[CheckHasable/Lifelink]",
-    "Operand::Term[CheckHasable/Trample]",
-    "Operand::Term[CheckHasable/Vigilance]",
-    "Operand::Term[CheckHasable/Haste]",
-    "Operand::Term[CheckHasable/Menace]",
-    "Operand::Term[CheckHasable/Defender]",
-    "Operand::Term[CheckHasable/Indestructible]",
-    "Operand::Term[CheckHasable/Infect]",
-    "Operand::Term[CheckHasable/Wither]",
-    "Operand::Term[CheckHasable/Fear]",
-    "Operand::Term[CheckHasable/Intimidate]",
-    "Operand::Term[CheckHasable/Shadow]",
-    "Operand::Term[CheckHasable/Horsemanship]",
-    "Operand::Term[CheckHasable/Skulk]",
-    "Operand::Term[CheckHasable/Decayed]",
-    "Operand::Term[CheckHasable/Flash]",
-    "Operand::Term[CheckHasable/AnyHexproof]",
-    "Operand::Term[CheckHasable/Shroud]",
-    "Operand::Term[CheckHasable/Exalted]",
-    "Operand::Term[CheckHasable/Flanking]",
-    "Operand::Term[CheckHasable/Phasing]",
-    "Operand::Term[CheckHasable/AnyProtection]",
-    "Operand::Term[CheckHasable/AnyWard]",
-    "Operand::Term[CheckHasable/AnyLandwalk]",
-    "Operand::Term[CheckHasable/ActivatedAbility]",
-];
 
 std::thread_local! {
     /// The card types of the face being lowered (CR 205.2), set by
@@ -124,8 +70,34 @@ std::thread_local! {
     static SELF_TYPES: RefCell<Vec<CardType>> = const { RefCell::new(Vec::new()) };
 }
 
+std::thread_local! {
+    /// The name of the face being lowered (CR 201.1), set by [`with_self`]: what mana its own source made is asked
+    /// by.
+    static SELF_NAME: RefCell<String> = const { RefCell::new(String::new()) };
+}
+
+/// The name of the face being lowered, `None` outside one.
+pub(super) fn self_name() -> Option<String> {
+    let name = SELF_NAME.with(|n| n.borrow().clone());
+    (!name.is_empty()).then_some(name)
+}
+
+/// Runs `f` with `types` as the card types and `name` as the name of the face it lowers; the previous
+/// ones come back afterwards. [`super::lower`] sets them for every face.
+pub(super) fn with_self<R>(types: Vec<CardType>, name: &str, f: impl FnOnce() -> R) -> R {
+    let old = SELF_NAME.with(|n| n.replace(name.to_owned()));
+    let out = with_self_types(types, f);
+    SELF_NAME.with(|n| *n.borrow_mut() = old);
+    out
+}
+
+/// Whether the face being lowered prints `t` as a card type (CR 205.2).
+pub(super) fn self_is_type(t: CardType) -> bool {
+    SELF_TYPES.with(|types| types.borrow().contains(&t))
+}
+
 /// Runs `f` with `types` as the card types of the face it lowers; the previous
-/// types come back afterwards. [`super::lower`] sets them for every face.
+/// types come back afterwards.
 pub fn with_self_types<R>(types: Vec<CardType>, f: impl FnOnce() -> R) -> R {
     struct Restore(Vec<CardType>);
     impl Drop for Restore {
@@ -168,6 +140,12 @@ fn scope_with(affected: &Value, all_players: bool) -> Result<Scope, Refusal> {
                 Ok(Scope::Players(players))
             }
             PlayerSet::All if all_players => Ok(Scope::Players(players)),
+            // CR 303.4b: the player an Aura is attached to.
+            PlayerSet::One(PlayerRef::EnchantedBy(gx_ir::filter::ObjRef::Source))
+                if all_players =>
+            {
+                Ok(Scope::Players(players))
+            }
             _ => Err(shape("prohibition subject")),
         };
     }
@@ -177,6 +155,7 @@ fn scope_with(affected: &Value, all_players: bool) -> Result<Scope, Refusal> {
     if kind(objs) != Some("One") {
         return match kind(objs) {
             Some("Zone") => Ok(Scope::Objects(set(objs)?)),
+            Some("AnyZone") => elsewhere(args(objs)),
             other => Err(format!("ObjectSet::{}", other.unwrap_or("?"))),
         };
     }
@@ -186,6 +165,15 @@ fn scope_with(affected: &Value, all_players: bool) -> Result<Scope, Refusal> {
         Some("AttachedTo") if kind(args(r)) == Some("Source") => Ok(Scope::Attached),
         Some("AttachedTo") => Err(shape("attached to another object")),
         other => Err(format!("ObjectRef::{}", other.unwrap_or("?"))),
+    }
+}
+
+/// The cards of every zone but the battlefield that pass `f`, which says so ("that aren't on the
+/// battlefield"); any other set of all zones is refused.
+fn elsewhere(f: &Value) -> Result<Scope, Refusal> {
+    match super::filter::filter(f)? {
+        f if super::filter::off_field(&f) => Ok(Scope::Elsewhere(f)),
+        _ => Err("ObjectSet::AnyZone".into()),
     }
 }
 
@@ -205,6 +193,7 @@ fn pump(p: &Value, t: &Value) -> Result<Change, Refusal> {
                     Expr::Mul(Num::Fixed(0), _) | Expr::Mul(_, Num::Fixed(0))
                 ) =>
             {
+                crate::fields::consume(v, "CR 107.1a: nought for each of them is nought");
                 Num::Fixed(0)
             }
             n => n,
@@ -244,14 +233,6 @@ pub(super) fn change(c: &Value) -> Result<Change, Refusal> {
             }
             pump(p, t)
         }
-        // CR 702.16a: protection from colours; another quality refuses in the compile.
-        Some("GrantKeyword") if kind(super::ability::keyword_node(a)) == Some("Protection") => {
-            super::mech::protection(args(super::ability::keyword_node(a))).map(Change::GrantKeyword)
-        }
-        // CR 702.14a, 613.1f: granted landwalk (basic and non-basic variants).
-        Some("GrantKeyword") if kind(super::ability::keyword_node(a)) == Some("Landwalk") => {
-            super::mech::landwalk(args(super::ability::keyword_node(a))).map(Change::GrantKeyword)
-        }
         // CR 702.21a, 613.1f: granted ward, a mana or life cost.
         Some("GrantKeyword") if kind(super::ability::keyword_node(a)) == Some("Ward") => {
             super::ability::ward::ward(a)
@@ -259,7 +240,11 @@ pub(super) fn change(c: &Value) -> Result<Change, Refusal> {
                 .map(Change::GrantKeyword)
         }
         Some("GrantKeyword") => {
-            let n = kind(super::ability::keyword_node(a)).unwrap_or("?");
+            let k = super::ability::keyword_node(a);
+            if let Some(k) = super::mech::with_quality(k) {
+                return k.map(Change::GrantKeyword);
+            }
+            let n = kind(k).unwrap_or("?");
             let k = Keyword::of(n).ok_or_else(|| format!("Keyword::{n}"))?;
             grantable(k).map(Change::GrantKeyword)
         }
@@ -270,42 +255,163 @@ pub(super) fn change(c: &Value) -> Result<Change, Refusal> {
         // Layer 2 (CR 613.1b): the static's controller controls the object.
         Some("SetController") => match kind(a) {
             Some("AbilityController") => Ok(Change::Control),
+            // CR 726.5: whoever is the monarch, as long as the static applies.
+            Some("Holder") if args(a).str() == Some("Monarch") => Ok(Change::MonarchControls),
             other => Err(format!("PlayerRef::{}", other.unwrap_or("?"))),
         },
         // A rule of a seat: only "can't lose" and "can't win" the game have a
         // home here (CR 101.2, 104.3a, 104.2b); every other rule keeps its
         // `Change::PlayerRule` refusal.
         Some("PlayerRule") if is_prohibit(a) => prohibit(a),
+        Some("PlayerRule") if draw_limit(a).is_some() => {
+            draw_limit(a).ok_or_else(|| "PlayerRule::LimitPerTurn".to_owned())
+        }
         other => super::cda::change(c)
             .or_else(|| super::rule::change(c))
             .unwrap_or_else(|| Err(format!("Change::{}", other.unwrap_or("?")))),
     }
 }
 
-/// "Has all activated abilities of" a set of cards (CR 113.10, 613.1f): the cards exiled with the
-/// source, "the exiled card" among them (CR 607.2a), or cards in graveyards. Abilities of other
-/// kinds, a limit of the whole ("each of them only once each turn") and other sets are refused.
-fn gain_of(a: &Value) -> Result<Change, Refusal> {
-    let kinds = a.get("kinds").filter(|k| kind(k) == Some("List"));
-    let activated = kinds.and_then(|k| args(k).arr()).is_some_and(|k| {
-        matches!(k, [t] if args(t).get("family").and_then(Value::str) == Some("CheckHasable")
-            && args(t).get("form").and_then(Value::str) == Some("ActivatedAbility"))
-    });
-    if !activated {
-        return Err("Change::GainAbilitiesOf kinds".to_owned());
-    }
+/// "Has all activated / loyalty abilities of" a set of cards or permanents (CR 113.10, 606.2,
+/// 613.1f), or each keyword of a list that an object of a set has. Abilities of other kinds, a limit
+/// of the whole ("each of them only once each turn") and other sets are refused.
+pub(super) fn gain_of(a: &Value) -> Result<Change, Refusal> {
     if a.get("once_each_turn") != Some(&Value::Bool(false)) {
         return Err("Change::GainAbilitiesOf once each turn".to_owned());
     }
-    let objects = a.get("objects").unwrap_or(&Value::Null);
-    let of = super::filter::the_exiled(objects).unwrap_or(objects);
-    match super::filter::set(of)? {
-        s @ gx_ir::filter::ObjSet::Zone {
-            zone: gx_ir::filter::Zone::Exile | gx_ir::filter::Zone::Graveyard,
-            ..
-        } => Ok(Change::GainActivatedOf(Box::new(s))),
-        _ => Err("Change::GainAbilitiesOf set".to_owned()),
+    if a.get("spend_as").is_some_and(|v| *v != Value::Null) {
+        return Err("Change::GainAbilitiesOf spend_as".to_owned());
     }
+    let kinds = a.get("kinds").unwrap_or(&Value::Null);
+    let objects = a.get("objects").unwrap_or(&Value::Null);
+    match single_form(kinds) {
+        Some("ActivatedAbility") => {
+            let of = super::filter::the_exiled(objects).unwrap_or(objects);
+            if let Some(set) = other_names(of)? {
+                return Ok(Change::GainActivatedOf(Box::new(set)));
+            }
+            match super::filter::set(of)? {
+                s @ gx_ir::filter::ObjSet::Zone {
+                    zone: gx_ir::filter::Zone::Exile | gx_ir::filter::Zone::Graveyard,
+                    ..
+                } => Ok(Change::GainActivatedOf(Box::new(s))),
+                s @ (gx_ir::filter::ObjSet::Top(_)
+                | gx_ir::filter::ObjSet::Zone {
+                    zone: gx_ir::filter::Zone::Battlefield,
+                    players: None,
+                    ..
+                }) => Ok(Change::GainActivatedOf(Box::new(s))),
+                _ => Err("Change::GainAbilitiesOf set".to_owned()),
+            }
+        }
+        Some("LoyaltyAbility") => match super::filter::set(objects)? {
+            s @ (gx_ir::filter::ObjSet::One(gx_ir::filter::ObjRef::Source)
+            | gx_ir::filter::ObjSet::Zone {
+                zone: gx_ir::filter::Zone::Battlefield,
+                ..
+            }) => Ok(Change::GainLoyaltyOf(Box::new(s))),
+            _ => Err("Change::GainAbilitiesOf set".to_owned()),
+        },
+        _ => {
+            let list = if kind(kinds) == Some("List") {
+                args(kinds).arr().unwrap_or(&[])
+            } else {
+                &[]
+            };
+            // A ward's cost is a quality that no list names (CR 702.21a).
+            let one = |t: &Value| {
+                if kind(t) == Some("Term")
+                    && args(t).get("family").and_then(Value::str) == Some("CheckHasable")
+                    && args(t).get("form").and_then(Value::str) == Some("AnyProtectionFromColor")
+                {
+                    return Some(Keyword::Protection(0x1F));
+                }
+                lose::any_quality(t)
+                    .ok()
+                    .filter(|k| !matches!(k, Keyword::Ward(_)))
+            };
+            let keywords = list.iter().map(one).collect::<Option<Vec<_>>>();
+            let keywords = keywords.filter(|k| !k.is_empty());
+            Ok(Change::GainKeywordsOf(Box::new(
+                gx_ir::change::KeywordsOf {
+                    keywords: keywords.ok_or_else(|| "Change::GainAbilitiesOf kinds".to_owned())?,
+                    set: super::filter::set(objects)?,
+                },
+            )))
+        }
+    }
+}
+
+/// "[Permanents] that don't have the same name as this creature" (CR 201.2a): the set `of` without that test, with
+/// the test as a filter of the source's name. `None` for a set that says nothing of the kind.
+fn other_names(of: &Value) -> Result<Option<gx_ir::filter::ObjSet>, Refusal> {
+    use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
+    let test = |v: &Value| {
+        let named = (kind(v) == Some("Not")).then(|| args(v))?;
+        let one = (kind(named) == Some("SharesNameWithAny")).then(|| args(named))?;
+        (kind(one) == Some("One") && kind(args(one)) == Some("Source")).then_some(())
+    };
+    let (Some(a), Some("Zone")) = (of.get("args"), kind(of)) else {
+        return Ok(None);
+    };
+    let filter = a.get("filter").filter(|f| kind(f) == Some("AllOf"));
+    let Some(all) = filter.and_then(|f| args(f).arr()) else {
+        return Ok(None);
+    };
+    let rest: Vec<Value> = all.iter().filter(|v| test(v).is_none()).cloned().collect();
+    if rest.len() + 1 != all.len() {
+        return Ok(None);
+    }
+    let since = crate::fields::mark();
+    let narrowed = replaced(of, filter, &rest);
+    let set = super::filter::set(&narrowed)?;
+    crate::fields::read_rewritten(since, of, &narrowed);
+    let ObjSet::Zone {
+        zone: zone @ Zone::Battlefield,
+        players: None,
+        filter,
+    } = set
+    else {
+        return Ok(None);
+    };
+    let other = Filter::Not(Box::new(Filter::SharesNameWith(ObjRef::Source)));
+    Ok(Some(ObjSet::Zone {
+        zone,
+        players: None,
+        filter: Filter::AllOf(vec![filter, other]),
+    }))
+}
+
+/// `v` with the arguments of the node `at` in it replaced by the list `with`.
+fn replaced(v: &Value, at: Option<&Value>, with: &[Value]) -> Value {
+    match v {
+        Value::Obj(_) if Some(v) == at => Value::Obj(vec![
+            ("kind".into(), Value::Str("AllOf".into())),
+            ("args".into(), Value::Arr(with.to_vec())),
+        ]),
+        Value::Obj(all) => Value::Obj(
+            all.iter()
+                .map(|(k, v)| (k.clone(), replaced(v, at, with)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+/// The `CheckHasable` form of a single-term `kinds` node (bare `Term` or one-element `List`).
+fn single_form(v: &Value) -> Option<&str> {
+    let term = if kind(v) == Some("List") {
+        match args(v).arr() {
+            Some([t]) => t,
+            _ => return None,
+        }
+    } else {
+        v
+    };
+    (kind(term) == Some("Term")
+        && args(term).get("family").and_then(Value::str) == Some("CheckHasable"))
+    .then(|| args(term).get("form").and_then(Value::str))
+    .flatten()
 }
 
 /// Whether a `PlayerRule` change's one variant is `Prohibit`.
@@ -315,9 +421,18 @@ fn is_prohibit(a: &Value) -> bool {
 
 /// The prohibition a `PlayerRule::Prohibit` names: `LoseGame` with no reason
 /// is "can't lose the game" (`win: false`) and `WinGame` is "can't win the
-/// game" (`win: true`); `GainLife` and `Draw` are "can't gain life" and
-/// "can't draw cards"; any other action refuses by its name (CR 101.2,
-/// 104.3a, 104.2b, 119.7, 121.3).
+/// game" (`win: true`); `GainLife`, `LoseLife` and `Draw` are "can't gain life", "can't lose
+/// life" and "can't draw cards"; any other action refuses by its name (CR
+/// 101.2, 104.3a, 104.2b, 119.7, 119.8, 121.3).
+/// "Can't draw more than N cards each turn" (CR 121.2b).
+pub(super) fn draw_limit(a: &Value) -> Option<Change> {
+    let limit = a.get("LimitPerTurn")?;
+    let n = (limit.get("amount")).filter(|n| kind(n) == Some("Constant"))?;
+    let n = u8::try_from(args(n).int()?).ok().filter(|&n| n > 0)?;
+    (limit.obj()?.len() == 2 && limit.get("action")?.str() == Some("Draw"))
+        .then_some(Change::NoDraws(n))
+}
+
 fn prohibit(a: &Value) -> Result<Change, Refusal> {
     let Some([(k, action)]) = a.obj() else {
         return Err(format!("PlayerRule::{}", variant(a)));
@@ -329,8 +444,7 @@ fn prohibit(a: &Value) -> Result<Change, Refusal> {
         return Ok(Change::ProhibitGameEnd { win: true });
     }
     if tag(action) == "LoseGame" {
-        // No card in the four decks fills the reason; a loss for a reason is
-        // a narrower rule and keeps its own refusal.
+        // A loss for a reason is a narrower rule: `player_rule` lowers the one for 0 or less life.
         let body = action.get("LoseGame").unwrap_or(&Value::Null);
         if !is_inert(body.get("reason").unwrap_or(&Value::Null)) {
             return Err(shape("prohibition reason"));
@@ -340,8 +454,13 @@ fn prohibit(a: &Value) -> Result<Change, Refusal> {
     // CR 101.2, 119.7, 121.3: the gain or the draw does not happen.
     match action.str() {
         Some("GainLife") => return Ok(Change::NoLifeGain),
-        Some("Draw") => return Ok(Change::NoDraws),
+        Some("LoseLife") => return Ok(Change::NoLifeLoss),
+        Some("Draw") => return Ok(Change::NoDraws(0)),
         _ => {}
+    }
+    // CR 614.17, 122.1: the player gets no such counters.
+    if let Some(r) = super::rule::cant_happen(action, true) {
+        return r.map(|r| Change::Rule(Box::new(r)));
     }
     Err(format!(
         "PlayerAction::{}",
@@ -362,7 +481,7 @@ pub(super) fn is_inert(v: &Value) -> bool {
 
 /// Refuses any key on `x` outside `read` (the keys the caller lowers) unless
 /// its value is empty or inert (TC1-I363: no silent drops).
-pub(super) fn check_keys(x: &Value, read: &[&str]) -> Result<(), Refusal> {
+pub(in crate::lower) fn check_keys(x: &Value, read: &[&str]) -> Result<(), Refusal> {
     let Some(entries) = x.obj() else {
         return Ok(());
     };
@@ -392,18 +511,40 @@ pub fn ability(x: &Value) -> Result<Ability, Refusal> {
         return Err(format!("StaticKind::{}", variant(x)));
     }
     check_keys(x, &["kind", "affected", "changes"])?;
-    let all_players = super::player_rule::all_bare_gain_or_draw(
+    if let Some(s) = super::rule::blocked_as_though(x) {
+        return s.map(Ability::Static);
+    }
+    if let Some(k) = super::rule::attached_only_to(x) {
+        return k.map(Ability::Keyword);
+    }
+    let all_players = super::player_rule::all_events_cant_happen(
         x.get("changes").and_then(Value::arr).unwrap_or(&[]),
     );
-    let scope = scope_with(x.get("affected").unwrap_or(&Value::Null), all_players)?;
-    let changes = x
-        .get("changes")
-        .and_then(Value::arr)
-        .unwrap_or(&[])
-        .iter()
-        .map(|c| super::grant::expand(c, change))
-        .collect::<Result<Vec<_>, _>>()?
-        .concat();
+    let affected = x.get("affected").unwrap_or(&Value::Null);
+    let scope = match super::player_rule::past_hexproof(x, affected) {
+        Some(s) => s?,
+        None => match super::player_rule::whole_stack(x, affected) {
+            Some(s) => s,
+            None => scope_with(affected, all_players)?,
+        },
+    };
+    let listed = x.get("changes").and_then(Value::arr).unwrap_or(&[]);
+    if scope == Scope::Attached
+        && let Some(a) = super::again::granted_to_attached(listed)
+    {
+        return a;
+    }
+    let changes = match lose::barred(listed) {
+        Some(c) => vec![c?],
+        None => listed
+            .iter()
+            .map(|c| match affected::size(c, &scope) {
+                Some(own) => own.map(|c| vec![c]),
+                None => super::grant::expand(c, change),
+            })
+            .collect::<Result<Vec<_>, _>>()?
+            .concat(),
+    };
     if changes.is_empty() {
         return Err(shape("static with no change"));
     }
@@ -424,7 +565,7 @@ fn keys_are(x: &Value, read: &[&str]) -> bool {
 }
 
 /// Refuses any non-inert key on a condition's arguments outside `read`.
-fn cond_keys(x: &Value, read: &[&str]) -> Result<(), Refusal> {
+pub(super) fn cond_keys(x: &Value, read: &[&str]) -> Result<(), Refusal> {
     let Some(entries) = x.obj() else {
         return Ok(());
     };
@@ -518,6 +659,10 @@ pub fn conditional(x: &Value) -> Result<Ability, Refusal> {
         return r;
     }
     let c = x.get("condition").unwrap_or(&Value::Null);
+    // An entry that asks what its player controls is its own entry with that test (CR 614.12).
+    if let Some(e) = super::enter::under(c, one) {
+        return e;
+    }
     if is_max_speed(c)
         && let Some(r) = max_speed_non_static(one)
     {
@@ -531,8 +676,49 @@ pub fn conditional(x: &Value) -> Result<Ability, Refusal> {
     if kind(one) != Some("Static") {
         return Err(format!("Ability::{}", kind(one).unwrap_or("?")));
     }
-    let Ability::Static(mut s) = super::ability::ability(one)? else {
-        return Err(shape("conditional then"));
+    gated(c, one, false)
+}
+
+/// The static ability `one` under the condition `c`, or with `invert` while that does not hold (CR 611.3a).
+fn gated(c: &Value, one: &Value, invert: bool) -> Result<Ability, Refusal> {
+    let gate = |s: &StaticAbility| cond(c, s).map(|g| if invert { negate(g) } else { g });
+    match super::ability::ability(one)? {
+        Ability::Static(mut s) => {
+            let when = gate(&s)?;
+            // CR 510.1a: the rule itself is about a power below 0, and says nothing without that.
+            if matches!(s.changes.as_slice(), [Change::Rule(r)] if **r == Rule::PositivePower) {
+                let below = Filter::Compare(Prop::Power, Cmp::Lt, Num::Fixed(0));
+                return (when == StaticCond::SourceMatches(Box::new(below)))
+                    .then_some(Ability::Static(s))
+                    .ok_or_else(|| shape("assigned as a positive power"));
+            }
+            s.cond = Some(when);
+            Ok(Ability::Static(s))
+        }
+        // CR 601.2f, 611.3a: "during your turn, spells you cast cost {1} less to cast".
+        Ability::CostMod(mut m) => {
+            m.cond = Some(gate(&no_change())?);
+            Ok(Ability::CostMod(m))
+        }
+        _ => Err(shape("conditional then")),
+    }
+}
+
+/// A static that changes nothing: what a condition is read beside when it is no layer's.
+fn no_change() -> StaticAbility {
+    StaticAbility {
+        scope: Scope::This,
+        changes: Vec::new(),
+        cond: None,
+    }
+}
+
+/// Flash that a card itself has while `c` holds (CR 702.8a, 611.3a).
+pub(super) fn own_flash(c: &Value) -> Result<Ability, Refusal> {
+    let mut s = StaticAbility {
+        scope: Scope::This,
+        changes: vec![Change::GrantKeyword(Keyword::Flash)],
+        cond: None,
     };
     s.cond = Some(cond(c, &s)?);
     Ok(Ability::Static(s))
@@ -543,12 +729,7 @@ fn again_when(c: &Value, one: &Value) -> Result<Ability, Refusal> {
     let Ability::TriggersAgain(mut t) = super::again::ability(args(one))? else {
         return Err(shape("conditional then"));
     };
-    let none = StaticAbility {
-        scope: Scope::This,
-        changes: Vec::new(),
-        cond: None,
-    };
-    t.condition = Some(cond(c, &none)?);
+    t.condition = Some(cond(c, &no_change())?);
     Ok(Ability::TriggersAgain(t))
 }
 
@@ -576,6 +757,51 @@ pub fn conditional_list(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
         return None;
     }
     Some(split_list(x, then, otherwise))
+}
+
+/// A static that gives protection from each of the colours of what it affects, or among the objects of a
+/// set (CR 702.16a, 611.3a): one static for each colour, over what has that colour or while the set has
+/// one of that colour. `None` for any other ability.
+pub(super) fn protection_from_colours(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
+    use super::mech::{ColoursOf, each_colour};
+    if kind(a) != Some("Static") {
+        return None;
+    }
+    let x = args(a);
+    let [c] = x.get("changes")?.arr()? else {
+        return None;
+    };
+    let (of, each) = each_colour(c)?;
+    let one = |(test, change): &(Value, Value)| {
+        let since = crate::fields::mark();
+        let whole = super::anyof::with(x, "changes", &Value::Arr(vec![change.clone()]));
+        let Ability::Static(mut s) = ability(&whole)? else {
+            return Err(shape("protection from colours"));
+        };
+        crate::fields::read_rewritten(since, x, &whole);
+        let test = super::filter::filter(test)?;
+        match &of {
+            // Wrong lowering (scenario mutant): from every colour, whatever it has.
+            _ if crate::toggle::on("protection-from-colours-it-lacks") => {}
+            ColoursOf::Affected => match &mut s.scope {
+                Scope::Objects(gx_ir::filter::ObjSet::Zone { filter, .. }) => {
+                    *filter = super::filter::and(filter.clone(), test);
+                }
+                _ => return Err("engine:protection quality".into()),
+            },
+            ColoursOf::Among(set) => {
+                let mut set = super::filter::set(set)?;
+                let gx_ir::filter::ObjSet::Zone { filter, .. } = &mut set else {
+                    return Err("engine:protection quality".into());
+                };
+                *filter = super::filter::and(filter.clone(), test);
+                s.cond = Some(gate::counted(&set, 1)?);
+            }
+            ColoursOf::One(_) => return Err("engine:protection quality".into()),
+        }
+        Ok(Ability::Static(s))
+    };
+    Some(each.iter().map(one).collect())
 }
 
 /// Negates a static condition, collapsing a double negation so
@@ -615,12 +841,7 @@ fn split_list(x: &Value, then: &[Value], otherwise: &Value) -> Result<Vec<Abilit
             if kind(one) != Some("Static") {
                 return Err(format!("Ability::{}", kind(one).unwrap_or("?")));
             }
-            let Ability::Static(mut s) = super::ability::ability(one)? else {
-                return Err(shape("conditional then"));
-            };
-            let g = cond(c, &s)?;
-            s.cond = Some(if invert { negate(g) } else { g });
-            out.push(Ability::Static(s));
+            out.push(gated(c, one, invert)?);
         }
     }
     Ok(out)

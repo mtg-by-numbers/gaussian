@@ -1,0 +1,85 @@
+# Four seats. CR 903.3, 121.2 (ruling 2021-04-16): a real {4}{B} instant (Oracle
+# id 115bc79e-a109-42d7-ac58-2ee8dc0a959f) causes its controller to draw X cards
+# and lose X life where X is the mana value of a commander they own on the
+# battlefield or in the command zone. p1 reads MV 5 from p1's commander in the
+# command zone (drawing 5, losing 5 life); p2 reads MV 6 from p2's commander on
+# the battlefield controlled by p3 (ruling 2021-04-16: ownership still counts).
+scenario real-precon-commander-mv-draw-lose-life-115bc79e-a0
+cites 903.3e
+source cr-rule 903.3e
+seats 4
+format commander
+tag oracle spell commander mana-value draw life-loss multiplayer
+def "Stand-in Study" oracle 115bc79e-a109-42d7-ac58-2ee8dc0a959f
+def "Stand-in Hero" oracle 014d0bcd-b80f-4c43-8f00-f4c31e8f3370
+def "Stand-in Giant" oracle 3ef03975-0f46-43aa-b461-bd3b6f5d4613
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+commander p1 "Stand-in Hero" command as @cmd1
+card p2 battlefield "Stand-in Giant" as @cmd2 commander controller p3
+card p1 hand "Stand-in Study" as @s1
+card p2 hand "Stand-in Study" as @s2
+card p1 library "Stand-in Bear" as @a1
+card p1 library "Stand-in Bear" as @a2
+card p1 library "Stand-in Bear" as @a3
+card p1 library "Stand-in Bear" as @a4
+card p1 library "Stand-in Bear" as @a5
+card p1 library "Filler Card" x 6
+card p2 library "Stand-in Bear" as @b1
+card p2 library "Stand-in Bear" as @b2
+card p2 library "Stand-in Bear" as @b3
+card p2 library "Stand-in Bear" as @b4
+card p2 library "Stand-in Bear" as @b5
+card p2 library "Stand-in Bear" as @b6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{B}
+mana p2 {4}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @cmd1
+
+[actions]
+p1 choose @cmd1
+
+[expect]
+zone @s1 graveyard
+zone @a1 hand
+zone @a5 hand
+count p1 hand 5
+life p1 35
+
+[actions]
+p1 pass
+p2 cast @s2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @cmd2
+
+[actions]
+p2 choose @cmd2
+
+[expect]
+zone @s2 graveyard
+zone @b1 hand
+zone @b6 hand
+count p2 hand 6
+life p2 34
+controller @cmd2 p3

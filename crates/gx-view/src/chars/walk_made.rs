@@ -99,7 +99,7 @@ pub(super) fn grant_entries(
         let Some(p) = ce::part_of(prog, routine, j) else { continue };
         if !layer::built(p.layer) || p.layer < layer::L6 { return Err(DeriveError::NotBuilt(ID)); }
         let effect = match eff { Some(e) => e, None => *eff.insert(alloc_effect()?) };
-        emit(CeEntry { src, ts, scope: ce_scope::NONE, routine, part: j, layer: p.layer, record: ce::NO_RECORD,
+        emit(CeEntry { src, ts: ce::static_ts(&p, ts), scope: ce_scope::NONE, routine, part: j, layer: p.layer, record: ce::NO_RECORD,
             filter: 0, order: 0, value: 0, flags, zones: zone_bit::BATTLEFIELD, text_map: 0, cluster: 0, effect, reserve }, p)?;
     }
     Ok(())

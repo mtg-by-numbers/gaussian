@@ -1,0 +1,49 @@
+# Four seats. An artifact (efc66685) puts a brick counter on itself with each mana it gives for {2}, and with three it
+# gives three mana of one colour for its tap alone.
+scenario a-real-artifact-gives-three-mana-after-three-bricks
+cites 602.5
+source cr-rule 602.5
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Pyr" oracle efc66685-94cf-4d3f-82e0-9967c6ab2e5c
+
+[setup]
+card p1 battlefield "Card Pyr" as @x counter brick 2
+mana p1 {2}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @x 4
+not-offered activate @x 5
+
+[actions]
+p1 activate @x ability 4
+
+[expect]
+pool p1 1
+counter @x brick 3
+tapped @x
+not-offered activate @x 9
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p3 upkeep
+p3 pass-to p4 upkeep
+p4 pass-to p1 upkeep
+
+[expect]
+untapped @x
+offered activate @x 9
+not-offered activate @x 4
+
+[actions]
+p1 activate @x ability 9
+
+[expect]
+pool p1 3

@@ -50,6 +50,12 @@ fn attached_to_filter_lowers_source_and_target_forms_and_reads_all_fields() {
             r#"{"kind":"AttachedTo","args":{"kind":"Target","args":{"slot":2,"index":0}}}"#,
             Filter::AttachedTo(ObjRef::Target(2)),
         ),
+        // The host of the source: only a static's size counts these (`gx-compile::count::amount`);
+        // the compiler refuses it by name everywhere else.
+        (
+            r#"{"kind":"AttachedTo","args":{"kind":"SameObject","args":{"kind":"AttachedTo","args":{"kind":"Source"}}}}"#,
+            Filter::AttachedTo(ObjRef::AttachedToSource),
+        ),
     ];
     for (raw, want) in cases {
         let v = json(raw);
@@ -69,8 +75,8 @@ fn out_of_scope_attached_to_filter_shapes_refuse() {
         r#"{"kind":"AttachedTo","args":{"kind":"InSet","args":{"kind":"Zone","args":{"scope":{"Players":{"zone":"Battlefield","players":{"kind":"One","args":{"kind":"AbilityController"}}}},"kind":"Permanent","filter":{"kind":"CardType","args":"Creature"}}}}}"#,
         // Host is Targets set ("attached to any of those creatures").
         r#"{"kind":"AttachedTo","args":{"kind":"InSet","args":{"kind":"Targets","args":0}}}"#,
-        // Host is nested AttachedTo(Source) ("attached to enchanted creature").
-        r#"{"kind":"AttachedTo","args":{"kind":"SameObject","args":{"kind":"AttachedTo","args":{"kind":"Source"}}}}"#,
+        // Host is what a target is attached to.
+        r#"{"kind":"AttachedTo","args":{"kind":"SameObject","args":{"kind":"AttachedTo","args":{"kind":"Target","args":{"slot":0,"index":0}}}}}"#,
         // Host is a block pair role outside a pair trigger, or Affected / non-zero target index.
         r#"{"kind":"AttachedTo","args":{"kind":"SameObject","args":{"kind":"BlockPair","args":"Other"}}}"#,
         r#"{"kind":"AttachedTo","args":{"kind":"SameObject","args":{"kind":"Affected"}}}"#,

@@ -33,13 +33,14 @@ offered choose @town
 p1 choose @town
 [expect]
 decision p1 choose
+not-offered choose @shore
 [actions]
 p1 choose @copy
 [expect]
 decision p1 choose
 not-known @shore p2
 [actions]
-p1 choose 1
+p1 choose done
 [expect]
 zone @copy battlefield
 untapped @copy

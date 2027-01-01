@@ -14,6 +14,8 @@ pub enum Change {
     GrantKeyword(Keyword),
     /// Layer 2: the effect's controller controls the object.
     Control,
+    /// Layer 2: the monarch controls the object; nothing while there is none (CR 726.5).
+    MonarchControls,
     /// A characteristic-defining ability's change (CR 604.3; `crate::cda`).
     Cda(Box<crate::cda::Cda>),
     /// A change to a rule of the game (CR 613.11; `crate::rule`).
@@ -80,6 +82,9 @@ pub enum Change {
     RetainMana(crate::filter::Colour),
     /// The affected players can't gain life (CR 119.7).
     NoLifeGain,
+    /// The affected players can't lose life (CR 119.8): with [`Change::NoLifeGain`], their life total
+    /// can't change.
+    NoLifeLoss,
     /// [`Change::PlayFromTop`] whose cast spell also gains `grant` until end
     /// of turn as it becomes a permanent ("if you cast a creature spell this
     /// way, it gains haste until end of turn", CR 611.2c, 400.7). Appended
@@ -123,15 +128,26 @@ pub enum Change {
         your_turn: bool,
         /// Any number of times: no use is spent.
         any_number: bool,
+        /// A land that passes the filter may be played with the use instead (CR 305.1, 601.1a).
+        lands: bool,
     },
-    /// Layer 7b: base power and toughness become computed numbers evaluated
+    /// The affected player may play one land, or cast one spell for its own costs, each turn out of the cards in
+    /// every player's graveyard that the filter passes (CR 305.1, 601.3). The use is the source's own, as
+    /// [`Change::PlayLimited`]'s.
+    PlayFromYards {
+        /// The cards it covers.
+        filter: Box<crate::filter::Filter>,
+        /// The use is for a land, else for a spell.
+        lands: bool,
+    },
+    /// Layer 7b: base power, base toughness or both become computed numbers evaluated
     /// when the effect is made (CR 611.2c, 613.4b), as [`Change::PumpExpr`]'s are.
     /// Appended under D-LABEL (#4988).
     SetBasePtExpr {
-        /// The base power.
-        power: crate::value::Value,
-        /// The base toughness.
-        toughness: crate::value::Value,
+        /// The base power; `None` leaves it.
+        power: Option<crate::value::Value>,
+        /// The base toughness; `None` leaves it.
+        toughness: Option<crate::value::Value>,
     },
     // SIGN: #5159 list 096 PR a, appended
     /// Boast abilities the affected player activates cost `generic` less, for
@@ -144,10 +160,118 @@ pub enum Change {
         each: Option<Box<crate::filter::Filter>>,
     },
     // #7295 (D-LABEL append)
-    /// The affected players can't draw cards (CR 101.2, 121.3): the mirror of
-    /// [`Change::NoLifeGain`].
-    NoDraws,
+    /// The affected players can't draw more than this many cards each turn (CR 121.2b), with 0 can't
+    /// draw cards (CR 101.2, 121.3): the mirror of [`Change::NoLifeGain`].
+    NoDraws(u8),
     /// Layer 6: has every activated ability of the objects of the set, read anew as it changes
     /// (CR 113.10, 613.1f, 611.3a). Appended under D-LABEL.
     GainActivatedOf(Box<crate::filter::ObjSet>),
+    /// The affected players play with cards revealed (CR 401.5, 402.3, 701.20), their hand or the top
+    /// card of their library, or each may look at those cards at any time. Appended under D-LABEL.
+    PlayRevealed {
+        /// The hand, not the top card of the library.
+        hand: bool,
+        /// Only the player whose cards they are sees them.
+        alone: bool,
+    },
+    /// The affected player may play cards from exile (CR 305.1, 601.3, 607.2a), each for its own costs:
+    /// those of the set, which are the cards exiled with the source or those a filter passes.
+    /// Appended under D-LABEL.
+    PlayFromExile {
+        /// The cards.
+        cards: Box<crate::filter::ObjSet>,
+        /// What a card is cast as (CR 601.3e): one face of it can pass and another not.
+        spells: Box<crate::filter::Filter>,
+        /// Lands may be played.
+        lands: bool,
+        /// Spells may be cast.
+        casts: bool,
+        /// Mana of any type may be spent to cast them (CR 609.4b).
+        any_mana_type: bool,
+        /// They may be cast as though they had flash (CR 601.3e, 702.8a).
+        flash: bool,
+    },
+    /// The affected player may look at face-down creatures others control at any time (CR 708.5).
+    /// Appended under D-LABEL.
+    LookFaceDown,
+    /// Layer 6: loses the keyword as [`Change::LoseKeyword`] does, and can't have or gain it
+    /// (CR 113.11). Appended under D-LABEL.
+    CantHaveKeyword(Keyword),
+    /// What goes with a spell cast by the permission beside this one, a [`Change::PlayLimited`] or, for
+    /// `flash`, a [`Change::PlayFromTop`]: what its permanent enters with (CR 614.1c, 614.1d, 122.1h), where the
+    /// spell goes and when it may be cast. Appended under D-LABEL.
+    CastEnters {
+        /// Tapped.
+        tapped: bool,
+        /// With a finality counter.
+        finality: bool,
+        /// With an additional +1/+1 counter, only when it is a creature spell (CR 614.1c).
+        plus: bool,
+        /// None of this, but the spell itself is exiled where it would be put into a graveyard (CR 614.1a).
+        exiled: bool,
+        /// None of this, but an ability of the permanent hears that the permission was used, for a spell or a
+        /// land ([`ObjectDeed::LendsPlay`](crate::ability::ObjectDeed), CR 603.12).
+        heard: bool,
+        /// None of this, but it may be cast as though it had flash (CR 601.3e, 702.8a).
+        flash: bool,
+    },
+    /// Layer 6: has each keyword of a list that an object of a set has (CR 113.10, 613.1f), read anew by
+    /// a static ability (CR 611.3a) and once, as it is made, by an effect (CR 611.2c). Appended under
+    /// D-LABEL.
+    GainKeywordsOf(Box<KeywordsOf>),
+    /// The affected player may look at these cards in exile at any time (CR 406.3, 607.2a). Appended under
+    /// D-LABEL.
+    LookExiled(Box<crate::filter::ObjSet>),
+    /// What a spell cast by the permission beside this one, a [`Change::PlayLimited`], costs (CR 118.8, 118.9,
+    /// 601.2b). Appended under D-LABEL.
+    CastCost {
+        /// What is paid.
+        cost: GivenCost,
+        /// In addition to the spell's other costs, and not rather than its mana cost.
+        added: bool,
+    },
+    /// The affected player may pay `cost` rather than the mana cost of a spell they cast (CR 118.9, 601.2b), from
+    /// wherever they may cast it. Appended under D-LABEL.
+    CostInstead {
+        /// What is paid.
+        cost: GivenCost,
+        /// The spells.
+        spells: Box<crate::filter::Filter>,
+        /// Once each turn: the use is the source's own (CR 400.7).
+        once: bool,
+        /// Only during their own turns.
+        your_turn: bool,
+        /// Only for the first spell they cast in the turn.
+        first: bool,
+    },
+    /// Layer 6: has every loyalty ability of the objects of the set, read anew as it changes
+    /// (CR 113.10, 606.2, 613.1f, 611.3a). Appended under D-LABEL.
+    GainLoyaltyOf(Box<crate::filter::ObjSet>),
+}
+
+/// The cost of a [`Change::CostInstead`], a [`Change::CastCost`] or a permission
+/// ([`GrantPrice::Instead`](crate::effect::GrantPrice::Instead)).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum GivenCost {
+    /// The same for every spell; no part is "without paying its mana cost".
+    Parts(Box<crate::cost::Cost>),
+    /// Life equal to the spell's mana value (CR 119.4, 202.3).
+    LifeOfManaValue,
+    /// Energy equal to it (CR 107.14, 202.3).
+    EnergyOfManaValue,
+    /// Generic mana equal to it (CR 202.3).
+    ManaOfManaValue,
+    /// A warp cost that a rule gives the cards of a hand (CR 702.185a): paid as [`Self::Parts`], and the spell is cast
+    /// for its warp cost. Appended under D-LABEL.
+    Warp(Box<crate::cost::Cost>),
+}
+
+/// The keywords of [`Change::GainKeywordsOf`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeywordsOf {
+    /// The objects.
+    pub set: crate::filter::ObjSet,
+    /// The keywords it can have from them. "Protection" is [`Keyword::Protection`] of no colour and
+    /// "landwalk" [`Keyword::Landwalk`] of no land, each with every quality; so is "hexproof" (CR 702.11e).
+    pub keywords: Vec<Keyword>,
 }

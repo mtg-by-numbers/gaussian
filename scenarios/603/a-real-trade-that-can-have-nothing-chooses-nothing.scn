@@ -1,0 +1,32 @@
+# Every nonland permanent of the opponents is worth more than each of its player's, so the ability of a real enchantment
+# (Oracle id a8e6655c) has no two targets and leaves the stack (ruling of 2008-05-01).
+scenario a-real-trade-that-can-have-nothing-chooses-nothing
+cites 603.3d
+source cr-rule 603.3d
+seats 4
+format commander
+tag counters oracle multiplayer
+def "Fair Trade" oracle a8e6655c-e63f-4a60-98f6-9d5bf8631488
+def "Small Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Kiln Hulk" oracle 7cfb32af-ac59-4459-ac9e-2762488e9180
+def "Flat Land" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Fair Trade" as @t
+card p1 battlefield "Small Elf" as @e
+card p2 battlefield "Kiln Hulk" as @k
+card p2 battlefield "Flat Land" as @l
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 main1
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+stack 0
+controller @t p1
+controller @k p2

@@ -1,0 +1,56 @@
+# A real creature (Oracle id 4df0d381) exiled a card as it attacked. p1 may cast that card in the turn of the attack, and not in
+# p1's next turn, in which no Rogue of theirs has attacked, for all that the card is still exiled (CR 508.5, 611.2a).
+scenario a-real-thief-lets-its-controller-cast-the-exiled-card-only-in-a-turn-with-an-attack
+cites 508.5
+source cr-rule 508.5
+seats 3
+format commander
+tag combat oracle multiplayer trigger
+def "Stand-in Thief" oracle 4df0d381-fc05-4d30-9307-48963aa2ecfd
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Thief" as @thief
+card p1 battlefield "Stand-in Island" as @i1
+card p1 battlefield "Stand-in Island" as @i2
+card p1 battlefield "Stand-in Island" as @i3
+card p2 hand "Stand-in Bear" as @h
+card p1 library "Filler Card" x 8
+card p2 library "Stand-in Bear" as @top
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p1 attack @thief p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @top exile
+count p3 library 8
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+castable-as @top held-colour
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+decision p1 priority main1
+zone @top exile
+not-castable-as @top held-colour

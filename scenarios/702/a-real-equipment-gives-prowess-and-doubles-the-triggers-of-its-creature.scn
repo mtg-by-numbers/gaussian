@@ -1,0 +1,44 @@
+# An Equipment gives its creature prowess, and a triggered ability of that creature triggers an additional
+# time (Oracle id 30c3c700-46f4-4a77-8c45-5c7e3a21bd62): a noncreature spell gives a 2/2 creature +2/+2. Its equip ability for a Wizard is not
+# offered for a creature that is none.
+scenario a-real-equipment-gives-prowess-and-doubles-the-triggers-of-its-creature
+cites 702.108a 613.1f 603.2d
+source cr-rule 702.108a
+seats 2
+format commander
+tag keyword trigger attach oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Twin Focus" oracle 30c3c700-46f4-4a77-8c45-5c7e3a21bd62
+def "Stand-in Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Twin Focus" as @focus
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 hand "Stand-in Spark" as @spark
+mana p1 {R}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @focus ability 1 target @bear
+p1 pass
+p2 pass
+p1 cast @spark target p2
+
+[expect]
+attached @focus @bear
+events TriggerPend 2
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+stats @bear 4 4

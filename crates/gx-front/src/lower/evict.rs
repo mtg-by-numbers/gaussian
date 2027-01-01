@@ -13,7 +13,7 @@ use std::time::SystemTime;
 pub const KEEP_KEYS: usize = 32;
 
 /// The cache kinds: file-name prefix and the extensions that make a key's files.
-const KINDS: &[(&str, &[&str])] = &[
+const CACHES: &[(&str, &[&str])] = &[
     ("lowered-", &["jsonl", "idx"]),
     ("verdicts-", &["tsv"]),
     ("cmdr-decks-", &["tsv"]),
@@ -25,7 +25,7 @@ const KINDS: &[(&str, &[&str])] = &[
 /// The (kind index, key) a file name belongs to, or `None` for anything else
 /// (the release's own files, temporary files, unrelated names).
 fn classify(name: &str) -> Option<(usize, &str)> {
-    KINDS.iter().enumerate().find_map(|(i, (prefix, exts))| {
+    CACHES.iter().enumerate().find_map(|(i, (prefix, exts))| {
         let rest = name.strip_prefix(prefix)?;
         let (key, ext) = rest.rsplit_once('.')?;
         (!key.is_empty() && exts.contains(&ext)).then_some((i, key))

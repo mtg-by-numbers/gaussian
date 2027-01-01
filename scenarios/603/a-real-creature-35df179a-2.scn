@@ -1,0 +1,60 @@
+# A real creature (Oracle id 35df179a), board 2 of 2, played on its own text and rulings.
+scenario a-real-creature-35df179a-2
+cites 603.3 608.1 608.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer
+def "Card Under Test" oracle 35df179a-c0e6-4ac1-a861-e6e9b4d1614d
+def "Stand-in B" oracle 32b401e9-163f-4917-a728-fc63b25ef602
+def "Stand-in C" oracle ec49dfcf-d16d-4621-af4b-4a6f09043221
+def "Stand-in D" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Stand-in E" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in F" oracle 5f5e0b10-c8cf-450c-bfd3-bcb0528ec330
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{40}
+card p1 hand "Card Under Test" as @e
+card p1 battlefield "Stand-in B" as @k
+card p1 library "Stand-in C" as @l1
+card p1 library "Stand-in D" as @l2
+card p1 library "Stand-in E" as @l3
+card p1 library "Stand-in F" as @l4
+card p1 library "Stand-in B" as @l5
+mana p1 {R}{R}{R}{R}
+mana p2 {U}{U}{U}{B}{B}{R}{R}{W}{W}{6}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered choose @l1
+not-offered choose @l3
+offered choose @l4
+offered choose @l5
+
+[actions]
+p1 choose @l2
+
+[expect]
+zone @l2 hand
+zone @l4 library
+decision p1 priority

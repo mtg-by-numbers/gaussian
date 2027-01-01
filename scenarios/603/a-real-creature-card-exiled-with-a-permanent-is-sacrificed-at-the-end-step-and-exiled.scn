@@ -1,0 +1,79 @@
+# A creature (Oracle id cb70a360-898e-443a-b053-38e35ea2baa2) exiles a card from a graveyard as combat begins.
+# When it gets +1/+1 counters, the creature card it exiled is put onto the battlefield with a finality
+# counter. The delayed trigger sacrifices that permanent, and not the creature with the ability; the finality
+# counter exiles it (CR 603.7c, 608.2c, 122.1h).
+scenario a-real-creature-card-exiled-with-a-permanent-is-sacrificed-at-the-end-step-and-exiled
+cites 603.7c 122.1h
+source cr-rule 603.7c
+seats 3
+format commander
+tag delayed counters exile oracle multiplayer
+def "Card A" oracle cb70a360-898e-443a-b053-38e35ea2baa2
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Five Bear" oracle a13b02c2-7ec1-4032-99cc-c76fe512914e
+def "Black Pit" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p2 graveyard "Bear" as @a
+card p1 battlefield "Black Pit" as @l
+card p1 battlefield "Black Pit" as @m
+card p1 battlefield "Five Bear" as @mine
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p1 choose target @a
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @a exile
+
+[actions]
+p1 activate @s pay @l pay @m
+p1 pass
+p2 pass
+p3 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose @a
+
+[expect]
+counter @s +1/+1 2
+zone @a battlefield
+controller @a p1
+counter @a finality 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+offered attack @a p2
+
+[actions]
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @a exile
+zone @s battlefield
+zone @mine battlefield

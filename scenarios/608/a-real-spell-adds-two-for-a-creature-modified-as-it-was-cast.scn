@@ -1,0 +1,50 @@
+# X damage, and X plus 2 instead if its caster controlled a modified creature as they cast it (CR
+# 608.2c, 700.9): a counter modifies a creature; another player's modified creature does not count.
+scenario a-real-spell-adds-two-for-a-creature-modified-as-it-was-cast
+cites 608.2i
+source cr-rule 608.2i
+seats 4
+format commander
+tag trigger modes oracle
+def "Stand-in Flame" oracle fa4755c2-e573-45c3-bd6a-61b2b35fbd24
+def "Stand-in Wurm" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+
+[setup]
+card p1 hand "Stand-in Flame" as @s
+card p1 hand "Stand-in Flame" as @t
+card p1 battlefield "Stand-in Altar" as @a
+card p1 battlefield "Stand-in Bear" as @b counter +1/+1 1
+card p1 battlefield "Stand-in Bear" as @c
+card p2 battlefield "Stand-in Wurm" as @g counter +1/+1 1
+card p3 battlefield "Stand-in Wurm" as @h
+mana p1 {W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{R}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s x 2 target @g
+p1 activate @a sacrifice @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b graveyard
+damage @g 4
+
+[actions]
+p1 cast @t x 2 target @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @h 2

@@ -18,7 +18,12 @@ use gx_view::derive::{Buffer, PullCx, Source};
 
 use super::grant::{self, Counters, Entering, Granters};
 use super::{chosen, insert_counter, meld, own, remove_all};
+use crate::chosen::CHOSEN_TYPE_LINK;
 use crate::replace::{ReplError, Rows};
+use gx_prog::chosen::{Marks, kind};
+use gx_prog::enter::Entry;
+use gx_prog::filter::FilterCx;
+use gx_prog::spell::Cond;
 
 /// The `(card, face)` the move `ev` enters as, `None` for a face-down profile.
 fn face_of<G: EmitStore + ?Sized>(
@@ -58,6 +63,54 @@ fn adds_chosen(prog: &dyn Program, (card, face): (u16, u8)) -> bool {
                     .is_some_and(|p| p.op == Op::AddChosenType && p.filter.self_only)
             })
     })
+}
+
+/// The count of the counters of entry `e` when it reads the type or the player chosen as it enters (CR 607.2d,
+/// 614.12a).
+pub(super) fn counts_chosen(e: &Entry) -> Option<&Cond> {
+    e.counted().filter(|c| c.filter.reads_chosen())
+}
+
+/// Whether the type that the object of the move `ev` (slot `si`) chooses as it enters is asked before phase 1
+/// looks at its counters: the object is that type itself, or its counters are counted by the choice. The choice changes how it enters, and the counters
+/// it gets are an event inside its entering, so what applies to them comes after it (CR 616.1g, 614.12).
+pub(super) fn asked_early<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    rows: &[Event],
+    (si, ev, e): (usize, &Event, &Entry),
+) -> bool {
+    if counts_chosen(e).is_some() {
+        // Engine point (CR 616.1g, wrong): no effect is applied to the counters the choice brings.
+        return !gx_state::mutant::on("chosen-count-meets-nothing");
+    }
+    e.choose.contains(&kind::TYPE)
+        // Engine point (CR 616.1g, wrong): no effect is applied to the counters the type brings.
+        && !gx_state::mutant::on("type-counters-meet-nothing")
+        && face_of(g, rows, si, ev).is_some_and(|f| adds_chosen(prog, f))
+}
+
+/// The creature type the object of the move `ev` (slot `si`) in `rows` has named for itself as it enters; `None`
+/// before the answer, and for an object that is not that type (CR 614.12, 616.1f).
+#[cold]
+#[inline(never)]
+pub(super) fn named<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    rows: &[Event],
+    (si, ev): (usize, &Event),
+) -> Option<u16> {
+    let mark = rows.iter().find(|r| {
+        r.a as u16 == ev.a as u16
+            && chosen::link_of(r) == Some(CHOSEN_TYPE_LINK)
+            && !chosen::pending(r)
+    })?;
+    // Engine point (CR 614.12, wrong): the effects on its counters read it without the type.
+    if gx_state::mutant::on("named-type-unread") {
+        return None;
+    }
+    let ty = (mark.b >> 16) as u16;
+    (ty != 0 && face_of(g, rows, si, ev).is_some_and(|f| adds_chosen(prog, f))).then_some(ty)
 }
 
 /// Raises the entering counters of object `me` in `rows`, which `from` is the
@@ -109,11 +162,87 @@ where
     Ok(())
 }
 
+/// What the answer `value` to the type or player mark at row `mark` of `rows` brings: the counters counted by the
+/// choice (CR 607.2d, 614.12a, 122.6) and those of the grants that a type switches on ([`after_type`]). Whether it
+/// added any.
+pub(crate) fn after_choice<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    rows: &mut Rows<'_>,
+    (mark, value): (usize, u16),
+) -> Result<bool, ReplError>
+where
+    G::Derived: Buffer,
+{
+    let counted = count_chosen(g, d, pcx, rows, (mark, value))?;
+    let link = rows.ev.get(mark).and_then(chosen::link_of);
+    let typed = link == Some(CHOSEN_TYPE_LINK) && after_type(g, d, pcx, rows, (mark, value))?;
+    Ok(counted || typed)
+}
+
+/// Adds the counters of the object of row `mark` that are counted by its choice `value`; whether there are any.
+fn count_chosen<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    rows: &mut Rows<'_>,
+    (mark, value): (usize, u16),
+) -> Result<bool, ReplError>
+where
+    G::Derived: Buffer,
+{
+    let row = *rows.ev.get(mark).ok_or(ReplError::Staging)?;
+    let kind = chosen::link_of(&row).and_then(gx_prog::chosen::of_link);
+    let (Some(kind), Some(i)) = (kind, move_of(rows, mark)) else {
+        return Ok(false);
+    };
+    let ev = *rows.ev.get(i).ok_or(ReplError::Staging)?;
+    let said = own::entering_move(g, pcx.prog, rows.rows(), &ev, true, false);
+    // CR 616.1c, 707.5: what enters as a copy counts as the copied card says, whether that waited or not.
+    let copied = super::copying::copied((pcx.prog, g.regions().patches), rows.rows(), &ev);
+    let said = said.and_then(|(si, e)| Some((si, copied.or(e)?)));
+    let Some((si, e)) = said.filter(|(_, e)| counts_chosen(e).is_some()) else {
+        return Ok(false);
+    };
+    let Some(c) = counts_chosen(&e) else {
+        return Ok(false);
+    };
+    let mut cx = FilterCx {
+        controller: own::counted_ctl(g, si, &ev),
+        ..FilterCx::EMPTY
+    };
+    // Engine point (CR 607.2d, wrong): the count does not know what was chosen.
+    if !gx_state::mutant::on("enter-count-choice-unread") {
+        gx_view::chars::chosen::set_cx(&mut cx, Marks::EMPTY.with(kind, value));
+    }
+    let n = super::counted_over(g, d, pcx, c, (&cx, None))?;
+    if n == 0 {
+        return Ok(false);
+    }
+    let seat = super::entry_seat(g, pcx.prog, si, &ev);
+    let id = e.counters[0].0;
+    put(rows, (i + 1, ev.batch, row.a, seat), (id, n)).map(|()| true)
+}
+
+/// The row of the move that puts the object of row `mark` onto the battlefield.
+fn move_of(rows: &Rows<'_>, mark: usize) -> Option<usize> {
+    let slot = gx_state::store::ObjRef::from_u32(rows.ev.get(mark)?.a).slot;
+    (0..mark).rev().find(|&i| {
+        rows.ev.get(i).is_some_and(|m| {
+            m.event_kind() == Some(K::ZoneMove)
+                && m.cause != Cause::Cease as u8
+                && gx_state::store::ObjRef::from_u32(m.a).slot == slot
+        })
+    })
+}
+
 /// Gathers the entry grants again for the object whose type mark is row
 /// `mark` of `rows`, answered with creature type `ty`, and adds the counters
-/// the type switches on. Returns whether a row changed. A face-down object has
-/// no abilities and keeps what it had.
-pub(crate) fn after_type<G: EmitStore + Source>(
+/// the type switches on: whether it added any. Phase 1 has not settled the counters of
+/// the object, as the type is asked before them ([`asked_early`]). A
+/// face-down object has no abilities and keeps what it had.
+fn after_type<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
@@ -129,14 +258,7 @@ where
         return Ok(false);
     }
     let me = rows.ev.get(mark).ok_or(ReplError::Staging)?.a;
-    let slot = gx_state::store::ObjRef::from_u32(me).slot;
-    let Some(i) = (0..mark).rev().find(|&i| {
-        rows.ev.get(i).is_some_and(|m| {
-            m.event_kind() == Some(K::ZoneMove)
-                && m.cause != Cause::Cease as u8
-                && gx_state::store::ObjRef::from_u32(m.a).slot == slot
-        })
-    }) else {
+    let Some(i) = move_of(rows, mark) else {
         return Ok(false);
     };
     let ev = *rows.ev.get(i).ok_or(ReplError::Staging)?;
@@ -162,7 +284,7 @@ where
     ent.with_subtype(ty);
     let (after, _) = grant::counters(&mut *g, &*d, &mut granters, prog, (&ent, ev.a, had), none)?;
     let seat = super::entry_seat(g, prog, si, &ev);
-    let mut changed = false;
+    let mut out = false;
     for (id, n) in after {
         if n == 0 {
             break;
@@ -172,12 +294,9 @@ where
             .find(|p| p.1 != 0 && p.0 == id)
             .map_or(0, |p| p.1);
         if n > was {
-            // The counters are put in after phase 1 has run, so what replaces
-            // counters going on a permanent is applied to them here.
-            let more = crate::replace::later_counters(g, d, pcx, rows, (me, seat, id, n - was))?;
-            put(rows, (i + 1, ev.batch, me, seat), (id, more))?;
-            changed = true;
+            put(rows, (i + 1, ev.batch, me, seat), (id, n - was))?;
+            out = true;
         }
     }
-    Ok(changed)
+    Ok(out)
 }

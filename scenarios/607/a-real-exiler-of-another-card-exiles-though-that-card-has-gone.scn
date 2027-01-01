@@ -1,0 +1,47 @@
+# Four seats. A real artifact creature has all activated abilities of the artifact cards in its
+# controller's graveyard (Oracle id 1ef3b48a-55ef-422e-ac7f-e1c1057eec2c). The one it activates is of a real
+# artifact that leaves the graveyard in response (26e988da-52cf-4382-8646-a27c5ad1b92d). It still exiles
+# its target (CR 113.7a). When that card is back it is a new object (CR 400.7), whose second ability finds
+# nothing that the old one's first ability exiled (CR 607.5).
+scenario a-real-exiler-of-another-card-exiles-though-that-card-has-gone
+cites 607.5
+source cr-rule 607.5
+seats 4
+format commander
+tag multiplayer oracle
+def "Scholar" oracle 1ef3b48a-55ef-422e-ac7f-e1c1057eec2c
+def "Card Tomb" oracle 26e988da-52cf-4382-8646-a27c5ad1b92d
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Scholar" as @s
+card p1 graveyard "Card Tomb" as @x
+card p2 graveyard "Moss Bear" as @a
+card p2 graveyard "Moss Bear" as @b
+mana p1 {16}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 0 target @a
+p1 op MOVE @x hand
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a exile
+not-offered activate @s 0
+
+[actions]
+p1 op MOVE @x graveyard
+p1 op UNTAP @s
+
+[expect]
+offered activate @s 0
+not-offered activate @s 1

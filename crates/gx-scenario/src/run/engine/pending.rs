@@ -33,12 +33,27 @@ pub struct PendingChoice {
     pub exert: Option<usize>,
     /// Whether the decision is a spell's optional splice picks (CR 702.47a).
     pub splice: bool,
+    /// Whether the decision is an optional additional cost of the spell being cast, paid once
+    /// or not (kicker, buyback; CR 601.2b, 702.27a, 702.33a).
+    pub kick: bool,
+    /// Whether an untap step's list is of what untaps and not of what stays tapped, as it is
+    /// under a limit on untapping (CR 502.3); it says nothing of another step's list.
+    pub untaps: bool,
+    /// Whether a card's name is asked (CR 201.4).
+    pub names: bool,
     /// What an `OPTION` decision's numbers stand for; `None` for another kind.
     pub options: Option<Options>,
+    /// One of two colours is asked for each mana that is added (CR 106.1b).
+    pub either_each: bool,
+    /// The words the numbers of a list of options stand for, where the card's text says them (CR 608.2d).
+    pub words: Vec<&'static str>,
+    /// The card's text offers a number of cards ("may draw up to three cards", CR 608.2d).
+    pub offers: bool,
     /// The code that declines the open replacement, when it is a commander's
     /// move to its owner's hand or library that the owner may decline (CR 903.9b).
     pub decline: Option<u32>,
-    /// What an entry choice of two answers asks (CR 614.1c); `None` for another decision.
+    /// What an entry choice of two answers asks (CR 614.1c), or `Price` for the pick of what is paid
+    /// for one; `None` for another decision.
     pub entry: Option<EntryAsk>,
 }
 
@@ -50,8 +65,49 @@ pub enum EntryAsk {
     Counter,
     /// Pay life or reveal a card, or enter tapped (CR 118.12, 701.20a); `0` does it.
     Price,
+    /// Which of the listed kinds of counter it enters with, or without when it gets all but one
+    /// (CR 614.1c, 614.12a).
+    CounterKind,
+    /// Odd or even (CR 107.1); `0` is even.
+    Parity,
+    /// A card type (CR 205.2a); the answer is its place in the order of 02-signature.
+    CardType,
+    /// A basic land type (CR 305.6), answered by its name.
+    BasicLand,
     /// One of two printed words (CR 607.2f), or a chapter or another entry answer.
     Other,
+}
+
+/// The one target of a spell or ability on the stack (CR 115.1).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Aim {
+    Seat(u8),
+    Slot(usize),
+}
+
+/// What a spell or ability on the stack may let a player take (CR 608.2d).
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct Offer {
+    /// Its text has a "may".
+    pub may: bool,
+    /// And one of somebody other than "you".
+    pub other: bool,
+    /// Each "may" is said of the player its target tells ([`Offer::aim`]).
+    pub told: bool,
+    /// What it targets, when that is one thing: a player by seat, or an object by slot.
+    pub aim: Option<Aim>,
+    /// Its routine has a choice or a payment to make.
+    pub choice: bool,
+}
+
+impl PendingChoice {
+    /// Whether the answers are targets, players or objects, a player by the seat's number (CR 115.1, 608.2d).
+    pub fn names_players(&self) -> bool {
+        use gx_core::control::choose::kind;
+        self.topic == "target"
+            || self.options == Some(Options::Defender)
+            || matches!(self.ckind, Some(kind::OBJECT | kind::PLAYER))
+    }
 }
 
 /// What the numbers of an option decision stand for.
@@ -64,6 +120,8 @@ pub enum Options {
     SomeOf,
     /// An amount the instruction takes as it is (CR 107.1b).
     Amount,
+    /// How many counters of one kind to remove or move, from `0` (CR 122.1, 122.5).
+    Counters,
     /// An amount to pay, `0` paying nothing (CR 118.12, 107.14).
     Payment,
     /// Which player or planeswalker a creature attacks (CR 508.4).
@@ -74,6 +132,12 @@ pub enum Options {
     PileOf,
     /// Yes or no: act on the card just looked at (CR 608.2d).
     TopCard,
+    /// Which dungeon a venture begins, or which room it goes to (CR 701.49a, 701.49b).
+    Venture,
+    /// Whether a mutating creature spell goes on top, `1`, or under, `0` (CR 702.140c).
+    Merge,
+    /// A kind among the counters on something, by its counter id (CR 122.1, 608.2d).
+    CounterKind,
 }
 
 /// A priority-decision action probed before settling the stack.
@@ -91,6 +155,8 @@ pub enum ActionProbe {
 pub mod ckind {
     /// An optional or "unless" payment (CR 118.12).
     pub const PAY: u8 = gx_core::control::choose::kind::PAY;
+    /// A set of any of the objects listed.
+    pub const SET: u8 = gx_core::control::choose::kind::SET;
     /// An entry colour choice (CR 105.1, 614.12).
     pub const COLOUR: u8 = gx_core::control::choose::kind::COLOUR;
     /// An entry choice of a creature type or of what to copy (CR 614.12a).
@@ -120,6 +186,16 @@ impl CoreEngine {
 }
 
 impl CoreEngine {
+    /// What the last ability to add to `seat`'s pool at or after `since` made (`Counts::last_made`).
+    pub fn last_made(&self, seat: usize, since: u64) -> Vec<(u16, u32)> {
+        match &self.game {
+            Some(Either::N2(g)) => g.log.last_made(seat, since),
+            Some(Either::N4(g)) => g.log.last_made(seat, since),
+            Some(Either::N8(g)) => g.log.last_made(seat, since),
+            None => Vec::new(),
+        }
+    }
+
     /// The mana added to `seat`'s pool so far (`Counts::mana_made`); empty before a setup.
     pub fn mana_made(&self, seat: usize) -> Vec<(u16, u32)> {
         match &self.game {
@@ -138,6 +214,26 @@ impl CoreEngine {
             Some(Either::N4(g)) => g.log.put_into_library(slot),
             Some(Either::N8(g)) => g.log.put_into_library(slot),
             None => false,
+        }
+    }
+
+    /// Whether the card in `slot` was put into a library since row `since` of the event log.
+    pub fn put_since(&self, slot: usize, since: u64) -> bool {
+        match &self.game {
+            Some(Either::N2(g)) => g.log.put_since(slot, since),
+            Some(Either::N4(g)) => g.log.put_since(slot, since),
+            Some(Either::N8(g)) => g.log.put_since(slot, since),
+            None => false,
+        }
+    }
+
+    /// The slots of cards put into `seat`'s library since row `since` of the event log and shuffled there.
+    pub fn shuffled_in(&self, seat: usize, since: u64) -> Vec<usize> {
+        match &self.game {
+            Some(Either::N2(g)) => g.log.shuffled_in(seat, since),
+            Some(Either::N4(g)) => g.log.shuffled_in(seat, since),
+            Some(Either::N8(g)) => g.log.shuffled_in(seat, since),
+            None => Vec::new(),
         }
     }
 
@@ -191,6 +287,37 @@ impl CoreEngine {
         }
     }
 
+    /// The slots on the stack of what resolved at or after `since` in the event log (CR 608.2).
+    pub fn resolved_since(&self, since: u64) -> Vec<u16> {
+        match &self.game {
+            Some(Either::N2(g)) => g.log.resolved_since(since),
+            Some(Either::N4(g)) => g.log.resolved_since(since),
+            Some(Either::N8(g)) => g.log.resolved_since(since),
+            None => Vec::new(),
+        }
+    }
+
+    /// What the spell or ability in stack slot `slot` may let a player take (CR 608.2d):
+    /// its source's slot and what its card and routine say of a "may".
+    pub fn offer_of(&mut self, slot: usize) -> Option<(usize, Offer)> {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.offer_of(slot),
+            Some(Either::N4(g)) => g.offer_of(slot),
+            Some(Either::N8(g)) => g.offer_of(slot),
+            None => None,
+        }
+    }
+
+    /// Whether the text of the card `handle` names says "learn" (CR 701.48a).
+    pub fn learns(&mut self, handle: &str) -> bool {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.learns(handle),
+            Some(Either::N4(g)) => g.learns(handle),
+            Some(Either::N8(g)) => g.learns(handle),
+            None => false,
+        }
+    }
+
     /// `(log_tail, resolutions)` of the run's event log; `None` before a setup.
     pub fn auto_choice_log(&self) -> Option<(u64, u32)> {
         match &self.game {
@@ -222,8 +349,50 @@ impl CoreEngine {
         }
     }
 
+    /// Whether the object `handle` names is paired with another (CR 702.95b).
+    pub fn is_paired(&mut self, handle: &str) -> bool {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.is_paired(handle),
+            Some(Either::N4(g)) => g.is_paired(handle),
+            Some(Either::N8(g)) => g.is_paired(handle),
+            None => false,
+        }
+    }
+
+    /// Whether something may be paid as `handle`'s card enters (CR 614.1c, 614.12a).
+    pub fn priced_entry(&mut self, handle: &str) -> bool {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.priced_entry(handle),
+            Some(Either::N4(g)) => g.priced_entry(handle),
+            Some(Either::N8(g)) => g.priced_entry(handle),
+            None => false,
+        }
+    }
+
+    /// Whether the Aura card `handle` names put onto the battlefield under `seat`
+    /// would stay where it is for want of a permanent to enchant (CR 303.4g,
+    /// 303.4i): the engine's own entry rule, not a reading of its type line.
+    pub fn aura_stays_unattached(&mut self, seat: u8, handle: &str) -> Option<bool> {
+        match &mut self.game {
+            Some(Either::N2(g)) => Some(g.aura_stays_unattached(seat, handle)),
+            Some(Either::N4(g)) => Some(g.aura_stays_unattached(seat, handle)),
+            Some(Either::N8(g)) => Some(g.aura_stays_unattached(seat, handle)),
+            None => None,
+        }
+    }
+
+    /// Whether the card `handle` names offers to forage (CR 701.61a).
+    pub fn forages(&mut self, handle: &str) -> bool {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.forages(handle),
+            Some(Either::N4(g)) => g.forages(handle),
+            Some(Either::N8(g)) => g.forages(handle),
+            None => false,
+        }
+    }
+
     /// The subtypes of the cards that may be revealed as the card `handle` names
-    /// enters, or it enters tapped (CR 614.12); empty for any other card.
+    /// enters (CR 614.12); empty for any other card.
     pub fn shown_to_enter(&mut self, handle: &str) -> Vec<String> {
         match &mut self.game {
             Some(Either::N2(g)) => g.shown_to_enter(handle),
@@ -240,6 +409,17 @@ impl CoreEngine {
             Some(Either::N4(g)) => g.log.discarded_since(since),
             Some(Either::N8(g)) => g.log.discarded_since(since),
             None => Vec::new(),
+        }
+    }
+
+    /// Whether the card in `slot` came from a library to where it is after the discard `batch` (at or after
+    /// `since`).
+    pub fn came_after_discard(&self, since: u64, batch: u16, slot: u16) -> bool {
+        match &self.game {
+            Some(Either::N2(g)) => g.log.came_after_discard(since, batch, slot),
+            Some(Either::N4(g)) => g.log.came_after_discard(since, batch, slot),
+            Some(Either::N8(g)) => g.log.came_after_discard(since, batch, slot),
+            None => false,
         }
     }
 
@@ -310,6 +490,37 @@ impl CoreEngine {
         }
     }
 
+    /// The number X a text-defined activation cost of ability `index` of `handle` comes to
+    /// (CR 107.3c, 602.2b), `None` when it has none.
+    pub fn text_x(&mut self, seat: u8, handle: &str, index: u8) -> Option<u32> {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.text_x(seat, handle, index),
+            Some(Either::N4(g)) => g.text_x(seat, handle, index),
+            Some(Either::N8(g)) => g.text_x(seat, handle, index),
+            None => None,
+        }
+    }
+
+    /// Whether ability `index` of `handle` has a life leg and a counter leg in its cost (CR 118.3).
+    pub fn x_cost_legs(&mut self, handle: &str, index: u8) -> (bool, bool) {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.x_cost_legs(handle, index),
+            Some(Either::N4(g)) => g.x_cost_legs(handle, index),
+            Some(Either::N8(g)) => g.x_cost_legs(handle, index),
+            None => (false, false),
+        }
+    }
+
+    /// Whether the activator of ability `index` of `handle` announces an X (CR 107.3a, 602.2b).
+    pub fn announces_x(&mut self, handle: &str, index: u8) -> bool {
+        match &mut self.game {
+            Some(Either::N2(g)) => g.announces_x(handle, index),
+            Some(Either::N4(g)) => g.announces_x(handle, index),
+            Some(Either::N8(g)) => g.announces_x(handle, index),
+            None => false,
+        }
+    }
+
     /// The mana ability of printed line `line` (from 0) of `handle` that adds the line's mode
     /// `mode` (from 0), when the line's modes compiled to one mana ability each; of the ones for
     /// each way to pay a hybrid symbol, one that can be activated now (CR 107.4e).
@@ -341,6 +552,38 @@ impl CoreEngine {
 }
 
 impl<G: Layout> Game<G> {
+    fn priced_entry(&mut self, handle: &str) -> bool {
+        let at = self.live_slot(handle).or_else(|| self.follow(handle));
+        let slot = at.and_then(|i| self.g.regions().slots.get(i).copied());
+        match (&self.prog, slot) {
+            (super::Prog::Real(book), Some(s)) => book.priced(s.card),
+            _ => false,
+        }
+    }
+    fn aura_stays_unattached(&mut self, seat: u8, handle: &str) -> bool {
+        let Some(si) = self.live_slot(handle).or_else(|| self.follow(handle)) else {
+            return false;
+        };
+        // Only a card of their hand is left out so: a search leaves out what it does not look for.
+        let hand = gx_state::zone::hand(usize::from(seat));
+        if self
+            .g
+            .regions()
+            .slots
+            .get(si)
+            .is_none_or(|s| s.zone != hand)
+        {
+            return false;
+        }
+        let mut pcx = gx_view::derive::PullCx::new(&self.prog, &mut *self.walk);
+        gx_core::exec::aura_stays_unattached(&mut *self.g, &mut *self.d, &mut pcx, (si, seat))
+            .unwrap_or(false)
+    }
+
+    fn forages(&mut self, handle: &str) -> bool {
+        let card = self.bound(handle).map(|b| b.card);
+        matches!((&self.prog, card), (super::Prog::Real(book), Some(c)) if book.forages(c))
+    }
     fn shown_to_enter(&mut self, handle: &str) -> Vec<String> {
         let at = self.live_slot(handle).or_else(|| self.follow(handle));
         let slot = at.and_then(|i| self.g.regions().slots.get(i).copied());
@@ -348,6 +591,17 @@ impl<G: Layout> Game<G> {
             (super::Prog::Real(book), Some(s)) => book.shown_to_enter(s.card).to_vec(),
             _ => Vec::new(),
         }
+    }
+
+    fn is_paired(&mut self, handle: &str) -> bool {
+        let at = self.live_slot(handle).and_then(|i| u16::try_from(i).ok());
+        at.is_some_and(|slot| {
+            let r = self.g.regions();
+            let incarnation = r.slots[usize::from(slot)].incarnation;
+            let obj = gx_state::store::ObjRef { slot, incarnation };
+            gx_core::marks::link_value(&mut *self.g, obj.to_u32(), gx_core::marks::link::PAIRED)
+                != 0
+        })
     }
 
     fn is_decision_source(&mut self, handle: &str) -> Result<bool, Refusal> {
@@ -421,27 +675,31 @@ impl<G: Layout> Game<G> {
         Ok(Some(picked))
     }
 
+    /// The byte at `off` of the frame `dec` asks from, of a `Choose` frame only when `choose`.
+    pub(super) fn choose_byte(
+        &mut self,
+        dec: &ctl::Decision,
+        choose: bool,
+        off: usize,
+    ) -> Option<u8> {
+        let r = self.g.regions();
+        ctl::frame_at(r.frames, r.control.used, dec.frame)
+            .filter(|f| !choose || f.kind == FrameKind::Choose)
+            .and_then(|f| r.frames.get(usize::from(f.at) + off).copied())
+    }
+
     pub(super) fn pending_choice(&mut self) -> Result<Option<PendingChoice>, Refusal> {
         use gx_core::control::{DecisionKind, Topic};
+        use gx_state::store::d04_control_stack::FrameChoose;
         let Some(dec) = self.pending()? else {
             return Ok(None);
         };
         if dec.kind != DecisionKind::Choose {
             return Ok(None);
         }
-        let ckind = {
-            let r = self.g.regions();
-            ctl::frame_at(r.frames, r.control.used, dec.frame)
-                .filter(|f| f.kind == FrameKind::Choose)
-                .and_then(|f| {
-                    let off = core::mem::offset_of!(
-                        gx_state::store::d04_control_stack::FrameChoose,
-                        ckind
-                    );
-                    r.frames.get(usize::from(f.at) + off).copied()
-                })
-                .map(|c| c & 0x0f)
-        };
+        let ckind = self
+            .choose_byte(&dec, true, core::mem::offset_of!(FrameChoose, ckind))
+            .map(|c| c & 0x0f);
         let mut choices = Vec::new();
         let mut done = false;
         for c in self.legal_codes(&dec)? {
@@ -451,18 +709,6 @@ impl<G: Layout> Game<G> {
                 done = true;
             }
         }
-        let topic = match dec.topic {
-            Topic::Plain => "plain",
-            Topic::Mana => "mana",
-            Topic::Target => "target",
-            Topic::Announce => "announce",
-            Topic::Hand => "hand",
-            Topic::Permanent => "permanent",
-            Topic::YesNo => "yesno",
-            Topic::Replacement => "replacement",
-            Topic::StateBased => "statebased",
-            Topic::Library => "library",
-        };
         // A modal trigger's mode is the `TriggerOrder` frame's announce stage
         // (CR 603.3c); its divided shares report `Asked::Share` (CR 603.3d,
         // 601.2d) and are not modes. A spell's mode is the cast frame's (601.2b).
@@ -476,6 +722,7 @@ impl<G: Layout> Game<G> {
             && dec.topic == Topic::Announce
             && !matches!(asked, Some(gx_core::control::cast::Asked::Share)))
             || matches!(asked, Some(gx_core::control::cast::Asked::Mode));
+        let kick = matches!(asked, Some(gx_core::control::cast::Asked::Kick(_, false)));
         let required = self
             .pending()?
             .and_then(|d| self.choose_frame_bounds(&d))
@@ -484,20 +731,26 @@ impl<G: Layout> Game<G> {
         let exert = self.exert_asked(&dec);
         let splice = self.splice_picks(&dec);
         let options = (ckind == Some(ckind::OPTION) || ckind == Some(ckind::FLOW))
-            .then(|| self.options_of(&dec));
+            .then(|| self.options_of(&dec))
+            .or_else(|| self.merges(&dec).then_some(Options::Merge));
+        let asks = self.asks(&dec, options, choices.len());
         let decline = self.commander_decline(&dec, &choices);
-        let entry = if ckind == Some(ckind::WORD) {
-            Some(self.entry_asked(&dec)?)
-        } else {
-            None
-        };
+        let untaps =
+            self.choose_byte(&dec, false, core::mem::offset_of!(FrameChoose, reg)) == Some(1);
+        let entry = self.entry_of(&dec, ckind, &choices)?;
         Ok(Some(PendingChoice {
             decline,
             entry,
             splice,
+            kick,
+            untaps,
+            names: ckind == Some(gx_core::control::choose::kind::NAME),
             exert,
             options,
-            topic,
+            either_each: asks.either_each,
+            words: asks.words,
+            offers: asks.offers,
+            topic: topic_name(dec.topic),
             required,
             ckind,
             choices,
@@ -505,6 +758,26 @@ impl<G: Layout> Game<G> {
             mode,
             seat,
         }))
+    }
+
+    /// What `dec` asks as something enters, `None` for another question.
+    fn entry_of(
+        &mut self,
+        dec: &ctl::Decision,
+        ckind: Option<u8>,
+        choices: &[u32],
+    ) -> Result<Option<EntryAsk>, Refusal> {
+        Ok(if ckind == Some(ckind::WORD) {
+            Some(self.entry_asked(dec)?)
+        } else if ckind == Some(ckind::OBJECT) {
+            Some(self.entry_asked(dec)?).filter(|e| *e == EntryAsk::Price)
+        } else if ckind == Some(gx_core::control::choose::kind::TYPE) {
+            let lands = gx_front::lower::chosen::BASIC_LANDS.map(|w| self.prog.subtype_id(w));
+            let land = |c: &u32| lands.contains(&u16::try_from(*c).ok());
+            (!choices.is_empty() && choices.iter().all(land)).then_some(EntryAsk::BasicLand)
+        } else {
+            None
+        })
     }
 
     fn mana_mode(&mut self, handle: &str, line: usize, mode: usize) -> Option<u8> {
@@ -525,8 +798,9 @@ impl<G: Layout> Game<G> {
     fn entry_asked(&mut self, dec: &ctl::Decision) -> Result<EntryAsk, Refusal> {
         use super::{Counts, Full, ScenarioTape};
         use gx_core::chosen::{
-            ENTER_PRICE_LINK, REVEAL_LINK, RIOT_LINK, TRIBUTE_LINK, UNLEASH_LINK,
+            COUNTER_CHOICE_LINK, ENTER_PRICE_LINK, RIOT_LINK, TRIBUTE_LINK, UNLEASH_LINK,
         };
+        use gx_core::marks::link::{CHOSEN_CARD_TYPE, CHOSEN_PARITY};
         let link = self.control(|g, d, log, env| {
             let mut cx = ctl::Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
             Ok(cx
@@ -535,7 +809,10 @@ impl<G: Layout> Game<G> {
         })?;
         Ok(match link {
             Some(RIOT_LINK | UNLEASH_LINK | TRIBUTE_LINK) => EntryAsk::Counter,
-            Some(ENTER_PRICE_LINK | REVEAL_LINK) => EntryAsk::Price,
+            Some(ENTER_PRICE_LINK) => EntryAsk::Price,
+            Some(COUNTER_CHOICE_LINK) => EntryAsk::CounterKind,
+            Some(CHOSEN_PARITY) => EntryAsk::Parity,
+            Some(CHOSEN_CARD_TYPE) => EntryAsk::CardType,
             _ => EntryAsk::Other,
         })
     }
@@ -726,15 +1003,128 @@ impl<G: Layout> Game<G> {
     }
 
     fn is_mana_ability(&mut self, handle: &str, index: u8) -> bool {
+        self.ability_is(handle, index, |ab| ab.mana)
+    }
+
+    /// The [`may::bits`](super::oracle::may::bits) of the face the object in `slot` shows.
+    fn may_bits(&mut self, slot: usize) -> Option<u8> {
+        let (card, face) = self.ability_face(slot)?;
+        Some(match &self.prog {
+            super::Prog::Real(book) => book.may_bits(card, face),
+            super::Prog::Scen(_) => 0,
+        })
+    }
+
+    fn learns(&mut self, handle: &str) -> bool {
+        let bits = self.live_slot(handle).and_then(|s| self.may_bits(s));
+        bits.is_some_and(|b| b & super::oracle::may::LEARN != 0)
+    }
+
+    fn offer_of(&mut self, slot: usize) -> Option<(usize, Offer)> {
+        use super::oracle::may;
+        use gx_prog::op::{Instr, Opcode};
+        let none = gx_state::store::ObjRef::NONE;
+        let obj = gx_state::store::ObjRef {
+            slot: u16::try_from(slot).ok()?,
+            ..none
+        };
+        let r = self.g.regions();
+        let source = source_slot(r.slots, obj)?;
+        let codes: Vec<Opcode> = ctl::resolve::effect_of(&self.prog, r.slots.get(slot)?)?
+            .ops
+            .iter()
+            .filter_map(|o| Instr::decode(*o).ok().map(|i| i.op))
+            .collect();
+        let bits = self.may_bits(source)?;
+        let r = self.g.regions();
+        let aim = sole_aim(r.slots, r.targets, obj);
+        let has = |of: &[Opcode]| codes.iter().any(|c| of.contains(c));
+        let offer = Offer {
+            may: bits & may::ANY != 0,
+            other: bits & may::OTHER != 0,
+            told: bits & may::TOLD != 0,
+            aim,
+            choice: has(&[
+                Opcode::ChooseMay,
+                Opcode::ChooseObj,
+                Opcode::ChooseObjs,
+                Opcode::ChooseHand,
+                Opcode::ChooseSeat,
+                Opcode::ChooseNumber,
+                Opcode::ChooseValue,
+                Opcode::Search,
+                Opcode::PayCost,
+            ]),
+        };
+        Some((source, offer))
+    }
+
+    fn announces_x(&mut self, handle: &str, index: u8) -> bool {
+        self.ability_is(handle, index, gx_core::control::activate::announces_x)
+    }
+
+    /// Whether ability `index` of `handle` has a life cost leg and a counter cost leg (CR 118.3).
+    pub fn x_cost_legs(&mut self, handle: &str, index: u8) -> (bool, bool) {
+        let out = std::cell::Cell::new((false, false));
+        self.ability_is(handle, index, |ab| {
+            use gx_prog::{spell::leg, spell_legs as l};
+            out.set((
+                ab.costs
+                    .iter()
+                    .any(|c| matches!(c.kind, leg::LIFE | l::LIFE_HALF | l::LIFE_X)),
+                ab.costs.iter().any(|c| {
+                    matches!(
+                        c.kind,
+                        leg::REMOVE_COUNTERS_SELF
+                            | l::REMOVE_COUNTERS_SELF_X
+                            | l::REMOVE_COUNTERS_FROM
+                            | l::REMOVE_COUNTERS_AMONG
+                    )
+                }),
+            ));
+            false
+        });
+        out.get()
+    }
+
+    fn text_x(&mut self, seat: u8, handle: &str, index: u8) -> Option<u32> {
+        use super::{Counts, Full, ScenarioTape};
+        use gx_view::derive::Buffer;
+        let slot = self.live_slot(handle)?;
+        let at = self.ability_face(slot)?;
+        let slot = u16::try_from(slot).ok()?;
+        self.control(|g, d, log, env| {
+            let mut cx = ctl::Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+            cx.pull(gx_view::derive::ViewId::Chars)?;
+            let v = cx.d.view();
+            let Some(ab) = gx_view::act_sets::ability_at(
+                cx.env.derive.prog,
+                &v,
+                Some(at),
+                usize::from(slot),
+                index,
+            ) else {
+                return Ok(None);
+            };
+            gx_core::control::activate::text_x(&mut cx, seat, slot, &ab)
+        })
+        .ok()
+        .flatten()
+    }
+
+    /// Whether ability `index` of `handle` is there and is what `like` says.
+    fn ability_is(
+        &mut self,
+        handle: &str,
+        index: u8,
+        like: impl Fn(&gx_prog::spell::Ability<'_>) -> bool,
+    ) -> bool {
         let Some(slot) = self.live_slot(handle) else {
             return false;
         };
-        let Some(at) = self.ability_face(slot) else {
-            return false;
-        };
+        let at = self.ability_face(slot);
         let v = gx_view::derive::Buffer::view(&*self.d);
-        gx_view::act_sets::ability_at(&self.prog, &v, Some(at), slot, index)
-            .is_some_and(|ab| ab.mana)
+        gx_view::act_sets::ability_at(&self.prog, &v, at, slot, index).is_some_and(|ab| like(&ab))
     }
 
     fn action_legal_now(
@@ -769,6 +1159,7 @@ impl<G: Layout> Game<G> {
                     S::Suspend => land::action::SUSPEND,
                     S::Foretell => land::action::FORETELL,
                     S::Plot => land::action::PLOT,
+                    S::EndEffect => land::action::END_EFFECT,
                     S::UnlockLeft => land::action::UNLOCK_LEFT,
                     S::UnlockRight => land::action::UNLOCK_RIGHT,
                     S::FaceDown => return Ok(false),
@@ -880,4 +1271,39 @@ fn prev_op_is_proliferate(
             Arg::Const(k)
                 if consts.get(usize::from(k)).is_some_and(|&w| choose_objs::unpack(w).3 == choose_objs::COUNTERS)
         )
+}
+
+/// The word a scenario uses for what a question is about.
+fn topic_name(t: gx_core::control::Topic) -> &'static str {
+    use gx_core::control::Topic;
+    match t {
+        Topic::Plain => "plain",
+        Topic::Mana => "mana",
+        Topic::Target => "target",
+        Topic::Announce => "announce",
+        Topic::Hand => "hand",
+        Topic::Permanent => "permanent",
+        Topic::YesNo => "yesno",
+        Topic::Replacement => "replacement",
+        Topic::StateBased => "statebased",
+        Topic::Library => "library",
+    }
+}
+
+/// The one target of the stack object `obj`, when it has exactly one (CR 115.1).
+fn sole_aim(
+    slots: &[super::StoreSlot],
+    targets: &[gx_state::store::ObjRef],
+    obj: gx_state::store::ObjRef,
+) -> Option<Aim> {
+    use gx_state::event::stack_word;
+    let (first, n) = stack_word::run(slots.get(usize::from(obj.slot))?.targets_at)?;
+    let &[t] = targets.get(first..first + n.min(8))? else {
+        return None;
+    };
+    let raw = t.to_u32();
+    if raw < gx_core::exec::SEAT_LIMIT {
+        return u8::try_from(raw).ok().map(Aim::Seat);
+    }
+    gx_state::store::resolve(slots, t).map(|s| Aim::Slot(usize::from(s)))
 }

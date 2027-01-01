@@ -1,0 +1,38 @@
+# All creatures have lost their abilities, so the creature gives nothing: the sorcery card that its controller draws first has no
+# miracle, and nothing is asked (CR 613.1f, 702.94a).
+scenario a-real-dragon-that-lost-its-abilities-gives-no-card-miracle
+cites 702.94a
+source cr-rule 702.94a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Old Teller" oracle 61a41cf1-60cc-45ba-aa98-493c14e87d9d
+def "Stand-in Two" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+def "Stand-in Bell" oracle fc8032e9-c83a-4cf9-92e1-b1d2d9642695
+def "Quiet Down" oracle ed7bdb3e-5c51-4547-9266-76a791e0b2b0
+
+[setup]
+autopay
+card p1 battlefield "Old Teller" as @g
+card p2 battlefield "Quiet Down"
+card p1 battlefield "Stand-in Bell" as @b
+card p1 library "Stand-in Two" as @m
+mana p1 {U}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m hand
+decision p1 priority main1
+count p1 stack 0

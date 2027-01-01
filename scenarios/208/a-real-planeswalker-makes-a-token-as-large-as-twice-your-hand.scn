@@ -1,0 +1,58 @@
+# The second ability of 6be0bf15: the token is 6/6 while p1 has three cards in hand, 4/4 once one of them is
+# cast, and 5/5 with a pump of +3/+3 from the second, applied after the size it defines (CR 613.4a).
+scenario a-real-planeswalker-makes-a-token-as-large-as-twice-your-hand
+cites 208.2a
+source cr-rule 208.2a
+seats 4
+format commander
+tag zone exchange oracle multiplayer
+def "Card A" oracle 6be0bf15-fdcb-4425-9bd8-3c39039cab7d
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+def "Card D" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Card A" as @w counter loyalty 5
+card p1 hand "Card B" as @h
+card p1 hand "Card C" as @i
+card p1 hand "Card D" as @g
+mana p1 {1}{G}{G}
+await @tok "Illusion"
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @w loyalty 3
+stats @tok 6 6
+
+[actions]
+p1 cast @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @h battlefield
+stats @tok 4 4
+
+[actions]
+p1 cast @g target @tok
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @tok 5 5

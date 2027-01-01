@@ -1,0 +1,29 @@
+# p1 has the whole mana cost of a creature (Oracle id e5e8fce4) and pays its evoke cost of two hybrid
+# symbols instead: the other 3 mana are still there (CR 118.9, 702.74a).
+scenario a-real-evoke-cost-beside-a-payable-mana-cost-leaves-the-rest-of-the-mana-e5e8fce4
+cites 702.74a
+source cr-rule 702.74a
+seats 4
+format commander
+tag oracle cost multiplayer
+def "Twin Brook" oracle e5e8fce4-c97a-4ae4-9583-003c565e3bd6
+
+[setup]
+card p1 hand "Twin Brook" as @s
+mana p1 {1}{G}{G}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 choose yes
+p1 choose 0
+p1 choose 1
+
+[expect]
+zone @s stack
+pool p1 3

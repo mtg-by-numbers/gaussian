@@ -23,7 +23,7 @@ use core::mem::offset_of;
 use gx_encode::SeatView;
 use gx_encode::view::Board;
 use gx_policy::seed;
-use gx_search::determinise::Redeal;
+use gx_search::determinise::{Redeal, draw_answers};
 use gx_search::eval::{COUNT, Evaluator, Mixer, Normalise, Signal, signals};
 use gx_search::sim::{Config, SEATS};
 use gx_state::scratch::n4::Scratch;
@@ -76,6 +76,8 @@ pub fn after(t: &Tables, seed: u64, live: &Live, i: u16, p: &Playouts<'_>) -> Si
         .is_err()
     {
         c = live.fork();
+    } else if redeal.has_secrets() {
+        draw_answers(&mut c.g, &t.book, seat, ws);
     }
     let mut settled = 0u32;
     if matches!(c.apply(t, i), Ok(true))

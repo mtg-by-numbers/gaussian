@@ -19,7 +19,7 @@ use gx_front::lower::index::Index;
 use gx_front::ogram::{self, Release};
 use gx_ir::ability::Ability;
 use gx_ir::casting::Casting;
-use gx_ir::cost::CostPart;
+use gx_ir::cost::{CostPart, Many};
 use gx_ir::effect::Destination;
 use gx_ir::filter::{ObjSet, Zone};
 use gx_ir::value::Value as Num;
@@ -48,13 +48,19 @@ const DISCARD: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Discard":{"count"
 /// `540693f3`: sacrifice a creature.
 const SACRIFICE: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Sacrifice":{"choose":{"Exactly":{"args":1,"kind":"Constant"}},"objects":{"args":{"filter":{"args":"Creature","kind":"CardType"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}}}]},"optional":false,"repetition":"Once"}}"#;
 
-/// CR 118.3: with no number chosen a move takes every object of its set, which a cost part
-/// does not say yet: "exiles all cards from their graveyard" is refused, never one card.
+/// CR 118.3: with no number chosen a move takes every object of its set: "exiles all cards from
+/// their graveyard" is all of it, never one card, and all of a hand is refused.
 #[test]
-fn a_move_of_a_whole_zone_as_a_cost_refuses() {
-    let c = json(r#"{"parts":[{"Move":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"selections":[{"choose":null,"objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Graveyard"}}},"kind":"Zone"}}]}}]}"#);
+fn a_move_of_a_whole_graveyard_as_a_cost_is_all_of_it() {
+    let text = r#"{"parts":[{"Move":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"selections":[{"choose":null,"objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Graveyard"}}},"kind":"Zone"}}]}}]}"#;
+    let all = gx_front::lower::ability::cost(&json(text)).expect("lowers");
+    assert!(
+        matches!(all.parts.as_slice(), [CostPart::MoveAll { .. }]),
+        "{all:?}"
+    );
+    let hand = json(&text.replace("Graveyard", "Hand"));
     assert_eq!(
-        gx_front::lower::ability::cost(&c).expect_err("refused"),
+        gx_front::lower::ability::cost(&hand).expect_err("refused"),
         "shape:cost move all"
     );
 }
@@ -205,13 +211,28 @@ fn life_tap_and_move_additional_costs_lower_and_read_all_fields() {
     }
 }
 
-/// A part the engine cannot pay while casting, a random discard, an optional
+/// `f43c68f1`: a card discarded at random is one part, picked by nobody (CR 701.9b).
+#[test]
+fn a_random_discard_lowers_to_its_part() {
+    let Casting::AdditionalCost(c) = lowered(RANDOM) else {
+        panic!("not an additional cost")
+    };
+    assert!(matches!(
+        c.parts[..],
+        [CostPart::Discard {
+            count: 1,
+            random: true,
+            ..
+        }]
+    ));
+}
+
+/// A part the engine cannot pay while casting, an optional
 /// cost, an announced-X or zero count, a source move, and two non-mana parts
 /// keep their refusal by name.
 #[test]
 fn other_shapes_keep_the_refusal() {
     for x in [
-        RANDOM,
         LIFE_ZERO,
         TAP_ANY,
         MOVE_SOURCE,
@@ -293,9 +314,9 @@ fn release_life_tap_and_move_additional_cost_cards_lower() {
         // The X of the spell, paid in life (CR 107.3a).
         ("025939a0-424a-41bf-8fc9-2ef9ea5485f7", "PayLife(X)"),
         // The X of the spell, paid in cards (CR 107.3a).
-        ("728d2e30-2f36-4054-81db-29b01e376a82", "DiscardX"),
-        ("561c68d8-b727-48d8-a832-2e42d1345fac", "ExileX"),
-        ("00e36265-0cd8-4084-adf5-d1ed44f0d689", "ExileX"),
+        ("728d2e30-2f36-4054-81db-29b01e376a82", "Announced { many: X, part: Discard"),
+        ("561c68d8-b727-48d8-a832-2e42d1345fac", "Announced { many: X, part: Move"),
+        ("00e36265-0cd8-4084-adf5-d1ed44f0d689", "Announced { many: X, part: Move"),
         // Tap untapped permanents.
         ("07c7e4d4-6452-437b-9f17-b0ec1fd9f702", "TapUntapped"),
         ("18ba355d-a25f-4a5d-b734-11739b0b86af", "TapUntapped"),
@@ -313,6 +334,16 @@ fn release_life_tap_and_move_additional_cost_cards_lower() {
         ("10fd868f-45b3-4e2f-89d9-5c0b8a92f9fe", "zone: Graveyard"),
         ("498707db-258f-423a-9ff6-9e294fce84d6", "zone: Graveyard"),
         ("51f1ceb9-2305-4a4e-b422-7dd7f8deef98", "zone: Graveyard"),
+        // A counter on a creature of the caster's.
+        ("367ec7c5-8c76-4af6-b941-a3a8c2ff67ff", "PutCountersOn"),
+        ("464749e1-9df2-47d0-8fcd-516f566022b5", "PutCountersOn"),
+        // A card at random.
+        ("144d42b8-5c44-4a36-9028-75229047e56c", "random: true"),
+        ("2b6d95b5-0680-43ae-9ff3-8e287a9eb837", "random: true"),
+        // A card of a kind that may be shown, or a permanent of the kind controlled.
+        ("1fb3b5a3-ca4b-4cbf-ab58-71c960f3efd0", "OptionalOr"),
+        ("fbed6f1a-e224-413c-b13e-3555caaef02a", "OptionalOr"),
+        ("46bc0aaf-987f-4c8d-b98b-50b90f97c9a3", "CantBeCountered(Some"),
     ] {
         let lowered = ix
             .lower_one(id)
@@ -328,7 +359,7 @@ fn release_life_tap_and_move_additional_cost_cards_lower() {
     );
 }
 
-/// `728d2e30`: "discard X cards" is one `DiscardX` part (CR 107.3a, 701.9a).
+/// `728d2e30`: "discard X cards" is one discard, X times (CR 107.3a, 701.9a).
 #[test]
 fn discard_x_lowers_to_a_discard_x_part() {
     let Casting::AdditionalCost(c) = lowered(DISCARD_X) else {
@@ -336,21 +367,26 @@ fn discard_x_lowers_to_a_discard_x_part() {
     };
     assert_eq!(
         c.parts,
-        vec![CostPart::DiscardX {
-            filter: gx_ir::filter::Filter::Any
-        }]
+        vec![CostPart::times_x(CostPart::Discard {
+            count: 1,
+            filter: gx_ir::filter::Filter::Any,
+            random: false,
+        })]
     );
 }
 
-/// `561c68d8`: "exile X cards from your graveyard" is one `ExileX` part of the
+/// `561c68d8`: "exile X cards from your graveyard" is one exile, X times, of the
 /// caster's graveyard (CR 107.3a, 406.2).
 #[test]
 fn exile_x_from_the_graveyard_lowers_to_an_exile_x_part() {
     let Casting::AdditionalCost(c) = lowered(MOVE_X) else {
         panic!("not an additional cost")
     };
-    let [CostPart::ExileX { set }] = c.parts.as_slice() else {
-        panic!("not one exile X part: {:?}", c.parts)
+    let [CostPart::Announced { many: Many::X, part }] = c.parts.as_slice() else {
+        panic!("not one part of X: {:?}", c.parts)
+    };
+    let CostPart::Move { set, count: 1, .. } = &**part else {
+        panic!("no exile: {part:?}")
     };
     assert!(matches!(
         set,
@@ -361,26 +397,31 @@ fn exile_x_from_the_graveyard_lowers_to_an_exile_x_part() {
     ));
 }
 
-/// The shared cost lowering is untouched: an X discard or exile outside an
-/// additional cost keeps its refusal (an activation cost reads `ability::cost`).
+/// CR 107.3a, 602.2b: an activation cost reads the X of an exile from the graveyard as a spell's does; an
+/// X discard outside an additional cost keeps its refusal.
 #[test]
-fn the_shared_cost_lowering_still_refuses_an_x_discard_and_an_x_exile() {
-    for (part, why) in [
-        (r#"{"Discard":{"count":{"kind":"AnnouncedX"},"filter":{"kind":"Any"},"random":false}}"#, "shape:discard count"),
-        (r#"{"Move":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"selections":[{"choose":{"Exactly":{"kind":"AnnouncedX"}},"objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Graveyard"}}},"kind":"Zone"}}]}}"#, "shape:cost move count"),
-    ] {
-        let c = json(&format!(r#"{{"parts":[{part}]}}"#));
-        assert_eq!(gx_front::lower::ability::cost(&c).expect_err("refused"), why);
-    }
+fn an_activation_cost_reads_an_x_exile_and_refuses_an_x_discard() {
+    let cost = |part: &str| gx_front::lower::ability::cost(&json(&format!(r#"{{"parts":[{part}]}}"#)));
+    let discard = r#"{"Discard":{"count":{"kind":"AnnouncedX"},"filter":{"kind":"Any"},"random":false}}"#;
+    assert_eq!(cost(discard).expect_err("refused"), "shape:discard count");
+    let exile = r#"{"Move":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"selections":[{"choose":{"Exactly":{"kind":"AnnouncedX"}},"objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Graveyard"}}},"kind":"Zone"}}]}}"#;
+    let read = cost(exile).expect("an exile of X cards");
+    let [CostPart::Announced { many: Many::X, part }] = read.parts.as_slice() else {
+        panic!("not one part of X: {:?}", read.parts)
+    };
+    assert!(matches!(**part, CostPart::Move { count: 1, .. }));
 }
 
-/// `c82cc78b`: "sacrifice X creatures" is one `SacrificeX` part (CR 107.3a, 701.21a).
+/// `c82cc78b`: "sacrifice X creatures" is one sacrifice, X times (CR 107.3a, 701.21a).
 #[test]
 fn sacrifice_x_lowers_to_a_sacrifice_x_part() {
     let Casting::AdditionalCost(c) = lowered(SACRIFICE_X) else {
         panic!("not an additional cost")
     };
-    assert!(matches!(c.parts.as_slice(), [CostPart::SacrificeX { .. }]));
+    let [CostPart::Announced { many: Many::X, part }] = c.parts.as_slice() else {
+        panic!("not one part of X: {:?}", c.parts)
+    };
+    assert!(matches!(**part, CostPart::Sacrifice { count: 1, .. }));
 }
 
 /// CR 601.2c, 601.2f, 118.9d: mana "for each target beyond the first" lowers
@@ -388,7 +429,6 @@ fn sacrifice_x_lowers_to_a_sacrifice_x_part() {
 /// while any other per-target part refuses `shape:per-target cost parts`.
 #[test]
 fn release_mana_per_target_costs_lower() {
-    assert!(gx_front::lower::casting::KINDS.contains(&"CostRepetition::TargetsBeyond"));
     let mana_js = r#"{"AdditionalCost":{"cost":{"parts":[{"Mana":[{"Generic":2},{"Color":"White"}]}]},"optional":false,"repetition":{"TargetsBeyond":1}}}"#;
     let Casting::PerTarget { cost, beyond } = lowered(mana_js) else { panic!("PerTarget") };
     assert_eq!(beyond, 1);

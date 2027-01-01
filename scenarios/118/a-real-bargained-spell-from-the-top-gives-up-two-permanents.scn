@@ -1,0 +1,33 @@
+# Five colours are paid rather than the mana cost, an artifact for the bargain, and a nonland permanent for the
+# permission.
+scenario a-real-bargained-spell-from-the-top-gives-up-two-permanents
+cites 118.3 702.166a
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Stand-in Pit" oracle e330412f-46a1-4e7c-8766-f644606049e0
+def "Stand-in Fist" oracle 6fd5e591-fae8-4128-a4d3-a848c8a8ffda
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Tome" oracle b07bf08b-d9ec-429f-be6d-a7afa27c60c4
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Pit" as @src
+card p1 battlefield "Stand-in Fist" as @five
+card p1 battlefield "Stand-in Bear" as @own
+card p1 library "Stand-in Tome" as @t
+card p1 battlefield "Stand-in Forest" as @land
+mana p1 {W}{U}{B}{R}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @t as top-limited
+
+[expect]
+decision p1 choose

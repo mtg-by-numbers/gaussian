@@ -59,8 +59,9 @@ fn tally_ids_are_unique_listed_and_below_the_watches() {
     let skip = [&skip[..], &["YOUR_TURN", "ACT_HISTORY", "IDS"]].concat();
     // The words after the first module are bits that stand beside an id.
     let ids = src.split("\npub mod ").next().unwrap();
-    check("tally", tally::ALL, consts(ids, "", "u16", &skip));
-    for &(id, name) in tally::ALL {
+    let all: Vec<_> = tally::ALL.iter().map(|&(id, name, _)| (id, name)).collect();
+    check("tally", &all, consts(ids, "", "u16", &skip));
+    for (id, name) in all {
         assert!(
             id < tally::WATCH_FROM,
             "tally {name} ({id}) is not under WATCH_FROM"
@@ -90,6 +91,9 @@ fn atom_kinds_are_unique_and_listed() {
             w[1].name,
             w[1].kind,
         );
+    }
+    for r in atom::ROWS {
+        assert_eq!(atom::row(r.kind).name, r.name, "a row that is not found");
     }
 }
 

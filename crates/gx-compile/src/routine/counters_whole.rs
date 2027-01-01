@@ -30,7 +30,7 @@ pub(super) fn line(
     if k == Counter::EachKind {
         return each_kind(on, remove, alone, c, t);
     }
-    let id = counter::of(k)?;
+    let id = counter::of(k, t.st)?;
     // Mutant: the counters are doubled, not taken off (or the reverse).
     let remove = remove != crate::toggle::on("counters-whole-flips");
     let put = if remove {
@@ -67,7 +67,7 @@ pub(super) fn line(
 
 /// `ADD_COUNTERS` counter-operand flag with id 0 (`gx-core::exec::EACH_KIND_COUNTER`):
 /// the count multiplies what each kind the object holds has.
-const EACH_KIND: u16 = 0x200;
+pub(in crate::routine) const EACH_KIND: u16 = 0x200;
 
 /// Every kind on each member doubled (CR 701.10e).
 fn each_kind(

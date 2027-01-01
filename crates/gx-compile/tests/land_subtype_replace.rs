@@ -113,16 +113,15 @@ fn land_type_edge_refusals() {
     let st = Subtypes::default();
     let mut combat = Vec::new();
 
-    // Empty Set list refuses rather than emitting SetSubtypes(0).
+    // CR 205.3i, 305.7: to have no land types left is a change of its own, not SetSubtypes(0).
     let empty = StaticAbility {
         scope: Scope::Attached,
         changes: vec![land_change(Mode::Set, &[], false)],
         cond: None,
     };
-    assert_eq!(
-        row(&empty, &st, &mut combat).unwrap_err(),
-        "engine:empty land types"
-    );
+    let none = row(&empty, &st, &mut combat).expect("loses all land types");
+    assert_eq!(none.parts.len(), 1);
+    assert!(matches!(none.parts[0].op, Op::ClearLandTypes));
 
     // More than 4 subtypes refuses by name.
     let five = StaticAbility {
@@ -164,22 +163,25 @@ fn land_type_edge_refusals() {
         "engine:static controls where layer"
     );
 
-    // CR 614.12: counter-reading scope cannot pair with SetSubtypes.
-    let counter_scoped = StaticAbility {
+    // CR 614.12: a scope that reads what is attached cannot pair with SetSubtypes; one that reads
+    // counters can.
+    let scoped = |filter| StaticAbility {
         scope: Scope::Objects(ObjSet::Zone {
             zone: Zone::Battlefield,
             players: None,
-            filter: Filter::Counters {
-                kind: 1,
-                cmp: Cmp::Ge,
-                value: Value::Fixed(1),
-            },
+            filter,
         }),
         changes: vec![land_change(Mode::Set, &["Island"], false)],
         cond: None,
     };
+    let counted = scoped(Filter::Counters {
+        kind: gx_ir::effect::Counter::PlusOne,
+        cmp: Cmp::Ge,
+        value: Value::Fixed(1),
+    });
+    assert!(row(&counted, &st, &mut combat).is_ok());
     assert_eq!(
-        row(&counter_scoped, &st, &mut combat).unwrap_err(),
+        row(&scoped(Filter::Enchanted), &st, &mut combat).unwrap_err(),
         "engine:counter filter site"
     );
 }

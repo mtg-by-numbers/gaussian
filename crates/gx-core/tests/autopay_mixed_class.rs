@@ -1,6 +1,6 @@
 //! One source, several restriction classes: a land with `{T}: add {C}`
 //! (class 0) and `{T}: add {W}` / `{T}: add {U}` (class 64, the first entry of
-//! `Program::mana_subtypes`) is one exact counted bucket in `Supply::multi`
+//! `Program::mana_only`) is one exact counted bucket in `Supply::multi`
 //! (3 alternatives, 1 unit) in the potential and one unit per class in
 //! automatic payment's flexible step, so a `{W}` spell of that subtype is
 //! listed and paid while a two-pip `{1}{W}` spell is not falsely listed
@@ -43,9 +43,9 @@ const MIXED: u16 = 2;
 /// Twin Well: `{T}: add {W}`; `{T}: add {U}` (both class 64).
 const TWIN: u16 = 3;
 
-/// The one restricted-mana subtype (`Program::mana_subtypes`).
+/// The one restricted-mana subtype (`Program::mana_only`).
 const SUB1: u16 = 1;
-/// Class `64 + 0`: the first entry of `Program::mana_subtypes` (CR 106.6).
+/// Class `64 + 0`: the first entry of `Program::mana_only` (CR 106.6).
 const CLASS_SUB1: u8 = 64;
 
 /// Mana type nibbles (CR 106.1 order W, U, B, R, G, C).
@@ -164,12 +164,13 @@ impl Program for Book {
     }
     fn subtypes(&self, card: u16, _: u8) -> Subtypes {
         match card {
-            SPELL => [SUB1, 0, 0, 0],
+            SPELL => [SUB1, 0, 0, 0, 0, 0],
             _ => [0; SUBTYPE_CELLS],
         }
     }
-    fn mana_subtypes(&self) -> &[u16] {
-        &[SUB1]
+    fn mana_only(&self) -> &[gx_prog::mana_only::Row] {
+        use gx_prog::mana_only::{Row, of_subtype};
+        const { &[Row::spells(of_subtype(SUB1))] }
     }
 }
 

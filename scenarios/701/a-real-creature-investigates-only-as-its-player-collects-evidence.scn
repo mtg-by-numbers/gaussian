@@ -1,0 +1,91 @@
+# Four seats. p1 has oracle id a3468804-26ad-4919-b030-a1906a7029e8. As combat begins in p1's turn they decline, and investigate for nothing (CR
+# 603.2). In their next turn they collect evidence 4 and make one Clue; the turn after, too little is left in the graveyard to
+# choose it (CR 701.59b), and no Clue is made. In another player's turn nothing is asked.
+scenario a-real-creature-investigates-only-as-its-player-collects-evidence
+cites 701.59b
+source cr-rule 701.59b
+seats 4
+format commander
+tag keyword trigger combat oracle multiplayer
+def "Clue Finder" oracle a3468804-26ad-4919-b030-a1906a7029e8
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Clue Finder" as @finder
+card p1 graveyard "Ash Bear" as @a
+card p1 graveyard "Ash Bear" as @b
+card p1 graveyard "Ash Bear" as @c
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+
+[expect]
+stack 0
+tokens p1 0
+count p1 exile 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 begin-combat
+
+[expect]
+stack 0
+
+[actions]
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose @a
+p1 choose @b
+p1 choose done
+
+[expect]
+stack 1
+count p1 exile 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1
+token @clue "Clue"
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+stack 0
+tokens p1 1
+zone @c graveyard

@@ -1,0 +1,55 @@
+# p1 has a Triple, which makes the damage of p1's sources three times as much. p1 casts the Ray (4b3d1cfb) at p2's Beast. The 1 damage of
+# p2's Box is prevented, and the Ray deals the Beast 3: it has left the stack, and p1 last controlled it (CR 615.5, 608.2h).
+scenario the-damage-of-a-real-spells-text-has-its-controller
+cites 615.5 608.2h
+source cr-rule 615.5
+seats 4
+format commander
+tag prevention damage may oracle multiplayer
+def "Slow Ray" oracle 4b3d1cfb-9f1d-4e4e-a15a-2e248ff5bdfc
+def "Dart Box" oracle c29a04ab-4e14-45d8-a993-3fffd0e2f6eb
+def "Old Ash Brute" oracle 13b0a3f3-04a5-465f-898b-13a28f795a16
+def "White Land" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Triple Fire" oracle 52159875-354c-47f9-bb1c-cd65395fcc68
+
+[setup]
+autopay
+card p1 hand "Slow Ray" as @r
+card p1 battlefield "Triple Fire"
+card p1 battlefield "White Land" x 6
+card p2 battlefield "Old Ash Brute" as @beast
+card p2 battlefield "Dart Box" as @box
+card p2 battlefield "Red Land" x 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1 number 3
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 cast @r target @beast
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 activate @box target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+life p1 40
+zone @beast battlefield
+damage @beast 3

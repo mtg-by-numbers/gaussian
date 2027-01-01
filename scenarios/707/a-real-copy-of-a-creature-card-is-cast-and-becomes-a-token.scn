@@ -1,0 +1,59 @@
+# d3bdd3f2-9e38-436a-93a3-f87d9f4d4f86 exiles a creature card and copies it. The copy is cast for nothing; it is a permanent
+# spell with no card, so it resolves into a token (CR 707.12, 608.3f, 111.1). The card stays in exile.
+scenario a-real-copy-of-a-creature-card-is-cast-and-becomes-a-token
+cites 707.12 608.3f
+source cr-rule 707.12
+seats 4
+format commander
+tag copy cast oracle multiplayer
+def "Grave Echo" oracle d3bdd3f2-9e38-436a-93a3-f87d9f4d4f86
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Grave Echo" as @s
+card p1 graveyard "Moss Bear" as @card
+await-copy @c @card
+mana p1 {U}{U}{U}{R}{R}{R}{W}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @card
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @c
+offered choose done
+not-offered choose @card
+
+[actions]
+p1 choose @c
+
+[expect]
+zone @c stack
+zone @card exile
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c battlefield
+tokens p1 1 creature
+stats @c 2 2
+zone @card exile

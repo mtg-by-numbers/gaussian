@@ -1,0 +1,41 @@
+# CR 601.2f, 601.2g, 602.2b: 3 basic land types lock 0d6d5509 at {2}{R} before sacrificing Black Bog for {B}{B}{B}{B} leaves 2 types.
+scenario act-cost-0d6d5509-locked-before-sac-bog
+cites 601.2f 601.2g 602.2b 305.6
+source cr-rule 601.2f
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle 0d6d5509-41e5-4099-98a0-18ae7531df7d
+def "White Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Black Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Bog Pit" oracle bdf476e5-1d57-4b17-b45b-d52fd75aadeb
+
+[setup]
+card p1 battlefield "Cost Subject" as @src
+card p1 battlefield "White Field" tapped
+card p1 battlefield "Blue Isle" tapped
+card p1 battlefield "Black Bog" as @bog tapped
+card p1 battlefield "Bog Pit" as @pit
+mana p1 {R}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @src hold-mana
+p1 activate @pit ability 1
+p1 choose @bog
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bog graveyard
+pool p1 2
+power @src 5
+toughness @src 3

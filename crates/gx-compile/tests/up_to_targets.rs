@@ -12,6 +12,7 @@ use gx_compile::layout;
 use gx_front::json;
 use gx_front::lower;
 use gx_front::ogram::FaceRec;
+use gx_prog::filter::{atom, cmp};
 
 fn face_rec(card_json: &str) -> FaceRec {
     let v = json::parse(card_json.as_bytes()).expect("valid json");
@@ -204,16 +205,36 @@ fn a_range_word_is_a_required_target_and_optional_places_of_its_word() {
     assert_eq!(mrow.up_to, 0b01100 | 1 << 10 | 1 << 11);
 }
 
-/// "Other" this lane does not lower keeps its refusal: on a plain target (no
-/// up-to word to continue), naming a target that is not just before it, and
-/// after an optional target (DONE there would end the "other" word too).
+/// CR 115.3, 601.2c: "exile target artifact and another target artifact": two targets that must be
+/// chosen, each a word of its own, and the second may not be the first.
+#[test]
+fn another_target_may_not_be_the_target_it_names() {
+    let two = |second: String| {
+        let face = sorcery(
+            &[spec(0, "null"), second],
+            &[exile(&targets(0)), exile(&targets(1))],
+        );
+        compile(&face).expect("compiles")
+    };
+    let (row, same) = (two(other_spec(1, "null", 0)), two(spec(1, "null")));
+    assert_eq!((row.targets.len(), row.up_to), (2, 0));
+    assert_eq!(row.targets[0], same.targets[0]);
+    // The second is the plain target with one test more: not target 0 (CR 115.3).
+    let (other, plain) = (&row.targets[1].filter, &same.targets[1].filter);
+    assert_eq!((other.clauses, plain.atoms_n), (plain.clauses, 0));
+    let first = &other.atoms[0];
+    assert_eq!(other.atoms_n, 1);
+    assert_eq!(
+        (first.kind, first.cmp, first.value),
+        (atom::TARGET_REF, cmp::NE, 0)
+    );
+}
+
+/// "Other" this lane does not lower keeps its refusal: "up to two" of them, naming a target that
+/// is not just before the word, and after an optional target (DONE there would end the "other"
+/// word too).
 #[test]
 fn other_targets_this_lane_does_not_lower_still_refuse() {
-    let plain = sorcery(
-        &[spec(0, "null"), other_spec(1, "null", 0)],
-        &[exile(&targets(0)), exile(&targets(1))],
-    );
-    assert!(compile(&plain).is_err());
     let far = sorcery(
         &[
             spec(0, "null"),

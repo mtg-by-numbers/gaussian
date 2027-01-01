@@ -1,0 +1,42 @@
+# A copy of the enchanted creature enters as that creature does, with three +1/+1 counters of its own (CR 614.1c,
+# 614.12, 707.2): the change of what is created comes first (CR 616.1g).
+# Real Oracle cards:
+# - Card A (df702b0c-e011-497f-ae29-9876efac4a4c): an Aura on an artifact or creature of yours: the first tokens of each turn may be copies of that permanent.
+# - Card S (76a6ddc2-f894-4331-89a9-87ca16efd0c0): a sorcery: two artifact creature tokens.
+# - Card V (139fb542-89fd-4b9e-87e6-ec925bcca93a): a 0/0 creature that enters with three +1/+1 counters.
+scenario a-real-aura-copies-a-host-that-enters-with-counters
+cites 614.12
+source cr-rule 614.12
+seats 2
+format duel
+tag replace token copy oracle aura
+def "Card A" oracle df702b0c-e011-497f-ae29-9876efac4a4c
+def "Card S" oracle 76a6ddc2-f894-4331-89a9-87ca16efd0c0
+def "Card V" oracle 139fb542-89fd-4b9e-87e6-ec925bcca93a
+
+[setup]
+card p1 battlefield "Card V" as @v counter +1/+1 1
+card p1 battlefield "Card A" attached @v as @a
+card p1 hand "Card S" as @s1
+await @c "Card V"
+mana p1 {W}{1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+[actions]
+p1 cast @s1
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @a
+
+[expect]
+tokens p1 2 creature
+stats @c 3 3
+events AddCounters 2
+decision p1 priority main1

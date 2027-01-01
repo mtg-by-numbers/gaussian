@@ -104,15 +104,23 @@ fn four_bot_clients_over_tcp_match_the_driver() {
         .filter_map(wire::Value::int)
         .collect();
     println!(
-        "tcp_game: winners={:?} life={life:?} decisions={:?} turns={:?} bytes_per_seat={:?}",
+        "tcp_game: winners={:?} life={life:?} turns={:?} bytes_per_seat={:?}",
         wire::int(&over, "winners"),
-        wire::int(&over, "decisions"),
         wire::int(&over, "turns"),
         results.iter().map(|r| r.1).collect::<Vec<_>>()
     );
     assert!(want.over, "the driver's game ends");
+    // The number of the message is each seat's own (17-wire-protocol.md); all else is the same.
+    let result = |line: &str| {
+        let n = wire::read(line).ok().and_then(|v| wire::int(&v, "seq"));
+        line.replacen(&format!("\"seq\":{},", n.unwrap_or(-1)), "", 1)
+    };
     assert!(
-        results.iter().all(|r| r.0 == results[0].0),
+        !result(&results[0].0).contains("\"seq\""),
+        "the number is taken off"
+    );
+    assert!(
+        results.iter().all(|r| result(&r.0) == result(&results[0].0)),
         "every seat is sent the same result"
     );
     assert_eq!(wire::int(&over, "winners"), Some(i64::from(want.winners)));
@@ -120,6 +128,6 @@ fn four_bot_clients_over_tcp_match_the_driver() {
         life,
         want.life.iter().map(|&l| i64::from(l)).collect::<Vec<_>>()
     );
-    assert_eq!(wire::int(&over, "decisions"), Some(want.decisions as i64));
+    assert_eq!(wire::int(&over, "decisions"), None, "nobody is told how many were asked");
     assert_eq!(wire::int(&over, "turns"), Some(i64::from(want.turns)));
 }

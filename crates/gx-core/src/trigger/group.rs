@@ -1,14 +1,16 @@
 //! Event-group collection and `TriggerPend` staging for "one or more" batch
 //! triggers (CR 603.2c, 603.10a, 608.2h).
 
+use super::observe::Seen;
+use super::subject::subject_of;
 use super::{
-    Before, Match, Matches, TrigError, attacked_before, facts_before, is_free, kept, lki_image,
-    put_image, slot_of,
+    Before, Match, Matches, TrigError, attacked_before, facts_before, gone_image, is_free, kept,
+    left_source, lki_image, program, put_image, slot_of,
 };
-use crate::act::lki::LeftRows;
-use gx_prog::spell::cond;
+use crate::act::lki::{BeforeRow, LeftRows};
+use gx_prog::spell::{Cond, cond};
 use gx_state::event::emit::{
-    TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, pend as pbit, pending_to_bytes,
+    TRIG_LKI_WORDS, TRIG_RECORD_WORDS, act_kind, bytes_to_words, pend as pbit, pending_to_bytes,
 };
 use gx_state::event::{EmitError, EmitStore, Event, EventKind as K, stack_word};
 use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
@@ -36,8 +38,169 @@ pub(super) const SPELL_SOURCE: u8 = 0x20;
 /// (`gx_prog::spell::this::SPELL_X`, CR 107.3e), not the turn's count of casts.
 pub(super) const SPELL_X: u8 = 0x10;
 
+/// Bit 3 of `Match.ctl`: the ability names the other object of its event, which its pending row
+/// keeps ([`event_other`]).
+pub(super) const KEEPS_OTHER: u8 = 0x08;
+
 /// The bits of `Match.ctl` that are not the controller's seat.
-pub(super) const MARKS: u8 = BATCH_CONT | MANA_NOW | SPELL_SOURCE | SPELL_X;
+pub(super) const MARKS: u8 = BATCH_CONT | MANA_NOW | SPELL_SOURCE | SPELL_X | KEEPS_OTHER;
+
+/// The other object of event `ev`, beside the one its trigger is about (CR 603.2), 0 for an event
+/// that has none: the spell or ability a permanent or a player became the target of, the ability that
+/// was activated, the source of damage, or what an object becomes attached to or does something to. The one place that says which event carries one, and where.
+pub(super) fn event_other(ev: &Event) -> u32 {
+    if ev.kind == K::DamageDealt as u8 {
+        return ev.a;
+    }
+    if ev.kind == K::Attach as u8 {
+        return ev.b;
+    }
+    let named = ev.kind == K::Act as u8
+        && matches!(
+            ev.cause,
+            act_kind::BECOMES_TARGET
+                | act_kind::PLAYER_TARGETED
+                | act_kind::ACTIVATED
+                | act_kind::CREWS
+                | act_kind::SADDLES
+                | act_kind::ENLISTS
+                | act_kind::REVEALS_DRAWN
+                | act_kind::PERMISSION_USED
+                | act_kind::EXPLOITED
+        );
+    if named { ev.b } else { 0 }
+}
+
+/// Marks with [`KEEPS_OTHER`] each match in `m` of an ability that names the other object of its
+/// event (CR 603.2). A batch whose events have none pays one look at each row.
+#[inline]
+pub(super) fn mark_others<D: Buffer + ?Sized>(
+    d: &D,
+    prog: &dyn Program,
+    rows: &[Event],
+    m: &mut Matches,
+) -> Result<(), TrigError> {
+    if rows.iter().all(|ev| event_other(ev) == 0) {
+        return Ok(());
+    }
+    mark(d, prog, rows, m)
+}
+
+#[cold]
+#[inline(never)]
+fn mark<D: Buffer + ?Sized>(
+    d: &D,
+    prog: &dyn Program,
+    rows: &[Event],
+    m: &mut Matches,
+) -> Result<(), TrigError> {
+    let idx = trig_index::read(d).map_err(TrigError::Derive)?;
+    for x in m.as_mut_slice() {
+        let ev = rows.get(usize::from(x.row));
+        if ev.is_none_or(|ev| event_other(ev) == 0) {
+            continue;
+        }
+        let e = idx.entry(usize::from(x.entry));
+        let row = prog.trigger_by_routine(e.ability & !ABILITY_RECORD);
+        if row.is_some_and(|t| gx_prog::spell::names_other(t.effect.ops)) {
+            x.ctl |= KEEPS_OTHER;
+        }
+    }
+    Ok(())
+}
+
+/// Whether the "if" of batch entry `e` about the objects that entered together holds (CR 603.2c,
+/// 603.4): true for a row that has none.
+#[inline]
+pub(super) fn if_holds<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    (g, d, prog): (&mut G, &D, &dyn Program),
+    e: &TrigEntry,
+    at: &Seen<'_>,
+    ctl: u8,
+    m: &Matches,
+) -> bool {
+    if e.subject_filter & trig_index::filter::PROGRAM == 0 {
+        return true;
+    }
+    let c = prog.trigger_cond(e.ability & !ABILITY_RECORD);
+    c.kind == cond::NONE || group_if((g, d, prog), (e, &c), at, ctl, m)
+}
+
+/// [`if_holds`] of a row with the condition `c`: its test or the two of a compound.
+#[cold]
+#[inline(never)]
+fn group_if<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    (g, d, prog): (&mut G, &D, &dyn Program),
+    (e, c): (&TrigEntry, &Cond),
+    at: &Seen<'_>,
+    ctl: u8,
+    m: &Matches,
+) -> bool {
+    let row = TrigEntry {
+        ability: e.ability & !ABILITY_RECORD,
+        ..*e
+    };
+    let [a, b] = match c.kind {
+        cond::ANY_OF | cond::ALL_OF => prog.trigger_cond_members(row.ability),
+        _ => [*c, *c],
+    };
+    let Some(t) = prog
+        .trigger_by_routine(row.ability)
+        .filter(|_| a.filter.is_event_group())
+    else {
+        return true;
+    };
+    let mut holds = |x: &Cond| {
+        let (mut n, mut entered) = (0, 0);
+        for (ri, ev) in at.rows.iter().enumerate() {
+            let before = m.before().get(ri).copied().unwrap_or(BeforeRow::NONE);
+            let one = Seen::of((at.rows, ri, ev), subject_of(g, ev, false), before);
+            if !program::event_ok(g, d, prog, &t, &row, &one, ctl) {
+                continue;
+            }
+            entered += 1;
+            // Engine point (CR 603.2c): wrong, the first one alone is asked.
+            if entered > 1 && gx_state::mutant::on("group-if-asks-the-first") {
+                break;
+            }
+            n += i32::from(program::entered_passes(
+                (g, d, prog),
+                (&t, &row),
+                &x.filter,
+                &one,
+                ctl,
+            ));
+        }
+        super::cond::compare(n, x.cmp, x.value)
+    };
+    match c.kind {
+        cond::ANY_OF => holds(&a) || holds(&b),
+        cond::ALL_OF => holds(&a) && holds(&b),
+        _ => holds(&a),
+    }
+}
+
+/// Whether the pending row of match `x` of entry `e` keeps its event's other object and no group: a
+/// group's row keeps it itself ([`emit_group`]).
+#[inline]
+pub(super) fn other_alone(e: &TrigEntry, x: &Match) -> bool {
+    x.ctl & KEEPS_OTHER != 0 && !is_grouped(e, x)
+}
+
+/// Whether the pending row of match `x` of entry `e` names a group ([`emit_group`]).
+#[inline]
+pub(super) fn is_grouped(e: &TrigEntry, x: &Match) -> bool {
+    e.flags & flags::GROUP != 0 && x.subject != 0
+}
+
+/// The other object of `ev` that the pending row of a match with the marks `ctl` keeps, 0 for none.
+pub(super) fn kept_other(ctl: u8, ev: &Event) -> u32 {
+    if ctl & KEEPS_OTHER != 0 {
+        event_other(ev)
+    } else {
+        0
+    }
+}
 
 /// Maximum staged words for a `TriggerPend` of `n` group members: record +
 /// subject/source LKI and their facts words + count + `n` member `ObjRef`s +
@@ -147,6 +310,28 @@ pub(super) fn spent<G: EmitStore + ?Sized>(
     used.nth(instance(e)).is_some()
 }
 
+/// Whether `e` is the row of a printed ability that triggers only once (CR 603.2h, `Program::once_ever`).
+#[inline]
+pub(super) fn is_once_ever(e: &TrigEntry) -> bool {
+    e.flags & (flags::ONCE | flags::DELAYED) == flags::ONCE
+}
+
+/// Whether the once-ever ability of `e` has triggered since its source became the object it is (CR 400.7,
+/// 603.2h): its `TRIG_ONCE_EVER` link row, by the object and the routine.
+#[cold]
+pub(super) fn fired<G: EmitStore + ?Sized>(g: &mut G, e: &TrigEntry) -> bool {
+    let r = g.regions();
+    // Engine point (CR 400.7, 603.2h): wrong, the mark is that of every object with the ability.
+    let of = |owner: u32| owner == e.source || gx_state::mutant::on("once-ever-is-every-objects");
+    crate::marks::used_rows(r.links_free, r.links.len()).any(|i| {
+        r.links.get(i).is_some_and(|rec| {
+            rec.link == crate::marks::link::TRIG_ONCE_EVER
+                && rec.value == e.ability
+                && of(rec.owner)
+        })
+    })
+}
+
 /// Whether match entry `x` is batch entry `entry` or another entry of their
 /// one ability ([`same_ability`]); the equal-entry test runs first.
 fn same_key(idx: &TrigIndex<'_>, x: u16, entry: u16) -> bool {
@@ -204,7 +389,8 @@ pub(super) fn keeps_32(count: usize) -> bool {
 pub(super) type Member = (u32, u8, bool);
 
 /// No other object.
-pub(super) const NO_OTHER: Member = (0, gx_state::zone::NONE, false);
+#[cfg(test)]
+const NO_OTHER: Member = (0, gx_state::zone::NONE, false);
 
 /// Collects up to `N` distinct members for `leader` and
 /// its continuations in `m`: every `BATCH_CONT` match of the leader's ability,
@@ -294,10 +480,7 @@ fn stage_head_lki<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
             source_done = true;
         }
     }
-    if !source_done && p.ability & ABILITY_RECORD == 0 && moved(g, p.source) {
-        let bf = gx_state::zone::battlefield(g.regions().n);
-        let facts = facts_before(g, p.source, before);
-        let img = lki_image(g, d, p.source, bf, before);
+    if !source_done && let Some((img, facts)) = left_source(g, d, p, before) {
         let bit = put_image(w, at, img, facts, pbit::SOURCE_FACTS);
         cause |= pbit::SOURCE_LKI | bit;
         at += TRIG_LKI_WORDS + if bit != 0 { gx_state::facts::WORDS } else { 0 };
@@ -423,7 +606,7 @@ where
         let has_facts = members
             .iter()
             .take(count)
-            .any(|&x| held(g, x) && facts_before(g, x.0, before) != 0);
+            .any(|&x| held(g, x) && gone_image(g, &*d, (x.0, x.1), before).1 != 0);
         if has_facts {
             cause |= pbit::GROUP_FACTS;
         }
@@ -431,11 +614,10 @@ where
             // Other still-live members in a mixed group stage a zero image
             // (`old == 0`) so `fold_trigger_pend_group` keeps their live ObjRef
             // with no LKI row.
-            let facts = facts_before(g, x.0, before);
-            let img = if held(g, x) {
-                lki_image(g, &*d, x.0, x.1, before)
+            let (img, facts) = if held(g, x) {
+                gone_image(g, &*d, (x.0, x.1), before)
             } else {
-                [0u8; TRIG_LKI_WORDS * 2]
+                ([0u8; TRIG_LKI_WORDS * 2], facts_before(g, x.0, before))
             };
             if let Some(dst) = w.get_mut(at..at + TRIG_LKI_WORDS) {
                 bytes_to_words(&img, dst);
@@ -633,6 +815,35 @@ pub(super) fn batch_in_matches(idx: &TrigIndex<'_>, e: &TrigEntry, m: &Matches) 
         .any(|x| same_ability(&idx.entry(x.entry as usize), e))
 }
 
+/// Whether the card `card` of a "a player discards (or mills) one or more cards" row
+/// ([`this::PER_PLAYER`](gx_prog::spell::this::PER_PLAYER) on an `On::Discard` or `On::Mills` row) is of a player no
+/// earlier match of the same ability is about (CR 603.2c): that player's discards trigger it too. A
+/// card is discarded or milled by its owner (CR 701.9a, 701.17a, 400.3).
+#[cold]
+#[inline(never)]
+pub(super) fn opens_new_discarder<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    (idx, e): (&TrigIndex<'_>, &TrigEntry),
+    (card, m): (u32, &Matches),
+) -> bool {
+    use gx_prog::spell::{On, this};
+    let row = prog.trigger_by_routine(e.ability & !gx_view::trig_index::ABILITY_RECORD);
+    let discards = |on| matches!(on, On::Discard | On::Mills);
+    if !row.is_some_and(|t| discards(t.on) && t.this & this::PER_PLAYER != 0) {
+        return false;
+    }
+    let slots = g.regions().slots;
+    let of = |o: u32| {
+        slots
+            .get(usize::from(ObjRef::from_u32(o).slot))
+            .map(|s| s.owner())
+    };
+    let who = of(card);
+    !(m.as_slice().iter())
+        .any(|x| same_ability(&idx.entry(usize::from(x.entry)), e) && of(x.subject) == who)
+}
+
 /// One entry's verdict in a matching phase.
 pub(super) enum EntryMatch {
     None,
@@ -647,6 +858,14 @@ pub(super) enum EntryMatch {
 /// creature became the target of), if its event has one (CR 603.2, 608.2h): the full reference, of
 /// the object as it was at the event when it is gone since. The group's members are never it.
 pub fn other_object<G: EmitStore + ?Sized>(g: &mut G, si: usize) -> Option<ObjRef> {
+    // Engine point (CR 603.2, 608.2h): wrong, it is whatever is next on the stack by then.
+    if gx_state::mutant::on("event-other-is-next-on-the-stack") {
+        let r = g.regions();
+        let stack = gx_state::zone::segment(r.order, r.zones, r.index, gx_state::zone::stack(r.n));
+        let slot = *stack.iter().find(|&&s| usize::from(s) != si)?;
+        let incarnation = r.slots.get(usize::from(slot))?.incarnation;
+        return Some(ObjRef { slot, incarnation });
+    }
     let at = {
         let r = g.regions();
         gx_state::event::emit::ability_other(r.slots, r.choices, si)?
@@ -654,11 +873,34 @@ pub fn other_object<G: EmitStore + ?Sized>(g: &mut G, si: usize) -> Option<ObjRe
     crate::exec::Exec::group_member_at(g, at)
 }
 
+/// The `GET` properties that [`beside`] reads.
+pub(crate) const BESIDE: [u8; 3] = {
+    use gx_prog::filter::prop::{ACTIVATED_THIS_TURN, EVENT_OTHER, GIVEN_BY};
+    [GIVEN_BY, EVENT_OTHER, ACTIVATED_THIS_TURN]
+};
+
+/// What the ability on the stack `on` names beside its event's members, as an operand: the `GET`
+/// property `p` is its giver ([`giver`]), the event's other object ([`other_object`]), or how often
+/// it was activated this turn.
+pub(crate) fn beside<G: EmitStore + ?Sized>(g: &mut G, on: u32, p: u8) -> Option<u32> {
+    if p == gx_prog::filter::prop::GIVEN_BY {
+        return giver(g, on);
+    }
+    if p == gx_prog::filter::prop::ACTIVATED_THIS_TURN {
+        return crate::control::activate::activated_this_turn(g, on);
+    }
+    let si = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(on))?;
+    other_object(g, usize::from(si))
+        .map(ObjRef::to_u32)
+        // CR 614.6: the object that a text is about which is followed in place of its event.
+        .or_else(|| crate::control::replace::replaced(g))
+}
+
 /// The object that gave the ability on the stack `on` to its source (CR 113.10, 201.5a): a full
 /// reference, which may be gone (CR 400.7). An activated ability keeps it in choice word 0
 /// (`control::activate::costs::grant`), a triggered one behind its event group. `None` for an
 /// ability that names no giver.
-pub(crate) fn giver<G: EmitStore + ?Sized>(g: &mut G, on: u32) -> Option<u32> {
+fn giver<G: EmitStore + ?Sized>(g: &mut G, on: u32) -> Option<u32> {
     use gx_state::event::push_ability::ACTIVATED;
     let r = g.regions();
     let si = gx_state::store::resolve(r.slots, ObjRef::from_u32(on))?;

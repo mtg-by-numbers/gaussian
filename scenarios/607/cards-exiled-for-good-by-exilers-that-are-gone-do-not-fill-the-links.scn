@@ -1,0 +1,131 @@
+# Four seats. Four real creatures (Oracle id 0a0b376d-7824-4ba5-8bc9-bc0be12800c5) each leave with
+# the ability on the stack that exiles a creature and every other of its name: 328 cards are
+# exiled for good, more than the table of links has rows. No ability can ask for them any more, so
+# none has a row (CR 607.2a, 400.7), and a real (Oracle id 2bfec482-be0d-4768-84e7-1c2c74ea1373)
+# still exiles a creature and returns it as it leaves.
+scenario cards-exiled-for-good-by-exilers-that-are-gone-do-not-fill-the-links
+cites 607.2a
+source cr-rule 607.2a
+seats 4
+format commander
+tag multiplayer oracle trigger
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Old Wurm" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Sky Drake" oracle 7422f43d-0c1e-42cb-864d-1c63f2ec533a
+def "Cave Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Card Ring" oracle 2bfec482-be0d-4768-84e7-1c2c74ea1373
+def "Card Tide" oracle 0a0b376d-7824-4ba5-8bc9-bc0be12800c5
+
+[setup]
+card p1 hand "Card Tide" as @x0
+card p1 hand "Card Tide" as @x1
+card p1 hand "Card Tide" as @x2
+card p1 hand "Card Tide" as @x3
+card p1 hand "Card Ring" as @r
+card p3 battlefield "Cave Bear" as @z
+card p2 battlefield "Moss Bear" as @c0
+card p2 battlefield "Moss Bear" x 81
+card p2 battlefield "Hill Brute" as @c1
+card p2 battlefield "Hill Brute" x 81
+card p2 battlefield "Old Wurm" as @c2
+card p2 battlefield "Old Wurm" x 81
+card p2 battlefield "Sky Drake" as @c3
+card p2 battlefield "Sky Drake" x 81
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @x0 battlefield
+p1 choose target @c0
+p1 op MOVE @x0 hand
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @c0 exile
+events LinkClear 82
+
+[actions]
+p1 op MOVE @x1 battlefield
+p1 choose target @c1
+p1 op MOVE @x1 hand
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @c1 exile
+
+[actions]
+p1 op MOVE @x2 battlefield
+p1 choose target @c2
+p1 op MOVE @x2 hand
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @c2 exile
+
+[actions]
+p1 op MOVE @x3 battlefield
+p1 choose target @c3
+p1 op MOVE @x3 hand
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @c3 exile
+
+[actions]
+p1 op MOVE @r battlefield
+p1 choose target @z
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @z exile
+
+[actions]
+p1 op MOVE @r hand
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @z battlefield
+zone @c0 exile

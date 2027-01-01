@@ -1,0 +1,56 @@
+# An Aura of p2 (Oracle id df82b67f) on one bear says that the creatures its controller has that are
+# enchanted can be blocked by creatures with defender alone (CR 509.1b). That counts the bear with
+# an Aura of p3 on it too (CR 303.4), and not the bear with none.
+scenario a-real-enchanted-creature-is-blocked-by-defenders-alone
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format commander
+tag combat evasion oracle multiplayer
+def "Stand-in Cloak" oracle df82b67f-f685-4278-a108-f3689a3a121b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wall" oracle 1945e165-7636-4727-89ba-3811251ef175
+
+[setup]
+card p2 battlefield "Stand-in Bear" as @cloaked
+card p2 battlefield "Stand-in Cloak" attached @cloaked as @cloak
+card p2 battlefield "Stand-in Bear" as @other
+card p3 battlefield "Stand-in Cloak" attached @other as @rival
+card p2 battlefield "Stand-in Bear" as @plain
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Wall" as @wall
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @cloaked p1
+p2 attack @other p1
+p2 attack @plain p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 blockers
+offered block @wall @cloaked
+offered block @wall @other
+offered block @wall @plain
+offered block @bear @plain
+not-offered block @bear @cloaked
+not-offered block @bear @other
+
+[actions]
+p1 block @wall @cloaked
+p1 block done
+
+[expect]
+blocking @wall

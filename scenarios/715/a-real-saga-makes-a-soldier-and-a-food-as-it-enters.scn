@@ -1,0 +1,53 @@
+# Four seats. A real Saga is cast and enters with its first lore counter: a 1/1 creature token
+# and a Food token are made. The Food is eaten for 3 life.
+scenario a-real-saga-makes-a-soldier-and-a-food-as-it-enters
+cites 715.2b
+source cr-rule 715.2b
+seats 4
+format commander
+tag saga token oracle
+def "Stand-in Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Saga" oracle 77322d69-330e-4b00-b984-62c6d45c9540
+
+[setup]
+await @f "Food"
+await @h "1/1"
+card p1 hand "Stand-in Saga" as @c
+card p1 battlefield "Stand-in Plain" as @l1
+card p1 battlefield "Stand-in Plain" as @l2
+mana p1 {3}{W}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c lore 1
+stats @h 1 1
+count p1 battlefield 5
+
+[actions]
+p1 activate @l1
+p1 activate @l2
+p1 activate @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 43
+count p1 battlefield 4

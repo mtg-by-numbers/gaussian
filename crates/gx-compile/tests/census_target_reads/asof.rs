@@ -42,6 +42,7 @@ fn every_reference_of_a_compiled_body_has_an_as_of_tag() {
     let st = Subtypes::default();
     let mut all = Vec::new();
     for c in cards.iter() {
+        st.next_judged();
         bodies(&c.card, &st, &mut all);
     }
     let mut times = std::collections::BTreeMap::<AsOf, usize>::new();
@@ -131,6 +132,23 @@ fn the_time_of_a_read_follows_what_the_body_does_to_the_object() {
         .collect();
     assert_eq!(of_controller, [tag(target, Read::Controller, AsOf::Start)]);
     assert_eq!((taken.before(), taken.start()), (0, 1));
+    // CR 608.2h: "that card's mana value" once the card is back is the card's own; its controller is the permanent's.
+    let back = Effect::Library(Box::new(Library::Put {
+        from: Chosen::Set(ObjSet::One(target)),
+        to: gx_ir::library::Dest::Battlefield,
+        tapped: false,
+        controller: PlayerRef::You,
+    }));
+    let size = Value::Expr(Box::new(Expr::Of(gx_ir::filter::Prop::ManaValue, target)));
+    let pay = Effect::LoseLife(PlayerSet::One(PlayerRef::You), size);
+    let returned = Plan::of(&body(vec![back.clone(), pay]));
+    assert_eq!(returned.before(), 1);
+    assert!(
+        returned
+            .tags()
+            .contains(&tag(target, Read::Info, AsOf::Before))
+    );
+    assert_eq!(Plan::of(&body(vec![back, gain.clone()])).before(), 0);
     let tap = |o| Effect::Tap(ObjSet::One(o));
     let source = Plan::of(&body(vec![
         tap(ObjRef::Source),

@@ -54,7 +54,6 @@ fn a_choose_object_option_labels_its_card() {
             moves: &[],
         },
         seats: &seats,
-        attackers: &[],
         pool: &[],
     };
     let p = ask::pending(&parse(DECISION), &cx, 1, 1);

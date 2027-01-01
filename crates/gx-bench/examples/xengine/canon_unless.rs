@@ -18,8 +18,8 @@
 use std::mem::offset_of;
 
 use gx_core::chosen::{
-    AMPLIFY_LINK, DEVOUR_LINK, ENTER_PRICE_DECLINE, ENTER_PRICE_LINK, ENTRY_COPY_LINK,
-    MARK_PENDING, REVEAL_LINK, RIOT_LINK, TRIBUTE_ASKING, TRIBUTE_LINK, UNLEASH_LINK,
+    AMPLIFY_LINK, COUNTER_CHOICE_LINK, DEVOUR_LINK, ENTER_PRICE_DECLINE, ENTER_PRICE_LINK,
+    ENTRY_COPY_LINK, MARK_PENDING, RIOT_LINK, TRIBUTE_ASKING, TRIBUTE_LINK, UNLEASH_LINK,
 };
 use gx_core::control::{
     Decision, DecisionKind, FrameKind, FrameRef, Outcome, StepError, Topic, choose, frame_at,
@@ -60,8 +60,8 @@ fn pending_enter_link(rf: FrameRef, rows: &[Event], cursor: usize) -> Option<u16
         let ok = [
             READ_AHEAD,
             RIOT_LINK,
-            REVEAL_LINK,
             ENTER_PRICE_LINK,
+            COUNTER_CHOICE_LINK,
             UNLEASH_LINK,
             DEVOUR_LINK,
             AMPLIFY_LINK,
@@ -95,6 +95,7 @@ fn pending_enter_link(rf: FrameRef, rows: &[Event], cursor: usize) -> Option<u16
         AMPLIFY_LINK,
         TRIBUTE_LINK,
         RIOT_LINK,
+        COUNTER_CHOICE_LINK,
     ];
     rows.iter()
         .find_map(|ev| mark(ev).filter(|l| !ahead || early.contains(l)))

@@ -1,0 +1,65 @@
+# One spell (Oracle id 147eabab-9d93-4cf4-811b-0efa3b84c5b5) creates two 1/1 tokens and says that they gain first strike. An opponent of its
+# controller has the ban (Oracle id 79b48704-480d-4905-b87a-40b127894670): neither token has first strike, nor has it when the ban
+# leaves in the same turn (CR 113.11). The same spell cast after that gives it to the two new tokens and not to the old ones.
+scenario two-real-tokens-made-under-a-ban-on-first-strike-never-gain-it
+cites 113.11
+source cr-rule 113.11
+seats 4
+format commander
+tag keyword multiplayer oracle layers duration token
+def "Blade Tyrant" oracle 79b48704-480d-4905-b87a-40b127894670
+def "Three Words" oracle 147eabab-9d93-4cf4-811b-0efa3b84c5b5
+
+[setup]
+card p1 battlefield "Blade Tyrant" as @ban
+card p2 hand "Three Words" as @s1
+card p2 hand "Three Words" as @s2
+await @t1 "1/1"
+await @t2 "1/1"
+await @t3 "1/1"
+await @t4 "1/1"
+mana p2 {R}{W}{B}{R}{W}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @s1 mode 1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+tokens p2 2
+stats @t1 1 1
+stats @t2 1 1
+not-keyword @t1 first-strike
+not-keyword @t2 first-strike
+has-keyword @ban first-strike
+
+[actions]
+p1 op DESTROY @ban
+
+[expect]
+not-keyword @t1 first-strike
+not-keyword @t2 first-strike
+
+[actions]
+p1 pass
+p2 cast @s2 mode 1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+tokens p2 4
+has-keyword @t3 first-strike
+has-keyword @t4 first-strike
+not-keyword @t1 first-strike
+not-keyword @t2 first-strike

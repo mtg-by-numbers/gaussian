@@ -12,20 +12,55 @@
 //! The next combat phase's `StepBegin` clears every set field in one batch
 //! ([`clear`]), and the readers answer "no" outside a combat phase (CR 511.3).
 
-use gx_state::event::emit::Regions;
-use gx_state::event::{Event, EventKind as K};
+use gx_state::event::emit::{Regions, combat_flag, combat_role};
+use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::facts;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
 use crate::control::step::{id, propose, stage};
-use crate::control::{Ctx, GameStore, StepError};
+use crate::control::{self, Ctx, FrameKind, GameStore, StepError};
 
 /// Whether the turn plan's `cursor` is inside a combat phase, from its
 /// beginning step to its end step (CR 506.1, 511.3).
 pub(crate) const fn in_combat_phase(cursor: u8) -> bool {
     cursor >= id::BEGIN_COMBAT && cursor <= id::END_COMBAT
+}
+
+/// Whether `obj` is being declared as an attacker (CR 508.1): it is one of the attackers chosen for a
+/// declaration that isn't complete, whose frame still stands. It is tapped then (CR 508.1f); a tap
+/// after that, of an attacker with vigilance, finds no such frame.
+#[cold]
+#[inline(never)]
+pub(crate) fn now<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> bool {
+    // Engine point (CR 508.1f): wrong, any attacker counts as being declared.
+    let done = !gx_state::mutant::on("attacker-is-always-being-declared");
+    if done && !declaring(&g.regions()) {
+        return false;
+    }
+    (0..super::n_rows(g)).any(|i| {
+        super::row(g, i).is_some_and(|c| {
+            c.obj == obj
+                && c.flags & combat_flag::ENTERED == 0
+                && super::is(g, &c, combat_role::ATTACKER)
+        })
+    })
+}
+
+/// Whether a declaration of attackers is in progress: its frame lies on the control stack.
+fn declaring<B: ?Sized>(r: &Regions<'_, B>) -> bool {
+    let frame = |at| control::frame_at(r.frames, r.control.used, at);
+    let mut f = (r.control.depth != 0)
+        .then(|| frame(r.control.top))
+        .flatten();
+    while let Some(x) = f {
+        if x.kind == FrameKind::DeclareAttackers {
+            return true;
+        }
+        f = frame(x.below).filter(|b| b.at < x.at);
+    }
+    false
 }
 
 /// The declaration's row for `obj`, declared against `target` (CR 508.1b): a
@@ -48,6 +83,29 @@ pub(super) fn memory(obj: u32, target: u32, step: u8) -> Option<Event> {
         Event::new(K::LinkSet, 0)
             .with_a(obj)
             .with_b(u32::from(crate::marks::link::ATTACKED_SEATS) | value << 16)
+    })
+}
+
+/// The row of `obj`, declared against `target`, for the players it attacked this turn
+/// ([`crate::marks::link::ATTACKED_PLAYERS`]; CR 508.6): the ones before and this one. `None` when `target` is no
+/// player (CR 508.1b) or is there already.
+#[cold]
+#[inline(never)]
+pub(super) fn remembered<G: EmitStore + ?Sized>(g: &mut G, obj: u32, target: u32) -> Option<Event> {
+    if target >= crate::exec::SEAT_LIMIT.min(8) {
+        return None;
+    }
+    // Engine point (CR 508.6): wrong, only the last player it attacked is remembered.
+    let was = if gx_state::mutant::on("only-the-last-attacked-player-counts") {
+        0
+    } else {
+        crate::marks::attacked_players(g, obj)
+    };
+    let now = was | 1 << target;
+    (now != was).then(|| {
+        Event::new(K::LinkSet, 0)
+            .with_a(obj)
+            .with_b(u32::from(crate::marks::link::ATTACKED_PLAYERS) | u32::from(now) << 16)
     })
 }
 

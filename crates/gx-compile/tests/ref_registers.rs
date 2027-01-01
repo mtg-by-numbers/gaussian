@@ -35,6 +35,9 @@ const SEATS: u8 = 16;
 /// No op has written the register yet: 0 too.
 const UNSET: u8 = 32;
 
+/// The `GET` property that counts the secret answers equal to its operand.
+const COUNTED: u16 = prop::SECRET as u16 | (gx_prog::filter::secret::HOW_MANY as u16) << 8;
+
 /// Whether `op`'s first operand names the set register it fills, not a register it writes.
 const fn names_a_set(op: Opcode) -> bool {
     matches!(op, Opcode::ChooseObj | Opcode::ChooseHand | Opcode::Search)
@@ -64,7 +67,7 @@ fn gives(ins: &Instr, held: impl Fn(Arg) -> u8) -> u8 {
         | O::ChooseRandom | O::Manifest | O::CreateToken | O::CreateTokenCopy
         | O::CreateTokenCopyTapped | O::CopyStackObject | O::CopyStackObjectSame
         | O::CopyStackObjectTo | O::CopyStackObjectFor | O::CopyValue | O::SoleTarget
-        | O::EventLoad => REF,
+        | O::EventLoad | O::OpenAttraction => REF,
         // A property that names an object or a player is dead for an object that is gone.
         O::Get if names_someone(c) => REF,
         _ => NUM,
@@ -73,10 +76,15 @@ fn gives(ins: &Instr, held: impl Fn(Arg) -> u8) -> u8 {
 
 /// Whether the `GET` property `p` is an object or a player.
 fn names_someone(p: Arg) -> bool {
-    matches!(p, Arg::Imm(p) if matches!(p as u8,
+    // CR 701.54e: the Ring-bearer of a player is an object, dead when they have none.
+    // CR 607.2d, 800.4a: the player a permanent chose, dead when it chose none.
+    let chosen = u16::from(prop::CHOSEN) | u16::from(gx_prog::chosen::kind::PLAYER) << 8;
+    p == Arg::Imm(chosen)
+        || matches!(p, Arg::Imm(p) if matches!(p as u8,
         prop::CONTROLLER | prop::OWNER | prop::ATTACHED | prop::GIFTED | prop::ATTACKED | prop::DEFENDING
         | prop::PLAYER_OR_CONTROLLER | prop::ENCHANTED_PLAYER | prop::HOST_OWNER | prop::HOST_LKI
-        | prop::GIVEN_BY))
+        | prop::GIVEN_BY | prop::SOURCE_OF | prop::EVENT_OTHER
+        | prop::RING_BEARER))
 }
 
 /// Whether the `GET` property `p` is one that no player has.
@@ -94,6 +102,8 @@ fn may_read(ins: &Instr, slot: usize) -> u8 {
         Opcode::AddEffect if matches!(ins.args[0], Arg::Imm(e) if e & LIVE_SCOPE != 0) => NONE,
         // So is what only an object has: no player has a size or a mana value.
         Opcode::Get if names_someone(ins.args[2]) || sizes(ins.args[2]) => NONE,
+        // The answer that is counted: a word's number, or the bit of a player voted for (CR 701.38b).
+        Opcode::Get if ins.args[2] == Arg::Imm(COUNTED) => WORD | SEATS,
         // Myriad's loop over its tokens takes a new defender when none is left for the last one, so
         // on its first round; the walk does not see that the first round always does.
         Opcode::EnterAttacking if slot == 1 => UNSET,
@@ -188,6 +198,11 @@ fn after(i: &Instr, st: State) -> State {
     if let (Slot::Dst, Arg::Reg(r)) = (i.op.info().slots[2], i.args[2]) {
         out.write(r, NUM, 0);
     }
+    if let (Slot::Other, Arg::Reg(r)) = (i.op.info().slots[2], i.args[2])
+        && r != 0
+    {
+        out.write(r, REF, 0);
+    }
     // The register of a token made with a template or a size is in the form word.
     if matches!(i.op, Opcode::CreateTokenCopyExcept | Opcode::CreateTokenSized)
         && let Arg::Imm(form) = i.args[0]
@@ -237,6 +252,12 @@ fn wrong_reads(ops: &[Op], targets: usize) -> Vec<(usize, u8, u8)> {
             Opcode::ForEachObj | Opcode::ForEachSeat | Opcode::ForEachIn => {
                 todo.extend([(to(c), st), (pc + 1, after(i, st))]);
             }
+            Opcode::Follow => {
+                if let Arg::Imm(p) = c {
+                    todo.push((usize::from(p), st));
+                }
+                todo.push((pc + 1, after(i, st)));
+            }
             _ => todo.push((pc + 1, after(i, st))),
         }
     }
@@ -271,6 +292,7 @@ fn no_routine_reads_a_number_or_nothing_as_an_object_or_a_player() {
     st.set_card_names(cards.iter().enumerate().map(|(i, l)| (l.name.as_str(), i as u16 + 1)));
     let (mut walked, mut wrong) = (0usize, Vec::new());
     for l in cards.iter() {
+        st.next_judged();
         let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
         let levels: Vec<ClassBar> = (l.levels.iter())
             .map(|lv| ClassBar { cost: lv.cost, first: lv.first })

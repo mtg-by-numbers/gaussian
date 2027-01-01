@@ -1,0 +1,61 @@
+# At the beginning of its controller's end step a creature (Oracle id ff6b52b7-ae3c-465b-b10e-901160e5230e) gives a +1/+1 counter to up to one target creature of
+# each player (CR 603.3d). p1 takes one of theirs and one of p2 and none of p3.
+scenario a-real-creature-gives-counters-to-one-creature-of-each-player-or-none
+cites 603.3d
+source cr-rule 603.3d
+seats 4
+format commander
+tag oracle multiplayer triggered counters
+def "Kind Warden" oracle ff6b52b7-ae3c-465b-b10e-901160e5230e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Kind Warden" as @x
+card p1 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Bear" as @b1
+card p2 battlefield "Stand-in Bear" as @b2
+card p3 battlefield "Stand-in Bear" as @c
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @x
+
+[actions]
+p1 choose @a
+
+[expect]
+offered choose @b1
+offered choose @b2
+
+[actions]
+p1 choose @b2
+
+[expect]
+offered choose @c
+offered choose done
+
+[actions]
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @a +1/+1 1
+counter @b2 +1/+1 1
+counter @b1 +1/+1 0
+counter @c +1/+1 0
+counter @x +1/+1 0

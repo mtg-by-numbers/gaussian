@@ -1,0 +1,44 @@
+# Of each source's damage to the equipped creature as much is prevented as p1 has creatures (CR 615.10):
+# two of three with two creatures, one of two with one. Damage to the other creature is dealt, and p2's
+# creatures do not count.
+scenario a-real-equipment-prevents-as-much-damage-as-you-have-creatures
+cites 615.1 615.10
+source cr-rule 615.1
+seats 2
+format duel
+tag prevention damage equipment oracle
+engine-only "the damage is an op from a real creature: a cast would only add the cast to a replacement the damage event meets"
+def "Wide Plough" oracle a4433da6-78b7-4669-a0dd-e7ea9672b0bc
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Plain Bear" as @host
+card p1 battlefield "Plain Bear" as @other
+card p1 battlefield "Wide Plough" attached @host
+card p2 battlefield "Plain Bear" as @their
+card p2 battlefield "Plain Bear" x 2
+card p1 library "Plain Bear" x 12
+card p2 library "Plain Bear" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @their @host 3
+p1 op DEAL_DAMAGE @their @other 1
+
+[expect]
+damage @host 1
+damage @other 1
+
+[actions]
+p1 op DEAL_DAMAGE @their @host 2
+
+[expect]
+damage @host 1
+
+[actions]
+p1 op DESTROY @other
+p1 op DEAL_DAMAGE @their @host 2
+
+[expect]
+damage @host 2

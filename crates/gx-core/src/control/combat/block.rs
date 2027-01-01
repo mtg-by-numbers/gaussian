@@ -30,6 +30,7 @@ use super::afford::Blocks;
 use super::checks;
 use super::pay::Layout as PayLayout;
 use super::{operand, split};
+use crate::control::pay::ABANDON;
 use crate::control::step::propose_one;
 use crate::control::{
     Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError, priority,
@@ -60,6 +61,9 @@ pub mod pc {
     pub const PAY: u16 = 4;
     /// The declaration is complete: send the `BLOCKERS_DECLARED` batch, then pop.
     pub const SENT: u16 = 5;
+    /// The player whose creatures another player chose as blockers pays the total cost, or doesn't (CR
+    /// 509.1d, 118.3; ruling of 2014-11-24).
+    pub const ASK: u16 = 6;
 }
 
 /// Bits of `FrameBlockers.flags`.
@@ -146,6 +150,14 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         pc::MANA | pc::PAY => return super::pay::open(cx, f, PAY_LAYOUT),
         // Sets `POP` first, so a batch suspended in `Replace` never re-stages.
         pc::SENT => send::declared(cx, f)?,
+        pc::ASK => {
+            let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+            return Ok(Flow::Decide(Ask {
+                seat,
+                answerer: seat,
+                kind: DecisionKind::Choose,
+            }));
+        }
         _ => cx.pop()?,
     }
     Ok(Flow::Continue)
@@ -185,7 +197,7 @@ fn run_declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         super::pay::ensure_mark(cx, f, PAY_LAYOUT)?;
         let ask = Ask {
             seat,
-            answerer: seat,
+            answerer: chooser(cx, seat),
             kind: DecisionKind::DeclareBlockers,
         };
         crate::legal::keep_listed(cx.env.legal_tag, n);
@@ -196,6 +208,13 @@ fn run_declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if owed_min_blockers(cx, seat, &active).is_some() {
             return Err(StepError::OutOfRange);
         }
+        // CR 509.1, 734.1: a declaration that nothing can make legal is taken back whole.
+        if active.has_block_company()
+            && cx.read(f.at as usize + DECLARED, 2) != 0
+            && owes_blocks(cx, seat, &active)
+        {
+            return super::attack::give_up(cx, f, PAY_LAYOUT);
+        }
     }
     if here && cx.env.derive.prog.has_combat_checks() {
         cx.set_pc(f.at, pc::TOTAL)?;
@@ -203,6 +222,24 @@ fn run_declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         finish_seat(cx, f)?;
     }
     Ok(Flow::Continue)
+}
+
+/// Who chooses the blocks of `seat`'s creatures (CR 509.1a).
+fn chooser<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> u8 {
+    crate::control::player_rules::decides_blocks(cx, seat)
+}
+
+/// Whether a block of `seat`'s creatures that has a cost is offered no more: another player chooses, and
+/// `seat` has refused to pay for the third time. The blocks without a cost still are.
+#[cold]
+pub(super) fn refused_out<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> bool {
+    !super::attack::counts_paid(cx) && chooser(cx, seat) != seat
 }
 
 /// CR 509.1d: locks the current defending seat's total block cost; with no
@@ -220,6 +257,10 @@ fn total_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         finish_seat(cx, f)
     } else {
         super::pay::store_plan(cx, f, PAY_LAYOUT, total)?;
+        // Engine point (ruling of 2014-11-24): wrong, who chooses the blocks has them paid for.
+        if chooser(cx, seat) != seat && !gx_state::mutant::on("block-cost-forced") {
+            return cx.set_pc(f.at, pc::ASK);
+        }
         super::pay::enter(cx, f.at, pc::MANA)
     }
 }
@@ -239,6 +280,7 @@ fn finish_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         Some(s) => {
             cx.set(at + SEAT, 1, s as u64)?;
             cx.set(at + DECLARED, 2, 0)?;
+            super::attack::forget_back(cx, at + FLAGS)?;
             cx.set_pc(f.at, pc::DECLARE)
         }
         None => cx.set_pc(f.at, pc::SENT),
@@ -246,7 +288,8 @@ fn finish_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The legal list: `BLOCK` codes in blocker slot then attacker row order,
-/// then `DONE`; at `pc::MANA`, the 509.1e mana window; at `pc::PAY`, which mana is spent (118.3a).
+/// then `DONE`; at `pc::MANA`, the 509.1e mana window; at `pc::PAY`, which mana is spent (118.3a);
+/// at `pc::ASK`, whether the cost is paid.
 #[inline(never)]
 pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -256,6 +299,11 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 ) -> Result<(), StepError> {
     if matches!(f.pc, pc::MANA | pc::PAY) {
         return super::pay::window(cx, f, PAY_LAYOUT, sink);
+    }
+    if f.pc == pc::ASK {
+        sink.push(code(class::DONE, 0));
+        sink.push(code(class::DONE, ABANDON));
+        return Ok(());
     }
     super::pull(cx)?;
     if options(cx, f, sink)? {
@@ -278,10 +326,10 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mine = blockers(cx, seat).with_extra(cx, &active);
     let mut blocks = Blocks::new(checks::declared_block_cost(cx, &active, seat));
     let solved = active
-        .has_block_reqs()
+        .judges_blocks()
         .then(|| build_solver(cx, seat, &mine, &active));
     let req = solved.as_ref().map(|(p, m)| (p, *m));
-    let owes_req = solved.as_ref().is_some_and(|(_, m)| *m > 0);
+    let owes_req = solved.as_ref().is_some_and(owes);
     // Built at the first blocker: a seat with none pays nothing.
     let mut att: Option<Attackers> = None;
     for slot in super::members(&mine.offered(), 0) {
@@ -332,13 +380,21 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if matches!(f.pc, pc::MANA | pc::PAY) {
         return super::pay::answer(cx, f, PAY_LAYOUT, action);
     }
+    if f.pc == pc::ASK {
+        return match (class_of(action), arg_of(action)) {
+            (class::DONE, 0) => super::pay::enter(cx, f.at, pc::MANA),
+            // The declaration is taken back, and new blocks are chosen (CR 734.1).
+            (class::DONE, ABANDON) => super::attack::give_up(cx, f, PAY_LAYOUT).map(|_| ()),
+            _ => Err(StepError::OutOfRange),
+        };
+    }
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
     super::pull(cx)?;
     match class_of(action) {
         class::DONE => {
             let active = checks::Active::collect_blocks(cx);
             if owed_min_blockers(cx, seat, &active).is_some()
-                || (active.has_block_reqs() && owes_blocks(cx, seat, &active))
+                || (active.judges_blocks() && owes_blocks(cx, seat, &active))
             {
                 return Err(StepError::OutOfRange);
             }
@@ -353,14 +409,22 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-/// Whether `seat` still owes a tax-free block requirement (CR 509.1c).
+/// Whether `seat` still owes a tax-free block requirement, or a blocker the company it needs
+/// (CR 509.1b, 509.1c).
 fn owes_blocks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     active: &checks::Active,
 ) -> bool {
     let mine = blockers(cx, seat).with_extra(cx, active);
-    build_solver(cx, seat, &mine, active).1 > 0
+    owes(&build_solver(cx, seat, &mine, active))
+}
+
+/// Whether the declaration `prob` holds still owes one of the `m` requirements, or some blocker the
+/// company it needs (CR 509.1b, 509.1c).
+#[inline]
+fn owes((prob, m): &(super::solver::BlockProblem, i32)) -> bool {
+    *m > 0 || !prob.stands()
 }
 
 fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -377,7 +441,7 @@ fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mine = blockers(cx, seat).with_extra(cx, &active);
     let mut blocks = Blocks::new(checks::declared_block_cost(cx, &active, seat));
     let solved = active
-        .has_block_reqs()
+        .judges_blocks()
         .then(|| build_solver(cx, seat, &mine, &active));
     let req = solved.as_ref().map(|(p, m)| (p, *m));
     if !mine.offers(usize::from(u.obj.slot))
@@ -456,6 +520,7 @@ pub(super) fn add_solver_edge<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     (j, a): (usize, &super::Unit),
     mine: &pairs::Blockers,
     active: &checks::Active,
+    blocks: &mut Option<Blocks>,
 ) {
     let dup = b.status & gx_state::zone::status::BLOCKING != 0
         && prob
@@ -463,7 +528,16 @@ pub(super) fn add_solver_edge<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             .is_some_and(|r| pairs::blocks_pair(cx, b.obj.to_u32(), r));
     if !dup && pairs::pair_may_block(cx, a, b, mine, active) {
         let lure = active.lure_req(cx, a, b);
-        let free = checks::is_zero(&pairs::added_cost(cx, active, b, a));
-        prob.set_edge(i, j, free, lure);
+        let due = pairs::added_cost(cx, active, b, a);
+        let free = due.free();
+        let ok = free
+            || (!refused_out(cx, mine.seat)
+                && blocks.as_mut().is_none_or(|bl| {
+                    super::afford::can_afford_block(cx, mine.seat, bl, (&[0; 8], &due.pips))
+                        .unwrap_or(false)
+                }));
+        if ok {
+            prob.set_edge(i, j, free, lure);
+        }
     }
 }

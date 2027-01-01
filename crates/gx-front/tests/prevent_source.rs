@@ -1,6 +1,6 @@
 //! Lowering of two-instruction `ChooseObjects(DamageSources)` +
 //! `CreateReplacement(NextOccurrence)` prevention shields
-//! (`gx_front::lower::lanes::prevent_source`; CR 608.2d, 615.1, 615.6, 615.9).
+//! (`gx_front::lower::replace_made`; CR 608.2d, 615.1, 615.6, 615.9).
 
 gx_alloc::install!();
 
@@ -8,7 +8,7 @@ use gx_front::fields;
 use gx_front::ir::ability::Ability;
 use gx_front::ir::effect::{Effect, Recipient};
 use gx_front::ir::filter::{CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
-use gx_front::ir::shield::{NextSource, NextThen, NextTime, RedirectTo};
+use gx_front::ir::shield::{DamageClass, MadeEvent, NextSource, NextThen, NextTime, RedirectTo};
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability;
 use gx_front::lower::index::Index;
@@ -102,25 +102,42 @@ fn shapes_lower_and_read_all_fields() {
     }
 }
 
-/// Out-of-scope shapes stay refused: target `RedirectDamage`, `UntilExpired` with a
-/// redirect destination (never silently lowered to `ONCE`), extra body instructions,
-/// combat-only, non-`EndOfTurn`, mismatched `Result` id, unsupported source filter,
-/// and `Players(All)`.
+/// Damage from the chosen source dealt to a target instead is a made replacement that keeps the
+/// source (CR 609.7a), and so are one that lasts (never silently lowered to `ONCE`), a combat-only one
+/// and one for `Players(All)`. Out-of-scope shapes stay refused: extra body instructions that name no
+/// result, non-`EndOfTurn` and a mismatched `Result` id. (A source filter the row can't check again is refused
+/// by the compiler.)
 #[test]
 fn out_of_scope_shapes_stay_refused() {
     let redirect = r#"{"args":{"change":{"RedirectDamage":{"amount":"All","recipients":{"args":{"args":{"args":{"index":0,"slot":1},"kind":"Target"},"kind":"One"},"kind":"Objects"}}}},"kind":"ModifyEvent"}"#;
     let redirect_you = r#"{"args":{"change":{"RedirectDamage":{"amount":"All","recipients":{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"Players"}}}},"kind":"ModifyEvent"}"#;
     let gain_life = r#"{"args":{"amount":{"args":1,"kind":"Performed"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"GainLife"}"#;
-    let ctl = r#"{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}"#;
+    let moved = pair_body(0, ANY_SRC, YOU_REC, 0, r#""NextOccurrence""#, "EndOfTurn", "Any", &[redirect]);
+    let made = ability::body(Some(&moved), Vec::new()).expect("lowers").effects;
+    assert!(
+        matches!(made.as_slice(), [Effect::MakeReplacement(m)] if m.once && m.chosen == Some(Filter::Any)),
+        "{made:?}"
+    );
+    // What the shield of a chosen source keeps of its text: that it lasts, combat alone, and whom it is for.
+    let kept = |body: &Value| {
+        let made = ability::body(Some(body), Vec::new()).expect("lowers").effects;
+        let [Effect::MakeReplacement(m)] = made.as_slice() else {
+            panic!("{made:?}")
+        };
+        assert_eq!(m.chosen, Some(Filter::Any));
+        let MadeEvent::Damage { kind, to, .. } = &m.event;
+        (m.once, *kind, format!("{to:?}").contains("Some(All)"))
+    };
+    let lasts = pair_body(0, ANY_SRC, YOU_REC, 0, r#""UntilExpired""#, "EndOfTurn", "Any", &[redirect_you]);
+    assert_eq!(kept(&lasts), (false, DamageClass::Any, false));
+    let combat = pair_body(0, ANY_SRC, YOU_REC, 0, r#""NextOccurrence""#, "EndOfTurn", "Combat", &[PREVENT]);
+    assert_eq!(kept(&combat), (true, DamageClass::Combat, false));
+    let all = pair_body(0, ANY_SRC, r#"{"Players":{"kind":"All"}}"#, 0, r#""NextOccurrence""#, "EndOfTurn", "Any", &[PREVENT]);
+    assert_eq!(kept(&all), (true, DamageClass::Any, true));
     let refused = [
-        pair_body(0, ANY_SRC, YOU_REC, 0, r#""NextOccurrence""#, "EndOfTurn", "Any", &[redirect]),
-        pair_body(0, ANY_SRC, YOU_REC, 0, r#""UntilExpired""#, "EndOfTurn", "Any", &[redirect_you]),
         pair_body(0, ANY_SRC, YOU_REC, 0, r#""NextOccurrence""#, "EndOfTurn", "Any", &[PREVENT, gain_life]),
-        pair_body(0, ANY_SRC, YOU_REC, 0, r#""NextOccurrence""#, "EndOfTurn", "Combat", &[PREVENT]),
         pair_body(0, ANY_SRC, YOU_REC, 0, r#""NextOccurrence""#, "Indefinite", "Any", &[PREVENT]),
         pair_body(0, ANY_SRC, YOU_REC, 1, r#""NextOccurrence""#, "EndOfTurn", "Any", &[PREVENT]),
-        pair_body(0, ctl, YOU_REC, 0, r#""NextOccurrence""#, "EndOfTurn", "Any", &[PREVENT]),
-        pair_body(0, ANY_SRC, r#"{"Players":{"kind":"All"}}"#, 0, r#""NextOccurrence""#, "EndOfTurn", "Any", &[PREVENT]),
     ];
     for body in &refused {
         let err = ability::body(Some(body), Vec::new()).expect_err("must refuse");
@@ -163,7 +180,12 @@ fn a_prevention_followed_by_its_life_lowers() {
     let want = next(any(), you(), NextThen::GainLife);
     assert_eq!(body(1, you_gain), Ok((vec![want], 0)));
     assert!(body(0, you_gain).is_err(), "the choice is no amount");
-    assert!(body(1, r#"{"kind":"All"}"#).is_err(), "everyone gains");
+    let all = body(1, r#"{"kind":"All"}"#).expect("lowers").0;
+    let [Effect::MakeReplacement(m)] = all.as_slice() else {
+        panic!("{all:?}")
+    };
+    let text = format!("{:?}", m.then.as_ref().expect("a text that follows").text.effects);
+    assert!(text.contains("GainLife") && text.contains("All"), "everyone gains: {text}");
 }
 
 /// CR 608.2d, 615.1, 615.6, 615.9: real release cards lower whole through
@@ -220,6 +242,4 @@ fn release_chosen_source_cards_lower() {
         });
         assert!(has, "{id}: expected {want:?} in {:?}", lowered.card.abilities);
     }
-    let half = "397f53f7-f801-4442-a778-2f26ac246b62";
-    assert!(ix.lower_one(half).expect("lookup ok").is_none(), "{half} should stay refused");
 }

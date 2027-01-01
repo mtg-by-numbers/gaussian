@@ -1,0 +1,45 @@
+# A creature lets its player cast an enchantment spell for life equal to its mana value rather than for its mana cost.
+# A card with bestow that is cast bestowed has an alternative cost already: its {4}{U} is paid, no life, and nothing is asked.
+scenario a-real-bestowed-spell-is-cast-for-its-bestow-cost-and-asks-for-no-other
+cites 702.103a
+source cr-rule 702.103a
+seats 4
+format commander
+tag costs casting oracle multiplayer
+def "Life Demon" oracle 53716e0b-4d4e-40b0-8370-38e11f73d195
+def "Sea Nymph" oracle 1b3b14b9-088d-48df-8d21-54ee68989ac0
+def "Small Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Life Demon" as @d
+mana p1 {U}{C}{C}{C}{C}
+card p1 hand "Sea Nymph" as @n
+card p1 battlefield "Small Bear" as @b
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+castable-face @n 0
+castable-face @n 1
+
+[actions]
+p1 cast @n face 1 target @b
+
+[expect]
+zone @n stack
+pool p1 0
+life p1 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @n @b
+power @b 4

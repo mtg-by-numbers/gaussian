@@ -7,12 +7,12 @@
 use super::extra::Extra;
 use super::has_subtype;
 use crate::ce::part::{COUNT_HAND_ALL, COUNT_HAND_HOST};
+use crate::chars::scope::board::Board;
 use crate::chars::{ChEntry, Walk, field, sig, sig_of};
 use crate::derive;
 use gx_prog::count::{
-    COUNT_ALL_TYPES, COUNT_CHOSEN_COLOUR, COUNT_EXILE, COUNT_EXILE_PLUS_YARD, COUNT_FACE_DOWN,
-    COUNT_NAMED, COUNT_NOT_SUBTYPE, COUNT_NOT_SUPERTYPES, COUNT_SUBTYPES_ANY, COUNT_SUBTYPES_SUM,
-    EXT_SUPERTYPES,
+    COUNT_EXILE, COUNT_EXILE_PLUS_YARD, COUNT_FACE_DOWN, COUNT_SUBTYPES_SUM,
+    COUNT_YARD_PLUS_EXILE_FLASHBACK,
 };
 use gx_prog::filter as pf;
 use gx_state::store::d06_layers::CeEntry;
@@ -52,7 +52,7 @@ impl Walk<'_, '_> {
         total
     }
 
-    /// Dispatches extended filtered count modes (`COUNT_EXILE..=COUNT_SUBTYPES_SUM`).
+    /// Dispatches extended filtered count modes (exile, two subtypes added up, face down).
     #[cold]
     #[inline(never)]
     pub(super) fn filtered_count(
@@ -68,13 +68,10 @@ impl Walk<'_, '_> {
             COUNT_EXILE_PLUS_YARD => {
                 self.count_exile_zone(arg, (ext, subtype), (rel, ctl), e, true)
             }
-            COUNT_ALL_TYPES => self.count_all_types(arg, (ext, subtype), (rel, ctl), e),
-            COUNT_NOT_SUPERTYPES => self.count_not_supertypes(arg, (ext, subtype), (rel, ctl), e),
-            COUNT_NOT_SUBTYPE => self.count_not_subtype(arg, (ext, subtype), (rel, ctl), e),
-            COUNT_NAMED => self.count_named(arg, ext, (rel, ctl), e),
-            COUNT_CHOSEN_COLOUR => self.count_chosen_colour(arg, (ext, subtype), (rel, ctl), e),
-            COUNT_SUBTYPES_ANY => self.count_subtypes_list(arg, ext, (rel, ctl), e, false),
-            COUNT_SUBTYPES_SUM => self.count_subtypes_list(arg, ext, (rel, ctl), e, true),
+            COUNT_YARD_PLUS_EXILE_FLASHBACK => {
+                self.yard_plus_flashback(arg, (ext, subtype), (rel, ctl), e)
+            }
+            COUNT_SUBTYPES_SUM => self.count_subtypes_sum(arg, ext, (rel, ctl), e),
             COUNT_FACE_DOWN => self.count_face_down(arg, (ext, subtype), (rel, ctl), e),
             _ => return None,
         })
@@ -93,45 +90,11 @@ impl Walk<'_, '_> {
         let extra = Extra::of(arg, ext, self.f, e);
         let types_any = arg as u16;
         let prog = self.prog;
-        // Engine point (CR 406.1, 604.3): wrong, counts every owner's exiled cards.
-        let rel_exile = if gx_state::mutant::on("cda-exile-ignores-owner") {
-            0
-        } else {
-            rel
-        };
-        let mut n = 0i32;
-        for &si in zone::segment(
-            self.f.order,
-            self.f.zones,
-            self.f.index,
-            zone::exile(self.f.n),
-        ) {
-            let si = usize::from(si);
-            let Some(slot) = self.f.slots.get(si) else {
-                continue;
-            };
-            let owner = slot.owner();
-            let ok = match rel_exile {
-                1 => owner == ctl,
-                2 => owner != ctl,
-                _ => true,
-            };
-            if !ok || self.f.left & derive::seat_bit(usize::from(owner)) != 0 {
-                continue;
-            }
-            let Some(w) = self.entry(si) else {
-                continue;
-            };
-            let s = sig_of(&w);
-            if types_any != 0 && field(s, sig::TYPES, 16) as u16 & types_any == 0 {
-                continue;
-            }
-            if extra.as_ref().is_none_or(|x| x.passes(self, &w, si))
-                && (subtype == 0 || has_subtype(prog, &w, subtype))
-            {
-                n += 1;
-            }
-        }
+        let mut n = self.count_exile_if(rel, ctl, |w, o| {
+            (types_any == 0 || field(sig_of(w), sig::TYPES, 16) as u16 & types_any != 0)
+                && extra.as_ref().is_none_or(|x| x.passes(self, w, o))
+                && (subtype == 0 || has_subtype(prog, w, subtype))
+        });
         if plus_yard {
             n += self.count_yards_if(types_any, rel, ctl, |w, o| {
                 extra.as_ref().is_none_or(|x| x.passes(self, w, o))
@@ -141,134 +104,61 @@ impl Walk<'_, '_> {
         n
     }
 
-    /// Battlefield permanents that have **all** card types in `types_any` (CR 205.2a).
-    fn count_all_types(
-        &self,
-        arg: u64,
-        (ext, subtype): (u16, u16),
-        (rel, ctl): (u8, u8),
-        e: &CeEntry,
-    ) -> i32 {
-        let extra = Extra::of(arg, ext, self.f, e);
-        let need = arg as u16;
-        let prog = self.prog;
-        // Engine point (CR 205.2a, 604.3): wrong, matches any listed type instead of all.
-        let any_mode = gx_state::mutant::on("cda-all-types-uses-any");
-        self.count_if(0, rel, ctl, |w, o| {
-            let have = field(sig_of(w), sig::TYPES, 16) as u16;
-            let type_ok = if any_mode {
-                have & need != 0
-            } else {
-                have & need == need
+    /// The cards in exile of the owners `rel` names that pass `test` (CR 406.1, 800.4a).
+    fn count_exile_if(&self, rel: u8, ctl: u8, test: impl Fn(&ChEntry, usize) -> bool) -> i32 {
+        // Engine point (CR 406.1, 604.3): wrong, counts every owner's exiled cards.
+        let rel = if gx_state::mutant::on("cda-exile-ignores-owner") {
+            0
+        } else {
+            rel
+        };
+        let exile = zone::exile(self.f.n);
+        let cards = zone::segment(self.f.order, self.f.zones, self.f.index, exile);
+        let passes = |si: usize| {
+            // CR 108.2, 707.12: a copy that waits in exile to be cast is no card.
+            let slot = self.f.slots.get(si).filter(|s| !zone::no_card(s, self.f.n));
+            let Some(owner) = slot.map(|s| s.owner()) else {
+                return false;
             };
-            type_ok
-                && extra.as_ref().is_none_or(|x| x.passes(self, w, o))
-                && (subtype == 0 || has_subtype(prog, w, subtype))
-        })
-    }
-
-    /// Battlefield permanents with none of the supertypes in `ext & EXT_SUPERTYPES`
-    /// (CR 205.4: "nonbasic lands").
-    fn count_not_supertypes(
-        &self,
-        arg: u64,
-        (ext, subtype): (u16, u16),
-        (rel, ctl): (u8, u8),
-        e: &CeEntry,
-    ) -> i32 {
-        let banned = (ext & EXT_SUPERTYPES) as u8;
-        let extra = Extra::of(arg, ext & !EXT_SUPERTYPES, self.f, e);
-        let prog = self.prog;
-        // Engine point (CR 205.4, 604.3): wrong, ignores the excluded supertype.
-        let ignore = gx_state::mutant::on("cda-nonbasic-counts-basic");
-        self.count_if(arg as u16, rel, ctl, |w, o| {
-            let have = field(sig_of(w), sig::SUPER, 8) as u8;
-            (ignore || have & banned == 0)
-                && extra.as_ref().is_none_or(|x| x.passes(self, w, o))
-                && (subtype == 0 || has_subtype(prog, w, subtype))
-        })
-    }
-
-    /// Battlefield permanents that do not have `subtype` (CR 205.3m: "non-Wall creatures").
-    fn count_not_subtype(
-        &self,
-        arg: u64,
-        (ext, subtype): (u16, u16),
-        (rel, ctl): (u8, u8),
-        e: &CeEntry,
-    ) -> i32 {
-        let extra = Extra::of(arg, ext, self.f, e);
-        let prog = self.prog;
-        // Engine point (CR 205.3m, 604.3): wrong, counts objects with the excluded subtype.
-        let ignore = gx_state::mutant::on("cda-not-subtype-ignored");
-        self.count_if(arg as u16, rel, ctl, |w, o| {
-            (ignore || subtype == 0 || !has_subtype(prog, w, subtype))
-                && extra.as_ref().is_none_or(|x| x.passes(self, w, o))
-        })
-    }
-
-    /// Battlefield permanents whose name equals `(arg >> 32) as u16`, or when
-    /// 0, the effect source's own name (CR 201.2, 201.5, 604.3).
-    fn count_named(&self, arg: u64, ext: u16, (rel, ctl): (u8, u8), e: &CeEntry) -> i32 {
-        let want = match (arg >> 32) as u16 {
-            0 => self
-                .f
-                .resolve(e.src)
-                .and_then(|si| self.entry(si))
-                .map_or(0, |s| s.name),
-            id => u32::from(id),
+            let ok = match rel {
+                1 => owner == ctl,
+                2 => owner != ctl,
+                _ => true,
+            };
+            ok && self.f.left & derive::seat_bit(usize::from(owner)) == 0
+                && self.entry(si).is_some_and(|w| test(&w, si))
         };
-        let extra = Extra::of(arg, ext, self.f, e);
-        // Engine point (CR 201.2, 604.3): wrong, ignores the name filter.
-        let ignore = gx_state::mutant::on("cda-named-counts-all");
-        self.count_if(arg as u16, rel, ctl, |w, o| {
-            (ignore || (want != 0 && w.name == want))
-                && extra.as_ref().is_none_or(|x| x.passes(self, w, o))
-        })
+        cards.iter().filter(|&&si| passes(usize::from(si))).count() as i32
     }
 
-    /// Battlefield permanents of the colour `e.src` chose as it entered (CR 105.3,
-    /// 607.2d, 604.3); 0 when no colour was chosen.
-    fn count_chosen_colour(
+    /// Graveyard cards matching `(types_any, owner rel, subtype, extra)`, plus the cards with flashback in
+    /// exile of the same owners (CR 107.1a, 404.1, 406.1, 702.34a).
+    fn yard_plus_flashback(
         &self,
         arg: u64,
         (ext, subtype): (u16, u16),
         (rel, ctl): (u8, u8),
         e: &CeEntry,
     ) -> i32 {
-        let Some(col) = crate::chars::chosen::colour_of(self.f, e.src) else {
-            return 0;
-        };
-        let bit = 1u8 << col;
         let extra = Extra::of(arg, ext, self.f, e);
         let prog = self.prog;
-        // Engine point (CR 105.3, 607.2d, 604.3): wrong, ignores the chosen colour.
-        let ignore = gx_state::mutant::on("cda-chosen-colour-ignored");
-        self.count_if(arg as u16, rel, ctl, |w, o| {
-            (ignore || field(sig_of(w), sig::COLOURS, 8) as u8 & bit != 0)
-                && extra.as_ref().is_none_or(|x| x.passes(self, w, o))
+        let yard = self.count_yards_if(arg as u16, rel, ctl, |w, o| {
+            extra.as_ref().is_none_or(|x| x.passes(self, w, o))
                 && (subtype == 0 || has_subtype(prog, w, subtype))
+        });
+        yard + self.count_exile_if(rel, ctl, |w, _| {
+            crate::chars::subtype::prints_flashback(prog, w)
         })
     }
 
-    /// Battlefield permanents matching up to 3 subtypes packed in `arg`:
-    /// disjunction (`sum == false`, CR 205.3m) or sum of 2 subtype counts
-    /// (`sum == true`, where a permanent with both subtypes counts twice, CR 107.1a).
-    fn count_subtypes_list(
-        &self,
-        arg: u64,
-        ext: u16,
-        (rel, ctl): (u8, u8),
-        e: &CeEntry,
-        sum: bool,
-    ) -> i32 {
-        let s1 = arg as u16;
-        let s2 = (arg >> 32) as u16;
-        let s3 = (arg >> 48) as u16;
+    /// The battlefield permanents of the subtype in `arg` bits 0..16 and those of the one in bits
+    /// 32..48, added up: a permanent with both counts twice (CR 107.1a, 205.3m).
+    fn count_subtypes_sum(&self, arg: u64, ext: u16, (rel, ctl): (u8, u8), e: &CeEntry) -> i32 {
+        let (s1, s2) = (arg as u16, (arg >> 32) as u16);
         let extra = Extra::of(arg & 0x0000_FFFF_FFFF_FFFF, ext, self.f, e);
         let prog = self.prog;
         // Engine point (CR 107.1a, 604.3): wrong, deduplicates a dual-subtype permanent.
-        let dedup = sum && gx_state::mutant::on("cda-subtypes-sum-dedups");
+        let dedup = gx_state::mutant::on("cda-subtypes-sum-dedups");
         let total = core::cell::Cell::new(0i32);
         self.count_if(0, rel, ctl, |w: &ChEntry, o| {
             if extra.as_ref().is_some_and(|x| !x.passes(self, w, o)) {
@@ -276,11 +166,10 @@ impl Walk<'_, '_> {
             }
             let h1 = s1 != 0 && has_subtype(prog, w, s1);
             let h2 = s2 != 0 && has_subtype(prog, w, s2);
-            let add = if sum && !dedup {
-                i32::from(h1) + i32::from(h2)
+            let add = if dedup {
+                i32::from(h1 || h2)
             } else {
-                let h3 = !sum && s3 != 0 && has_subtype(prog, w, s3);
-                i32::from(h1 || h2 || h3)
+                i32::from(h1) + i32::from(h2)
             };
             total.set(total.get() + add);
             false

@@ -1,0 +1,46 @@
+# In p2's turn a creature of p1 (Oracle id 3577c47e-76d3-4659-b922-31c4b74be3a0) dies and comes back as an enchantment
+# that is no creature. Creatures of p3's opponents enter tapped (Oracle id 55f3c721-e13a-406e-bc8e-d6cdc91ac477), and all
+# other permanents enter untapped (Oracle id fd19a009-d1ab-4148-a829-3d4c3af1b0b2). Only the second effect is about
+# it, so p1 is asked nothing and it enters untapped (CR 614.12, 611.2e).
+scenario a-permanent-returned-as-an-enchantment-in-another-players-turn-is-judged-as-one
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag battlefield layers entry trigger oracle multiplayer
+def "Card A" oracle 3577c47e-76d3-4659-b922-31c4b74be3a0
+def "Card B" oracle 63c1ac21-e3d8-40c2-8c09-3f31c52992ef
+def "Card C" oracle 55f3c721-e13a-406e-bc8e-d6cdc91ac477
+def "Card D" oracle fd19a009-d1ab-4148-a829-3d4c3af1b0b2
+
+[setup]
+card p3 battlefield "Card C" as @warden
+card p4 battlefield "Card D" as @turtle
+card p1 battlefield "Card A" as @elk
+card p2 hand "Card B" as @v1
+mana p2 {2}{W}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @v1 target @elk
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @elk battlefield
+controller @elk p1
+has-type @elk enchantment
+not-type @elk creature
+untapped @elk
+count p3 stack 0

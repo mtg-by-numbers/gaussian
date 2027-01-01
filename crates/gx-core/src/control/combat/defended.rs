@@ -54,11 +54,17 @@ pub(crate) fn is_attacked<B: ?Sized>(r: &Regions<'_, B>, o: u32) -> bool {
     })
 }
 
+/// The seat a stored `seat + 1` names, including one that left the game (CR 800.4i).
+fn stored_seat<G: EmitStore + ?Sized>(g: &mut G, stored: u64) -> Option<u8> {
+    let s = u8::try_from(stored.checked_sub(1)?).ok()?;
+    (usize::from(s) < crate::exec::seats(g)).then_some(s)
+}
+
 /// The seat a stored `seat + 1` names; `None` for 0 and for a seat that left the game (CR
 /// 800.4a).
 fn in_game<G: EmitStore + ?Sized>(g: &mut G, stored: u64) -> Option<u8> {
-    let s = u8::try_from(stored.checked_sub(1)?).ok()?;
-    (usize::from(s) < crate::exec::seats(g) && !crate::exec::each::left(g, s)).then_some(s)
+    let s = stored_seat(g, stored)?;
+    (!crate::exec::each::left(g, s)).then_some(s)
 }
 
 /// The defending player of the attacker in combatant row `attacker` (CR 508.5), as the row keeps
@@ -77,6 +83,20 @@ pub(crate) fn defending_of_source<G: EmitStore + ?Sized>(g: &mut G, source: u32)
     match last_attack(g, source) {
         0 => gx_prog::filter::NO_DEFENDING,
         v => in_game(g, u64::from(v)).unwrap_or(gx_prog::filter::NO_DEFENDING),
+    }
+}
+
+/// [`defending_of_source`] including a defending player who has left the game (CR 800.4i), for
+/// reading last-known seat counters or life. Actions on the defending player keep using
+/// [`defending_of_source`] / [`defending_player`] so a player who left is skipped (CR 800.4a).
+pub(crate) fn defending_of_source_lki<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> u8 {
+    // Engine point (CR 800.4i): wrong, a defending player who left the game is forgotten.
+    if departed_forgotten() {
+        return defending_of_source(g, source);
+    }
+    match last_attack(g, source) {
+        0 => gx_prog::filter::NO_DEFENDING,
+        v => stored_seat(g, u64::from(v)).unwrap_or(gx_prog::filter::NO_DEFENDING),
     }
 }
 
@@ -116,6 +136,26 @@ pub(crate) fn defending_player<G: EmitStore + ?Sized>(g: &mut G, attacker: u32, 
     }
     kept_by(g, asker)
         .and_then(|v| in_game(g, v))
+        .unwrap_or(gx_prog::filter::NO_DEFENDING)
+}
+
+/// [`defending_player`] including a defending player who has left the game (CR 800.4i), for
+/// reading last-known seat counters. Actions on the defending player keep using
+/// [`defending_player`] so a player who left is skipped (CR 800.4a).
+pub(crate) fn defending_player_lki<G: EmitStore + ?Sized>(
+    g: &mut G,
+    attacker: u32,
+    asker: u32,
+) -> u8 {
+    // Engine point (CR 800.4i): wrong, a defending player who left the game is forgotten.
+    if departed_forgotten() {
+        return defending_player(g, attacker, asker);
+    }
+    if last_attack(g, attacker) != 0 {
+        return defending_of_source_lki(g, attacker);
+    }
+    kept_by(g, asker)
+        .and_then(|v| stored_seat(g, v))
         .unwrap_or(gx_prog::filter::NO_DEFENDING)
 }
 
@@ -286,12 +326,49 @@ pub(crate) fn defender_code<B: ?Sized>(
     if f.reads_blocked() && is_blocked_attacker(r, si) {
         code |= gx_prog::filter::defender::BLOCKED;
     }
+    if f.reads_alone() && super::checks::alone::is_alone(r, si) {
+        code |= gx_prog::filter::defender::ALONE;
+    }
     // CR 506.4c: an attacker of a permanent: only a filter that may hold the
     // planeswalker atom pays for the controller of the permanent.
     if code & u16::from(gx_prog::filter::defender::SEAT_MASK) == 0 && f.may_read_walker() {
         code |= u16::from(walker_code(r, v, (si, you), f));
     }
     code
+}
+
+/// [`defender_code`] of the object `obj` of the event group at `group`, which has left the
+/// battlefield (CR 608.2h): whom it was attacking as it left, and the player it was declared
+/// against (508.7a), while the combat lasts. A planeswalker it was attacking was its defending
+/// player's then, wherever it is now: one that changes hands leaves combat (506.4).
+#[cold]
+#[inline(never)]
+pub(crate) fn departed_code<G: EmitStore + ?Sized>(
+    g: &mut G,
+    (group, obj): (Option<u16>, u32),
+    you: u8,
+    f: &Filter,
+) -> u16 {
+    use gx_prog::filter::defender::{DECLARED_SHIFT, NONE, OTHER_WALKER, YOUR_WALKER, code};
+    // Engine point (CR 608.2h): wrong, a creature that has left attacked nobody.
+    if !super::declared::in_combat_phase(g.regions().turn_plan.cursor)
+        || gx_state::mutant::on("departed-member-attacked-nobody")
+    {
+        return 0;
+    }
+    let w = crate::act::lki::held_lki_facts(g, group, obj).unwrap_or(0);
+    let declared = gx_state::facts::get(w, gx_state::facts::ATTACKED_SEAT) as u16;
+    let now = match crate::act::lki::group_lki_attacked(g, group, obj) {
+        None => NONE,
+        Some(t) if t < crate::exec::SEAT_LIMIT => code(t as u8, you),
+        Some(_) if !f.reads_walker() => NONE,
+        Some(_) => match left_seat(&g.regions(), obj).checked_sub(1) {
+            None => NONE,
+            Some(s) if s == you => YOUR_WALKER,
+            Some(_) => OTHER_WALKER,
+        },
+    };
+    u16::from(now) | declared << DECLARED_SHIFT
 }
 
 /// [`YOUR_WALKER`](gx_prog::filter::defender::YOUR_WALKER) when the attacker in
@@ -356,6 +433,11 @@ pub(super) fn permanent_seat<B: ?Sized>(
         Some(e) => Some((e.controller(), false)),
         None => Some((sl.controller(), false)),
     }
+}
+
+/// Engine point (CR 800.4i): wrong, a defending player who left the game is nobody.
+fn departed_forgotten() -> bool {
+    gx_state::mutant::on("departed-defender-forgotten")
 }
 
 #[cfg(test)]

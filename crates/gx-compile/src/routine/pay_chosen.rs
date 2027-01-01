@@ -7,6 +7,8 @@
 //! | `Pay` of `OneOf` whose options are all the same single-object pick action in the same zone (CR 118.12, 608.2d: "unless you discard an X or Y card") | the same single pick list over `Filter::AnyOf` of every option's filter, with `DONE` and no `PAY_COST` | 118.12, 608.2d |
 //! | `Pay` of one `Move` from the battlefield to hand or exile whose set names no player (CR 118.12a: "unless you return an enchantment to its owner's hand") | `ADD rK, ctx.controller, #(1 << 8)`; `CHOOSE_OBJS rM, #f, rK` (a pick of a permanent of any seat that passes `f`, or none); `MOVE_SET s0, #zone, #cause`; `COUNT_SET rK, s0, #0`; refuses when `s0` is taken | 118.12a, 608.2d |
 //! | `PayBy` (not `must`) of one such pick part (sacrifice, discard, tap or move of one object), the payer a player the ability names | `EQ rE, <payer>, ctx.controller`; `JUMP_IF rE, #pick`; the payer's `PAY_COST` pair into `rK` (`pay::line_by`, a yes or no); `JUMP #end`; at `#pick` the pick list above, then `MAX rK, rP, rP`: the payer who is the ability's controller as it resolves picks, another player keeps the yes or no | 118.12, 608.2d |
+//! | `Pay` or `PayMust` of `RemoveCountersFrom` ("you may remove a counter from a permanent you control. If you do, ...") | `CHOOSE_OBJ sN, #f, seat` over what holds the counters, up to one or, when not optional, one; `COUNT_SET rK, sN, #0`; for the pick `CHOOSE_VALUE k, #(CHOICE_COUNTER + o)` where no kind is named, then `REMOVE_COUNTERS` | 118.12, 122.1, 608.2d |
+//! | `Pay` or `PayMust` of `Blight(n)` ("you may blight N", "blight N") | `CHOOSE_OBJ sN, #f, seat` over the controller's creatures, up to one or, when not optional, one; `COUNT_SET rK, sN, #0`; `ADD_COUNTERS` of `n` -1/-1 counters on the pick, put by the effect | 701.68a, 614.16 |
 //! | `Pay` of `DiscardHand` ("you may discard your hand. If you do, ...") | `CHOOSE_MAY rK, ctx.controller`; `JUMP_IF rK`; the discard of every card in the hand (`discard::line`): a yes with an empty hand is paid too, as the cost of an activated ability is | 118.12, 701.9a, 608.2c |
 //! | `Cond::Paid(n)`, `n` this payment's number | a copy of `rK` (`pay::cond`) | 608.2c |
 //!
@@ -68,6 +70,29 @@ pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Option<Result
         tapped: false,
     };
     Some(emit(&pick, c, t))
+}
+
+/// [`line`] for a payment that is not optional: a blight ([`blight_one`]), or counters off one permanent,
+/// of a kind the payer picks ([`counters_off`]); `None` for any other.
+pub(super) fn line_must(
+    x: &Pay,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Option<Result<(), Refusal>> {
+    match x.cost.parts.as_slice() {
+        // CR 614.16, 701.68a: an effect that tells its controller to blight puts the counters, no cost does.
+        // Wrong compile (scenario mutant): it is paid as a cost.
+        [CostPart::Blight(n)]
+            if *n > 0
+                && c.adds.is_empty()
+                && !t.batched
+                && !crate::toggle::on("told-blight-is-a-cost") =>
+        {
+            Some(blight_one(*n, true, c, t))
+        }
+        [part] if c.adds.is_empty() && !t.batched => counters_off(part, true, c, t),
+        _ => None,
+    }
 }
 
 /// "You may discard your hand. If you do" (CR 118.12, 608.2c, 701.9a): the controller's yes or no
@@ -283,7 +308,10 @@ fn single_pick(part: &CostPart, c: &mut Compiled, t: &mut Text<'_>) -> Option<Re
         && *n > 0
         && !crate::toggle::on("blight-asks-yes-no")
     {
-        return Some(blight_one(*n, c, t));
+        return Some(blight_one(*n, false, c, t));
+    }
+    if let Some(r) = counters_off(part, false, c, t) {
+        return Some(r);
     }
     let (kind, filter) = match part {
         CostPart::OneOf(opts) if opts.len() >= 2 => {
@@ -419,7 +447,19 @@ fn move_any(
     emit_choose_objs_word(k, &seat, 0, 1, choose_objs::PLAIN, c, t);
     t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{k}"));
     t.next = mark;
-    t.lines.push(format!("MOVE_SET s0, #{zone}, #{cause}"));
+    // CR 608.2h: what a later step reads of the pick is read before it moves.
+    let late = crate::toggle::on("paid-object-read-after-move");
+    if !late {
+        results::capture(0, false, t)?;
+    }
+    t.lines.push(format!(
+        "MOVE_SET s0, #{zone}, #{}",
+        u16::from(cause) | t.this_way.lki_flag()
+    ));
+    results::record_this_way(t);
+    if late {
+        results::capture(0, false, t)?;
+    }
     t.lines.push(format!("COUNT_SET r{paid}, s0, #0"));
     super::linked::moved_paid(0, zone, t)?;
     t.chosen_pays.push((n, paid));
@@ -454,14 +494,14 @@ fn tap_one(filter: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
     Ok(())
 }
 
-/// Optional blight N (CR 701.68a, 608.2d): one pick list over the creatures you control with
-/// `DONE` (`CHOOSE_OBJ` up to one), then N -1/-1 counters on the pick; paid when one was picked.
-fn blight_one(n: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+/// Blight N (CR 701.68a, 608.2d): one pick list over the creatures you control, with `DONE` unless it
+/// `must` be done, then N -1/-1 counters on the pick; paid when one was picked.
+fn blight_one(n: u8, must: bool, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let creature = Filter::Type(gx_ir::filter::CardType::Creature);
     let (ord, set, paid, mark) = pick_one(
         &creature,
         "CHOOSE_OBJ",
-        sacrifice::CHOOSE_OBJ_UPTO,
+        if must { 0 } else { sacrifice::CHOOSE_OBJ_UPTO },
         "blight",
         c,
         t,
@@ -487,8 +527,84 @@ fn blight_one(n: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> 
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_IN r{o}, s{set}, #{end}");
     }
+    // CR 118.12, 608.2c: a later step speaks of "the blighted creature". After the counters: the
+    // engine leaves out who can't have them as long as nothing else reads the pick before they go on.
+    results::capture(set, false, t)?;
+    results::record_this_way_reg(t, set);
     t.next = mark;
     t.chosen_pays.push((ord, paid));
+    Ok(())
+}
+
+/// "Remove a counter from a permanent you control" as a payment (CR 118.12, 122.1, 608.2d): one pick list of
+/// the permanents that hold the counters, with a decline unless the payment `must` be made; where the text
+/// names no kind, the payer picks one among those on it (`exec::choice::counter_kind`). `None` for another part.
+fn counters_off(
+    part: &CostPart,
+    must: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Option<Result<(), Refusal>> {
+    let CostPart::RemoveCountersFrom {
+        filter,
+        counter,
+        count,
+    } = part
+    else {
+        return None;
+    };
+    Some(counters_off_one(filter, (*counter, *count), must, c, t))
+}
+
+fn counters_off_one(
+    filter: &Filter,
+    (counter, count): (Option<gx_ir::effect::Counter>, u8),
+    must: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    use gx_prog::op::{CHOICE_COUNTER, COUNTER_IN};
+    if counter.is_none() && count != 1 {
+        return Err("engine:cost remove counters any kind".into());
+    }
+    let of = counter.unwrap_or(gx_ir::effect::Counter::EachKind);
+    let kind = crate::filter::counters::id(of, t.st)?;
+    let holds = Filter::Counters {
+        kind: of,
+        cmp: gx_ir::value::Cmp::Ge,
+        value: Value::Fixed(i32::from(count)),
+    };
+    let held = Filter::AllOf(vec![filter.clone(), holds]);
+    // Wrong compile (scenario mutant): a decline is among the choices always.
+    let word = if must && !crate::toggle::on("counter-payment-may-be-declined") {
+        0
+    } else {
+        sacrifice::CHOOSE_OBJ_UPTO
+    };
+    let (n, set, paid, mark) = pick_one(&held, "CHOOSE_OBJ", word, "counters", c, t)?;
+    t.lines.push(format!("COUNT_SET r{paid}, s{set}, #0"));
+    let o = t.reg()?;
+    let head = t.pc();
+    t.lines.push(String::new());
+    if counter.is_none() {
+        let k = t.reg()?;
+        t.lines.push(format!(
+            "CHOOSE_VALUE r{k}, #{}, ctx.controller",
+            CHOICE_COUNTER + u16::from(o)
+        ));
+        let kind = COUNTER_IN + u16::from(k);
+        t.lines.push(format!("REMOVE_COUNTERS r{o}, #{kind}, #1"));
+    } else {
+        t.lines
+            .push(format!("REMOVE_COUNTERS r{o}, #{kind}, #{count}"));
+    }
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_IN r{o}, s{set}, #{end}");
+    }
+    t.next = mark;
+    t.chosen_pays.push((n, paid));
     Ok(())
 }
 

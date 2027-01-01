@@ -1,0 +1,88 @@
+# Both spells of mana value 1 are heard while there is no counter. The first ability puts one there, so the other finds the spell no longer
+# fits (ruling of 2022-04-29). Then a spell of mana value 2 is heard, and a second one is not.
+scenario a-real-ladder-counts-one-of-two-spells-of-one-mana-and-then-one-of-two
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle multiplayer trigger cast counter token
+def "Soul Ladder" oracle 34ec084d-2c16-452f-8dcc-06641c80f7d1
+def "Small Rite" oracle 1dafc03b-6c45-4f28-8a1f-b4f1044adc97
+def "Plain Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Soul Ladder" as @e
+card p1 hand "Small Rite" as @r1
+card p1 hand "Small Rite" as @r2
+card p1 hand "Plain Ox" as @o1
+card p1 hand "Plain Ox" as @o2
+card p2 graveyard "Plain Ox" as @g1
+card p2 graveyard "Plain Ox" as @g2
+mana p1 {W}{W}{2}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @r1 target @g1
+p1 cast @r2 target @g2
+
+[expect]
+stack 4
+tokens p1 0 creature
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @o1
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2 creature
+stack 0
+
+[actions]
+p1 cast @o2
+
+[expect]
+stack 1

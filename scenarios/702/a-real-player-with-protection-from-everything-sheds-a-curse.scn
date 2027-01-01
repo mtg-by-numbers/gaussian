@@ -1,0 +1,113 @@
+# p2 enchants p1 with a Curse. p1 answers with an artifact (Oracle id a46bfaf5) that gives them
+# protection from everything until their next turn: the Curse goes to the graveyard (CR 704.5m), no
+# spell can target p1, p1's own neither, and a Curse that enters without being cast finds p1 no
+# legal player to enchant (CR 303.4f). Loss of life is no damage and still happens. As p1's next
+# turn begins all of it ends.
+scenario a-real-player-with-protection-from-everything-sheds-a-curse
+cites 702.16c 702.16b 704.5m
+source cr-rule 702.16c
+seats 4
+format commander
+tag player keyword prohibition oracle multiplayer
+def "Stand-in Coffin" oracle a46bfaf5-e631-4603-850a-f0074395b2f5
+def "Stand-in Curse" oracle 5480f855-80b7-45c7-94a9-071c7b5d5ccf
+def "Stand-in Dart" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Toll" oracle a7c55495-6aca-4d17-b61a-cab8fa38b9f4
+def "Stand-in Survivor" oracle 76372327-41ec-4516-abff-3b612e073629
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Coffin" as @coffin
+card p1 hand "Stand-in Dart" as @own
+card p1 hand "Stand-in Dart" as @late
+card p1 battlefield "Stand-in Mountain" as @m1
+card p2 hand "Stand-in Curse" as @curse
+card p2 hand "Stand-in Curse" as @other
+card p2 battlefield "Stand-in Survivor" tapped as @survivor
+card p2 hand "Stand-in Toll" as @toll
+mana p1 {2}{R}
+mana p2 {2}{U}{2}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @curse target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @curse battlefield
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @coffin
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @curse graveyard
+zone @coffin exile
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 cast @own
+
+[expect]
+offered choose p4
+not-offered choose p1
+
+[actions]
+p1 choose p4
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 cast @toll
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass-to p2 main2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose @other
+
+[expect]
+offered choose p2
+offered choose p3
+not-offered choose p1
+
+[actions]
+p2 choose p3
+
+[expect]
+zone @other battlefield
+life p1 38
+life p3 38
+
+[actions]
+p2 pass-to p1 main1
+p1 activate @m1
+p1 cast @late target p1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 35

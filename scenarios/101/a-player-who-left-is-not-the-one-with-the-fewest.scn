@@ -1,5 +1,6 @@
-# p4 has no land and no card and leaves the game before the spell resolves: the fewest is counted among
-# the three who are left, of whom two are tied, and p4 is not asked (CR 800.4a, 101.4, 608.2h).
+# p4 has no land and no card and leaves the game with priority, so p1 passes once more and the spell
+# resolves: the fewest is counted among the three who are left, of whom two are tied, and p4 is not asked
+# (CR 800.4a, 101.4, 608.2h).
 scenario a-player-who-left-is-not-the-one-with-the-fewest
 cites 101.4 608.2h
 source cr-rule 101.4
@@ -34,6 +35,7 @@ p1 pass
 p2 pass
 p3 pass
 p4 concede
+p1 pass
 
 [expect]
 decision p1 choose

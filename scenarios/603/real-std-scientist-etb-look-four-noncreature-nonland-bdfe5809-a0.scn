@@ -1,0 +1,68 @@
+# Four seats. CR 603.3: a real {U}{R} 2/2 legendary blue-red scientist
+# creature (Oracle id bdfe5809-17d4-4239-a9ee-6accdef99035) triggers on
+# entering to look at the top four library cards, optionally reveal a
+# noncreature nonland card into hand, and put the rest on the bottom in any
+# order. Among a creature, land, instant, and noncreature artifact, only the
+# instant and artifact are offered; putting the instant in hand moves the other
+# three to the bottom of library.
+scenario real-std-scientist-etb-look-four-noncreature-nonland-bdfe5809-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger etb look-four noncreature-nonland
+def "Stand-in Vulcan" oracle bdfe5809-17d4-4239-a9ee-6accdef99035
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Art" oracle 0004ebd0-dfd6-4276-b4a6-de0003e94237
+
+[setup]
+card p1 hand "Stand-in Vulcan" as @sci
+card p1 library "Stand-in Bear" as @c1
+card p1 library "Stand-in Grove" as @c2
+card p1 library "Stand-in Bolt" as @c3
+card p1 library "Stand-in Art" as @c4
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {U}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sci
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @sci battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @c3
+offered choose @c4
+not-offered choose @c1
+not-offered choose @c2
+
+[actions]
+p1 choose @c3
+p1 choose @c1
+p1 choose @c2
+
+[expect]
+zone @c3 hand
+zone @c1 library
+zone @c2 library
+zone @c4 library
+count p1 library 9

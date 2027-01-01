@@ -1,0 +1,49 @@
+# Four seats. The same creature finds nothing, since its controller may fail to find: the
+# Equipment that is on the battlefield already stays where it is, whichever creature is named.
+scenario a-real-search-that-finds-no-equipment-attaches-nothing
+cites 701.23a
+source cr-rule 701.23a
+seats 4
+format commander
+tag search attach oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Blade" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Stand-in Giant" oracle b3d99ea0-d61f-4394-8913-b4057c38ff3e
+
+[setup]
+card p1 battlefield "Stand-in Giant" as @c
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Blade" as @f attached @b
+card p1 library "Stand-in Blade" as @e
+card p1 library "Stand-in Bear" as @x
+mana p1 {1}{W}
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10 11
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @e
+not-offered choose @x
+known @x p1
+offered choose done
+
+[actions]
+p1 choose done
+p1 choose @c
+
+[expect]
+zone @e library
+attached @f @b
+decision p1 priority main1

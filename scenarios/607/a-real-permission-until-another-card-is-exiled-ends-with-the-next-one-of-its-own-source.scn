@@ -1,0 +1,91 @@
+# A real enchantment (Oracle id 52b3a979) exiles the top card of its controller's library in each end step of theirs in
+# which they control a creature with power 4 or greater: they may play it until they exile another card with it. Two of
+# them exile a card each, and neither ends the other's. A turn later the first one alone is left: its next card ends the
+# permission for its last, not the one for the card of the one that is gone. When it is gone too its last card stays.
+scenario a-real-permission-until-another-card-is-exiled-ends-with-the-next-one-of-its-own-source
+cites 607.2a 611.1
+source cr-rule 607.2a
+seats 4
+format commander
+tag trigger exile cast duration oracle multiplayer
+def "Stand-in Rage" oracle 52b3a979-3b93-4441-9237-0c8a754e5523
+def "Quick Aid" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "White Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Dread Beast" oracle 028fa430-722d-45aa-b415-3f84076091a9
+
+[setup]
+card p1 battlefield "Stand-in Rage" as @one
+card p1 battlefield "Stand-in Rage" as @two
+card p1 battlefield "Dread Beast" as @beast
+card p1 battlefield "White Plain" as @a
+card p1 battlefield "White Plain" as @b
+card p1 library "Quick Aid" as @x
+card p1 library "Quick Aid" as @y
+card p1 library "Quick Aid" as @drawn
+card p1 library "Quick Aid" as @z
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x exile
+zone @y exile
+castable-impulse @x
+castable-impulse @y
+
+[actions]
+p1 op DESTROY @two
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main2
+
+[expect]
+castable-impulse @x
+castable-impulse @y
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @z exile
+not-castable-impulse @y
+castable-impulse @x
+castable-impulse @z
+
+[actions]
+p1 op DESTROY @one
+p1 pass-to p4 upkeep
+p4 pass
+
+[expect]
+castable-impulse @x
+castable-impulse @z

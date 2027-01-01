@@ -1,0 +1,40 @@
+# A Standard permanent (Oracle id df9409e6) lets its controller cast spells with mana value 4 or greater from
+# the top of their library (CR 601.3e). A transforming card (Oracle id 7ead01b9, front mana value 4, More Than
+# Meets the Eye {4}{W}{U}{B}) cast converted has its front face's mana value 4 (CR 202.3b, 702.162a), so it is
+# offered from the top of the library and enters back face up.
+scenario a-real-converted-spell-uses-its-front-mana-value-for-a-library-permission
+cites 702.162a 601.3e
+source cr-rule 702.162a
+seats 4
+format commander
+tag cast library transformed oracle multiplayer
+def "Library Seer" oracle df9409e6-bd6d-4b5b-b807-fcf347ee940a
+def "Card C" oracle 7ead01b9-def3-4f9d-a860-af64e94cb45e
+
+[setup]
+autopay
+mana p1 {4}{W}{U}{B}
+card p1 battlefield "Library Seer" as @seer
+card p1 library "Card C" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @c converted
+
+[actions]
+p1 cast @c as converted
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c battlefield
+back-face-up @c
+mana-value @c 4
+pool p1 0

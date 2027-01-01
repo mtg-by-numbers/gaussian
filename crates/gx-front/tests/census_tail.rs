@@ -275,12 +275,12 @@ fn ability_mana(permanents_only: bool) -> FaceRec {
 }
 
 /// CR 106.6 (#6229): mana for the abilities of any source is spent on an
-/// ability from any zone; the restriction says so, and one only for
-/// permanents' abilities is not that use and refuses.
+/// ability from any zone; the restriction says so, and says one only for
+/// permanents' abilities apart.
 #[test]
 fn a_mana_restriction_of_any_source_reads_its_zone() {
     assert_eq!(census_unread(&ability_mana(false)), Vec::<String>::new());
-    assert!(!lowers(&ability_mana(true)));
+    assert_eq!(census_unread(&ability_mana(true)), Vec::<String>::new());
 }
 
 /// An invented creature: as it enters, choose sun or moon, on `event`.
@@ -300,13 +300,12 @@ fn word_chooser(event: &str) -> FaceRec {
 }
 
 /// CR 614.12b (#6229): the word is chosen as the source itself enters; another
-/// event is not that choice and refuses. (The choice's `result` id is one of
-/// the census's `result` members, left to their own slice.)
+/// event is not that choice and refuses. A result number that an instruction could
+/// read is no word choice either.
 #[test]
 fn a_word_choice_reads_its_entering_event() {
     let own = r#"{"Enter":{"objects":{"kind":"SameObject","args":{"kind":"Source"}}}}"#;
-    let result = "abilities[0].args.body.instructions[0].args.result";
-    assert_eq!(census_unread(&word_chooser(own)), vec![result.to_owned()]);
+    assert_eq!(census_unread(&word_chooser(own)), Vec::<String>::new());
     let other = r#"{"Enter":{"objects":{"kind":"SameObject","args":{"kind":"EventSubject"}}}}"#;
     assert!(!lowers(&word_chooser(other)));
 }

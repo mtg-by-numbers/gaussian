@@ -1,0 +1,69 @@
+# A real enchantment (Oracle id 27ffa6e9) gives every artifact an upkeep trigger: an opponent pays {1} for one
+# and sacrifices the other. The artifacts of others wait for their own upkeep.
+scenario a-real-enchantment-taxes-every-artifact
+cites 613.1f 118.12
+source cr-rule 613.1f
+seats 4
+format commander
+tag grant trigger cost upkeep multiplayer oracle
+def "Stand-in Source" oracle 27ffa6e9-c161-4f53-8b41-7fae5f199f41
+def "Stand-in Walker" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Source" as @x
+card p2 battlefield "Stand-in Walker" as @a
+card p2 battlefield "Stand-in Walker" as @c
+card p3 battlefield "Stand-in Walker" as @o
+card p2 battlefield "Blue Isle" as @i
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 end
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 trigger-order
+
+[actions]
+p2 order 0
+
+[expect]
+stack 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose yes
+p2 activate @i
+
+[expect]
+zone @a battlefield
+zone @c battlefield
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 priority
+tokens p2 0 creature
+count p2 graveyard 1
+zone @o battlefield
+life p2 40

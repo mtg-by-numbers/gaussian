@@ -1,0 +1,64 @@
+# CR 122.1, 603.2. The creature with Oracle id ce8ec966 hears the first +1/+1 counters put on it each turn. A lifelink
+# counter before them is no +1/+1 counter; a second +1/+1 counter is not the first.
+scenario a-real-creature-that-got-another-counter-first-still-hears-its-first-plus-one-counter
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag trigger counters oracle multiplayer
+def "Card A" oracle ce8ec966-ecff-425e-944c-36dc8d4aef23
+def "Card B" oracle 2844d274-cb60-46c1-a73b-e763c633e496
+def "Card C" oracle 504f21e8-82ac-4433-b5e9-640989480f58
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 graveyard "Card B" as @r
+card p1 hand "Card C" as @c1
+card p1 hand "Card C" as @c2
+mana p1 {1}{B}{G}{G}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @r target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 0
+has-keyword @a lifelink
+
+[actions]
+p1 cast @c1 target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+count p1 battlefield 2
+
+[actions]
+p1 cast @c2 target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 1
+counter @a +1/+1 2
+count p1 battlefield 2
+stack 0

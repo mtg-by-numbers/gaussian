@@ -5,8 +5,8 @@
 
 group! {
     TriggerReadCount;
-    /// An "up to X target" word asks every place the eight targets allow,
-    /// whatever its count reads (CR 601.2c).
+    /// The number a word reads from the game never bounds its targets: after that many
+    /// another one is still offered (CR 601.2c).
     TriggerCountIgnored,
 }
 
@@ -21,10 +21,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     &["601.2c"],
     &[
         "a-real-trigger-chooses-as-many-targets-as-it-was-kicked",
-        // A trigger whose read word keeps the spread (beside another word's effect).
         "a-real-attack-trigger-goads-as-many-creatures-as-opponents-attacked",
-        // A spell's or an activated ability's lone read word is a run word (#4344): its
-        // read is `run-read-count-ignored`'s (group `run_word_reads`).
+        "a-real-read-count-ability-destroys-nine-chosen-creatures",
+        "a-real-activated-ability-chooses-as-many-targets-as-it-has-counters",
+        "a-real-spell-chooses-as-many-targets-as-copies-of-it-are-buried",
+        "a-real-divided-damage-among-any-number-of-targets-stops-at-the-amount",
+        "a-real-divided-damage-ends-its-targets-at-an-amount-of-nine",
     ],
 )];
 

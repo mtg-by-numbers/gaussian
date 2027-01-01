@@ -1,0 +1,47 @@
+# 12c78cc4-7fbe-4639-bef7-bf959a0d6d68 twice. The first finds the one card of the library, and p2 gives it. The second
+# finds none. No opponent may choose that a card which isn't there goes to a hand (CR 608.2d), so none is asked and its
+# controller draws, which loses the game with the library empty.
+scenario a-real-search-of-an-empty-library-has-no-card-to-give
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag choice oracle multiplayer
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Offer" oracle 12c78cc4-7fbe-4639-bef7-bf959a0d6d68
+
+[setup]
+card p1 hand "Stand-in Offer" as @s
+card p1 hand "Stand-in Offer" as @t
+card p1 library "Stand-in Bear" as @x
+mana p1 {4}{U}{U}{U}{U}
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @x
+p2 choose 1
+p3 choose 0
+p4 choose 0
+
+[expect]
+zone @x hand
+
+[actions]
+p1 cast @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+lost p1
+decision p2 priority

@@ -12,8 +12,15 @@
 //! hand") must not count again after an earlier row changed it (CR 706.3b):
 //! only the roll counts, the rows read the kept total.
 //!
-//! Refused: several dice in one instruction (`shape:roll several dice`), a roll
-//! by another player (`shape:roll player`), and two different modifiers of one
+//! Several dice of one instruction (`times`) are one [`Effect::RollDice`], which keeps each number the rest
+//! of the body reads of the results: `Dice(Total)`, `Dice(Different)`, `Dice(Matching)` (CR 706.1, 706.4).
+//!
+//! "Roll two d4 and choose one result" (`Keyword RollTwoInOrder { sides }`) is one roll of two dice, each result kept, and
+//! a choice (CR 608.2d) made by the player who rolled: what is left of the body, with `DieResultAt(0)` the
+//! one result and `DieResultAt(1)` the other, or the other way round ([`two`]).
+//!
+//! Refused: one die rolled by another player (`shape:roll player`), a roll after several dice
+//! (`shape:roll after a roll`), and two different modifiers of one
 //! roll or a modified roll read without its modifier (`shape:roll modifier`).
 //!
 //! Design: [705-706 coins and dice](../../../../docs/rules/705-706-coins-and-dice.md).
@@ -24,7 +31,8 @@ use super::{Refusal, args, kind, null, shape};
 use crate::json::Value;
 use crate::toggle;
 use gx_ir::arith::Expr;
-use gx_ir::effect::Effect;
+use gx_ir::effect::{Dice, Effect, Kept};
+use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
 
@@ -90,23 +98,198 @@ fn reads(v: &Value, r: i64) -> usize {
 
 /// Lowers the roll at `ins[at]`, with the modifier the later tests add to it.
 pub(crate) fn run(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
+    if let Some((sides, actor)) = pair(ins.get(at)?) {
+        return Some((ins.len() - at, two(sides, actor, &ins[at + 1..])));
+    }
     let (die, actor, r) = roll(ins.get(at)?)?;
+    if !null(die.get("times")) {
+        return Some((ins.len() - at, several(die, actor, &ins[at + 1..])));
+    }
     Some((1, one(die, actor, r, &ins[at + 1..]).map(|e| vec![e])))
 }
 
-fn one(die: &Value, actor: &Value, r: Option<i64>, rest: &[Value]) -> Result<Effect, Refusal> {
-    if !null(die.get("times")) {
+/// The sides and the roller of `RollTwoInOrder`.
+fn pair(inst: &Value) -> Option<(&Value, &Value)> {
+    let op = (kind(inst) == Some("Effect")).then(|| field(args(inst), "operation"))?;
+    let x = (kind(op) == Some("Keyword")).then(|| args(op))?;
+    let die = field(x, "action").get("RollTwoInOrder")?;
+    Some((field(die, "sides"), field(x, "actor")))
+}
+
+/// The one player who rolls.
+fn roller(actor: &Value) -> Result<PlayerRef, Refusal> {
+    match super::filter::player_set(actor)? {
+        PlayerSet::One(p) => Ok(p),
+        _ => Err(shape("roll player")),
+    }
+}
+
+/// The results of [`two`], the last ids a die's result can have; [`several`] counts down from them.
+const PAIR: [i64; 2] = [62, 63];
+
+/// Two dice rolled, then `rest` done with the one result the roller chooses and the other (CR 706.4,
+/// 608.2d). The choice is made once both are known and before anything is done with them.
+fn two(sides: &Value, actor: &Value, rest: &[Value]) -> Result<Vec<Effect>, Refusal> {
+    let who = roller(actor)?;
+    // The choice below is the controller's.
+    if who != PlayerRef::You {
+        return Err(shape("roll player"));
+    }
+    let mut out = vec![Effect::RollDice(Box::new(Dice {
+        who,
+        sides: die_sides(sides)?,
+        times: Num::Fixed(2),
+        keep: vec![
+            (id(Some(PAIR[0]))?, Kept::Nth(0)),
+            (id(Some(PAIR[1]))?, Kept::Nth(1)),
+        ],
+    }))];
+    let way = |ids: [i64; 2]| {
+        let mut at = |v: &Value| {
+            if kind(v) != Some("DieResultAt") {
+                return Ok(None);
+            }
+            let x = args(v);
+            let i = field(x, "index")
+                .int()
+                .and_then(|i| usize::try_from(i).ok());
+            (i.filter(|_| field(x, "result").int() == Some(0)))
+                .and_then(|i| ids.get(i).copied())
+                .map(Some)
+                .ok_or_else(|| shape("roll result"))
+        };
+        after_roll(rest, &mut at)
+    };
+    let [a, b] = PAIR;
+    // Test-only wrong compiles: the first die is the chosen one; both amounts are the one result.
+    let other = if toggle::on("chosen-die-is-read-twice") {
+        a
+    } else {
+        b
+    };
+    let first = way([a, other])?;
+    if toggle::on("two-dice-in-the-order-rolled") {
+        out.extend(first);
+        return Ok(out);
+    }
+    out.push(Effect::ChooseOne(Box::new([first, way([b, a])?])));
+    Ok(out)
+}
+
+/// A number of dice rolled as one instruction, then `rest` with each number it reads of the results
+/// (`Dice`) kept as they are rolled (CR 706.1, 706.4).
+fn several(die: &Value, actor: &Value, rest: &[Value]) -> Result<Vec<Effect>, Refusal> {
+    if kind(field(die, "times")) == Some("Dice") {
         return Err(shape("roll several dice"));
     }
-    if kind(actor) != Some("One") || kind(args(actor)) != Some("AbilityController") {
+    let (who, sides) = (roller(actor)?, die_sides(field(die, "sides"))?);
+    let times = lower_number(field(die, "times"))?;
+    let mut keep: Vec<(u8, Kept)> = Vec::new();
+    let mut at = |v: &Value| {
+        if kind(v) != Some("Dice") {
+            return Ok(None);
+        }
+        let k = kept(args(v))?;
+        let i = keep.iter().position(|x| x.1 == k).unwrap_or(keep.len());
+        let r = PAIR[1] - i as i64;
+        if i == keep.len() {
+            keep.push((id(Some(r))?, k));
+        }
+        Ok(Some(r))
+    };
+    let rest = after_roll(rest, &mut at)?;
+    let roll = Effect::RollDice(Box::new(Dice {
+        who,
+        sides,
+        times,
+        keep,
+    }));
+    Ok(std::iter::once(roll).chain(rest).collect())
+}
+
+/// `rest` lowered with the numbers that `at` knows read as results kept.
+fn after_roll(
+    rest: &[Value],
+    at: &mut dyn FnMut(&Value) -> Result<Option<i64>, Refusal>,
+) -> Result<Vec<Effect>, Refusal> {
+    let named: Result<Vec<_>, _> = rest.iter().map(|x| with_results(x, at)).collect();
+    let named = named?;
+    let since = crate::fields::mark();
+    let out = super::ability::instructions(&named)?;
+    // What the lowering read of the copy it read of the text; a member nothing read stays unread.
+    for (x, y) in rest.iter().zip(&named) {
+        crate::fields::read_rewritten(since, x, y);
+    }
+    Ok(out)
+}
+
+/// What `Dice` reads of the results of the latest roll.
+fn kept(v: &Value) -> Result<Kept, Refusal> {
+    match v.str() {
+        Some("Total") => return Ok(Kept::Total),
+        Some("Different") => return Ok(Kept::Different),
+        _ => {}
+    }
+    let (cmp, n) = matching(v).ok_or_else(|| shape("dice read"))?;
+    if cmp.str() == Some("SameParity") {
+        return Ok(Kept::Odd(n % 2 == 1));
+    }
+    Ok(Kept::Matching(comparison(cmp)?, n))
+}
+
+/// The comparison and the number of `Dice(Matching)`.
+fn matching(v: &Value) -> Option<(&Value, u16)> {
+    let [cmp, n] = v.get("Matching")?.arr()? else {
+        return None;
+    };
+    let n = (kind(n) == Some("Constant")).then(|| args(n).int())??;
+    Some((cmp, u16::try_from(n).ok()?))
+}
+
+/// `v` with each number that `at` knows as one of a roll read as the `DieResult` it gives.
+fn with_results(
+    v: &Value,
+    at: &mut dyn FnMut(&Value) -> Result<Option<i64>, Refusal>,
+) -> Result<Value, Refusal> {
+    // What a later roll gives is read of that roll, not of this one.
+    if roll(v).is_some() || pair(v).is_some() {
+        return Err(shape("roll after a roll"));
+    }
+    if let Some(r) = at(v)? {
+        return Ok(Value::Obj(vec![
+            ("kind".into(), Value::Str("DieResult".into())),
+            ("args".into(), Value::Int(r)),
+        ]));
+    }
+    Ok(match v {
+        Value::Obj(m) => Value::Obj(
+            m.iter()
+                .map(|(k, x)| Ok((k.clone(), with_results(x, at)?)))
+                .collect::<Result<_, Refusal>>()?,
+        ),
+        Value::Arr(xs) => Value::Arr(
+            xs.iter()
+                .map(|x| with_results(x, at))
+                .collect::<Result<_, Refusal>>()?,
+        ),
+        v => v.clone(),
+    })
+}
+
+/// The number of sides of a die (CR 706.1a).
+fn die_sides(v: &Value) -> Result<u16, Refusal> {
+    v.int()
+        .and_then(|n| u16::try_from(n).ok())
+        .filter(|&n| n > 0)
+        .ok_or_else(|| shape("roll sides"))
+}
+
+fn one(die: &Value, actor: &Value, r: Option<i64>, rest: &[Value]) -> Result<Effect, Refusal> {
+    if roller(actor)? != PlayerRef::You {
         return Err(shape("roll player"));
     }
     let id = id(r)?;
-    let sides = field(die, "sides")
-        .int()
-        .and_then(|n| u16::try_from(n).ok())
-        .filter(|&n| n > 0)
-        .ok_or_else(|| shape("roll sides"))?;
+    let sides = die_sides(field(die, "sides"))?;
     let roll = Num::Expr(Box::new(Expr::RollDie(sides)));
     let mut tests = Vec::new();
     for x in rest {
@@ -140,6 +323,9 @@ fn one(die: &Value, actor: &Value, r: Option<i64>, rest: &[Value]) -> Result<Eff
 /// roll kept, its modifier counted then and not again (CR 706.2, 706.3b); `e` is
 /// lowered here too, so a modifier no lowering reads is refused by its own name.
 pub(crate) fn cond(left: &Value, test: &Value) -> Answer<Cond> {
+    if kind(left) == Some("Dice") {
+        return any_as_high(args(left), args(test)).map(Ok);
+    }
     let added = modified(left);
     let r = match added {
         Some((r, _)) => Some(r),
@@ -163,4 +349,16 @@ fn row(r: Option<i64>, add: Option<&Value>, t: &Value) -> Result<Cond, Refusal> 
         op => (op, value),
     };
     Ok(Cond::Compare(left, op, value))
+}
+
+/// Whether one of the results reached a number, of the roll a trigger heard: the event keeps the highest
+/// result (CR 603.2, 706.2). `None` for any other test, and outside such a trigger's body.
+fn any_as_high(of: &Value, t: &Value) -> Option<Cond> {
+    let (cmp, n) = matching(of)?;
+    let any =
+        kind(field(t, "value")) == Some("Constant") && args(field(t, "value")).int() == Some(1);
+    let ge = |v: &Value| v.str() == Some("GreaterOrEqual");
+    let highest = super::dmgtrig::rolled()?;
+    (ge(cmp) && ge(field(t, "comparison")) && any)
+        .then(|| Cond::Compare(highest, Cmp::Ge, Num::Fixed(i32::from(n))))
 }

@@ -7,7 +7,7 @@
 use super::{Build, NIL, ReplDef, class, entry_of, filter, program, qual, routine};
 use crate::ce::part::Program;
 use crate::derive::DeriveError;
-use gx_prog::player_rule::{PlayerRule, ban, kind, skip};
+use gx_prog::player_rule::{PlayerRule, kind, skip};
 use gx_state::event::EventKind;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone;
@@ -29,7 +29,7 @@ pub(super) fn outlives_source() -> bool {
 
 /// The `StepBegin` drop replacement definition for a [`kind::SKIP_STEP`] rule.
 pub fn def_of(rule: &PlayerRule) -> Option<ReplDef> {
-    if rule.kind != kind::SKIP_STEP {
+    if rule.what() != kind::SKIP_STEP {
         return None;
     }
     let step = skip::step(rule.n);
@@ -41,11 +41,11 @@ pub fn def_of(rule: &PlayerRule) -> Option<ReplDef> {
     } else if gx_state::mutant::on("skip-step-affects-every-seat") {
         filter::ANY
     } else {
-        match skip::who(rule.n) {
-            ban::YOU => filter::YOU,
-            ban::OPPONENTS => filter::OPPONENT,
-            ban::EACH => filter::ANY,
-            _ => return None,
+        match (rule.binds(true), rule.binds(false)) {
+            (true, false) => filter::YOU,
+            (false, true) => filter::OPPONENT,
+            (true, true) => filter::ANY,
+            (false, false) => return None,
         }
     };
     Some(ReplDef {
@@ -73,12 +73,12 @@ pub fn has_def(prog: &dyn Program, card: u16, face: u8) -> bool {
 #[inline]
 pub fn piled_defs<'p>(
     prog: &'p dyn Program,
-    (copies, piles): (bool, &'p [gx_state::store::d11_copy_faces::Pile]),
+    (copies, patches): (bool, &'p [gx_state::store::d11_copy_faces::Patch]),
     slot: &Slot,
     ch: &[u8],
     si: usize,
 ) -> impl Iterator<Item = ReplDef> + Clone + use<'p> {
-    crate::chars::ability_faces(prog, (copies, piles), slot, ch, si).flat_map(
+    crate::chars::ability_faces(prog, (copies, patches), slot, ch, si).flat_map(
         move |(card, face)| {
             let rules: &'p [PlayerRule] =
                 if face & crate::ce::part::copy_val::PROFILE != 0 || card >= super::stub::FIRST {
@@ -96,12 +96,12 @@ pub fn piled_defs<'p>(
 #[inline]
 pub fn listed<'p>(
     prog: &'p dyn Program,
-    piles: (bool, &'p [gx_state::store::d11_copy_faces::Pile]),
+    patches: (bool, &'p [gx_state::store::d11_copy_faces::Patch]),
     (slot, ch, si): (&Slot, &[u8], usize),
     visible: bool,
 ) -> impl Iterator<Item = ReplDef> + Clone + use<'p> {
     let here = enabled(prog) && (visible || (outlives_source() && slot.zone != zone::NONE));
-    here.then(|| piled_defs(prog, piles, slot, ch, si))
+    here.then(|| piled_defs(prog, patches, slot, ch, si))
         .into_iter()
         .flatten()
 }
@@ -110,12 +110,12 @@ pub fn listed<'p>(
 #[inline]
 pub fn has_piled(
     prog: &dyn Program,
-    (copies, piles): (bool, &[gx_state::store::d11_copy_faces::Pile]),
+    (copies, patches): (bool, &[gx_state::store::d11_copy_faces::Patch]),
     slot: &Slot,
     ch: &[u8],
     si: usize,
 ) -> bool {
-    crate::chars::ability_faces(prog, (copies, piles), slot, ch, si)
+    crate::chars::ability_faces(prog, (copies, patches), slot, ch, si)
         .any(|(card, face)| has_def(prog, card, face))
 }
 
@@ -125,14 +125,14 @@ pub fn has_piled(
 pub(super) fn add(
     b: &mut Build<'_>,
     prog: &dyn Program,
-    piles: (bool, &[gx_state::store::d11_copy_faces::Pile]),
+    patches: (bool, &[gx_state::store::d11_copy_faces::Patch]),
     slot: (&Slot, &[u8], usize, u32),
     visible: bool,
 ) -> Result<(), DeriveError> {
     if !enabled(prog) {
         return Ok(());
     }
-    add_cold(b, prog, piles, slot, visible)
+    add_cold(b, prog, patches, slot, visible)
 }
 
 #[cold]
@@ -140,14 +140,14 @@ pub(super) fn add(
 fn add_cold(
     b: &mut Build<'_>,
     prog: &dyn Program,
-    (copies, piles): (bool, &[gx_state::store::d11_copy_faces::Pile]),
+    (copies, patches): (bool, &[gx_state::store::d11_copy_faces::Patch]),
     (slot, ch, si, src): (&Slot, &[u8], usize, u32),
     visible: bool,
 ) -> Result<(), DeriveError> {
     if !visible && (!outlives_source() || slot.zone == zone::NONE) {
         return Ok(());
     }
-    for def in piled_defs(prog, (copies, piles), slot, ch, si) {
+    for def in piled_defs(prog, (copies, patches), slot, ch, si) {
         b.add(&entry_of(&def, src, NIL), 0, Some(si))?;
     }
     Ok(())

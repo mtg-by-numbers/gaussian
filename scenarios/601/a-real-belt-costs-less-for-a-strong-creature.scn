@@ -1,0 +1,71 @@
+# CR 601.2c, 601.2f, 702.6a: equip {10} costs less by the power of the creature it targets: {4} for the wurm, 6/4, and {8} for the bear. With four lands the
+# belt goes on the wurm, which is 10/10 then; to equip it to the wurm costs nothing from there on, and to the bear still {8}.
+scenario a-real-belt-costs-less-for-a-strong-creature
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag activated-ability cost equip target oracle multiplayer
+def "Big Belt" oracle eb70939f-c4ce-4224-ab74-acc24771d7f0
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Wood Wurm" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+card p1 battlefield "Big Belt" as @belt
+card p1 battlefield "Plain Bear" as @bear
+card p1 battlefield "Wood Wurm" as @wurm
+card p1 battlefield "Blue Isle" x 4
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @belt 0
+
+[actions]
+p1 activate @belt
+
+[expect]
+offered target @wurm
+not-offered target @bear
+
+[actions]
+p1 choose target @wurm
+
+[expect]
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @belt @wurm
+power @wurm 10
+toughness @wurm 10
+offered activate @belt 0
+
+[actions]
+p1 activate @belt
+
+[expect]
+offered target @wurm
+not-offered target @bear
+
+[actions]
+p1 choose target @wurm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @belt @wurm
+decision p1 priority main1

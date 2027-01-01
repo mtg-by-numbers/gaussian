@@ -1,0 +1,83 @@
+# Four seats. One creature lets p1 play the cards their effects exile from an opponent's library, another exiles a card of
+# an opponent's graveyard and lets p1 cast it, that spell then being exiled. The first says nothing of a card that came
+# from a graveyard: the card from the library goes to its owner's graveyard when it resolves, the other one to exile
+# (Oracle ids 60f3857d-2dcd-427e-aa0f-e2028bbc5acc, 7a3e50a5-c163-4c41-b62d-d52c233c55b7; CR 406.1, 601.3, 614.1a).
+scenario a-real-card-from-a-graveyard-and-one-from-a-library-are-cast-by-their-own-permissions
+cites 406.1
+source cr-rule 406.1
+seats 4
+format commander
+tag trigger exile permission graveyard oracle multiplayer
+def "Stand-in Jester" oracle 60f3857d-2dcd-427e-aa0f-e2028bbc5acc
+def "Stand-in Daredevil" oracle 7a3e50a5-c163-4c41-b62d-d52c233c55b7
+def "Stand-in Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Jester" as @jes
+card p1 battlefield "Stand-in Ridge" as @r1
+card p1 battlefield "Stand-in Ridge" as @r2
+card p1 battlefield "Stand-in Ridge" as @r3
+card p1 battlefield "Stand-in Ridge" as @r4
+card p1 hand "Stand-in Daredevil" as @d
+card p2 graveyard "Stand-in Bolt" as @yard
+card p2 library "Stand-in Bolt" as @top
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+card p1 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @jes p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main2
+p1 activate @r1
+p1 activate @r2
+p1 cast @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @yard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @yard exile
+zone @top exile
+stack 0
+
+[actions]
+p1 activate @r3
+p1 cast @yard as held-any target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @r4
+p1 cast @top as held-any target p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+life p4 37
+zone @yard exile
+zone @top graveyard

@@ -1,0 +1,69 @@
+# A sorcery for {B}, whose caster exiles a creature card of the graveyard too, is cast with retrace. A Swamp
+# could pay, but the one creature card there is exiled for the mana. A Swamp and a land that is a creature are
+# in hand: only the creature can be discarded, as it is the card that is exiled after that.
+scenario only-the-land-that-is-a-creature-pays-both-parts-of-a-retraced-spell
+cites 601.2h 702.81a
+source cr-rule 601.2h
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Test Walker" oracle 108ae90a-50fa-4cfd-b751-d630e41425fe
+def "Test Shrink" oracle 51f1ceb9-2305-4a4e-b422-7dd7f8deef98
+def "Test Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Test Digger" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+def "Test Grove" oracle e996cd67-739c-40f4-b276-0042acf26c71
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Test Walker" as @walker counter loyalty 9
+card p1 graveyard "Test Shrink" as @spell
+card p1 battlefield "Test Swamp" as @spare
+card p1 battlefield "Test Digger" as @digger
+card p1 hand "Test Swamp" as @swamp
+card p1 hand "Test Grove" as @grove
+card p1 graveyard "Ash Bear" as @first
+card p2 battlefield "Ash Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @walker ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable-as @spell retrace
+
+[actions]
+p1 cast @spell as retrace target @bear
+
+[expect]
+offered activate @digger 3
+
+[actions]
+p1 activate @digger ability 3
+p1 choose @first
+p1 choose done
+
+[expect]
+decision p1 choose
+offered choose @grove
+not-offered choose @swamp
+
+[actions]
+p1 choose @grove
+p1 choose @grove
+
+[expect]
+zone @first exile
+zone @grove exile
+untapped @spare
+zone @swamp hand
+zone @spell stack
+pool p1 0

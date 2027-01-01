@@ -1,0 +1,72 @@
+# The first creature spell of each turn may be cast as though it had flash, here in another player's combat,
+# where the creature that enters also draws a card. The second one of that turn waits; the next turn has a first again.
+scenario a-real-rogue-lets-the-first-creature-spell-of-each-turn-be-cast-in-combat
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag cast timing history turn oracle multiplayer
+def "Sudden Host" oracle 497e9c7c-a16d-43e5-a7ec-04153aa2566a
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Sudden Host" as @s
+card p1 battlefield "Green Wood" x 6
+card p1 hand "Plain Bear" as @a
+card p1 hand "Plain Bear" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+autopay
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered cast @a
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 hand 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+not-offered cast @b
+
+[actions]
+p1 pass
+p2 pass-to p3 upkeep
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+offered cast @b

@@ -118,8 +118,6 @@ pub struct Cx<'a> {
     pub names: Names<'a>,
     /// The seat names (`You`, `Seat 1`, ...).
     pub seats: &'a [String],
-    /// The attacking objects' slots by attacker row, this combat.
-    pub attackers: &'a [u16],
     /// The answering seat's mana pool (W, U, B, R, G, C), as the session
     /// last sent it.
     pub pool: &'a [i64],
@@ -274,7 +272,7 @@ pub fn pending(d: &Value, cx: &Cx<'_>, seq: i64, turn: i64) -> Pending {
             .unwrap_or(0),
         seat,
         kind,
-        prompt: prompt(kind, ask, turn) + &picked_text(cx, d),
+        prompt: prompt(kind, ask, turn) + &share_text(cx, d) + &picked_text(cx, d),
         ..Pending::default()
     };
     let mut w = W::new();
@@ -304,6 +302,9 @@ pub fn pending(d: &Value, cx: &Cx<'_>, seq: i64, turn: i64) -> Pending {
     } else {
         String::new()
     };
+    // Whom an amount of combat damage goes to.
+    let about = (ask == "damage").then(|| d.get("about")).flatten();
+    let about = about.and_then(Obj::read);
     w.arr_at("options");
     for o in opts {
         let Some(id) = o
@@ -318,7 +319,8 @@ pub fn pending(d: &Value, cx: &Cx<'_>, seq: i64, turn: i64) -> Pending {
             p.done = Some(id);
             continue;
         }
-        option(&mut w, cx, o, (act, ask, &kick_cost), p.ids.len(), seat);
+        let at = (p.ids.len(), about.as_ref());
+        option(&mut w, cx, o, (act, ask, &kick_cost), at, seat);
         p.ids.push(id);
     }
     // The reference client concedes by answering a `concede` option; it
@@ -378,20 +380,24 @@ fn option(
     cx: &Cx<'_>,
     o: &Value,
     (act, ask, kick_cost): (&str, &str, &str),
-    index: usize,
+    (index, about): (usize, Option<&Obj>),
     seat: u8,
 ) {
-    let src = o.get("src").and_then(Obj::read);
-    let name = cx.obj_name(src.as_ref());
+    let read = o.get("src").and_then(Obj::read);
+    let src = read.as_ref().or(about);
+    let name = cx.obj_name(src);
     w.obj();
     w.int("index", index as i64);
-    let (kind, label) = label_of(cx, o, (act, ask, kick_cost), &name);
+    let (kind, mut label) = label_of(cx, o, (act, ask, kick_cost), &name);
+    if about.is_some() {
+        label = format!("{label} to {name}");
+    }
     w.str("kind", kind).str("label", &label);
     if act == "cast" && from_command(o) {
         w.str("zone", "command");
     }
     let mut player = i64::from(seat);
-    if let Some(s) = &src {
+    if let Some(s) = src {
         w.int("obj", cx.names.id(s.slot));
     }
     match act {
@@ -407,7 +413,7 @@ fn option(
             }
         }
         "block" => {
-            if let Some(a) = attacker(cx, o) {
+            if let Some(a) = attacker(o) {
                 w.int("attacker", cx.names.id(a));
             }
         }
@@ -436,12 +442,13 @@ fn label_of(
         "suspend" => ("suspend", format!("Suspend {name}")),
         "foretell" => ("foretell", format!("Foretell {name}")),
         "plot" => ("plot", format!("Plot {name}")),
+        "end_effect" => ("end_effect", format!("Pay to end the effect on {name}")),
         "cast" if from_command(o) => ("cast", command_label(o, name)),
         "cast" => ("cast", format!("Cast {name}")),
         "activate" => ("ability", format!("Activate {name}")),
         "mana" => ("mana", format!("Tap {name} for mana")),
         "attack" => ("attacker", attack_label(cx, o, name)),
-        "block" => ("block", block_label(cx, o, name)),
+        "block" => ("block", block_label(o, name)),
         "order" => ("trigger", format!("{name}: triggered ability")),
         "done" if ask == "pay" => ("done", "Pay".to_owned()),
         "done" => ("done", "Done".to_owned()),
@@ -491,15 +498,48 @@ fn colour(n: i64) -> String {
     .to_owned()
 }
 
-/// What the earlier seats of an APNAP round chose (CR 101.4b), as a prompt
-/// suffix: empty when the decision carries no `"picked"` or it is empty.
+/// Whom an amount of combat damage is asked for (CR 510.1c), its place in the division, and who was given how much
+/// before it, as a prompt suffix: a division that starts anew says 1 again. Empty for any other question.
+fn share_text(cx: &Cx<'_>, d: &Value) -> String {
+    let Some(given) = d.get("given").and_then(Value::arr) else {
+        return String::new();
+    };
+    let to = |v: &Value, k: &str| cx.obj_name(v.get(k).and_then(Obj::read).as_ref());
+    let place = given.len() as i64 + 1;
+    let mut s = format!(
+        " to {} ({place} of {}",
+        to(d, "about"),
+        place + int(d, "later")
+    );
+    for g in given {
+        s += &format!("; {} to {}", int(g, "n"), to(g, "obj"));
+    }
+    s + ")"
+}
+
+/// What the earlier seats of an APNAP round chose or voted for (CR 101.4b), as a prompt suffix: empty when the
+/// decision carries neither `"votes"` nor a `"picked"` with something in it.
 fn picked_text(cx: &Cx<'_>, d: &Value) -> String {
+    // A vote for a word: a number for each option, in their order (CR 701.38b).
+    if let Some(votes) = d.get("votes").and_then(Value::arr) {
+        let all: Vec<String> = (votes.iter().filter_map(Value::int))
+            .map(|n| n.to_string())
+            .collect();
+        return format!(" (votes so far, option by option: {})", all.join(", "));
+    }
     let names: Vec<String> = d
         .get("picked")
         .and_then(Value::arr)
         .unwrap_or_default()
         .iter()
-        .map(|p| cx.obj_name(Obj::read(p).as_ref()))
+        .map(|p| {
+            let name = cx.obj_name(Obj::read(p).as_ref());
+            match p.get("votes").and_then(Value::int) {
+                Some(1) => name + ", 1 vote",
+                Some(n) => format!("{name}, {n} votes"),
+                None => name,
+            }
+        })
         .collect();
     if names.is_empty() {
         String::new()
@@ -554,9 +594,9 @@ fn target(w: &mut W, cx: &Cx<'_>, t: &Value, write_obj: bool) -> Option<i64> {
     Some(i64::from(obj.ctl))
 }
 
-fn attacker(cx: &Cx<'_>, o: &Value) -> Option<u16> {
-    let row = usize::try_from(int(o, "attacker_row")).ok()?;
-    cx.attackers.get(row).copied()
+/// The number of the attacker a block option names.
+fn attacker(o: &Value) -> Option<u16> {
+    o.get("attacker").and_then(Obj::read).map(|a| a.slot)
 }
 
 fn attack_label(cx: &Cx<'_>, o: &Value, name: &str) -> String {
@@ -570,8 +610,8 @@ fn attack_label(cx: &Cx<'_>, o: &Value, name: &str) -> String {
     }
 }
 
-fn block_label(cx: &Cx<'_>, o: &Value, name: &str) -> String {
-    match attacker(cx, o) {
+fn block_label(o: &Value, name: &str) -> String {
+    match attacker(o) {
         Some(_) => format!("{name} blocks attacker {}", int(o, "attacker_row") + 1),
         None => format!("{name} blocks"),
     }

@@ -1,0 +1,77 @@
+# CR 708.5, 402.3: p2 has shown their hand of two cards that can be cast face down (06ada754; dfe51046, 3607d700) and
+# casts one so. The other players see a face-down spell and not which of the two it is, also once it has entered.
+scenario a-real-card-cast-face-down-from-a-shown-hand-hides-which-it-is
+cites 708.5 402.3
+source cr-rule 708.5
+seats 4
+format commander
+tag hand visibility oracle multiplayer
+def "Hand Shower" oracle 06ada754-da78-4eda-8be7-3ac4f06115c4
+def "Hidden Brute" oracle dfe51046-12db-4be8-a4b4-ffa6359cac15
+def "Hidden Beast" oracle 3607d700-5a05-4e68-8863-3514c68566ef
+
+[setup]
+card p1 battlefield "Hand Shower" as @r
+mana p1 {U}{B}
+card p2 hand "Hidden Brute" as @a
+card p2 hand "Hidden Beast" as @b
+mana p2 {3}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @r target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+known @a p1
+known @a p2
+known @a p3
+known @a p4
+known @b p1
+known @b p2
+known @b p3
+known @b p4
+
+[actions]
+p2 cast @a as face-down
+
+[expect]
+zone @a stack
+not-known @a p1
+known @a p2
+not-known @a p3
+not-known @a p4
+not-known @b p1
+known @b p2
+not-known @b p3
+not-known @b p4
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @a battlefield
+face-down @a
+not-known @a p1
+known @a p2
+not-known @a p3
+not-known @a p4
+not-known @b p1
+known @b p2
+not-known @b p3
+not-known @b p4
+

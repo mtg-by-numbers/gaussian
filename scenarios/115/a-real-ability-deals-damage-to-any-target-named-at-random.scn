@@ -1,0 +1,55 @@
+# Any target at random: the four players and the two creatures, the source itself too, are as likely
+# (CR 115.4, 601.2c, 602.2b), and the ability itself is not among them (CR 115.5). The first draw names a player, the second the source.
+scenario a-real-ability-deals-damage-to-any-target-named-at-random
+cites 115.5
+source cr-rule 115.5
+seats 4
+format commander
+tag ability target random oracle
+def "Stand-in Pilot" oracle 4760bb87-56e9-47eb-b5ec-6fa4dd19156e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Pilot" as @g
+card p1 battlefield "Stand-in Pilot" as @h
+card p2 battlefield "Stand-in Bear" as @b
+tape pick 7 2
+tape pick 7 5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @g
+
+[expect]
+decision p1 priority
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 38
+tapped @g
+
+[actions]
+p1 activate @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @h graveyard
+life p1 40
+life p2 40
+life p3 38
+life p4 40
+tape-empty

@@ -1,0 +1,39 @@
+scenario a-copy-of-a-real-wall-that-is-a-copy-taps-nothing
+cites 707.9e 603.7c
+source cr-rule 707.9e
+seats 2
+format duel
+tag copy entry trigger reflexive chain oracle
+def "Still Glass Twin" oracle 92c58354-e106-402f-8348-6c7cdb67c6df
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Copier" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+
+[setup]
+card p1 hand "Still Glass Twin" as @e
+card p2 battlefield "Bear" as @g
+card p2 battlefield "Bear" as @o
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 hand "Plain Copier" as @p
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+p1 choose @g
+p1 pass
+p2 pass
+p1 cast @p
+p1 pass
+p2 pass
+p1 choose @e
+
+[expect]
+stats @p 2 2
+has-keyword @p defender
+stack 0
+untapped @e
+untapped @o

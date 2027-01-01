@@ -1,0 +1,94 @@
+# CR 113.6b, 508.4: from the hand, for an unblocked attacking Rogue returned. @rogue is one and is unblocked; @bear
+# attacks too and is no Rogue. The card enters tapped and attacking, was never declared, and its damage takes a permanent
+# card of that player.
+scenario a-real-creature-takes-the-place-of-an-unblocked-attacking-rogue
+cites 113.6b 508.4
+source cr-rule 113.6b
+seats 4
+format commander
+tag activated zone combat cost oracle multiplayer
+def "Shoal Swindler" oracle a316b0ce-1f63-4a8e-9a6e-bfbe03ca4e9e
+def "Shape Outcast" oracle a61ef0cc-1da9-49f9-b0dc-01cf9f6205be
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Black Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+autopay
+card p1 hand "Shoal Swindler" as @new
+card p1 battlefield "Shape Outcast" as @rogue
+card p1 battlefield "Plain Bear" as @bear
+card p1 battlefield "Blue Isle" x 2
+card p1 battlefield "Black Mire" x 2
+card p2 graveyard "Hill Brute" as @dead
+card p3 graveyard "Hill Brute" as @other
+turn p1 begin-combat
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+priority p1
+
+[expect]
+not-offered activate @new 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @rogue p2
+p1 attack @bear p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority blockers
+offered activate @new 0
+
+[actions]
+p1 activate @new ability 0
+p1 choose @rogue
+
+[expect]
+zone @rogue hand
+zone @bear battlefield
+known-to @new p4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p2
+
+[expect]
+attacking @new
+tapped @new
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36
+life p3 38
+offered target @dead
+not-offered target @other
+
+[actions]
+p1 choose target @dead
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @dead battlefield
+controller @dead p1

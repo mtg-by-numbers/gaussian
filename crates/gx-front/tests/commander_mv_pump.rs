@@ -131,8 +131,22 @@ fn has_commander_and_owner(f: &Filter) -> bool {
 }
 
 #[test]
-fn a_union_of_sets_that_are_not_commanders_keeps_its_refusal() {
-    // The same shape over creatures, not commanders, is no set the number reader takes.
-    let e = lower::lower(&face(&pump(NOT_COMMANDER, NOT_COMMANDER))).expect_err("not lowered");
-    assert_eq!(e, "shape:object set union", "the set's own refusal");
+fn a_union_over_two_zones_is_read_for_any_cards() {
+    // The same shape over creatures, not commanders: the greatest over both zones.
+    let changes = change(&pump(NOT_COMMANDER, NOT_COMMANDER));
+    let [Change::PumpExpr { power, toughness }] = &changes[..] else {
+        panic!("one pump: {changes:?}");
+    };
+    assert_eq!(power, toughness);
+    let Num::Expr(x) = power else {
+        panic!("a computed number: {power:?}");
+    };
+    let Expr::Most(Prop::ManaValue, ObjSet::Union(arms)) = &**x else {
+        panic!("the greatest mana value of a union: {x:?}");
+    };
+    let zones = arms.iter().map(|s| match s {
+        ObjSet::Zone { zone, .. } => *zone,
+        other => panic!("a zone: {other:?}"),
+    });
+    assert_eq!(zones.collect::<Vec<_>>(), [Zone::Command, Zone::Battlefield]);
 }

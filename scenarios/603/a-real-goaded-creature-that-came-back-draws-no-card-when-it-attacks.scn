@@ -1,0 +1,45 @@
+# The creature the ability of a creature (Oracle id 2494daad-c81d-4a80-ba5d-e7011af8de46) goads leaves and
+# comes back before it attacks. It is another object, so the delayed trigger does not follow it: its attack
+# draws no card (CR 603.7c, 400.7).
+scenario a-real-goaded-creature-that-came-back-draws-no-card-when-it-attacks
+cites 603.7c 400.7
+source cr-rule 603.7c
+seats 3
+format commander
+tag delayed goad attack draw oracle multiplayer
+def "Card A" oracle 2494daad-c81d-4a80-ba5d-e7011af8de46
+def "Swift Cat" oracle 695ebb35-55fd-4ed1-8cbe-e3fc1223115b
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p2 battlefield "Swift Cat" as @a
+mana p1 {U}{C}{C}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p1 activate @s target @a
+p1 pass
+p2 pass
+p3 pass
+p2 op MOVE @a exile
+p2 op MOVE @a battlefield
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+offered attack @a p1
+
+[actions]
+p2 attack @a p3
+
+[expect]
+stack 0
+count p1 hand 0

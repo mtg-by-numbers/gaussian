@@ -1,0 +1,50 @@
+# 93a0e938 lets p1 cast spells from the top of the library. 24d0f5e7 costs {4}{U}, or its evoke cost {2}{U} (CR 118.9,
+# 702.74a), all that p1 can pay.
+scenario a-real-evoke-card-is-cast-from-the-top-of-the-library-for-its-evoke-cost-alone
+cites 702.74a
+source cr-rule 702.74a
+seats 4
+format commander
+tag keyword cost alternative cast permission oracle multiplayer
+def "Cloud Seer" oracle 24d0f5e7-0d9e-4b76-900e-a7274e80312d
+def "Open Book" oracle 93a0e938-b916-47ec-9803-369e885e253c
+
+[setup]
+card p1 battlefield "Open Book" as @k
+card p1 library "Cloud Seer" as @x
+mana p1 {2}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @x top
+
+[actions]
+p1 cast @x as top
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x graveyard
+count p1 stack 0
+count p1 hand 2

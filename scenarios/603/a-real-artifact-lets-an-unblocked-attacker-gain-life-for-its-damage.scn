@@ -1,0 +1,39 @@
+# The creature chosen is not blocked: p1 gains life equal to its power and it deals no combat damage. The other
+# attacker deals its own (CR 603.7c).
+scenario a-real-artifact-lets-an-unblocked-attacker-gain-life-for-its-damage
+cites 603.7c
+source cr-rule 603.7c
+seats 2
+format duel
+tag trigger delayed combat life oracle
+def "Quiet Horn" oracle 8af33199-d3ad-44fe-8ee0-abbe36a2278b
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Quiet Horn" as @horn
+card p1 battlefield "Plain Bear" as @named counter +1/+1 1
+card p1 battlefield "Plain Bear" as @other
+card p1 library "Plain Bear" x 12
+card p2 library "Plain Bear" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @horn ability 0 target @named
+p1 pass
+p2 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @named p2
+p1 attack @other p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose 1
+p1 pass-to p1 main2
+
+[expect]
+life p1 23
+life p2 18

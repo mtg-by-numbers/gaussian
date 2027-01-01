@@ -1,0 +1,36 @@
+# A creature enters as a copy of one that entered with a flying counter. The counter is not copied; the copy enters with
+# a counter its own controller chooses, a first strike counter (CR 614.12a, 616.1c, 707.5).
+scenario a-copy-of-a-creature-with-a-choice-of-counters-chooses-its-own
+cites 614.12a
+source cr-rule 614.12a
+seats 2
+format duel
+tag replace entry counter oracle
+def "Shifter" oracle 6c540822-4ceb-4ebf-b777-da172ada3f1b
+def "Squirrel" oracle 8bcdb107-3827-4280-9e5e-7f1e771ef0c5
+
+[setup]
+card p1 hand "Squirrel" as @one
+card p1 hand "Shifter" as @copy
+mana p1 {W}{U}{U}{6}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+p1 choose 0
+p1 cast @copy
+p1 pass
+p2 pass
+p1 choose @one
+p1 choose 1
+
+[expect]
+subtype @copy Squirrel
+counter @one flying 1
+counter @copy flying 0
+counter @copy first-strike 1

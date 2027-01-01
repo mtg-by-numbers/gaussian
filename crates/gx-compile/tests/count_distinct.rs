@@ -159,7 +159,7 @@ fn an_index_word_the_op_cannot_read_is_refused_by_name() {
                 .unwrap(),
         ]
     };
-    for code in 0..=8 {
+    for code in 0..=values::PERMANENT_TYPES {
         for w in [u16::from(code), u16::from(code | values::OTHER)] {
             assert_eq!(check_routine(&one(w), 0, &[]), Ok(()), "{w:#x}");
         }
@@ -184,5 +184,5 @@ fn an_index_word_the_op_cannot_read_is_refused_by_name() {
             );
         }
     }
-    assert_eq!(check_routine(&one(9), 0, &[]), Err(DISTINCT_INDEX.into()));
+    assert_eq!(check_routine(&one(16), 0, &[]), Err(DISTINCT_INDEX.into()));
 }

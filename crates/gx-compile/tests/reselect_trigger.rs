@@ -59,11 +59,15 @@ fn the_window_folds_into_the_rows_step_condition() {
     assert_eq!(format!("{:?}", t.ops), format!("{want:?}"));
 }
 
-/// Without the `OnEvent` wrapper the window would be tested on resolution
-/// too (CR 603.4): not this ability's shape, so it stays refused.
+/// Without the `OnEvent` wrapper the window is an intervening "if": the row runs the routine's own
+/// test, which the ability makes again as it resolves (CR 603.4). It is not this ability's shape.
 #[test]
-fn a_bare_step_test_is_refused() {
+fn a_bare_step_test_is_asked_twice() {
     let lead = Effect::Intervening(Cond::DuringStep(Step::DeclareAttackers));
-    let got = layout::compile(&card(lead), &Subtypes::default()).unwrap_err();
-    assert_eq!(got, "engine:intervening if DuringStep");
+    let row = layout::compile(&card(lead), &Subtypes::default()).unwrap();
+    let t = &row.triggers[0];
+    assert_eq!(t.cond.kind, gx_prog::spell::cond::TESTED);
+    // The test is the first thing its routine does.
+    let (start, end) = gx_prog::spell::tested::ops_of(t.cond.value);
+    assert_eq!((start, usize::from(end) < t.ops.len()), (0, true));
 }

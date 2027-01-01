@@ -1,0 +1,112 @@
+# Four seats. CR 603.3 (ruling 2024-02-02): a real {2}{R} 3/3 hasty legendary
+# Goblin (Oracle id 91b2520e-85b6-4e1f-88cf-a585feeb8e65) triggers whenever any
+# artifact is put into a graveyard from the battlefield, letting its controller
+# pay {R} to create a 1/1 red Goblin creature token with haste until end of
+# turn. Sacrificing an allied artifact to its own activated ability puts the
+# trigger on the stack above the team-counter ability: paying {R} creates the
+# hasty 1/1 Goblin first so it also receives the +1/+1 counter and attacks for
+# 2 immediately. When p2's artifact is later destroyed, the ability triggers
+# again and p1 declines to pay.
+scenario real-std-artifact-dies-pay-red-haste-goblin-91b2520e-a2
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger artifact-dies token haste
+def "Stand-in Baron" oracle 91b2520e-85b6-4e1f-88cf-a585feeb8e65
+def "Stand-in Bauble" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+def "Stand-in Shatter" oracle 84d32e68-72b9-432d-a023-7bc6a26b8ad0
+
+[setup]
+card p1 battlefield "Stand-in Baron" as @baron
+card p1 battlefield "Stand-in Bauble" as @p1_art
+card p2 battlefield "Stand-in Bauble" as @p2_art
+card p1 hand "Stand-in Shatter" as @shatter
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{R}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @baron ability 0 sacrifice @p1_art
+
+[expect]
+zone @p1_art graveyard
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+token @gob "1/1 Goblin"
+has-keyword @gob haste
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @baron +1/+1 1
+counter @gob +1/+1 1
+power @gob 2
+toughness @gob 2
+
+[actions]
+p1 cast @shatter target @p2_art
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @p2_art graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+tokens p1 1 creature
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @gob p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 38

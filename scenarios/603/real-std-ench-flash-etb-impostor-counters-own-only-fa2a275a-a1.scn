@@ -1,0 +1,75 @@
+# Four seats. CR 603.3 (ruling 2024-02-02): a real black flash enchantment
+# (Oracle id fa2a275a-a28b-45cd-b8ca-a93247ff59bc) triggers on entry to put an
+# impostor counter on each creature its controller controls. Flashed in on p2's
+# turn, it marks p1's two Bears and leaves p2's Bear untouched; when p2 then
+# destroys one of p1's marked Bears, the impostor counter enables the second
+# trigger to exile it and return a 3/3 Centaur from p1's graveyard.
+scenario real-std-ench-flash-etb-impostor-counters-own-only-fa2a275a-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger enters flash counter opponent-turn multiplayer
+def "Stand-in Masquerade" oracle fa2a275a-a28b-45cd-b8ca-a93247ff59bc
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Centaur" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Stand-in Masquerade" as @masq
+card p1 battlefield "Stand-in Bear" as @b1
+card p1 battlefield "Stand-in Bear" as @b2
+card p1 graveyard "Stand-in Centaur" as @gy
+card p2 battlefield "Stand-in Bear" as @foe
+card p2 hand "Stand-in Bolt" as @bolt
+mana p1 {3}{B}
+mana p2 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 cast @masq
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @masq battlefield
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+counter @b1 impostor 1
+counter @b2 impostor 1
+counter @foe impostor 0
+
+[actions]
+p2 cast @bolt
+p2 choose target @b1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose target @gy
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @b1 exile
+zone @gy battlefield
+counter @b2 impostor 1

@@ -1,0 +1,37 @@
+# Cards discarded for mana raise what a creature adds for each creature card of the graveyard.
+scenario highest-x-stays-offered-when-discards-raise-graveyard-mana
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag payment oracle multiplayer
+def "X Spell" oracle 6fa90258-3c9f-4723-880f-31871c0772e0
+def "Test Imp" oracle ba95f24d-42da-48ce-bcf1-1b7c4b3c45b5
+def "Test Warlock" oracle b52148c3-fe97-4cc0-a814-a5a0f5d426f6
+def "Test Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Test Big" oracle 9e4fa592-71f8-4c71-8c91-78e6326cd736
+
+[setup]
+card p1 hand "X Spell" as @sp
+card p1 hand "Stand-in Bear" x 2
+card p1 battlefield "Test Imp"
+card p1 battlefield "Test Warlock"
+card p1 battlefield "Test Fen"
+card p1 graveyard "Stand-in Bear"
+card p2 battlefield "Stand-in Bear"
+card p2 battlefield "Test Big"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sp
+
+[expect]
+offered amount 2
+offered amount 5
+decision p1 choose

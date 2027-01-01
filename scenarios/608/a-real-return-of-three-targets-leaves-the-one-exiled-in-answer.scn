@@ -1,0 +1,39 @@
+# Four seats. A real sorcery (Oracle id dcc51bcb-a61e-471f-8a01-7fcbc069fcba) puts up to one target artifact, land
+# and enchantment card from its controller's graveyard onto the battlefield. The artifact card leaves the
+# graveyard before that: it is no legal target, the land alone comes back (CR 608.2b).
+scenario a-real-return-of-three-targets-leaves-the-one-exiled-in-answer
+cites 608.1
+source cr-rule 608.1
+seats 4
+format commander
+tag oracle multiplayer target illegal
+def "Stand-in Rite" oracle dcc51bcb-a61e-471f-8a01-7fcbc069fcba
+def "Stand-in Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Relic" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
+
+[setup]
+card p1 hand "Stand-in Rite" as @s
+card p1 graveyard "Stand-in Relic" as @a
+card p1 graveyard "Stand-in Grove" as @l
+mana p1 {W}{W}{U}{U}{B}{B}{R}{R}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @a target @l
+p1 op MOVE @a exile
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l battlefield
+has-type @l creature
+power @l 5
+zone @a exile
+stack 0

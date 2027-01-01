@@ -1,0 +1,86 @@
+# CR 603.3, 607.2a (ruling 2025-04-04): a real {W}{B}{G} 3/3 deathtouch Djinn
+# (Oracle id 3a38bf69-511f-4851-870f-8a65641d832e) triggers on entry to have
+# target opponent reveal their hand and optionally exile a nonland card from
+# it, then creates an X/X Spirit token for that card's owner when it leaves.
+# Targeting p2 offers only the 3-MV creature (not a land) in p2's hand; when
+# p3 later kills the Djinn, p2 receives a 3/3 Spirit token. Four seats.
+scenario real-std-etb-exile-nonland-from-foe-hand-ltb-token-3a38bf69-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger enters hand-exile linked-ability token
+def "Stand-in Djinn" oracle 3a38bf69-511f-4851-870f-8a65641d832e
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Cent" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 hand "Stand-in Djinn" as @djinn
+card p2 hand "Stand-in Wood" as @land
+card p2 hand "Stand-in Cent" as @cent
+card p3 hand "Stand-in Doom" as @kill
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {W}{B}{G}
+mana p3 {1}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @djinn
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose p2
+offered choose p3
+not-offered choose p1
+
+[actions]
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @cent
+not-offered choose @land
+offered choose done
+
+[actions]
+p1 choose @cent
+
+[expect]
+zone @cent exile
+zone @land hand
+
+[actions]
+p1 pass
+p2 pass
+p3 cast @kill target @djinn
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @djinn graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @spir "3/3 Spirit"
+controller @spir p2

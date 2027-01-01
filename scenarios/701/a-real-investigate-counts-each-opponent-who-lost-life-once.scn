@@ -1,0 +1,32 @@
+# At its controller's end step a creature investigates for each opponent who lost life this turn: p2 lost life twice
+# and p3 once, which is two Clues; its controller's own loss does not count (CR 701.16a). Four seats.
+scenario a-real-investigate-counts-each-opponent-who-lost-life-once
+cites 701.16a
+source cr-rule 701.16a
+seats 4
+format commander
+tag oracle multiplayer
+def "Card A" oracle d4f5748f-bb0e-4c48-8802-45a7ad5a80a4
+
+[setup]
+card p1 battlefield "Card A" as @m
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main2
+priority p1
+
+[actions]
+p1 op LOSE_LIFE p2 1
+p1 op LOSE_LIFE p2 1
+p1 op LOSE_LIFE p3 1
+p1 op LOSE_LIFE p1 1
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2 artifact

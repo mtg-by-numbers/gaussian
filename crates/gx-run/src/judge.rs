@@ -40,7 +40,7 @@ use gx_core::control::Decision;
 use gx_core::legal::{class, class_of};
 use gx_policy::seed::{self, decision_seed};
 use gx_policy::{Hbot, WithFacts};
-use gx_search::determinise::Redeal;
+use gx_search::determinise::{Redeal, draw_answers};
 use gx_search::eval::Spec;
 use gx_search::sim::{Config, Never, Root, SearchCtx, flat};
 use gx_search::tree;
@@ -205,6 +205,9 @@ pub fn playouts(p: &Playouts<'_>, t: &Tables, seed: u64, live: &mut Live, cands:
             live.dec.answerer,
             ws,
         );
+        if dealt.is_ok() && redeal.has_secrets() {
+            draw_answers(&mut world.g, &t.book, live.dec.answerer, ws);
+        }
         if dealt.is_err() || world.codes(t) != listed {
             continue;
         }

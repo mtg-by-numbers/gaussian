@@ -1,0 +1,51 @@
+# A real artifact creature (Oracle id e123fd7d) draws a card for {2} and two +1/+1 counters taken off the artifacts of its
+# player. The mana comes from an artifact that sacrifices a creature
+# (Oracle id 4d18bcba); of two that hold two counters either one can go (CR 118.3, 602.2b).
+scenario a-creature-given-up-for-mana-leaves-counters-on-another-for-the-cost
+cites 118.3 602.2b
+source cr-rule 118.3
+seats 4
+format commander
+tag activate cost counters oracle
+def "Stand-in Weaver" oracle e123fd7d-ace9-48a4-9510-eedcc837d8e8
+def "Stand-in Golem" oracle ba48a1a6-a53f-4e7e-881a-472637a3a007
+def "Stand-in Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+
+[setup]
+card p1 battlefield "Stand-in Weaver" as @a counter +1/+1 2
+card p1 battlefield "Stand-in Golem" as @b counter +1/+1 2
+card p1 battlefield "Stand-in Altar" as @altar
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @a 1
+
+[actions]
+p1 activate @a ability 1
+p1 activate @altar ability 0
+p1 choose @b
+
+[expect]
+zone @b graveyard
+pool p1 2
+counter @a +1/+1 2
+
+[actions]
+p1 choose done
+
+[expect]
+decision p1 choose
+offered choose @a
+
+[actions]
+p1 choose @a
+p1 choose @a
+
+[expect]
+counter @a +1/+1 0
+decision p1 priority

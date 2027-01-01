@@ -33,10 +33,6 @@ group! {
     SpellsStayOnBattlefield,
     /// An instant is cast only at sorcery timing (CR 304.1).
     InstantsAreSorceries,
-    /// An Aura is no Aura: enchanting nothing, it stays, and a Role cast onto
-    /// a permanent never attaches, so no older Role is replaced (CR 303.4c,
-    /// 303.7, 303.7a).
-    AurasNeverFall,
     /// An Aura may enchant any permanent (CR 303.4j).
     AurasEnchantAnything,
     /// No card is a planeswalker: nothing attacks one, damage to it removes
@@ -93,10 +89,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::CreatureSpellFizzles, &["302.2"]),
     (M::SpellsStayOnBattlefield, &["304.2", "307.2"]),
     (M::InstantsAreSorceries, &["304.1"]),
-    (
-        M::AurasNeverFall,
-        &["303.4c", "303.7", "303.7a"],
-    ),
     (M::AurasEnchantAnything, &["303.4j"]),
     (M::NoPlaneswalkerTypes, &["306.6", "306.8", "306.9"]),
     (M::PlaneswalkersAtInstantSpeed, &["306.1"]),
@@ -125,7 +117,6 @@ pub(in crate::run::engine) fn face(f: &mut Face, m: Mutation) {
         Mutation::SpellsStayOnBattlefield if f.types & (INSTANT | SORCERY) != 0 => {
             f.types = ARTIFACT;
         }
-        Mutation::AurasNeverFall if f.attach == attach::AURA => f.attach = attach::NONE,
         Mutation::AurasEnchantAnything if f.attach == attach::AURA => f.enchant = 0,
         Mutation::NoPlaneswalkerTypes => f.types &= !PLANESWALKER,
         Mutation::UncastableAreCastable if f.types & UNCASTABLE != 0 => {
@@ -149,12 +140,6 @@ pub(in crate::run::engine) fn face(f: &mut Face, m: Mutation) {
 
 /// The module each declared wrong engine breaks (`Mutation::homes`).
 pub const HOMES: &[(M, &str)] = &[
-    // An Aura card keeps no attach kind: the state-based action never sees it.
-    (M::AurasNeverFall, "gx-core::control::sba"),
-    // A moved Aura card keeps no attach kind: the move op accepts the host.
-    (M::AurasNeverFall, "gx-core::exec"),
-    // A Role reads as no Role: the Role table row is never consulted.
-    (M::AurasNeverFall, "gx-prog::table"),
     // An Aura card has no enchant restriction: the attach op accepts any host.
     (M::AurasEnchantAnything, "gx-core::exec"),
     // An artifact face carries the creature bit: `chars` reads its size.

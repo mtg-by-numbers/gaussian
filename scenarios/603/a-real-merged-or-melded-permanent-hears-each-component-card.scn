@@ -1,0 +1,291 @@
+# CR 731.3, 713.8, 603.2c, 603.10a. Four seats:
+# 1. Creature card mutated UNDER a token dies -> c81d1890 (creature card into opponent's GY)
+#    triggers ONCE (p1 life 41, no trigger-order choice; kills both top-only and multiplier).
+# 2. Melded pair (Land 0e735ba6 + Creature 7cb29569 -> f4905c40) dies -> 0e3246ef (land card)
+#    triggers ONCE (p2 life 41) and c81d1890 (creature card) triggers ONCE (p1 life 42).
+# 3. Two creature cards mutated together die -> aeee8308 ("that many") gets +2/+2 counters,
+#    and 994e27e1 ("exile that card") exiles BOTH component cards from the graveyard.
+# 4. Black card over blue card, then blue card over black card, each dying -> 4681bcc2 (black
+#    card into opponent's GY) triggers ONCE each time (not twice, not zero).
+scenario a-real-merged-or-melded-permanent-hears-each-component-card
+cites 603.1
+source cr-rule 731.3
+seats 4
+format commander
+tag trigger zone graveyard mutate meld token oracle multiplayer
+def "Creature GY Watcher" oracle c81d1890-e741-49ec-a6ce-86c27fd4d502
+def "Land GY Watcher" oracle 0e3246ef-e0b4-49bc-a715-b69c4b6be461
+def "Counted GY Grower" oracle aeee8308-76aa-4ed5-b7b2-04fb9e29c676
+def "GY Exile Watcher" oracle 994e27e1-0bff-47c9-a1e6-b9e3ae4ffb1e
+def "Black GY Drawer" oracle 4681bcc2-8a46-44cd-8b04-6ab140904dea
+def "Mutate Card" oracle 0b718d21-6873-4613-ad15-660d30527fcd
+def "Black Bear" oracle 46bfdcec-7cdc-413e-aa77-ed98b64f147b
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Meld Land" oracle 0e735ba6-7fd1-4d12-b20c-21525dc1e2b5
+def "Meld Partner" oracle 7cb29569-48e1-4782-9906-fad155ebfafe
+def "Whole Beast" oracle f4905c40-003e-4992-b8d7-3f07ba09c686
+def "Destroy Spell" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Black Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Creature GY Watcher" as @cm
+card p2 battlefield "Land GY Watcher" as @lm
+card p2 battlefield "Counted GY Grower" as @grow
+card p1 battlefield "Black GY Drawer" as @bdraw
+card p1 battlefield "Black Mire" as @m1
+card p1 battlefield "Black Mire" as @m2
+card p1 battlefield "Black Mire" as @m3
+card p1 battlefield "Black Mire" as @m4
+card p2 battlefield "Blue Isle" as @i1
+card p2 battlefield "Blue Isle" as @i2
+card p2 battlefield "Stand-in Bear" token as @tok
+card p2 battlefield "Meld Land" as @ml
+card p2 battlefield "Meld Partner" as @mp
+card p2 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Black Bear" as @bb1
+card p2 battlefield "Black Bear" as @bb2
+card p2 hand "Mutate Card" as @oc1
+card p2 hand "Mutate Card" as @oc2
+card p2 hand "Mutate Card" as @oc3
+card p2 hand "Mutate Card" as @oc4
+card p1 hand "GY Exile Watcher" as @pvoid
+card p1 hand "Destroy Spell" as @k1
+card p1 hand "Destroy Spell" as @k2
+card p1 hand "Destroy Spell" as @k3
+card p1 hand "Destroy Spell" as @k4
+card p1 hand "Destroy Spell" as @k5
+mana p1 {10}{B}{B}{B}{B}{B}{B}{B}{B}{B}{B}{B}
+mana p2 {10}{U}{U}{U}{U}{R}{R}
+await @whole "Whole Beast"
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p2 main2
+priority p2
+
+# 1. @oc1 (creature card) mutated UNDER @tok (token) dies -> @cm triggers ONCE (p1 life 41),
+#    @grow ("that many") gets +1/+1 counter. Kills both top-only and multiplier on expectation.
+[actions]
+p2 cast @oc1 face 1 target @tok
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose 0
+p2 pass
+p3 pass
+p4 pass
+p1 cast @k1 target @tok
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @oc1 graveyard
+life p1 41
+counter @grow +1/+1 1
+stack 0
+
+# 2. Melded pair (@ml Land + @mp Creature -> @whole) dies -> @lm gains 1 (p2 life 41),
+#    @cm gains 1 (p1 life 42), @grow gets +1/+1 (total 2).
+[actions]
+p2 activate @ml ability 2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose @mp
+p2 pass
+p3 pass
+p4 pass
+p1 cast @k2 target @whole
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose ordered-ordinals 1 2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @ml graveyard
+zone @mp graveyard
+life p1 42
+life p2 41
+counter @grow +1/+1 2
+stack 0
+
+# 3. Black over blue (@bb1 over @oc3) dies -> @bdraw triggers ONCE (p1 draws 1 -> hand grows by 1).
+[actions]
+p2 cast @oc3 face 1 target @bb1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @k3 target @bb1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose ordered-ordinals 1 2 3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose yes
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 library 9
+life p1 43
+counter @grow +1/+1 4
+stack 0
+
+# 4. Blue over black (@oc4 over @bb2) dies -> @bdraw triggers ONCE (p1 draws 1 -> library 8).
+[actions]
+p2 cast @oc4 face 1 target @bb2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose 1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @k4 target @bb2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose ordered-ordinals 1 2 3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose yes
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 library 8
+life p1 44
+counter @grow +1/+1 6
+stack 0
+
+# 5. Now cast @pvoid, whose trigger exiles each card a graveyard gets, on p1's turn,
+#    then destroy 2-card merged creature (@bear + @oc2) -> @grow gets +2/+2 (total 8) and
+#    @pvoid exiles BOTH @bear and @oc2.
+[actions]
+p2 pass-to p1 main1
+p1 activate @m1 ability 0
+p1 cast @pvoid
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+p2 activate @i1 ability 0
+p2 activate @i2 ability 0
+p2 cast @oc2 face 1 target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose 0
+p2 pass
+p3 pass
+p4 pass
+p1 activate @m2 ability 0
+p1 activate @m3 ability 0
+p1 activate @m4 ability 0
+p1 cast @k5 target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose ordered-ordinals 1 2 3 4 5
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @bear exile
+zone @oc2 exile
+counter @grow +1/+1 8
+life p1 46
+stack 0

@@ -86,8 +86,8 @@ fn a_drain_gains_the_difference_of_the_life_totals() {
 }
 
 /// "Each opponent draws a card; you draw a card for each card drawn this way":
-/// the cards every player drew this turn, before and after the draws (CR 121.6: a card that a
-/// replacement put into a hand was not drawn).
+/// the cards each opponent drew this turn, before and after the draws (CR 121.6: a card that a
+/// replacement put into a hand was not drawn; CR 614.6: nor was one that you drew in their place).
 #[test]
 fn a_draw_counts_the_cards_drawn() {
     let draw = Effect::Draw(opponents(), Value::Fixed(1));
@@ -97,13 +97,17 @@ fn a_draw_counts_the_cards_drawn() {
         &got,
         &[
             "LOAD r0, #0",
-            "GET_TALLY r2, ctx.controller, #258",
+            "FOR_EACH_SEAT r1, #1, #5",
+            "GET_TALLY r2, r1, #2",
             "SUB r0, r0, r2",
-            "FOR_EACH_SEAT r3, #1, #6",
+            "NEXT #1",
+            "FOR_EACH_SEAT r3, #1, #8",
             "DRAW r3, #1",
-            "NEXT #3",
-            "GET_TALLY r2, ctx.controller, #258",
+            "NEXT #5",
+            "FOR_EACH_SEAT r1, #1, #12",
+            "GET_TALLY r2, r1, #2",
             "ADD r0, r0, r2",
+            "NEXT #8",
             "MAX r0, r0, #0",
             "DRAW ctx.controller, r0",
         ],
@@ -150,10 +154,10 @@ fn a_read_of_no_amount_refuses() {
 }
 
 /// "Deals 1 damage to each opponent; you gain life equal to the damage dealt
-/// this way": a player's damage lowers life, so the drop in every seat's life
-/// total is the amount (CR 120.3a, 608.2c).
+/// this way": the amount is what the damage step dealt, which its set keeps, and no difference of life
+/// totals (CR 120.3, 608.2c).
 #[test]
-fn damage_to_players_reads_as_the_life_it_took() {
+fn damage_to_players_reads_as_the_damage_dealt() {
     let hit = Effect::Damage {
         to: gx_ir::effect::Recipient::Players(opponents()),
         amount: Value::Fixed(1),
@@ -161,28 +165,27 @@ fn damage_to_players_reads_as_the_life_it_took() {
     let gain = Effect::GainLife(you(), num(Expr::Performed(0)));
     let got = compile(vec![hit, gain]).expect("compiles");
     let ops: Vec<&str> = got.lines().collect();
-    assert_eq!(ops[0], "LOAD r0, #0", "{got}");
+    assert!(ops[1].starts_with("COLLECT_NEXT #"), "{got}");
     assert!(got.contains("DEAL_DAMAGE ctx.self"), "{got}");
-    assert!(got.contains("MAX r0, r0, #0"), "{got}");
-    assert!(
-        got.ends_with("GAIN_LIFE ctx.controller, r0\nRET\n")
-            || got.contains("GAIN_LIFE ctx.controller, r0"),
-        "{got}"
-    );
+    dealt_is_gained(&got);
 }
 
-/// Damage to an object is marked damage, not life: its read still refuses.
+/// The one read of the damage dealt (`prop::DEALT`) is the life gained.
+fn dealt_is_gained(got: &str) {
+    let get = format!("GET r1, ctx.controller, #{}\n", gx_prog::filter::prop::DEALT);
+    assert!(got.contains(&(get + "GAIN_LIFE ctx.controller, r1")), "{got}");
+    assert_eq!(got.matches("GET").count(), 1, "{got}");
+}
+
+/// The damage dealt to a target is read as any other, whatever the target is (CR 120.3, 608.2c).
 #[test]
-fn damage_to_a_target_refuses_the_read() {
+fn damage_to_a_target_reads_as_the_damage_dealt() {
     let hit = Effect::Damage {
         to: gx_ir::effect::Recipient::Target(0),
         amount: Value::Fixed(1),
     };
     let gain = Effect::GainLife(you(), num(Expr::Performed(0)));
-    assert_eq!(
-        compile(vec![hit, gain]).expect_err("refuses"),
-        "compile:performed amount"
-    );
+    dealt_is_gained(&compile(vec![hit, gain]).expect("compiles"));
 }
 
 /// CR 700.8: "you gain life equal to the size of your party" is one `GET` of
@@ -195,9 +198,9 @@ fn a_party_size_is_one_get_of_the_seat() {
 }
 
 /// "Deals 4 damage to target creature; you gain life equal to the damage dealt
-/// this way": the damage marked on the target before and after (CR 120.3e).
+/// this way": the damage dealt, more than its toughness too (CR 120.3, 608.2c).
 #[test]
-fn damage_to_a_creature_reads_as_the_damage_it_marked() {
+fn damage_to_a_creature_reads_as_the_damage_dealt() {
     let hit = Effect::Damage {
         to: Recipient::Target(0),
         amount: Value::Fixed(4),
@@ -216,9 +219,7 @@ fn damage_to_a_creature_reads_as_the_damage_it_marked() {
     let c = routine::compile(&b, &Subtypes::default()).expect("compiles");
     let mut got = String::new();
     gx_prog::op::disassemble(&c.ops, &mut got).expect("disassembles");
-    let get = format!("GET r3, r0, #{}", gx_prog::filter::prop::DAMAGE);
-    assert_eq!(got.matches(&get).count(), 2, "{got}");
-    assert!(got.contains("SUB r1, r1, r3") && got.contains("ADD r1, r1, r3"), "{got}");
+    dealt_is_gained(&got);
 }
 
 /// CR 309.7: the completed-dungeon count is one `GET` of the seat's `DUNGEONS_DONE`
@@ -286,4 +287,88 @@ fn a_read_after_an_arm_of_two_steps_refuses() {
     ];
     let read = Effect::LoseLife(you(), num(Expr::Performed(0)));
     assert!(compile(vec![arm(then), read]).is_err());
+}
+
+/// "For each opponent, that player loses 2 life. You gain life equal to the life lost this way": the
+/// one step of a loop over players is measured around the whole loop (CR 608.2c), and a draw there
+/// by the cards drawn, never by life.
+#[test]
+fn a_step_in_a_loop_over_players_is_measured_around_the_loop() {
+    let each = |step: Effect| {
+        Effect::ForEachPlayer(Box::new(gx_ir::players::ForEach {
+            binding: 0,
+            seats: gx_ir::players::Seats::Opponents,
+            body: vec![step],
+        }))
+    };
+    let one = || PlayerSet::One(PlayerRef::Bound(0));
+    let gain = || Effect::GainLife(you(), num(Expr::Performed(0)));
+    let lost = compile(vec![each(Effect::LoseLife(one(), Value::Fixed(2))), gain()]);
+    let lost = lost.expect("compiles");
+    let at = |s: &str, got: &str| got.lines().filter(|l| l.contains(s)).count();
+    assert_eq!((at("#6", &lost), at("GET_TALLY", &lost)), (2, 0), "{lost}");
+    let drew = compile(vec![each(Effect::Draw(one(), Value::Fixed(1))), gain()]);
+    let drew = drew.expect("compiles");
+    assert_eq!(at("GET_TALLY", &drew), 2, "{drew}");
+}
+
+/// CR 700.2a: in a mode, "this way" names an effect by its place in that mode.
+#[test]
+fn a_mode_reads_the_amount_of_its_own_effect() {
+    let mode = |n| {
+        let draw = Effect::Draw(you(), Value::Fixed(n));
+        (0, vec![draw, Effect::LoseLife(you(), num(Expr::Performed(0)))])
+    };
+    let modal = gx_ir::modal::Modal {
+        modes: vec![mode(1), mode(2)],
+    };
+    let got = compile(vec![Effect::Modal(Box::new(modal))]).expect("compiles");
+    let reads = got.lines().filter(|l| l.starts_with("GET_TALLY")).count();
+    assert_eq!(reads, 4, "{got}");
+}
+
+/// CR 608.2h: "if you sacrificed a Forest this way" is counted before the sacrifice; one that a
+/// "may" can skip counts in a register that no line names before, so that a "no" reads 0.
+#[test]
+fn what_was_sacrificed_is_counted_before_it_goes() {
+    use gx_ir::filter::{CardType, ObjSet};
+    let give = || Effect::Sacrifice {
+        players: you(),
+        set: ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: Filter::Any,
+        },
+        one: true,
+    };
+    let lands = || ObjSet::MovedWhere(0, Box::new(Filter::Type(CardType::Land)));
+    let gain = || Effect::GainLife(you(), Value::Count(Box::new(lands())));
+    let got = compile(vec![give(), gain()]).expect("compiles");
+    let at = |s: &str| got.lines().position(|l| l.starts_with(s)).expect(s);
+    assert!(at("TEST") < at("MOVE_SET"), "{got}");
+    let lose = Effect::LoseLife(you(), Value::Fixed(1));
+    let may = compile(vec![Effect::May(vec![lose, give()]), gain()]);
+    let may = may.expect("compiles");
+    let sum = may.lines().find(|l| l.starts_with("ADD")).expect("counts");
+    let count = sum.split([' ', ',']).nth(1).expect("a register");
+    let first = may.lines().position(|l| l.contains(count));
+    let load = format!("LOAD {count}, #0");
+    assert!(may.contains("JUMP"), "a no skips the count: {may}");
+    assert_eq!(first, may.lines().position(|l| l == load), "{may}");
+}
+
+/// The draws of a part of the players that no count reads are refused, not read as everybody's (CR 614.6).
+#[test]
+fn a_draw_of_some_other_players_is_refused() {
+    for who in [
+        PlayerSet::Opponents(PlayerRef::EventSubject),
+        PlayerSet::OpponentsExcept(PlayerRef::EventSubject),
+    ] {
+        let draw = Effect::Draw(who, Value::Fixed(1));
+        let gain = Effect::GainLife(you(), num(Expr::Performed(0)));
+        assert_eq!(
+            compile(vec![draw, gain]).expect_err("refused"),
+            "engine:cards drawn this way by some players"
+        );
+    }
 }

@@ -1,0 +1,54 @@
+# Nineteen creatures and the one with the ability, which is tapped, are one short of a waterbend cost of {20} (CR 701.67a).
+scenario waterbend-201b8936-is-one-short-with-nineteen
+cites 701.67 701.67a
+source cr-rule 701.67a
+seats 4
+format commander
+tag cost waterbend oracle multiplayer
+def "Card Under Test" oracle 201b8936-18f4-4881-a1d4-c308cf3832bf
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card Under Test" as @c back-face tapped
+card p1 battlefield "Stand-in Bear" as @h1
+card p1 battlefield "Stand-in Bear" as @h2
+card p1 battlefield "Stand-in Bear" as @h3
+card p1 battlefield "Stand-in Bear" as @h4
+card p1 battlefield "Stand-in Bear" as @h5
+card p1 battlefield "Stand-in Bear" as @h6
+card p1 battlefield "Stand-in Bear" as @h7
+card p1 battlefield "Stand-in Bear" as @h8
+card p1 battlefield "Stand-in Bear" as @h9
+card p1 battlefield "Stand-in Bear" as @h10
+card p1 battlefield "Stand-in Bear" as @h11
+card p1 battlefield "Stand-in Bear" as @h12
+card p1 battlefield "Stand-in Bear" as @h13
+card p1 battlefield "Stand-in Bear" as @h14
+card p1 battlefield "Stand-in Bear" as @h15
+card p1 battlefield "Stand-in Bear" as @h16
+card p1 battlefield "Stand-in Bear" as @h17
+card p1 battlefield "Stand-in Bear" as @h18
+card p1 battlefield "Stand-in Bear" as @h19
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @c 0
+
+[actions]
+p1 op ADD_MANA p1 75008
+
+[expect]
+offered activate @c 0
+
+[actions]
+p1 activate @c
+
+[expect]
+decision p1 choose
+offered convoke

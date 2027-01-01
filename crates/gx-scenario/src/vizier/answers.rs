@@ -71,6 +71,7 @@ impl Driver<'_> {
             return Ok(false);
         }
         self.apply(by, Verb::Choose, vec![Arg::Word("done".into())])?;
+        self.auto_choice.words.closed = true;
         Ok(true)
     }
 
@@ -178,20 +179,29 @@ impl Driver<'_> {
         if slot.is_none_or(|s| self.auto_choice.explicit_slots.contains(&s)) {
             return false;
         }
-        let now = read
-            .zones
-            .iter()
-            .filter(|z| z.0 == crate::dsl::Zone::Battlefield)
-            .flat_map(|z| &z.2)
-            .find(|o| o.controller == by as u8 && o.handles.contains(&handle))
-            .map_or(0, plus_one_count);
+        let mine = |o: &&ObjectRead| o.controller == by as u8 && o.types & (1 << 3) != 0;
+        let creatures = || {
+            (read.zones.iter())
+                .filter(|z| z.0 == crate::dsl::Zone::Battlefield)
+                .flat_map(|z| &z.2)
+                .filter(mine)
+        };
+        let Some(o) = creatures().find(|o| o.handles.contains(&handle)) else {
+            return false;
+        };
+        let now = plus_one_count(o);
         // A creature that was not there before was not on the list.
         let Some(before) = self.auto_choice.plus_one.get_mut(&handle) else {
             return false;
         };
         let more = now > *before;
-        *before = now;
-        more
+        // It was the only one that could be chosen: no other has as little toughness as it had.
+        let had = o.toughness - i16::try_from(now.saturating_sub(*before)).unwrap_or(i16::MAX);
+        let least = (creatures().filter(|c| c.slot != o.slot)).all(|c| c.toughness > had);
+        if more && least {
+            *before = now;
+        }
+        more && least
     }
 
     /// The pick of a manifest dread that had one card to look at: the engine
@@ -224,6 +234,13 @@ impl Driver<'_> {
                 && o.handles.contains(&handle)
         });
         if !manifested || self.auto_choice.consumed_slots.contains(&slot) {
+            return false;
+        }
+        // Manifested by the action just made, as the last card of the library.
+        let library =
+            (read.zones.iter()).find(|z| z.0 == crate::dsl::Zone::Library && z.1 == Some(by as u8));
+        let last = library.is_none_or(|z| z.2.is_empty());
+        if self.auto_choice.plus_one.contains_key(&handle) || !last {
             return false;
         }
         self.auto_choice.consumed_slots.push(slot);

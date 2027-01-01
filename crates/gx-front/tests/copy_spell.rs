@@ -79,6 +79,7 @@ fn copy_of(spell: ObjRef, controller: PlayerRef, n: i32) -> Effect {
         controller,
         times: Num::Fixed(n),
         retarget: true,
+        except: gx_ir::tokens::CopyExcept::default(),
     }))
 }
 
@@ -118,6 +119,7 @@ fn event_subject_same_targets_and_counted_times_lower() {
             controller: PlayerRef::You,
             times: Num::Expr(Box::new(Expr::CommanderCasts(PlayerRef::You))),
             retarget: false,
+            except: gx_ir::tokens::CopyExcept::default(),
         }))]
     );
 }
@@ -156,6 +158,25 @@ fn each_and_to_lower_to_one_effect_that_asks_nothing() {
     assert!(lower::lower(&face_rec(&spell(&two))).unwrap_err().contains("copy spell times"));
 }
 
+/// CR 707.9, 707.10: the exceptions are those a token copy has, read by the same reader; one it
+/// does not know keeps its name, and a copy that takes its target has none.
+#[test]
+fn a_copy_with_an_exception_lowers_and_one_that_takes_its_target_refuses() {
+    let plain = |targets: &str| copy(YOU, TARGET, targets, ONE, r#"[{"args":["Legendary"],"kind":"RemoveSupertypes"}]"#);
+    let got = effects(&spell(&plain("May")));
+    let [Effect::CopySpell(x)] = got.as_slice() else {
+        panic!("one copy effect: {got:?}");
+    };
+    let want = gx_ir::tokens::CopyExcept {
+        remove_supertypes: vec![gx_ir::filter::Supertype::Legendary],
+        ..Default::default()
+    };
+    assert_eq!((&x.except, x.retarget), (&want, true));
+    let to = copy_to(&format!(r#"{{"To":{{"kind":"One","args":{SOURCE}}}}}"#), ONE);
+    let to = to.replace(r#""exceptions":[]"#, r#""exceptions":[{"args":["Legendary"],"kind":"RemoveSupertypes"}]"#);
+    assert_eq!(refusal(&to), "shape:copy spell exceptions");
+}
+
 /// Every other shape refuses by name.
 #[test]
 fn other_shapes_refuse_by_name() {
@@ -166,7 +187,6 @@ fn other_shapes_refuse_by_name() {
         (copy(YOU, TARGET, "May", &bad("4"), "[]"), "times"),
         (copy(YOU, TARGET, "May", &x, "[]"), "times"),
         (copy(YOU, TARGET, "Each", ONE, "[]"), "targets"),
-        (copy(YOU, TARGET, "May", ONE, r#"[{"kind":"NotLegendary"}]"#), "exceptions"),
         (copy(no, TARGET, "May", ONE, "[]"), "actor"),
     ];
     for (op, what) in cases {
@@ -200,6 +220,11 @@ fn a_retarget_lowers_to_a_change_of_the_spells_targets() {
     assert_eq!(
         effects(&spell(&op)),
         vec![Effect::ChangeTargets(ObjRef::Source)]
+    );
+    let that = retarget(YOU, r#"{"kind":"EventSubject"}"#, "May", "null");
+    assert_eq!(
+        effects(&spell(&that)),
+        vec![Effect::ChangeTargets(ObjRef::EventSubject)]
     );
 }
 

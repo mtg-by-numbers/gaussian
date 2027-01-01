@@ -1,0 +1,53 @@
+# A split card with fuse is given miracle for {0} in the hand. It may be cast as either half or as both for that (CR 702.94a, 702.102a,
+# 709.3a), here as both.
+scenario a-real-fuse-card-is-cast-fused-for-the-miracle-it-was-given
+cites 702.94a 702.102a
+source cr-rule 702.94a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Plain Fellow" oracle ba944437-0b55-47cb-92dc-2477ce6726c3
+def "Left and Right" oracle 2e0cd5a5-3aee-4b32-873a-e5a40bfba3e9
+def "Stand-in Bell" oracle fc8032e9-c83a-4cf9-92e1-b1d2d9642695
+
+[setup]
+autopay
+card p1 battlefield "Plain Fellow" as @f
+card p1 battlefield "Stand-in Bell" as @b
+card p1 library "Left and Right" as @m
+mana p1 {1}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 choose 2
+p1 choose @f
+p1 choose @f
+
+[expect]
+zone @m stack
+pool p1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @f 1 9

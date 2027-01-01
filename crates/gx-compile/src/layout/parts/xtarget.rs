@@ -2,7 +2,7 @@
 //! a spell's targets and an activated ability's with an `{X}` in its cost,
 //! where castability and the announcement offer only an X that leaves each
 //! such target a candidate (`gx-core::control::cast::candidates::feasible::x`).
-//! A triggered ability's target, a modal spell's and an ability whose X is not
+//! A triggered ability's target, a modal ability's and an ability whose X is not
 //! announced refuse `engine:filter number`.
 
 use gx_ir::effect::Target as IrTarget;
@@ -18,14 +18,21 @@ const NUMBER: &str = "engine:filter number";
 /// cost (CR 107.3k), a `-X` loyalty cost (CR 606.4), a tap of X (CR 602.2b) or a
 /// leg whose filter compares with X ("discard a card with mana value X").
 pub(in crate::layout) fn announces_x(l: &spell::Leg) -> bool {
+    let all = gx_prog::spell_legs::takes_all_counters(l);
     l.filter.reads_x()
-        || matches!(
-            l.kind,
-            leg::X_MANA
-                | gx_prog::spell_legs::LOYALTY_REMOVE_X
-                | gx_prog::spell_legs::TAP_UNTAPPED_X
-                | gx_prog::spell_legs::SACRIFICE_X
-        )
+        || l.part().announced()
+        || !all
+            && matches!(
+                l.kind,
+                leg::X_MANA
+                    | gx_prog::spell_legs::LOYALTY_REMOVE_X
+                    | gx_prog::spell_legs::REMOVE_COUNTERS_SELF_X
+            )
+}
+
+/// Whether the routine reads the number of leg `l` as X: one announced, or how many counters "all" were.
+pub(in crate::layout) fn has_x(l: &spell::Leg) -> bool {
+    announces_x(l) || gx_prog::spell_legs::takes_all_counters(l)
 }
 
 /// Whether the leg `l` writes a number into the ability's choice run as it is
@@ -42,6 +49,7 @@ pub(in crate::layout) fn records_x(l: &spell::Leg) -> bool {
                 | k::SACRIFICE_OTHER_TOUGHNESS
                 | k::SACRIFICE_MANA_VALUE
                 | k::SACRIFICE_OTHER_MANA_VALUE
+                | k::REMOVE_COUNTERS_SELF_X
         )
 }
 
@@ -80,7 +88,7 @@ pub(in crate::layout) fn ability_targets(
     (legs, in_modal): (&[spell::Leg], bool),
     st: &Subtypes,
 ) -> Result<(Vec<spell::Target>, u16), Refusal> {
-    let (out, extra) = targets(ts, Site::Other, in_modal, st)?;
+    let (out, extra) = targets(ts, Site::AbilityTarget, in_modal, st)?;
     if reads(&out) && !legs.iter().any(announces_x) {
         return Err(NUMBER.into());
     }
@@ -115,23 +123,24 @@ pub(in crate::layout) fn ability_modal_targets(
     Ok((modes, offsets, out, extra))
 }
 
-/// A triggered ability's targets: none may read X, which a trigger does not
-/// announce (CR 603.3d).
+/// A triggered ability's targets: none may read an announced X, which a trigger
+/// has not (CR 603.3d); [`super::super::manatrig::target_x`] judges the X of its source.
 pub(in crate::layout) fn trigger_targets(
     ts: &[IrTarget],
     in_modal: bool,
     st: &Subtypes,
 ) -> Result<(Vec<spell::Target>, u16), Refusal> {
     let (out, extra) = targets(ts, Site::TriggerTarget, in_modal, st)?;
-    if reads(&out) {
+    // CR 603.3c: a mode is judged before its ability holds the event's amount.
+    if reads(&out) || in_modal && out.iter().any(|t| t.filter.reads_event_amount()) {
         return Err(NUMBER.into());
     }
     Ok((out, extra))
 }
 
-/// A modal spell's targets are judged mode by mode, which does not mask X
-/// (CR 700.2a): none may read it.
-pub(in crate::layout) fn modal_check(modes: u8, ts: &[spell::Target]) -> Result<(), Refusal> {
+/// A modal ability's targets are judged mode by mode, which does not mask X (CR 700.2a): none may
+/// read it. A modal spell's are judged with its X (`gx-core::control::cast::modes::at_x`).
+fn modal_check(modes: u8, ts: &[spell::Target]) -> Result<(), Refusal> {
     if modes > 0 && reads(ts) {
         return Err(NUMBER.into());
     }

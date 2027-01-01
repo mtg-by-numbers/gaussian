@@ -1,9 +1,8 @@
 //! `gx-scenario::run::engine::mutant::core_word`: the wrong engines of the
 //! CORE-3 lane. A permanent that enters chooses between two words with no
 //! rules meaning (CR 614.12b, 607.2f), and only the abilities preceded by the
-//! chosen word function (CR 607.2m). Both read the choice in
-//! `program::cr2_status`'s links, so the lane needs no snapshot and no hook:
-//! only this group's mutations are active while one of them is.
+//! chosen word function (CR 607.2m). One is an engine point where the choice is tested, the other changes
+//! `program::cr2_status`'s links, so the lane needs no snapshot and no hook.
 //!
 //! - `AnchorIgnored`: every anchored ability functions whatever its object
 //!   chose, so a word nothing chose still fires its trigger (CR 607.2m).
@@ -26,14 +25,24 @@ group! {
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
-pub const ALL: &[(M, &[&str])] = &[
-    (M::AnchorIgnored, &["607.2m", "614.12b"]),
-    (M::ChosenWordShared, &["607.2f"]),
-];
+pub const ALL: &[(M, &[&str])] = &[(M::ChosenWordShared, &["607.2f"])];
+
+/// The `gx_state::mutant::on` name each engine point turns on.
+pub const POINTS: &[(M, &str)] = &[(M::AnchorIgnored, "anchor-ignored")];
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::AnchorIgnored,
+    &["607.2m", "614.12c", "611.3a"],
+    &[
+        "an-anchored-trigger-follows-the-chosen-word",
+        "a-chosen-anchor-word-ability-works-as-the-card-enters",
+        "a-real-enchantment-has-only-the-ability-of-the-word-chosen",
+        "a-real-enchantments-second-word-counts-deaths-and-returns-nothing",
+        "a-real-siege-mills-by-its-first-word-and-gives-no-land-to-play",
+    ],
+)];
 
 /// The module (or mechanism) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[

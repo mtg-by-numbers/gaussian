@@ -1,0 +1,28 @@
+scenario a-creature-of-the-type-returns-itself-for-life-edb8a6d6
+cites 118.1
+source cr-rule 118.1
+seats 4
+format commander
+tag oracle
+def "Card A" oracle edb8a6d6-9e25-4048-a842-e854eece42c2
+def "Card B" oracle 110e5695-a9df-4201-9230-99f6abe9978f
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @b hand
+life p1 38

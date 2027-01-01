@@ -1,0 +1,41 @@
+# At the beginning of combat a real creature (Oracle id 83c12f50-e5a1-479d-afab-edb0b40412f2) gives another
+# +1/+1 until end of turn or, if p1 scried or surveilled this turn, a +1/+1 counter instead. Only p2
+# surveils: no counter.
+scenario a-real-trigger-asks-whether-you-scried-or-surveilled-this-turn
+cites 701.22d 701.25d
+source cr-rule 701.22d
+seats 2
+format duel
+tag history oracle
+def "Card A" oracle 83c12f50-e5a1-479d-afab-edb0b40412f2
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 362fc643-ab76-4160-a73e-73397464db40
+def "Card D" oracle 4c9bcba6-87b5-4fb3-97ee-6fe5b739337d
+
+[setup]
+card p1 battlefield "Card A" as @scout sick
+card p1 battlefield "Card B" as @bear sick
+card p1 hand "Card C" as @scry
+card p2 hand "Card D" as @surveil
+mana p1 {1}{U}
+mana p2 {W}{U}{B}{R}{G}{2}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @surveil
+p2 pass
+p1 pass
+p2 choose done
+p1 pass
+p2 pass
+p1 choose target @bear
+p1 pass
+p2 pass
+
+[expect]
+now-counter @bear +1/+1 0
+power @bear 3

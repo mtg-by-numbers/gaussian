@@ -1,0 +1,75 @@
+# Four seats. CR 701.17c, 400.7j:
+# 036b7b89 mills 1 card; you may put a land card milled this way into your hand.
+# 1) Under 087f9ad7 (exile = public zone): land card IS found and put into hand!
+# 2) Under 6b6e4ee2 (bottom of library = hidden zone): land card is NOT found!
+scenario mill-one-land-found-in-exile-not-in-library
+cites 701.17c 400.7j
+source cr-rule 701.17c
+seats 4
+format commander
+tag oracle mill replacement public-zone hidden-zone multiplayer
+def "Mill Wall" oracle 036b7b89-e49a-4560-9de9-1d4d71f3f666
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Void" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+def "Slow Circle" oracle 6b6e4ee2-52e6-452b-af15-c90eab5fc746
+def "Stand-in Disenchant" oracle a7e97fa9-4b72-4548-b854-5be5f18a6f1a
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p1 battlefield "Mill Wall" as @w1
+card p1 battlefield "Mill Wall" as @w2
+card p2 battlefield "Stand-in Void" as @void
+card p2 hand "Stand-in Disenchant" as @dis
+card p2 hand "Slow Circle" as @wheel
+card p2 battlefield "Stand-in Plains" x 2
+card p2 battlefield "Stand-in Forest" x 2
+# Top 2 of p1's library: @l1 (Forest), @l2 (Forest).
+card p1 library "Stand-in Forest" as @l1
+card p1 library "Stand-in Forest" as @l2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+# 1) Under Rest in Peace, @l1 is exiled instead of GY -> found -> put into hand!
+p1 activate @w1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @l1
+
+[expect]
+zone @l1 hand
+
+[actions]
+# 2) Destroy @void, enchant p1 with @wheel (GY -> bottom of library, hidden zone).
+p1 pass-to p2 main1
+p2 cast @dis target @void
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @wheel target p1
+p2 choose 0
+p2 choose p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+# Pass to p1 on p2's main1 and activate @w2 -> @l2 redirected to bottom of library (hidden) -> NOT found!
+p2 pass
+p3 pass
+p4 pass
+p1 activate @w2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l2 library

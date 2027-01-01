@@ -1,0 +1,54 @@
+# CR 305.6, 707.9b: p1's artifact (64ebdd6f) enters as a copy of p2's creature land (e996cd67), except that it is an
+# artifact and no other type. With no basic land type it has no mana ability of one: it pays for a blue spell with the
+# ability the exception gives it and for no green one. A copy of the same card that is still that land does.
+scenario a-real-copy-of-a-land-creature-that-is-only-an-artifact-has-no-land-types-mana
+cites 305.6
+source cr-rule 305.6
+seats 4
+format commander
+tag land mana oracle multiplayer copy
+def "Land Creature" oracle e996cd67-739c-40f4-b276-0042acf26c71
+def "Green One" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Blue One" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+def "Shape Engine" oracle 64ebdd6f-acde-4aab-a86b-2798bad5f70c
+
+[setup]
+card p1 hand "Shape Engine" as @x
+mana p1 {4}
+card p2 battlefield "Land Creature" as @a
+card p1 hand "Green One" as @l
+card p1 hand "Blue One" as @u
+card p2 hand "Green One" as @l2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+
+[expect]
+has-type @x artifact
+not-type @x land
+not-subtype @x Forest
+not-castable @l
+castable @u
+
+[actions]
+p1 activate @x ability 1
+p1 cast @u target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @x
+zone @a hand

@@ -1,0 +1,73 @@
+# A planeswalker's ability lets p1 cast sorcery spells as though they had flash until p1's next turn (CR 601.3e, 611.2a),
+# though the planeswalker has left since. A creature card is not covered. While the planeswalker is there, p2 casts nothing in
+# p1's turn (CR 307.5).
+scenario a-real-walkers-ability-lets-sorceries-be-cast-at-any-time-until-its-controllers-next-turn
+cites 601.3e 307.5
+source cr-rule 601.3e
+seats 4
+format commander
+tag cast prohibition oracle multiplayer
+def "Hour Walker" oracle ae7604bb-4818-45a3-960c-cf3d83f15964
+def "Two Thoughts" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Far Isle" oracle 24aebda0-315f-4d2f-8bd9-00bbaf5bd76a
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 battlefield "Hour Walker" as @w counter loyalty 4
+card p1 battlefield "Far Isle" x 5
+card p1 battlefield "Green Wood" x 2
+card p1 hand "Two Thoughts" as @sorc
+card p1 hand "Moss Bear" as @bear
+card p2 hand "Moss Bear" as @theirs
+card p2 battlefield "Green Wood" x 2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main2
+priority p1
+
+[actions]
+p1 activate @w ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+now-counter @w loyalty 5
+decision p1 priority main2
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority main2
+not-castable @theirs
+
+[actions]
+p2 pass-to p2 upkeep
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority upkeep
+castable @sorc
+not-castable @bear
+
+[actions]
+p1 op MOVE @w graveyard
+
+[expect]
+castable @sorc
+not-castable @bear
+
+[actions]
+p1 pass-to p1 upkeep
+
+[expect]
+decision p1 priority upkeep
+not-castable @sorc

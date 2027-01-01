@@ -16,6 +16,7 @@ use gx_state::rng::ChanceSource;
 use crate::control::{Ctx, GameStore, StepError};
 use crate::cost::PipCost;
 
+pub(crate) mod any;
 pub mod coupled;
 pub mod multi;
 pub use coupled::{COUPLED, COUPLED_WORDS, Coupled};
@@ -69,7 +70,7 @@ pub(crate) const fn with_snow(w: u32, snow: bool) -> u32 {
 /// class `c` (`1..=127`) when bit `c` of `admit` is set.
 #[inline]
 pub fn admits(admit: u128, key: u16) -> bool {
-    let c = mana::class(key);
+    let c = typed::kind(key);
     if c == 0 || rider::is_rider(c) {
         return true;
     }
@@ -157,7 +158,7 @@ pub(crate) fn type_mask(key: u16) -> u8 {
 pub(crate) fn accepts(g: usize, key: u16, mask: u8) -> bool {
     match g {
         G_SNOW => gx_state::mutant::on("any-mana-pays-snow") || mana::attr(key) & mana::SNOW != 0,
-        G_GENERIC => mana::attr(key) & mana::GENERIC != 0,
+        G_GENERIC => mana::generic(mana::attr(key)),
         _ => (mask >> (g & 7)) & 1 != 0,
     }
 }
@@ -298,7 +299,7 @@ impl<const N: usize> Match<N> {
         // Folded away when no admitted unit carries a restriction class (`admit == 0`).
         if self.restricted
             && let Some(c) = (0..self.n()).filter(free).find(|&c| {
-                let cl = mana::class(self.key(c));
+                let cl = typed::kind(self.key(c));
                 cl != 0 && !rider::is_rider(cl)
             })
         {
@@ -309,9 +310,9 @@ impl<const N: usize> Match<N> {
         let first = gx_state::mutant::on("mana-persist-spent-first");
         let combat = 1 + 2 * u8::from(gx_state::mutant::on("mana-combat-persist-spent-last"));
         let key = |c: usize| {
-            let k = match mana::class(self.key(c)) {
-                rider::PERSIST_CLASS => 2u8,
-                rider::PERSIST_COMBAT_CLASS => combat,
+            let k = match typed::kind(self.key(c)) {
+                cl if rider::persists_turn(cl) => 2u8,
+                cl if rider::persists_combat(cl) => combat,
                 _ => 0,
             };
             if first { 3 - k } else { k }
@@ -439,7 +440,7 @@ impl Match<{ mana::CELLS }> {
         if admit == 0 {
             for ((k, l), c) in m.keys.iter_mut().zip(m.left.iter_mut()).zip(cells) {
                 *k = mana::key_of(*c);
-                let cl = mana::class(*k);
+                let cl = typed::kind(*k);
                 if cl == 0 || rider::is_rider(cl) {
                     *l = mana::count(*c);
                 }
@@ -497,6 +498,9 @@ impl Match<NODES> {
 /// pips are matched first, so what stays owed leans generic. Read only; a
 /// session calls it once per mana window it writes, never per event.
 pub fn owed(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -> Pips {
+    if any::any(admit) {
+        return any::owed(cells, pips, admit);
+    }
     let mut m = Match::of(cells, admit);
     let mut out = [0u8; 8];
     for g in 0..GROUPS {
@@ -541,6 +545,8 @@ fn plan_pips(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -> Option<[u1
     // spilling them one by one (#791).
     if admit == 0 {
         plan_with(cells, pips, 0)
+    } else if any::any(admit) {
+        flex::plan_wide(cells, pips, admit)
     } else {
         plan_with(cells, pips, admit)
     }
@@ -571,6 +577,11 @@ pub fn plan_flex<P: PipCost>(
     a: u128,
 ) -> Option<([u16; mana::CELLS], [u8; FLEX])> {
     debug_assert!(s.multi.len == 0);
+    if any::any(a) {
+        // No tap pays here (autopay), so the buckets stay as they are.
+        let (t, a) = any::plain(p, a);
+        return plan_flex(s, &t, a);
+    }
     let mut m = Match::of_supply(s, a);
     if !m.fill_cost(p) {
         return None;
@@ -649,11 +660,11 @@ fn pays_cells_unrestricted(cells: &[u32; mana::CELLS], pips: &Pips) -> bool {
             }
             gen_total += n;
         } else {
-            let class = mana::class(k);
+            let class = typed::kind(k);
             if class != 0 && !rider::is_rider(class) {
                 continue;
             }
-            let is_gen = mana::attr(k) & mana::GENERIC != 0;
+            let is_gen = mana::generic(mana::attr(k));
             if !is_gen {
                 has_non_gen = true;
                 break;
@@ -680,6 +691,9 @@ fn pays_cells_unrestricted(cells: &[u32; mana::CELLS], pips: &Pips) -> bool {
 }
 
 fn pays_cells_general(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -> bool {
+    if any::any(admit) {
+        return flex::plan_wide(cells, pips, admit).is_some();
+    }
     let mut by_type = [0u32; mana::TYPES];
     let mut non_gen = [0u32; mana::TYPES];
     let mut gen_total = 0u32;
@@ -693,7 +707,7 @@ fn pays_cells_general(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -> b
             continue;
         }
         let t = usize::from(mana::ty(k));
-        let is_gen = mana::attr(k) & mana::GENERIC != 0 && spent::colour_pays_generic(t);
+        let is_gen = mana::generic(mana::attr(k)) && spent::colour_pays_generic(t);
         if let (Some(bt), Some(ng)) = (by_type.get_mut(t), non_gen.get_mut(t)) {
             *bt += n;
             if !is_gen {
@@ -775,6 +789,9 @@ fn pays_base(s: &Supply, pips: &impl PipCost, admit: u128) -> bool {
         pays_cells(&s.cells, pips, admit)
     } else if pips.as_pips() == Some([0; 8]) {
         true
+    } else if any::any(admit) {
+        let (s, t, admit) = any::eased(s, pips, admit);
+        Match::of_supply(&s, admit).fill_cost(&t)
     } else {
         Match::of_supply(s, admit).fill_cost(pips)
     }

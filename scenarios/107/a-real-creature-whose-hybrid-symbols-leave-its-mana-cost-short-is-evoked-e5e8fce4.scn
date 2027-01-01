@@ -1,0 +1,35 @@
+# p1 has three mana of one colour and casts a creature (Oracle id e5e8fce4). Its mana cost has two hybrid symbols
+# beside its generic mana, so three mana does not pay it: p1 is not asked which cost to pay, and the first
+# question is how the first hybrid symbol of the evoke cost is paid (CR 107.4e, 118.9, 601.2b).
+scenario a-real-creature-whose-hybrid-symbols-leave-its-mana-cost-short-is-evoked-e5e8fce4
+cites 107.4e
+source cr-rule 107.4e
+seats 4
+format commander
+tag oracle cost multiplayer
+def "Test Shape" oracle e5e8fce4-c97a-4ae4-9583-003c565e3bd6
+
+[setup]
+card p1 hand "Test Shape" as @a
+mana p1 {G}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 choose 0
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+zone @a stack
+decision p1 priority
+pool p1 1

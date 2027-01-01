@@ -118,9 +118,17 @@ fn the_reference_itself_still_refuses() {
     );
 }
 
-/// The census's kind gate acknowledges the reference, so a card that uses it
-/// reaches the lowering that reads it in the pump pairing.
+/// "Double its power X times" is written as the size times `2^X - 1`: a size below zero goes down (CR
+/// 701.10c) where a number that is worked out is 0 (CR 107.1b), so it refuses by name.
 #[test]
-fn the_kind_gate_acknowledges_the_reference() {
-    assert!(gx_front::lower::LOWERED.contains(&"ObjectRef::Affected"));
+fn a_size_doubled_a_number_of_times_refuses() {
+    let num = |k: &str, a: &str| format!(r#"{{"kind":"{k}","args":{a}}}"#);
+    let (one, two) = (num("Constant", "1"), num("Constant", "2"));
+    let to_the_x = num("Exponentiate", &format!(r#"[{two},{{"kind":"AnnouncedX"}}]"#));
+    let doublings = num("Subtract", &format!("[{to_the_x},{one}]"));
+    let mul = |by: &str| num("Multiply", &format!("[{one},{by}]"));
+    let read = |v: &str| filter::number(&parse(v.as_bytes()).expect("sample JSON parses"));
+    let refused = Err("shape:a size doubled a number of times".to_owned());
+    assert_eq!(read(&mul(&doublings)), refused);
+    assert!(read(&mul(&to_the_x)).is_ok());
 }

@@ -89,6 +89,12 @@ impl Exec<'_> {
                     mixed::HAND
                 }
             }
+            choose_objs::RECIPIENT => {
+                let owner = Self::seat(g, u32::from(hand_owner), pc, op)?;
+                // `owner` rides in `a` into `resolve` and is cleared on delivery.
+                self.set(a, u32::from(owner));
+                mixed::RECIPIENT
+            }
             _ => return Err(ExecError::Operand { pc, op }),
         };
         Err(ExecError::Choose {
@@ -170,18 +176,26 @@ impl Exec<'_> {
 }
 
 /// Decodes the temporary `mixed::*` bits of a `CHOOSE_OBJS` `ExecError::Choose`
-/// `kind` into `(plain, source, hand, yard, pay_flag)`.
-fn mixed_flags(kind: u8) -> (bool, bool, bool, bool, Option<u8>) {
+/// `kind` into `(plain, source, hand, yard, recipient, pay_flag)`.
+fn mixed_flags(kind: u8) -> (bool, bool, bool, bool, bool, Option<u8>) {
     match kind & (mixed::PLAIN | mixed::SOURCE | mixed::HAND) {
-        mixed::PAY_UNLESS => (true, false, false, false, Some(mixed::PAY_UNLESS_FLAG)),
-        mixed::PAY_MAY => (true, false, false, false, Some(mixed::PAY_MAY_FLAG)),
+        mixed::RECIPIENT => (false, false, false, false, true, None),
+        mixed::PAY_UNLESS => (
+            true,
+            false,
+            false,
+            false,
+            false,
+            Some(mixed::PAY_UNLESS_FLAG),
+        ),
+        mixed::PAY_MAY => (true, false, false, false, false, Some(mixed::PAY_MAY_FLAG)),
         f => {
             let (p, s, h) = (
                 f & mixed::PLAIN != 0,
                 f & mixed::SOURCE != 0,
                 f & mixed::HAND != 0,
             );
-            (p, s, h, h && p, None)
+            (p, s, h, h && p, false, None)
         }
     }
 }
@@ -212,7 +226,7 @@ pub(super) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         super::library::posed_filter(cx, f, last, Opcode::ChooseObjs)
     {
         crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
-        let (plain, source, hand, yard, pay_flag) = mixed_flags(kind);
+        let (plain, source, hand, yard, recipient, pay_flag) = mixed_flags(kind);
         let spec = Spec {
             kind: kind & !(mixed::PLAIN | mixed::SOURCE | mixed::HAND),
             seat,
@@ -226,7 +240,10 @@ pub(super) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         crate::control::resolve::put_set(cx, f.at, mixed::SET_REG, None)?;
         // CR 608.2d: a plain choice offers every permanent that passes the
         // filter, whoever controls it, and no seat.
-        if hand {
+        if recipient {
+            let owner = regs.r.get(usize::from(reg)).copied().unwrap_or(0) as u8;
+            mixed::begin_recipient(cx, frame, owner, &filter, (source_obj, x))?;
+        } else if hand {
             let owner = regs.r.get(usize::from(reg)).copied().unwrap_or(0) as u8;
             mixed::begin_hand(cx, frame, owner, &filter, (source_obj, x), ctl, yard)?;
         } else if source {
@@ -247,7 +264,7 @@ pub(super) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         } else {
             mixed::begin(cx, frame, seat, &filter, (source_obj, x), ctl)?;
         }
-        super::forbidden::leave_out(cx, f, frame, pc, mixed::SET_REG)?;
+        super::forbidden::leave_out(cx, f, frame, (last, pc), mixed::SET_REG, regs)?;
         crate::control::choose::clamp_bounds(cx, frame)?;
         return Ok(Flow::Continue);
     }
@@ -324,6 +341,7 @@ pub(super) fn object_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
         reg,
     };
     let frame = crate::control::choose::push(cx, &spec)?;
+    super::tell_earlier(cx, (f, last), frame, regs)?;
     let among = zone == kind::SET_ZONE;
     // CR 608.2c: a choice among the cards a set register holds reads it
     // before the picks replace it.
@@ -335,7 +353,7 @@ pub(super) fn object_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
         crate::control::choose::object::within_set(cx, frame, f.at, reg)?;
         crate::control::resolve::put_set(cx, f.at, reg, None)?;
     }
-    super::forbidden::leave_out(cx, f, frame, pc, reg)?;
+    super::forbidden::leave_out(cx, f, frame, (last, pc), reg, regs)?;
     crate::control::choose::clamp_bounds(cx, frame)?;
     Ok(Flow::Continue)
 }

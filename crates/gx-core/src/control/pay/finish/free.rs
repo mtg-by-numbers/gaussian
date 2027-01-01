@@ -83,7 +83,7 @@ impl Free {
             return self.bar.bars_plain(slot);
         }
         let ab = activate::ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, i);
-        ab.is_none_or(|ab| self.bar.bars(slot, &ab))
+        ab.is_none_or(|ab| self.bar.bars(cx, slot, &ab))
     }
 }
 

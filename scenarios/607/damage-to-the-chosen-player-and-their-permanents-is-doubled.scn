@@ -1,0 +1,63 @@
+# Damage to the player chosen as the permanent entered, or to a permanent that player controls, is doubled, whoever
+# controls the damage's source. Damage to the controller, another opponent or their permanents is not, and a permanent
+# counts for who controls it now (CR 607.2d, 614.1a, 109.4).
+scenario damage-to-the-chosen-player-and-their-permanents-is-doubled
+cites 607.2d 614.1a
+source cr-rule 607.2d
+seats 4
+format commander
+tag entry choice multiplayer oracle
+def "Doubler" oracle 2f9107c5-991a-4c20-9b77-2e2fb4b9dc53
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Rock" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
+def "Swap" oracle 68227969-39cf-42cf-b3b8-cf8a04647d7e
+def "Tough" oracle 19b4cf0b-e1e4-4e50-80bc-673bc6ef8bb8
+
+[setup]
+card p1 hand "Doubler" as @d
+card p2 battlefield "Rock" as @src
+card p1 battlefield "Tough" as @mine
+card p2 battlefield "Tough" as @second
+card p3 battlefield "Tough" as @theirs
+card p3 battlefield "Bear" as @b
+card p1 hand "Swap" as @swap
+mana p1 {U}{4}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @d battlefield
+p1 choose p3
+p1 op DEAL_DAMAGE @src p3 2
+p1 op DEAL_DAMAGE @src p4 2
+p1 op DEAL_DAMAGE @src p1 2
+p1 op DEAL_DAMAGE @src @theirs 1
+p1 op DEAL_DAMAGE @src @second 1
+p1 op DEAL_DAMAGE @src @mine 1
+
+[expect]
+life p3 36
+life p4 38
+life p1 38
+damage @theirs 2
+damage @second 1
+damage @mine 1
+
+[actions]
+p1 cast @swap target @second target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DEAL_DAMAGE @src @second 1
+
+[expect]
+damage @second 3

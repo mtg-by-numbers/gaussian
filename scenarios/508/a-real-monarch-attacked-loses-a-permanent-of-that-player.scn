@@ -1,0 +1,51 @@
+# Four seats. The trigger of an Equipment, for an attack on the monarch, destroys a target of the
+# monarch: tapped, and no land (CR 508.3a). p2 is the monarch; only a tapped permanent of p2 is a
+# target.
+scenario a-real-monarch-attacked-loses-a-permanent-of-that-player
+cites 508.3a
+source cr-rule 508.3a
+seats 4
+format commander
+tag combat attack trigger oracle multiplayer
+def "Royal Spear" oracle e7a0b370-913d-4e96-8fb4-5df168405073
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Field Hound" as @a
+card p1 battlefield "Royal Spear" attached @a as @spear
+card p2 battlefield "Field Hound" as @tapped tapped
+card p2 battlefield "Field Hound" as @fresh
+card p3 battlefield "Field Hound" as @other tapped
+monarch p2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+
+[expect]
+events TriggerPend 1
+decision p1 choose
+offered choose @tapped
+not-offered choose @fresh
+not-offered choose @other
+
+[actions]
+p1 choose @tapped
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @tapped graveyard
+zone @fresh battlefield
+zone @other battlefield

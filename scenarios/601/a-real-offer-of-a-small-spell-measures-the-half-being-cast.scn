@@ -1,11 +1,11 @@
 # A real sorcery (Oracle id 5cd17347-5558-46f9-b8bb-ae5deeb1f229) offers one spell of
-# mana value 3 or less. The number is the spell's, not the card's (CR 601.3e, 715.3a).
+# mana value 3 or less. The number is the spell's, not the card's (CR 601.3e, 716.3a).
 # A creature card of mana value 5 whose Adventure has 3 (Oracle id
 # c8f6cc1f-b7e4-470d-8d48-ef848d7c1116) is offered, and only as that Adventure. A
 # creature card of mana value 1 whose Adventure has 7 (Oracle id
 # bacedc99-46d9-4757-8a27-8df77d7c2f02) is offered, and only as the creature.
 scenario a-real-offer-of-a-small-spell-measures-the-half-being-cast
-cites 601.3e 715.3a
+cites 601.3e
 source cr-rule 601.3e
 seats 2
 format duel

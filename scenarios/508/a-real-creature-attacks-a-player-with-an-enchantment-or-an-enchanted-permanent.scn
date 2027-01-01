@@ -1,0 +1,47 @@
+# A creature of p2 (Oracle id 930b48b8) can't attack unless the defending player controls an
+# enchantment or an enchanted permanent (CR 508.1c). p1 controls an Aura. p3 controls the bear it is
+# on, enchanted by an Aura another controls. p4 controls neither. The Aura leaves after
+# attacks: it goes on attacking (CR 508.1).
+scenario a-real-creature-attacks-a-player-with-an-enchantment-or-an-enchanted-permanent
+cites 508.1c
+source cr-rule 508.1c
+seats 4
+format commander
+tag combat evasion oracle multiplayer
+def "Stand-in Hunter" oracle 930b48b8-dbd1-4109-9eaa-7d7e9a04fa5b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Trail" oracle 5d13386e-faac-4440-96c3-11c60872ceec
+def "Stand-in Post" oracle 1945e165-7636-4727-89ba-3811251ef175
+
+[setup]
+card p2 battlefield "Stand-in Post" as @post
+card p2 battlefield "Stand-in Hunter" as @hunter
+card p3 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Trail" attached @bear as @trail
+card p4 battlefield "Stand-in Bear" as @plain
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 attackers
+not-offered attack @post p1
+offered attack @hunter p1
+offered attack @hunter p3
+not-offered attack @hunter p4
+
+[actions]
+p2 attack @hunter p3
+p2 op DESTROY @trail
+
+[expect]
+attacking @hunter

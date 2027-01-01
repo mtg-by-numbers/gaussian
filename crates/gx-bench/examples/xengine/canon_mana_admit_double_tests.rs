@@ -3,9 +3,10 @@
 use gx_compile::layout::types;
 use gx_core::control::{DecisionKind, Outcome, Topic};
 use gx_prog::filter::Filter;
+use gx_prog::mana_only::Row;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Ability, Leg, MANA_SUB_PAIR, MANA_SUB_PROP, Spell, Timing, leg};
+use gx_prog::spell::{Ability, Leg, Spell, Timing, leg};
 use gx_state::event::{EmitStore, mana as unit};
 use gx_state::zone::status;
 use gx_view::ce::part::{Face, Program, features::Features};
@@ -22,8 +23,8 @@ const SP_C7: u16 = 6;
 const SP_FD: u16 = 8;
 const FILLER: u16 = 7;
 
-/// `SpellProp::Colourless` restriction entry at index 0 -> class 64 (CR 106.6).
-const PROP_COLOURLESS: u16 = MANA_SUB_PAIR | MANA_SUB_PROP | 1;
+/// colourless-spell restriction entry at index 0 -> class 64 (CR 106.6).
+const COLOURLESS: Row = Row::spells(colourless());
 const CLASS_COLOURLESS: u8 = 64;
 
 const fn mw(c: u8, t: u8, n: u8) -> u32 {
@@ -37,6 +38,14 @@ const fn land_filter() -> Filter {
     f.clauses[0].want = bits;
     f.n = 1;
     f.with_needs()
+}
+
+/// CR 105.2c: none of the five colour bits.
+const fn colourless() -> Filter {
+    let mut f = Filter::ANY;
+    f.clauses[0].mask = 0x1f << gx_prog::filter::sig::COLOURS;
+    f.n = 1;
+    f
 }
 
 const SEVEN_LANDS: &[Leg] = &[Leg {
@@ -91,8 +100,8 @@ impl Program for PropBook {
             ..Face::default()
         }
     }
-    fn mana_subtypes(&self) -> &[u16] {
-        &[PROP_COLOURLESS]
+    fn mana_only(&self) -> &[Row] {
+        &[COLOURLESS]
     }
     fn features(&self) -> Features {
         Features {

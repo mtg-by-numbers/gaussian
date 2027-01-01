@@ -85,17 +85,68 @@ impl Exec<'_> {
             }
             return Ok(());
         }
+        if same || !self.can_attach(g, d, (x, h), pc)? {
+            return Ok(());
+        }
+        self.attach_row(me, host, pc)
+    }
+
+    /// Stages that `me` is attached to `host`, a permanent or a player it can be attached to.
+    fn attach_row(&mut self, me: ObjRef, host: ObjRef, pc: u16) -> Result<(), ExecError> {
         // Engine point (CR 701.3a): wrong, an attach that can happen does nothing.
-        if same
-            || !self.can_attach(g, d, (x, h), pc)?
-            || gx_state::mutant::on("attach-does-nothing")
-        {
+        if gx_state::mutant::on("attach-does-nothing") {
             return Ok(());
         }
         let ev = Event::new(K::Attach, 0)
             .with_a(me.to_u32())
             .with_b(host.to_u32());
         self.stage(ev, pc)
+    }
+
+    /// `DESIGNATE obj, DESIGNATE_ATTACH_TO_PLAYER, seat` (CR 701.3a): attaches the permanent to the
+    /// player, unless it already is there (CR 701.3b), can't enchant them (CR 303.4j) or they have left
+    /// the game (CR 800.4a).
+    pub(super) fn attach_to_player<G: EmitStore + Source, D: Buffer>(
+        &mut self,
+        g: &mut G,
+        d: &mut D,
+        (obj, seat): (u32, u32),
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let seat = Self::seat(g, seat, pc, Opcode::Designate)?;
+        let host = gx_state::event::emit::player_host(seat);
+        let Some(x) = live_existing(g, obj) else {
+            return Ok(());
+        };
+        let bf = zone::battlefield(g.regions().n);
+        let Some(xs) = g.regions().slots.get(x).copied().filter(|s| s.zone == bf) else {
+            return Ok(());
+        };
+        if super::each::left(g, seat) || xs.attached == host.to_u32() {
+            return Ok(());
+        }
+        self.work
+            .derive
+            .pull(&*g, d, gx_view::derive::ViewId::Chars)
+            .map_err(super::derive_err(pc))?;
+        let prog = self.work.derive.prog;
+        let v = d.view();
+        let from = gx_view::chars::get(&v, x).map(|e| (e, obj));
+        // CR 303.4j, 702.16c: its enchant ability, and protection of the player from it.
+        let fits = from.as_ref().is_some_and(|f| {
+            gx_view::sba_cand::attach::player_host_fits(prog, &f.0, seat)
+                && crate::control::player_rules::protected_seats(prog, g, &v, f) >> seat & 1 == 0
+        });
+        // Engine point (CR 303.4j): wrong, what the Aura can enchant is not asked.
+        let fits = fits || gx_state::mutant::on("aura-goes-to-any-player");
+        if !fits {
+            return Ok(());
+        }
+        let me = ObjRef {
+            slot: x as u16,
+            incarnation: xs.incarnation,
+        };
+        self.attach_row(me, host, pc)
     }
 
     /// Whether the permanent in slot `x` can be attached to the one in slot `h`
@@ -141,8 +192,13 @@ impl Exec<'_> {
         } else {
             gx_view::chars::chosen::Marks::EMPTY
         };
-        Ok(gx_view::sba_cand::attach::host_fits(prog, &e, &he, chosen)
-            || gx_state::mutant::on("effect-attach-ignores-enchant"))
+        let r = g.regions();
+        let patches = &*r.patches;
+        let at = (&*r.slots, &v, patches);
+        Ok(
+            gx_view::sba_cand::attach::host_fits(prog, at, (x, h), &e, &he, chosen)
+                || gx_state::mutant::on("effect-attach-ignores-enchant"),
+        )
     }
 
     /// Handles `ATTACH_TO token, host` inside an open batch where `token` is a
@@ -173,37 +229,21 @@ impl Exec<'_> {
         if kind == attach::NONE {
             return Ok(());
         }
-        let host = self
-            .val(routine, b, pc, Opcode::AttachTo)?
-            .and_then(|v| live_existing(g, v))
-            .and_then(|h| {
-                let inc = g.regions().slots.get(h)?.incarnation;
-                Some((
-                    h,
-                    ObjRef {
-                        slot: h as u16,
-                        incarnation: inc,
-                    },
-                ))
-            });
-        let fits = if let Some((h, _)) = host {
-            self.work
-                .derive
-                .pull(&*g, d, gx_view::derive::ViewId::Chars)
-                .map_err(super::derive_err(pc))?;
-            let prog = self.work.derive.prog;
-            let mut e = gx_view::chars::face_entry(prog, card, face);
-            e.set_controller(seat);
-            crate::act::entering::aura::fits(&g.regions(), &d.view(), prog, (usize::MAX, &e), h)
-        } else {
-            false
-        };
-        if fits && gx_state::mutant::on("token-enters-unattached") {
+        let to = self.val(routine, b, pc, Opcode::AttachTo)?;
+        self.work
+            .derive
+            .pull(&*g, d, gx_view::derive::ViewId::Chars)
+            .map_err(super::derive_err(pc))?;
+        let prog = self.work.derive.prog;
+        let mut e = gx_view::chars::face_entry(prog, card, face);
+        e.set_controller(seat);
+        let host = to.and_then(|v| host_word(g, &d.view(), prog, (&e, a_val), v));
+        if host.is_some() && gx_state::mutant::on("token-enters-unattached") {
             // Mutant: the created token enters with no host row (CR 303.4f).
             return Ok(());
         }
-        if let Some((_, host)) = host.filter(|_| fits) {
-            let ev = Event::new(K::Attach, 0).with_a(a_val).with_b(host.to_u32());
+        if let Some(host) = host {
+            let ev = Event::new(K::Attach, 0).with_a(a_val).with_b(host);
             return self.stage_after(idx, ev, pc);
         }
         if kind == attach::AURA {
@@ -251,4 +291,35 @@ impl Exec<'_> {
         self.staged += 1;
         Ok(())
     }
+}
+
+/// The host word of a token `me` that enters as `e` attached to `v`, a seat (CR 702.5d) or an object, or `None`
+/// when it can't be attached to that (CR 303.4i, 301.5e).
+fn host_word<G: EmitStore + Source>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    prog: &dyn gx_view::derive::Program,
+    (e, me): (&gx_state::store::d06_layers::ChEntry, u32),
+    to: u32,
+) -> Option<u32> {
+    if to < super::SEAT_LIMIT {
+        let open = crate::act::entering::aura::open_seats(g, v, prog, (e, me));
+        // Engine point (CR 303.4f): wrong, the Aura is on the player who makes it.
+        let own = gx_state::mutant::on("player-token-host-is-its-maker");
+        let seat = u8::try_from(to)
+            .ok()
+            .filter(|_| !own)
+            .or(own.then(|| e.controller()))?;
+        let fits = crate::act::entering::aura::seat_fits(prog, open, e, seat);
+        return fits.then(|| gx_state::event::emit::player_host(seat).to_u32());
+    }
+    let h = live_existing(g, to)?;
+    let r = g.regions();
+    let patches = &*r.patches;
+    let host = ObjRef {
+        slot: h as u16,
+        incarnation: r.slots.get(h)?.incarnation,
+    };
+    crate::act::entering::aura::fits(&r, (v, patches), prog, (usize::MAX, e), h)
+        .then(|| host.to_u32())
 }

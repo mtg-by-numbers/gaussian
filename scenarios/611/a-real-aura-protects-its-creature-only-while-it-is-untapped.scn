@@ -1,0 +1,68 @@
+# A real Aura gives p2's creature shroud while it is untapped. It becomes tapped and p1's real
+# creature can target it; it untaps and has shroud again. The same Aura on p3's tapped creature gives
+# nothing.
+scenario a-real-aura-protects-its-creature-only-while-it-is-untapped
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag oracle multiplayer
+def "Still Water" oracle fadfa9f9-d096-4083-8630-1c18928133ff
+def "Tall Beast" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Small Mage" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+
+[setup]
+card p2 battlefield "Tall Beast" as @a
+card p2 battlefield "Still Water" attached @a
+card p3 battlefield "Tall Beast" as @b tapped
+card p3 battlefield "Still Water" attached @b
+card p1 battlefield "Small Mage" as @m
+card p1 battlefield "Small Mage" as @k
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @m
+
+[expect]
+offered target @b
+not-offered target @a
+
+[actions]
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+damage @b 1
+damage @a 0
+
+[actions]
+p1 op TAP @a
+p1 activate @k
+[expect]
+offered target @a
+
+[actions]
+p1 choose target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+damage @a 1
+
+[actions]
+p1 op UNTAP @a
+p1 op UNTAP @m
+p1 activate @m
+
+[expect]
+not-offered target @a
+offered target @b
+decision p1 choose

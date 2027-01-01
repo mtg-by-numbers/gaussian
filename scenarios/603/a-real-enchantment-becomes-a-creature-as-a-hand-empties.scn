@@ -1,0 +1,70 @@
+# An enchantment becomes a 4/4 creature, if it is an enchantment, when it sees any player with no
+# cards in hand. It triggers once: a creature that is no longer an enchantment does not hear the state
+# again.
+scenario a-real-enchantment-becomes-a-creature-as-a-hand-empties
+cites 603.8
+source cr-rule 603.8
+seats 4
+format commander
+tag oracle multiplayer
+def "Sleeping Seal" oracle bdc3ff35-f8d8-477d-b042-94a9f8ed7243
+def "Grey Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Giant" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+
+[setup]
+card p1 hand "Grey Ox"
+card p2 hand "Grey Ox"
+card p3 hand "Grey Ox"
+card p4 hand "Grey Ox"
+card p3 hand "Grey Ox" as @spare
+card p1 battlefield "Sleeping Seal" as @s1
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+has-type @s1 enchantment
+not-type @s1 creature
+
+[actions]
+p1 op DISCARD p3 1 0
+p3 choose @spare
+
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 op DISCARD p2 1 0
+p1 pass
+
+[expect]
+events TriggerPend 1
+not-type @s1 creature
+
+[actions]
+p2 op GAIN_LIFE p4 1
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 op DRAW p2 1
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @s1 creature
+not-type @s1 enchantment
+stats @s1 4 4
+events TriggerPend 1
+
+[actions]
+p1 op DISCARD p2 1 0
+
+[expect]
+has-type @s1 creature
+events TriggerPend 1

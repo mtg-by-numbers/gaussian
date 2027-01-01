@@ -101,8 +101,8 @@ fn granted_activated_ability_on_keyword_only_creature_runs_at_printed_one() {
         "mana A = {{ black: 4, colorless: 2 }};\ncard oracle \"{KEYWORDED}\" as $host {{ owner = A; controller = A; zone = battlefield; }}"
     );
     let (code, err) = run_once(&bare, "A activate $host ability printed 1;");
-    assert_eq!(code, Code::Unsupported, "{err}");
-    assert!(err.contains("action:ability-kind"), "{err}");
+    // It has nothing to activate, however its lines are counted (CR 602.1).
+    assert_eq!(code, Code::Illegal, "{err}");
     let st = format!("{bare}\ncard oracle \"{GRANT_AURA}\" as $aura {{ owner = A; zone = hand; }}");
     check(
         &st,

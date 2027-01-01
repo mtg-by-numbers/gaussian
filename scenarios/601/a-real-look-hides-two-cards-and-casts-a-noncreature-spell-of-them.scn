@@ -1,0 +1,61 @@
+# Four seats. Combat damage: p1 looks at two cards of their library and exiles them face down,
+# then may cast free a noncreature spell among them: of a creature card with an Adventure the
+# Adventure alone, a creature card not at all.
+scenario a-real-look-hides-two-cards-and-casts-a-noncreature-spell-of-them
+cites 601.3e 406.3
+source cr-rule 601.3e
+seats 4
+format commander
+tag exile look cast free adventure combat oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Knight" oracle 10c0f814-e302-49ff-aded-1b8d8424fd60
+def "Stand-in Witch" oracle 8c72d54e-97a6-408e-ae77-18d3c96b3bd8
+
+[setup]
+card p1 battlefield "Stand-in Witch" as @c
+card p1 library "Stand-in Knight" as @k
+card p1 library "Stand-in Bear" as @b
+card p1 library "Stand-in Forest" as @z
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c p2
+p1 pass-to p1 damage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @k
+not-offered choose @b
+
+[actions]
+p1 choose @k
+
+[expect]
+zone @k stack
+face-down @b
+known-to @b p1
+hidden-from @b p2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @k exile
+life p1 39
+zone @z hand

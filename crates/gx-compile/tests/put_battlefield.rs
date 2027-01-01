@@ -12,7 +12,7 @@ use gx_front::json::parse;
 use gx_front::lower::ability;
 use gx_ir::effect::{Body, Effect, Players, Target, TargetKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
-use gx_ir::library::{Chosen, Dest, Library};
+use gx_ir::library::{Chosen, Dest, FaceDown, Library, Turned};
 use gx_prog::filter::prop;
 
 fn target_your_gy_creature() -> Target {
@@ -139,5 +139,88 @@ fn move_target_to_battlefield_lowers_and_compiles() {
     assert_ops(
         &body,
         &format!("GET r1, r0, #{owner}\nPUT_ONTO_BATTLEFIELD r0, r1, #1"),
+    );
+}
+
+/// The move of the one target onto the battlefield under your control, with the arrival state `state`.
+fn arrival(state: &str) -> String {
+    format!(
+        r#"{{"kind":"Move","args":{{"destination":{{"Battlefield":{{"arrival":{{"counters":[],"states":[{state}],"tapped":false}},"controller":{{"Player":{{"kind":"AbilityController"}}}}}}}},"objects":{{"kind":"One","args":{{"kind":"Target","args":{{"index":0,"slot":0}}}}}},"qualifiers":[]}}}}"#
+    )
+}
+
+fn arriving(state: &str) -> Result<Vec<Effect>, String> {
+    ability::effects_of(&parse(arrival(state).as_bytes()).expect("parses"))
+}
+
+/// CR 708.2, 708.3: a face-down put names what the effect says the card is; a list with no profile refuses.
+#[test]
+fn a_face_down_put_carries_its_profile() {
+    let down = |ty: &str, n: u8| {
+        format!(
+            r#"{{"FaceDownAs":{{"artifact":true,"creature_type":{ty},"power":{{"kind":"Constant","args":{n}}},"toughness":{{"kind":"Constant","args":{n}}}}}}}"#
+        )
+    };
+    let cyber = down(r#""Cyberman""#, 2);
+    for (state, want, profile) in [
+        (r#""FaceDown""#, FaceDown::Plain, 0),
+        (cyber.as_str(), FaceDown::Cyberman, 4),
+        (down("null", 5).as_str(), FaceDown::Artifact5, 5),
+        (r#"{"FaceDownLand":"Forest"}"#, FaceDown::Forest, 6),
+    ] {
+        let effects = arriving(state).expect("lowers");
+        let [Effect::Library(put)] = effects.as_slice() else {
+            panic!("one put: {effects:?}");
+        };
+        assert!(
+            matches!(&**put, Library::Put { to: Dest::BattlefieldTurned(Turned::FaceDown(d)), .. } if *d == want),
+            "{put:?}"
+        );
+        let body = Body {
+            targets: vec![target_any_gy_creature()],
+            effects,
+            ..Default::default()
+        };
+        let flags = 128 | profile << 8;
+        assert_ops(
+            &body,
+            &format!("PUT_ONTO_BATTLEFIELD r0, ctx.controller, #{flags}"),
+        );
+    }
+    for other in [
+        down(r#""Cyberman""#, 3),
+        down(r#""Zombie""#, 2),
+        down("null", 4),
+    ] {
+        assert_eq!(arriving(&other), Err("shape:arrival".into()));
+    }
+}
+
+/// CR 608.2d: "face up or face down" is its controller's yes or no, face down first.
+#[test]
+fn an_optional_state_is_a_choice_of_two_puts() {
+    let state = r#"{"Optional":{"decider":{"kind":"AbilityController"},"entry":{"counters":[],"states":["FaceDown"],"tapped":false}}}"#;
+    let body = format!(
+        r#"{{"instructions":[{{"kind":"Effect","args":{{"operation":{},"result":4294967295}}}}]}}"#,
+        arrival(state)
+    );
+    let body = parse(body.as_bytes()).expect("parses");
+    let effects = ability::body(Some(&body), vec![target_any_gy_creature()])
+        .expect("lowers")
+        .effects;
+    let [Effect::MayElse(b)] = effects.as_slice() else {
+        panic!("one choice: {effects:?}");
+    };
+    let to = |list: &[Effect]| match list {
+        [Effect::Library(p)] => match &**p {
+            Library::Put { to, .. } => Some(*to),
+            _ => None,
+        },
+        _ => None,
+    };
+    let down = Dest::BattlefieldTurned(Turned::FaceDown(FaceDown::Plain));
+    assert_eq!(
+        (to(&b[0]), to(&b[1])),
+        (Some(down), Some(Dest::Battlefield))
     );
 }

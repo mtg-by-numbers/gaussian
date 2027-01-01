@@ -1,0 +1,70 @@
+# One permanent shows the top card of p1's library and permits nothing; another also lets creature
+# spells be cast from there. Every seat sees each top card; the instant is not castable, the creature
+# card under it is once it is on top, and no longer when the second permanent is gone.
+scenario a-real-revealed-top-card-may-be-cast-only-if-a-permission-covers-it
+cites 401.5
+source cr-rule 401.5
+seats 4
+format commander
+tag library visibility static multiplayer oracle
+def "Stand-in Beast" oracle b9da511e-a57f-43c2-aa97-902f3b4c55fb
+def "Stand-in Goblin" oracle 5f1e8aa2-6b85-4e2e-92e4-876470447d6f
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Wood" as @m1
+card p1 battlefield "Stand-in Wood" as @m2
+card p1 battlefield "Stand-in Wood" as @m3
+card p1 battlefield "Stand-in Goblin" as @a
+card p1 battlefield "Stand-in Beast" as @b
+card p1 library "Stand-in Bolt" as @one
+card p1 library "Stand-in Bear" as @two
+card p1 library "Stand-in Bear" as @three
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {G}{G}{G}{G}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m1
+
+[expect]
+known @one p1
+known @one p2
+known @one p3
+known @one p4
+not-castable-as @one top
+
+[actions]
+p1 op DRAW p1 1
+p1 activate @m2
+
+[expect]
+known @two p1
+known @two p2
+known @two p3
+known @two p4
+castable-as @two top
+
+[actions]
+p1 cast @two as top
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+p1 op DESTROY @b
+p1 activate @m3
+
+[expect]
+zone @two battlefield
+known @three p1
+known @three p2
+known @three p3
+known @three p4
+not-castable-as @three top

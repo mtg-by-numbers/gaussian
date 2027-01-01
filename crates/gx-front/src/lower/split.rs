@@ -49,7 +49,7 @@ pub(super) fn is_room(card: &Value) -> bool {
 
 /// A judged split card (`out.card` is the left half, `out.faces` the right,
 /// named `right_name`): the halves become `faces`, face 0 their combination.
-pub(super) fn combine_card(mut out: Lowered, right_name: &str) -> Result<Lowered, Vec<Refusal>> {
+pub(super) fn combine_card(mut out: Lowered) -> Result<Lowered, Vec<Refusal>> {
     let left = out.card.clone();
     let right = out.faces.pop().expect("a right half");
     // CR 702.127a: Aftermath is the right half's ability.
@@ -61,7 +61,9 @@ pub(super) fn combine_card(mut out: Lowered, right_name: &str) -> Result<Lowered
         return Err(vec![shape("aftermath left half")]);
     }
     out.card = combine(&left, &right).map_err(|r| vec![r])?;
-    out.name = format!("{} // {right_name}", out.name);
+    let right_name = out.face_names.pop().expect("a right half");
+    let name = format!("{} // {right_name}", out.name);
+    out.face_names = vec![core::mem::replace(&mut out.name, name), right_name];
     out.faces = vec![left, right];
     Ok(out)
 }
@@ -134,6 +136,8 @@ pub fn combine(left: &Card, right: &Card) -> Result<Card, Refusal> {
         abilities,
         // The halves' paragraph numbers collide: none is kept (CR 709.3).
         paragraphs: Vec::new(),
+        lights: 0,
+        stickers: None,
     })
 }
 

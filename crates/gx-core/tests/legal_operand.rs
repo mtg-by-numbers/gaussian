@@ -19,13 +19,30 @@ fn every_class_decodes_as_encoded() {
     assert_eq!(decode(code(class::PASS, 0)), Action::Pass);
     assert_eq!(
         decode(code(class::SPECIAL, land::operand(300, 0))),
-        Action::PlayLand { slot: 300, face: 0 }
+        Action::PlayLand {
+            slot: 300,
+            face: 0,
+            permit: 0
+        }
+    );
+    // The same land by the third of the permissions that cover it, its back face up (CR 601.3, 712.12).
+    assert_eq!(
+        decode(code(
+            class::SPECIAL,
+            land::operand(300, land::with_use(1, 2))
+        )),
+        Action::PlayLand {
+            slot: 300,
+            face: 1,
+            permit: 2
+        }
     );
     assert_eq!(
         decode(code(class::SPECIAL, land::operand(1279, 1))),
         Action::PlayLand {
             slot: 1279,
-            face: 1
+            face: 1,
+            permit: 0
         }
     );
     assert_eq!(

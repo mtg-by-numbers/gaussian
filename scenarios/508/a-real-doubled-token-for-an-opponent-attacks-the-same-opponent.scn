@@ -1,0 +1,43 @@
+# CR 508.4, 614.1a: p1 attacks p2 with a creature (38515f89) that makes one token attacking each opponent, and a second
+# permanent (84dc94b2) makes twice as many. Each added token attacks the opponent the effect named for it, so nobody
+# is asked: two tokens attack p2, two p3 and two p4.
+scenario a-real-doubled-token-for-an-opponent-attacks-the-same-opponent
+cites 508.4
+source cr-rule 508.4
+seats 4
+format commander
+tag combat attack token replacement oracle multiplayer
+def "Stand-in Cathar" oracle 38515f89-348b-4cf3-b7bd-1f6fe4ce2fba
+def "Stand-in Doubler" oracle 84dc94b2-95fb-4d53-aaa2-191cb645639f
+
+[setup]
+card p1 battlefield "Stand-in Cathar" as @c
+card p1 battlefield "Stand-in Doubler" as @d
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+stack 0
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 31
+life p3 38
+life p4 38

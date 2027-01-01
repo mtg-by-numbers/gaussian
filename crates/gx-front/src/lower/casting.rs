@@ -12,8 +12,8 @@
 //! - a `ReduceCost` of the spell itself ([`amount::own`]) by constant amounts or
 //!   by a number, generic or one colour (CR 601.2f, 118.7);
 //! - an `AdditionalCost` that is mana only, once and not optional, or that has
-//!   one non-random discard, sacrifice, fixed life payment, tap of untapped
-//!   permanents, or supported zone move (and at most one mana part), or
+//!   one discard, chosen or at random, sacrifice, fixed life payment, tap of untapped
+//!   permanents, counters put on a permanent, or supported zone move (and at most one mana part), or
 //!   "pay X life", "discard X cards" or "exile X cards from your graveyard",
 //!   the X announced with the spell (`xcost`), to
 //!   `Casting::AdditionalCost` (CR 601.2b, 601.2h, 118.3, 118.8);
@@ -26,8 +26,7 @@
 //!   702.8a); any other cost is `shape:flash cost`.
 //!
 //! Refused by shape, each counted under its own name:
-//! `shape:additional cost parts` (any other part, a second non-mana part, a
-//! random discard), `shape:alternative cost
+//! `shape:additional cost parts` (any other part, a second non-mana part), `shape:alternative cost
 //! parts` (a part of an alternative cost outside mana plus at most one
 //! supported non-mana leg, or a second non-mana leg),
 //! `shape:alternative cost taps` (a tap selection that is not one `Exactly n`),
@@ -43,42 +42,20 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 pub(super) mod amount;
+pub(super) mod as_cast;
 pub(super) mod when;
 mod xcost;
 
 use super::filter::colour;
-use super::{Refusal, kind, shape};
+use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use amount::mana_of;
 use gx_ir::ability::Ability;
 use gx_ir::casting::{Casting, FlashCost, Pips};
-use gx_ir::cost::{Cost, CostPart, ManaCost};
-use gx_ir::effect::{Destination, Mana};
+use gx_ir::cost::{Cost, CostPart};
+use gx_ir::effect::Destination;
 use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Zone};
-
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "Ability::Casting",
-    "Ability::CostBranch",
-    "CastingOrigin::Flashback",
-    "CastingRule::Permission",
-    "CastingRule::AlternativeCost",
-    "CastingRule::ReduceCost",
-    "CastingRule::AdditionalCost",
-    "CastingRule::If",
-    "CastingRule::Require",
-    "PlayerNumber::TurnsBegun",
-    // Its other shapes keep the refusal by this kind (`when`).
-    "Condition::TargetsMatch",
-    "CastingRule::Flash",
-    "CostRepetition::Once",
-    "CostRepetition::TargetsBeyond",
-    // The permission's `leave_stack`, checked to be exile (CR 702.34a).
-    "Destination::Exile",
-];
-
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "casting/17";
+use gx_ir::flow::Cond;
 
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {
@@ -177,9 +154,11 @@ fn permission(p: &Value) -> Result<Casting, Refusal> {
         .ok_or_else(|| shape("flashback cost"))?;
     if matches!(parts, [one] if matches!(only(one), Some(("Mana" | "ManaCostOf", _)))) {
         return Ok(Casting::Flashback(
-            match mana_cost(cost, "flashback cost")? {
-                Some(pips) => FlashCost::Mana(pips),
-                None => FlashCost::Printed,
+            match mana_cost(cost, "flashback cost") {
+                Ok(Some(pips)) => FlashCost::Mana(pips),
+                Ok(None) => FlashCost::Printed,
+                // CR 107.3a, 107.4e: with `{X}` or a hybrid symbol it is no list of pips.
+                Err(_) => flashback_cost(parts)?,
             },
         ));
     }
@@ -218,11 +197,12 @@ fn supported_flashback_part(part: &CostPart) -> bool {
             ..
         } => *count > 0,
         CostPart::Move { set, count, to } => move_additional(set, *count, *to),
+        CostPart::Behold(..) => true,
         _ => false,
     }
 }
 
-/// A flashback cost with one supported non-mana leg and at most one mana
+/// A flashback cost with at most one supported non-mana leg and at most one mana
 /// part, in either order (CR 702.34a, 118.3); any other shape keeps
 /// `shape:flashback cost`.
 fn flashback_cost(parts: &[Value]) -> Result<FlashCost, Refusal> {
@@ -234,9 +214,9 @@ fn flashback_cost(parts: &[Value]) -> Result<FlashCost, Refusal> {
     for p in parts {
         match only(p) {
             Some(("Mana", syms)) if mana.is_none() => {
-                mana = Some(mana_part(syms).map_err(|_| bad())?)
+                mana = Some(super::ability::mana_cost(syms).map_err(|_| bad())?)
             }
-            Some(("Life" | "Sacrifice" | "Discard" | "ChangeTapState" | "Move", _))
+            Some(("Life" | "Sacrifice" | "Discard" | "ChangeTapState" | "Move" | "Behold", _))
                 if leg.is_none() =>
             {
                 let part = super::ability::cost_part(p).map_err(|_| bad())?;
@@ -248,11 +228,7 @@ fn flashback_cost(parts: &[Value]) -> Result<FlashCost, Refusal> {
             _ => return Err(bad()),
         }
     }
-    let l = leg.ok_or_else(bad)?;
-    let parts = match mana {
-        Some(m) => vec![CostPart::Mana(m), l],
-        None => vec![l],
-    };
+    let parts = mana.map(CostPart::Mana).into_iter().chain(leg).collect();
     Ok(FlashCost::Cost(Box::new(Cost { parts })))
 }
 
@@ -273,7 +249,7 @@ fn per_target_additional(parts: &[Value], beyond: u8) -> Result<Casting, Refusal
     let mut life = false;
     for p in parts {
         match only(p) {
-            Some(("Mana", syms)) => out.push(CostPart::Mana(mana_part(syms)?)),
+            Some(("Mana", syms)) => out.push(CostPart::Mana(super::ability::mana_cost(syms)?)),
             Some(("Life", n))
                 if !life && n.get("kind").and_then(Value::str) == Some("Constant") =>
             {
@@ -303,12 +279,22 @@ fn additional(a: &Value) -> Result<Casting, Refusal> {
     let cost = a.get("cost").unwrap_or(&Value::Null);
     let req = a.get("optional") == Some(&Value::Bool(false));
     let parts = cost.get("parts").and_then(Value::arr).unwrap_or(&[]);
+    // CR 601.2b, 118.8b, 701.59c: "you may collect evidence N", "you may reveal a Dragon card".
+    if optional_part(a).is_some() {
+        let c = Box::new(xcost::cost(cost)?);
+        return Ok(match as_cast::noted() {
+            Some(k) => Casting::OptionalOr(c, Box::new(k)),
+            None => Casting::KickerCost(c),
+        });
+    }
     if req
         && !parts.is_empty()
         && let Some(beyond) = a.get("repetition").and_then(targets_beyond)
     {
         return per_target_additional(parts, beyond);
     }
+    // CR 601.2b: "you may sacrifice any number" is the choice of a number, none among them.
+    let req = req || parts.iter().any(super::lanes::paid_cast::is_any_number);
     let once = req && a.get("repetition").and_then(Value::str) == Some("Once");
     let mana = parts
         .iter()
@@ -326,6 +312,21 @@ fn additional(a: &Value) -> Result<Casting, Refusal> {
         }
     }
     Ok(Casting::AdditionalMana(pips))
+}
+
+/// The one part of the additional cost `a` that may be paid once or not: evidence (CR 701.59c) or a card
+/// shown (CR 701.20a). Whether it was paid is asked of the bits every optional cost has
+/// (`super::mech::kw3::bargain`).
+pub(super) fn optional_part(a: &Value) -> Option<&Value> {
+    let part = match a.get("cost")?.get("parts")?.arr()? {
+        [p] => p,
+        _ => return None,
+    };
+    let once = a.get("optional") == Some(&Value::Bool(true))
+        && a.get("repetition").and_then(Value::str) == Some("Once");
+    let evidence = |k: &Value| k.get("action").and_then(Value::str) == Some("CollectEvidence");
+    let known = part.get("Keyword").is_some_and(evidence) || part.get("Reveal").is_some();
+    (once && known).then_some(part)
 }
 
 /// Whether a `Move` cost part is a required additional spell cost leg the
@@ -362,24 +363,34 @@ fn move_additional(set: &ObjSet, count: u8, to: Destination) -> bool {
             },
             Destination::Exile | Destination::Hand,
         ) => *players == you,
+        // CR 701.4a: a permanent or a card of the hand, beheld and exiled.
+        (ObjSet::Union(v), Destination::Exile) => v.iter().all(|s| {
+            matches!(s, ObjSet::Zone { zone: Zone::Battlefield | Zone::Hand, players, .. } if *players == you)
+        }),
         _ => false,
     }
 }
 
 /// An additional cost with a part past mana (CR 601.2b, 601.2h, 118.3, 118.8):
-/// at most one `Mana` part and exactly one non-random discard, sacrifice,
-/// fixed positive life payment, tap of untapped permanents, or supported zone
-/// move. Any other part, a second one, a zero count, or a random discard keeps
+/// at most one `Mana` part and exactly one discard, chosen or at random (CR 701.9b), sacrifice,
+/// fixed positive life payment, tap of untapped permanents, counters put on a permanent
+/// (CR 122.6), or supported zone move. Any other part, a second one or a zero count keeps
 /// `shape:additional cost parts`.
 fn non_mana_additional(cost: &Value) -> Result<Casting, Refusal> {
     let bad = || shape("additional cost parts");
     let c = xcost::cost(cost).map_err(|_| bad())?;
+    // CR 601.2b: paid one way of several, each a cost of its own.
+    if let [CostPart::OneOf(_)] = &c.parts[..] {
+        return Ok(Casting::AdditionalCost(Box::new(c)));
+    }
     let (mut mana, mut other) = (0, 0);
     let (mut life_or_move, mut tap) = (false, false);
     for p in &c.parts {
         match p {
             CostPart::Mana(_) => mana += 1,
-            CostPart::Discard { random: false, .. } | CostPart::Sacrifice { .. } => other += 1,
+            CostPart::Discard { .. }
+            | CostPart::Sacrifice { .. }
+            | CostPart::PutCountersOn { .. } => other += 1,
             CostPart::PayLife(gx_ir::value::Value::Fixed(n))
                 if *n > 0 && u16::try_from(*n).is_ok() =>
             {
@@ -387,10 +398,7 @@ fn non_mana_additional(cost: &Value) -> Result<Casting, Refusal> {
                 life_or_move = true;
             }
             // CR 107.3a: "pay X life", the X announced with the spell.
-            CostPart::PayLife(gx_ir::value::Value::X)
-            | CostPart::DiscardX { .. }
-            | CostPart::ExileX { .. }
-            | CostPart::SacrificeX { .. } => other += 1,
+            CostPart::PayLife(gx_ir::value::Value::X) | CostPart::Announced { .. } => other += 1,
             CostPart::TapUntapped {
                 count,
                 set:
@@ -409,7 +417,9 @@ fn non_mana_additional(cost: &Value) -> Result<Casting, Refusal> {
                 other += 1;
                 life_or_move = true;
             }
-            CostPart::RevealHand => other += 1,
+            CostPart::RevealHand | CostPart::RevealCards { .. } | CostPart::Helped { .. } => {
+                other += 1;
+            }
             _ => return Err(bad()),
         }
     }
@@ -423,25 +433,6 @@ fn non_mana_additional(cost: &Value) -> Result<Casting, Refusal> {
         return Ok(Casting::AdditionalMana(Vec::new()));
     }
     Ok(Casting::AdditionalCost(Box::new(c)))
-}
-
-/// The mana part of an alternative cost as a [`ManaCost`]: the same symbols
-/// [`symbols`] accepts, so a hybrid or Phyrexian pip keeps its refusal.
-fn mana_part(syms: &Value) -> Result<ManaCost, Refusal> {
-    let mut m = ManaCost::default();
-    for (c, n) in symbols(syms)? {
-        match c {
-            None => m.generic = m.generic.saturating_add(n),
-            Some(Mana::W) => m.pips[0] = m.pips[0].saturating_add(n),
-            Some(Mana::U) => m.pips[1] = m.pips[1].saturating_add(n),
-            Some(Mana::B) => m.pips[2] = m.pips[2].saturating_add(n),
-            Some(Mana::R) => m.pips[3] = m.pips[3].saturating_add(n),
-            Some(Mana::G) => m.pips[4] = m.pips[4].saturating_add(n),
-            Some(Mana::C) => m.pips[5] = m.pips[5].saturating_add(n),
-            Some(Mana::Chosen | Mana::Any) => return Err(shape("alternative cost parts")),
-        }
-    }
-    Ok(m)
 }
 
 /// The tap part of an alternative cost (CR 602.2b, 601.2h): one selection,
@@ -487,7 +478,12 @@ fn supported_alt_part(part: &CostPart) -> bool {
             ..
         } => *count > 0,
         CostPart::PayLife(gx_ir::value::Value::Fixed(n)) => u16::try_from(*n).is_ok(),
-        CostPart::RevealHand => true,
+        CostPart::RevealHand | CostPart::CollectEvidence(_) | CostPart::PayEnergy(_) => true,
+        CostPart::RemoveCounters {
+            from: ObjSet::Zone { .. },
+            count: gx_ir::value::Value::Fixed(n),
+            ..
+        } => *n > 0,
         _ => false,
     }
 }
@@ -495,44 +491,69 @@ fn supported_alt_part(part: &CostPart) -> bool {
 /// Whether `(k, a)` is a non-tap, non-mana alternative-cost part handled by
 /// `ability::cost_part` and [`supported_alt_part`].
 fn alt_part_kind(k: &str, a: &Value) -> bool {
-    matches!(k, "Sacrifice" | "Discard" | "Life" | "Move")
-        || (k == "PlayerAction" && super::ability::is_reveal_hand_action(a))
+    matches!(
+        k,
+        "Sacrifice" | "Discard" | "Life" | "Move" | "Energy" | "Keyword"
+    ) || (k == "PlayerAction" && super::ability::is_reveal_hand_action(a))
 }
 
 /// An alternative cost (CR 118.3, 118.9, 601.2b, 601.2h): empty (`{0}`),
 /// mana, or mana with at most one non-mana leg (tap of untapped permanents,
-/// zone sacrifice, non-random discard, fixed life payment, zone move, or
-/// revealing your hand).
+/// zone sacrifice, non-random discard, fixed life payment, zone move,
+/// revealing your hand, energy or evidence).
 pub(crate) fn alternative(cost: &Value) -> Result<Casting, Refusal> {
+    parts_of(cost, false)
+}
+
+/// A cost paid beside a card's own (CR 118.8): as [`alternative`], and with `Life` beside its one part that is no mana,
+/// and counters taken from among permanents (CR 122.1) as such a part.
+pub(super) fn beside_own(cost: &Value) -> Result<Casting, Refusal> {
+    parts_of(cost, true)
+}
+
+/// The part `p`, named `k` with the arguments `a`, that is no mana, of such a cost ([`parts_of`]).
+fn no_mana(p: &Value, (k, a): (&str, &Value)) -> Result<Option<CostPart>, Refusal> {
+    if k == "ChangeTapState" {
+        return tap_part(a).map(Some);
+    }
+    let part = super::ability::cost_part(p)?;
+    if !supported_alt_part(&part) {
+        return Err(shape("alternative cost parts"));
+    }
+    // CR 118.9, 601.2h: wrong compile drops non-mana alternative-cost legs.
+    let dropped = crate::toggle::on("alternative-cost-non-mana-dropped");
+    Ok((!dropped).then_some(part))
+}
+
+/// [`alternative`], and with `beside` [`beside_own`].
+fn parts_of(cost: &Value, beside: bool) -> Result<Casting, Refusal> {
     let parts = cost
         .get("parts")
         .and_then(Value::arr)
         .ok_or_else(|| shape("alternative cost parts"))?;
     let mut out = Vec::with_capacity(parts.len());
     let mut non_mana = 0u8;
+    let life = |p: &&Value| matches!(only(p), Some(("Life", _)));
+    let mut spare = parts.iter().filter(life).count() == 1 && beside;
     for p in parts {
         match only(p) {
-            Some(("Mana", syms)) => out.push(CostPart::Mana(mana_part(syms)?)),
-            Some(("ChangeTapState", a)) => {
-                non_mana = non_mana.saturating_add(1);
-                if non_mana > 1 {
-                    return Err(shape("alternative cost parts"));
-                }
-                out.push(tap_part(a)?);
+            Some(("Mana", syms)) => out.push(CostPart::Mana(super::ability::mana_cost(syms)?)),
+            // CR 113.10: the mana cost of the card that is given the ability.
+            Some(("ManaCostOf", of)) if kind(of) == Some("Source") => {
+                out.push(CostPart::ManaCostOf(gx_ir::filter::ObjRef::Source));
             }
-            Some((k, a)) if alt_part_kind(k, a) => {
-                non_mana = non_mana.saturating_add(1);
+            Some((k, a))
+                if k == "ChangeTapState"
+                    || alt_part_kind(k, a)
+                    || beside && k == "RemoveCounters" =>
+            {
+                if !(k == "Life" && core::mem::take(&mut spare)) {
+                    non_mana = non_mana.saturating_add(1);
+                }
                 if non_mana > 1 {
                     return Err(shape("alternative cost parts"));
                 }
-                let part = super::ability::cost_part(p)?;
-                if !supported_alt_part(&part) {
-                    return Err(shape("alternative cost parts"));
-                }
-                // CR 118.9, 601.2h: wrong compile drops non-mana alternative-cost legs.
-                if !crate::toggle::on("alternative-cost-non-mana-dropped") {
-                    out.push(part);
-                }
+                out.extend(no_mana(p, (k, a))?);
             }
             _ => return Err(shape("alternative cost parts")),
         }
@@ -545,15 +566,65 @@ pub(crate) fn alternative(cost: &Value) -> Result<Casting, Refusal> {
 }
 
 /// `Flash { additional_cost }` (CR 601.3c, 702.8a): cast as though it had
-/// flash for a mana surcharge.
+/// flash for a mana surcharge, or for what is beheld (CR 701.4a).
 fn flash_for(v: &Value) -> Result<Casting, Refusal> {
     let cost = v
         .get("additional_cost")
         .ok_or_else(|| shape("flash cost"))?;
+    if let Some([p]) = cost.get("parts").and_then(Value::arr)
+        && matches!(only(p), Some(("Behold", _)))
+    {
+        return super::ability::cost_part(p).map(|p| Casting::FlashWith(Box::new(p)));
+    }
     match mana_cost(cost, "flash cost")? {
         Some(p) if !p.is_empty() => Ok(Casting::FlashFor(p)),
         _ => Err(shape("flash cost")),
     }
+}
+
+/// What `a`, one node that is an optional cost and what the spell costs less for it, holds (CR 118.8b, 601.2f):
+/// the cost, the reduction, and whether it is paid once or not, as evidence is (CR 701.59c), rather than any number
+/// of times.
+fn paid_less(a: &Value) -> Option<(&Value, &Value, bool)> {
+    let mut a = a;
+    while kind(a) == Some("WithPresentation") {
+        a = args(a).get("ability")?;
+    }
+    if kind(a) != Some("Casting") {
+        return None;
+    }
+    let x = args(a).get("ReduceForEachPaid")?;
+    let cost = x.get("cost")?;
+    let [part] = cost.get("parts")?.arr()? else {
+        return None;
+    };
+    let action = |k: &Value| k.get("action").and_then(Value::str) == Some("CollectEvidence");
+    let once = part.get("Keyword").is_some_and(action);
+    Some((cost, x.get("reductions")?, once))
+}
+
+/// The cost of [`paid_less`] that is paid at most once: its bit is that of a bargain.
+pub(super) fn paid_less_once(a: &Value) -> Option<&Value> {
+    paid_less(a).filter(|p| p.2).map(|p| p.0)
+}
+
+/// The rules that [`paid_less`] is: a cost paid once and its reduction in the kicker family's shape, as a bargain and
+/// its reduction are, or one rule for both.
+pub(super) fn paid_less_rules(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
+    let (cost, less, once) = paid_less(a)?;
+    Some(xcost::cost(cost).and_then(|cost| {
+        let (cost, less) = (Box::new(cost), amount::own(less)?);
+        let rules = match less {
+            _ if once => vec![
+                Casting::KickerCost(cost),
+                Casting::If(Box::new(Cond::Kicked), Box::new(less)),
+            ],
+            Casting::ReduceSelf(pips) => vec![Casting::OptionalEach(cost, pips)],
+            _ => return Err(shape("cost amount")),
+        };
+        let rule = |c| Ability::Casting(Box::new(c));
+        Ok(rules.into_iter().map(rule).collect())
+    }))
 }
 
 /// The ability a `Casting` or `CostBranch` ability's arguments `x` lower to, or `None` for today's `Ability::<kind>` refusal (`super::ability::ability`).
@@ -571,6 +642,7 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
         "AdditionalCost" => additional(v),
         "AlternativeCost" => alternative(v),
         "Flash" => flash_for(v),
+        "FlashWithRider" => when::flash_until_cleanup(v),
         "If" => when::conditional(v),
         "Require" => when::require(v),
         _ => return None,

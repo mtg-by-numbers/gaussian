@@ -1,0 +1,402 @@
+# A spell (Oracle id b2347910-d6c6-4681-8316-7ef27056485c) makes 62 creatures with toughness 1, and another (Oracle id
+# 089d91cf-ed7a-4859-8967-cad975a5127e), cast twice, two with toughness 2. A permanent (Oracle id
+# e66b12ff-45da-46dc-9148-bd8ea9b7fde0) triggers for each. With all 64 abilities on the stack every creature is returned to
+# its owner's hand (Oracle id fdd94383-b573-439a-8e1c-925af887c5a6). Each ability still gains life equal to the toughness that
+# its own creature last had: 2 for each of the last two, and 1 for each of the others down to the first (CR 608.2h).
+scenario sixty-four-creatures-that-leave-at-once-are-each-known-to-their-ability
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger token stack oracle
+def "Card A" oracle b2347910-d6c6-4681-8316-7ef27056485c
+def "Card B" oracle 089d91cf-ed7a-4859-8967-cad975a5127e
+def "Card C" oracle e66b12ff-45da-46dc-9148-bd8ea9b7fde0
+def "Card D" oracle fdd94383-b573-439a-8e1c-925af887c5a6
+
+[setup]
+card p1 hand "Card A" as @one
+card p1 hand "Card B" as @two
+card p1 hand "Card B" as @three
+card p1 battlefield "Card C"
+card p1 hand "Card D" as @wipe
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {94}{94}{W}{B}{B}{B}{B}{B}{B}{B}{B}{B}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one x 62
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 order 1
+p1 order 2
+p1 order 3
+p1 order 4
+p1 order 5
+p1 order 6
+p1 order 7
+p1 order 8
+p1 order 9
+p1 order 10
+p1 order 11
+p1 order 12
+p1 order 13
+p1 order 14
+p1 order 15
+p1 order 16
+p1 order 17
+p1 order 18
+p1 order 19
+p1 order 20
+p1 order 21
+p1 order 22
+p1 order 23
+p1 order 24
+p1 order 25
+p1 order 26
+p1 order 27
+p1 order 28
+p1 order 29
+p1 order 30
+p1 order 31
+p1 order 32
+p1 order 33
+p1 order 34
+p1 order 35
+p1 order 36
+p1 order 37
+p1 order 38
+p1 order 39
+p1 order 40
+p1 order 41
+p1 order 42
+p1 order 43
+p1 order 44
+p1 order 45
+p1 order 46
+p1 order 47
+p1 order 48
+p1 order 49
+p1 order 50
+p1 order 51
+p1 order 52
+p1 order 53
+p1 order 54
+p1 order 55
+p1 order 56
+p1 order 57
+p1 order 58
+p1 order 59
+p1 order 60
+p1 cast @two x 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @three x 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 64 creature
+count p1 stack 64
+life p1 40
+
+[actions]
+p1 cast @wipe
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0 creature
+count p1 stack 64
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 42
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 44
+count p1 stack 62
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 105
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 106
+count p1 stack 0

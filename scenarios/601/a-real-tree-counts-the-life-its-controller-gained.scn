@@ -1,0 +1,61 @@
+# A real creature (Oracle id 3e72ec1f-9941-42e6-b832-58b79b44066b) makes creature spells cost {1}
+# less for each 1 life its controller gained this turn, whatever they lost (ruling 2021-04-16): 2
+# gained and 2 lost take {2} off. What an opponent gained counts for nothing, and an instant costs
+# what it costs.
+scenario a-real-tree-counts-the-life-its-controller-gained
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag static oracle multiplayer
+def "Evidence Stand-in" oracle 3e72ec1f-9941-42e6-b832-58b79b44066b
+def "Plain Banishing" oracle 5cf18398-9552-415e-a61f-2c149e35ec3d
+def "Plain Fish" oracle 84122d1e-7657-42fa-8724-c4a3a19729a6
+def "Blood Payer" oracle 00fc773a-72aa-4b58-a17c-8ac0f17c4c85
+def "Life Chalice" oracle 236f318e-9bd1-4eb0-8b19-af015b3a74ea
+
+[setup]
+card p1 battlefield "Evidence Stand-in" as @tree
+card p1 battlefield "Blood Payer" as @mine
+card p2 battlefield "Life Chalice" as @theirs
+card p1 hand "Plain Fish" as @fish
+card p1 hand "Plain Banishing" as @other
+mana p1 {U}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @fish
+
+[actions]
+p1 activate @tree ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @mine ability 0
+p1 pass
+p2 activate @theirs ability 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+castable @fish
+not-castable @other
+
+[actions]
+p1 cast @fish
+
+[expect]
+pool p1 0

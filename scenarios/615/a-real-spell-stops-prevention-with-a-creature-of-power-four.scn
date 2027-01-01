@@ -1,0 +1,70 @@
+# p1 casts f76a0e5b with a 2/2: its 2 damage to p2 is prevented by a shield for 4. With the 2/2 made 5/5 the
+# next one can't be prevented, its own 2 included, and the shield stays.
+scenario a-real-spell-stops-prevention-with-a-creature-of-power-four
+cites 615.12
+source cr-rule 615.12
+seats 4
+format commander
+tag replace damage oracle multiplayer
+def "Card A" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card B" oracle f76a0e5b-74c1-4ee8-b502-e8b988086de4
+def "Card C" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Card D" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Card E" oracle a612f30d-cd55-438b-a7de-8c80509183aa
+
+[setup]
+card p1 battlefield "Card A" as @bear
+card p1 hand "Card B" as @a
+card p1 hand "Card B" as @b
+card p1 hand "Card C" as @burn
+card p1 hand "Card D" as @grow
+card p2 hand "Card E" as @ward
+mana p1 {R}{R}{R}{G}
+mana p2 {W}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @ward target p2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 cast @a target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 40
+
+[actions]
+p1 cast @grow target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @b target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+
+[actions]
+p1 cast @burn target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 35

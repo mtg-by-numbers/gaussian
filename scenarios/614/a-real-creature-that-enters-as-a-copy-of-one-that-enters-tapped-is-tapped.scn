@@ -1,0 +1,36 @@
+# A real creature (Oracle id 42226b87-0746-4ebf-9fd0-108d508462af) enters as a copy of p2's untapped creature (Oracle id
+# 549a3f53-f90e-4af0-bbc5-2c4b9df30008), which enters tapped by its own ability: the copy has that ability as it enters, so
+# it is tapped (CR 614.12, 707.5). Four seats.
+scenario a-real-creature-that-enters-as-a-copy-of-one-that-enters-tapped-is-tapped
+cites 614.12 707.5
+source cr-rule 614.12
+seats 4
+format commander
+tag copy battlefield oracle multiplayer
+def "Card A" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+def "Card B" oracle 549a3f53-f90e-4af0-bbc5-2c4b9df30008
+
+[setup]
+card p2 battlefield "Card B" as @one
+card p1 hand "Card A" as @copy
+mana p1 {3}{U}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @copy
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @one
+
+[expect]
+decision p1 priority main1
+tapped @copy
+untapped @one
+power @copy 2

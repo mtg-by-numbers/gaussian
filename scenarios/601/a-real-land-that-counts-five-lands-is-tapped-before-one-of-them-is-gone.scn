@@ -1,0 +1,42 @@
+# Four seats. A real land makes mana only while its player has five lands, and one of those is at its last counter. That
+# one can be tapped second, so both pay (CR 601.2g, 602.5, 605.3b); tapped first, it takes the other with it.
+scenario a-real-land-that-counts-five-lands-is-tapped-before-one-of-them-is-gone
+cites 601.2g
+source cr-rule 601.2g
+seats 4
+format commander
+tag cast mana costs counters oracle multiplayer
+def "Dull Orb" oracle 09c96077-3804-4f12-a613-5bebc5e0413f
+def "Old Temple" oracle cfdd5dc6-593e-495a-8cfe-3a56b3c4c7df
+def "Spent Vale" oracle 26259c65-8f4e-42a6-b8a7-f65c36d35c4d
+def "Spent Mire" oracle a176924c-78fc-4151-b2b5-1547b1114a40
+def "Deep Till" oracle 705509e9-a034-4a5a-9c65-66f58748b8a2
+
+[setup]
+card p1 battlefield "Dull Orb" as @t
+card p1 battlefield "Old Temple" as @a
+card p1 battlefield "Spent Vale" as @v counter depletion 1
+card p1 battlefield "Spent Mire" as @b0 counter depletion 1 tapped
+card p1 battlefield "Spent Mire" as @b1 counter depletion 1 tapped
+card p1 battlefield "Spent Mire" as @b2 counter depletion 1 tapped
+card p1 hand "Deep Till" as @h
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @h
+
+[actions]
+p1 cast @h
+p1 activate @a
+p1 activate @v
+p1 choose @b0
+
+[expect]
+zone @v graveyard
+zone @b0 graveyard
+stack 1

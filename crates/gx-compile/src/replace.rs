@@ -3,10 +3,8 @@
 //!
 //! Event kind ordinals stay in [`kind`] (`gx-compile` has no `gx-state` edge);
 //! `gx-bench::real::replace` maps them onto `EventKind` and asserts them equal.
-//! The two variants carry the two M1 shapes: `PreventCombatDamageToSelf` is a
-//! `DamageDealt` row of the prevention class, combat damage only, affected the
-//! source; `GainLifePlus(n)` is a `GainLife` modified amount, affected the
-//! source's controller.
+//! `GainLifePlus(n)` is a `GainLife` modified amount, affected the source's controller; the
+//! damage variants are [`dmgrepl`](crate::routine)'s.
 //!
 //! [`game_end`] compiles the two player prohibitions of CR 101.2, 104.3a and
 //! 104.2b: a static whose only change is `Change::ProhibitGameEnd` is one
@@ -21,10 +19,11 @@ use gx_ir::filter::{CardType, Colour, Filter, ObjRef, PlayerRef, PlayerSet, Rela
 use gx_ir::shield::CreatedShield;
 use gx_ir::statics::{Scope, StaticAbility};
 
-mod body;
+pub(crate) mod body;
 pub(crate) mod cant;
 mod dies_rider;
 pub mod drawn;
+pub(crate) mod entering;
 mod from;
 pub mod less;
 pub mod put_counters;
@@ -35,6 +34,14 @@ pub mod turn;
 pub mod kind {
     /// A damage event (`DamageDealt`).
     pub const DAMAGE_DEALT: u8 = 25;
+    /// A permanent becomes untapped (`Untap`).
+    pub const UNTAP: u8 = 8;
+    /// A phased-out permanent phases in (`PhaseIn`).
+    pub const PHASE_IN: u8 = 10;
+    /// A permanent is turned face up (`TurnFaceUp`).
+    pub const TURN_FACE_UP: u8 = 11;
+    /// An object or a seat gets a designation (`Designate`).
+    pub const DESIGNATE: u8 = 17;
     /// A life gain (`GainLife`).
     pub const GAIN_LIFE: u8 = 21;
     /// A loss of life (`LoseLife`): paid and lost to damage too.
@@ -45,10 +52,16 @@ pub mod kind {
     pub const REMOVE_COUNTERS: u8 = 20;
     /// A zone move (`ZoneMove`).
     pub const ZONE_MOVE: u8 = 0;
+    /// A turn begins (`TurnBegin`, CR 500.1).
+    pub const TURN_BEGIN: u8 = 38;
     /// A card draw (`Draw`, CR 121.2).
     pub const DRAW: u8 = 1;
     /// A seat's departure (`SeatLeaves`, CR 104.3).
     pub const SEAT_LEAVES: u8 = 58;
+    /// A coin flip or die roll (`Chance`, CR 705, 706).
+    pub const CHANCE: u8 = 57;
+    /// An act (`Act`): here only one that is about to be done.
+    pub const ACT: u8 = 62;
     /// The game's end (`GameOver`, CR 104.2).
     pub const GAME_OVER: u8 = 59;
 }
@@ -59,7 +72,8 @@ pub use gx_prog::repl::{class, flags, qual};
 pub mod filter {
     pub use gx_prog::repl::filter::*;
     pub use gx_prog::repl::program::{
-        PLAYER_ANY, PLAYER_BIT, PLAYER_OPPONENT, PLAYER_YOU, PROGRAM, UNION_BASE,
+        PLAYER_ANY, PLAYER_BIT, PLAYER_CHOSEN, PLAYER_ENCHANTED, PLAYER_OPPONENT, PLAYER_YOU,
+        PROGRAM, UNION_BASE,
     };
 }
 
@@ -77,8 +91,14 @@ pub struct ProgFilters<'a> {
     st: &'a Subtypes,
     rows: &'a mut Vec<gx_prog::filter::Filter>,
     conds: Option<&'a mut Vec<(gx_prog::spell::Cond, u16)>>,
-    /// The face's body rows; `None` for what a routine makes.
+    /// The body rows of the face or the routine; `None` for a site that has none.
     bodies: Option<&'a mut Vec<gx_prog::repl::body::Body>>,
+    /// The rows are for an effect a routine makes ([`Self::made_affected`]).
+    made: bool,
+    /// The effect names one object, which each row keeps: "this object" is it ([`filter::SELF`]).
+    pub(crate) keeps_one: bool,
+    /// The place, among the abilities a face gives, of the row whose routine is run in place of a draw.
+    pub(crate) run: Option<u8>,
 }
 
 impl<'a> ProgFilters<'a> {
@@ -89,6 +109,22 @@ impl<'a> ProgFilters<'a> {
             rows,
             conds: None,
             bodies: None,
+            made: false,
+            keeps_one: false,
+            run: None,
+        }
+    }
+
+    /// A builder for the rows a routine makes, with `bodies` for their body rows.
+    pub(crate) fn made(
+        st: &'a Subtypes,
+        rows: &'a mut Vec<gx_prog::filter::Filter>,
+        bodies: &'a mut Vec<gx_prog::repl::body::Body>,
+    ) -> Self {
+        Self {
+            bodies: Some(bodies),
+            made: true,
+            ..Self::new(st, rows)
         }
     }
 
@@ -98,6 +134,10 @@ impl<'a> ProgFilters<'a> {
     /// is compiled onto a new row (`crate::filter::compile`), refused by its
     /// own name when the compiler refuses it.
     pub fn code(&mut self, f: &Filter) -> Result<u16, Refusal> {
+        let kept = self.keeps_one && *f == Filter::SameObject(ObjRef::Source);
+        if self.made && *f != Filter::Any && !kept {
+            return self.made_affected(f);
+        }
         self.build(f, crate::filter::fills::REPLACEMENT)
     }
 
@@ -105,12 +145,14 @@ impl<'a> ProgFilters<'a> {
     /// 609.7): a fact a departed source does not keep is refused by name. The source of
     /// combat damage alone (`combat_only`) is in the combat then (CR 510.2), read as it is.
     pub fn source(&mut self, f: &Filter, combat_only: bool) -> Result<u16, Refusal> {
-        use crate::filter::fills::{CHOICE, COMBAT_SOURCE};
+        use crate::filter::fills::{CHOICE, COMBAT_SOURCE, DAMAGE_SOURCE};
+        // CR 301.5a, 303.4: the engine reads what a permanent with such words is attached to as it is now.
+        let own = CHOICE | gx_prog::filter::needs::ATTACHED;
         if combat_only {
-            return self.build(f, COMBAT_SOURCE | CHOICE);
+            return self.build(f, COMBAT_SOURCE | own);
         }
         crate::routine::m1p::dmgrepl_any::left_source(f)?;
-        self.build(f, CHOICE)
+        self.build(f, DAMAGE_SOURCE | own)
     }
 
     /// The code of `f` as the source filter of a row an effect makes (CR 611.2,
@@ -127,7 +169,7 @@ impl<'a> ProgFilters<'a> {
             return self.push(f, crate::filter::fills::COMBAT_SOURCE);
         }
         crate::routine::m1p::dmgrepl_any::left_source(f)?;
-        self.push(f, 0)
+        self.push(f, crate::filter::fills::DAMAGE_SOURCE)
     }
 
     /// The code of `f` as the affected filter of a row an effect makes (CR 611.2c, 614.1):
@@ -135,6 +177,36 @@ impl<'a> ProgFilters<'a> {
     /// source. The maker's own choice is refused, as in [`made_source`](Self::made_source).
     pub fn made_affected(&mut self, f: &Filter) -> Result<u16, Refusal> {
         self.push(f, crate::filter::fills::MADE)
+    }
+
+    /// [`made_affected`](Self::made_affected) of a row that keeps the player its event names, "that player" in `f`
+    /// (CR 603.2, 608.2c).
+    pub(crate) fn made_of_player(&mut self, f: &Filter) -> Result<u16, Refusal> {
+        use gx_prog::filter::needs::EVENT_PLAYER;
+        self.push(f, crate::filter::fills::MADE | EVENT_PLAYER)
+    }
+
+    /// The row of `f` as the objects an entry grant of this face reaches (CR 614.1c), which the
+    /// engine reads as they enter.
+    pub(crate) fn entering(&mut self, f: &Filter) -> Result<u16, Refusal> {
+        let f = crate::filter::compile_with(
+            f,
+            crate::filter::Site::Entering,
+            self.st,
+            crate::filter::fills::ENTERING,
+        )?;
+        self.add(f, UNFILLED & !gx_prog::filter::needs::PRINTED)
+    }
+
+    /// The row of `f` as the objects whose move to a graveyard is replaced, from any zone: read where the object
+    /// still is, with the abilities it has there (CR 614.1a, 113.10).
+    pub(crate) fn going(&mut self, f: &Filter) -> Result<u16, Refusal> {
+        if self.made {
+            return self.code(f);
+        }
+        let fills = crate::filter::fills::GOING;
+        let f = crate::filter::compile_with(f, crate::filter::Site::Other, self.st, fills)?;
+        self.add(f, UNFILLED & !gx_prog::filter::needs::PRINTED)
     }
 
     fn build(&mut self, f: &Filter, fills: u16) -> Result<u16, Refusal> {
@@ -149,9 +221,13 @@ impl<'a> ProgFilters<'a> {
     /// Compiles `f` onto a new row and names it.
     fn push(&mut self, f: &Filter, fills: u16) -> Result<u16, Refusal> {
         let row = crate::filter::compile_with(f, crate::filter::Site::Other, self.st, fills)?;
-        // What the engine does not fill for a replacement refuses by name; it never
-        // silently matches nothing (CR 614.1, 615.1).
-        if row.needs & UNFILLED != 0 {
+        self.add(row, UNFILLED)
+    }
+
+    /// The name of the new row `row`. What the engine does not fill for a replacement (`unfilled`)
+    /// refuses by name; it never silently matches nothing (CR 614.1, 615.1).
+    fn add(&mut self, row: gx_prog::filter::Filter, unfilled: u16) -> Result<u16, Refusal> {
+        if row.needs & unfilled != 0 {
             return Err("engine:replacement filter reads".into());
         }
         let k = u16::try_from(self.rows.len()).map_err(|_| "engine:replacement filter rows")?;
@@ -188,7 +264,9 @@ pub mod routine {
     /// Whether a routine word is an exile rider, a [`REPEAT`] token rider, or a
     /// [`PREVENT`] token rider: each takes the next index of the face's token faces.
     pub const fn is_rider(code: u16) -> bool {
-        form(code) == EXILE_RIDER || is_token_rider(code) || is_token_prevent(code)
+        form(code) == EXILE_RIDER && !gx_prog::repl::body::is_moved(code)
+            || is_token_rider(code) && !copies_host(code)
+            || is_token_prevent(code)
     }
 }
 
@@ -217,6 +295,14 @@ pub struct ReplDef {
 /// The zone-move class bit of battlefield to graveyard (`ZoneClass::Die`,
 /// CR 700.4).
 pub const DIE: u16 = 1 << 1;
+
+/// The zone-move class bits of every move off the battlefield but to exile: to a graveyard, a hand, a
+/// library, the stack or the command zone (`repl_index::unearth::UNEARTH_ZQ`).
+pub const LEAVES: u16 = 1 << 1 | 1 << 3 | 1 << 4 | 1 << 5;
+/// The class bit of the battlefield to exile (`ZoneClass::LeaveExile`).
+pub const LEAVE_EXILE: u16 = 1 << 2;
+/// The class bit of any other zone to a graveyard (`ZoneClass::ToGraveyard`): a discard.
+pub const TO_GRAVEYARD: u16 = 1 << 7;
 
 /// The zone-move class bit of any zone to the battlefield, a token creation
 /// included (`ZoneClass::Enter`, CR 111.1).
@@ -523,13 +609,42 @@ fn prevent_then(you: bool, dk: DamageClass, then: DamageThen) -> Result<ReplDef,
     })
 }
 
+/// CR 706.2b, 706.6: roll an additional die and ignore the lowest roll before
+/// numerical modifiers apply (`CLASS_REROLL = 3`, `EXTRA_KEEP_HIGH_ARG = 0xFFE`).
+fn roll_extra_die_lowest() -> ReplDef {
+    ReplDef {
+        kind: kind::CHANCE,
+        zq: 0,
+        qualifier: qual::DIE,
+        class: 3,
+        flags: 0,
+        routine: routine::code(routine::ADD, 0xFFE),
+        affected: filter::YOU,
+        source: filter::ANY,
+    }
+}
+
+/// CR 702.89a, 614.1a: if the enchanted permanent would be destroyed, instead remove all damage marked on it
+/// and destroy this Aura.
+fn umbra_armor() -> ReplDef {
+    ReplDef {
+        kind: kind::ZONE_MOVE,
+        zq: DIE,
+        qualifier: qual::DESTROYED,
+        class: class::OTHER,
+        flags: 0,
+        routine: routine::code(routine::UMBRA_ARMOR, 0),
+        affected: filter::HOST,
+        source: filter::ANY,
+    }
+}
+
 /// The replacements of an amount: "you gain twice that much life instead"
 /// (sb-run16, CR 614.1a), "that much plus `n`", and "you get twice that many
 /// {E} instead" (CR 107.14), the seat's energy row.
 fn amount_def(r: &Repl) -> ReplDef {
     let (kind, qualifier, form, n) = match r {
         Repl::GainLifeTimes(n) => (kind::GAIN_LIFE, qual::ANY, routine::MULTIPLY, *n),
-        Repl::GetEnergyTimes(n) => (kind::ADD_COUNTERS, qual::ENERGY, routine::MULTIPLY, *n),
         Repl::GainLifePlus(n) => (kind::GAIN_LIFE, qual::ANY, routine::ADD, *n),
         _ => unreachable!("amount_def: not an amount replacement"),
     };
@@ -556,18 +671,23 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
         | Repl::PreventDamage { .. }
         | Repl::PreventDamageAmount { .. }
         | Repl::DamageEdit(_) => return crate::routine::m1p::dmgrepl::row(r, out, pf),
-        Repl::EntersTapped(_)
-        | Repl::EntersUntapped(_)
-        | Repl::ToGraveyardInstead { .. }
+        Repl::Entering(x) => entering::def(x, pf)?,
+        Repl::ToGraveyardInstead { .. }
+        | Repl::Revealed(_)
         | Repl::DiesInstead { .. }
+        | Repl::LeavesExiled
+        | Repl::AsResolves(..)
         | Repl::SelfToLibraryShuffled { .. }
         | Repl::SelfDiscardedInstead { .. }
+        | Repl::MayDiscardOnTop { .. }
         | Repl::RegenerateSelf
         | Repl::CantEnter { .. } => return crate::routine::m1p::zonerepl::row(r, out, pf),
         // A player's rule, not an event's (`player_rule::ban`, `player_rule::skip_step`):
         // a face compiles it itself, so one that comes here is inside another ability.
         Repl::CantCast { .. } => return Err("engine:cast ban site".into()),
         Repl::SkipStep { .. } => return Err("engine:skip step site".into()),
+        // Only an effect gives it (`crate::effects::seat`).
+        Repl::SkipCombat { .. } => return Err("engine:skip combat site".into()),
         Repl::RedirectDamage {
             sources,
             objects,
@@ -592,63 +712,33 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
         } => prevent_then(*you, *dk, *then)?,
         Repl::PreventDamageFrom { .. } => return from::row(r, out, pf),
         Repl::DamageBody(b) => return body::rows(b, out, pf),
+        Repl::MovedThen { moved, then } => return body::behind_move(moved, then, out, pf),
         Repl::OnYourTurn(inner) => return turn::on_your_turn(inner, out, pf),
         Repl::When { cond, repl } => return turn::when_cond(cond, repl, out, pf),
-        Repl::PreventCombatDamageToSelf => ReplDef {
-            kind: kind::DAMAGE_DEALT,
-            zq: 0,
-            qualifier: qual::COMBAT,
-            class: class::OTHER,
-            flags: flags::PREVENTION,
-            routine: routine::code(routine::PREVENT, routine::ALL),
-            affected: filter::SELF,
-            source: filter::ANY,
-        },
         // CR 614.1a, 111.1: each creation row under your control gains the
         // rider token, or becomes it.
         Repl::TokensChange { instead, .. } => token_rows::token_rider(*instead, false, out)?,
         Repl::TokensOf { .. } => return token_rows::tokens_of(r, out, pf),
         Repl::TokensMay(faces) => return token_rows::tokens_may(faces.len(), out),
+        Repl::FirstTokensCopyHost => token_rows::first_copy_host(),
         Repl::TokensEach { kind, tokens } => {
             return token_rows::tokens_each(kind, tokens.len(), out, pf);
         }
-        Repl::GainLifeTimes(_) | Repl::GainLifePlus(_) | Repl::GetEnergyTimes(_) => amount_def(r),
-        Repl::PutCounters(p) => put_counters::def(p, pf)?,
-        Repl::GainLifeInstead { players, lose } => less::gain_def(players, *lose)?,
-        Repl::LoseLifeTimes { players, factor } => less::lose_def(players, *factor)?,
-        Repl::DrawInstead {
-            players,
-            later,
-            instead,
-        } => drawn::def(players, *later, instead, out, pf)?,
-        // CR 614.1a, 111.1: each creation row under your control is repeated.
-        Repl::TokensTimes(n) => ReplDef {
-            kind: kind::ZONE_MOVE,
-            zq: ENTER,
-            qualifier: qual::CREATED,
-            class: class::OTHER,
-            flags: 0,
-            routine: routine::code(routine::REPEAT, u16::from(*n)),
-            affected: filter::YOU,
-            source: filter::ANY,
-        },
-        // CR 702.89a, 614.1a: if enchanted permanent would be destroyed,
-        // instead remove all damage marked on it and destroy this Aura.
-        Repl::UmbraArmor => {
-            if crate::toggle::on("umbra-armor-dropped") {
-                return Ok(());
-            }
-            ReplDef {
-                kind: kind::ZONE_MOVE,
-                zq: DIE,
-                qualifier: qual::DESTROYED,
-                class: class::OTHER,
-                flags: 0,
-                routine: routine::code(routine::UMBRA_ARMOR, 0),
-                affected: filter::HOST,
-                source: filter::ANY,
-            }
+        Repl::GainLifeTimes(_) | Repl::GainLifePlus(_) => amount_def(r),
+        Repl::GainLifeInstead { .. } | Repl::LoseLifeTimes { .. } | Repl::Deed { .. } => {
+            less::def(r)?
         }
+        Repl::PutCounters(p) => put_counters::def(p, pf)?,
+        Repl::DrawInstead { .. } | Repl::TextInstead(..) => drawn::def(r, out, pf)?,
+        Repl::TokensTimes(n) => token_rows::times(*n, filter::YOU),
+        Repl::AnyTokensTimes(n) if crate::toggle::on("any-tokens-times-is-yours") => {
+            token_rows::times(*n, filter::YOU)
+        }
+        Repl::AnyTokensTimes(n) => token_rows::times(*n, filter::ANY),
+        Repl::TokensUnderYou => token_rows::under_you(),
+        Repl::UmbraArmor if crate::toggle::on("umbra-armor-dropped") => return Ok(()),
+        Repl::UmbraArmor => umbra_armor(),
+        Repl::RollExtraDieLowest => roll_extra_die_lowest(),
     };
     out.push(def);
     Ok(())

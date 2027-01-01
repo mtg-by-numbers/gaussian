@@ -1,0 +1,39 @@
+# A creature that can't have counters put on it is no choice (CR 101.2, 608.2d, 122.5); the others are, and
+# what is chosen moves.
+scenario a-real-upkeep-offers-no-creature-that-cannot-have-counters
+cites 101.2
+source cr-rule 101.2
+seats 2
+tag counter oracle
+def "Stand-in Keeper" oracle 2ef75cf3-30dc-4852-a6d1-1d6391fad022
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bare" oracle 9505f124-f152-48ce-b0d3-097abdda8e3e
+
+[setup]
+card p1 battlefield "Stand-in Keeper" as @f counter +1/+1 5
+card p1 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Bare" as @t
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p2 end
+priority p2
+
+[actions]
+p2 pass-to p1 upkeep
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+not-offered choose @t
+not-offered choose @f
+
+[actions]
+p1 choose @a
+p1 choose 5
+
+[expect]
+decision p1 priority
+counter @a +1/+1 5
+counter @f +1/+1 0

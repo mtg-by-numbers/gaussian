@@ -1,0 +1,62 @@
+# Four seats. CR 605.3b, 602.2b (ruling 2024-07-26): a real {R}{G}{W} 4/3
+# legendary Rabbit Warrior (Oracle id 73dc28a7-37ac-4b16-aa00-967c9c44d979)
+# taps two untapped tokens its controller controls to add one mana of any
+# colour as a mana ability without using the stack. Two newly created
+# summoning-sick creature tokens can immediately pay this cost to add {U} and
+# cast a blue instant while refusing a red instant.
+scenario real-std-tap-two-sick-tokens-any-color-mana-73dc28a7-a0
+cites 605.3b 602.2b
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle mana token tap-cost summoning-sickness multiplayer
+def "Stand-in Rabbit" oracle 73dc28a7-37ac-4b16-aa00-967c9c44d979
+def "Stand-in Vessel" oracle 472eac8f-2b82-4fa9-a40c-af11ec40f19e
+def "Stand-in Cantrip" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Rabbit" as @rab
+card p1 hand "Stand-in Vessel" as @ship
+card p1 hand "Stand-in Cantrip" as @blue
+card p1 hand "Stand-in Bolt" as @red
+mana p1 {5}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @rab 1
+
+[actions]
+p1 cast @ship
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2 creature
+token @t1 "1/1 Officer"
+token @t2 "1/1 Officer"
+offered activate @rab 1
+
+[actions]
+p1 activate @rab ability 1
+p1 choose @t1
+p1 choose @t2
+
+[expect]
+tapped @t1
+tapped @t2
+stack 0
+pool p1 1
+castable @blue
+not-castable @red

@@ -31,7 +31,7 @@ use gx_prog::filter::{Filter, FilterCx, atom, blocked_by};
 use gx_state::event::EmitStore;
 use gx_state::event::emit::{
     COMBAT_ENDS, NO_LKI, Regions, combat_at, combat_blocked_by, combat_header_flag, combat_role,
-    left_rows, lki_row_blocking, protector_of,
+    left_rows, lki_row_blocked_by, lki_row_blocking, protector_of,
 };
 use gx_state::event::push_ability::LKI_MASK;
 use gx_state::journal::{FullLog, Journal};
@@ -50,10 +50,10 @@ pub(crate) use checks::fill_goaded;
 /// The seat the attacker in a slot attacks, as the filter atom reads it
 /// (CR 508.1b; `gx_prog::filter::defender`).
 pub use defended::defended_of;
-pub(crate) use defended::defender_code;
+pub(crate) use defended::{defender_code, departed_code};
 
 mod afford;
-pub(super) use afford::{counted, own_size, turns_off};
+pub(super) use afford::{counted, own, own_size, turns_off};
 pub mod assign;
 pub mod attack;
 mod attack_count;
@@ -62,7 +62,11 @@ mod attack_tap;
 mod band;
 pub mod block;
 mod checks;
+mod company;
+pub(crate) use checks::EFFECT_SLOT;
 pub use checks::assigns_none;
+pub(crate) use checks::only_these;
+pub(in crate::control) use checks::passes_in;
 pub mod count;
 pub mod damage;
 pub mod declared;
@@ -70,12 +74,15 @@ pub(crate) mod defended;
 mod enlist;
 mod exclude;
 mod exert;
+pub(crate) mod history;
 mod pay;
 pub(in crate::control) use pay::owed;
 pub mod require;
 pub(crate) mod reselect;
+pub use reselect::{Defender, defenders};
 mod rule;
 pub mod solver;
+mod with_one;
 
 pub use exclude::{can_skip, has_slot, options_excluding, set_slot};
 
@@ -348,8 +355,8 @@ pub fn is<G: EmitStore + ?Sized>(g: &mut G, c: &Combatant, role: u8) -> bool {
                 .is_some_and(|x| x.status & status::BLOCKING != 0))
 }
 
-/// Whether any creature was declared as an attacker this combat (CR
-/// 508.8): the header's `ATTACKERS` flag, which stays when the attackers
+/// Whether any creature was declared as an attacker this combat or put onto the battlefield
+/// attacking (CR 508.8): the header's `ATTACKERS` flag, which stays when the attackers
 /// later leave combat (510.4). O(1).
 pub fn any_attacker<G: EmitStore>(g: &mut G) -> bool {
     g.regions()
@@ -649,13 +656,16 @@ fn blocked_by_slow<B: ?Sized>(r: &Regions<'_, B>, f: &Filter, c: u32, fx: &Filte
                 None => continue,
             },
             atom::BLOCKING_SOURCE | atom::BLOCKING_EVENT_OBJECT => {
-                let event = a.kind == atom::BLOCKING_EVENT_OBJECT;
-                let atk = if event { fx.event_object } else { fx.source };
-                bits |= blocking_bit(r, blocked_by::SOURCE, atk, c);
+                bits |= blocking_one(r, a.kind, c, fx, q);
                 continue;
             }
             atom::BLOCKING_TARGET => {
                 bits |= target().map_or(0, |(i, t)| blocking_bit(r, blocked_by::target(i), t, c));
+                continue;
+            }
+            // CR 508.1b: the player itself, not a planeswalker of theirs.
+            atom::ATTACKING_EVENT_PLAYER => {
+                bits |= attacking_bit(r, fx.event_player, c);
                 continue;
             }
             atom::CONVOKED_SOURCE => {
@@ -681,9 +691,29 @@ fn blocked_by_slow<B: ?Sized>(r: &Regions<'_, B>, f: &Filter, c: u32, fx: &Filte
     bits
 }
 
+/// [`blocked_by::SOURCE`] when `c` blocks the one attacker atom `kind` names, the source or the
+/// event's object.
+fn blocking_one<B: ?Sized>(r: &Regions<'_, B>, kind: u8, c: u32, fx: &FilterCx, q: u32) -> u8 {
+    let event = kind == atom::BLOCKING_EVENT_OBJECT;
+    let atk = if event { fx.event_object } else { fx.source };
+    // CR 608.2h: the source has left, and its blockers are those it had as it left.
+    if !event && departed(r, atk) && was_blocking(r, q, atk, c) {
+        return blocked_by::SOURCE;
+    }
+    blocking_bit(r, blocked_by::SOURCE, atk, c)
+}
+
+/// [`blocked_by::SOURCE`] when `c` attacks the player `seat` (CR 508.1b).
+fn attacking_bit<B: ?Sized>(r: &Regions<'_, B>, seat: u8, c: u32) -> u8 {
+    // Engine point (wrong): a creature that attacks any player counts.
+    let any = gx_state::mutant::on("attacking-any-player-is-that-player");
+    let at = defended::attacked_seat(r, usize::from(ObjRef::from_u32(c).slot));
+    u8::from(at.is_some_and(|s| any || s == seat)) * blocked_by::SOURCE
+}
+
 /// `bit` when `c` blocks the attacker `atk` (CR 509.1g): the pair [`blocked_by_slow`] reads, the
-/// candidate its blocker. An attacker that has left is out of every pair (CR 506.4), so nothing is
-/// found blocking it.
+/// candidate its blocker. An attacker that has left is out of every pair (CR 506.4): of the source,
+/// [`was_blocking`] knows them.
 fn blocking_bit<B: ?Sized>(r: &Regions<'_, B>, bit: u8, atk: u32, c: u32) -> u8 {
     // Engine point (CR 509.1g): a creature that blocks any attacker counts.
     let any = gx_state::mutant::on("blocking-any-attacker")
@@ -702,7 +732,13 @@ fn blocking_bit<B: ?Sized>(r: &Regions<'_, B>, bit: u8, atk: u32, c: u32) -> u8 
     }
 }
 
-fn has_lki_block<B: ?Sized>(r: &Regions<'_, B>, q: u32, src: u32, c: u32) -> bool {
+/// The last known row of the departed object `src` that the resolving object `q`, another object
+/// on the stack or a waiting trigger holds (CR 113.7a, 608.2h).
+fn held_row<B: ?Sized>(
+    r: &Regions<'_, B>,
+    q: u32,
+    src: u32,
+) -> Option<gx_state::store::d01_store_identity_zones::Lki> {
     let used = |f: &[u32], i: usize| f.get(i / 32).is_some_and(|w| w & (1 << (i % 32)) == 0);
     let at = |row: usize| {
         used(r.lki_free, row)
@@ -714,7 +750,7 @@ fn has_lki_block<B: ?Sized>(r: &Regions<'_, B>, q: u32, src: u32, c: u32) -> boo
         at(usize::from((s.cast_flags & LKI_MASK).checked_sub(1)?))
     };
     let stk = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
-    let lki = (q != 0 && q != src)
+    (q != 0 && q != src)
         .then(|| gx_state::store::resolve(r.slots, ObjRef::from_u32(q)))
         .flatten()
         .and_then(|si| slot_lki(usize::from(si)))
@@ -725,11 +761,63 @@ fn has_lki_block<B: ?Sized>(r: &Regions<'_, B>, q: u32, src: u32, c: u32) -> boo
                     .then(|| at(usize::from(p.source_lki)))
                     .flatten()
             })
-        });
-    lki.is_some_and(|l| {
+        })
+}
+
+fn has_lki_block<B: ?Sized>(r: &Regions<'_, B>, q: u32, src: u32, c: u32) -> bool {
+    held_row(r, q, src).is_some_and(|l| {
         let (xs, n, _) = lki_row_blocking(&l, r.lki_spill);
         xs.get(..n).is_some_and(|s| s.contains(&c))
     })
+}
+
+/// Whether `o` names an object that is gone.
+fn departed<B: ?Sized>(r: &Regions<'_, B>, o: u32) -> bool {
+    o != 0 && gx_state::store::resolve(r.slots, ObjRef::from_u32(o)).is_none()
+}
+
+/// Whether `c` blocked the departed attacker `atk` as it left (CR 509.1g, 603.10a, 608.2h).
+fn was_blocking<B: ?Sized>(r: &Regions<'_, B>, q: u32, atk: u32, c: u32) -> bool {
+    // Engine point (wrong): a creature that is no blocker any more was none then.
+    let now = gx_state::mutant::on("departed-attackers-blockers-read-now");
+    let blocks = |x: &Combatant| x.obj == c && x.flags & combat_role::MASK == combat_role::BLOCKER;
+    held_row(r, q, atk).is_some_and(|l| lki_row_blocked_by(&l, r.lki_spill).any(|x| x == c))
+        && (!now || r.combatants.iter().any(blocks))
+}
+
+/// Stops a filter that asks what its source was blocking, gone with more attackers than its record
+/// holds (CR 509.1h, 608.2h): a counted stall of the pool, never an answer with some of them missing.
+#[inline]
+pub(crate) fn blocked_known<B: ?Sized>(
+    r: &Regions<'_, B>,
+    f: &Filter,
+    q: u32,
+    src: u32,
+) -> Result<(), gx_state::event::EmitError> {
+    if f.reads_blocked_by() && f.holds(atom::BLOCKED_BY_SOURCE) && departed(r, src) {
+        return blocked_whole(r, q, src);
+    }
+    Ok(())
+}
+
+#[cold]
+#[inline(never)]
+fn blocked_whole<B: ?Sized>(
+    r: &Regions<'_, B>,
+    q: u32,
+    src: u32,
+) -> Result<(), gx_state::event::EmitError> {
+    let cut = held_row(r, q, src).is_some_and(|l| lki_row_blocking(&l, r.lki_spill).2);
+    if !cut {
+        return Ok(());
+    }
+    Err(gx_state::event::EmitError::Capacity(
+        gx_state::journal::CapacityExceeded {
+            what: gx_state::journal::Capacity::Pool,
+            need: 1,
+            free: 0,
+        },
+    ))
 }
 
 /// The seat the declare attackers step starts priority with: the active seat

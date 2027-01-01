@@ -111,9 +111,9 @@ pub const WORDS: &[Word] = &[
         help: "activate-only-if-total power|powers|yard N \"FILTER\": the last activated ability only while the total power of, or the different powers among, the permanents you control passing FILTER reach N, or N cards of your graveyard pass FILTER (CR 602.5b, 208.1, 404.1)",
     },
     Word {
-        name: "reduce-each",
-        parse: reduce_each,
-        help: "reduce-each \"FILTER\" N: the last activated ability costs N generic less per permanent you control passing FILTER (CR 601.2f, 118.7)",
+        name: "cost-changes",
+        parse: cost_changes,
+        help: "cost-changes less|more N: the last activated ability costs less or more generic mana by the number its ops from op N, behind the routine's end, leave in register 0 (CR 601.2f, 118.7)",
     },
     Word {
         name: "modes-pick",

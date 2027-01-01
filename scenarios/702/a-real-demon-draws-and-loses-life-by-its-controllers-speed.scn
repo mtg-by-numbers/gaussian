@@ -1,0 +1,33 @@
+# c9fb22b4 at the beginning of p1's end step with speed 1: p1 draws a card and loses 1 life.
+scenario a-real-demon-draws-and-loses-life-by-its-controllers-speed
+cites 702.179f 608.2h
+source cr-rule 702.179f
+seats 4
+format commander
+tag player-choice oracle multiplayer
+def "Card A" oracle c9fb22b4-dc22-4291-91f2-89c07cee7569
+
+[setup]
+card p1 battlefield "Card A" as @d
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main2
+priority p1
+
+[expect]
+has-keyword @d flying
+has-keyword @d trample
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+life p1 39
+life p2 40

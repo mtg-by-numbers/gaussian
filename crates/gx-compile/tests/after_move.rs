@@ -132,8 +132,9 @@ fn a_returned_permanent_is_read_and_given_counters() {
     assert_eq!(counters.a, returned.a, "both name the target's register");
 }
 
-/// CR 400.7, 603.10a: "return this to its owner's hand" after the host left is
-/// a loop over the graveyard for the card the source became.
+/// CR 400.7, 603.10a, 713.8c: "return this to its owner's hand" after the host left
+/// follows the card(s) the source became in the graveyard (`FOLLOW_SOURCE_GRAVE`), with
+/// its second copy behind `RET` for a melded permanent that left as two cards.
 #[test]
 fn the_source_became_is_found_in_the_graveyard() {
     let b = Body {
@@ -144,20 +145,19 @@ fn the_source_became_is_found_in_the_graveyard() {
     let c = routine::compile_trigger(&b, &Subtypes::default(), Zone::Graveyard)
         .expect("the move compiles");
     let k = codes(&c);
-    // The loop over the graveyard moves each card it finds, and its filter
-    // is one encoded filter.
     assert_eq!(
-        &k[..4],
-        &[
-            Opcode::BatchOpen as u16,
-            Opcode::ForEachObj as u16,
-            Opcode::Move as u16,
-            Opcode::Next as u16
-        ],
+        &k[..3],
+        &[Opcode::Follow as u16, Opcode::Move as u16, Opcode::Ret as u16],
         "{}",
         text(&c)
     );
-    assert!(!c.words.is_empty(), "the loop's filter is a constant");
+    let first = gx_prog::op::Instr::decode(c.ops[0]).expect("decodes");
+    assert_eq!(first.args[1], gx_prog::op::FOLLOW_SOURCE_GRAVE);
+    assert!(
+        matches!(first.args[2], gx_prog::op::Arg::Imm(pc) if usize::from(pc) >= 3),
+        "{}",
+        text(&c)
+    );
 }
 
 /// A target no earlier instruction moved is no object a move made.
@@ -224,29 +224,20 @@ fn source_card_in(zone: Zone) -> Compiled {
     routine::compile_trigger(&b, &Subtypes::default(), Zone::Graveyard).expect("the loop compiles")
 }
 
-/// CR 400.7e, 603.6c, 603.10a: in a trigger of the source's own move to exile,
-/// the card it became is found by a `FOR_EACH_OBJ` over exile with the
-/// source-card filter; the dying half still loops over the graveyard, exactly
-/// as before.
+/// CR 400.7e, 603.6c, 603.10a, 713.8c: in a trigger of the source's own move to
+/// exile, the card it became is followed in exile (`FOLLOW_SOURCE_EXILE`); the
+/// dying half follows the graveyard (`FOLLOW_SOURCE_GRAVE`).
 #[test]
 fn the_source_became_is_found_in_the_zone_its_event_names() {
     let exiled = self_left_to(Zone::Exile).expect("the exile half compiles");
     let died = self_left_to(Zone::Graveyard).expect("the dying half compiles");
-    let (in_exile, in_yard) = (source_card_in(Zone::Exile), source_card_in(Zone::Graveyard));
-    assert!(
-        codes(&exiled).contains(&(Opcode::ForEachObj as u16)),
-        "{}",
-        text(&exiled)
-    );
-    assert_eq!(
-        (text(&exiled), &exiled.words),
-        (text(&in_exile), &in_exile.words)
-    );
-    assert_eq!((text(&died), &died.words), (text(&in_yard), &in_yard.words));
-    assert_ne!(
-        exiled.words, died.words,
-        "the two halves search different zones"
-    );
+    let first = |c: &Compiled| gx_prog::op::Instr::decode(c.ops[0]).expect("decodes");
+    assert_eq!(first(&exiled).op, Opcode::Follow, "{}", text(&exiled));
+    assert_eq!(first(&exiled).args[1], gx_prog::op::FOLLOW_SOURCE_EXILE);
+    assert_eq!(first(&died).op, Opcode::Follow, "{}", text(&died));
+    assert_eq!(first(&died).args[1], gx_prog::op::FOLLOW_SOURCE_GRAVE);
+    assert_ne!(exiled.ops, died.ops, "the two halves follow different zones");
+    let _ = source_card_in;
 }
 
 /// CR 400.7: a source moved to a hand or a library is no object a trigger can
@@ -275,23 +266,34 @@ fn from_top(n: u8) -> Result<Compiled, String> {
     routine::compile_trigger(&b, &Subtypes::default(), Zone::Graveyard)
 }
 
-/// CR 401.7: "third from the top" is the loop of the top move with one
-/// operand changed: the library's zone code 0 with position `0x80 | 2`, two
-/// cards above it (gx-core's `exec::codes::position::FROM_TOP`).
+/// CR 401.7: "third from the top" is the move to the top with its position
+/// operand changed to `0x80 | 2`, two cards above it (gx-core's
+/// `exec::codes::position::FROM_TOP`).
 #[test]
 fn third_from_the_top_moves_with_two_cards_above() {
     let c = from_top(3).expect("third from the top compiles");
-    let top = source_card_in(Zone::Graveyard);
+    let top = self_left_to(Zone::Graveyard).expect("top compiles");
     assert!(c.library, "the routine moves a card to a library");
     let mv = Opcode::Move as u16;
-    let at = codes(&c).iter().position(|&x| x == mv);
-    let k = at.expect("a MOVE op");
-    assert_eq!(c.ops[k].b, 0x82 << 8, "{}", text(&c));
-    assert_eq!(top.ops[k].b, 0, "the top move's position is 0");
+    let at: Vec<usize> = codes(&c)
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &x)| (x == mv).then_some(i))
+        .collect();
+    assert!(!at.is_empty(), "at least one MOVE op");
+    for &k in &at {
+        assert_eq!(c.ops[k].b, 0x82 << 8, "{}", text(&c));
+        assert_eq!(top.ops[k].b, 0, "the top move's position is 0");
+    }
     let mut same = c.ops.clone();
-    same[k].b = 0;
+    for &k in &at {
+        same[k].b = 0;
+    }
     assert_eq!(same, top.ops, "only the position differs");
-    assert_eq!(from_top(128).expect("128th").ops[k].b, 0xFF << 8);
+    let deep = from_top(128).expect("128th");
+    for &k in &at {
+        assert_eq!(deep.ops[k].b, 0xFF << 8);
+    }
 }
 
 /// A position no `MOVE` code holds refuses by name.

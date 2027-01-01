@@ -1,0 +1,52 @@
+# A real artifact 171a3ac4-0c9c-46ac-b273-089d566cca05 taps for two mana in any combination of
+# colours, spent only on spells with flashback from a graveyard. One {U} pays the {U} flashback of
+# an instant in the graveyard, not the same instant from the hand, and the {W} beside it not the
+# {W} escape of an Aura in the graveyard that has no flashback (CR 106.6, 702.34a).
+scenario a-real-altars-mana-pays-spells-with-flashback-from-a-graveyard-only
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Altar" oracle 171a3ac4-0c9c-46ac-b273-089d566cca05
+def "Stand-in Defiance" oracle 5a295dc1-7f60-4581-b0f9-61e8b14339bf
+def "Stand-in Sight" oracle 0a7d6489-b239-4ce8-aea3-7b5d0e436f70
+def "Stand-in Cat" oracle 0eabe5e9-cb03-4481-9360-5e79eccd0631
+
+[setup]
+card p1 battlefield "Stand-in Altar" as @altar
+card p1 battlefield "Stand-in Cat" as @cat
+card p1 graveyard "Stand-in Defiance" as @grave
+card p1 graveyard "Stand-in Sight" as @escape
+card p1 graveyard "Filler Card" x 2
+card p1 hand "Stand-in Defiance" as @hand
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @grave as flashback
+not-castable-as @escape escape
+not-castable @hand
+
+[actions]
+p1 activate @altar
+p1 choose 0
+p1 choose 1
+
+[expect]
+pool p1 2
+offered cast @grave as flashback
+not-castable-as @escape escape
+not-castable @hand
+
+[actions]
+p1 cast @grave as flashback target @cat
+
+[expect]
+zone @grave stack
+pool p1 1
+not-castable @hand

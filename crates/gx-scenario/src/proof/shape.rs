@@ -203,7 +203,18 @@ pub fn enters(stock: &Stock<'_>, i: usize, f: &Face) -> Made {
             )
         })
     };
-    read().into()
+    // A board that runs on to the end step for a return of its own cannot order a second trigger
+    // of the card there (CR 603.3b), so such a card is no case.
+    let ends = rest
+        .iter()
+        .any(|(_, a)| str_at(&a.value, &["event", "Turn", "point"]) == Some("EndStepBegins"));
+    let at_end = |c: &crate::template::Case| c.text.contains(" end\n");
+    read()
+        .and_then(|cases| {
+            let meet = ends && cases.iter().any(|s| at_end(&s.case));
+            (!meet).then_some(cases).ok_or(BESIDE)
+        })
+        .into()
 }
 
 pub(super) fn bit(k: usize) -> u64 {

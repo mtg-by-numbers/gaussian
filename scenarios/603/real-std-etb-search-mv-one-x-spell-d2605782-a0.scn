@@ -1,0 +1,63 @@
+# Four seats. CR 603.3, 202.3e (ruling 2022-09-09): a real 3/3 Wizard (Oracle
+# id d2605782-09f1-4d52-b3e7-5ec1442bd9b5) triggers on entry to optionally
+# search its controller's library for an instant or sorcery card with mana
+# value 1. Because X counts as 0 in the library, an {X}{R} sorcery has mana
+# value 1 and is offered alongside a {R} instant, while a {U} creature and a
+# {U}{U} instant are not offered.
+scenario real-std-etb-search-mv-one-x-spell-d2605782-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger enters search mana-value x-zero multiplayer
+def "Stand-in Wizard" oracle d2605782-09f1-4d52-b3e7-5ec1442bd9b5
+def "Stand-in XSpell" oracle 0596920f-9946-42f4-a03b-24aab67f9f1b
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Merfolk" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+def "Stand-in Counter" oracle cc187110-1148-4090-bbb8-e205694a39f5
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7
+card p1 hand "Stand-in Wizard" as @wiz
+mana p1 {3}{U}
+card p1 library "Stand-in XSpell" as @xspell
+card p1 library "Stand-in Bolt" as @bolt
+card p1 library "Stand-in Merfolk" as @crit
+card p1 library "Stand-in Counter" as @mv2
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @wiz
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose @xspell
+offered choose @bolt
+not-offered choose @crit
+not-offered choose @mv2
+
+[actions]
+p1 choose @xspell
+
+[expect]
+zone @xspell hand
+events Shuffle 1

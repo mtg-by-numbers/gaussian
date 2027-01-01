@@ -1,0 +1,138 @@
+# Four seats. As a real Elf (Oracle id dd27c5fa-4355-4e5c-8219-b74cfe209da0) and then another Elf of its
+# controller enter, each opponent puts a -1/-1 counter on a creature they control, which they pick themselves, in
+# turn order; one without a creature is asked nothing and the controller blights nothing (CR 701.68a). A creature
+# that is no Elf has nobody blight. Three untapped Elves are tapped to proliferate, at sorcery speed only.
+scenario a-real-elf-that-enters-has-each-opponent-blight-one-in-turn-order
+cites 701.68a
+source cr-rule 701.68a
+seats 4
+format commander
+tag keyword trigger counters proliferate activate oracle multiplayer
+def "High Elf" oracle dd27c5fa-4355-4e5c-8219-b74cfe209da0
+def "Small Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Tall Beast" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Plain Centaur" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Small Goblin" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+
+[setup]
+card p1 hand "High Elf" as @h
+card p1 hand "Small Elf" as @e
+card p1 hand "Small Goblin" as @g
+card p1 battlefield "Small Elf" as @f
+card p2 battlefield "Tall Beast" as @a
+card p2 battlefield "Plain Centaur" as @b
+card p4 battlefield "Tall Beast" as @y
+card p4 battlefield "Plain Centaur" as @z
+mana p1 {2}{B}{G}{G}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g battlefield
+count p1 stack 0
+
+[actions]
+p1 cast @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose @a
+offered choose @b
+not-offered choose @y
+not-offered choose @h
+not-offered choose done
+
+[actions]
+p2 choose @a
+
+[expect]
+decision p4 choose
+offered choose @y
+offered choose @z
+not-offered choose @a
+
+[actions]
+p4 choose @z
+
+[expect]
+counter @a -1/-1 1
+counter @b -1/-1 0
+counter @y -1/-1 0
+counter @z -1/-1 1
+counter @h -1/-1 0
+counter @f -1/-1 0
+count p1 stack 0
+decision p1 priority main1
+not-offered activate @h 0
+
+[actions]
+p1 cast @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @b
+p4 choose @z
+
+[expect]
+counter @a -1/-1 1
+counter @b -1/-1 1
+counter @z -1/-1 2
+counter @e -1/-1 0
+offered activate @h 0
+
+[actions]
+p1 activate @h ability 0
+p1 choose @h
+p1 choose @e
+p1 choose @f
+
+[expect]
+tapped @h
+tapped @e
+tapped @f
+untapped @g
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @z
+not-offered choose @y
+
+[actions]
+p1 choose @a
+p1 choose done
+
+[expect]
+counter @a -1/-1 2
+counter @b -1/-1 1
+counter @z -1/-1 2

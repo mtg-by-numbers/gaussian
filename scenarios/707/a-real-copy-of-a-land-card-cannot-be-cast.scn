@@ -1,0 +1,31 @@
+# ffa6c14e-3d8e-47a2-b102-d37538d60ef6 attacks and copies the legendary land card it exiled. "You may cast the copy" does not
+# let its player play a land: nothing is offered, and the copy ceases to exist (CR 707.12, 305.1, 704.5e).
+scenario a-real-copy-of-a-land-card-cannot-be-cast
+cites 707.12
+source cr-rule 707.12
+seats 2
+format duel
+tag copy cast oracle
+def "Rat Echo" oracle ffa6c14e-3d8e-47a2-b102-d37538d60ef6
+def "Blue Court" oracle 17784f90-89a1-47a5-83ef-ae60dfc30bd1
+
+[setup]
+card p1 battlefield "Rat Echo" as @r
+card p1 graveyard "Blue Court" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @r p2
+p1 choose target @land
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority
+zone @land exile
+count p1 exile 1
+count p1 battlefield 1

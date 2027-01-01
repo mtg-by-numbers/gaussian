@@ -1,0 +1,97 @@
+# Two real creatures (Oracle id 2452be47-cc23-47f7-a3a1-fec900bb0119) take the same artifact creature. When the first leaves, the effect of the
+# second still holds it; when the second leaves, everything returns (CR 611.2b, 613.7).
+scenario a-real-thief-and-a-second-one-take-the-same-permanent
+cites 611.2b
+source cr-rule 611.2b
+seats 4
+format commander
+tag layers multiplayer oracle
+def "Thief" oracle 2452be47-cc23-47f7-a3a1-fec900bb0119
+def "Winged Lookout" oracle 0594f19c-c4c2-4812-8f4d-5630fc24c47a
+def "Card Kill" oracle 2f05f3ed-e3b7-4225-b3f2-c12eda335237
+
+[setup]
+card p2 battlefield "Winged Lookout" as @scout
+card p1 hand "Thief" as @one
+card p1 hand "Thief" as @two
+card p3 hand "Card Kill" as @away
+card p3 hand "Card Kill" as @away2
+mana p1 {U}{U}{U}{U}{U}{U}{4}
+mana p3 {B}{B}{B}{B}{B}{B}{B}{B}{B}{B}{2}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 choose target @scout
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 cast @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 choose done
+p1 choose target @scout
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+subtype @scout Treasure
+
+[actions]
+p1 pass
+p2 pass
+p3 cast @away target @one
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @one graveyard
+subtype @scout Treasure
+not-type @scout creature
+
+[actions]
+p1 pass
+p2 pass
+p3 cast @away2 target @two
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @two graveyard
+has-type @scout creature
+not-subtype @scout Treasure
+has-keyword @scout flying

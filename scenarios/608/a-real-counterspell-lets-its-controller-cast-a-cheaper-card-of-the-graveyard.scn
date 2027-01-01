@@ -1,0 +1,75 @@
+# Four seats. A real instant counters a spell of mana value 3 and lets its controller cast a
+# card of the graveyard with mana value 3 or less free. The one of mana value 4, the artifact,
+# the land and the card in the graveyard of p2 are not offered.
+scenario a-real-counterspell-lets-its-controller-cast-a-cheaper-card-of-the-graveyard
+cites 608.2g
+source cr-rule 608.2g
+seats 4
+format commander
+tag counter cast graveyard oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Denial" oracle dad4af15-5b26-417d-a41b-29e671e878f4
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in Study" oracle 7bff8d4a-1c7d-48b8-b3e3-737dd6f01823
+def "Stand-in Tonic" oracle 6b232bb7-d372-4174-a049-5f8d620810e6
+
+[setup]
+card p1 hand "Stand-in Denial" as @c
+card p1 graveyard "Stand-in Study" as @s
+card p1 graveyard "Stand-in Tonic" as @x
+card p1 graveyard "Stand-in Ring" as @r
+card p1 graveyard "Stand-in Bear" as @m
+card p1 graveyard "Stand-in Island" as @l
+card p2 graveyard "Stand-in Bolt" as @f
+card p2 hand "Stand-in Study" as @t
+mana p1 {3}{U}{B}
+mana p2 {2}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @t
+p2 pass
+p3 pass
+p4 pass
+p1 cast @c target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @t graveyard
+decision p1 choose
+offered choose done
+offered choose @s
+offered choose @m
+not-offered choose @x
+not-offered choose @r
+not-offered choose @l
+not-offered choose @f
+not-offered choose @t
+
+[actions]
+p1 choose @m
+
+[expect]
+zone @m stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @m battlefield
+count p2 hand 0
+zone @c graveyard

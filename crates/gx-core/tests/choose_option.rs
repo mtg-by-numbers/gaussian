@@ -420,7 +420,7 @@ fn a_count_outside_the_range_is_refused() {
     use gx_prog::op::choose_option as cop;
     for imm in [
         BASE + 1,
-        BASE + 9,
+        BASE + 10,
         cop::pack(1, 1, 1),
         cop::pack(9, 1, 5),
         cop::pack(5, 0, 0),
@@ -721,6 +721,165 @@ fn multi_option_bounds_stop_at_max_zero_min_and_departed_seat() {
     w.concede_armed(1);
     let after = w.cast_and_resolve(sp, &mut Vec::new());
     assert_eq!((after.kind, w.g.seats[0].life), (DecisionKind::Priority, 40));
+}
+
+/// The creature `o` with one counter of each of `ids`, put in that order.
+fn with_kinds(w: &mut World<NoLog>, o: ObjRef, ids: impl Iterator<Item = u8>) {
+    w.with(|cx| {
+        for id in ids {
+            let b = cx.batch().unwrap();
+            let ev = Event::new(gx_state::event::EventKind::AddCounters, b)
+                .with_a(o.to_u32())
+                .with_c(u32::from(id) | 1 << 8);
+            cx.emit_with(&ev, &[]).unwrap();
+        }
+    });
+}
+
+/// A game whose spell asks for a kind among the counters on what `k0` names, and gains that much life.
+fn kind_asker(seed: u64) -> World<NoLog> {
+    let text = format!(
+        "LOAD r1, k0\nCHOOSE_VALUE r0, #{}, ctx.controller\nGAIN_LIFE ctx.controller, r0\nRET",
+        gx_prog::op::CHOICE_COUNTER + 1
+    );
+    let mut book = Book::new(&text, &[]);
+    book.consts = vec![0];
+    World::start(book, seed, NoLog)
+}
+
+/// CR 122.1, 608.2d: forty kinds on one object are forty answers, in the order of their ids
+/// however they came, and the last of them is delivered: none past the thirty-second is lost.
+#[test]
+fn forty_kinds_of_counter_are_all_offered_in_one_order() {
+    let mut w = kind_asker(31);
+    let spell = w.create_in_hand(CARD_SPELL, 0);
+    let on = w.create_in_hand(CARD_CREATURE, 1);
+    with_kinds(&mut w, on, (0x20..0x48).rev());
+    w.book.consts[0] = on.to_u32();
+    let ch = w.cast_and_resolve(spell, &mut Vec::new());
+    assert_eq!((ch.kind, ch.seat), (DecisionKind::Choose, 0));
+    let want: Vec<u32> = (0x20..0x48).map(|id| code(class::CHOOSE, id)).collect();
+    assert_eq!(w.offered(&ch), want);
+    let last = w.find(&ch, code(class::CHOOSE, 0x47)).expect("the fortieth");
+    w.apply_armed(&ch, last);
+    assert_eq!(w.g.seats[0].life, 40 + 0x47);
+}
+
+/// The object in slot 0 is an object and not the first player (CR 122.1).
+#[test]
+fn the_object_in_the_first_slot_is_no_player() {
+    let mut w = kind_asker(43);
+    let spell = w.create_in_hand(CARD_SPELL, 0);
+    // The first turn's draw is over, so the card in the slot stays where it is.
+    w.until_castable(spell, &mut Vec::new());
+    let on = ObjRef {
+        slot: 0,
+        incarnation: w.g.slots[0].incarnation,
+    };
+    w.g.seats[0].poison = 1;
+    with_kinds(&mut w, on, [0x21, 0x20].into_iter());
+    w.book.consts[0] = on.to_u32();
+    let ch = w.cast_and_resolve(spell, &mut Vec::new());
+    let want = [0x20, 0x21].map(|id| code(class::CHOOSE, id));
+    assert_eq!(w.offered(&ch), want);
+}
+
+/// CR 122.1, 608.2d: one kind is taken unasked, none leaves 0, and the first player, whose number
+/// is 0, is a player and no object.
+#[test]
+fn one_kind_or_none_is_not_asked_and_the_first_player_is_a_player() {
+    for (kinds, life) in [(0x20..0x21, 40 + 0x20), (0x20..0x20, 40)] {
+        let mut w = kind_asker(37);
+        let spell = w.create_in_hand(CARD_SPELL, 0);
+        let on = w.create_in_hand(CARD_CREATURE, 1);
+        with_kinds(&mut w, on, kinds);
+        w.book.consts[0] = on.to_u32();
+        let after = w.cast_and_resolve(spell, &mut Vec::new());
+        assert_eq!(after.kind, DecisionKind::Priority);
+        assert_eq!(w.g.seats[0].life, life);
+    }
+    let mut w = kind_asker(41);
+    let spell = w.create_in_hand(CARD_SPELL, 0);
+    w.g.seats[0].poison = 1;
+    w.g.seats[0].energy = 2;
+    let ch = w.cast_and_resolve(spell, &mut Vec::new());
+    use gx_state::event::counter::{ENERGY, POISON};
+    let mut want = [POISON, ENERGY].map(|id| code(class::CHOOSE, u32::from(id)));
+    want.sort_unstable();
+    assert_eq!(w.offered(&ch), want);
+}
+
+/// CR 122.5, 107.1, 608.2d: as many of each kind as the player names move, kind after kind in the order of
+/// their ids; of 0 none moves. Rolled back to the first question, it is asked again as it was, and other
+/// numbers move other counters. A kind of more than `ANY_MOST` counters is offered to `ANY_MOST`.
+#[test]
+fn as_many_counters_of_each_kind_as_named_move_again_after_an_undo() {
+    use gx_prog::op::{ANY_MOST, CHOICE_NEXT_COUNTER, CHOICE_NUMBER, COUNT_IN, COUNTER_IN};
+    use gx_view::sba_cand::counter::counters_in;
+    let (next, kind) = (CHOICE_NEXT_COUNTER + 1, COUNTER_IN + 3);
+    let word = (COUNT_IN + 4) << 8 | kind;
+    let text = format!(
+        "LOAD r1, k0\nLOAD r2, k1\nLOAD r3, #0\nCHOOSE_VALUE r3, #{next}, ctx.controller\nJUMP_IF_NOT r3, #11\n\
+         COUNT_COUNTERS r4, r1, #{kind}\nMIN r4, r4, #{ANY_MOST}\nMUL r4, r4, #256\n\
+         CHOOSE_VALUE r4, #{CHOICE_NUMBER}, ctx.controller\nMOVE_COUNTERS r1, r2, #{word}\nJUMP #3\nRET"
+    );
+    let mut book = Book::new(&text, &[]);
+    (book.consts, book.regs) = (vec![0, 0], 5);
+    let mut w = World::start(book, 47, NoLog);
+    let spell = w.create_in_hand(CARD_SPELL, 0);
+    let [from, to] = [1, 2].map(|seat| {
+        let o = w.create_in_hand(CARD_CREATURE, seat);
+        let bf = pack_dest(zone::battlefield(4), Pos::Bottom);
+        w.with(|cx| {
+            let b = cx.batch().unwrap();
+            cx.emit_with(&Event::zone_move(b, o.to_u32(), bf, Cause::Effect), &[]).unwrap()
+        })
+    });
+    w.with(|cx| {
+        for (id, n) in [(0x21u32, 300u32), (0x20, 3)] {
+            let b = cx.batch().unwrap();
+            let ev = Event::new(gx_state::event::EventKind::AddCounters, b)
+                .with_a(from.to_u32())
+                .with_c(id | n << 8);
+            cx.emit_with(&ev, &[]).unwrap();
+        }
+    });
+    w.book.consts = vec![from.to_u32(), to.to_u32()];
+    let asked = w.cast_and_resolve(spell, &mut Vec::new());
+    assert_eq!((asked.kind, asked.seat), (DecisionKind::Choose, 0));
+    let upto = |n: u32| (0..=n).map(|i| code(class::CHOOSE, i)).collect::<Vec<_>>();
+    let have = |w: &World<NoLog>, o: ObjRef| {
+        [0x20, 0x21].map(|id| counters_in(&w.g.counter_spill, &w.g.slots[usize::from(o.slot)], id))
+    };
+    let mark = gx_state::event::emit::open_mark::<J, _, St>(&mut w.g, &NoLog).expect("mark");
+    for (picks, left, there) in [([2u32, 250], [1, 50], [2, 250]), ([0, 1], [3, 299], [0, 1])] {
+        let Outcome::Decision(first) = w.step_armed() else {
+            panic!("the first kind is asked for");
+        };
+        // Asked again, the question is listed entry by entry: the i-th entry is the number i.
+        let listed = w.with(|cx| {
+            let f = cx.frame(first.frame).expect("its frame");
+            [0, 1, 2, 3].map(|i| gx_core::legal::nth(cx, f, first.kind, i).expect("an entry"))
+        });
+        assert_eq!((first.count, &listed[..]), (4, &upto(3)[..]), "the kind with the lower id is first");
+        let i = picks[0] as u16;
+        let Outcome::Decision(second) = w.apply_armed(&first, i) else {
+            panic!("the second kind is asked for");
+        };
+        assert_eq!(w.offered(&second), upto(u32::from(ANY_MOST)));
+        let i = w.find(&second, code(class::CHOOSE, picks[1])).expect("offered");
+        let Outcome::Decision(after) = w.apply_armed(&second, i) else {
+            panic!("the game goes on");
+        };
+        assert_eq!(after.kind, DecisionKind::Priority, "no third question");
+        assert_eq!((have(&w, from), have(&w, to)), (left, there));
+        if picks[0] == 2 {
+            let mut keeps = [Event::ZERO; 16];
+            gx_state::event::rollback::<J, _, St>(&mut w.g, &mut w.d, &mut NoLog, mark, &mut keeps, &[])
+                .expect("rollback");
+            assert_eq!((have(&w, from), have(&w, to)), ([3, 300], [0, 0]));
+        }
+    }
 }
 
 /// CR 608.2d: an option that can't be done is not listed and not taken; the others keep their

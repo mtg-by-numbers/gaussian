@@ -64,7 +64,7 @@ fn bits_slow(
     };
     let ctl = e.controller();
     let ts = s.timestamp;
-    for other in gx_state::event::emit::attached_to(f.slots, host) {
+    for other in gx_state::event::emit::attachments(f.slots, host) {
         if other == si {
             continue;
         }
@@ -153,7 +153,7 @@ pub(super) fn retest_siblings(
     }
     let role_bit = 1u32 << obj::ROLE;
     let mut tested = 0u32;
-    for x in gx_state::event::emit::attached_to(f.slots, host) {
+    for x in gx_state::event::emit::attachments(f.slots, host) {
         if x == si {
             continue;
         }

@@ -1,0 +1,43 @@
+# Four seats. Oracle id 156b2228-f7b2-4816-b894-c4953a32c05f: tapping lands in response to the
+# upkeep trigger does not reduce the damage (counted as the turn began), and each player's upkeep
+# reads that player's own turn-start untapped lands (CR 500.1, 608.2h).
+scenario tapping-lands-in-upkeep-does-not-reduce-turn-start-land-damage
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle trigger multiplayer
+def "Stand-in Surge" oracle 156b2228-f7b2-4816-b894-c4953a32c05f
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+life p1 20
+life p2 20
+card p3 battlefield "Stand-in Surge" as @e
+card p1 battlefield "Stand-in Forest" as @f1
+card p1 battlefield "Stand-in Forest" as @f2
+card p2 battlefield "Stand-in Forest" as @g1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+# p1's turn begins with 2 untapped lands. In upkeep, p1 taps both lands for mana before Surge resolves.
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 activate @f1
+p1 activate @f2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @f1
+tapped @f2
+life p1 18

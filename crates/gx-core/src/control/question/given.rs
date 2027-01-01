@@ -8,6 +8,7 @@
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "The judge".
 
 use gx_prog::op::spec::chars_field as cf;
+use gx_prog::player_rule::{PlayerRule, kind};
 use gx_state::event::counter::KEYWORD_FROM;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -19,7 +20,7 @@ use gx_view::chars::{self, kw};
 use gx_view::derive::{Buffer, Program};
 
 use super::super::activate::{flex, plain};
-use super::super::{Ctx, GameStore};
+use super::super::{Ctx, GameStore, player_rules};
 use crate::exec::counters::counters_on;
 
 /// The activated ability that `e` gives, by its routine.
@@ -64,8 +65,9 @@ fn hastener<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     sole(cx, |e| hastens(prog, e))
 }
 
-/// The other permanent without which the summoning-sick creature in `slot` has no haste, so that it
-/// can't pay a cost with `{T}` once that one leaves (CR 302.6, 611.3b); `None` where that is not sure.
+/// The other permanent without which the summoning-sick creature in `slot` has no haste, nor uses its abilities as
+/// though it had, so that it can't pay a cost with `{T}` once that one leaves (CR 302.6, 609.4, 611.3b); `None`
+/// where that is not sure.
 #[cold]
 #[inline(never)]
 pub(in crate::control) fn quick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -76,14 +78,21 @@ pub(in crate::control) fn quick<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     if gx_state::mutant::on("judge-haste-outlasts-its-giver") {
         return None;
     }
-    let by = hastener(cx).filter(|&by| by != slot)?;
-    let prog = cx.env.derive.prog;
-    let sig = chars::sig_at(&cx.d.view(), slot.into())?;
+    let (prog, v) = (cx.env.derive.prog, cx.d.view());
+    let sig = chars::sig_at(&v, slot.into())?;
     let has = |at: u32, bit: u64| (sig >> at) as u64 & bit != 0;
     let creature = u64::from(crate::control::combat::ty::CREATURE);
-    if !has(chars::sig::TYPES, creature) || !has(chars::sig::KEYWORDS, kw::HASTE) {
+    if !has(chars::sig::TYPES, creature) {
         return None;
     }
+    if !has(chars::sig::KEYWORDS, kw::HASTE) {
+        return player_rules::hasty_by(prog, &*cx.g, &v, slot.into()).filter(|&by| by != slot);
+    }
+    // CR 609.4: with both, the loss of one of them changes nothing.
+    if player_rules::activates_hasty(prog, &*cx.g, &v, slot.into()) {
+        return None;
+    }
+    let by = hastener(cx).filter(|&by| by != slot)?;
     let (card, face) = plain::face_of(cx.g, &*cx.d, prog, slot)?;
     let counter = KEYWORD_FROM + kw::HASTE.trailing_zeros() as u8;
     let own = prog.face(card, face).keywords & kw::HASTE != 0
@@ -196,12 +205,25 @@ pub(in crate::control) fn giver<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     only(cx, routine).filter(|&by| by != slot)
 }
 
-/// Whether an effect of the permanent in `slot` gives an object an activated ability or haste.
+/// Whether an effect of the permanent in `slot` gives an object an activated ability or haste, or lets one use its
+/// abilities as though it had haste.
 pub(in crate::control) fn from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &Ctx<'_, '_, J, L, G, C>,
     slot: u16,
 ) -> bool {
-    let (prog, v) = (cx.env.derive.prog, cx.d.view());
+    let (prog, v, f, si) = (
+        cx.env.derive.prog,
+        cx.d.view(),
+        cx.g.facts(),
+        usize::from(slot),
+    );
+    let with = (chars::copies(v.ce_orders), f.patches);
     let gives = |e: &CeEntry| gives(prog, e).is_some() || hastens(prog, e);
     ce::entries(&v).any(|e| e.src as u16 == slot && gives(&e))
+        || prog.rare() & gx_prog::rare::WIDE_RULE != 0
+            && f.slots.get(si).is_some_and(|s| {
+                let mut faces = chars::ability_faces(prog, with, s, v.chars, si);
+                let hasty = |r: &PlayerRule| r.what() == kind::ACTIVATES_HASTY;
+                faces.any(|(card, face)| prog.player_rules(card, face).iter().any(hasty))
+            })
 }

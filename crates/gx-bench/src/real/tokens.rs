@@ -73,6 +73,9 @@ struct Table {
     nested: bool,
     /// Per token row, the names its faces print ([`Linked::printed`]).
     printed: Vec<Vec<String>>,
+    /// The token rows that are a card's, tapped (CR 111.11): each row's place
+    /// and the card, filled once the card's row is linked.
+    of_cards: Vec<(usize, u16)>,
 }
 
 impl Table {
@@ -80,6 +83,17 @@ impl Table {
         // Wrong link (scenario mutant, CR 111.3): what a token's ability makes is the first face.
         if self.nested && gx_compile::toggle::on("nested-token-is-the-first-face") {
             return u16::try_from(first + 1).map_err(|e| e.to_string());
+        }
+        // CR 111.11: a token named by a card's name is that card. One that
+        // enters tapped needs a row of its own to say so (CR 614.1d).
+        // Scoped wrong link (CR 111.11): the name is all the token has.
+        let of_card = f
+            .key
+            .card_named()
+            .filter(|_| !gx_compile::toggle::on("named-token-is-a-name-alone"))
+            .and_then(|n| gx_compile::tokens::named_card(n, st));
+        if let Some(card) = of_card.filter(|_| !f.tapped) {
+            return Ok(card);
         }
         // A tapped and an untapped token of one recipe are two faces (CR 614.1d).
         let key = (f.key.clone(), f.tapped, f.emblem);
@@ -93,11 +107,16 @@ impl Table {
         // resolved in `st` takes that name id (CR 201.2a, 111.4).
         let name = if f.emblem {
             0
+        } else if let Some(card) = of_card {
+            u32::from(card)
         } else if let Some(known) = st.card_name(&f.name) {
             u32::from(known)
         } else {
             *self.names.entry(f.name.clone()).or_insert(u32::from(id))
         };
+        if let Some(card) = of_card {
+            self.of_cards.push((self.rows.len(), card));
+        }
         self.rows.push((*f.row).clone());
         self.row_names.push(name);
         self.has_back.push(f.back.is_some());
@@ -201,6 +220,18 @@ pub fn link_named(
             t.backs[done_backs] = r;
             done_backs += 1;
         }
+    }
+    // Every placeholder of the card's row is written by now.
+    for &(at, card) in &t.of_cards {
+        let from = usize::from(card) - 1;
+        let mut row = rows
+            .get(from)
+            .cloned()
+            .ok_or_else(|| format!("token of card {card}: no such row"))?;
+        // Scoped wrong link (CR 614.1d): it enters as the card itself would.
+        row.enter.made_tapped = !gx_compile::toggle::on("named-token-untapped");
+        t.rows[at] = row;
+        token_riders[at] = riders[from].clone();
     }
     if token_riders
         .iter()

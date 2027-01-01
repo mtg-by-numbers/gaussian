@@ -18,7 +18,7 @@ use gx_view::ce::part::{Op, Program};
 use gx_view::chars::{self, kw};
 use gx_view::derive::{Buffer, Source, Work};
 
-use super::keyword::{WARD_BASE, initial_ward};
+use super::keyword::initial_wards;
 use super::{TrigError, step_error};
 use crate::control::StepError;
 
@@ -51,11 +51,7 @@ where
     W: Work + ?Sized,
 {
     let mut wards = [0u16; SOURCES];
-    let mut n = 0usize;
-    if let Some(ab) = initial_ward(p, e)? {
-        wards[0] = ab;
-        n = 1;
-    }
+    let mut n = initial_wards(p, g.facts().patches, e, &mut wards)?;
     let mut full = false;
     chars::layer6_trace(g, d, p, w, si, &mut |step| {
         if !step.reaches {
@@ -69,7 +65,7 @@ where
                 if code != 0 {
                     match wards.get_mut(n) {
                         Some(dst) => {
-                            *dst = WARD_BASE | code;
+                            *dst = super::keyword::granted_ward(code);
                             n += 1;
                         }
                         None => full = true,

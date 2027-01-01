@@ -8,7 +8,7 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::layout;
-use gx_ir::ability::TriggerEvent;
+use gx_ir::ability::{Alone, TriggerEvent};
 use gx_ir::effect::{Body, Effect};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
@@ -28,7 +28,7 @@ fn gain() -> Effect {
 }
 
 fn alone() -> TriggerEvent {
-    TriggerEvent::AttacksAlone(Filter::SameObject(ObjRef::Source))
+    TriggerEvent::AttacksAlone(Filter::SameObject(ObjRef::Source), Alone::Combat)
 }
 
 #[test]
@@ -40,11 +40,11 @@ fn attacks_alone_is_the_attack_row_with_the_alone_test() {
 }
 
 #[test]
-fn attacks_alone_with_an_intervening_if_refuses() {
+fn attacks_alone_with_an_intervening_if_asks_both() {
     let effects = vec![Effect::Intervening(Cond::Kicked), gain()];
-    let r = layout::trigger_row(&alone(), &body(effects), &Subtypes::default());
-    assert_eq!(
-        r.err(),
-        Some("engine:attacks alone with an intervening if".to_owned())
-    );
+    let row = layout::trigger_row(&alone(), &body(effects), &Subtypes::default())
+        .expect("the trigger compiles");
+    assert_eq!(row.cond.kind, cond::ALL_OF);
+    assert_eq!(row.members[0].kind, cond::ATTACKS_ALONE);
+    assert_eq!(row.members[1].kind, cond::KICKED);
 }

@@ -1,0 +1,51 @@
+# As its controller attacks, a creature (Oracle id 88aadf60-91f9-4932-a2bc-63365a139d36) may exile the top
+# card of the library. That card is a Hero card, so the creature gets +2/+1. The card may be played this turn
+# and not in the next one (CR 611.2a).
+scenario a-real-hero-card-exiled-at-an-attack-makes-the-attacker-larger
+cites 508.3d
+source cr-rule 508.3d
+seats 3
+format commander
+tag attack exile play oracle multiplayer
+def "Card A" oracle 88aadf60-91f9-4932-a2bc-63365a139d36
+def "Mud Flat" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Cave Hero" oracle 874bbeb2-aa15-41e8-afad-122ab9b555fd
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p1 library "Cave Hero" as @a
+card p1 battlefield "Mud Flat" as @l
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p1 attack @s p2
+p1 pass
+p2 pass
+p3 pass
+p1 choose yes
+
+[expect]
+zone @a exile
+power @s 5
+toughness @s 5
+
+[actions]
+p1 pass-to p1 main2
+p1 cast @a as impulse pay @l
+p1 pass
+p2 pass
+p3 pass
+p1 pass-to p2 upkeep
+
+[expect]
+zone @a battlefield
+power @s 3
+toughness @s 4

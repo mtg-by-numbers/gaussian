@@ -1,0 +1,44 @@
+# CR 609.1, 608.2d. At beginning of combat on its controller's turn, 9f2d2fda asks nothing when there is no
+# creature card in their graveyard; it does not trigger at beginning of combat on an opponent's turn.
+scenario a-real-grave-gift-asks-nothing-with-no-creature-in-graveyard
+cites 609.1
+source cr-rule 609.1
+seats 4
+format commander
+tag oracle triggers
+def "Sand Gift" oracle 9f2d2fda-f098-4375-8fe9-63f929e3928c
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Sand Gift" as @g
+card p1 graveyard "Plain Forest" as @l
+card p2 graveyard "Plain Cub" as @c2
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1 number 5
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+zone @l graveyard
+tokens p1 0
+stack 0
+
+[actions]
+p1 pass-to p2 begin-combat
+
+[expect]
+decision p2 priority
+stack 0
+tokens p1 0
+tokens p2 0

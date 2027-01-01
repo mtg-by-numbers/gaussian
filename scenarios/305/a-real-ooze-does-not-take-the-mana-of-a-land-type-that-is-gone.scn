@@ -1,0 +1,37 @@
+# An enchantment (Oracle id 94fac5fe) makes p1's land creature (Oracle id e996cd67) a Mountain: it adds {R} and
+# no {G}. p1's creature (Oracle id 93cfa771) has the abilities of that creature, which has a +1/+1 counter, and
+# so adds {R} alone.
+scenario a-real-ooze-does-not-take-the-mana-of-a-land-type-that-is-gone
+cites 305.6
+source cr-rule 305.6
+seats 4
+format commander
+tag oracle layers multiplayer
+def "Study Ooze" oracle 93cfa771-067f-44ed-9e29-6caf698ee9aa
+def "Tree Child" oracle e996cd67-739c-40f4-b276-0042acf26c71
+def "Red Sky" oracle 94fac5fe-97d5-4c12-a80c-8efff9d853ae
+def "Leaf Adept" oracle 3f3b2c10-21f8-4e13-be83-4ef3fa36e123
+
+[setup]
+card p1 battlefield "Study Ooze" as @k
+card p1 battlefield "Tree Child" as @f counter +1/+1 1 tapped
+card p1 battlefield "Red Sky" as @u
+card p1 hand "Leaf Adept" as @e
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @k 1
+not-offered activate @k 2
+not-offered cast @e
+
+[actions]
+p1 activate @k ability 1
+
+[expect]
+tapped @k
+pool p1 1

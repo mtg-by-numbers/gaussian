@@ -152,7 +152,7 @@ Each kind has one write-set, declared beside it in `const WRITES: [FacetSet;
 `COUNTERS`, `DAMAGE`, `DEATHTOUCHED`, `ATTACH`, `DESIGNATION`, `SEAT_MARKS`, `COMBAT`,
 `STACK`, `CE`, `PILE`, `CONTROL`, `TALLY` (a played land counts toward the
 seat's lands played this turn, CR 305.2; the set tail's stale-slot sweep writes
-frame bytes; 02 "Set registers").
+frame bytes; 02 "Set registers"), `STICKERS` (CR 123.5).
 
 The slot reset (CR 400.7, 110.5b, 122.2, 506.4) writes all of them; `CE` is the
 carry of 400.7a to 400.7d, `CONTROL_SINCE` restarts summoning sickness (CR
@@ -166,18 +166,18 @@ effect, type loss (the combat check), phasing and regeneration.
 
 | # | Event group | Kind | Payload (a, b, c, cause, flags) | Write-set | CR actions and names used elsewhere |
 |---:|---|---|---|---|---|
-| 0 | zone | `ZoneMove` | a obj (with cause `Create`: slot in the low 16 bits, `base` card in the high 16), seat the departed seat whose cards are dropped (800.4b); also the controller a card enters under when an effect (Cause::Effect) puts it onto the battlefield from a zone other than the stack (110.2a, 400.6), b with cause `Create`: card (bits 0 to 15), face (16 to 23), owner (24 to 31); any other move onto the battlefield: the face it enters with (low 4 bits), bit 8 transformed (712.9, 712.11a) and bit 9 tapped (614.1d), c to zone and position, cause, flags with cause `Create`: token 1, copy 2 (D20); with cause `Discard`: cycled 4 (702.29c); with cause `Destroy`: can't be regenerated 4 (701.19c) | MOVE, `PENDING`, `SHIELDS` | destroy (701.8), sacrifice (701.21), exile (701.13), discard (701.9), mill (701.17), counter (701.6), return, put onto the battlefield; `Destroy`, `Discard`, `Sacrifice`, `CeaseToExist`; frees the trigger records naming the departing object (08); carries live shields across permanent-spell resolution (400.7b) |
+| 0 | zone | `ZoneMove` | a obj (with cause `Create`: slot in the low 16 bits, `base` card in the high 16), seat the departed seat whose cards are dropped (800.4b); also the controller a card enters under when an effect (Cause::Effect) puts it onto the battlefield from a zone other than the stack (110.2a, 400.6), b with cause `Create`: card (bits 0 to 15), face (16 to 23), owner (24 to 31); any other move onto the battlefield: the face it enters with (low 4 bits), bit 8 transformed (712.9, 712.11a) and bit 9 tapped (614.1d); any other move into a library: bit 5 in a random order with others, bit 6 every player sees which card moves, so who knew it still does (401.2), bits 8 to 15 the seats that know the card there (400.2, 401.4); any move into exile of a spell that resolves: bit 11 it was cast as an Adventure and goes on one, which no other effect that exiles it says (716.3d); with cause `Cease`: the card, when it lay face down and is revealed as its owner leaves (708.9, 702.143f), or the melded permanent it is part of, c to zone and position, cause, flags with cause `Create`: token 1, copy 2 (D20); with cause `Discard`: cycled 4 (702.29c); with cause `Destroy`: can't be regenerated 4 (701.19c); with cause `Sacrifice`, `Discard` or `Exile`: 8 where the move is only asked about for a cost, never emitted (601.2h) | MOVE, `PENDING`, `SHIELDS` | destroy (701.8), sacrifice (701.21), exile (701.13), discard (701.9), mill (701.17), counter (701.6), return, put onto the battlefield; `Destroy`, `Discard`, `Sacrifice`, `CeaseToExist`; frees the trigger records naming the departing object (08); carries live shields across permanent-spell resolution (400.7b) |
 | 1 | zone | `Draw` | seat, a obj (none when the library is empty) | MOVE, `DRAW_TALLY`, `SEAT_STATUS` | draw (121); from an empty library it moves nothing and sets the seat's drew-from-empty flag (704.5b) |
 | 2 | zone | `Shuffle` | seat, c payload offset of the new order, flags source | `ORDER`, `KNOWN`, `CHARS_BASE`, `DESIGNATION`, `INCARNATION`, `RNG`, `CONTROL` | shuffle (701.24); `Shuffled` |
 | 3 | zone | `LibraryOrder` | seat, c payload offset of the chosen order | `ORDER`, `KNOWN` | scry (701.22), surveil (701.25) order part |
 | 4 | zone | `Reveal` | a obj or zone, b seat mask | `KNOWN` | reveal (701.20) |
 | 5 | zone | `LookAt` | a obj or zone, b seat mask | `KNOWN` | look at |
 | 6 | zone | `Conceal` | a obj or zone, b seat mask | `KNOWN` | a revealed card turned back; a player who may no longer look, or never could (406.3) |
-| 7 | status | `Tap` | a obj | `TAPPED` | tap (701.26) |
+| 7 | status | `Tap` | a obj; seat who taps it, none for its controller | `TAPPED` | tap (701.26) |
 | 8 | status | `Untap` | a obj | `TAPPED` | untap (701.26) |
 | 9 | status | `PhaseOut` | a obj | `PHASING` | phasing (702.26) |
 | 10 | status | `PhaseIn` | a obj | `PHASING` | phasing (702.26) |
-| 11 | status | `TurnFaceUp` | a obj | `FACE_DOWN`, `CHARS_BASE`, `KNOWN`, `TIMESTAMP` | turn face up (701.40, 702.37) |
+| 11 | status | `TurnFaceUp` | a obj; seat who turns it face up, none for a card revealed as it is cast | `FACE_DOWN`, `CHARS_BASE`, `KNOWN`, `TIMESTAMP` | turn face up (701.40, 702.37) |
 | 12 | status | `TurnFaceDown` | a obj, cause manifest or cloak | `FACE_DOWN`, `CHARS_BASE`, `KNOWN`, `TIMESTAMP` | manifest (701.40), cloak (701.58) |
 | 13 | status | `SetFace` | a obj, c face index, cause face-change code: transform, convert, flip, meld, merge, unlock, day and night | `CHARS_BASE`, `TIMESTAMP`, `PILE`, `DESIGNATION` | transform (701.27), convert (701.28), flip (709), meld (701.42), merge (731), unlock (709.5); `Transform`, `Convert`, `Flip`, `Merge`, `DayNight` |
 | 14 | status | `Attach` | a obj, b host | `ATTACH`, `TIMESTAMP` | attach (701.3) |
@@ -185,7 +185,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 16 | status | `ControlChange` | a obj, seat, b ce record, flags as the turn begins | `CONTROLLER`, `CONTROL_SINCE`, `TIMESTAMP`, `COMBAT` | exchange control (701.12); `ChangeControl` |
 | 17 | status | `Designate` | a obj or seat, c designation id and value | `DESIGNATION`, `SEAT_MARKS` | goad (701.15), suspect, monarch (726), initiative (727), speed, commander (903.3), the venture marker's room (309.4, 309.4c triggers on it); ids 12 to 40 are the facts registry's (`gx-state::facts`: object designations in the facts word, seat facts, [01](01-store-identity-zones.md#facts-word)) |
 | 18 | status | `Undesignate` | a obj or seat, c designation id | `DESIGNATION`, `SEAT_MARKS` | the same designations ending; a seat's commander pending-return bit (903.9a) writes `SEAT_MARKS` alone |
-| 19 | counter | `AddCounters` | a obj or seat, b the source object that puts them (0 if none; CR 122.6), c counter id and n; the seat field names the player who puts them on an object (CR 122.6a), or the seat holding them | `COUNTERS` or `SEAT_COUNTERS`, `TIMESTAMP` | proliferate (701.34), the counter part of many |
+| 19 | counter | `AddCounters` | a obj or seat, b the source object that puts them (0 if none; CR 122.6), c counter id and n; the seat field names the player who puts them on an object (CR 122.6a), or the seat holding them (its cause byte is 1, `NOT_BY_EFFECT`, for a cost, the lore counter of a turn and a result of damage; CR 614.16) | `COUNTERS` or `SEAT_COUNTERS`, `TIMESTAMP` | proliferate (701.34), the counter part of many |
 | 20 | counter | `RemoveCounters` | a obj or seat, c counter id and n | `COUNTERS` or `SEAT_COUNTERS` | remove counters |
 | 21 | life | `GainLife` | seat, b n, a source | `LIFE`, `LIFE_TALLY` | gain life (119) |
 | 22 | life | `LoseLife` | seat, b n, a source | `LIFE`, `LIFE_TALLY` | lose life, pay life (119.4) |
@@ -209,7 +209,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 40 | turn | `StepEnd` | c step id (no store bytes; the step is the `Step` frame's) | `TURN` | 500.2 |
 | 41 | turn | `PriorityTo` | seat | `CONTROL`, `TURN` | 117.3 |
 | 42 | turn | `AddTurn` | seat, flags (queued newest first; eight at most) | `TURN_PLAN` | 500.7 |
-| 43 | turn | `AddStep` | c step id (bits 0 to 7) and the step it follows (8 to 15); eight at most | `TURN_PLAN` | 500.8 |
+| 43 | turn | `AddStep` | c step id (bits 0 to 7), the step it follows (8 to 15), and a second phase that follows it (16 to 23, or 0), b the waiting entry it may join, or 0; flags `SPLIT` (1): c an entry and 1 or 2 entries; `DROP` (2): c a mask of entries that are over; eight entries at most (`gx-state::event::plan_entry`) | `TURN_PLAN` | 500.8 |
 | 44 | turn | `SkipNext` | seat, c skip bit (0 untap, 1 upkeep, 2 draw, 3 combat, 4 turn), flags 1 clears it | `TURN_PLAN` | 500.11 |
 | 45 | combat | `DeclareAttacker` | seat attacking seat (layer 2's), a attacker, b target, c a permanent target's layer-2 controller plus one, flags entered | `COMBAT`, `HISTORY` | 508.1; `AttackDeclared`; flag entered is 506.3 and 508.4 (put onto the battlefield attacking, not declared), `EnterAttacking` |
 | 46 | combat | `DeclareBlocker` | a blocker, b attacker, flags first pair, entered | `COMBAT`, `HISTORY` | 509.1; `BecomeBlocked`, `BecomeBlocking`; flag entered is 509.4, `EnterBlocking`; flags bit 2 is 509.1h with `a` an unblocked attacker and no blocker: its row is marked blocked, no pair (`BECOME_BLOCKED`) |
@@ -217,17 +217,17 @@ effect, type loss (the combat check), phasing and regeneration.
 | 48 | effect | `CeAdd` | c ce record, a payload offset, flags keep stamp | `CE`, `TIMESTAMP` | 611.2 |
 | 49 | effect | `CeEnd` | c ce record | `CE` | 611.2b, 514.2, 800.4a; `EndEffect` |
 | 50 | effect | `ShieldUse` | a source of the prevented damage, c shield record, b amount used | `SHIELDS` | 615.7; lowers a prevention shield's remaining amount, and a used-up shield ends; replaces 07's `CeEnd` plus `CeAdd` stopgap |
-| 51 | effect | `DelayedAdd` | c delayed record | `DELAYED`, `LKI` | 603.7 |
+| 51 | effect | `DelayedAdd` | c delayed record, cause (bit 0: record c takes the staged last-known row of its source, which leaves; bit 1: with its facts word) | `DELAYED`, `LKI` | 603.7, 603.7d, 608.2h |
 | 52 | effect | `DelayedEnd` | c delayed record | `DELAYED`, `LKI` | 603.7c |
 | 53 | effect | `TriggerPend` | c pending record, a payload offset of the record; the LKI images, the event group and each object's facts word (4 u16 words, D-ARCH1) follow per the cause bits; b what the source was attacking as it left plus 1 when the ability reads it, else 0 | `PENDING`, `LKI`, `STACK` | 603.2, 608.2h |
 | 54 | effect | `TriggerPut` | a the new stack object (put; it takes the row's LKI references, D17; 0 releases them), c pending record, cause put or drop | `PENDING`, `LKI`, `STACK`, `DESIGNATION` | 603.3; drop is 800.4d and 725.1a (ending the turn removes pending triggers) |
 | 55 | effect | `LinkSet` | a source, c linked-ability record | `LINK` | 607 |
 | 56 | effect | `LinkClear` | c linked-ability record | `LINK` | 607 |
-| 57 | random | `Chance` | a bound, b value (0 to bound - 1; die natural result = value + 1), cause purpose: coin, die, pick, planar, seating, reroll; flags source | `RNG` | flip a coin (705), roll a die (706), random choice; `CoinFlipped`, `DieRolled`, `DieRerolled`, `RandomChosen` |
+| 57 | random | `Chance` | a bound, b value (0 to bound - 1; die natural result = value + 1), cause purpose: coin, die, pick, planar, seating, reroll, c marks: bit 23 the result was changed (to the value in bits 0 to 15), bit 22 superseded by a reroll, bit 21 the coin was not called (CR 705.2), flags source | `RNG` | flip a coin (705), roll a die (706), random choice; `CoinFlipped`, `DieRolled`, `DieRerolled`, `RandomChosen` |
 | 58 | game | `SeatLeaves` | b seat mask, cause reason | `SEAT_STATUS`, `SEAT_MARKS`, `COMBAT` | concede (104.3a), 800.4a; `PlayerLeft`; `COMBAT`: the left rows of its attacks and of attacks on it go |
-| 59 | game | `GameOver` | b seat mask of winners | `SEAT_STATUS`, `GAME` | 104.2 |
+| 59 | game | `GameOver` | b seat mask of winners | `SEAT_STATUS`, `GAME`, `KNOWN` | 104.2; `KNOWN`: every face-down permanent and spell and every foretold card is revealed (708.9, 702.143f) |
 | 60 | game | `Restart` | none | `GAME` | restart (728) |
-| 61 | history | `Tally` | seat, c counter id and n | `TALLY` | "this turn" counts; ids 5 to 7 (creatures died, damage taken, nonland permanents entered) are zeroed at `TurnBegin` and never written by a `Tally` event; `DamageDealt` adds the amount dealt to a seat into damage taken (per #2249; the writers for ids 5 and 7 are a queued follow-up) |
+| 61 | history | `Tally` | seat, c counter id and n | `TALLY` | "this turn" counts; an id from 60 on is kept of earlier turns and set to n, not added to; ids 5 to 7 (creatures died, damage taken, nonland permanents entered) are zeroed at `TurnBegin` and never written by a `Tally` event; `DamageDealt` adds the amount dealt to a seat into damage taken (per #2249; the writers for ids 5 and 7 are a queued follow-up) |
 | 62 | history | `Act` | cause action id, a obj, b second obj or a number, c a number | `HISTORY` | notifications with no state of their own: `Cycled`, `Crewed`, `Saddled`, `Exploited`, `Evolved`, `Mentored`, `Trained`, `Firebent`, `Plotted`, `PhenomenonEncountered` (312.5), `Planeswalk`, `RollToVisit`, `DieStored`, `BlockersDeclared` (509.1h: closes a `DeclareBlockers` batch, frenzy listens), `Scried` (701.22d), `Surveiled` (701.25d), `Explored` (701.44b), `Amassed` (701.47b): heard even when the action could do nothing; `DamagePrevented` (615.13): `a` the source, `b` the amount, `c` which prevention of the batch, written only when an ability hears it |
 | 63 | game | `GameSetup` | seat starting seat, c seat count, format row and the automatic payment option (bit 16), b starting life (0 leaves life unchanged) | `TURN`, `CONTROL`, `GAME`, `LIFE` | start of game (103.1, 103.2, 103.4): the header's seat count, starting seat and format, and each seat's starting life, which is not a life gain (119.1) |
 | 64 | stack | `StackWord` | a stack object, b value, c index, count, release and pool | `STACK` | a stack object's targets and choice pools: 601.2b, 601.2c, 601.2d, 115.7, 707.10c |
@@ -237,23 +237,23 @@ effect, type loss (the combat check), phasing and regeneration.
 | 71 to 75 | none | free | | | ordinary growth |
 | 76 | stack | `CopyStack` | a new obj (a free slot), b the copied stack object, seat the copy's controller, c the LKI row that holds its image, cause bit 0 when it has left the stack (608.2h) | `ZONE`, `INCARNATION`, `ORDER`, `STACK`, `TIMESTAMP`, `KNOWN`, `CONTROLLER`, `CONTROL`, `CHARS_BASE`, `LKI`, `DESIGNATION` | 707.10, 707.10b: a copy of a spell or ability on the stack with the original's card, face, cast-as mode, X, modes and targets; it is not cast (707.10), and its `base` is the original's copiable values; a copied triggered ability takes its own reference to each LKI row it names (D17); the copy takes `COPY_MASK` of the original's facts word, `alt`, `opt` and `ref_seat`, the choices made casting it, not the cast-from zone nor the mana spent (707.10, [01](01-store-identity-zones.md#facts-word)) |
 | 77 to 79 | none | free | | | ordinary growth |
-| 80 | effect | `ShieldEnd` | c shield record | `SHIELDS` | 514.2, 615.1, 800.4a: a prevention shield's duration ends (cleanup) or its source's owner, its recipient or its recipient's owner leaves; the row is freed and zeroed |
+| 80 | effect | `ShieldEnd` | c shield record | `SHIELDS`, `LKI` | 514.2, 615.1, 800.4a: a prevention shield's duration ends (cleanup) or its source's owner, its recipient or its recipient's owner leaves; the row is freed and zeroed |
 | 81 | control | `SbaChecked` | a seat mask | `SEAT_MARKS` | 704.5b: the state-based check read the seats' drew-from-empty flags; it clears them, whether or not the loss happens |
 | 82 | control | `EmptyBatch` | none | `CONTROL` | a batch id taken with no row to carry it: a `Replace` batch that waited on a choice and whose every row was then dropped (614.6, 616.1); it names the id (the header's `batch_next`, a `CONTROL` field, which `next_batch` already advanced) and folds nothing else, so a replay takes the ids the live game took |
 | 83 | game | `TailOwed` | b 1 owed, 0 paid | `SEAT_STATUS` | 800.4a: the departure tail owed bit (the seat header's `flags` bit 3); the first batch of a split departure sets it and its last clears it, so the owed rest is a header read ([13](13-multiplayer.md)) |
 | 84 | damage | `DeathtouchSeen` | a obj | `DEATHTOUCHED` | 704.5h, 702.2b: the state-based check read the object's deathtouch mark; it clears the mark, whether or not the destroy happens, so a later check never destroys on a mark it already read; the marked damage stays |
-| 85 | effect | `PendingLki` | c pending record, cause bit 0 when the source's facts word (4 u16 words, D-ARCH1) follows the image, bit 1 when the row keeps what the source is attacking | `PENDING`, `LKI` | 603.3, 608.2h, 702.33d: captures a source LKI image (36-word staged payload) onto a live pending trigger whose `source_lki` is `NO_LKI` when its source leaves its zone before `TriggerPut` |
-| 86 | effect | `ShieldAdd` | c shield record, a payload offset of the staged record | `SHIELDS` | 615.1a, 615.7: a prevention effect creates a shield: takes a free row of the shield pool and writes the staged record |
+| 85 | effect | `PendingLki` | c pending record, cause bit 0 when the source's facts word (4 u16 words, D-ARCH1) follows the image, bit 1 when the row keeps what the source is attacking, bit 3 when it keeps the source's stickers | `PENDING`, `LKI` | 603.3, 608.2h, 702.33d: captures a source LKI image (36-word staged payload) onto a live pending trigger whose `source_lki` is `NO_LKI`, or an image from when its source phased out, when that source leaves its zone or phases out before `TriggerPut` |
+| 86 | effect | `ShieldAdd` | c shield record, a payload offset of the staged record, cause bit 0: no new record, record c takes the staged 36-word LKI image as its source's; bit 1: the image is followed by its facts word, 4 u16 words | `SHIELDS`, `LKI` | 608.2h, 615.1a, 615.7: a prevention effect creates a shield: takes a free row of the shield pool and writes the staged record |
 | 87 | control | `MarkOpen` | a marks open after it opens | `CONTROL` | 734.1, 601.2a, 602.2a: an undo mark opens (cast, activation, combat payment); logged under Full only, so a replay holds the same open mark |
 | 88 | control | `MarkClose` | a marks open before it closes | `CONTROL` | 734.1, 601.2a, 602.2a: the newest undo mark closes (the cast or activation commits, a combat payment ends); logged under Full only, so a replay closes the same mark |
 | 89 | effect | `TargetLki` | a payload offset of the staged image, b the resolving object, c target index i | `CONTROL` | 608.2h, 400.7: a target of the resolving object leaves its zone during resolution: its last known information (36-word staged `lki.toml` image) goes into entry i of the innermost `Resolve` frame's LKI tail |
 | 90 | control | `SaveLine` | a the savepoint's frame line after it | `CONTROL` | 734.1: a guard opens or releases a savepoint under an open undo mark, which moves the line below which frame writes are journalled; logged under Full only, so a replay journals the same bytes and holds the same line |
 | 91 | zone | `LibraryRandomBottom` | seat, c payload offset of `[count: u16, slot_0..slot_{count-1}]` (`1 <= count <= MAX_SHUFFLE`) | `ORDER`, `KNOWN`, `INCARNATION`, `CONTROL` | put cards on the bottom of a library in a random order (401.4; 701.20d, 701.20e for the cleared reveal and new incarnation): rotates listed cards to the bottom, clears `known` and `status::REVEALED`, and advances `incarnation`; the listed cards leave every set register of the set tail (400.7) |
-| 92 | effect | `GroupLki` | a payload offset of the staged 36-word `Lki` image, b stack triggered ability `ObjRef` (when cause bit 0 is 1), c pending record (when cause bit 0 is 0), cause bit 0 pending or stack, bit 1 when the member's facts word (4 u16 words, D-ARCH1) follows the image and bit 2 when the member is a spell a copy ability names, so the row also keeps its X, choices and targets (`lki_spill_kind::SPELL`) | `PENDING`, `STACK`, `LKI` | 608.2h: snapshots a departing live member of a pending or stack triggered ability's event group into an `Lki` row and swaps its `targets`-pool slot to `(lki_row, 0)` |
-| 93 | effect | `SourceLki` | a payload offset of the staged 36-word `Lki` image (`old` is the departing source's live `ObjRef`), b the stack ability `ObjRef`, cause bit 0 when the source's facts word (4 u16 words, D-ARCH1) follows the image, bit 1 when the image is of the object the activated ability's cost named (its choice word 0) and the row goes in `pile`, bit 2 when it is of the object the ability's source is or last was attached to (its second row: `pile`, or `cast_x` of a triggered ability, marked by `pile` bit 13), bit 3 when the row keeps what the source is attacking | `STACK`, `LKI` | 113.7a, 608.2h: a stack ability whose source leaves its zone takes a reference on the source's `Lki` row (shared by equal image, D17) and stores row + 1 in `cast_flags` bits 0 to 12; activated and triggered alike |
+| 92 | effect | `GroupLki` | a payload offset of the staged 36-word `Lki` image, b stack triggered ability `ObjRef` (when cause bit 0 is 1), c pending record (when cause bit 0 is 0), cause bit 0 pending or stack, bit 1 when the member's facts word (4 u16 words, D-ARCH1) follows the image and bit 2 when the member is a spell or an activated ability a copy ability names, so the row also keeps its X, choices and targets (`lki_spill_kind::SPELL`), and of an ability its source, amount and paid object (`ABILITY`) | `PENDING`, `STACK`, `LKI` | 608.2h: snapshots a departing live member of a pending or stack triggered ability's event group into an `Lki` row and swaps its `targets`-pool slot to `(lki_row, 0)` |
+| 93 | effect | `SourceLki` | a payload offset of the staged 36-word `Lki` image (`old` is the departing source's live `ObjRef`), b the stack ability `ObjRef`, cause bit 0 when the source's facts word (4 u16 words, D-ARCH1) follows the image, bit 1 when the image is of the object the activated ability's cost named (its choice word 0) and the row goes in `pile`, bit 2 when it is of the object the ability's source is or last was attached to (its second row: `pile`, or `cast_x` of a triggered ability, marked by `pile` bit 13), bit 3 when the row keeps what the source is attacking, bit 5 when it keeps the source's stickers | `STACK`, `LKI` | 113.7a, 608.2h, 702.26b: a stack ability whose source leaves its zone or phases out takes a reference on the source's `Lki` row (shared by equal image, D17) and stores row + 1 in `cast_flags` bits 0 to 12; activated and triggered alike |
 | 94 | combat | `ReselectAttack` | a attacker, b new target (a seat index, or a planeswalker's or battle's `ObjRef`), c a permanent target's layer-2 controller + 1 (0: the store's) | `COMBAT` | 508.7a: rewrites one attacker row's `target` and its `defending` seat (508.5); `declared_target`, the header's `attacked_seats` and every history tally stay (the creature did not attack again); `defending` gains the new defender (506.2, 802.2) and an attacked planeswalker or battle gets its `ATTACKED` row |
 | 95 to 95 | none | free | | | ordinary growth; the ordinal test fails a 113th kind |
-| 96 | deferred | `StickerPut` | a obj, c sticker record | `STICKERS` | reserved for Stickers (123.3, 123.3d), [15](15-everything-in.md) |
+| 96 | deferred | `StickerPut` | a obj, seat the sticker's owner, b the place of a name sticker's word, c the card id of its sheet (low 16 bits) and its number on the sheet | `STICKERS`, `TIMESTAMP` | reserved for Stickers (123.3, 123.3d), [15](15-everything-in.md) |
 | 97 | deferred | `StickerRemove` | c sticker record | `STICKERS` | reserved for Stickers (123.5) |
 | 98 | deferred | `OwnerChange` | a obj, seat | `OWNER`, `CHARS_BASE` | reserved for Ante (407.4, 800.4n) |
 | 99 | deferred | `SeatSetup` | seat, c team, range, hand and life modifiers | `TEAM` | reserved for Teams, Vanguard, Range (805.2, 809.3a, 902.4, 902.5) |
@@ -394,7 +394,7 @@ masks:
 `LINK`, `RNG`, `SEAT_STATUS`, `CMDR_DAMAGE`, `GAME`: 41. Five more are reserved
 for the deferred groups of [15](15-everything-in.md), making 46: `OWNER` (each
 slot's owner; 02's signature already reads it, and the reserved `OwnerChange`
-writes it), `STICKERS` (the sticker pool), `TEAM` (the seat reserve's team,
+writes it), `STICKERS` (the sticker pool and the status bit that says an object has a row in it; every move writes it, 123.5), `TEAM` (the seat reserve's team,
 range and modifier bytes and the header's options), `MARKERS` (the header's turn
 markers and removal mask) and `NEST` (the header's nest depth and the `Subgame`
 frame's result).
@@ -484,7 +484,7 @@ Cost: one table load, one fold, one generation bump per written facet, one
 dirty write and one branch for the mark. About 30 to 60 instructions before
 the fold.
 
-<a id="library-folds"></a>**`LibraryOrder` and `LookAt`** (CR 701.22a, 701.25a, 701.23a). A `LibraryOrder` row names a seat and, at its `c`, a staged payload: one header word (the number of cards in its low byte, bit 8 set when they go to the bottom) and that many slot ids of the seat's library, none twice. The fold moves the listed cards to the top (the first listed on top) or the bottom (the last listed last) and keeps every other card's order; it makes no object, changes no incarnation, writes no `KNOWN`, and is neither a `Shuffle` nor a `ZoneMove`, so no "shuffle" or zone-change trigger hears it. It is journalled as one `ORDER` record per listed card, which rollback inverts in reverse, byte for byte; the staged log keeps the header and the ids. A `LookAt` row adds the seats of its mask `b` to the `KNOWN` mask of the live object `a` (looking at a zone is not built); a `Conceal` row takes the seats of its mask out of it (CR 406.3: a card another player exiled face down is not its owner's to look at); the seat view shows a known card to those seats only, and a zone move resets the mask for the card's new zone.
+<a id="library-folds"></a>**`LibraryOrder` and `LookAt`** (CR 701.22a, 701.25a, 701.23a). A `LibraryOrder` row names a seat and, at its `c`, a staged payload: one header word (the number of cards in its low byte, bit 8 set when they go to the bottom) and that many slot ids of the seat's library, none twice. The fold moves the listed cards to the top (the first listed on top) or the bottom (the last listed last) and keeps every other card's order; it makes no object, changes no incarnation, writes no `KNOWN`, and is neither a `Shuffle` nor a `ZoneMove`, so no "shuffle" or zone-change trigger hears it. It is journalled as one `ORDER` record per listed card, which rollback inverts in reverse, byte for byte; the staged log keeps the header and the ids. A `LookAt` row adds the seats of its mask `b` to the `KNOWN` mask of the live object `a` (looking at a zone is not built); a `Conceal` row takes the seats of its mask out of it (CR 406.3: a card another player exiled face down is not its owner's to look at); a scry or surveil that puts two or more cards back takes them from every seat but the one that orders them and its controller, CR 401.2, while a single card stays known to who knew it; the seat view shows a known card to those seats only, and a zone move resets the mask for the card's new zone.
 
 <a id="control-only-emit"></a>**Control-only emit.** The six control bookkeeping kinds (`FrameSet`, `SetDecision`, `ChoiceMade`, `PriorityTo`, `FramePush`, `FramePop`, D7) take `emit_control`: their own fold, then the same bumps of `WRITES[kind]`, the same seat dirty bits and the same `Full` row. It skips the fold dispatch, the set-tail sweep test and the slot, controlled and library bookkeeping, which these kinds never touch. The five frame and decision folds and the helpers they call (`save_frames`, `mark_used`, `frames_full`) are `#[inline(always)]` and nothing else sees the `Regions` view, so the compiler builds only the slices a fold reads instead of the whole view of about forty, which cuts the instructions of every decision. It lives in the child module `control/emit_fast.rs`. Its bytes equal `emit`'s for every outcome, held by a test; any change to `emit`'s bookkeeping is made in both. Under `verify`, `emit` also snapshots every facet outside `w` and
 fails if the fold touched one.
@@ -567,6 +567,9 @@ of prior bytes, the final 16-byte events of a mana ability that rollback may
 not reverse: one that moved a card to or out of a library (not to the stack),
 shuffled a library or revealed library cards, plus the earlier mana abilities
 of the cast when a kept one paid a mana cost ([05](05-cast-resolve.md)).
+The `SeatLeaves` of a player who left in the middle of another
+player's cast is kept the same way, under that cast's own mark
+(`push_keep_of`; [13](13-multiplayer.md) "Leave").
 
 A hand reveal is reversible and is undone. Rollback skips `keep` records while
 it restores bytes, then re-emits them in order through `emit` and the
@@ -892,8 +895,20 @@ journalled and undone with the rest of the turn. The sweep reads each seat's 48 
 **Per-object marks.** The per-turn class is the id range `0x7E00-0x7EFF` of one registry (`gx-core/src/marks.rs`).
 Id `0x7E02` on a source holds the seat mask it dealt combat damage to; writing each combat damage row rewrites
 the row in the same batch (it is no row of the batch's replacement staging: nothing replaces a record), so a second
-recipient adds a bit. Id `0x7E03` on a card holds the seat that may cast it until the turn
-ends. A once-each-turn key sets bit 15 on the routine id and stores the turn number; the sweep frees a key whose turn is not
+recipient adds a bit. Ids `0x7EA0` to `0x7EA3` on a permanent hold the damage it was dealt this turn (CR 120.3), a row for each player who
+controlled a source: the seat in bits 0 to 2, the points above them, at most 8,191. A sum is a watch of the edge
+`DEALT_TO`, whose filter is asked of the source as the damage is dealt; `act::tally::sums` writes the row after the batch
+and `GET_TALLY` reads it, given the permanent, or given a player for what their sources dealt the ability's own source. The
+row stays when the permanent leaves (CR 608.2h). The edges `DEALT_BY` and `COMBAT_DEALT_BY` keep the same rows on the
+source of the damage, for the player who controlled it then: `GET_TALLY` answers the most points of one source, or with
+`BIT_COUNT` how many sources there are. Each source that deals damage in a turn needs a row, and
+the pool has 325 at four seats for these and all other links: with one such sum about 105 attackers that all connect fit in one combat, with two fewer than 95. A program holds at most four sums; a fifth fails its build by name, and
+a full link pool stops the game (`Staging`, or `Links` in the middle of a batch whose other rows fill it), never with a sum that is too small. Id `0x7E96` on an object holds who put counters on it this turn, those it entered with included (CR 122.6, 122.6a):
+bits 0 to 7 the seats that put any, bits 8 to 15 those that put a +1/+1 counter. `act::counters_put` writes it in the
+batch of the `AddCounters` row, and only for a program that asks (`rare` bit 17); the filter atom `COUNTERS_PUT` reads
+it. Id `0x7E98` on a permanent that was tapped to crew another holds the tag of that one, `0x7E99` the same for saddle,
+one row for each pair (CR 702.122c, 702.171c), written as the cost is paid and only for a program that asks (`rare` bit 30); the
+filter atom `CREWED` reads it. An object that leaves and comes back is a new object without either mark (CR 400.7). A once-each-turn key sets bit 15 on the routine id and stores the turn number; the sweep frees a key whose turn is not
 the current one. When the pool is empty the sweep tests one bitmap word and emits nothing, so a quiet game pays nothing.
 The cost of the links choice is a linear scan of used rows on read, which is why a hot read belongs in a counter or the facts word.
 
@@ -908,11 +923,41 @@ The cost of the links choice is a linear scan of used rows on read, which is why
 <li><b>Store</b><span>the seat's history row, u16 x 64; the draw's move event adds 1</span></li>
 </ol><figcaption>"The first time you draw this turn" compiles to a read of one counter in the seat's history row.</figcaption></figure>
 
+Whether a permanent has dealt damage at all, or combat damage, since it became the object it is (CR 120.2a, 510.2, 400.7) is
+one link row on it (`HAS_DEALT`, 0x7FC3), staged behind the damage row in the same batch by `gx-core::replace::has_dealt` and only
+for a program that asks (side flag 16); the filter atom `HAS_DEALT` reads it. It goes when the permanent does, not at a turn's
+end, and a full link pool never takes the row of a permanent that is there.
+
+That a creature was declared as a blocker this turn (CR 509.1g) is bit 6 of the turn's mark `DONE_THIS_TURN` (0x7E93), written for
+a program that asks (side flag 18) once every defending player has declared; bit 7 is that it became blocked (CR 509.1h),
+by a declaration or by an effect. The filter atom `DONE_THIS_TURN` reads both.
+
+Which creature blocked which this turn is one link row a declared pair, on the blocker with the attacker's tag
+(`BLOCKED_PAIR`, 0x7E80 to 0x7E8F: an id for each combat phase of the turn, CR 506.1), and the combat phase a creature last
+attacked in and last blocked in is one row on it (`COMBAT_PHASES`, 0x7E9E, a byte each). `gx-core::control::combat::history` writes
+both as attackers and blockers are declared, only for a program that asks (side flag 20), and the filter atom `COMBAT_HISTORY` reads
+them: "this combat" is the id, or the byte, of the phase that is on, so nothing is cleared between two combats. A creature put
+onto the battlefield attacking or blocking has neither (CR 508.4, 509.4), and a mark stays when it leaves combat (CR 506.4).
+A seventeenth combat phase in one turn has no id: its first block stops the game (`Links`), as a full link pool does.
+The players a creature was declared against this turn (CR 508.1b, 508.6) are a bit a seat in its row `ATTACKED_PLAYERS` (0x7E9D),
+written with the declaration for a program that asks (side flag 19); the player quality `ATTACKED_BY_SOURCE` reads it.
+
+What happened in an earlier turn ("if you lost life last turn", "if you haven't been dealt combat damage since your last turn",
+CR 500.1, 603.4) is one row a program keeps for each seat, `gx-prog::spell::tally::Kept`: over a count of one turn, a
+fixed tally or a watch, either the count of the turn just before (`span::LAST_TURN`) or whether there was any since the seat's own turn
+(`span::SINCE_OWN_TURN`), or in any turn of the game before this one (`span::THIS_GAME`, read with this turn's count). `span::OWN_LAST_TURN`
+is the count of the seat's own last turn, whole: a mask of seats for "who attacked you during their last turn", which a combat check names (508.6). A card names it as a watch with a `span`, `gx-bench::real::watches` gives the program at most four such rows (ids 60
+to 63) and refuses a fifth by name, and `gx-core::control::turn` writes them just before `TurnBegin`, when everything of the old turn has
+happened, a second cleanup step included (514.3a), and its counts still stand. Every seat's row is kept from the first turn on, so a card that enters later
+finds it. A skipped turn writes nothing new (500.11). It is asked as "at least one" or "none", never as a number. A program with no such card keeps no
+row and pays one length test a turn.
+
 Three condition kinds read history. `TALLY_NTH` is "the nth time this turn"; `TURN_HISTORY` compares a
 tally with a number ("if a creature died this turn"); `ATTACKED_THIS_TURN` is raid, "at least one" or "none"
 only. For `TALLY_NTH` the compiler maps a draw to tally id 2 and a first life gain to id 0. A spell cast reads the fixed
 cast tally of its kind (any spell, not a creature, an instant or a sorcery), and any other kind of spell a watch can test is a
-watch of edge `CAST`. A count with no home refuses by name (`engine:nth each turn`, `engine:nth life gain`); "during each of your turns" rides on the id as a flag. At match time the
+watch of edge `CAST`. "One or more cards for the first time each turn" is a watch of edge `DISCARDED` or `PUT_INTO_GRAVEYARD`
+with `batches` set: however many of its cards pass at one time, it counts one. A count with no home refuses by name (`engine:nth each turn`, `engine:nth life gain`); "during each of your turns" rides on the id as a flag. At match time the
 trigger code reads `history[controller][id]` after the event's own fold, so a first draw sees a count of 1. A compiled
 program reads any id with the `GET_TALLY` opcode, which bounds-checks it against 64.
 
@@ -1029,7 +1074,8 @@ no bound per object).
 than the facts word's 6 free bits (58 to 63, `gx-state/src/facts.rs`), so a per-turn row like the pair.
 
 - Combat damage is already recorded: `DAMAGE_SEAT` and its reader `damage_seats` (`marks.rs`). The 2
-  combat cards need lowering only.
+  combat cards need lowering only. Since #6576 the row is written only for a program with a filter that
+  asks (`Program::reads_combat_seats`), and `Filter::reads_combat_seats` is what each reader asks first.
 - Any damage takes a new id `DAMAGE_SEAT_ANY` (`0x7E0C`), written like the combat row right after its
   damage row (`toxic::seat_records`), so a source that damages several players at once keeps them all,
   behind the same gate as the pair: one row per source that dealt damage to a
@@ -1042,7 +1088,9 @@ than the facts word's 6 free bits (58 to 63, `gx-state/src/facts.rs`), so a per-
 - Where: the block pairs while both are in combat (`docs/hld/layouts/10-block-pair.toml`); a departed
   blocker's attackers in its LKI spill (`lki_spill_kind::BLOCKING`, `facts.rs`, written by
   `gx-state/src/event/emit/triggers/spill/attached.rs`); read by `Filter::BlockedBy`
-  (`gx-ir/src/filter.rs`).
+  (`gx-ir/src/filter.rs`). The other way round a departed attacker's blockers are there too
+  (`lki_spill_kind::BLOCKED_BY`, as many as the pool has entries for, only with `rare::FOUGHT`), read by
+  `Filter::BlockingObject` for the source alone.
 - Needed: the lowering, and the LKI branch for a target. The card destroys its target and then reads it,
   so the blocker has left; today only the source takes that branch (`combat/mod.rs`, `src && ...`).
 - No storage and no clear of its own: the table clears at CR 511.3.
@@ -1096,7 +1144,7 @@ count.
 
 | PR | Scope | Lines | Cards | Cards per 100 lines |
 |---|---|---|---|---|
-| 1 | `DAMAGE_PAIR` in the marks registry and `TAG_VALUED`, the writer in `damage_results` behind a new `Program` fact (a default body and a line in `forward_program!`), the core-answered atom, `Filter::WasDealtDamageBy(Source)`, the lowering of the source-shape tree for a dies trigger's event object in `gx-front`'s `m1_z12` lane (`crates/gx-front/src/lower/lanes/m1_z12.rs:197`), two scenarios (a death after damage this turn; none after a move made a new object), the peak-rows measure | about 560 | 20 | 3.6 |
+| 1 | `DAMAGE_PAIR` in the marks registry and `TAG_VALUED`, the writer in `damage_results` behind a new `Program` fact (a default body and a line in `forward_program!`), the core-answered atom, `Filter::WasDealtDamageBy(Source)`, the lowering of the source-shape tree for a dies trigger's event object in `gx-front`'s `history::object` lane (`crates/gx-front/src/lower/history/object.rs:197`), two scenarios (a death after damage this turn; none after a move made a new object), the peak-rows measure | about 560 | 20 | 3.6 |
 | 2 | the player read: lowering onto `DAMAGE_SEAT` for combat damage, `DAMAGE_SEAT_ANY` for any damage, `Filter::DealtDamageToPlayer`, one scenario each | about 400 | 8 (7 in full at `9913d14d3`: one more refuses `shape:source test on a look-back trigger`) | 2.0 |
 | 3 | the other pair shapes: `WasDealtDamageBy(AttachedToSource)`, `WasDealtDamageBy(Target(0))` and `DealtDamageTo(EventSubject)`, on PR 1's rows | about 350 | 5 | 1.4 |
 | 4 | blocked by a given creature this combat: the lowering onto `Filter::BlockedBy(Target(0))` and the departed-target LKI branch | about 180 | 1 | 0.6 |

@@ -1,0 +1,50 @@
+# CR 401.5, 605.1a, 613.1f: a creature that has all activated abilities of the top card of its
+# controller's library while that card is an artifact or creature card gains its mana ability (not
+# the bottom artifact's) and loses it once an instant is on top.
+scenario a-real-top-library-artifact-creature-grants-activated-and-mana-abilities
+cites 401.5 613.1f
+source cr-rule 401.5
+seats 4
+format commander
+tag library activate mana grant oracle multiplayer
+def "Skill Copier" oracle 9e862e4a-254d-4d39-b2cf-4beed6db761f
+def "Top Myr" oracle 8b52f30c-5e38-4333-88ab-901b37105b36
+def "Mid Instant" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Bot Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 battlefield "Skill Copier" as @borrower
+card p1 hand "Mid Instant" as @draw
+mana p1 {U}
+card p1 library "Top Myr" as @top_a
+card p1 library "Mid Instant" as @mid_i
+card p1 library "Bot Ring" as @bot_a
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @borrower 0
+
+[actions]
+# Tap @borrower using @top_a's {T}: Add {G} mana ability (not @bot_a's {C}{C}).
+p1 activate @borrower ability 0
+
+[expect]
+count p1 stack 0
+pool p1 2
+tapped @borrower
+
+[actions]
+# Draw @top_a so @mid_i (an instant, neither artifact nor creature) is now on top.
+p1 cast @draw
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @top_a hand
+not-offered activate @borrower 0

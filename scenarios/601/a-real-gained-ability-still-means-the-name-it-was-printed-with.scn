@@ -1,0 +1,45 @@
+# CR 601.2c, 602.2b: a real ability (Oracle id 628e59e2) that untaps a permanent not named as its own
+# card names that card also when another creature has the ability (2fdeb920, from a graveyard): each
+# creature with the borrower's name is a legal target, the card that is named is not. The one chosen untaps.
+scenario a-real-gained-ability-still-means-the-name-it-was-printed-with
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag filter copy oracle multiplayer
+def "Grave Ooze" oracle 2fdeb920-2e48-4308-9517-743eec219c04
+def "Quick Hand" oracle 628e59e2-3665-40dd-ba4f-11ab5824de22
+
+[setup]
+card p1 battlefield "Grave Ooze" as @ooze
+card p1 graveyard "Quick Hand" as @lender
+card p2 battlefield "Quick Hand" as @named
+card p2 battlefield "Grave Ooze" as @twin tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 activate @ooze ability 0
+
+[expect]
+decision p1 choose
+offered target @ooze
+offered target @twin
+not-offered target @named
+same-name @named @lender
+same-name @twin @ooze
+
+[actions]
+p1 choose target @twin
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+untapped @twin
+decision p1 priority main1

@@ -1,0 +1,51 @@
+# A creature comes face down, so without a name. Another face-down creature has none either, and nothing is destroyed; nor is
+# the creature of another player that has the same name on its face.
+scenario a-real-enchantment-spares-every-permanent-when-one-comes-face-down
+cites 201.2a
+source cr-rule 201.2a
+seats 4
+format commander
+tag oracle multiplayer name destroy face-down
+def "Doubled Names" oracle e13edf92-cdba-4c24-b81b-088b1554fde6
+def "Hidden Guest" oracle 0aae277e-e58e-4115-b5fd-0459451e17ec
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Cat" oracle 014d00fc-434a-4b06-84b2-afd930677d61
+
+[setup]
+card p1 battlefield "Doubled Names" as @w
+card p1 hand "Hidden Guest" as @n
+card p2 battlefield "Ash Bear" as @u face-down
+card p3 battlefield "Plain Cat" as @c
+card p4 battlefield "Hidden Guest" as @m
+mana p1 {3}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @n as face-down
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+face-down @n
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+zone @n battlefield
+zone @u battlefield
+zone @c battlefield
+zone @m battlefield
+zone @w battlefield

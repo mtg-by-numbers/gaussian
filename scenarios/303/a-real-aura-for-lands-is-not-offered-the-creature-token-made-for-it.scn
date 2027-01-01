@@ -1,0 +1,35 @@
+# Two seats. An Aura that enchants a land enters: the token is made, and since the Aura can't
+# enchant it no attachment is asked for (CR 303.4j, 608.2d). The Aura stays on the land.
+scenario a-real-aura-for-lands-is-not-offered-the-creature-token-made-for-it
+cites 303.4j
+source cr-rule 303.4j
+seats 2
+format duel
+tag oracle attach token trigger
+def "Card A" oracle 9c77eb0a-543a-41db-ba1f-aa0163837ae0
+def "Card B" oracle 2772e3cc-10e0-420f-b183-71ebaf3580e1
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @cat
+card p2 battlefield "Stand-in Forest" as @land
+card p1 hand "Card B" as @aura
+await @made "Cat"
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @aura
+p1 choose target @land
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority
+attached @aura @land
+stats @made 2 2

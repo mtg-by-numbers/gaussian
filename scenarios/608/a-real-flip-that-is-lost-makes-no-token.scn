@@ -1,0 +1,45 @@
+# 68c4f86f: p1 pays, sacrifices a permanent and loses the flip.
+scenario a-real-flip-that-is-lost-makes-no-token
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag coin trigger oracle multiplayer
+def "Card A" oracle 68c4f86f-ff12-44a6-8f18-f2ee9753b2cd
+def "Card B" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p1 battlefield "Card B" as @m
+card p1 battlefield "Card C" as @b
+tape coin tails
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m
+p1 activate @s
+
+[expect]
+offered choose @b
+offered choose @m
+not-offered choose @s
+
+[actions]
+p1 choose @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events Chance 1
+stack 0
+tokens p1 0
+zone @b graveyard
+tapped @s

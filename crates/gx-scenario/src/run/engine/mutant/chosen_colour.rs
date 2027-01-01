@@ -1,6 +1,7 @@
 // group: ChosenColour + HOMES + SCOPED
 //! `gx-scenario::run::engine::mutant::chosen_colour`: wrong lowerings of "becomes the colour of
-//! your choice" (CR 608.2d, 613.1e, 611.2a) and of "gains your choice of" abilities (613.1f), a branch behind `toggle::on("name")` ([`toggle`]
+//! your choice" (CR 608.2d, 613.1e, 611.2a), of "gains your choice of" abilities (613.1f) and of the
+//! other choices of a short list (`lower::chosen`), a branch behind `toggle::on("name")` ([`toggle`]
 //! names it).
 
 group! {
@@ -36,6 +37,24 @@ const ABILITIES: &[&str] = &[
     "a-real-mana-ability-counts-the-devotion-to-the-colour-it-makes",
     "a-real-spell-pumps-its-target-and-gives-it-the-chosen-ability",
 ];
+/// The boards of the other short lists, each with every value chosen.
+const LISTS: &[&str] = &[
+    "a-real-land-becomes-the-basic-land-type-chosen-until-end-of-turn",
+    "a-real-artifact-makes-each-land-its-player-controls-the-basic-type-chosen",
+    "a-real-land-has-the-basic-type-chosen-in-addition-to-its-own",
+    "a-real-land-becomes-one-of-the-two-basic-types-its-creature-lists",
+    "a-real-delayed-trigger-gives-landwalk-of-the-land-type-chosen-as-it-resolves",
+    "a-real-spell-returns-every-card-of-the-permanent-type-chosen",
+    "a-real-creature-has-protection-from-the-colour-or-the-colourless-chosen",
+    "a-real-spell-destroys-all-enchantments-or-only-the-nonwhite-ones",
+    "a-real-enchantment-has-each-player-choose-a-kind-that-phases-out-in-their-upkeep",
+    "a-real-spell-exiles-each-creature-of-the-odd-or-even-mana-value-chosen",
+    "a-real-ability-destroys-each-other-creature-of-the-even-mana-value-chosen",
+    "a-real-spell-returns-each-creature-of-the-odd-or-even-power-chosen",
+    "a-real-protection-is-from-the-colour-the-creature-s-controller-chooses",
+    DIG,
+];
+const DIG: &str = "a-real-dig-takes-the-first-card-of-the-kind-chosen-and-puts-the-rest-at-the-bottom";
 const KEEPS: &str = "a-real-becomes-the-colour-chosen-with-no-end-holds-next-turn";
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -53,16 +72,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["113.1a", "702.16b", "700.5"],
         ABILITIES,
     ),
+    (
+        M::AbilityIsTheFirst,
+        &[
+            "305.7", "603.7c", "110.4a", "701.8b", "702.26a", "107.1", "208.3", "701.20b",
+            "702.16b",
+        ],
+        LISTS,
+    ),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
-    (M::EveryListWhite, "gx-front::lower::lanes::sb_colour"),
-    (M::UntilEndOfTurnNeverEnds, "gx-front::lower::lanes::sb_colour"),
-    (M::NoEndStopsInCleanup, "gx-front::lower::lanes::sb_colour"),
-    (M::ColoursWubDropped, "gx-front::lower::lanes::sb_colour"),
-    (M::ColoursRgDropped, "gx-front::lower::lanes::sb_colour"),
+    (M::EveryListWhite, "gx-front::lower::chosen"),
+    (M::UntilEndOfTurnNeverEnds, "gx-front::lower::chosen"),
+    (M::NoEndStopsInCleanup, "gx-front::lower::chosen"),
+    (M::ColoursWubDropped, "gx-front::lower::chosen"),
+    (M::ColoursRgDropped, "gx-front::lower::chosen"),
     (M::ColoursNoneOffered, "gx-compile::routine::choose_among"),
-    (M::AbilityIsTheFirst, "gx-front::lower::lanes::sb_colour"),
+    (M::AbilityIsTheFirst, "gx-front::lower::chosen"),
 ];
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.

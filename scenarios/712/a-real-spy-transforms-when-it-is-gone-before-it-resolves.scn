@@ -1,0 +1,57 @@
+# Four seats. A real 2/1 Hero (Oracle id 62916107) activates its power-up ability
+# and is destroyed before it resolves. The ability still puts the double-faced
+# Equipment from the top seven onto the battlefield and offers to transform it.
+scenario a-real-spy-transforms-when-it-is-gone-before-it-resolves
+cites 712.1
+source cr-rule 712.1
+seats 4
+format commander
+tag oracle faces multiplayer
+def "Stand-in Spy" oracle 62916107-14c0-4516-9fed-a032b1a80e5d
+def "Stand-in Flail" oracle 1374498c-58fd-40b9-b63b-f87fedc42e58
+
+[setup]
+card p1 battlefield "Stand-in Spy" as @spy
+card p1 library "Filler Card" x 6
+card p1 library "Stand-in Flail" as @flail
+mana p1 {W}{U}{B}{R}{G}
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+tape pick 6 0
+tape pick 5 0
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @spy ability 0
+p1 pass
+p2 op DESTROY @spy
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spy graveyard
+
+[actions]
+p1 choose @flail
+
+[expect]
+decision p1 choose
+offered choose yes
+
+[actions]
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @flail battlefield
+back-face-up @flail
+controller @flail p1

@@ -3,12 +3,12 @@
 
 use crate::run::engine::SeatRead;
 
-/// The protocol `result.reason` word for an ended match when every departed seat
+/// The protocol `result.reason` word for an ended match. Where every departed seat
 /// left for the same unambiguous cause: `concession`, `empty_library`,
 /// `life_total` (CR 104.3a, 704.5a, 704.5b), or `rule`, the one word left for
 /// every other loss (ten poison counters, commander damage, an effect; CR
-/// 104.3d, 104.3e, 704.6c). `None` when the causes are mixed.
-pub(super) fn match_end_reason(seats: &[SeatRead], conceded: &[bool]) -> Option<&'static str> {
+/// 104.3d, 104.3e, 704.6c) and for a match that no single cause ended.
+pub(super) fn match_end_reason(seats: &[SeatRead], conceded: &[bool]) -> &'static str {
     let mut reason: Option<&'static str> = None;
     for (i, s) in seats.iter().enumerate().filter(|(_, s)| s.left) {
         let one = if conceded.get(i).copied().unwrap_or(false) {
@@ -18,7 +18,7 @@ pub(super) fn match_end_reason(seats: &[SeatRead], conceded: &[bool]) -> Option<
             + usize::from(s.life <= 0)
             > 1
         {
-            return None;
+            "rule"
         } else if s.drew_empty {
             "empty_library"
         } else if s.life <= 0 {
@@ -29,11 +29,11 @@ pub(super) fn match_end_reason(seats: &[SeatRead], conceded: &[bool]) -> Option<
         if let Some(prev) = reason
             && prev != one
         {
-            return None;
+            return "rule";
         }
         reason = Some(one);
     }
-    reason
+    reason.unwrap_or("rule")
 }
 
 #[cfg(test)]
@@ -41,7 +41,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn match_end_reason_classifies_exact_causes_and_refuses_ambiguous() {
+    fn match_end_reason_names_an_exact_cause_and_a_rule_for_several() {
         let alive = SeatRead {
             life: 20,
             ..SeatRead::default()
@@ -53,7 +53,7 @@ mod tests {
         };
         assert_eq!(
             match_end_reason(&[alive, conceded], &[false, true]),
-            Some("concession")
+            "concession"
         );
         let empty = SeatRead {
             life: 20,
@@ -63,7 +63,7 @@ mod tests {
         };
         assert_eq!(
             match_end_reason(&[empty, alive], &[false, false]),
-            Some("empty_library")
+            "empty_library"
         );
         let zero = SeatRead {
             life: 0,
@@ -72,7 +72,7 @@ mod tests {
         };
         assert_eq!(
             match_end_reason(&[alive, zero], &[false, false]),
-            Some("life_total")
+            "life_total"
         );
         let poison = SeatRead {
             life: 20,
@@ -80,19 +80,19 @@ mod tests {
             poison: 10,
             ..SeatRead::default()
         };
-        assert_eq!(
-            match_end_reason(&[alive, poison], &[false, false]),
-            Some("rule")
-        );
+        assert_eq!(match_end_reason(&[alive, poison], &[false, false]), "rule");
         // Lost for different reasons: the suite has one word for the match.
-        assert_eq!(match_end_reason(&[alive, poison, zero], &[false; 3]), None);
+        assert_eq!(
+            match_end_reason(&[alive, poison, zero], &[false; 3]),
+            "rule"
+        );
         let both = SeatRead {
             life: 0,
             left: true,
             drew_empty: true,
             ..SeatRead::default()
         };
-        assert_eq!(match_end_reason(&[alive, both], &[false, false]), None);
+        assert_eq!(match_end_reason(&[alive, both], &[false, false]), "rule");
         let effect_loss = SeatRead {
             life: 20,
             left: true,
@@ -100,8 +100,7 @@ mod tests {
         };
         assert_eq!(
             match_end_reason(&[alive, effect_loss], &[false, false]),
-            Some("rule")
+            "rule"
         );
-        assert_eq!(match_end_reason(&[alive, alive], &[false, false]), None);
     }
 }

@@ -1,0 +1,24 @@
+# The only counter is on the beast, and it is the only creature that could be given up for the mana.
+scenario a-real-creature-given-up-for-mana-takes-its-counter-with-it
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag oracle cost mana
+def "Stand-in Any Colour Altar" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Stand-in Counter Beast" oracle b8c748ed-7ba2-4f92-a9de-5080382c2fc2
+def "Stand-in Two Mana Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+
+[setup]
+card p1 battlefield "Stand-in Counter Beast" as @x counter -1/-1 1
+card p1 battlefield "Stand-in Two Mana Altar"
+card p1 battlefield "Stand-in Any Colour Altar"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @x

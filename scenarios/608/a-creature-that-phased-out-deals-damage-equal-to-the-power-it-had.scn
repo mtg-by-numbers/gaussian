@@ -1,0 +1,39 @@
+# The creature that entered phases out before its damage: it is dealt all the same, by the power it last had (CR 702.26b).
+scenario a-creature-that-phased-out-deals-damage-equal-to-the-power-it-had
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format vintage
+tag oracle
+def "Card 42fb1a1c" oracle 42fb1a1c-ab3d-4cdc-a6ff-a591f7481583
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{W}{U}{U}{B}{B}{B}{R}{R}{R}{G}{G}{10}
+card p1 battlefield "Card 42fb1a1c" as @g
+card p1 hand "Stand-in Giant" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p1 choose target p2
+
+[expect]
+zone @c battlefield
+stack 1
+decision p1 priority
+
+[actions]
+p1 op PHASE_OUT @c
+p1 pass
+p2 pass
+
+[expect]
+stack 0
+life p2 17

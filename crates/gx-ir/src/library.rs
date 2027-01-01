@@ -17,15 +17,13 @@
 //! [`Library::RevealFound`] reveals what a search found (CR 701.20a).
 //! [`Library::SplitFound`] splits what a search found between two places.
 //! [`Library::ExileTop`] exiles the top cards of a library face up (CR 401.1,
-//! 406.1, 406.2, 608.2c). [`Library::ExileHeld`] exiles them from any
-//! player's library for the controller to play, with a window of
-//! [`HeldUntil`] (CR 611.2a, 400.7, 609.4b, 406.3).
+//! 406.1, 406.2, 608.2c), and [`Library::ExilePlayable`] for a player to play
+//! (CR 601.3, 611.2a).
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use crate::effect::{Counter, Destination};
+use crate::effect::{Counter, Destination, PlayTerms};
 use crate::filter::{Filter, ObjSet, PlayerRef, PlayerSet};
-use crate::flow::Cond;
 use crate::value::Value;
 
 /// The objects a [`Library::Put`] moves.
@@ -37,6 +35,34 @@ pub enum Chosen {
     Set(ObjSet),
 }
 
+/// Which other face a permanent enters with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Turned {
+    /// Transformed: back face up (CR 712.11a, 714.4).
+    Transformed,
+    /// Flipped: the lower half of a flip card (CR 710.2).
+    Flipped,
+    /// Face down, with the characteristics the effect lists (CR 708.2, 708.3).
+    FaceDown(FaceDown),
+}
+
+/// What a card that an effect puts onto the battlefield face down is there (CR 708.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum FaceDown {
+    /// A 2/2 creature: the effect lists nothing.
+    Plain,
+    /// "It's a 2/2 Cyberman artifact creature."
+    Cyberman,
+    /// "It's a 5/5 artifact creature."
+    Artifact5,
+    /// "It's a Forest land."
+    Forest,
+    /// Manifested: a 2/2 creature that may be turned face up for its mana cost (CR 701.40a).
+    Manifested,
+    /// Cloaked: the same with ward {2} (CR 701.58a).
+    Cloaked,
+}
+
 /// Where a [`Library::Put`] puts its objects.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Dest {
@@ -46,8 +72,8 @@ pub enum Dest {
     Zone(Destination),
     /// Onto the battlefield under each object's own owner's control (CR 110.2a, 400.6).
     BattlefieldUnderOwner,
-    /// Onto the battlefield transformed: back face up (CR 712.11a, 714.4).
-    BattlefieldTransformed,
+    /// Onto the battlefield with its other face: transformed or flipped.
+    BattlefieldTurned(Turned),
     /// Onto the battlefield tapped and attacking the player the event names
     /// (CR 508.4, 508.3a, 506.3): a look-take's put, nothing else.
     BattlefieldAttacking,
@@ -58,12 +84,16 @@ pub enum Dest {
 pub enum ExileStop {
     /// Once a card passes the filter, tested as it is taken from the library.
     Found(Filter),
+    /// Once this many cards pass the filter, a number read as the exile begins (CR 608.2c, 608.2h).
+    FoundMany(Filter, Value),
     /// Once the exiled cards' mana values add up to at least this (CR 202.3).
     ManaValue(u16),
+    /// Whenever they choose to: they are asked before each card, with those exiled so far in sight (CR 608.2d).
+    Asked,
 }
 
-/// How long a card exiled by [`Library::ExilePlayable`] may be played (CR 601.2,
-/// 305.1).
+/// How long the cards of a [`Library::MayPlayUntil`] or [`Library::MayPlayLinked`] may be played
+/// (CR 601.2, 305.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum PlayUntil {
     /// Until the end of this turn.
@@ -72,20 +102,6 @@ pub enum PlayUntil {
     EndOfYourNextTurn,
     /// Until the end step of its controller's next turn.
     YourNextEndStep,
-}
-
-/// How long the permission of a [`Library::ExileHeld`] lasts (CR 611.2a, 400.7).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum HeldUntil {
-    /// Until the end of this turn.
-    ThisTurn,
-    /// Until the end of its controller's next turn.
-    EndOfYourNextTurn,
-    /// Until the end step of its controller's next turn.
-    YourNextEndStep,
-    /// For as long as the card stays in exile: the permission ends only when
-    /// the card leaves it (CR 400.7), whatever the source does (CR 611.2a).
-    WhileExiled,
 }
 
 /// How many cards [`Library::LookArrange`] takes (CR 701.20).
@@ -132,6 +148,10 @@ pub enum Rest {
     /// The bottom of the library, if the player who looks says so; else they stay where they
     /// are (CR 608.2d, 401.4).
     MayBottom,
+    // appended
+    /// One of them, the player's choice, goes to the bottom of the library, then the others to
+    /// exile, in the order of the text (CR 608.2c): with one card not taken, none is exiled.
+    BottomThenExile,
 }
 
 // SIGN: #4369 PR 3, appended
@@ -152,37 +172,6 @@ pub enum Pair {
         /// The most cards found.
         max: u8,
     },
-}
-
-// SIGN: #3499, appended
-/// What happens to the objects of one pile once a pile is chosen (CR 700.3).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum PileFate {
-    /// Each object is destroyed (CR 701.8a).
-    Destroy,
-    /// Each object is exiled, face up (CR 406.1).
-    Exile,
-    /// Each object is put onto the battlefield under the controller's control (CR 400.6, 110.2a).
-    Battlefield,
-}
-
-// SIGN: #3499, appended
-/// "Separate `set` into two piles. `chooser` chooses one": the controller separates every
-/// object of `set` (a set in any zone, worked out as the instruction begins) into two piles,
-/// either of which may be empty (CR 700.3, 700.3d); `chooser` chooses one; `chosen` happens
-/// to each object of the chosen pile and `other` to each of the other. Every object is in
-/// exactly one pile (700.3a), a pile is not an object (700.3b), and nothing moves while the
-/// piles are made (700.3c).
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct SeparateSet {
-    /// The objects separated.
-    pub set: ObjSet,
-    /// Who chooses a pile; `None` is one of the controller's opponents, picked by the controller.
-    pub chooser: Option<PlayerRef>,
-    /// What happens to each object of the chosen pile.
-    pub chosen: Option<PileFate>,
-    /// What happens to each object of the other pile.
-    pub other: Option<PileFate>,
 }
 
 // SIGN: #7300, appended
@@ -242,6 +231,8 @@ pub enum Library {
     },
     /// Shuffle each player's library (CR 701.24a).
     Shuffle(PlayerSet),
+    /// Shuffle each player's library only if that player could search (CR 101.2, 701.23a, 701.24a).
+    ShuffleIfSearched(PlayerSet),
     /// Look at the top `n` cards and arrange them (CR 701.22a); not lowered.
     Scry(PlayerRef, Value),
     /// Look at the top `n` cards, some to the graveyard, the rest arranged
@@ -307,18 +298,18 @@ pub enum Library {
         link: u8,
     },
     // M1P-0b (seam M1P)
-    /// `player` exiles the top `n` cards of their library (all of them, or
-    /// when `choose_one` one of them they choose); they may play the exiled
-    /// cards until `until` (CR 601.2, 305.1).
+    /// The top `n` cards of `owner`'s library are exiled, all of them when it holds fewer
+    /// (CR 406.1, 401.2), and may be played as `play` says (CR 601.3, 305.1, 611.2a); they stay their
+    /// owner's (CR 108.3). [`PlayTerms::look`]: they are exiled face down (CR 406.3).
     ExilePlayable {
-        /// Whose library, and who may play.
-        player: PlayerRef,
+        /// Whose library.
+        owner: PlayerRef,
         /// How many cards from the top.
         n: Value,
-        /// Only one of the exiled cards may be played.
+        /// The permission is for one of them, which the player chooses as they are exiled.
         choose_one: bool,
-        /// How long they may be played.
-        until: PlayUntil,
+        /// The permission.
+        play: PlayTerms,
     },
     /// `player` looks at the top `n` cards and takes `take` of them passing
     /// `pick` to `to`, each revealed when `reveal` (CR 701.20); `rest` go
@@ -421,38 +412,6 @@ pub enum Library {
         /// How many cards from the top.
         n: Value,
     },
-    // M1P-1b (D-LABEL append)
-    /// `owner` exiles the top `n` cards of their library face up (all of them
-    /// when it holds fewer, CR 406.1, 401.2) and `player` may play them until
-    /// `until` (CR 601.2, 305.1); the cards stay their owner's (CR 108.3,
-    /// 400.3). `cast_only` lets `player` cast them but not play a land of
-    /// them; `any_mana` lets mana of any type pay for the cast, `any_colour`
-    /// mana of any colour, not {C} (CR 609.4b, 107.4c); not both. `face_down`
-    /// exiles them face down, and `player` alone may look at them while they
-    /// stay (CR 406.3). `condition`, when set, is a test on the turn the
-    /// permission also needs each time the card is played (CR 601.2, 305.1): a
-    /// count of a watched tally of the controller at least 1 ("during any turn
-    /// you attacked with a token"). All five only with [`HeldUntil::WhileExiled`].
-    ExileHeld {
-        /// Whose library.
-        owner: PlayerRef,
-        /// How many cards from the top.
-        n: Value,
-        /// Who may play the exiled cards.
-        player: PlayerRef,
-        /// How long they may be played.
-        until: HeldUntil,
-        /// The cards may be cast but a land of them is not played.
-        cast_only: bool,
-        /// Mana of any type may be spent to cast them.
-        any_mana: bool,
-        /// Mana of any colour, not {C}, may be spent to cast them.
-        any_colour: bool,
-        /// They are exiled face down; only `player` may look at them.
-        face_down: bool,
-        /// A test on the turn the permission needs, or none.
-        condition: Option<Cond>,
-    },
     // SIGN: #4369 PR 3, appended
     /// `searcher` searches `owner`'s library for cards that fit together as
     /// `pair` says, none included (CR 701.23b); the found cards go to result
@@ -488,18 +447,6 @@ pub enum Library {
         /// The result register the found cards are kept in.
         into: u8,
     },
-    // SIGN: #4769 PR 1, appended
-    /// `player` reveals the top `n` cards of their library (CR 701.20a): every
-    /// seat sees each, and each stays in the library (CR 701.20b). The cards are
-    /// the instruction's own set, read by a later `ObjSet::Moved(i)` or
-    /// `ObjSet::MovedWhere(i, filter)`, as they are wherever they have gone
-    /// (CR 608.2c, 400.7); an empty library reveals none.
-    RevealTop {
-        /// Whose library.
-        player: PlayerRef,
-        /// How many cards from the top.
-        n: u8,
-    },
     /// Put `from` onto the battlefield under `controller`, tapped if `tapped`,
     /// with optional entering `counters`, and attacking `at` (or the
     /// controller's choice of a player or planeswalker when `None`; CR 508.4,
@@ -515,20 +462,8 @@ pub enum Library {
         counters: Option<(crate::effect::Counter, Value)>,
         /// The player it attacks, or `None` for the controller's choice.
         at: Option<PlayerRef>,
-    },
-    // SIGN: #5159 batch d, appended
-    /// `player` reveals the top `n` cards of their library (CR 701.20a); an opponent
-    /// `player` chooses separates them into two piles, either of which may be empty
-    /// (CR 700.3, 700.3d); `player` puts one pile into their hand and the other where `rest`
-    /// says (CR 401.4: [`Rest::BottomChosen`], an order they choose; [`Rest::Graveyard`]).
-    /// The cards stay in the library while they are separated (CR 700.3c).
-    RevealPiles {
-        /// Whose library, who reveals and chooses a pile.
-        player: PlayerRef,
-        /// How many cards from the top.
-        n: u8,
-        /// Where the pile not taken goes: `BottomChosen` or `Graveyard`.
-        rest: Rest,
+        /// "Or a planeswalker they control": its controller picks among the player `at` and those.
+        walker: bool,
     },
     // SIGN: #3495, appended
     /// [`Library::RevealArrange`] onto the battlefield under `player`'s
@@ -552,23 +487,6 @@ pub enum Library {
         /// Where the others go.
         rest: Rest,
     },
-    // SIGN: #3499, appended
-    /// [`Library::RevealPiles`] with the roles swapped: `player` separates the revealed cards
-    /// into two piles and an opponent chooses one (CR 700.3, 700.3d); `player` puts the
-    /// chosen pile into their hand and the other where `rest` says (CR 401.4). Each card in a
-    /// pile is still an individual card and the pile is not an object (CR 700.3b).
-    RevealPilesChosen {
-        /// Whose library, who reveals and separates, and who takes the chosen pile.
-        player: PlayerRef,
-        /// How many cards from the top.
-        n: u8,
-        /// Where the pile not taken goes: `BottomChosen` or `Graveyard`.
-        rest: Rest,
-    },
-    // SIGN: #3499, appended
-    /// The controller separates a set of objects in any zone into two piles and a player
-    /// chooses one (CR 700.3): see [`SeparateSet`].
-    SeparateSet(Box<SeparateSet>),
     // SIGN: #5515, appended
     /// The controller may play (only cast when `cast_only`) the single card
     /// `card` names from exile until `until` (CR 305.1, 601.3, 611.2a).
@@ -618,7 +536,7 @@ pub enum Library {
     /// them match `filter` or the library has no more (CR 701.20a). The cards revealed stay in
     /// the library (CR 701.20b) and are the instruction's own set, read by a later
     /// `ObjSet::Moved(i)` or `ObjSet::MovedWhere(i, filter)`, as those of
-    /// [`Library::RevealTop`] are. A `count` below 1 reveals none (CR 107.1b).
+    /// [`Library::RevealTops`] are. A `count` below 1 reveals none (CR 107.1b).
     RevealMatching {
         /// Whose library, and who reveals.
         player: PlayerRef,
@@ -629,7 +547,10 @@ pub enum Library {
     },
     // SIGN: #7296 PR 6, appended
     /// Each of `players` reveals the top `n` cards of their library, all at once (CR 101.4,
-    /// 701.20a): one set of all those cards, read as [`Library::RevealTop`]'s is.
+    /// 701.20a). Every seat sees each, and each stays in the library (CR 701.20b). They are the
+    /// instruction's one set, read by a later `ObjSet::Moved(i)` or `ObjSet::MovedWhere(i,
+    /// filter)`, as they are wherever they have gone (CR 608.2c, 400.7); an empty library
+    /// reveals none.
     RevealTops {
         /// Whose libraries.
         players: PlayerSet,
@@ -637,12 +558,16 @@ pub enum Library {
         n: Value,
     },
     // SIGN: #7296 PR 7, appended
-    /// `player` reveals one card of their hand chosen at random (CR 701.20a, 701.9b), which
-    /// stays there; the set is read as [`Library::RevealTop`]'s is, and an empty hand reveals
-    /// none.
+    /// `player` reveals `n` cards of their hand (at random when `random`, else chosen; CR 701.20a,
+    /// 701.9b), which stay there; the set is read as [`Library::RevealTops`]'s is, and an empty
+    /// hand reveals none.
     RevealAtRandom {
         /// Whose hand, and who reveals.
         player: PlayerRef,
+        /// How many cards to reveal.
+        n: Value,
+        /// Whether the cards are chosen at random (`true`) or by `player` (`false`).
+        random: bool,
     },
     // SIGN: #7300, appended
     /// One search of several zones of a player (CR 701.23a): see [`SearchZones`].

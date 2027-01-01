@@ -98,6 +98,7 @@ fn compile_one(l: &lower::Lowered, st: &gx_compile::filter::Subtypes) -> Result<
         to_solve: m.to_solve,
         solved_first: m.solved_first,
     });
+    st.next_judged();
     gx_compile::layout::compile_lowered(&faces, l.layout, &levels, case, st)
         .map(|_| ())
         .map_err(|k| k.to_string())

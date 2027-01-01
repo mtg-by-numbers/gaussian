@@ -1,0 +1,69 @@
+# The equipped creature deals combat damage. Two lands are exiled and both may be played, for the ability gives one more land play this
+# turn. A third land in the hand can't be played.
+scenario a-real-equipment-exiles-two-lands-and-both-are-played
+cites 305.2
+source cr-rule 305.2
+seats 4
+format commander
+tag oracle multiplayer land static equip exile
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Trade Blade" oracle c6331ce3-21f7-4784-80fe-df1f541a4c46
+def "Card Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Plain Bear" as @x
+card p1 battlefield "Trade Blade" as @e attached @x
+card p1 hand "Card Wood" as @h
+card p1 library "Card Wood" as @c1
+card p1 library "Card Swamp" as @c2
+card p1 library "Plain Bear" as @c3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+stats @x 4 4
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c1 exile
+zone @c2 exile
+
+[actions]
+p1 pass-to p1 main2
+p1 play @c1
+p1 play @c2
+
+[expect]
+zone @c1 battlefield
+zone @c2 battlefield
+not-playable @h

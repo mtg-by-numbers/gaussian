@@ -44,7 +44,7 @@ fn dir(name: &str) -> PathBuf {
 const SEATS: &str = r#""seats":["fixed","fixed","fixed","fixed"]"#;
 
 fn create_line(extra: &str) -> String {
-    format!(r#"{{"t":"create","v":1,"format":0,{extra}{SEATS}}}"#)
+    format!(r#"{{"t":"create","v":2,"format":0,{extra}{SEATS}}}"#)
 }
 
 fn deal_json(r: &Rig, toss: u8, reorder: impl Fn(&[u16]) -> Vec<u16>) -> String {

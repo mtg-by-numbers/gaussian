@@ -1,0 +1,37 @@
+# Four seats. A real creature (77eb76cf-a361-44e0-aeee-e8ef4b695799) is one of seven cards in p1's graveyard as p1 attacks p2 with a creature
+# that is no Rat (343ecf2f-0bbc-4840-8fb3-f5f61b26e76f): nothing triggers.
+scenario a-real-creature-stays-in-the-graveyard-for-an-attack-of-another-type
+cites 508.3d
+source cr-rule 508.3d
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Stalk" oracle 77eb76cf-a361-44e0-aeee-e8ef4b695799
+def "Card Gob" oracle 343ecf2f-0bbc-4840-8fb3-f5f61b26e76f
+def "Card Kob" oracle 61023b48-0433-4993-9534-308c08cef07e
+
+[setup]
+card p1 graveyard "Card Stalk" as @j
+card p1 battlefield "Card Gob" as @r
+card p1 graveyard "Card Kob" x 6
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @r p2
+
+[expect]
+stack 0
+zone @j graveyard

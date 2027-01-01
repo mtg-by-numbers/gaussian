@@ -1,0 +1,46 @@
+# The one mana that can be made for {1}, {T} of a creature that came this turn is that of a creature that lets such creatures
+# tap: it is sacrificed for {C}{C}. The ability was activated while it was there, so an automatic payment uses it and the
+# new creature taps.
+scenario a-real-new-creature-taps-by-itself-though-only-what-gave-it-haste-pays
+cites 302.6 602.2b
+source cr-rule 302.6
+seats 4
+format commander
+tag haste activate mana oracle multiplayer
+def "Bone Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "New Advisor" oracle 0e488c6c-aae2-450f-b969-7bb5a1b37a66
+def "Hero Friend" oracle 700ef9c8-698b-45f7-a1fd-dec74e553224
+
+[setup]
+autopay
+card p1 battlefield "Hero Friend" as @e tapped
+card p1 battlefield "Bone Altar" as @k
+card p1 hand "New Advisor" as @v
+card p1 hand "New Advisor" as @w
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @v battlefield
+
+[expect]
+offered activate @v
+
+[actions]
+p1 activate @v target p2
+
+[expect]
+tapped @v
+stack 1
+zone @e graveyard
+
+[actions]
+p1 op MOVE @w battlefield
+
+[expect]
+pool p1 1
+not-offered activate @w

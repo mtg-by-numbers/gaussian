@@ -1,0 +1,69 @@
+# Two permanents each let p1 look at the top card of p1's library; one lets p1 cast one instant or sorcery
+# spell from there each turn, the other one creature spell with power 2 or less. p1 casts an instant and a
+# creature from the top, each unseen by the others until then; the next instant is not castable, the
+# first permission is used up (CR 401.5).
+scenario a-real-look-at-the-top-goes-with-two-permissions-of-one-spell-each-turn
+cites 401.5
+source cr-rule 401.5
+seats 4
+format commander
+tag library visibility static multiplayer oracle
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Reader" oracle 8068f80f-88ee-4c0b-a0fb-3a6337f83f22
+def "Stand-in Runner" oracle 180ba940-2b11-4953-b7ce-74847e1aebfd
+
+[setup]
+card p1 battlefield "Stand-in Wood" as @m1
+card p1 battlefield "Stand-in Reader" as @a
+card p1 battlefield "Stand-in Runner" as @b
+card p1 library "Stand-in Bolt" as @one
+card p1 library "Stand-in Bear" as @two
+card p1 library "Stand-in Bolt" as @three
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {G}{G}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m1
+
+[expect]
+known @one p1
+not-known @one p2
+not-known @one p3
+not-known @one p4
+castable-as @one top-limited
+
+[actions]
+p1 cast @one as top-limited target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+known @two p1
+not-known @two p2
+not-known @two p3
+not-known @two p4
+
+[actions]
+p1 cast @two as top-limited
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @two battlefield
+known @three p1
+not-known @three p2
+not-known @three p3
+not-known @three p4
+not-castable-as @three top-limited

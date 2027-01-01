@@ -1,0 +1,49 @@
+# A blue creature was sacrificed for its ability, and only then a rule arrives that keeps what blue sources do from
+# targeting that player's creatures (CR 113.7a, 608.2b). As the ability resolves its source is read as it last existed,
+# blue, so its only target is illegal and nothing is tapped.
+scenario a-real-ability-of-a-departed-blue-creature-is-still-from-a-blue-source
+cites 113.7a 608.2h 101.2
+source cr-rule 113.7a
+seats 4
+format commander
+tag target static resolve multiplayer oracle
+def "Stand-in Drop" oracle 6f47a67e-1fcd-4f3f-81d0-1a6868606390
+def "Stand-in Herd" oracle 81de0cb1-6665-41eb-8dfc-bb30192e1359
+def "Stand-in Threat" oracle 634d6357-af76-4e25-8c63-81522bc726f5
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Drop" as @drop
+card p3 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Herd" as @herd
+card p2 hand "Stand-in Threat" as @threat
+mana p2 {R}{4}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @drop ability 0 target @bear
+p1 pass
+p2 cast @threat target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @drop graveyard
+controller @bear p2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+untapped @bear
+decision p1 priority main1

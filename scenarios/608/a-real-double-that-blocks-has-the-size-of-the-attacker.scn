@@ -1,0 +1,51 @@
+# fa9a6617-fd89-490e-9ca5-8e6da99d89ed blocks a 6/4: its base power and toughness are 6 and 4 until end of turn,
+# and both creatures die.
+scenario a-real-double-that-blocks-has-the-size-of-the-attacker
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format duel
+tag combat power toughness oracle multiplayer
+def "Stand-in Double" oracle fa9a6617-fd89-490e-9ca5-8e6da99d89ed
+def "Stand-in Wurm" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+
+[setup]
+card p1 battlefield "Stand-in Wurm" as @s
+card p2 battlefield "Stand-in Double" as @x
+
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @x @s
+
+[expect]
+count p2 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @x 6 4
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+zone @x graveyard

@@ -1,0 +1,74 @@
+# An enchantment makes its controller's lands every basic land type (Oracle id d90882ae-6572-4214-8d9c-0bdfb75f9be2), and an enchantment creature
+# does too and lets one more land be played each turn (Oracle id bdbde5d0-f5e4-44da-b27c-b4ad6f374cc9). An Aura does it for the land it enchants,
+# an opponent's, and draws a card (Oracle id 93fe5eed-520f-467a-8e27-6f40eaa727e8).
+scenario three-real-cards-make-lands-every-basic-land-type
+cites 305.7
+source cr-rule 305.7
+seats 2
+format commander
+tag layers mana oracle
+def "Dawn Field" oracle d90882ae-6572-4214-8d9c-0bdfb75f9be2
+def "Grove Dryad" oracle bdbde5d0-f5e4-44da-b27c-b4ad6f374cc9
+def "Wood Veil" oracle 93fe5eed-520f-467a-8e27-6f40eaa727e8
+def "Bare Waste" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+
+[setup]
+card p1 battlefield "Bare Waste" as @one
+card p1 hand "Dawn Field" as @field
+card p1 hand "Grove Dryad" as @dryad
+card p1 hand "Wood Veil" as @veil
+card p1 hand "Bare Waste" as @two
+card p1 hand "Bare Waste" as @three
+card p2 battlefield "Bare Waste" as @theirs
+card p2 battlefield "Bare Waste" as @bare
+mana p1 {G}{G}{G}{C}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @veil target @theirs
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+subtype @theirs Plains
+subtype @theirs Island
+subtype @theirs Swamp
+subtype @theirs Mountain
+subtype @theirs Forest
+not-subtype @bare Plains
+not-subtype @bare Island
+not-subtype @bare Swamp
+not-subtype @bare Mountain
+not-subtype @bare Forest
+count p1 hand 5
+
+[actions]
+p1 cast @field
+p1 pass
+p2 pass
+
+[expect]
+subtype @one Plains
+subtype @one Island
+subtype @one Swamp
+subtype @one Mountain
+subtype @one Forest
+
+[actions]
+p1 cast @dryad
+p1 pass
+p2 pass
+p1 play @two
+p1 play @three
+
+[expect]
+subtype @three Plains
+subtype @three Island
+subtype @three Swamp
+subtype @three Mountain
+subtype @three Forest

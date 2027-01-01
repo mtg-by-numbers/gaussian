@@ -1,0 +1,37 @@
+# 59b02ca7 (CR 404.2): buyback {2}; return the top creature card of your
+# graveyard to the battlefield with haste, exile at next end step. Skips
+# noncreature above it.
+scenario a-real-buyback-reanimate-returns-top-creature-with-haste
+cites 404.2
+source cr-rule 404.2
+seats 4
+format commander
+tag oracle graveyard order multiplayer
+def "Stand-in Dance" oracle 59b02ca7-e7bd-4820-ac32-87ea1a8c64c0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Shock" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 hand "Stand-in Dance" as @dance
+card p1 graveyard "Stand-in Shock" as @noncr
+card p1 graveyard "Stand-in Bear" as @cr
+mana p1 {2}{B}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @dance
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+known-to @noncr p2
+zone @cr battlefield
+zone @noncr graveyard
+decision p1 priority

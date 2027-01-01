@@ -1,0 +1,39 @@
+# d5e9942e + 5a3fdf5a (CR 122.6, 614.1a): each player may put two +1/+1
+# counters on a creature they control. With 5a3fdf5a controlled by p1, p1's
+# chosen creature gets 4 counters (doubled) while p2's chosen creature gets 1
+# counter (halved), because each player puts their own counters.
+scenario a-real-upkeep-counters-offer-uses-each-players-own-putter-for-replacements
+cites 122.6 614.1a
+source cr-rule 122.6
+seats 4
+format commander
+tag oracle multiplayer counter replace
+def "Stand-in Advisor" oracle d5e9942e-096f-433f-8668-4b594f3c1b02
+def "Stand-in Praetor" oracle 5a3fdf5a-bff8-4896-b288-3f43f9a72d9b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Advisor" as @adv
+card p1 battlefield "Stand-in Praetor" as @vor
+card p1 battlefield "Stand-in Bear" as @b1
+card p2 battlefield "Stand-in Bear" as @b2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 untap
+priority p1
+
+[actions]
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b1
+p2 choose @b2
+
+[expect]
+counter @b1 +1/+1 4
+counter @b2 +1/+1 1
+decision p1 priority

@@ -6,7 +6,8 @@
 //! for `Tiered { modes }`, the same list, exactly one (CR 702.183a),
 //! so the spell is a pick of `1..=n` modes (tiered `1..=1`) with no surcharge, budget or
 //! repeat, and the mode costs beside the modes; targets and effects lower as
-//! any modal spell's (`lower::modal::one_mode`); a mode that reads what its own
+//! any modal spell's (`lower::modal::one_mode`; a tiered mode may have a word of any
+//! number, `one_mode_any`); a mode that reads what its own
 //! choice or move made is lowered from a copy with those reads marked (`m1_l19::branch`). Refused by name: a cost that
 //! is not one plain mana part without `{X}` or flex pips (`shape:spree cost`),
 //! a mode that is modal or another shape (`shape:spree mode`), fewer than two
@@ -52,6 +53,27 @@ fn unfiltered(v: &Value) -> Value {
     }
 }
 
+/// The additional cost of mode `o`: plain mana (CR 702.172a, 702.183a).
+fn cost(o: &Value) -> Result<gx_ir::cost::ManaCost, Refusal> {
+    let parts = o.get("cost").and_then(|c| c.get("parts"));
+    let Some([part]) = parts.and_then(Value::arr) else {
+        return Err(shape("spree cost"));
+    };
+    part.get("Mana")
+        .map(super::ability::mana_cost)
+        .transpose()?
+        .filter(|m| m.x == 0 && m.flex.is_empty())
+        .ok_or_else(|| shape("spree cost"))
+}
+
+/// How many targets the modes `options` have together, a word of any number not counted.
+fn fixed_targets(options: &[Value]) -> usize {
+    (options.iter())
+        .filter_map(|o| args(o.get("ability")?).get("announcement"))
+        .map(|a| super::modeword::mode_places(a, true))
+        .sum()
+}
+
 /// The spell ability the arguments `x` of a `Spree`, or of a `Tiered` (`one`), lower to.
 pub fn ability(x: &Value, one: bool) -> Result<Ability, Refusal> {
     let options = x.get("modes").and_then(Value::arr).unwrap_or(&[]);
@@ -59,6 +81,8 @@ pub fn ability(x: &Value, one: bool) -> Result<Ability, Refusal> {
         return Err(shape("spree count"));
     }
     let (mut targets, mut list, mut costs) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut counts, mut totals) = (Vec::new(), Vec::new());
+    let all = fixed_targets(options);
     for o in options {
         let orig = o.get("ability").filter(|a| kind(a) == Some("Spell"));
         // CR 608.2c, 603.7c: a mode that reads what its own choice or move made
@@ -81,26 +105,15 @@ pub fn ability(x: &Value, one: bool) -> Result<Ability, Refusal> {
         else {
             return Err(shape("spree mode"));
         };
-        let Some([part]) = o
-            .get("cost")
-            .and_then(|c| c.get("parts"))
-            .and_then(Value::arr)
-        else {
-            return Err(shape("spree cost"));
-        };
-        let cost = part
-            .get("Mana")
-            .map(super::ability::mana_cost)
-            .transpose()?
-            .filter(|m| m.x == 0 && m.flex.is_empty())
-            .ok_or_else(|| shape("spree cost"))?;
-        costs.push(cost);
+        costs.push(cost(o)?);
         let since = crate::fields::mark();
-        list.push(super::modal::one_mode(
-            spell.get("announcement"),
-            spell.get("body"),
-            &mut targets,
-        )?);
+        let parts = (spell.get("announcement"), spell.get("body"));
+        list.push(if one {
+            let rows = (&mut counts, &mut totals);
+            super::modal::one_mode_any(parts, all, &mut targets, rows)?
+        } else {
+            super::modal::one_mode(parts.0, parts.1, &mut targets)?
+        });
         // #3536: what lowering a rewritten copy read is the original's, the
         // innermost copy first.
         let copies = [
@@ -122,6 +135,7 @@ pub fn ability(x: &Value, one: bool) -> Result<Ability, Refusal> {
             modal: Modal { modes: list },
             min: 1,
             max: if one { 1 } else { n },
+            by: Default::default(),
             surcharge: Default::default(),
             when: None,
         },
@@ -133,6 +147,8 @@ pub fn ability(x: &Value, one: bool) -> Result<Ability, Refusal> {
     Ok(Ability::Spell(Body {
         targets,
         effects: vec![Effect::ModalWeighted(Box::new(weighted))],
+        counts,
+        totals,
         ..Default::default()
     }))
 }

@@ -1,0 +1,46 @@
+# Four seats. At p1's end step a creature (Oracle id 4efcdefc) has a mode that exiles it and returns it under an
+# opponent's control. p2 returns it to p1's hand while the ability is on the stack, so there is nothing to return and
+# p1 is asked for no opponent (CR 400.7, 608.2d).
+scenario a-real-source-that-left-returns-under-nobody-and-asks-for-no-opponent
+cites 400.7
+source cr-rule 400.7
+seats 4
+format commander
+tag trigger modes choice control multiplayer oracle
+def "Tainted King" oracle 4efcdefc-e49d-4bce-8581-69037bb48c0a
+def "Send Back" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+def "Blue Land" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+card p1 battlefield "Tainted King" as @k
+card p2 hand "Send Back" as @u
+card p2 battlefield "Blue Land"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 3
+p1 pass
+p2 cast @u target @k
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @k hand
+decision p1 priority
+count p1 stack 0

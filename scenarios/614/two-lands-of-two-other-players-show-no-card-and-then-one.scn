@@ -1,0 +1,59 @@
+# In p1's turn a spell (Oracle id b83a3ba0-249e-4c39-bbf0-cb005413f7d2) lets each player put a permanent card onto the
+# battlefield, all at the same time. p2 and p3 each put a land that asks for a card to reveal (Oracle id
+# 458d2b12-f578-4392-98d3-c3bc83f316c4). p2 shows none and p3 shows one: the land of p2 is tapped and nobody
+# sees the card of p2, the land of p3 is untapped and everybody sees the card of p3 (CR 101.4, 614.1c, 701.20a).
+scenario two-lands-of-two-other-players-show-no-card-and-then-one
+cites 614.1c 101.4
+source cr-rule 614.1c
+seats 4
+format commander
+tag replace choose oracle multiplayer
+def "Card A" oracle b83a3ba0-249e-4c39-bbf0-cb005413f7d2
+def "Card B" oracle 458d2b12-f578-4392-98d3-c3bc83f316c4
+def "Card C" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Card A" as @put
+card p2 hand "Card B" as @two
+card p2 hand "Card C" as @kept
+card p3 hand "Card B" as @three
+card p3 hand "Card C" as @shown
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{U}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @put
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @two
+p3 choose @three
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose done
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose @shown
+
+[expect]
+decision p1 priority main1
+tapped @two
+untapped @three
+not-known @kept p1
+not-known @kept p3
+not-known @kept p4
+known @shown p1
+known @shown p2
+known @shown p4

@@ -1,0 +1,60 @@
+# Four seats. CR 603.3: a real {1}{W} Case enchantment (Oracle id
+# 68d3084b-0f4b-44a6-8954-6ebaf1db9269) triggers whenever a Detective its
+# controller controls enters or is turned face up to put a +1/+1 counter on it.
+# Casting a non-Detective creature does not trigger it; casting a 0/3 Detective
+# triggers and raises it to 1/4 with one +1/+1 counter.
+scenario real-std-case-detective-etb-plus-counter-68d3084b-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger case subtype counter multiplayer
+def "Stand-in Case" oracle 68d3084b-0f4b-44a6-8954-6ebaf1db9269
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Detective" oracle 4debd0e4-3bb6-4dd1-addc-08e4bda69d11
+
+[setup]
+card p1 battlefield "Stand-in Case" as @case
+card p1 hand "Stand-in Bear" as @bear
+card p1 hand "Stand-in Detective" as @det
+mana p1 {2}{G}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+stack 0
+counter @bear +1/+1 0
+
+[actions]
+p1 cast @det
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @det battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @det +1/+1 1
+power @det 1
+toughness @det 4

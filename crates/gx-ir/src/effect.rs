@@ -11,6 +11,12 @@ pub enum ExiledGain {
     Suspend,
     /// "It becomes plotted" (CR 702.170d): its owner may cast it on a later turn.
     Plotted,
+    /// "It becomes foretold" (CR 702.143d): its owner may cast it on a later turn for a foretell cost it has.
+    Foretold,
+    /// The controller may look at it, however long the effect that says so lasts (CR 406.3).
+    Look,
+    /// It is exiled with the source, for the abilities of the source that say so (CR 607.2a).
+    Linked,
 }
 
 /// An effect that gives a player a static ability about players for a time (CR 611.2a, 611.2c):
@@ -24,15 +30,18 @@ pub struct SeatAbility {
     pub ability: crate::ability::Ability,
     /// How long it lasts.
     pub until: crate::continuous::Duration,
+    /// It is about the next spell of its filter that the player casts, so that cast ends it too (CR 601.2i,
+    /// 611.2a): "the next spell you cast this turn costs {1} less to cast".
+    pub next_spell: bool,
 }
 
 use crate::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
-use crate::value::Value;
+use crate::value::{Cmp, Value};
 
 mod counter;
 pub use counter::*;
 mod destination;
-pub use destination::Destination;
+pub use destination::{BENEATH, Destination};
 mod mana;
 pub use mana::Mana;
 mod choose;
@@ -40,13 +49,42 @@ pub use choose::*;
 mod acts;
 pub use acts::*;
 mod play;
-pub use play::{GrantPrice, GrantUntil, PlayGrant};
+pub use play::{GrantCount, GrantPrice, GrantUntil, PlayGrant, PlayTerms};
 mod target;
 pub use target::{Recipient, Target, TargetBase, TargetForm, TargetKind};
 mod body;
 pub use body::{
-    Body, Chooser, TargetChooser, TargetCount, TargetRead, TargetTotal, TotalCap, TotalProp,
+    Body, Carries, Chooser, TargetChooser, TargetCount, TargetRead, TargetTotal, TotalCap,
+    TotalProp,
 };
+/// The most lists a choice of one value has (CR 608.2d): the card types that a card can have are nine (205.2a).
+pub const MAX_LISTS: usize = 9;
+
+/// A number each object of a set has of its own ([`Effect::AddCountersEach`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum OwnNumber {
+    /// Its property.
+    Prop(crate::filter::Prop),
+    /// How far its power is above its base power (CR 208.4b).
+    PowerOverBase,
+}
+
+/// An Army creature that the player `who` controls (CR 701.47a): the ability's controller, or the controller of
+/// a target, now or as it last existed (CR 608.2h). `None` for a player no filter names.
+pub fn army_of(who: crate::filter::PlayerRef) -> Option<crate::filter::Filter> {
+    use crate::filter::{CardType, Filter, ObjRef, PlayerRef, Relation};
+    let whose = match who {
+        PlayerRef::You => Relation::You,
+        PlayerRef::ControllerOf(o @ ObjRef::Target(_)) => Relation::ControllerOf(o),
+        _ => return None,
+    };
+    Some(Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Subtype("Army".to_owned()),
+        Filter::Controller(whose),
+    ]))
+}
+
 /// One effect instruction (CR 608.2c).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Effect {
@@ -128,6 +166,16 @@ pub enum Effect {
     Discard(Box<crate::discard::Discard>),
     /// Counter a spell or ability; a spell goes to the destination (CR 701.6a, 614.6).
     Counter(ObjSet, Destination),
+    /// Counter a spell, putting it into `to` instead of its owner's graveyard only when it matches
+    /// `when` (CR 701.6a, 614.6).
+    CounterWhen {
+        /// The spell(s) to counter.
+        on: ObjSet,
+        /// The replacement destination when `when` matches.
+        to: Destination,
+        /// Filter tested on the spell to decide between `to` and its owner's graveyard.
+        when: Box<Filter>,
+    },
     /// Bind a computed number once when the instruction runs for later `Value::Bound` reads (CR 608.2h).
     BindValue(u8, Value),
     /// Create one token and attach the source to it (CR 702.92a, living weapon).
@@ -188,9 +236,6 @@ pub enum Effect {
         /// The objects they fight.
         others: ObjSet,
     },
-    /// The controller may cast that card from the graveyard it lies in until
-    /// the turn ends, paying its costs (CR 601.3, 601.2f).
-    MayCastThisTurn(ObjRef),
     /// Prevent all [combat] damage that would be dealt this turn by sources
     /// passing the filter (CR 615.1, 615.3).
     CreateShield(Box<crate::shield::CreatedShield>),
@@ -225,10 +270,6 @@ pub enum Effect {
         /// They enter tapped.
         tapped: bool,
     },
-    // M1L-21 (seam M1-IR2)
-    /// Create tokens that enter tapped (CR 111.1, 614.1d): the entry is a
-    /// replacement as they enter, so no "becomes tapped" event occurs.
-    CreateTokensTapped(Box<crate::tokens::CreateTokens>),
     // M1S-11 (seam M1-IR2)
     /// `objects` return to the battlefield under their owners' control when
     /// `until` leaves the battlefield (CR 610.3a).
@@ -259,10 +300,16 @@ pub enum Effect {
     /// 614.8): the next time it would be destroyed this turn, it is tapped, its
     /// damage removed and it leaves combat instead. Appended variant (D-AP6).
     Regenerate(ObjSet),
+    /// All damage marked on each object of the set is removed (CR 120.6).
+    RemoveDamage(ObjSet),
+    /// Each object of the set can't be regenerated this turn (CR 701.19c): no regeneration shield of it
+    /// is applied, whenever it was made. The set is fixed as the instruction is followed.
+    CantBeRegenerated(ObjSet),
     // M1Z-7 (seam M1Z-3)
     /// The controller of the effect chooses which player, planeswalker or
-    /// battle the attacking creature is attacking (CR 508.7).
-    ReselectAttack(ObjRef),
+    /// battle the attacking creature is attacking (CR 508.7); if `true`, they may leave it as it is, which is said
+    /// of its own only where it attacks nothing any more (CR 506.4c).
+    ReselectAttack(ObjRef, bool),
     // M1Z-9 (seam M1Z-3)
     /// The controller may tap any number of untapped permanents of `set` as
     /// the effect resolves; the number tapped is bound to value register
@@ -278,6 +325,8 @@ pub enum Effect {
     Transform(ObjSet),
     /// Each permanent of the set converts (CR 701.28a).
     Convert(ObjSet),
+    /// Each permanent of the set flips (CR 710.4).
+    Flip(ObjSet),
     // SEAM-LAY-1 (LAY-X1, seam 12-04)
     /// The controller unlocks a locked door of each Room of the set (CR 709.5f).
     UnlockDoor(ObjSet),
@@ -305,7 +354,11 @@ pub enum Effect {
     DestroyNoRegen(ObjSet),
     // M1P-0b (seam M1P)
     /// After this phase, an additional combat phase happens (CR 500.8, 506.1).
-    AddCombatAfterThis,
+    AddCombat {
+        /// "After this main phase", and a main phase follows that combat: in no other phase is anything
+        /// added (CR 505.1a).
+        then_main: bool,
+    },
     /// `a` and `b` fight: each deals damage equal to its power to the other (CR 701.14a).
     Fight {
         /// The first fighter.
@@ -414,9 +467,14 @@ pub enum Effect {
     // SB-CTYPE (IR 135)
     /// The controller chooses a creature type as the ability resolves (CR
     /// 608.2d, 205.3m): "choose a creature type", "of the creature type of
-    /// your choice". The instructions after it read it as
+    /// your choice"; the type named is not offered ("other than Wall"). The instructions after it read it as
     /// [`Filter::ChosenType`](crate::filter::Filter::ChosenType) (CR 607.2).
-    ChooseCreatureType,
+    ChooseCreatureType(Option<String>),
+    // fam-name
+    /// The player chooses a card name, one of these, as the ability resolves (CR 201.4,
+    /// 608.2d). The instructions after it read it as
+    /// [`Filter::ChosenName`](crate::filter::Filter::ChosenName) (CR 607.2).
+    ChooseCardName(PlayerRef, crate::enter::CardNames),
     // RS-702-24 (rules sub-orch run 35, IR 203)
     /// "You may pay [cost] for each [kind] counter on this" (CR 702.24a): one
     /// optional payment of the cost times the source's count as it resolves.
@@ -429,12 +487,14 @@ pub enum Effect {
     /// known information (CR 701.44c).
     Explore(ObjRef),
     // RS-701-47 (rules sub-orch run 37, IR 219)
-    /// The second half of amass (CR 701.47a): its controller chooses an Army
-    /// creature they control, puts `n` +1/+1 counters on it, and it becomes
+    /// The second half of amass (CR 701.47a): the player `who` chooses an Army
+    /// creature they control ([`army_of`]), puts `n` +1/+1 counters on it, and it becomes
     /// a `subtype` in addition to its other types (indefinitely). The first
     /// half, "if you don't control an Army creature, create a 0/0 black
     /// [subtype] Army creature token", is an [`Effect::If`] before it.
     Amass {
+        /// The player who amasses.
+        who: crate::filter::PlayerRef,
         /// The creature type the Army becomes ("amass Orcs": `Orc`).
         subtype: String,
         /// How many +1/+1 counters.
@@ -452,9 +512,6 @@ pub enum Effect {
     /// The permanents of the set become renowned (CR 702.112b): a designation
     /// that stays while the permanent stays on the battlefield.
     BecomeRenowned(ObjSet),
-    // M1P-14 (D-LABEL append)
-    /// Mana that may be spent on anything and grants a keyword when spent on a matching spell (CR 106.6; `crate::mana`).
-    AddManaRider(Box<crate::mana::ManaRider>),
     // #3628 graft (D-LABEL append)
     /// Move counters of kind `counter` from `from` onto `to` (CR 122.5):
     /// `count` `None` moves every counter of that kind; `Some(n)` moves up to
@@ -517,6 +574,8 @@ pub enum Effect {
         counter: Counter,
         count: Value,
     },
+    /// Each of the players loses every counter of the kind, or of every kind they have (CR 122.1).
+    LosePlayerCounters(PlayerSet, Counter),
     // #4075 (D-LABEL append)
     /// Put `set` onto the battlefield under `controller` (optionally `tapped`)
     /// entering with `count` counters of `counter` (CR 110.2a, 122.1, 122.6, 400.6, 608.2c).
@@ -540,13 +599,12 @@ pub enum Effect {
     /// (CR 614.1a, 614.6): a turn-duration replacement evaluated live against
     /// each dying permanent, including permanents that enter later in the turn.
     DieExileMatching { objects: Filter },
-    /// Create tokens entering attached to `ObjRef` (`bool`: enters tapped; CR 111.1, 303.4i, 701.7a).
-    CreateTokensAttached(Box<crate::tokens::CreateTokens>, ObjRef, bool),
-    /// Put `set` onto the battlefield under `controller`, attached to `host` (CR 303.4h-i, 110.2a).
+    /// Put `set` onto the battlefield under `controller`, attached to `host` (CR 303.4h-i, 110.2a). One among
+    /// several is chosen by you, no target, as the effect puts it there (CR 608.2d).
     PutAttached {
         set: ObjSet,
         controller: crate::filter::PlayerRef,
-        host: ObjRef,
+        host: AttachHost,
     },
     /// The named player chooses whether the steps happen: "target opponent may ..."
     /// (CR 608.2d; D-LABEL append). The steps name their own players.
@@ -573,17 +631,6 @@ pub enum Effect {
     // #2379 (D-LABEL append)
     /// A keyword action the engine performs as one action (CR 701): see [`KeywordAct`].
     KeywordAct(Box<KeywordAct>),
-    // #4577 mana when spent (D-LABEL append)
-    /// Mana that makes a trigger when spent on a spell of a kind (CR 106.6, 603.7a).
-    AddManaWhenSpent(Box<crate::mana::ManaWhenSpent>),
-    /// Create tokens that enter attacking (CR 508.4, 111.1, 506.3): `bool` is
-    /// tapped, and `Option<PlayerRef>` the player each one attacks, or `None`
-    /// for the controller's choice of a player or planeswalker. Appended variant.
-    CreateTokensAttacking(
-        Box<crate::tokens::CreateTokens>,
-        bool,
-        Option<crate::filter::PlayerRef>,
-    ),
     // #2732 turn player rules (D-LABEL append)
     /// The controller has a rule until the turn ends (CR 611.2a, 514.2): `Rule::ExtraLands`,
     /// `Hexproof`, `FlashSpells`. It applies to whatever it concerns when checked (CR 611.2c).
@@ -623,8 +670,8 @@ pub enum Effect {
         on: crate::filter::ObjSet,
         /// The kind put.
         counter: Counter,
-        /// The property of each object that is its own number.
-        count: crate::filter::Prop,
+        /// Each object's own number.
+        count: OwnNumber,
     },
     // #89 (D-LABEL append)
     /// A copy of a spell or ability on the stack, `times` over (CR 707.10, 707.10c).
@@ -683,18 +730,8 @@ pub enum Effect {
     /// The controller gets one emblem with all of these abilities (CR 114.1,
     /// 114.3): two or more, in printed order; one is [`Effect::CreateEmblem`].
     CreateEmblemOf(Vec<crate::ability::Ability>),
-    /// Create token copies that enter attacking (CR 508.4, 707.2, 506.3): `Option<PlayerRef>` is the
-    /// player each attacks, or `None` for the controller's choice of a player or planeswalker.
-    CreateTokenCopiesAttacking(
-        Box<crate::tokens::CopyTokens>,
-        Option<crate::filter::PlayerRef>,
-    ),
     /// An unblocked attacking creature becomes blocked, though no creature blocks it (CR 509.1h, 509.3c).
     BecomeBlocked(ObjRef),
-    /// Tokens entering attacking a player or a planeswalker they control (CR 508.4, 508.7).
-    CreateTokensAttackingOrWalker(Box<crate::tokens::CreateTokens>, bool, PlayerRef),
-    /// Tokens that enter blocking the attacker (CR 509.4, 111.1). Appended.
-    CreateTokensBlocking(Box<crate::tokens::CreateTokens>, ObjRef),
     /// A copy of a spell for named objects, without asking (CR 707.10d, 707.10e).
     CopySpellTo(Box<CopySpellTo>),
     // SIGN: #5159 list 098 PR b, appended
@@ -751,8 +788,6 @@ pub enum Effect {
     /// The controller has a rule until their next turn begins (CR 611.2a, 500.1): as
     /// [`Effect::TurnRule`], outlasting the turn. Only `Rule::Hexproof` is lowered.
     TurnRuleUntilYourNextTurn(crate::rule::Rule),
-    /// The controller has a rule for the rest of the game (#2732; CR 611.2a, 402.2).
-    GameRule(crate::rule::Rule),
     /// A player has a static ability about players for a time ([`SeatAbility`]).
     SeatAbility(Box<SeatAbility>),
     /// The controller changes the targets of a spell or ability on the stack (CR 115.7).
@@ -761,10 +796,16 @@ pub enum Effect {
     /// [`ObjRef::Picked`] (CR 608.2c, 608.2d). One pick list; no candidate, nothing chosen.
     ChoosePermanent(crate::filter::PlayerRef, ObjSet),
     // SIGN: gx-d99c #5159 list 098, appended
-    /// The controller looks at the top `n` cards of a library: known to them only (CR 701.20e, 401.2).
-    LookAtTop { whose: PlayerRef, n: Value },
+    /// `by` looks at the top `n` cards of `whose`'s library: known to `by` only (CR 701.20e, 401.2).
+    LookAtTop {
+        by: PlayerRef,
+        whose: PlayerRef,
+        n: Value,
+    },
     /// The controller looks at a whole hand: known to them only (CR 701.20e, 402.3).
     LookAtHand(PlayerRef),
+    /// The controller looks at each object of a set (e.g. face-down permanents): known to them only (CR 701.20e, 708.5).
+    LookAtObjects(ObjSet),
     /// The mana the inner effect adds does not empty as steps end for the duration (CR 106.4, 500.5, 611.2a).
     AddManaPersists(Box<Effect>, crate::continuous::Duration), // SIGN gx-d99c
     /// #4390: each object of `on` has its `counter` counters doubled (CR 701.10e) or, with `.2`, all taken off (CR 122.1).
@@ -776,6 +817,9 @@ pub enum Effect {
     // #6167 (appended)
     /// `.0` mana (2 or 3), each of a colour its controller picks as the effect resolves, no two the same: "two mana of different colors" (CR 106.1, 605.3b). The picks come one after another, each among the colours not yet taken.
     AddManaDifferent(u8),
+    /// "For each colour among" the objects of a set, one mana of that colour: at most one of each (CR
+    /// 105.2, 106.1).
+    AddManaEachColour(ObjSet),
     // SIGN: #6318 (D-LABEL append)
     /// [`Effect::AddManaDifferent`] whose units carry a spending restriction (CR 106.1, 106.6): `mana` is 2 or 3 units of `Mana::Any`, one each, and the uses are as in an `AddManaMore`.
     AddManaDifferentMore(Box<crate::mana::ManaMore>),
@@ -840,4 +884,192 @@ pub enum Effect {
     /// 614.12), whatever else gives it some. `Charge` is what sunburst puts: charge counters, or
     /// +1/+1 counters if it enters as a creature (CR 702.44a).
     SpellEntersWith(ObjRef, Counter, Value),
+    // fam-replace (appended)
+    /// The spell or ability makes a replacement effect that a permanent could have printed on it
+    /// (CR 611.2, 614.1).
+    MakePrinted(Box<crate::shield::MadePrinted>),
+    // fam-counters (appended)
+    /// The controller picks a kind among the counters on an object or player, and one counter of
+    /// that kind is put, removed or moved (CR 122.1, 608.2d).
+    PickedCounter(PickedCounter),
+    // fam-periods (appended)
+    /// The permanents of the set don't untap during that player's next untap step (CR 502.3, 611.2a).
+    /// The set is read in that step, so it holds what came into it later (CR 611.2c).
+    SkipSeatsNextUntap(PlayerRef, ObjSet),
+    /// Snapshot twin of [`Effect::SkipSeatsNextUntap`]: marks the permanents in the set as the
+    /// effect resolves so they don't untap during that player's next untap step, while permanents
+    /// that arrive later or are blinked untap normally (CR 400.7, 502.3, 611.2c).
+    SkipSeatsNextUntapSnapshot(PlayerRef, ObjSet),
+    // fam-tokens (appended)
+    /// Tokens that are attacking, blocking or attached to something as they enter (CR 303.4f,
+    /// 508.4, 509.4), whatever makes them.
+    TokensEnter(Box<crate::tokens::TokensEnter>),
+    /// The body, done as many times as the number says, one after the other (CR 608.2c). The number
+    /// is read once, before the first time (CR 608.2h).
+    Repeat(Value, Vec<Effect>),
+    /// The whole body is done again from its first effect, with no memory of the time before (CR
+    /// 608.2c, 608.2h): always the last thing a pass does. With a number, the body is done at most
+    /// that many times in all; the number is read once, before the first time, and 0 is no time.
+    Again(Option<Value>),
+    // fam-enter (appended)
+    /// The permanent that the put before it in the body makes enters tapped, or with counters, if it
+    /// passes a filter as it enters (CR 614.1c, 614.1d, 614.12).
+    EntersWhen(Box<crate::enter::EntersWhen>),
+    // fam-actions (appended)
+    /// The player's life total is exchanged with another number (CR 701.12c, 701.12g): each becomes
+    /// what the other was, or nothing happens (CR 701.12a).
+    ExchangeLife(PlayerRef, LifeFor),
+    // fam-given (appended)
+    /// Each of the players gets one emblem with all of these abilities, and owns and controls it
+    /// (CR 114.1, 114.2). For the controller of the effect it is [`Effect::CreateEmblem`] or
+    /// [`Effect::CreateEmblemOf`].
+    EmblemFor(PlayerSet, Vec<crate::ability::Ability>),
+    // counters (appended)
+    /// Counters are removed or moved, as many of each kind as the controller picks (CR 122.1, 122.5, 608.2d).
+    PickedCounters(Box<PickedCounters>),
+    /// A number of counters shared out among any number of objects (CR 608.2d).
+    SharedCounters(Box<SharedCounters>),
+    // fam-actions (appended)
+    /// Right after the phase the turn is in, or with `after_step` the step, a part is added to it
+    /// (CR 500.8 to 500.10). On a turn that isn't `whose` nothing is (CR 500.10a).
+    AddPart {
+        /// What is added.
+        what: AddedPart,
+        /// It follows the step the turn is in, not the phase.
+        after_step: bool,
+        /// The player who gets it; the active player where the text names nobody.
+        whose: PlayerRef,
+    },
+    /// One player flips coins, one after the other (CR 705.1); what is counted of them is read as
+    /// `Value::Bound` of [`Flips::WON`] and [`Flips::LOST`], of the latest such flips.
+    FlipCoins(Box<Flips>),
+    /// One player rolls dice as one instruction (CR 706.1), whose results are read as the
+    /// `Value::Bound`s of [`Dice::keep`].
+    RollDice(Box<Dice>),
+    /// One of the two piles that a pick with `pile` made is chosen (CR 700.3).
+    ChoosePile(Box<ChoosePile>),
+    // numbers (appended)
+    /// The object is attached to the player (CR 701.3a, 303.4b). Where it can't enchant that player, or
+    /// already does, nothing happens (CR 303.4j, 701.3b).
+    AttachToPlayer(ObjRef, PlayerRef),
+    /// A secret choice, or the reveal of all of them (CR 101.4).
+    Secret(crate::secret::Secret),
+    /// The mana the inner effect adds goes to this player, who also makes its choices (CR 106.4): "that
+    /// player adds {G}".
+    AddManaFor(PlayerRef, Box<Effect>),
+    // SIGN: gx-7c3e (appended)
+    /// The mana the inner effect adds, a choice of types or a counted amount, is spent only as this says (CR 106.1, 106.4, 106.6).
+    AddManaOnly(Box<Effect>, Box<crate::mana::Only>),
+    /// Put a sticker on an object (CR 123.3).
+    PutSticker(PutSticker),
+    /// The mana the inner effect adds may be spent on anything, and does something to a spell it is spent on (CR 106.6).
+    AddManaMarked(Box<Effect>, Box<crate::mana::Mark>),
+    /// For each of the five colours (W U B R G), one counter of `counter` on a permanent of `on` of
+    /// that colour chosen by the controller (CR 122.1, 608.2d).
+    PutCountersPerColour {
+        /// The battlefield set each colour's permanent is chosen from.
+        on: ObjSet,
+        /// The counter kind put on each chosen permanent.
+        counter: Counter,
+    },
+    // SIGN: gx-d99c (appended)
+    /// One mana of a type that the permanent just tapped for mana produced; where that is several types, the
+    /// player who gets it chooses (CR 106.1b, 106.12a). Only in an ability that triggers on such a tap.
+    AddManaOfTap,
+}
+
+/// Dice that one player rolls in one instruction ([`Effect::RollDice`]).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Dice {
+    /// The player who rolls (CR 706.1).
+    pub who: PlayerRef,
+    /// The sides of each die (CR 706.1a).
+    pub sides: u16,
+    /// How many dice, read once before the first (CR 608.2h).
+    pub times: Value,
+    /// What is kept of the results, each under a bound value's id (CR 706.4).
+    pub keep: Vec<(u8, Kept)>,
+}
+
+/// What is kept of the results of [`Dice`]; a roll that is ignored counts for none (CR 706.6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Kept {
+    /// The result of the die at this place, of a fixed number of dice.
+    Nth(u8),
+    /// The sum of the results.
+    Total,
+    /// How many different results there are.
+    Different,
+    /// How many results compare so with a number.
+    Matching(Cmp, u16),
+    /// How many results are odd (`true`) or even.
+    Odd(bool),
+}
+
+/// Coins that one player flips ([`Effect::FlipCoins`]).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Flips {
+    /// The player who flips, calls, and wins or loses (CR 705.2).
+    pub who: PlayerRef,
+    /// How many times.
+    pub times: FlipTimes,
+    /// The player calls each flip and wins or loses it; not where only heads and tails count, a flip
+    /// that nobody wins or loses (CR 705.2).
+    pub called: bool,
+}
+
+/// A put of a sticker on each of some objects ([`Effect::PutSticker`]).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PutSticker {
+    /// Who chooses the sticker and pays for it: the owner of the objects, or nothing happens (CR 123.3b).
+    pub who: PlayerRef,
+    /// The objects.
+    pub on: ObjSet,
+    /// The kinds of sticker it may be, a bit each: name 0, art 1, ability 2, power and toughness 3 (CR 123.1).
+    pub kinds: u8,
+    /// The bound value that is the number of different vowels, Y among them, on the sticker that was put, 0 for none
+    /// put; `None` when nothing reads it.
+    pub vowels: Option<u8>,
+}
+
+/// How many coins are flipped ([`Flips`]).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum FlipTimes {
+    /// So many, read once before the first (CR 608.2h).
+    Number(Value),
+    /// Until the player loses one.
+    UntilLost,
+    /// The same, or until they choose to stop: asked after each flip they win (CR 608.2d).
+    UntilLostOrStopped,
+}
+
+impl Flips {
+    /// The bound value: the flips won; of flips that are not called, those that came up heads.
+    pub const WON: u8 = 192;
+    /// The bound value: the flips lost, or those that came up tails.
+    pub const LOST: u8 = 193;
+}
+
+/// A part added to a turn ([`Effect::AddPart`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum AddedPart {
+    /// A beginning phase: untap, upkeep and draw steps (CR 501.1).
+    Beginning,
+    /// An upkeep step; after a phase, in a beginning phase without its other steps (CR 500.10).
+    Upkeep,
+    /// A combat phase (CR 506.1).
+    Combat,
+    /// An end step (CR 513.1).
+    End,
+}
+
+/// What a life total is exchanged with ([`Effect::ExchangeLife`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum LifeFor {
+    /// The life total of this player (CR 701.12c).
+    Life(PlayerRef),
+    /// The power of this creature, which is then set to the life total (CR 701.12g, 613.4b).
+    Power(ObjRef),
+    /// Its toughness, likewise.
+    Toughness(ObjRef),
 }

@@ -1,0 +1,68 @@
+# Four seats. CR 603.4, 603.3: a real artifact creature Thopter (Oracle id
+# 007c110d-4364-41e5-a8bc-6ac05ecbbd00; ruling 2011-06-01) has an intervening-if
+# upkeep trigger that checks whether its controller controls no other Thopters.
+# With another Thopter on the battlefield at upkeep it does not trigger; after
+# that other Thopter is destroyed, on p1's next upkeep it triggers, returns
+# itself to p1's hand, and creates five 1/1 Thopter tokens.
+scenario real-precon-upkeep-no-other-thopters-007c110d-a1
+cites 603.4 603.3
+source cr-rule 603.4
+seats 4
+format commander
+tag oracle precon multiplayer trigger upkeep token
+def "Stand-in Thopter" oracle 007c110d-4364-41e5-a8bc-6ac05ecbbd00
+def "Stand-in Drone" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+def "Stand-in Shatter" oracle 8f968470-ce00-43a3-95f5-2e3fe987be19
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Thopter" as @asm
+card p1 battlefield "Stand-in Drone" as @other
+card p1 battlefield "Stand-in Swamp" as @sw1
+card p1 battlefield "Stand-in Swamp" as @sw2
+card p1 hand "Stand-in Shatter" as @kill
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+decision p1 priority upkeep
+stack 0
+zone @asm battlefield
+tokens p1 0
+
+[actions]
+p1 pass-to p1 main1
+p1 cast @kill target @other pay @sw1 pay @sw2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 upkeep
+
+[expect]
+zone @other graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @asm hand
+tokens p1 5 creature
+token @t1 "1/1 Thopter"

@@ -17,7 +17,7 @@ use super::casting::Castings;
 use super::class::Levels;
 use super::faces::Faces;
 use super::statics::Statics;
-use super::{ABILITIES, trigger_routine, trigger_split};
+use super::{ability_routine, trigger_routine, trigger_split};
 
 const AB_ANY_PLAYER: u8 = 1 << 0;
 const AB_TAP: u8 = 1 << 1;
@@ -97,14 +97,15 @@ struct FlatTrigger {
     modes: u8,
     zone: u8,
     once_with_prev: bool,
+    once_ever: bool,
 }
 
 /// Contiguous packed lookup tables for abilities, spells, triggers, subtypes,
 /// flex-pip presence, and per-card feature bitsets.
 pub(super) struct FlatBook {
     ab_rows: Vec<RowSpan>,
-    /// Precomputed `([nonmana, mana, tap], own_count)` masks for printed
-    /// abilities `0..8` of each card row.
+    /// Precomputed `([nonmana, mana, tap], own_count)` masks of the printed
+    /// abilities of each card row (`act_sets::fold_masks`).
     ab_masks: Vec<([u8; 3], u8)>,
     abilities: Vec<FlatAbility>,
     spells: Vec<FlatSpell>,
@@ -115,6 +116,8 @@ pub(super) struct FlatBook {
     consts: Vec<u32>,
     targets: Vec<Target>,
     legs: Vec<Leg>,
+    /// What `Ability::priced` says of each ability, and of each mana ability ([`priced`]).
+    priced: [gx_prog::spell::Pips; 2],
     has_flex: Vec<u64>,
     player_rules_row: Vec<u64>,
     player_rules_mask: Vec<u64>,
@@ -171,6 +174,17 @@ fn has_row_bit(bits: &[u64], card: u16) -> bool {
         .is_some_and(|w| w & (1u64 << (k % 64)) != 0)
 }
 
+/// What `Ability::priced` says of an ability of `rows`: whether some row changes what abilities cost (CR 602.2b),
+/// and for a mana ability whether some row changes what those cost.
+fn priced(rows: &[Row], mana: bool) -> gx_prog::spell::Pips {
+    use gx_prog::costmod::flag;
+    use gx_prog::spell::{ability_sort, priced};
+    let mut mods = rows.iter().flat_map(|r| &r.cost_mods.mods);
+    let open = mods
+        .any(|m| m.flags & flag::ABILITIES != 0 && (!mana || m.which & ability_sort::MANA != 0));
+    Ability::priced_word(if open { priced::OPEN } else { 0 })
+}
+
 impl FlatBook {
     fn push_abilities(&mut self, card: u16, r: &Row, class: &Levels, cases: &Cases) {
         let off = self.abilities.len() as u32;
@@ -180,25 +194,10 @@ impl FlatBook {
             .len()
             .saturating_sub(usize::from(r.granted_abilities)) as u16;
         self.ab_rows.push(RowSpan { off, own, total });
-        let mut masks = [0u8; 3];
-        let own_clamped = own.min(8) as u8;
-        for (ai, a) in r
-            .abilities
-            .iter()
-            .take(usize::from(own_clamped))
-            .enumerate()
-        {
-            let bit = 1u8 << ai;
-            if a.mana {
-                masks[1] |= bit;
-            } else {
-                masks[0] |= bit;
-            }
-            if a.tap {
-                masks[2] |= bit;
-            }
-        }
-        self.ab_masks.push((masks, own_clamped));
+        let printed = r.abilities.iter().take(usize::from(own));
+        self.ab_masks.push(gx_view::act_sets::fold_masks(
+            printed.map(|a| (a.mana, a.tap)),
+        ));
         for (ai, a) in r.abilities.iter().enumerate() {
             let (ops_off, ops_len) = push_slice(&mut self.ops, &a.ops);
             let (consts_off, consts_len) = push_consts(&mut self.consts, &a.adds, &a.words);
@@ -302,6 +301,7 @@ impl FlatBook {
                 modes: t.modes,
                 zone: t.zone,
                 once_with_prev: t.once_with_prev,
+                once_ever: t.once_ever,
             });
         }
     }
@@ -330,7 +330,7 @@ impl FlatBook {
         let has_yard = casting
             .of_card(card)
             .iter()
-            .any(|c| c.flashback() || c.yard() || c.retrace() || c.jump_start() || c.legged())
+            .any(gx_prog::casting::Casting::cast_from_yard)
             || r.split & gx_view::ce::part::split::AFTERMATH != 0;
         if has_yard {
             set_bit(&mut self.yard_cast_mask, card);
@@ -362,6 +362,7 @@ impl FlatBook {
             consts: Vec::new(),
             targets: Vec::new(),
             legs: Vec::new(),
+            priced: [priced(rows, false), priced(rows, true)],
             has_flex: vec![0u64; row_words],
             player_rules_row: vec![0u64; row_words],
             player_rules_mask: vec![0u64; mask_words],
@@ -419,7 +420,7 @@ impl FlatBook {
             .checked_sub(1)
             .and_then(|i| self.subtypes.get(i))
             .copied()
-            .unwrap_or([0; 4])
+            .unwrap_or([0; gx_prog::filter::SUBTYPE_CELLS])
     }
 
     #[inline]
@@ -450,7 +451,8 @@ impl FlatBook {
                 } else {
                     Timing::Instant
                 },
-                routine: ABILITIES + card * 8 + u16::from(i),
+                routine: ability_routine(card, i)?,
+                additional: self.priced[usize::from(a.flags & AB_MANA != 0)],
                 modes: a.modes,
                 divide: a.divide,
                 ..Spell::EMPTY
@@ -615,6 +617,13 @@ impl FlatBook {
         trigger_split(routine)
             .and_then(|(c, i)| self.get_trigger(c, i, false))
             .is_some_and(|t| t.once_with_prev)
+    }
+
+    #[inline]
+    pub(super) fn once_ever(&self, routine: u16) -> bool {
+        trigger_split(routine)
+            .and_then(|(c, i)| self.get_trigger(c, i, false))
+            .is_some_and(|t| t.once_ever)
     }
 
     #[inline]

@@ -1,0 +1,32 @@
+# A creature's attack returns a creature card with mana value at most its power: a Hero enters with a +1/+1 counter, a
+# creature of another kind without (CR 614.12). It attacks twice.
+scenario an-attacking-hero-returns-heroes-with-a-counter-and-others-without
+cites 614.12 614.1c
+source cr-rule 614.12
+seats 2
+format duel
+tag replace entry counter oracle
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Captain" oracle df81ecf2-b49e-4be2-8757-ee2050784c9e
+
+[setup]
+card p1 battlefield "Captain" as @cap
+card p1 graveyard "Captain" as @hero
+card p1 graveyard "Bear" as @bear
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @cap p2
+p1 choose target @bear
+p1 pass
+p2 pass
+
+[expect]
+zone @bear battlefield
+counter @bear +1/+1 0

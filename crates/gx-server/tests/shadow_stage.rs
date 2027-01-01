@@ -532,14 +532,16 @@ fn candidate_map_distinguishes_faces_cast_as_claimed_and_choose_color() {
         act(30),
         Action::PlayLand {
             slot: s_mdfc,
-            face: 1
+            face: 1,
+            permit: 0
         }
     );
     assert_eq!(
         act(31),
         Action::PlayLand {
             slot: s_mdfc,
-            face: 0
+            face: 0,
+            permit: 0
         }
     );
     assert_eq!(

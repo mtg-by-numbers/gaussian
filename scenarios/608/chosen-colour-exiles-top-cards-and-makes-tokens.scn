@@ -1,0 +1,42 @@
+# Four seats. p1 activates an X-exile colour-choice ability with X=3 targeting
+# p2 and chooses blue on resolution (CR 608.2d, 608.2c): p2 exiles the top 3
+# cards (two blue, one white) and p1 creates two 1/1 blue-black tokens.
+scenario chosen-colour-exiles-top-cards-and-makes-tokens
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle multiplayer choice token
+def "Fae Monarch" oracle 6052822d-47a2-4d69-a32d-40cdd600d7a9
+def "Blue Page" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+def "White Seal" oracle e3886fe8-9b76-4613-8891-4ec74657c087
+
+[setup]
+card p1 battlefield "Fae Monarch" as @monarch
+mana p1 {U}{3}
+card p1 library "Filler Card" x 8
+card p2 library "Blue Page" as @b1
+card p2 library "White Seal" as @w1
+card p2 library "Blue Page" as @b2
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @monarch x 3
+p1 choose 0
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+zone @b1 exile
+zone @w1 exile
+zone @b2 exile
+count p1 battlefield 3
+stack 0

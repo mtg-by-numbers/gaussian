@@ -1,0 +1,46 @@
+# A spell with X = 2 deals 2 damage to a player and puts up to two land cards from its controller's
+# hand and graveyard onto the battlefield tapped (CR 608.2d): one of each is picked, and a creature
+# card is no choice.
+scenario a-real-spell-puts-up-to-x-lands-from-hand-and-graveyard-in-one-pick
+cites 107.3a
+source cr-rule 107.3a
+seats 2
+format duel
+tag choose land x oracle
+def "Stand-in Lands" oracle 3b6ef144-bb98-4686-9718-204f1c3cf020
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 hand "Stand-in Lands" as @spell
+card p1 hand "Stand-in Forest" as @h
+card p1 hand "Stand-in Bear" as @no
+card p1 graveyard "Stand-in Forest" as @g
+card p1 graveyard "Stand-in Forest" as @g2
+mana p1 {R}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell x 2 target p2
+p1 pass
+p2 pass
+
+[expect]
+life p2 18
+offered choose @h
+offered choose @g
+not-offered choose @no
+
+[actions]
+p1 choose @h
+p1 choose @g
+
+[expect]
+tapped @h
+tapped @g
+zone @h battlefield
+zone @g battlefield
+zone @g2 graveyard

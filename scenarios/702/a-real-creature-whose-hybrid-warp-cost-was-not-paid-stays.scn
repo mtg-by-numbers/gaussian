@@ -1,0 +1,38 @@
+# p1 can pay both the mana cost of a creature (Oracle id 522e8db5) and its warp cost of one hybrid symbol,
+# and pays the mana cost: no mana is left and the creature is still there after the end step (CR 118.9,
+# 702.185a).
+scenario a-real-creature-whose-hybrid-warp-cost-was-not-paid-stays
+cites 702.185a
+source cr-rule 702.185a
+seats 4
+format commander
+tag oracle cost multiplayer
+def "Rift Envoy" oracle 522e8db5-857e-492f-afed-d60cd2ce3dcd
+
+[setup]
+card p1 hand "Rift Envoy" as @s
+mana p1 {1}{U}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 choose no
+
+[expect]
+zone @s stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 upkeep
+
+[expect]
+zone @s battlefield

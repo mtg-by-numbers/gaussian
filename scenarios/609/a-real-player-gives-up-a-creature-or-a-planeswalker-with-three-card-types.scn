@@ -1,0 +1,47 @@
+# CR 608.2d, 701.21a. An instant (518cf9ce): with three card types in p1's graveyard p2 sacrifices a creature or a
+# planeswalker, one permanent of their choice.
+scenario a-real-player-gives-up-a-creature-or-a-planeswalker-with-three-card-types
+cites 609.1
+source cr-rule 609.1
+seats 4
+format commander
+tag choice sacrifice delirium oracle multiplayer
+def "Stand-in Main" oracle 518cf9ce-14aa-4f51-81bf-f8c2692a4244
+def "Hot Forge" oracle f4819061-b0b5-48ab-af7b-6525c3d2eab7
+def "Hot Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Fire Walker" oracle 12cc800c-c7be-4811-8207-fd01a99cc892
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Main" as @s
+card p1 graveyard "Hot Forge" as @g1
+card p1 graveyard "Hot Spark" as @g2
+card p2 battlefield "Fire Walker" as @w counter loyalty 4
+card p2 battlefield "Plain Cub" as @c
+mana p1 {2}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @s target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose @c
+offered choose @w
+
+[actions]
+p2 choose @w
+
+[expect]
+zone @w graveyard
+zone @c battlefield
+stack 0

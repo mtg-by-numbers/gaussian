@@ -1,0 +1,71 @@
+# No creature need be tapped for harmonize: the whole mana cost is paid. A spell cast so is exiled when it is
+# countered (CR 702.180a).
+scenario a-spell-with-given-harmonize-is-paid-in-full-and-exiled-as-it-is-countered
+cites 702.180a
+source cr-rule 702.180a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Last Singer" oracle 13f0863f-ae54-4bea-8f01-7f3891797577
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Great Lizard" oracle 08c7db90-c0cf-4482-b7ee-bb033e5996d2
+def "Small Insight" oracle 6365aba1-78d3-416c-89cd-9449578eedbf
+def "Final No" oracle 33d6a17a-0112-4d4f-a24a-0769360408a8
+
+[setup]
+autopay
+card p1 hand "Last Singer" as @giver
+card p1 battlefield "Plain Cub" as @c
+card p1 battlefield "Great Lizard" as @d
+card p2 battlefield "Great Lizard" as @theirs
+card p1 graveyard "Small Insight" as @a
+card p1 graveyard "Small Insight" as @b
+card p1 graveyard "Plain Cub" as @no
+card p2 hand "Final No" as @x
+mana p1 {G}{U}{R}{U}{U}{U}{U}
+mana p2 {U}{U}{U}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @giver
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered target @a
+not-offered target @no
+
+[actions]
+p1 choose target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 cast @a as given-harmonize
+p1 choose done
+
+[expect]
+untapped @d
+untapped @c
+pool p1 0
+
+[actions]
+p1 pass
+p2 cast @x target @a
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @a exile
+count p1 hand 0

@@ -1,0 +1,43 @@
+# CR 707.10, 602.2b, 601.2f: 3 page counters set 98b43c61 to {2}; copying the ability draws a second card without paying again.
+scenario act-cost-98b43c61-copied-ability
+cites 707.10 602.2b 601.2f
+source cr-rule 707.10
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle 98b43c61-4563-4a29-8cf0-fb8b34f337ce
+def "Echo Engine" oracle 0bf299da-1854-4153-baea-3cee2eb01ee8
+
+[setup]
+card p1 battlefield "Cost Subject" as @src counter page 3
+card p1 battlefield "Echo Engine" as @copier
+await-ability @ab @src
+mana p1 {4}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @src
+p1 activate @copier ability 0 target @ab
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+tapped @src
+tapped @copier
+count p1 hand 2

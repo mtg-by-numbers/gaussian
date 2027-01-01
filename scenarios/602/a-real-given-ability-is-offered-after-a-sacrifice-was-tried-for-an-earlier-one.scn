@@ -1,0 +1,52 @@
+scenario a-real-given-ability-is-offered-after-a-sacrifice-was-tried-for-an-earlier-one
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle
+def "Card 0" oracle 8d7194f7-1525-4f6e-b974-b947a254f437
+def "Card 1" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card 2" oracle 8b9119b0-9948-497f-aa92-2879d07bed1c
+def "Card 3" oracle 68e1f7e0-a9b3-437f-8086-0c0cb85f2880
+
+[setup]
+card p1 battlefield "Card 0" as @q
+card p1 battlefield "Card 1" as @c
+card p1 battlefield "Card 1" as @d
+card p1 battlefield "Card 2" as @e attached @c
+card p1 battlefield "Card 2" as @f attached @d
+card p1 battlefield "Card 2" as @g attached @d
+card p1 battlefield "Card 3" as @w
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1 number 5
+priority p1
+
+[expect]
+offered activate @c 0
+offered activate @d 0
+
+[actions]
+p1 activate @d ability 0 target p2
+
+[expect]
+life p2 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+
+[actions]
+p1 activate @w ability 0 sacrifice @e
+
+[expect]
+zone @e graveyard
+pool p1 2
+not-offered activate @c 0

@@ -38,9 +38,32 @@ pub struct TokenFace {
     /// 712.1, 701.53b), or `None` for a token of one face. A copy of such a
     /// token is a token with the same two faces (CR 707.8a).
     pub back: Option<Box<TokenFace>>,
+    /// The effect makes it tapped (CR 614.1d), which no copy of it has (CR 707.2).
+    pub tapped: bool,
 }
 
 impl TokenFace {
+    /// The recipe of a token made by name alone (CR 111.11): it defines nothing,
+    /// and the token has the characteristics of the card of that name. It is a
+    /// reference to that card, not a face of its own.
+    #[must_use]
+    pub fn of_card(name: &str) -> Self {
+        Self {
+            name: Some(name.to_owned()),
+            ..Self::default()
+        }
+    }
+
+    /// The card a recipe names and takes every characteristic from (CR 111.11);
+    /// `None` for one that defines its own (CR 111.3), which always has a type.
+    #[must_use]
+    pub fn card_named(&self) -> Option<&str> {
+        self.types
+            .is_empty()
+            .then_some(self.name.as_deref())
+            .flatten()
+    }
+
     /// Its name (CR 111.4): the name the effect gives it, else its subtypes
     /// in printed order, then "Token".
     pub fn name(&self) -> String {
@@ -98,12 +121,17 @@ pub struct CopyExcept {
     pub add_supertypes: Vec<Supertype>,
     /// Plain keywords the copy has as a copiable value (CR 707.9a).
     pub add_keywords: Vec<Keyword>,
+    /// It has those keywords only if the copy is a creature (CR 707.9f).
+    pub if_creature: bool,
     /// Abilities that are no plain keyword, which the copy has as copiable values (CR 707.9a).
     pub add_abilities: Vec<crate::ability::Ability>,
     /// "It has this ability": the ability that makes the copy is one of them (CR 707.9a).
     pub this_ability: bool,
     /// "Its name is X": the copy's name, a copiable value (CR 707.9b, 201.2).
     pub name: Option<String>,
+    /// The copy was made by the card's own embalm ability (CR 702.128a): its token
+    /// enters marked as embalmed for the entry that asks whether it was.
+    pub embalmed: bool,
 }
 
 impl CopyExcept {
@@ -120,6 +148,7 @@ impl CopyExcept {
             && self.add_abilities.is_empty()
             && !self.this_ability
             && self.name.is_none()
+            && !self.embalmed
     }
 }
 
@@ -153,4 +182,29 @@ pub struct CopyEach {
     pub except: CopyExcept,
     /// Each token enters tapped (CR 701.7a, 110.5b).
     pub tapped: bool,
+}
+
+/// Tokens made by `make`, any effect that creates tokens and nothing else, that enter in `state`.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TokensEnter {
+    /// How they are made, tapped or not.
+    pub make: crate::effect::Effect,
+    /// What they are doing as they enter.
+    pub state: EnterState,
+}
+
+/// What a token is doing as it enters the battlefield.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum EnterState {
+    /// Attacking this player, or the player or planeswalker its controller chooses (CR 508.4).
+    Attacking(Option<PlayerRef>),
+    /// Attacking this player or a planeswalker they control, as its controller chooses (CR 508.4).
+    AttackingOrWalker(PlayerRef),
+    /// Blocking this attacker (CR 509.4).
+    Blocking(crate::filter::ObjRef),
+    /// Attached to this object (CR 303.4f, 303.7). An Aura with nothing to enchant is not made
+    /// (CR 303.4i).
+    AttachedTo(crate::filter::ObjRef),
+    /// Attached to this player (CR 303.4f, 702.5d).
+    AttachedToPlayer(PlayerRef),
 }

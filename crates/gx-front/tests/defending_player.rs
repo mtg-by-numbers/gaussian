@@ -184,18 +184,13 @@ fn pay_then_lose_life(event: &str) -> String {
     )
 }
 
-/// CR 118.12, 508.5: the defending player named after a payment is held back, by name, for an
-/// attacker that became blocked or was not blocked. The same words of an attack trigger lower.
+/// CR 118.12, 508.5: the defending player named after a payment, which may be the attacker itself, in each trigger of
+/// an attacker.
 #[test]
-fn a_defending_player_after_a_payment_is_held_back() {
+fn a_defending_player_after_a_payment_lowers() {
     let unblocked = SELF_BLOCKED.replace("BecomesBlocked", "AttacksAndIsNotBlocked");
-    for event in [SELF_BLOCKED, &unblocked] {
-        let err = lower::lower(&face(&pay_then_lose_life(event))).expect_err("held back");
-        assert!(
-            format!("{err:?}").contains("defending player after a payment"),
-            "{err:?}"
-        );
+    for event in [SELF_ATTACKS, SELF_BLOCKED, &unblocked] {
+        lower::lower(&face(&pay_then_lose_life(event))).expect("lowers");
         lower::lower(&face(&lose_life_trigger(event))).expect("without a payment it lowers");
     }
-    lower::lower(&face(&pay_then_lose_life(SELF_ATTACKS))).expect("an attack trigger lowers");
 }

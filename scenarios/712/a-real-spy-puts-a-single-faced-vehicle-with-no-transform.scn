@@ -1,0 +1,41 @@
+# Four seats. A real 2/1 Hero (Oracle id 62916107) looks at the top seven and puts a
+# single-faced Vehicle onto the battlefield. It is not a double-faced card (CR 712.1),
+# so no transform choice is offered and it stays front face up.
+scenario a-real-spy-puts-a-single-faced-vehicle-with-no-transform
+cites 712.1
+source cr-rule 712.1
+seats 4
+format commander
+tag oracle faces multiplayer
+def "Stand-in Spy" oracle 62916107-14c0-4516-9fed-a032b1a80e5d
+def "Stand-in Wagon" oracle b71239fb-d7dc-4bac-b8aa-26b454409344
+
+[setup]
+card p1 battlefield "Stand-in Spy" as @spy
+card p1 library "Filler Card" x 6
+card p1 library "Stand-in Wagon" as @wagon
+mana p1 {W}{U}{B}{R}{G}
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+tape pick 6 0
+tape pick 5 0
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @spy ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @wagon
+
+[expect]
+decision p1 priority
+zone @wagon battlefield
+front-face-up @wagon
+controller @wagon p1

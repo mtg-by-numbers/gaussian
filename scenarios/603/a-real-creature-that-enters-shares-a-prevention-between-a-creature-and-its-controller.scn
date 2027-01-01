@@ -1,0 +1,54 @@
+# Four seats. A creature that enters shares a prevention of five as two for a creature and three for its controller: of three damage to
+# the creature one is dealt, and of four to the player one (Oracle id 27b945ad-92a9-4615-87ec-790682e8c3e7; CR 603.3d, 615.7).
+scenario a-real-creature-that-enters-shares-a-prevention-between-a-creature-and-its-controller
+cites 603.3d
+source cr-rule 603.3d
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 27b945ad-92a9-4615-87ec-790682e8c3e7
+def "Card B" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Card C" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Card D" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @c1
+card p1 battlefield "Card B" as @c2
+card p1 battlefield "Card B" as @c3
+card p1 battlefield "Card B" as @c4
+card p1 battlefield "Card B" as @c5
+card p1 battlefield "Card B" as @c6
+card p1 battlefield "Card B" as @c7
+card p1 battlefield "Card B" as @c8
+card p1 battlefield "Card B" as @c9
+card p1 battlefield "Card C" as @c10
+card p2 battlefield "Card D" as @c11
+autopay
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @c10
+p1 choose p1
+p1 choose done
+p1 choose 2
+p1 choose 3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 op DEAL_DAMAGE @c11 @c10 3
+p2 op DEAL_DAMAGE @c11 p1 4
+
+[expect]
+damage @c10 1
+life p1 39

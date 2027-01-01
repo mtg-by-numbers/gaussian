@@ -148,6 +148,7 @@ fn ref_kind(k: &str) -> Option<&'static str> {
         "attach" => "attach",
         "control" => "control_change",
         "reveal" => "reveal",
+        "chose" => "chosen",
         _ => return None,
     })
 }
@@ -188,6 +189,7 @@ fn line<P: Program>(t: &Table<P>, k: &str, e: &Value, o: Option<&Obj>, seat: i64
         "resolve" => format!("{x} resolves"),
         "tap" | "untap" => format!("{x}: {k}"),
         "damage" => format!("{x} is dealt {} damage", int("n")),
+        "chose" => format!("{s} chose {}", int("n")),
         "gain_life" => format!("{s} gains {} life", int("n")),
         "lose_life" => format!("{s} loses {} life", int("n")),
         "attack" => format!("{x} attacks"),

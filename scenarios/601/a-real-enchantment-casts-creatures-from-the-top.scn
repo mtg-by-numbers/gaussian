@@ -1,0 +1,53 @@
+# A real enchantment (Oracle id 4d5df2d9) lets its controller cast creature spells from the top of their
+# library, not an instant, and gives their creatures a tap ability for one mana of any color.
+scenario a-real-enchantment-casts-creatures-from-the-top
+cites 601.3b 613.1f
+source cr-rule 601.3b
+seats 4
+format commander
+tag grant cast library mana static permission oracle
+def "Stand-in Source" oracle 4d5df2d9-06bf-4bec-9be0-dabe75a858fb
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Source" as @x
+card p1 battlefield "Stand-in Giant" as @g
+card p1 battlefield "Stand-in Giant" as @h
+card p2 battlefield "Stand-in Giant" as @o
+card p1 library "Stand-in Bear" as @t
+card p1 library "Stand-in Bolt" as @u
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @g 4
+
+[actions]
+p1 activate @g ability 4
+p1 activate @h ability 4
+
+[expect]
+pool p1 2
+castable-as @t top
+
+[actions]
+p1 cast @t as top
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @t battlefield
+
+[actions]
+p1 pass
+
+[expect]
+not-offered activate @o

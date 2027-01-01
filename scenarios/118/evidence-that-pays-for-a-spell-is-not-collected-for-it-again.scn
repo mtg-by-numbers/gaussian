@@ -1,0 +1,40 @@
+# A spell for which its caster may collect evidence 6 too is cast for evidence 10. The graveyard holds cards
+# with mana value 6 and 5. That pays for the spell alone, so nobody is asked about the other evidence.
+scenario evidence-that-pays-for-a-spell-is-not-collected-for-it-again
+cites 118.3 701.59b
+source cr-rule 118.3
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Test Sleuth" oracle e4541d02-2860-46ef-b630-1d6307b60766
+def "Test Naturalist" oracle 22a33139-a730-4792-9dd5-2c0f99f96855
+def "Test Drake" oracle 711eea87-0fa3-46e0-a42b-fa5a86455f04
+def "Test Warrior" oracle 0d3d0da2-73fe-4f8a-b13c-23981eb7e2ee
+
+[setup]
+card p1 battlefield "Test Sleuth" as @source
+card p1 hand "Test Naturalist" as @spell
+card p1 graveyard "Test Drake" as @six
+card p1 graveyard "Test Warrior" as @five
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered choose @six
+
+[actions]
+p1 choose @six
+p1 choose @five
+
+[expect]
+zone @six exile
+zone @five exile
+zone @spell stack

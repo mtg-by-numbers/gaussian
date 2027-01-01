@@ -543,7 +543,7 @@ fn surprise(q: &Quest<'_>, ks: &[Kw]) -> Option<KwCase> {
         p = p % 4 + 1;
     }
     s.say(format!(
-        "{}castable @s\nnot-castable @n",
+        "{}offered cast @s\nnot-offered cast @n",
         yn(has(ks, "Flash"), "", "not-")
     ));
     Some(s)

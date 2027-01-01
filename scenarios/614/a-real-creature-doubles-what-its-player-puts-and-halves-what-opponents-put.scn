@@ -1,0 +1,90 @@
+# The creature of Oracle id 5a3fdf5a of p1: what p1 puts on a permanent or a player is doubled, what an opponent
+# puts is halved, rounded down (CR 107.1a, 122.6a, 614.1a). p1's infect (Oracle id 22446354) gives p2 two
+# poison counters for one damage; p2's gives p1 none. A counter of p2 on p1's or p2's creature is none, one of
+# p1 on p2's creature is two. p2 gets one energy of two, and p1 four.
+scenario a-real-creature-doubles-what-its-player-puts-and-halves-what-opponents-put
+cites 614.1a 122.6a
+source cr-rule 614.1a
+seats 4
+format commander
+tag replace counters poison energy oracle multiplayer
+def "Stand-in Doubler" oracle 5a3fdf5a-bff8-4896-b288-3f43f9a72d9b
+def "Stand-in Thrower" oracle 22446354-e5c3-4f19-9731-79a4562639d1
+def "Stand-in Insight" oracle 4262a726-d1da-4bdc-ab14-73212aa83f9c
+def "Stand-in Growth" oracle 650bf82e-7f83-470c-bf4a-34281bfe9341
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Doubler"
+card p1 battlefield "Stand-in Thrower" as @mine
+card p2 battlefield "Stand-in Thrower" as @theirs
+card p1 battlefield "Stand-in Bear" as @own
+card p2 battlefield "Stand-in Bear" as @other
+card p1 hand "Stand-in Insight" as @i
+card p2 hand "Stand-in Insight" as @j
+card p1 hand "Stand-in Growth" as @g1
+card p2 hand "Stand-in Growth" as @g2
+card p2 hand "Stand-in Growth" as @g3
+mana p1 {R}{R}{U}{G}
+mana p2 {R}{R}{U}{G}{G}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @i
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @g1 target @other
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @mine ability 0 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+poison p2 2
+energy p1 4
+counter @other +1/+1 2
+
+[actions]
+p1 pass
+p2 cast @j
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 cast @g2 target @own
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 cast @g3 target @other
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 activate @theirs ability 0 target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+poison p1 0
+life p1 40
+energy p2 1
+counter @own +1/+1 0
+counter @other +1/+1 2

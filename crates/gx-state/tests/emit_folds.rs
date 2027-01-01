@@ -731,3 +731,38 @@ fn push_spell_carries_face_down_profile_to_stack_and_battlefield() {
     assert_ne!(on_bf.status & status::FACE_DOWN, 0);
     assert_eq!(on_bf.down, profile);
 }
+
+/// CR 708.5, 708.9, 402.3: a card cast face down out of a hand with others in it is known to its
+/// controller alone, on the stack and as the permanent, though a seat knew it in the hand: which card
+/// was cast is not seen. Every seat knows it once it has left. A rollback gives the first mask back.
+#[test]
+fn a_face_down_cast_out_of_a_hand_with_others_is_known_to_its_controller_alone() {
+    let slot = 34u16; // seat 2's hand
+    let down = u32::from(event::emit::cast_as::FACE_DOWN) << 8;
+    let known = |g: &St| g.slots[usize::from(slot)].known;
+    for (shown, before, after) in [(0u32, 0b0100u8, 0b0100u8), (0b0001, 0b0101, 0b0100)] {
+        let (mut g, mut d) = game();
+        if shown != 0 {
+            let look = Event::new(EventKind::LookAt, 0).with_a(obj(&g, slot)).with_b(shown);
+            checked(&mut g, &mut d, look, &[]).unwrap();
+        }
+        assert_eq!(known(&g), before);
+        let start = *g;
+        let h = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
+        let step = |g: &mut St, d: &mut Dv, ev: Event| {
+            emit::<Undo, (), St>(g, d, &mut (), &ev, &[]).unwrap();
+            known(g)
+        };
+        let push = Event::new(EventKind::PushSpell, 1).with_seat(2).with_b(7);
+        let push = push.with_a(obj(&g, slot)).with_c(down);
+        assert_eq!(step(&mut g, &mut d, push), after, "on the stack");
+        let to = |z: u8| pack_dest(z, Pos::Bottom);
+        let bf = zone::battlefield(n4::N);
+        let enter = Event::zone_move(2, obj(&g, slot), to(bf), Cause::Resolve);
+        assert_eq!(step(&mut g, &mut d, enter), after, "as the permanent");
+        let back = Event::zone_move(3, obj(&g, slot), to(zone::hand(2)), Cause::Effect);
+        assert_eq!(step(&mut g, &mut d, back), 0b1111, "revealed as it leaves");
+        rollback::<Undo, (), St>(&mut g, &mut d, &mut (), h, &mut [], &[]).unwrap();
+        assert!(start == *g, "the rollback gives the store back");
+    }
+}

@@ -1,0 +1,78 @@
+# CR 701.58g, 400.7j: the instant is revealed and stays down, so it is exiled and may be cast; the other one is declined and stays exiled.
+scenario a-granted-turn-up-reveals-and-exiles-an-instant
+cites 701.58g 400.7j
+source cr-rule 701.58g
+seats 4
+format commander
+tag oracle faces multiplayer
+def "Stand-in 87957d09" oracle 87957d09-7e22-40fe-8770-ff66d1934a38
+def "Stand-in a9d288b8" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 battlefield "Stand-in 87957d09" as @ill
+card p1 battlefield "Stand-in a9d288b8" as @zap face-down
+card p1 battlefield "Stand-in a9d288b8" as @kept face-down
+hide @zap
+hide @kept
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {4}{U}{U}{B}{B}
+turn p1 main1
+priority p1
+
+[expect]
+face-down @zap
+stats @zap 2 2
+
+[actions]
+p1 activate @kept ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @kept exile
+decision p1 choose
+offered choose yes
+offered choose no
+
+[actions]
+p1 choose no
+
+[expect]
+zone @kept exile
+life p2 40
+
+[actions]
+p1 activate @zap ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @zap exile
+known-to @zap p1
+decision p1 choose
+offered choose yes
+offered choose no
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @zap graveyard
+life p2 38

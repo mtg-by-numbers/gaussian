@@ -105,6 +105,14 @@ pub(super) fn reveal_line(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Res
         t.lines.push(show(&format!("r{reg}")));
         return Ok(());
     }
+    if let ObjSet::One(oref @ gx_ir::filter::ObjRef::Target(_)) = s {
+        let oref = if crate::toggle::on("direct-reveal-shows-source") {
+            gx_ir::filter::ObjRef::Source
+        } else {
+            *oref
+        };
+        return super::members::one_obj(oref, false, false, t, |o| show(o));
+    }
     let left = results::as_set(s, t).filter(|(k, _)| results::has_set(usize::from(*k), t));
     let Some((k, f)) = left else {
         return Err("compile:reveal set".into());

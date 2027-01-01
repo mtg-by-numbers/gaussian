@@ -57,6 +57,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "two-grants-of-an-only-once-ability-each-keep-their-own-use",
             "a-grant-on-a-later-turn-is-a-new-only-once-ability",
+            "a-real-creature-with-two-equal-mana-abilities-of-cards-uses-each-once",
+            "a-real-creature-uses-one-colour-of-each-of-two-equal-given-mana-abilities",
+            "a-real-creature-pays-with-both-of-its-equal-given-mana-abilities",
         ],
     ),
     (

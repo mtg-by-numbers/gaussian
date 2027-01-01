@@ -126,20 +126,23 @@ fn run() -> Result<(), String> {
     let absent =
         || "the card release is absent: put it in .cards/oracle-grammar/ at the workspace root";
     if a.demo {
-        let (prog, names, setup) = gx_web::demo::game(seeds.game, a.autopay)?;
+        let (prog, names, mut setup) = gx_web::demo::game(seeds.game, a.autopay)?;
+        setup.mask = seeds.mask;
         return seat(&a, seeds, Session::new(prog, names, setup)?, None, |_| {});
     }
     if a.classic {
-        let Some((book, names, setup)) = gx_server::real::bench_game(seeds.game, a.autopay)? else {
+        let bench = gx_server::real::bench_game(seeds.game, a.autopay)?;
+        let Some((book, names, mut setup)) = bench else {
             return Err(absent().into());
         };
+        setup.mask = seeds.mask;
         return seat(&a, seeds, Session::new(book, names, setup)?, None, |_| {});
     }
     let Some(r) = gx_server::real::commander()? else {
         return Err(absent().into());
     };
     let tok = token()?;
-    let session = gx_web::table::commander_session(r, seeds.game, a.autopay, None)?;
+    let session = gx_web::table::commander_session(r, seeds, a.autopay, None)?;
     let maker =
         gx_web::table::commander_maker(r, config(&a, seeds, &tok), gx_server::real::fresh_seed);
     let db = CardDb::from_env();

@@ -1,0 +1,62 @@
+# A permanent that gives each player one more land play on their turns (CR 305.2): the limit of a player
+# counts the rule of each such permanent, whoever controls it. p1 and p3 have one each, so p2 plays
+# three lands on their turn and no fourth. One of them destroyed, a player who has played none has two.
+scenario a-real-additional-land-for-each-player-counts-every-source
+cites 305.2
+source cr-rule 305.2
+seats 4
+format commander
+tag play limit static multiplayer oracle
+def "Stand-in Vault" oracle c6bb3a58-131a-4d7b-8c07-173a7de23b06
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Vault" as @one
+card p3 battlefield "Stand-in Vault" as @two
+card p2 hand "Stand-in Wood" as @a
+card p2 hand "Stand-in Wood" as @b
+card p2 hand "Stand-in Wood" as @c
+card p2 hand "Stand-in Wood" as @d
+card p3 hand "Stand-in Wood" as @e
+card p3 hand "Stand-in Wood" as @f
+card p3 hand "Stand-in Wood" as @g
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 play @a
+
+[expect]
+playable @b
+
+[actions]
+p2 play @b
+
+[expect]
+playable @c
+
+[actions]
+p2 play @c
+
+[expect]
+lands-played p2 3
+not-playable @d
+
+[actions]
+p2 op DESTROY @one
+p2 pass-to p3 main1
+
+[expect]
+playable @e
+
+[actions]
+p3 play @e
+p3 play @f
+
+[expect]
+lands-played p3 2
+not-playable @g

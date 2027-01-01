@@ -6,7 +6,7 @@ gx_alloc::install!();
 
 use gx_blob::StoreCodec;
 use gx_blob::canon::n4::{Work, canon};
-use gx_blob::redact::{N4, redact};
+use gx_blob::redact::{Room, redact};
 use gx_state::event::emit::{left_defending, left_rows};
 use gx_state::event::{Event, EventKind as K, emit};
 use gx_state::journal::NoJournal;
@@ -71,7 +71,7 @@ fn a_left_row_does_not_name_a_card_the_seat_may_not_know() {
     let mut raw = vec![0u8; Store::MAX_BYTES];
     let n = g.encode(&mut raw).unwrap();
     let mut out = vec![0u8; Store::MAX_BYTES];
-    let k = redact(&N4, &raw[..n], 3, &mut out).unwrap();
+    let k = redact(&raw[..n], 3, &mut Box::new(Room::<Store>::ZERO), &mut out).unwrap();
     let mut seen = Box::new(Store::EMPTY);
     seen.decode(&out[..k]).unwrap();
     assert_eq!(left_defending(&g.combatants, refs[0]), 2);

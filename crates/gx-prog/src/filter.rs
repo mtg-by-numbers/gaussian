@@ -12,7 +12,21 @@
 use crate::op::spec::chars_field::{self as cf, FieldMask};
 use crate::op::spec::facet::{self as f, FacetSet};
 
+pub use eval::compare;
 use eval::holds;
+
+/// Which Auras a granted protection does not remove (CR 702.16n, `Program::granted_protection_keeps`).
+pub mod keeps {
+    /// It removes any with the quality.
+    pub const NONE: u8 = 0;
+    /// Not the Aura that grants it.
+    pub const GRANTER: u8 = 1;
+    /// Not any Aura.
+    pub const AURAS: u8 = 2;
+    /// Where the filter id of a grant would be, with no filter: from each colour outside the colour identity
+    /// of the commanders of who controls what grants it (CR 903.4).
+    pub const OUTSIDE_IDENTITY: u8 = 1;
+}
 
 /// Clauses a filter holds, at most (02-filter `clause_count`).
 pub const MAX_CLAUSES: usize = 4;
@@ -55,7 +69,7 @@ pub mod status {
     pub const FACE_DOWN: u32 = 2;
     /// A token (CR 111.1).
     pub const TOKEN: u32 = 4;
-    /// Transformed (CR 712.6, 701.27): the slot's TRANSFORMED bit, signature status bit 6.
+    /// Transformed (CR 701.27h): `gx_view::chars::is_transformed`, signature status bit 6.
     pub const TRANSFORMED: u32 = 6;
     /// Attacking (CR 506.4).
     pub const ATTACKING: u32 = 7;
@@ -64,6 +78,8 @@ pub mod status {
     /// An activated ability on the stack (CR 113.3b, 602.2a): set with [`ABILITY`] only,
     /// in the bit a creature's "blocked" would take, which nothing on the stack is.
     pub const ACTIVATED: u32 = 9;
+    /// It came under its controller's control since that player's last turn began (CR 302.6).
+    pub const SICK: u32 = 10;
     /// A spell on the stack, not an ability (CR 112.1).
     pub const SPELL: u32 = 11;
     /// An ability on the stack, not a spell (CR 113.1c, 405.1).
@@ -137,10 +153,10 @@ pub mod needs;
 pub mod operand;
 pub mod parts;
 mod subs;
-mod worn;
+pub mod worn;
 mod zone;
 pub use codec::MAX_WORDS;
-pub use codes::{mana_spent, prop, seats, values};
+pub use codes::{mana_spent, prop, seats, secret, values};
 pub use operand::Operand;
 pub use subs::{MAX_SUBS, OBJECT_SUBTYPE_CELLS, ObjectSubtypes, object_subtypes};
 
@@ -152,6 +168,11 @@ pub use x::{X_DEAD, X_UNANNOUNCED, sat_i16, x_i16, x_mask, x_mask_from};
 /// [`FilterCx::chosen_colour`] of a source with no chosen colour: a colour
 /// index of its own, since 0 is white (CR 105.1).
 pub const NO_CHOSEN_COLOUR: u8 = u8::MAX;
+/// [`FilterCx::chosen_card_type`] and [`FilterCx::chosen_parity`] of a source that chose none.
+pub const NO_CHOSEN_QUALITY: u8 = u8::MAX;
+
+/// [`FilterCx::chosen_player`] of a source that chose no player: no seat.
+pub const NO_CHOSEN_PLAYER: u8 = u8::MAX;
 
 /// [`FilterCx::protector`] of a source with no protector, or with no
 /// protector designation of its own (a seat is 0 to 7, CR 310.9).
@@ -168,9 +189,9 @@ pub const NO_EVENT_PLAYER: u8 = u8::MAX;
 pub const NO_TARGET_SEAT: u8 = u8::MAX;
 
 /// Subtype id cells a face carries (CR 205.3): no card of the pinned release
-/// prints more than four; 0 is an empty cell (02 "Subtypes in faces and
+/// prints more than six; 0 is an empty cell (02 "Subtypes in faces and
 /// filters"). An object's cells are [`OBJECT_SUBTYPE_CELLS`].
-pub const SUBTYPE_CELLS: usize = 4;
+pub const SUBTYPE_CELLS: usize = 6;
 
 /// A subtype part's `arg` that means every creature type (CR 205.3m,
 /// 702.73a) in place of packed ids.
@@ -199,6 +220,10 @@ pub mod cmp {
     pub const GT: u8 = 4;
     /// Greater than or equal.
     pub const GE: u8 = 5;
+    /// An odd number; the atom's value is not read (CR 107.1).
+    pub const ODD: u8 = 6;
+    /// An even number, zero among them; the atom's value is not read (CR 107.1).
+    pub const EVEN: u8 = 7;
     /// Flag on a code: the right side is operand 0 plus the value
     /// ([`FilterCx::x`]; the announced X, CR 107.3a, unless the filter's
     /// operand names another value).
@@ -226,11 +251,19 @@ pub struct Atom {
 }
 
 impl Atom {
+    /// Whether this atom asks for the card name chosen for the source (CR 607.2d).
+    pub const fn is_chosen_name(&self) -> bool {
+        self.kind == atom::SOURCE_NAME && self.value == atom::NAME_CHOSEN
+    }
+
     /// The earlier target this atom reads (CR 115.3), `None` for a kind that reads none:
     /// the low byte of `value` is its index.
     pub const fn earlier(&self) -> Option<u8> {
+        use atom::combat_history as word;
         if atom::row(self.kind).needs & needs::TARGETS != 0 {
             Some(self.value as u8)
+        } else if self.kind == atom::COMBAT_HISTORY && self.value & word::WITH == word::TARGET {
+            Some(((self.value >> word::TARGET_SHIFT) & 3) as u8)
         } else {
             None
         }
@@ -354,6 +387,14 @@ impl Filter {
             .any(|c| c.mask & MASK != 0)
     }
 
+    /// Whether a clause tests who owns the candidate ([`sig::OWNER`]), so a card listed before it is
+    /// cast must be given its own owner (CR 108.3): one pass over the clauses.
+    pub fn reads_owner(&self) -> bool {
+        const MASK: u128 = 0xff << sig::OWNER;
+        let mut clauses = self.clauses.iter().take(usize::from(self.n));
+        clauses.any(|c| c.mask & MASK != 0 || patch::has_owner(c.patch))
+    }
+
     /// Whether an atom tests the commander marker, so [`Candidate::commander`]
     /// must be filled (CR 903.3): one bit test, and a decoded filter answers too.
     pub const fn reads_commander(&self) -> bool {
@@ -361,10 +402,39 @@ impl Filter {
     }
 
     /// Whether an atom reads the choice the source's ability is linked to
-    /// (CR 607.2), so [`FilterCx::chosen_type`] and
-    /// [`FilterCx::chosen_colour`] must be filled: one bit test.
+    /// (CR 607.2), so [`FilterCx::chosen_type`],
+    /// [`FilterCx::chosen_colour`] and [`FilterCx::chosen_player`] must be filled: one bit test.
     pub const fn reads_chosen(&self) -> bool {
         self.needs & needs::CHOSEN != 0
+    }
+
+    /// Whether a clause tests who controls or owns the candidate against [`FilterCx::controller`]
+    /// ("your opponents", CR 102.2): one pass over the clauses.
+    pub fn reads_controller(&self) -> bool {
+        let clauses = self.clauses.iter().take(usize::from(self.n));
+        clauses.into_iter().any(|c| c.patch != patch::NONE)
+    }
+
+    /// Whether the filter asks who controls the candidate and nothing else of it: "protection from
+    /// [a player]" (CR 702.16k), or from each of several.
+    #[cold]
+    pub fn is_of_player(&self) -> bool {
+        let mut clauses = self.clauses.iter().take(usize::from(self.n)).enumerate();
+        let atoms = || self.atoms.iter().take(usize::from(self.atoms_n));
+        let asks = |k: usize| atoms().any(|a| a.clauses & 1 << (k & 7) != 0);
+        (self.n | self.atoms_n) != 0
+            && atoms().all(|a| a.kind == atom::CHOSEN_PLAYER)
+            && clauses.all(|(k, c)| {
+                c.mask == 0 && !patch::has_owner(c.patch) && (patch::has_ctrl(c.patch) || asks(k))
+            })
+    }
+
+    /// Whether the filter is "each of your opponents" and nothing else. An ability given with this
+    /// quality names those players as it is given; in "[objects] your opponents control" the "your"
+    /// is whoever controls the object that has the ability (CR 109.5).
+    #[cold]
+    pub fn is_of_opponents(&self) -> bool {
+        self.is_of_player() && self.reads_controller()
     }
 
     /// Whether an atom tests the player who protects the source (CR 310.9e),
@@ -440,6 +510,15 @@ impl Filter {
             && left > 0
         {
             n |= needs::of_atom(a.kind) | self.operand_needs(a.cmp);
+            if a.is_chosen_name() {
+                n |= atom::NAME_CHOSEN_NEEDS;
+            }
+            if a.kind == atom::CREWED && atom::crewed::names_event(a.value) {
+                n |= atom::crewed::EVENT_NEEDS;
+            }
+            if a.kind == atom::COMBAT_HISTORY {
+                n |= atom::combat_history::needs(a.value);
+            }
             (rest, left) = (tail, left - 1);
         }
         n
@@ -466,6 +545,9 @@ impl Filter {
             if code & flag != 0 {
                 let computed = i < self.ops_n && o.is_computed();
                 n |= if computed { needs::OPERANDS } else { needs::X };
+                if computed && o.of_target().is_some() {
+                    n |= needs::TARGETS;
+                }
             }
             (rest, i) = (tail, i + 1);
         }
@@ -523,8 +605,16 @@ impl Filter {
     pub fn with_reads(mut self) -> Self {
         let (mut chars, mut own, mut ctx) = self.clause_reads();
         for a in self.atoms.iter().take(usize::from(self.atoms_n)) {
-            let (ch, o, c) = atom::row(a.kind).reads;
+            let (ch, mut o, c) = atom::row(a.kind).reads;
+            // CR 700.9: a counter makes an object modified, and neither equipped nor enchanted.
+            if a.kind == atom::WORN && a.value & i16::from(atom::worn::MODIFIED) == 0 {
+                o &= !f::COUNTERS;
+            }
             (chars, own, ctx) = (chars | ch, own | o, ctx | c);
+        }
+        // CR 113.10, 613.1f: a keyword word is one the object has now, printed or given.
+        if self.asked_words() != 0 {
+            chars |= cf::CHARS_ABILITIES;
         }
         self.needs = self.atom_needs();
         self.chars_reads = chars;
@@ -564,6 +654,9 @@ pub struct Candidate {
     /// set and it is neither a token nor a copy (CR 903.3a, 707.2). Filled
     /// only for a filter that [reads it](Filter::reads_commander).
     pub commander: bool,
+    /// Whether it was cast ([`atom::WAS_CAST`]): `0` not cast, `1` cast by another player,
+    /// `2` cast by the controller it entered under. Filled beside `turn_history`, else `0`.
+    pub was_cast: u8,
     /// The seat it attacks, as a [`defender`] code (CR 508.1b) in the low
     /// nibble, and the seat it was declared against plus 1 (CR 508.7a) in the
     /// high one ([`defender::declared`]), and the [`defender::HAD_TO`] bit (CR
@@ -576,7 +669,8 @@ pub struct Candidate {
     pub printed: u8,
     /// Its per-object this-turn history flags (`turn_history` bits, facts 53..=56).
     pub turn_history: u8,
-    /// Object this candidate is attached to (`ObjRef::to_u32`, CR 301.5, 303.4), when `reads_attached`.
+    /// Object this candidate is attached to (`ObjRef::to_u32`, CR 301.5, 303.4), when `reads_attached`;
+    /// its [`base_size`](Self::base_size) instead when `reads_base_size`. No filter asks for both.
     pub attached_to: u32,
     /// Its [`atom::worn`] bits, filled when `reads_worn`, else 0.
     pub worn: u8,
@@ -586,10 +680,8 @@ pub struct Candidate {
     pub name: u32,
     /// Blocked-by bits ([`blocked_by`], CR 509.1h, 509.2), filled when `reads_blocked_by`.
     pub blocked_by: u8,
-    /// Seats it dealt any damage to this turn (CR 120.3a), when `reads_damage_seats`.
-    pub dealt_seats: u8,
-    /// Seats it dealt combat damage to this turn (CR 510.2), when `reads_damage_seats`.
-    pub dealt_combat_seats: u8,
+    /// Its [`atom::seat_history`] bits, filled when `reads_seat_history`, else 0.
+    pub seat_history: u8,
     /// Its [`atom::fact`] bits 0 to 15, filled beside `turn_history`, else 0.
     pub desig: u16,
     /// Host [`atom::host`] bits (CR 301.5, 303.4, 613), filled when `reads_host`, else 0.
@@ -597,9 +689,24 @@ pub struct Candidate {
 }
 
 impl Candidate {
-    /// Whether the stored fact number `n` ([`atom::fact`]) is set.
+    /// Its base power and toughness (CR 208.4b), for a filter that `reads_base_size`.
+    #[inline]
+    pub const fn base_size(&self) -> (i16, i16) {
+        (self.attached_to as i16, (self.attached_to >> 16) as i16)
+    }
+
+    /// Fills [`base_size`](Self::base_size).
+    #[inline]
+    pub const fn set_base_size(&mut self, (power, toughness): (i16, i16)) {
+        self.attached_to = power as u16 as u32 | (toughness as u16 as u32) << 16;
+    }
+
+    /// Whether fact number `n` ([`atom::fact`]) is set.
     #[inline]
     pub const fn fact(&self, n: i16) -> bool {
+        if n == atom::fact::ALONE {
+            return self.defender & defender::ALONE != 0;
+        }
         let all = self.desig as u32 | (self.turn_history as u32) << 16;
         all >> (n as u32 & 31) & 1 != 0
     }
@@ -614,6 +721,10 @@ pub struct FilterCx {
     pub controller: u8,
     /// The ability's source as an object reference (CR 113.7), 0 for none, read by [`atom::SOURCE`].
     pub source: u32,
+    /// The card the asking ability comes from ([`crate::spell::LINK_ORIGIN`]; CR 607.5), its tag with
+    /// bit 16 set; 0 for an ability of the source's own. Read by [`atom::EXILED_WITH`] and a
+    /// set of the cards exiled with the source ([`operand::kind::LINKED`]).
+    pub origin: u32,
     /// The object the ability's source is attached to now (CR 301.5, 303.4),
     /// 0 for none: a filter with no [`atom::ATTACHED`] atom never reads it.
     pub attached: u32,
@@ -629,6 +740,13 @@ pub struct FilterCx {
     /// 105.1), [`NO_CHOSEN_COLOUR`] for none: a filter with no
     /// [`atom::CHOSEN_COLOUR`] atom never reads it.
     pub chosen_colour: u8,
+    /// The bit number of the card type the ability's source chose as it entered (CR 607.2d), or
+    /// [`NO_CHOSEN_QUALITY`]: read by [`atom::CHOSEN_QUALITY`] alone, as is the next.
+    pub chosen_card_type: u8,
+    /// Whether it chose odd (1) or even (0), or [`NO_CHOSEN_QUALITY`].
+    pub chosen_parity: u8,
+    /// The card name chosen for the filter's source (its id, 0 for none; CR 201.4, 607.2d).
+    pub chosen_name: u32,
     /// The player who protects the ability's source (CR 310.9e), a seat, or
     /// [`NO_PROTECTOR`] for a source with no protector: a filter with no
     /// [`atom::PROTECTOR`] atom never reads it.
@@ -676,9 +794,15 @@ pub struct FilterCx {
     pub source_ref: host_ref::HostRef,
     /// Colour bits of the [`atom::COMMON_COLOUR`] set (CR 105.1), filled for a filter that reads it.
     pub common_colours: u8,
+    /// The player the ability's source chose as it entered (CR 607.2d), a seat, or
+    /// [`NO_CHOSEN_PLAYER`]: a filter with no [`atom::CHOSEN_PLAYER`] atom never reads it.
+    pub chosen_player: u8,
     /// The targeting object is a card judged as the spell it will be (CR
     /// 601.2c), so a protection quality that names spells reads it as one.
     pub proposed_spell: bool,
+    /// The target being tested can be a permanent on the battlefield (CR 108.4a):
+    /// a controller relation is then a pair rule of the target, not a graveyard owner's.
+    pub target_battlefield: bool,
 }
 
 #[inline(always)]

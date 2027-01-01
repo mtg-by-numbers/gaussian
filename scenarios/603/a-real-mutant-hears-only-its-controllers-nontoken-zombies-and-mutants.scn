@@ -1,0 +1,67 @@
+# ddfa5c7d: a Bear of p1 and a Mutant of p3 die, and nothing triggers; a Mutant of p1 dies, and it does.
+scenario a-real-mutant-hears-only-its-controllers-nontoken-zombies-and-mutants
+cites 603.6c
+source cr-rule 603.6c
+seats 4
+format commander
+tag player-choice oracle multiplayer
+def "Card A" oracle ddfa5c7d-bc47-43e0-9607-b3baa8e6a17d
+def "Card B" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle 94190aaf-db91-4a3c-a2a7-e90868e856ff
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p2 hand "Card B" as @k
+card p2 hand "Card B" as @k2
+mana p2 {2}{B}{B}{B}{B}
+card p1 battlefield "Card C" as @a
+card p3 battlefield "Card D" as @b
+card p1 battlefield "Card D" as @c
+card p1 hand "Card B" as @k3
+mana p1 {1}{B}{B}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @k target @a
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0
+zone @a graveyard
+
+[actions]
+p1 pass
+p2 cast @k2 target @b
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0
+zone @b graveyard
+
+[actions]
+p1 cast @k3 target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+rad p4 2

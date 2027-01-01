@@ -1,0 +1,39 @@
+# The creature that entered phases out before the trigger resolves: what it was is known, but it gets no counter
+# (CR 608.2h, 702.26b).
+scenario a-creature-that-phased-out-is-known-to-a-trigger-but-gets-nothing-from-it
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format vintage
+tag oracle trigger counters
+def "Card 1e0cdff3" oracle 1e0cdff3-3ec5-41fc-8053-f072bae156b3
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+autopay
+mana p1 {G}{G}{4}
+card p1 battlefield "Card 1e0cdff3" as @w
+card p1 hand "Stand-in Bear" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+
+[expect]
+new-object @c
+stack 1
+
+[actions]
+p1 op PHASE_OUT @c
+p1 pass
+p2 pass
+
+[expect]
+stack 0
+phased-out @c
+counter @c +1/+1 0

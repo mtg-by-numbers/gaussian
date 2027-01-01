@@ -1,0 +1,45 @@
+# r54-grub-melira-control
+scenario a-real-blight-is-offered-beside-a-creature-that-bars-nothing
+cites 701.68b
+source cr-rule 701.68b
+seats 4
+format commander
+tag oracle trigger multiplayer
+def "Stand-in 180286e4" oracle 180286e4-67fa-44d5-9e90-4a4e99c016a7
+def "Stand-in ec49dfcf" oracle ec49dfcf-d16d-4621-af4b-4a6f09043221
+
+[setup]
+card p1 battlefield "Stand-in 180286e4" as @g
+card p1 battlefield "Stand-in ec49dfcf" as @m
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+[actions]
+p1 op SET_FACE @g 0 0
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @g p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @m
+offered choose @g
+offered choose done
+
+[actions]
+p1 choose @m
+p1 choose p3
+[expect]
+counter @m -1/-1 1
+tokens p1 1

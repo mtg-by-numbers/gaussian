@@ -1,0 +1,52 @@
+# CR 708.5 (ruling 2024-02-02): 6afe9cc7's temporary look permission ends at cleanup, so
+# face-down creatures cast on the next turn are not revealed to p1; 6afe9cc7 can also be
+# cast face down via disguise.
+scenario a-real-face-down-look-ability-ends-at-cleanup-for-new-creatures
+cites 708.5
+source cr-rule 708.5
+seats 4
+format commander
+def "LookGolem" oracle 6afe9cc7-80e4-4607-8633-6013d96bd19c
+def "HiddenElf" oracle dfe51046-12db-4be8-a4b4-ffa6359cac15
+def "GreenLand" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+[setup]
+card p1 battlefield "LookGolem" as @golem
+card p2 hand "HiddenElf" as @later
+card p2 battlefield "GreenLand" as @g1
+card p2 battlefield "GreenLand" as @g2
+card p2 battlefield "GreenLand" as @g3
+mana p1 {2}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 end
+priority p1
+[actions]
+p1 activate @golem ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Advance through cleanup to p2's main1; the look permission has ended.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @later as face-down pay @g1 pay @g2 pay @g3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+not-known @later p1
+not-known @later p3
+known @later p2

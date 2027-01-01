@@ -1,0 +1,30 @@
+# In p2's upkeep p2 and p3 control two lands each: da77cf1b does not trigger.
+scenario a-real-enchantment-damages-nobody-while-two-players-control-as-many-lands
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag control players oracle multiplayer
+def "Card A" oracle da77cf1b-eaeb-4a60-aa16-a1217ce8b550
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @e
+card p3 battlefield "Card B" as @f
+card p3 battlefield "Card B" as @g
+card p2 battlefield "Card B" as @h
+card p2 battlefield "Card B" as @i
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 end
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+stack 0
+events TriggerPend 0
+life p2 40

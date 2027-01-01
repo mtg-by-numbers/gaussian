@@ -1,0 +1,41 @@
+# A gate land enters tapped when its controller declines to pay 3 life, and when another player
+# is chosen as the sole player with the most life, only that player's creatures cannot block the
+# targeted creature (CR 509.1b, 608.2d).
+scenario a-real-gate-enters-tapped-without-life-and-bars-sole-most-life-player
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format commander
+tag oracle
+def "Stand-in Gate" oracle 40eb9904-dea3-47cf-963a-04821f98ba64
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+life p1 20
+life p2 25
+life p3 35
+life p4 15
+card p1 hand "Stand-in Gate" as @gate
+card p1 battlefield "Stand-in Bear" as @att
+card p2 battlefield "Stand-in Bear" as @blk2
+card p3 battlefield "Stand-in Bear" as @blk3
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @gate
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @gate battlefield
+tapped @gate
+life p1 20

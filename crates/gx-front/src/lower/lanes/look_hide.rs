@@ -29,9 +29,6 @@ use gx_ir::filter::PlayerRef;
 use gx_ir::library::Library;
 use gx_ir::value::Value as Num;
 
-/// The parser kinds this lane lowers everywhere they appear: none.
-pub const KINDS: &[&str] = &[];
-
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),

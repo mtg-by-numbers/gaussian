@@ -1,0 +1,84 @@
+# Four seats. The creature of Oracle id 9c0a8412 enters and p1 may remove a counter from a target
+# permanent. A creature of p2 has two charge counters, a shield counter and a +1/+1 counter: p1, who
+# controls the ability, picks the kind as it resolves, among the kinds that are there and no other
+# (CR 608.2d). A second one enters in the same turn, when one kind is gone.
+scenario a-real-counter-of-a-kind-its-controller-picks-is-removed
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag counters choice oracle multiplayer
+def "Elf" oracle 9c0a8412-af9f-4a22-b462-e9b2d9bd04c6
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 hand "Elf" as @e
+card p1 hand "Elf" as @f
+card p2 battlefield "Bear" as @b counter charge 2 counter shield 1 counter +1/+1 1
+mana p1 {G}{G}{G}{G}
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @e
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose yes
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p1 choose
+offered choose shield
+offered choose charge
+offered choose +1/+1
+not-offered choose stun
+
+[actions]
+p1 choose shield
+
+[expect]
+counter @b shield 0
+counter @b charge 2
+counter @b +1/+1 1
+
+[actions]
+p1 cast @f
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+not-offered choose shield
+
+[actions]
+p1 choose charge
+
+[expect]
+counter @b charge 1
+counter @b +1/+1 1
+decision p1 priority main1

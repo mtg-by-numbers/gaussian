@@ -8,8 +8,8 @@
 //! The release states the exile as a `Move` to exile with result `r`, then a
 //! `ReturnAfter` naming that move's moved objects. `m1_thisway` resolves the
 //! `Transition` to the mover's effect index (an exile read only by this
-//! return); this lane lowers the return. Its `WhileOnBattlefield` duration is
-//! in `lower::kinds::LOWERED`; elsewhere it is for its reader to refuse. Any other duration or object refuses `shape:return after`.
+//! return); this lane lowers the return. Its `WhileOnBattlefield` duration
+//! elsewhere is for its reader to refuse. Any other duration or object refuses `shape:return after`.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
@@ -19,9 +19,6 @@ use crate::json::Value;
 use crate::lower::{kind, shape};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjRef, ObjSet};
-
-/// The parser kinds this lane lowers (joined to `lower::lowered`).
-pub const KINDS: &[&str] = &["Operation::ReturnAfter"];
 
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.

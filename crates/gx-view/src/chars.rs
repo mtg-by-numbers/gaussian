@@ -59,7 +59,8 @@ pub const SLOT_INPUTS: FacetSet = facet::ZONE
     | facet::COMBAT
     | facet::CONTROL_SINCE
     | facet::STACK
-    | facet::PILE;
+    | facet::PILE
+    | facet::STICKERS;
 
 // gx-state sets the slot's `chars` dirty-summary bit from exactly these facets
 // (03 "Incremental behaviour"); keep the two in step at compile time, as
@@ -85,6 +86,7 @@ const RLIST: usize = 16;
 /// eight-seat store's S (D17), the largest layout.
 const MAX_WORDS: usize = gx_state::store::n8::SET_WORDS;
 
+mod abilities;
 /// `ChEntry.flags` bits (06-ch-entry.toml).
 pub mod ch_flag;
 
@@ -98,22 +100,27 @@ mod apply;
 mod attacked;
 pub use attacked::Fight;
 pub(crate) mod base;
+pub use base::whole_mana_value;
 mod cda;
 pub mod chosen;
 mod cmdr;
 mod codec;
-mod colour;
+pub mod colour;
 mod commit;
 mod copy;
 pub mod count;
 mod dep;
 pub mod devotion;
+pub mod last_attack;
+pub mod pairs;
 pub mod party;
-pub(crate) use copy::{SETS_COLOUR, SETS_SIZE, defines};
 pub use copy::{
-    ability_face, copies, every_creature_type, face_of, face_of_patched, marked_single_faced,
-    printed_face, rewrites_abilities, single_faced_token, values_patched,
+    COPIED_ONE_FACE, COPIED_TWO_FACES, ability_face, copied, copies, every_creature_type,
+    face_mark_of, face_of, face_of_patched, is_back_face_up, is_transformed, marked_frontless,
+    marked_same_faces, marked_single_faced, own_mana_value, printed_face, rewrites_abilities,
+    same_faces_token, single_faced_token, two_faced, values_patched,
 };
+pub(crate) use copy::{SETS_COLOUR, SETS_CREATURE_TYPES, SETS_SIZE, defines, defines_below};
 pub(crate) use dep::{
     filters_by_controller as dep_filters_by_controller, reads_colours as dep_reads_colours,
     reads_control_source as dep_reads_control_source, reads_keywords as dep_reads_keywords,
@@ -124,13 +131,16 @@ pub(crate) use dep::{
 #[cfg(debug_assertions)]
 #[doc(hidden)]
 pub use dep::{refmode, trial_count};
-pub use pile_faces::{AbilityFaces, ability_faces, lower_faces};
+pub use pile_faces::{
+    AbilityFaces, ability_faces, field_faces, lower_ability_faces, lower_faces, value_faces,
+};
 mod keyword;
 mod level;
-pub use level::{casting_active, cda_active, level_of, record_active, rules_active};
+pub use level::{casting_active, cda_active, level_of, record_active, repl_active, rules_active};
 mod granted;
 pub use granted::{
-    high_water as granted_high_water, landwalks as granted_landwalks,
+    Kept, hexproofs as granted_hexproofs, high_water as granted_high_water,
+    keywords_of::Found as KeywordsFound, landwalks as granted_landwalks, landwalks_now,
     protections as granted_protections, protections_chosen as granted_protections_chosen,
     routines as granted_routines,
 };
@@ -142,18 +152,24 @@ pub use {granted::pool_writes, granted::records_read, members::words_visited};
 mod patch;
 mod pile_faces;
 mod protect;
-pub use protect::{face_entry, protected_by_value, protected_from, value_entry};
+pub(crate) use protect::removes;
+pub use protect::{
+    Given as ProtectionsGiven, face_entry, is_theirs, protected_by_value, protected_from,
+    protected_from_player, value_entry,
+};
 mod rules;
 pub use rules::{
     attack_player, block_reqs, cant_activate, cant_activate_of, cant_untap, combat_damage,
-    crew_bonus, ignore_defender, toughness_damage,
+    ignore_defender, toughness_damage,
 };
-mod scope;
+pub(crate) mod scope;
+pub mod shared;
 #[cfg(debug_assertions)]
 #[doc(hidden)]
 pub use scope::count::count_passes;
+pub use scope::entered;
 pub(crate) mod seed;
-pub use seed::{WIDE, board_reads_hand_or_stack, hand_stack_writes};
+pub use seed::{WIDE, board_reads_hand_or_stack, board_reads_zone, hand_stack_writes};
 mod subtype;
 mod trace;
 pub mod values;
@@ -170,22 +186,60 @@ pub use colour::colour_byte;
 use commit::commit;
 use keyword::keyword_counters_pass;
 pub use keyword::{
-    HEXPROOF_COLOUR_COUNTS, HEXPROOF_COLOURLESS, HEXPROOF_MONOCOLOURED, HEXPROOF_MULTICOLOURED,
-    LANDWALK_ARG, LANDWALK_BASIC_MASK, LANDWALK_VARIANT_SHIFT, PROTECTION_ARG, PROTECTION_CHOSEN,
-    PROTECTION_EVERYTHING, PROTECTION_FILTERED, PROTECTION_ID_ARG, TOXIC_ARG, WARD_ARG,
-    granted_filter_id, granted_landwalk_byte, has, kw, landwalk_variant, protection, with_keywords,
+    HEXPROOF_ARG, HEXPROOF_COLOUR_COUNTS, HEXPROOF_COLOURLESS, HEXPROOF_MONOCOLOURED,
+    HEXPROOF_MULTICOLOURED, HEXPROOF_TYPE_ARG, LANDWALK_ARG, LANDWALK_BASIC_MASK,
+    LANDWALK_VARIANT_SHIFT, PROTECTION_ARG, PROTECTION_CHOSEN, PROTECTION_EVERYTHING,
+    PROTECTION_FILTERED, PROTECTION_ID_ARG, TOXIC_ARG, WARD_ARG, WARD_LIFE, granted_filter_id,
+    granted_hexproof, granted_landwalk_byte, has, kw, landwalk_variant, protection, with_keywords,
 };
 use patch::{diff, patch_status};
+pub use scope::controller_has;
 use seed::seed;
 use sig::{field, of as sig_of, set_field};
 pub use subtype::{
-    candidate, creature_types_of, fill_counters, fill_face, fill_facts, fill_family,
-    fill_host_entry, fill_host_of, fill_printed, fill_worn, fill_worn_walk, filter_subtypes,
-    has_subtype, is_basic_land_set, keeps_abilities, of as subtypes, paid_options,
+    candidate, candidate_here, creature_types_of, face_family, families, fill_counters, fill_face,
+    fill_facts, fill_family, fill_host_entry, fill_host_of, fill_printed, fill_worn,
+    fill_worn_walk, filter_subtypes, has_subtype, is_basic_land_set, keeps_abilities,
+    of as subtypes, paid_options, worn_now,
 };
-pub use trace::{L6Step, base_size, face_up, has_layer6, layer6_trace};
+pub use trace::{
+    L6Step, Would, as_spell, base_size, face_down_given, face_up, has_layer6, layer6_trace,
+};
 
 // ---------------------------------------------------------------- read
+
+/// Layer-0 characteristics of a single component `comp` of the merged or melded permanent at slot
+/// `si`, keeping its battlefield zone and controller while reading `comp`'s own card, owner, and
+/// token/card status (CR 603.10a, 731.3, 713.8).
+#[cold]
+#[inline(never)]
+pub fn pile_component(
+    f: &Facts<'_>,
+    prog: &dyn Program,
+    si: usize,
+    comp: u32,
+    ctl: u8,
+) -> Option<ChEntry> {
+    use gx_state::event::emit::pile;
+    let raw = f.slots.get(si)?;
+    let mut slot = *raw;
+    let card = pile::comp_card(comp);
+    let is_token = pile::comp_flags(comp) & pile::COMP_TOKEN != 0;
+    slot.card = card;
+    slot.face = 0;
+    slot.base = crate::ce::part::copy_val::pack(card, 0, 0);
+    slot.pile = 0;
+    slot.set_owner(pile::comp_owner(comp));
+    slot.set_controller(ctl);
+    slot.ctl_base = 0;
+    slot.status &= !(gx_state::zone::status::TOKEN | gx_state::zone::status::FACE_DOWN);
+    if is_token {
+        slot.status |= gx_state::zone::status::TOKEN;
+    }
+    let mut e = ChEntry::ZERO;
+    base::write_base_slot(f, prog, si, &slot, false, &mut e);
+    Some(e)
+}
 
 /// Slot `slot`'s current entry (pull first). `trig_index`, `repl_index` and
 /// `sba_cand`'s object checks read through this and the helpers below.
@@ -234,6 +288,14 @@ pub(crate) fn zone_of(chars: &[u8], slot: usize) -> u8 {
 /// The entry a 56-byte copy holds (an LKI record's `chars_copy`, D17).
 pub fn from_bytes(b: &[u8]) -> ChEntry {
     entry_at(b, 0)
+}
+
+/// `e` as an object the player `seat` controls (CR 108.4).
+pub fn controlled_by(e: &mut ChEntry, seat: u8) {
+    e.set_controller(seat);
+    let mut s = sig_of(e);
+    set_field(&mut s, sig::CTL, 8, 1 << (seat & 7));
+    e.signature = s.to_le_bytes();
 }
 
 /// The entry of an object of which no more is known than these (CR 608.2h): its `copy` word, the
@@ -343,12 +405,17 @@ where
 
 /// Who controls effect `e` (the record's controller, or the source's chars controller).
 fn effect_controller(f: &Facts<'_>, walk: &[ChEntry], e: &CeEntry) -> u8 {
+    controller_of(f, e, |s| walk.get(s).map_or(0, |w| w.controller()))
+}
+
+/// [`effect_controller`] where `of` says who controls the object in a slot.
+#[inline]
+fn controller_of(f: &Facts<'_>, e: &CeEntry, of: impl FnOnce(usize) -> u8) -> u8 {
     // Engine point (CR 109.5): wrong, "you" of a resolved effect is its source's controller now.
     if e.record != ce::NO_RECORD && !gx_state::mutant::on("live-effect-follows-its-source") {
         return f.ce.get(e.record as usize).map_or(0, |r| r.controller());
     }
-    let src = e.src as u16 as usize;
-    walk.get(src).map_or(0, |w| w.controller())
+    of(e.src as u16 as usize)
 }
 
 struct Walk<'w, 'f> {
@@ -366,6 +433,8 @@ struct Walk<'w, 'f> {
     /// Effect ids holding a fixed member set, by set index - 1.
     fixed: [u16; 63],
     nfixed: usize,
+    /// The names stickers made in this walk ([`ce::sticker::name`]).
+    names: Option<ce::sticker::Made>,
     /// Whether any static's scope carries a program filter, read once per
     /// walk (06 "Static scopes").
     pfs: bool,
@@ -399,15 +468,31 @@ struct Walk<'w, 'f> {
     visit: Option<trace::Visit<'w>>,
 }
 
+/// The members an effect keeps from its first part on (CR 613.6).
+#[derive(Clone, Copy)]
+enum Fixed {
+    /// A member set, by index in `Walk::sets`.
+    Set(usize),
+    /// One object.
+    Object(usize),
+}
+
 impl Walk<'_, '_> {
-    /// After layer 7b, tells a [`base_size`] trace the size its slot has (CR 208.4b).
+    /// After layer 7b, tells a [`base_size`] trace the size its slot has, and keeps every size a
+    /// filter may ask for (CR 208.4b).
     #[inline]
-    fn note_base_after(&mut self, l: u8) {
-        if l == layer::L7B
-            && let Some(trace::Visit::Base(target, out)) = self.visit.as_mut()
-        {
+    fn note_base_after(&mut self, l: u8) -> Result<(), DeriveError> {
+        if l != layer::L7B {
+            return Ok(());
+        }
+        if self.prog.rare() & gx_prog::rare::BASE_SIZE != 0 {
+            let set = self.sets.get(..self.words).unwrap_or(&[]);
+            granted::note_sizes(self.grants, self.prog, self.walk, set)?;
+        }
+        if let Some(trace::Visit::Base(target, out)) = self.visit.as_mut() {
             trace::note_base(self.walk, *target, out);
         }
+        Ok(())
     }
 
     /// Entry of slot `si`: walked if in R, else committed `chars`.
@@ -423,15 +508,89 @@ impl Walk<'_, '_> {
     #[inline]
     pub(super) fn entries(&self) -> scope::entries::Entries<'_> {
         let r = self.sets.get(..self.words).unwrap_or(&[]);
-        scope::entries::Entries::Walk(self.walk, self.chars, r)
+        scope::entries::Entries::Walk(self.walk, self.chars, r, self.grants)
     }
 
-    fn fixed_set(&self, effect: u16) -> Option<usize> {
-        self.fixed
-            .get(..self.nfixed)?
-            .iter()
-            .position(|&x| x == effect)
-            .map(|i| i + 1)
+    /// The members of `e`'s effect, once it has started (CR 613.6); `None` before, and for an
+    /// effect whose scope is read anew.
+    fn fixed(&self, e: &CeEntry) -> Option<Fixed> {
+        if !derive::has(self.started, e.effect as usize) {
+            return None;
+        }
+        let sets = self.fixed.get(..self.nfixed)?;
+        match sets.iter().position(|&x| x == e.effect) {
+            Some(i) => Some(Fixed::Set(i + 1)),
+            None => self.own_object(e).map(Fixed::Object),
+        }
+    }
+
+    /// The set of member set `k`, below the walk's words.
+    fn fixed_words(&self, k: usize) -> Option<&[u32]> {
+        self.sets.get(k * self.stride..k * self.stride + self.words)
+    }
+
+    /// Whether `o` is a member of `fixed`.
+    pub(super) fn fixed_has(&self, fixed: Fixed, o: usize) -> bool {
+        match fixed {
+            Fixed::Set(k) => self.fixed_words(k).is_some_and(|s| derive::has(s, o)),
+            Fixed::Object(own) => own == o,
+        }
+    }
+
+    /// The one object an ability granted to it reaches by all its parts (CR 113.10a): such an
+    /// effect needs no member set, however many objects have the ability.
+    fn own_object(&self, e: &CeEntry) -> Option<usize> {
+        let granted = flag::GRANTED | flag::MULTI;
+        if e.flags & granted != granted || e.scope != gx_state::event::emit::ce_scope::NONE {
+            return None;
+        }
+        let gs = self.prog.granted_static(e.routine)?;
+        let own =
+            |j| ce::part_of(self.prog, e.routine, j).is_none_or(|p| p.filter.self_only || p.cda);
+        (0..gs.parts)
+            .all(own)
+            .then(|| self.f.resolve(e.src))
+            .flatten()
+    }
+
+    /// Keeps `mem`, the members of `e` as its first part applies, for its later parts (CR 613.6).
+    /// An effect that reaches its own object alone is remembered by the entry; one whose object is
+    /// no member at its first part keeps its empty set.
+    fn keep_members(&mut self, e: &CeEntry, mem: &[u32]) -> Result<(), DeriveError> {
+        let named =
+            |o| self.fixed_words(0).is_some_and(|r| !derive::has(r, o)) || derive::has(mem, o);
+        if self.own_object(e).is_some_and(named) {
+            return Ok(());
+        }
+        if self.nfixed + usize::from(self.made.sets) >= self.fixed.len() {
+            return Err(DeriveError::Capacity(ID));
+        }
+        let k = self.nfixed + 1;
+        let dst = self
+            .sets
+            .get_mut(k * self.stride..k * self.stride + mem.len())
+            .ok_or(DeriveError::Mismatch)?;
+        dst.copy_from_slice(mem);
+        if let Some(slot) = self.fixed.get_mut(self.nfixed) {
+            *slot = e.effect;
+        }
+        self.nfixed += 1;
+        Ok(())
+    }
+
+    /// The part `p` of a name sticker's entry `e` with the name its object has with it (CR 612.9).
+    #[cold]
+    #[inline(never)]
+    fn stickered_name(&mut self, p: &Part, e: &CeEntry) -> Result<Part, DeriveError> {
+        let of = self.f.resolve(e.src).and_then(|si| self.walk.get(si));
+        let Some(now) = of.map(|x| x.name) else {
+            return Ok(*p);
+        };
+        let name = ce::sticker::name((self.f, self.prog), &mut self.names, e.text_map, now)?;
+        Ok(Part {
+            arg: name.into(),
+            ..*p
+        })
     }
 
     /// Applies `e` to its members in R. More than 63 started multi-part
@@ -449,32 +608,19 @@ impl Walk<'_, '_> {
             return Ok(());
         }
         let started = derive::has(self.started, e.effect as usize);
-        let fixed = started.then(|| self.fixed_set(e.effect)).flatten();
+        let fixed = self.fixed(e);
         // CR 611.2c: locked-scope records (`e.scope != NONE`) already keep
         // immutable members in `e.scope` or `f.locked`; only dynamic-scope
         // multi-part effects need per-walk fixed-member storage (CR 613.6).
         let record_new = !started
             && e.flags & flag::MULTI != 0
             && e.scope == gx_state::event::emit::ce_scope::NONE;
-        if record_new && self.nfixed + usize::from(self.made.sets) >= self.fixed.len() {
-            return Err(DeriveError::Capacity(ID));
-        }
         let w = self.words;
         let mem = mem_buf.get_mut(..w).ok_or(DeriveError::Mismatch)?;
         mem.fill(0);
         self.members(e, &p, fixed, mem);
         if record_new {
-            let k = self.nfixed + 1;
-            let stride = self.stride;
-            let dst = self
-                .sets
-                .get_mut(k * stride..k * stride + w)
-                .ok_or(DeriveError::Mismatch)?;
-            dst.copy_from_slice(mem);
-            if let Some(slot) = self.fixed.get_mut(self.nfixed) {
-                *slot = e.effect;
-            }
-            self.nfixed += 1;
+            self.keep_members(e, mem)?;
         }
         // One branch per entry, not per member: the trace reports a layer-6
         // entry once, with the member set the walk fixed for it (613.6).
@@ -484,11 +630,11 @@ impl Walk<'_, '_> {
             visit(L6Step::new(&p, derive::has(mem, *target), (e.src, e.ts)));
         }
         let ctl = effect_controller(self.f, self.walk, e);
-        if p.op.is_pt_count() || p.op == Op::GrantActivatedOf {
-            if p.op == Op::GrantActivatedOf {
-                self.grant_of_set(&p, mem, ctl, e)?;
-            } else {
-                self.apply_mod_pt_count(&p, mem, ctl, e);
+        if p.op.is_pt_count() || p.op.is_of_set() {
+            match p.op {
+                Op::GrantActivatedOf => self.grant_of_set(&p, mem, ctl, e)?,
+                Op::GrantKeywordsOf => self.grant_keywords_of(&p, mem, ctl, e)?,
+                _ => self.apply_mod_pt_count(&p, mem, ctl, e),
             }
             derive::put(self.started, e.effect as usize, true);
             return Ok(());
@@ -514,22 +660,33 @@ impl Walk<'_, '_> {
         // the trial apply (`chars::dep`) never acts on it.
         // CR 607.2a, 607.2d, 613.1d-f, 613.4b: resolve linked/choice parts once.
         let Some((p, prot_marks)) = ce::linked::part_of(self.f, self.prog, e.src, &p)
-            .and_then(|p| chosen::resolve_part(self.f, e.src, &p))
+            .and_then(|p| chosen::resolve_part(self.f, e.src, &p, ctl))
         else {
             derive::put(self.started, e.effect as usize, true);
             return Ok(());
         };
+        let p = match (p.op, e.text_map) {
+            (Op::SetName, 1..) => self.stickered_name(&p, e)?,
+            _ => p,
+        };
         let grants = granted::grant_for(self.prog, p.op, p.arg as u16, (e.src, e.ts));
         let prot =
             matches!(p.op, Op::AddKeywords | Op::RemoveKeywords) && p.arg & kw::PROTECTION != 0;
-        let walk =
-            matches!(p.op, Op::AddKeywords | Op::RemoveKeywords) && p.arg & kw::LANDWALK != 0;
-        let pr = prot.then_some((p.op, p.arg, prot_marks));
-        let wk = walk.then_some((p.op, p.arg));
+        let pr = prot.then(|| {
+            let id = (p.op == Op::AddKeywords).then(|| keyword::granted_filter_id(p.arg));
+            let kept = granted::Kept::of(self.prog, id.flatten(), e.src);
+            let named = |m| {
+                let seat = granted::seat_named(self.prog, id.flatten(), Some(m), ctl);
+                (m, seat)
+            };
+            (p.op, p.arg, prot_marks.map(named), kept)
+        });
+        let named = granted::quality(p.op, p.arg);
         for o in derive::members(mem) {
             let Some(x) = self.walk.get_mut(o) else {
                 continue;
             };
+            let named = named.map(|q| (q, has(x, kw::HEXPROOF_FROM)));
             match (p.op, regs) {
                 (Op::Copy, Some(r)) => copy::apply(self.prog, self.f, (Some(o), x), r),
                 (Op::Copy, None) => {}
@@ -542,7 +699,7 @@ impl Walk<'_, '_> {
                 }
                 _ => apply(&p, x, (ctl, self.f.left), regs),
             }
-            granted::record(self.grants, o, grants, pr, wk)?;
+            granted::record(self.grants, o, grants, pr, named)?;
         }
         if grants.is_some() {
             self.on_grant_op(p.op, p.arg as u16, mem, e.ts)?;
@@ -655,10 +812,22 @@ pub(super) fn walk_layers<'a>(
                 visit.as_mut(),
             )?;
         }
+        if r.facts.any_part() {
+            let set = r.work.sets.get(..r_words).unwrap_or(&[]);
+            granted::components(
+                (r.facts, r.prog),
+                (&*r.work.walk, set),
+                r.work.grants,
+                visit.as_mut(),
+            )?;
+        }
         if let Some(trace::Visit::Base(target, out)) = visit {
             trace::note_base(r.work.walk, target, out);
         }
         let set = r.work.sets.get(..r_words).unwrap_or(&[]);
+        if r.prog.rare() & gx_prog::rare::BASE_SIZE != 0 {
+            granted::note_sizes(r.work.grants, r.prog, r.work.walk, set)?;
+        }
         keyword_counters_pass(r.facts, r.work.walk, set, 0, u64::from(u32::MAX) + 1);
         counter_pt_pass(r.facts, r.work.walk, set);
         return Ok(());
@@ -674,6 +843,7 @@ pub(super) fn walk_layers<'a>(
         stride,
         fixed: [0; 63],
         nfixed: 0,
+        names: None,
         pfs: r.prog.has_part_filters(),
         declined: [0; 16],
         ndeclined: 0,
@@ -744,6 +914,10 @@ fn copy_pass(
         let set = w.sets.get(..w.words).unwrap_or(&[]);
         copy::give_abilities(w.f, w.prog, (w.walk, set), w.grants, w.visit.as_mut())?;
     }
+    if w.f.any_part() {
+        let set = w.sets.get(..w.words).unwrap_or(&[]);
+        granted::components((w.f, w.prog), (w.walk, set), w.grants, w.visit.as_mut())?;
+    }
     Ok(n)
 }
 
@@ -804,7 +978,7 @@ fn walk_entries(
         if l == layer::L6 {
             w.keyword_counters(kw_from, u64::from(u32::MAX) + 1);
         }
-        w.note_base_after(l);
+        w.note_base_after(l)?;
         if l == layer::L7C {
             w.counter_pt();
         }

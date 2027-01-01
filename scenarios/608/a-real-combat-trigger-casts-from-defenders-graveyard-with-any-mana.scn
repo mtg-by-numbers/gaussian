@@ -1,0 +1,57 @@
+# Four seats (CR 608.2g, 609.4b): a real {B} creature (Oracle id
+# 7bc4c7e2-6758-4a85-84e7-03ab93981106) deals combat damage to p2; its trigger targets a
+# green creature card in p2's graveyard. During the combat damage step (ignoring sorcery
+# timing), p1 casts that green creature using only black mana (mana of any type) and
+# controls it on the battlefield.
+scenario a-real-combat-trigger-casts-from-defenders-graveyard-with-any-mana
+cites 608.2g 609.4b
+source cr-rule 609.4b
+seats 4
+format commander
+tag cast trigger graveyard combat any-mana oracle multiplayer
+def "Grave Rogue" oracle 7bc4c7e2-6758-4a85-84e7-03ab93981106
+def "Green Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Plain Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+turn p1 main1
+card p1 battlefield "Grave Rogue" as @rogue
+card p1 battlefield "Plain Field" as @plains
+card p2 graveyard "Green Elf" as @elf
+card p1 library "Plain Field" x 5
+card p2 library "Plain Field" x 5
+card p3 library "Plain Field" x 5
+card p4 library "Plain Field" x 5
+autopay
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @rogue p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @elf
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @elf
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @elf battlefield
+controller @elf p1
+life p2 39

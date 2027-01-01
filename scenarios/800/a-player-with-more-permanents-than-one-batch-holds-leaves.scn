@@ -1,0 +1,30 @@
+# p2 leaves the game with 340 creatures, more than one batch of events holds. All of them are gone (CR 800.4a), and the
+# game goes on with p1.
+scenario a-player-with-more-permanents-than-one-batch-holds-leaves
+cites 800.4
+source cr-rule 800.4
+seats 4
+format commander
+tag oracle multiplayer concede target
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Card B" x 340
+card p3 battlefield "Card B" as @d
+card p1 library "Filler Card" x 12
+card p2 library "Card B" x 99
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p2 concede
+
+[expect]
+decision p1 priority main1
+lost p2
+count p2 battlefield 0
+count p2 library 0
+zone @d battlefield
+count p3 battlefield 1

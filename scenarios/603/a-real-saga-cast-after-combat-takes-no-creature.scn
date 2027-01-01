@@ -1,0 +1,43 @@
+# CR 603.7b: the first chapter of a real Saga (Oracle id 22249955) resolves after the combat of the turn. No combat
+# begins again in it, and at the one of the next turn p2 keeps the creature.
+scenario a-real-saga-cast-after-combat-takes-no-creature
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag saga control delayed oracle multiplayer
+def "Stand-in Saga" oracle 22249955-0741-470e-bc2b-f32d4510849b
+def "Stand-in Beast" oracle 0ee14128-3bec-4b65-8ee4-619337d4ed45
+
+[setup]
+card p1 hand "Stand-in Saga" as @s
+card p2 battlefield "Stand-in Beast" as @b
+mana p1 {2}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @b 4
+
+[actions]
+p1 pass-to p2 begin-combat
+
+[expect]
+stack 0
+controller @b p2

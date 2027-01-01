@@ -13,7 +13,11 @@ pub(super) fn worn_scoped(prog: &dyn Program, ents: &[u8], n: usize) -> bool {
     prog.has_part_filters()
         && (0..n).any(|i| {
             let e = entry_from_bytes(entry_at_bytes(ents, i));
-            scope_filter(prog, &e)
-                .is_some_and(|f| f.reads_worn() || f.reads_host() || f.reads_blocked_by())
+            scope_filter(prog, &e).is_some_and(|f| {
+                f.reads_worn()
+                    || f.reads_host()
+                    || f.reads_blocked_by()
+                    || f.holds(gx_prog::filter::atom::CONTROLLER_HAS)
+            })
         })
 }

@@ -1,0 +1,37 @@
+scenario a-triggered-ability-of-3c18113f-triggers-and-shows-counters-and-life-and-where-cards-go
+cites 715.2
+source cr-rule 715.2
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 3c18113f-8d1e-4c63-a759-8cfc94e90876
+
+[setup]
+card p1 battlefield "Card A" as @c1 counter lore 2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 draw
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c1 lore 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 20
+zone @c1 graveyard
+count p1 battlefield 1

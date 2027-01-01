@@ -558,3 +558,64 @@ fn hidden_all_unpinned_tracks_riders_links_and_move_rows() {
     );
 }
 
+/// CR 718.2: an Attraction deck is dealt among its own cards. In every world each holds the cards it held, no hand or
+/// library has one of them, and their order is not always the true one.
+#[test]
+fn an_attraction_deck_is_dealt_apart() {
+    const FIRST: u16 = 100;
+    let mut rng = 0x6a09_e667_f3bc_c909u64;
+    let mut w = Box::new(Scratch::ZERO);
+    let (mut sr, mut used) = (SeatRoot::new(), Redeal::new());
+    let deck = |g: &St, s: usize| -> Vec<u16> {
+        let z = zone::attraction_deck(s);
+        let mut v: Vec<u16> = g
+            .slots
+            .iter()
+            .filter(|x| x.zone == z)
+            .map(|x| x.card)
+            .collect();
+        v.sort_unstable();
+        v
+    };
+    let cards = |g: &St| -> Vec<u16> { g.slots.iter().map(|x| x.card).collect() };
+    let mut mixed = 0;
+    for b in 0..8u32 {
+        let (mut g, mut d) = board(&mut rng, false);
+        let mut at = u32::from(g.header.slot_high);
+        for s in 0..N as u32 {
+            for i in 0..5 {
+                let card = u32::from(FIRST) + 10 * s + i;
+                let to = pack_dest(zone::attraction_deck(s as usize), Pos::Bottom);
+                let ev = Event::zone_move(0, at, to, Cause::Create).with_b(card | s << 24);
+                emit::emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).expect("emit");
+                at += 1;
+            }
+        }
+        pull(&g, &mut d, &mut w);
+        for seat in 0..N as u8 {
+            sr.of((&g, &d), seat, Lists::Exact, &Prog, &mut w)
+                .expect("seat root");
+            for k in 0..4 {
+                let ws = world_seed(u64::from(b), k) ^ u64::from(seat);
+                let (mut ag, mut ad) = (Box::new(St::EMPTY), Box::new(Dv::ZERO));
+                let (mut bg, mut bd) = (Box::new(St::EMPTY), Box::new(Dv::ZERO));
+                used.world(&g, &d, &mut ag, &mut ad, seat, ws)
+                    .expect("world");
+                used.world_of(&sr, &mut bg, &mut bd, seat, ws)
+                    .expect("world of the root");
+                for x in [&ag, &bg] {
+                    assert!(
+                        (0..N).all(|s| deck(x, s) == deck(&g, s)),
+                        "board {b} seat {seat}"
+                    );
+                    let high = usize::from(g.header.slot_high) - 5 * N;
+                    mixed += u32::from(cards(x)[high..] != cards(&g)[high..]);
+                }
+            }
+        }
+    }
+    assert!(
+        mixed > 100,
+        "{mixed} of 256 worlds have an Attraction deck in another order"
+    );
+}

@@ -155,3 +155,31 @@ fn packed_arrays_reopen_as_the_same_table() {
     }
     assert_eq!(armed.disarm(), 0);
 }
+
+/// CR 201.2a, 709.4a: objects with one or two names have the same name if they have one in common;
+/// an object with none has the same name as nothing.
+#[test]
+fn objects_share_a_name_by_either_of_their_names() {
+    use gx_prog::table::name::{both, each, shares};
+    let words = [0, 1, 2, 3, both(1, 2), both(2, 1), both(2, 3), both(3, 4), both(0, 2)];
+    for a in words {
+        for b in words {
+            let common = each(a).iter().any(|&n| n != 0 && each(b).contains(&n));
+            assert_eq!(shares(a, b), common, "{a:#x} {b:#x}");
+        }
+    }
+}
+
+/// CR 201.2b: of two objects that share a name the one with one name stays, whichever is asked
+/// first, so that (left, both, right) and (both, left, right) are two different names each.
+#[test]
+fn an_object_with_one_name_stays_beside_one_with_two() {
+    use gx_prog::table::name::{both, shares, stays};
+    let (left, right, whole) = (both(3, 0), both(7, 0), both(3, 7));
+    for first in [true, false] {
+        assert!(stays(left, whole, first) && !stays(whole, left, first));
+        assert_eq!(stays(left, left, first), first);
+        assert_eq!(stays(whole, whole, first), first);
+    }
+    assert!(!shares(left, right));
+}

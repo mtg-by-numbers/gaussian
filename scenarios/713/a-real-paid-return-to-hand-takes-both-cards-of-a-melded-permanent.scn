@@ -1,0 +1,57 @@
+# cb029c0f-b08a-4952-b236-8166b9f17119 lets you pay {1}{W} when a creature is put into your graveyard from the battlefield; if you do, return that card
+# to your hand. When a melded permanent dies and you pay {1}{W}, both cards return to your hand (CR 713.8c, 118.12).
+scenario a-real-paid-return-to-hand-takes-both-cards-of-a-melded-permanent
+cites 713.8c 118.12
+source cr-rule 713.8c
+seats 4
+format commander
+tag meld zones trigger oracle multiplayer
+def "Meld Land" oracle 0e735ba6-7fd1-4d12-b20c-21525dc1e2b5
+def "Meld Partner" oracle 7cb29569-48e1-4782-9906-fad155ebfafe
+def "Whole Beast" oracle f4905c40-003e-4992-b8d7-3f07ba09c686
+def "Strike Spell" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Dawn Sigil" oracle cb029c0f-b08a-4952-b236-8166b9f17119
+
+[setup]
+card p1 battlefield "Meld Land" as @land
+card p1 battlefield "Meld Partner" as @part
+await @whole "Whole Beast"
+card p1 battlefield "Dawn Sigil" as @sigil
+card p2 hand "Strike Spell" as @s
+mana p1 {W}{W}{U}{U}{B}{B}{R}{R}{G}{G}{9}
+mana p2 {W}{W}{U}{U}{B}{B}{R}{R}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @land ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @part
+p1 pass
+p2 cast @s target @whole
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @land graveyard
+zone @part graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @land hand
+zone @part hand

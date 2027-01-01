@@ -42,6 +42,7 @@ pub mod ravenous;
 pub mod reconfigure;
 pub mod recover;
 pub mod scavenge;
+mod soulbond;
 pub mod transfigure;
 pub mod transmute;
 pub mod unearth;
@@ -60,6 +61,7 @@ pub const MECHANICS: &[&str] = &[
     "Sunburst",
     "Riot",
     "Cascade",
+    "Ripple",
     "Bloodthirst",
     "Casualty",
     "Bargain",
@@ -74,6 +76,9 @@ pub const MECHANICS: &[&str] = &[
     "Escape",
     "Champion",
     "Enlist",
+    "Soulbond",
+    "LivingMetal",
+    "Haunt",
 ];
 
 /// The lowering of mechanic `name` (`x` is the node's `args`), or `None`
@@ -100,11 +105,10 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         // Never one ability: their own modules make their abilities
         // (`dedup::push_ability`). CR 702.45a (two triggers); 702.58a, 702.44a,
         // 702.32a, 702.156a, 702.63a-b (entry counters and triggers); 702.153a,
-        // 702.166a, 702.56a, 702.78a (an optional cost, a cast trigger); 702.72a.
+        // 702.166a, 702.56a, 702.78a (an optional cost, a cast trigger); 702.72a, 702.95a.
         "Bushido" | "Graft" | "Sunburst" | "Fading" | "Ravenous" | "Vanishing"
-        | "VanishingEnters" | "Casualty" | "Bargain" | "Replicate" | "Conspire" | "Champion" => {
-            Err(refused())
-        }
+        | "VanishingEnters" | "Casualty" | "Bargain" | "Replicate" | "Conspire" | "Champion"
+        | "Soulbond" | "Haunt" => Err(refused()),
         // CR 702.154a: the optional cost to attack; the engine's own trigger
         // follows it.
         "Enlist" if unit => Ok(enlist()),
@@ -120,9 +124,25 @@ pub(super) fn mechanic(name: &str, x: &Value) -> Option<Result<Ability, Refusal>
         "BattleCry" if unit => Ok(battle_cry()),
         // CR 702.85a: the spell's own cast trigger.
         "Cascade" if unit => Ok(cascade::cascade()),
-        "ForMirrodin" | "JobSelect" | "Fabricate" | "Mentor" | "BattleCry" | "Cascade" => {
-            Err(refused())
-        }
+        // CR 702.60a: ripple is a cast trigger of the spell too.
+        "Ripple" if plain => amount(x).map(cascade::ripple).ok_or_else(refused),
+        "Ripple" => Err(refused()),
+        // CR 702.161a: during your turn, this permanent is an artifact creature in addition to its other types.
+        "LivingMetal" if unit => Ok(Ability::Static(StaticAbility {
+            scope: Scope::This,
+            changes: vec![Change::Cda(Box::new(gx_ir::cda::Cda {
+                change: gx_ir::cda::CdaChange::AddTypes(vec![
+                    CardType::Artifact,
+                    CardType::Creature,
+                ]),
+                cda: false,
+            }))],
+            // Wrong compile (scenario mutant, CR 702.161a): it is one on every turn.
+            cond: (!toggle::on("living-metal-always-creature"))
+                .then_some(gx_ir::statics::StaticCond::DuringYourTurn),
+        })),
+        "ForMirrodin" | "JobSelect" | "Fabricate" | "Mentor" | "BattleCry" | "Cascade"
+        | "LivingMetal" => Err(refused()),
         _ => return sibling(name, x),
     })
 }
@@ -160,7 +180,7 @@ fn later(name: &str, x: &Value) -> Option<Result<Ability, Refusal>> {
         .or_else(|| mayhem::mechanic(name, x))
 }
 
-/// The abilities of a printed bushido, casualty or fading ability `a`, which lower to
+/// The abilities of a printed bushido, casualty, fading or soulbond ability `a`, which lower to
 /// several (`dedup::push_ability`), or `None` when `a` is none of them.
 pub fn cost_and_triggers(
     a: &Value,
@@ -169,12 +189,14 @@ pub fn cost_and_triggers(
     bushido::abilities(a)
         .or_else(|| casualty::abilities(a))
         .or_else(|| bargain::abilities(a))
+        .or_else(|| crate::lower::casting::paid_less_rules(a))
         .or_else(|| replicate::abilities(a))
         .or_else(|| conspire::abilities(a, face))
         .or_else(|| ent_counters::abilities(a))
         .or_else(|| ravenous::abilities(a))
         .or_else(|| vanishing::abilities(a))
         .or_else(|| champion::abilities(a))
+        .or_else(|| soulbond::abilities(a))
 }
 
 /// Whether this module or its child lowers mechanic `m`.
@@ -262,6 +284,7 @@ fn equip_token(
             pt: Some(pt),
             abilities: Vec::new(),
             back: None,
+            tapped: false,
         },
     });
     let effect = if toggle::on(wrong) {
@@ -302,6 +325,7 @@ fn fabricate(n: i32) -> Ability {
             pt: Some((1, 1)),
             abilities: Vec::new(),
             back: None,
+            tapped: false,
         },
     }));
     let counters = counter(ObjRef::Source, n);

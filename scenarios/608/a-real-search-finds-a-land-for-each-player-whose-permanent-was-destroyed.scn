@@ -1,0 +1,63 @@
+# Four seats. An arrival destroys the artifacts and enchantments and finds one land for each player
+# who lost one or more (CR 608.2h). p2 loses two artifacts and p3 one, and p4 had none: two players,
+# so two lands and not three.
+scenario a-real-search-finds-a-land-for-each-player-whose-permanent-was-destroyed
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger destroy search land oracle multiplayer players
+def "Sand Wurm" oracle 155ee70b-898c-472f-a5e7-71f14da94894
+def "Old Relic" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+tape shuffle p1 10 9 8 7 6 5 4 3 2 1
+card p1 hand "Sand Wurm" as @x
+card p2 battlefield "Old Relic" as @a
+card p2 battlefield "Old Relic" as @b
+card p3 battlefield "Old Relic" as @c
+card p1 library "Green Wood" as @l1
+card p1 library "Green Wood" as @l2
+card p1 library "Green Wood" as @l3
+card p1 library "Moss Bear" as @bear
+mana p1 {6}{G}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+zone @b graveyard
+zone @c graveyard
+offered choose @l1
+offered choose @l2
+offered choose @l3
+not-offered choose @bear
+
+[actions]
+p1 choose @l1
+p1 choose @l2
+
+[expect]
+decision p1 priority main1
+zone @l1 battlefield
+zone @l2 battlefield
+zone @l3 library
+tapped @l1
+tapped @l2

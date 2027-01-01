@@ -1,0 +1,53 @@
+# Oracle id 0f0282c6-aceb-4879-8ec8-482d0501204a: the last chapter has a card name chosen; the Saga is sacrificed, and later in the
+# turn a creature with that name deals combat damage to a player, which draws a card, and one with another name draws none
+# (CR 603.7c, 714.4).
+scenario a-real-delayed-trigger-hears-only-creatures-of-the-name-chosen-as-it-was-made
+cites 603.7c 201.2a
+source cr-rule 603.7c
+seats 4
+format commander
+tag names decision oracle
+def "Chapters" oracle 0f0282c6-aceb-4879-8ec8-482d0501204a
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Chapters" as @saga counter lore 2
+card p1 battlefield "Card B" as @yes
+card p1 battlefield "Card D" as @no
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @saga lore 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose "Card B"
+
+[expect]
+zone @saga graveyard
+count p1 hand 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @yes p2
+p1 attack @no p3
+p1 pass-to p1 main2
+
+[expect]
+count p1 hand 1

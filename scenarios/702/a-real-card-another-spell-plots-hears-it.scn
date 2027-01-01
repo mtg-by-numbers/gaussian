@@ -1,0 +1,48 @@
+# CR 702.170d, 702.170a. A spell (Oracle id 41246140) exiles a card its controller looks at, and that card becomes
+# plotted. It is the card with Oracle id 6a0a7b02, which deals its 2 damage as if its owner had plotted it from a hand.
+scenario a-real-card-another-spell-plots-hears-it
+cites 702.170d 702.170a
+source cr-rule 702.170d
+seats 4
+format commander
+tag trigger keyword plot oracle multiplayer
+def "Card A" oracle 6a0a7b02-10e6-4dbf-8356-659095519480
+def "Card B" oracle 41246140-4b44-40c4-b92b-501e49c50bf7
+
+[setup]
+card p1 hand "Card B" as @s
+card p1 library "Card A" as @a
+mana p1 {3}{G}{U}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 choose target p3
+
+[expect]
+zone @a exile
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 38

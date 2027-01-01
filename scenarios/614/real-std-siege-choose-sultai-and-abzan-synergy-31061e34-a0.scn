@@ -1,0 +1,98 @@
+# CR 614.1c, 603.3 (ruling 2025-04-04): a real {B}{G} enchantment (Oracle id
+# 31061e34-042e-40c3-99ab-752795ab4324) chooses Sultai or Abzan as it enters
+# without using the stack. Casting two copies choosing Sultai on copy 1 and
+# Abzan on copy 2 lets attacking trigger Abzan to put a +1/+1 counter and
+# menace on the attacker, which immediately triggers Sultai to draw a card.
+# Four seats.
+scenario real-std-siege-choose-sultai-and-abzan-synergy-31061e34-a0
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag oracle multiplayer replacement enter-choice counter draw menace
+def "Stand-in Siege" oracle 31061e34-042e-40c3-99ab-752795ab4324
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 hand "Stand-in Siege" as @siege1
+card p1 hand "Stand-in Siege" as @siege2
+card p1 library "Stand-in Wood" as @draw
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {B}{G}{B}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @siege1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+zone @siege1 battlefield
+chosen-word @siege1 0
+count p1 stack 0
+
+[actions]
+p1 cast @siege2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @siege2 battlefield
+chosen-word @siege2 1
+count p1 stack 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+
+[expect]
+decision p1 choose
+offered choose @bear
+
+[actions]
+p1 choose @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @bear 3
+toughness @bear 3
+has-keyword @bear menace
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @draw hand

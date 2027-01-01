@@ -1,0 +1,73 @@
+# p2 has three enchantments, one of them (Oracle id 92f6c063-a740-4c3c-a60a-569fd298854d) makes an attack on p2 or on a planeswalker of p2 cost {X} for
+# each creature, X the number of enchantments p2 controls. Those of p1 and p3 don't count (CR 508.1h).
+scenario a-real-cost-to-attack-counts-the-enchantments-of-the-player-attacked
+cites 508.1h 508.1i
+source cr-rule 508.1h
+seats 4
+format commander
+tag oracle combat cost multiplayer
+def "Quiet Sphere" oracle 92f6c063-a740-4c3c-a60a-569fd298854d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Stone" oracle 376ee366-e082-402f-b4db-6592fcfcacd2
+def "Timber Guide" oracle 04f2c320-dfcc-440a-9e24-3c2083d74e7c
+def "Battle Banner" oracle 0b16a650-68b0-44dc-a9e1-15b7966e0b18
+
+[setup]
+card p2 battlefield "Quiet Sphere" as @x
+card p2 battlefield "Battle Banner" as @e1
+card p2 battlefield "Battle Banner" as @e2
+card p1 battlefield "Battle Banner" as @e3
+card p3 battlefield "Battle Banner" as @e4
+card p2 battlefield "Timber Guide" as @w counter loyalty 5
+card p3 battlefield "Timber Guide" as @w3 counter loyalty 5
+card p1 battlefield "Stand-in Bear" as @a
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Green Stone" as @s1
+card p1 battlefield "Green Stone" as @s2
+card p1 battlefield "Green Stone" as @s3
+card p1 battlefield "Green Stone" as @s4
+card p1 battlefield "Green Stone" as @s5
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+done-offered
+offered attack @a p2
+offered attack @a @w
+
+[actions]
+p1 attack @a @w
+
+[expect]
+not-offered attack @b p2
+not-offered attack @b @w
+offered attack @b @w3
+offered attack @b p3
+
+[actions]
+p1 attack done
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 activate @s1
+p1 activate @s2
+p1 activate @s3
+p1 choose done
+
+[expect]
+attacking @a
+out-of-combat @b
+untapped @s4
+pool p1 0

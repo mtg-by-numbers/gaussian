@@ -1,0 +1,62 @@
+# CR 712.11a, 303.4h: four seats; enchanted creature dies, and 93cddbad returns from the graveyard
+# transformed under its controller's control attached to target opponent (p2). On p2's turn, a
+# creature p2 casts enters tapped under the back-face Curse.
+scenario a-real-transforming-aura-returns-as-a-curse-attached-to-target-opponent
+cites 303.4h
+source cr-rule 303.4h
+seats 4
+format commander
+tag dfc transform attach aura oracle multiplayer
+def "Stand-in Aura" oracle 93cddbad-92ef-4b30-a0e7-981aee714bce
+def "Stand-in Kill" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Stand-in Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Hound" as @hound
+card p1 battlefield "Stand-in Aura" as @aura attached @hound
+card p1 hand "Stand-in Kill" as @kill
+card p1 battlefield "Stand-in Swamp" as @sw1
+card p1 battlefield "Stand-in Swamp" as @sw2
+card p1 battlefield "Stand-in Swamp" as @sw3
+card p2 hand "Stand-in Hound" as @p2hound
+card p2 battlefield "Stand-in Forest" as @f1
+card p2 battlefield "Stand-in Forest" as @f2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 activate @sw1
+p1 activate @sw2
+p1 activate @sw3
+p1 cast @kill target @hound
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Enchanted creature died; Aura returns transformed attached to target opponent (p2).
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# On p2's main1, creatures p2 controls enter tapped under the Curse.
+p1 pass-to p2 main1
+p2 activate @f1
+p2 activate @f2
+p2 cast @p2hound
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @aura battlefield
+controller @aura p1
+zone @p2hound battlefield
+tapped @p2hound

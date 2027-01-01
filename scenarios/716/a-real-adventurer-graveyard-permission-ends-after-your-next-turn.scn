@@ -1,0 +1,102 @@
+# Four seats. A real legendary adventurer creature (Oracle id 6df03db9-e4b3-4931-94e3-c582d2b04110)
+# dies and grants permission to cast it as an Adventure from the graveyard until the end of its
+# controller's next turn (CR 716.3, 611.2a). During its controller's next turn the Adventure is
+# still castable (and the creature face is not); one copy is cast as its Adventure to make a
+# 2/2 token and then cast from exile as the creature, while a second copy left in the graveyard
+# loses its permission once its controller's next turn ends.
+scenario a-real-adventurer-graveyard-permission-ends-after-your-next-turn
+cites 716.1 611.1
+source cr-rule 716.1
+seats 4
+format commander
+tag oracle faces cast graveyard trigger multiplayer
+def "Stand-in Detective" oracle 6df03db9-e4b3-4931-94e3-c582d2b04110
+def "Black Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "White Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Detective" as @det
+card p1 hand "Stand-in Detective" as @det2
+card p1 battlefield "Black Swamp" as @b1
+card p1 battlefield "Black Swamp" as @b2
+card p1 battlefield "Black Swamp" as @b3
+card p1 battlefield "White Plain" as @w1
+card p1 battlefield "White Plain" as @w2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @det
+# Dies trigger for @det resolves.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Cast second copy and destroy it too.
+p1 cast @det2 pay @w1 pay @b1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DESTROY @det2
+# Dies trigger for @det2 resolves.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @det graveyard
+zone @det2 graveyard
+castable-face @det 1 inset
+not-castable-impulse @det
+castable-face @det2 1 inset
+not-castable-impulse @det2
+
+[actions]
+# Advance through p2, p3, p4 to p1's next turn main1.
+p1 pass-to p2 upkeep
+p2 pass-to p1 main1
+
+[expect]
+castable-face @det 1 inset
+not-castable-impulse @det
+castable-face @det2 1 inset
+not-castable-impulse @det2
+
+[actions]
+# On p1's next turn, cast @det2 as its Adventure, then cast @det2 as the creature from exile.
+p1 cast @det2 face 1 as inset pay @b1 pay @b2 pay @b3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @det2 exile
+count p1 battlefield 6
+castable-face @det2 0
+
+[actions]
+p1 cast @det2 pay @w1 pay @w2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @det2 battlefield
+count p1 battlefield 7
+
+[actions]
+# Advance past the end of p1's next turn to p2's turn: @det's permission has expired.
+p1 pass-to p2 upkeep
+p2 pass
+
+[expect]
+not-castable-face @det 1 inset
+not-castable-impulse @det

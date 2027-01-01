@@ -234,3 +234,39 @@ fn ordered_list_drives_hand_to_library_top_ordering() {
         assert_eq!(r.decision, Some((0, "priority")), "spell resolved");
     }
 }
+
+#[test]
+fn set_pick_with_rule_accepts_fewer_than_min_when_remaining_do_not_fit() {
+    use gx_prog::op::choose_hand::{AMONG, pack, rule};
+    let word = pack(2, 2, AMONG);
+    let (top, mid) = (word >> 16, (word >> 8) & 0xff);
+    let diff = rule::DIFFERENT_NAME;
+    let routine = format!(
+        "FOR_EACH_OBJ r2, #0, #3; SET_ADD s0, r2, #0; NEXT #0; \
+         LOAD r1, #{top}; MUL r1, r1, #256; ADD r1, r1, #{mid}; \
+         MUL r1, r1, #256; ADD r1, r1, ctx.controller; \
+         CHOOSE_HAND r0, #{diff}, r1; MOVE_SET s0, #3, #0; RET"
+    );
+    let src = format!(
+        "scenario set-one-of-each-unit\ncites 608.2d\nsource cr-rule 608.2d\nseats 2\n\
+         def \"Pick Diff\" sorcery cost {{U}} filter \"creature\" does \"{routine}\"\n\
+         def \"Stone\" creature 1/1\n[setup]\ncard p1 hand \"Pick Diff\" as @spell\n\
+         card p1 battlefield \"Stone\" as @a\ncard p1 battlefield \"Stone\" as @b\n\
+         card p1 library \"Stone\" x 5\ncard p2 library \"Stone\" x 5\n\
+         mana p1 {{U}}\nturn p1 main1\npriority p1\n"
+    );
+    let sc = dsl::parse(&src).expect("scenario");
+    let mut g = CoreEngine::new();
+    g.setup(&sc).expect("setup");
+    g.apply(&act(0, Verb::Cast, vec![Arg::Handle("spell".into())]))
+        .expect("cast");
+    pass_both(&mut g);
+    g.apply(&act(
+        0,
+        Verb::Choose,
+        vec![Arg::Word("list".into()), Arg::Handle("a".into())],
+    ))
+    .expect("one pick suffices when the other shares its name");
+    let r = g.read().expect("game").expect("read");
+    assert_eq!(r.decision, Some((0, "priority")), "spell resolved");
+}

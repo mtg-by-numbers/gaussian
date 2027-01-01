@@ -21,6 +21,28 @@ use crate::routine::{Compiled, Text};
 use gx_ir::effect::Effect;
 use gx_prog::spell::tally;
 
+/// Compiles `cast`, a cast the player may turn down, and returns the register that says after it
+/// whether they cast something (CR 601.2i). The caller releases the registers.
+pub(in crate::routine::flow) fn counted(
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+    cast: impl FnOnce(&mut Compiled, &mut Text<'_>) -> Result<(), Refusal>,
+) -> Result<u8, Refusal> {
+    let before = t.reg()?;
+    let after = t.reg()?;
+    // With more registers `fit` keeps this one free.
+    let few = t.limit != crate::routine::fit::WIDE;
+    if few && (before == PICK_REG || after == PICK_REG) {
+        return Err("compile:registers".into());
+    }
+    let tally = |r| format!("GET_TALLY r{r}, ctx.controller, #{}", tally::CASTS);
+    t.lines.push(tally(before));
+    cast(c, t)?;
+    t.lines.push(tally(after));
+    t.lines.push(format!("SUB r{after}, r{after}, r{before}"));
+    Ok(after)
+}
+
 /// Compiles one `MayCast([cast, ..done], declined)`.
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let Effect::MayCast(arms) = e else {
@@ -34,45 +56,23 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         return Err("compile:cast in a batch".into());
     }
     let mark = t.next;
-    let before = t.reg()?;
-    let after = t.reg()?;
-    if before == PICK_REG || after == PICK_REG {
-        return Err("compile:registers".into());
-    }
-    t.lines.push(format!(
-        "GET_TALLY r{before}, ctx.controller, #{}",
-        tally::CASTS
-    ));
     // Wrong compile (rule-wide scenario mutant `MayForced`): the question is
     // dropped, so a card that can be cast is cast.
     let forced = crate::toggle::on("split-found-choice-skipped");
-    let skip = match cast {
-        Effect::PlayCards(x) => {
-            crate::routine::reveal_top::may_cast(x, !forced, c, t)?;
-            None
-        }
-        Effect::PlayHidden { link } if forced => {
-            crate::routine::hidden::line(*link, true, t)?;
-            None
-        }
+    let after = counted(c, t, |c, t| match cast {
+        Effect::PlayCards(x) => crate::routine::play_shown::may_cast(x, !forced, c, t),
+        Effect::PlayHidden { link } if forced => crate::routine::hidden::line(*link, true, t),
         Effect::PlayHidden { link } => {
             let d = t.reg()?;
             t.lines.push(format!("CHOOSE_MAY r{d}, ctx.controller"));
             let skip = hole(t);
             crate::routine::hidden::line(*link, true, t)?;
-            Some((skip, d))
+            let end = t.pc();
+            fill(t, skip, format!("JUMP_IF_NOT r{d}, #{end}"));
+            Ok(())
         }
-        _ => return Err("engine:may cast shape".into()),
-    };
-    if let Some((at, d)) = skip {
-        let end = t.pc();
-        fill(t, at, format!("JUMP_IF_NOT r{d}, #{end}"));
-    }
-    t.lines.push(format!(
-        "GET_TALLY r{after}, ctx.controller, #{}",
-        tally::CASTS
-    ));
-    t.lines.push(format!("SUB r{after}, r{after}, r{before}"));
+        _ => Err("engine:may cast shape".into()),
+    })?;
     let no = hole(t);
     t.release(mark, c);
     let found = t.found_live;

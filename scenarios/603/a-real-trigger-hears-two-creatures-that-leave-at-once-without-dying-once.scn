@@ -1,0 +1,82 @@
+# CR 603.2c, 603.6c, 700.4. Oracle id cf58e309 draws its controller one card each time other creatures of theirs leave
+# without dying, however many leave at once. Two creatures of p1's go back to hand at once: one card. A creature that
+# dies draws none. Then its own ability returns another creature p1 controls: one more card.
+scenario a-real-trigger-hears-two-creatures-that-leave-at-once-without-dying-once
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag trigger batch bounce oracle multiplayer
+def "Card A" oracle cf58e309-00e8-438e-813e-2e1c1002db23
+def "Card B" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Card C" oracle b446c3bd-3c7d-4d59-ba59-3dd80818465e
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Card A" as @wiz
+card p1 battlefield "Bear" as @a
+card p1 battlefield "Bear" as @b
+card p1 battlefield "Bear" as @c
+card p1 battlefield "Bear" as @d
+card p1 hand "Card B" as @kill
+card p1 hand "Card C" as @both
+mana p1 {1}{B}{B}{1}{U}{U}{1}{U}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @both target @a target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a hand
+zone @b hand
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events Draw 1
+
+[actions]
+p1 cast @kill target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c graveyard
+events TriggerPend 1
+
+[actions]
+p1 activate @wiz target @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @wiz
+zone @d hand
+events TriggerPend 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events Draw 2

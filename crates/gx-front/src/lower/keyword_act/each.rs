@@ -19,11 +19,15 @@ use gx_ir::filter::ObjSet;
 /// An action's name in the data and what it does to a set of objects.
 type Row = (&'static str, fn(ObjSet) -> Effect);
 
-const TABLE: [Row; 7] = [
+const TABLE: [Row; 10] = [
     ("Suspect", |s| act(KeywordAct::Suspect(s))),
     ("Unsuspect", |s| act(KeywordAct::Unsuspect(s))),
     ("Transform", Effect::Transform),
     ("Convert", Effect::Convert),
+    ("Flip", Effect::Flip),
+    // CR 723.3a, 723.3b.
+    ("Prepare", Effect::Prepare),
+    ("Unprepare", Effect::Unprepare),
     ("TurnFaceUp", |s| act(KeywordAct::TurnFaceUp(s))),
     ("Unattach", |s| act(KeywordAct::Unattach(s))),
     ("BecomeBlocked", |s| match s {
@@ -36,14 +40,25 @@ fn act(a: KeywordAct) -> Effect {
     Effect::KeywordAct(Box::new(a))
 }
 
-/// The effects of an action of [`TABLE`] in the arguments `a` of a `Keyword` or `KeywordEach`;
-/// `None` for another action.
-pub(in crate::lower) fn lower(a: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+/// The effects of an action of [`TABLE`] in the arguments `a` of a `Keyword` (`is_each == false`)
+/// or `KeywordEach` (`is_each == true`); `None` for another action.
+pub(in crate::lower) fn lower(a: &Value, is_each: bool) -> Option<Result<Vec<Effect>, Refusal>> {
     let action = field(a, "action");
-    let (name, make) = TABLE
-        .iter()
-        .find(|(name, _)| action.str() == Some(*name) || action.get(name).is_some())?;
-    Some(sets(a, action.get(name)).map(|v| v.into_iter().map(make).collect()))
+    // CR 702.99a: more than one instruction, and only of the spell itself.
+    if is_each && action.str() == Some("Cipher") {
+        return Some(sets(a, None).and_then(|s| super::cipher::lower(&s)));
+    }
+    let (name, make) = TABLE.iter().find(|(name, _)| {
+        if is_each {
+            action.str() == Some(*name)
+        } else {
+            action.get(name).is_some()
+        }
+    })?;
+    Some(
+        sets(a, if is_each { None } else { action.get(name) })
+            .map(|v| v.into_iter().map(make).collect()),
+    )
 }
 
 /// The objects acted on: `one`'s object, or the sets of `objects`.
@@ -67,6 +82,8 @@ fn sets(a: &Value, one: Option<&Value>) -> Result<Vec<ObjSet>, Refusal> {
     let object = field(x, "object");
     Ok(vec![if kind(object) == Some("EventSubject") {
         ObjSet::EventGroup
+    } else if kind(object) == Some(crate::lower::lanes::m1p_delayed::HELD_SET) {
+        ObjSet::Held
     } else {
         ObjSet::One(obj_ref(object)?)
     }])

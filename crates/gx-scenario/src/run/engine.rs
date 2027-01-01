@@ -35,6 +35,10 @@ mod flags;
 mod flex;
 mod follow;
 #[cfg(debug_assertions)]
+mod idle;
+#[cfg(debug_assertions)]
+mod leaves;
+#[cfg(debug_assertions)]
 mod lists;
 mod may;
 mod meld;
@@ -45,7 +49,10 @@ mod ops;
 mod oracle;
 mod payment;
 mod pending;
+mod places;
 mod program;
+#[cfg(debug_assertions)]
+mod reload;
 mod reserve;
 #[cfg(test)]
 mod seams;
@@ -54,6 +61,7 @@ mod setup;
 mod snapshot;
 mod tape;
 mod trigger_order;
+pub mod twin;
 mod verbs;
 pub mod views;
 
@@ -63,9 +71,9 @@ pub use counts::Counts;
 pub use flex::rank_flex_options;
 pub use mutant::Mutation;
 pub(crate) use oracle::{NOT_IN_RELEASE, OUTSIDE_POOL};
-pub use oracle::{Printed, Prog, Special};
+pub use oracle::{Printed, Prog, Special, id_of_name, without};
 pub use payment::PaymentPending;
-pub use pending::{ActionProbe, EntryAsk, Options, PendingChoice, ckind, forced};
+pub use pending::{ActionProbe, Aim, EntryAsk, Offer, Options, PendingChoice, ckind, forced};
 pub use program::ScenarioProgram;
 pub use snapshot::{GameRead, ObjectRead, SeatRead};
 pub use tape::ScenarioTape;
@@ -92,7 +100,10 @@ use tape::Rec;
 /// A store layout the engine can build: the empty store of its module. Its
 /// views are pulled by `act` (`gx_view::derive`, 07).
 pub trait Layout:
-    Copy + EmitStore<Derived: gx_view::derive::Buffer> + gx_view::derive::Source + gx_blob::StoreCodec
+    Copy
+    + EmitStore<Derived: gx_view::derive::Buffer>
+    + gx_view::derive::Source
+    + gx_blob::redact::SeatNumbers
 {
     /// The blob layout for seat redaction (`gx-blob::redact`).
     const BLOB: gx_blob::redact::Layout;
@@ -103,7 +114,6 @@ pub trait Layout:
     /// A boxed zero `derived`.
     fn fresh_derived() -> Box<Self::Derived>;
     /// Copies a whole `derived`.
-    #[cfg(debug_assertions)]
     fn copy_derived(from: &Self::Derived, to: &mut Self::Derived);
     /// The `Scratch` the derive walk works in (D2).
     type Walk: gx_view::derive::Work + gx_core::control::CoreScratch;
@@ -118,6 +128,9 @@ pub trait Layout:
     fn reimport(&mut self, out: &mut [u8]) -> Result<usize, String>;
     /// Adds `by` to every raw timestamp (`reimport`).
     fn restamp(&mut self, by: u32);
+    /// `gx_blob::canon`'s `exchange_hidden`: `src` with other numbers for the cards hidden from a
+    /// seat (`twin`).
+    fn exchange_hidden(src: &Self, how: (u8, bool), out: &mut Self) -> bool;
 }
 
 macro_rules! layout {
@@ -131,7 +144,6 @@ macro_rules! layout {
             fn fresh_derived() -> Box<$m::Derived> {
                 Box::new($m::Derived::ZERO)
             }
-            #[cfg(debug_assertions)]
             fn copy_derived(from: &$m::Derived, to: &mut $m::Derived) {
                 *to = *from;
             }
@@ -162,6 +174,10 @@ macro_rules! layout {
             }
             fn restamp(&mut self, by: u32) {
                 reimport::shift!(self, by);
+            }
+            fn exchange_hidden(src: &Self, how: (u8, bool), out: &mut Self) -> bool {
+                let mut w = Box::new(gx_blob::canon::$m::Work::ZERO);
+                gx_blob::canon::$m::exchange_hidden(src, how, &mut w, out)
             }
         }
     };
@@ -221,6 +237,8 @@ pub struct Game<G: Layout> {
     copy: Box<G>,
     whole: Box<[u8]>,
     redacted: Box<[u8]>,
+    /// The working buffers of a seat's copy (`twin`).
+    room: Box<gx_blob::redact::Room<G>>,
     viewed: Box<[u8]>,
     /// Seats whose concession waits for another seat's open cast or
     /// activation (CR 104.3a, #433): asked again after every action.
@@ -233,7 +251,8 @@ pub struct Game<G: Layout> {
     /// already counted (`turn-choices N`).
     initial: (u8, u16),
     /// An `activate` answers its hybrid and Phyrexian symbols itself (the
-    /// compliance adapter); scenarios answer them as lines.
+    /// compliance adapter); scenarios answer them as lines, and a question for a player, an
+    /// object or a target by a name, never by a number.
     auto_flex: bool,
     /// The mana the case still needs after the action ([`flex`]).
     flex_later: [u32; 6],
@@ -256,7 +275,8 @@ fn code_of(z: Zone) -> u8 {
         Zone::Graveyard => zone_code::GRAVEYARD,
         Zone::Stack => zone_code::STACK,
         Zone::Exile => zone_code::EXILE,
-        Zone::Command => zone_code::COMMAND,
+        Zone::Command | Zone::AttractionDeck => zone_code::COMMAND,
+        Zone::Junkyard => zone_code::JUNKYARD,
     }
 }
 
@@ -304,6 +324,8 @@ impl<G: Layout> Game<G> {
             Zone::Stack => zone::stack(n),
             Zone::Exile => zone::exile(n),
             Zone::Command => zone::command(n),
+            Zone::AttractionDeck => zone::attraction_deck(seat),
+            Zone::Junkyard => zone::junkyard(seat),
         }
     }
 
@@ -317,6 +339,8 @@ impl<G: Layout> Game<G> {
             zone::ZoneKind::Stack => Zone::Stack,
             zone::ZoneKind::Exile => Zone::Exile,
             zone::ZoneKind::Command => Zone::Command,
+            zone::ZoneKind::AttractionDeck => Zone::AttractionDeck,
+            zone::ZoneKind::Junkyard => Zone::Junkyard,
             _ => return None,
         })
     }
@@ -554,7 +578,10 @@ impl<G: Layout> Game<G> {
                 self.push_hand_choose(seat, min, max, reg)?;
                 Ok(1)
             }
-            Err(e) => Err(refused(format!("{name}: {e:?}"))),
+            Err(e) => {
+                let why = self.tape.unmet().unwrap_or_else(|| format!("{e:?}"));
+                Err(refused(format!("{name}: {why}")))
+            }
         }
     }
 
@@ -577,6 +604,7 @@ impl<G: Layout> Game<G> {
         ops: &[Op],
         pc: u16,
     ) -> Result<(Result<(), ExecError>, [u32; 8]), Refusal> {
+        self.tape.unmet();
         let active = self.g.regions().turn_plan.active;
         let mut ctx = Context::seats(seat, active);
         ctx.slots[gop::Ctx::Source as usize] = 0;

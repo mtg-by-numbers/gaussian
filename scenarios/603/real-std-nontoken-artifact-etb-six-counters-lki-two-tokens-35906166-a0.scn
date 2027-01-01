@@ -1,0 +1,61 @@
+# CR 603.3, 608.2h (ruling 2026-10-07): a real {2}{W} enchantment (Oracle id
+# 35906166-71d1-4089-bbe4-4055edb81fb0) triggers whenever a nontoken artifact
+# p1 controls enters to put a quest counter on it and create a 1/1 artifact
+# creature token, or two tokens if it has six or more quest counters. With 6
+# quest counters and destroyed in response to its trigger, last known
+# information still sees 6 counters and creates two 1/1 tokens without
+# re-triggering on those tokens. Four seats.
+scenario real-std-nontoken-artifact-etb-six-counters-lki-two-tokens-35906166-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger enters artifact quest-counters lki tokens
+def "Stand-in Quest" oracle 35906166-71d1-4089-bbe4-4055edb81fb0
+def "Stand-in Mem" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Stand-in Disench" oracle a7e97fa9-4b72-4548-b854-5be5f18a6f1a
+
+[setup]
+card p1 battlefield "Stand-in Quest" as @quest counter quest 6
+card p1 hand "Stand-in Mem" as @art
+card p2 hand "Stand-in Disench" as @dis
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p2 {1}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @art
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @art battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 cast @dis target @quest
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @quest graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2 creature
+count p1 stack 0

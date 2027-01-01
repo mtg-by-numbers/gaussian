@@ -1,0 +1,102 @@
+# The Thief (72a9a85d) lets its player cast an artifact, instant or sorcery from the graveyard, and an instant or sorcery is exiled instead of going
+# back there (CR 614.1a). The card is an artifact with a sorcery as its Adventure: countered as the artifact it goes to the graveyard, and countered
+# as the sorcery, a turn cycle later, it is exiled (CR 715.3a).
+scenario a-card-a-real-thief-casts-is-exiled-when-countered-only-if-it-was-cast-as-a-sorcery
+cites 614.1a 715.3a
+source cr-rule 614.1a
+seats 4
+format commander
+tag replace exile oracle multiplayer
+def "Night Thief" oracle 72a9a85d-7cfc-4b3c-82db-9d35be6c0982
+def "Old Book" oracle 6d4e7943-1fdf-4085-8af0-658badbd0cb8
+def "Refusal" oracle cc187110-1148-4090-bbb8-e205694a39f5
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Blue Land" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Green Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+autopay
+card p1 battlefield "Night Thief" as @t
+card p1 graveyard "Old Book" as @o
+card p1 graveyard "Moss Bear" as @m
+card p2 hand "Refusal" as @r
+card p2 hand "Refusal" as @q
+card p2 battlefield "Blue Land" x 2
+card p1 battlefield "Green Land" x 2
+card p1 battlefield "Green Land" as @l
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @t p2
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @o
+not-offered choose @m
+
+[actions]
+p1 choose @o
+p1 choose 0
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 cast @r target @o
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @o graveyard
+tapped @l
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p3 upkeep
+p3 pass-to p4 upkeep
+p4 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @t p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @o
+
+[actions]
+p1 choose @o
+p1 choose 1
+p1 pass
+p2 cast @q target @o
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @o exile

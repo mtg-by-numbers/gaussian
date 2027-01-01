@@ -17,6 +17,12 @@ group! {
     /// An ability about one object, which its `choice_at` names in place of a run, has lost that
     /// object (wrong, CR 608.2h, 700.2b, 707.10, 800.4a).
     LoneEventObjectUnread,
+    /// Of more than 64 objects that leave together nothing is known to the abilities about them
+    /// (wrong, CR 608.2h).
+    WideDepartureForgetsTheRest,
+    /// Of the sources that leave or phase out together only the first 24 are known to the abilities that wait
+    /// (wrong, CR 113.7a, 608.2h).
+    WideDepartureForgetsASource,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -28,6 +34,11 @@ pub const POINTS: &[(M, &str)] = &[
         "leaving-member-told-to-one-trigger",
     ),
     (M::LoneEventObjectUnread, "lone-event-object-unread"),
+    (
+        M::WideDepartureForgetsTheRest,
+        "wide-departure-forgets-the-rest",
+    ),
+    (M::WideDepartureForgetsASource, "wide-departure-forgets-a-source"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -70,6 +81,23 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-trigger-of-a-player-who-stays-keeps-its-creature-when-another-watcher-leaves",
         ],
     ),
+    (
+        M::WideDepartureForgetsTheRest,
+        &["608.2h"],
+        &[
+            "sixty-five-creatures-that-leave-at-once-are-each-known-to-their-ability",
+            "sixty-five-creatures-that-leave-at-once-are-each-known-to-two-abilities",
+        ],
+    ),
+    (
+        M::WideDepartureForgetsASource,
+        &["608.2h"],
+        &[
+            "twenty-five-sources-that-die-as-their-triggers-wait-each-deal-with-lifelink",
+            "twenty-five-sources-that-die-at-once-are-each-known-to-their-ability",
+            "twenty-five-sources-that-phase-out-at-once-are-each-known-to-their-ability",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -81,4 +109,6 @@ pub const HOMES: &[(M, &str)] = &[
         M::LoneEventObjectUnread,
         "gx-state::event::emit::triggers::group",
     ),
+    (M::WideDepartureForgetsTheRest, "gx-core::act::lki::group"),
+    (M::WideDepartureForgetsASource, "gx-core::act::lki::rest"),
 ];

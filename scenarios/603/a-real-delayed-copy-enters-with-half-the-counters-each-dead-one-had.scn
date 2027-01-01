@@ -1,0 +1,64 @@
+# Two die in one turn, one with five counters and one with seven. Each delayed trigger keeps the object and the number of
+# counters it had (CR 603.7c, 603.10a, 608.2h), so the copies enter with three and with two.
+scenario a-real-delayed-copy-enters-with-half-the-counters-each-dead-one-had
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag oracle tokens counters
+def "Splitting Ooze" oracle 2b757d32-09a3-49cd-ada4-84b5335178ce
+
+[setup]
+card p1 battlefield "Splitting Ooze" as @five counter +1/+1 5
+card p1 battlefield "Splitting Ooze" as @seven counter +1/+1 7
+await-copy @first @five
+await-copy @second @seven
+mana p1 {G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{U}{U}{U}{U}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @five
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+tokens p1 0 creature
+
+[actions]
+p1 op DESTROY @seven
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @seven graveyard
+
+[actions]
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2 creature
+stats @first 3 3
+stats @second 2 2

@@ -41,6 +41,10 @@ pub const BLOCKED: u16 = 1 << 9;
 /// goaded (CR 701.15b). Nothing stores it: only a trigger's subject and a live damage
 /// source are asked, and the compiler refuses the question elsewhere.
 pub const GOADED: u16 = 1 << 10;
+/// Bit in [`Candidate::defender`](super::Candidate::defender) set when the candidate is the only
+/// attacking creature or the only blocking one (CR 506.5), read by
+/// [`atom::fact::ALONE`](super::atom::fact::ALONE).
+pub const ALONE: u16 = 1 << 11;
 
 /// 1 when `word` attacks the controller or a planeswalker the controller
 /// controls, else 0 (CR 508.1b, 506.4c).
@@ -137,6 +141,20 @@ impl super::Filter {
             .any(|a| a.kind == FACT && a.value == PAID_OPTION)
     }
 
+    /// Whether an atom tests [`atom::fact::MANA_SPENT`](super::atom::fact::MANA_SPENT).
+    pub fn asks_mana_spent(&self) -> bool {
+        use super::atom::{FACT, fact::MANA_SPENT};
+        (self.atoms.iter().take(self.atoms_n.into()))
+            .any(|a| a.kind == FACT && a.value == MANA_SPENT)
+    }
+
+    /// Whether an atom tests [`ALONE`] (CR 506.5).
+    pub fn reads_alone(&self) -> bool {
+        use super::atom::{FACT, fact};
+        (self.atoms.iter().take(self.atoms_n.into()))
+            .any(|a| a.kind == FACT && a.value == fact::ALONE)
+    }
+
     /// Whether an atom tests [`GOADED`] (CR 701.15b).
     pub fn reads_goaded(&self) -> bool {
         self.holds(super::atom::GOADED)
@@ -152,6 +170,12 @@ impl super::Filter {
     pub fn reads_walker(&self) -> bool {
         (self.atoms.iter().take(self.atoms_n.into()))
             .any(|a| a.kind == super::atom::ATTACKING_SEAT_OR_WALKER)
+    }
+
+    /// Whether an atom reads which player, or whose planeswalker, the candidate attacks now
+    /// (CR 508.1b).
+    pub fn reads_attacked(&self) -> bool {
+        self.reads_walker() || self.holds(super::atom::ATTACKING_SEAT)
     }
 
     /// A constant-time hint that [`reads_walker`](Self::reads_walker) may be
@@ -174,9 +198,19 @@ impl super::Filter {
                         | super::atom::BLOCKING_SOURCE
                         | super::atom::BLOCKING_TARGET
                         | super::atom::BLOCKING_EVENT_OBJECT
+                        | super::atom::ATTACKING_EVENT_PLAYER
+                        | super::atom::ATTACKING_CHOSEN_PLAYER
                         | super::atom::CONVOKED_SOURCE
                 )
             })
+    }
+
+    /// Whether an atom asks what blocks the source, or what the source blocks
+    /// ([`crate::rare::FOUGHT`]).
+    pub fn reads_fought(&self) -> bool {
+        self.reads_blocked_by()
+            && (self.holds(super::atom::BLOCKING_SOURCE)
+                || self.holds(super::atom::BLOCKED_BY_SOURCE))
     }
 
     /// Whether the filter holds an atom of `kind`.
@@ -204,8 +238,10 @@ impl super::Filter {
                     | super::atom::BLOCKING_SOURCE
                     | super::atom::BLOCKING_TARGET
                     | super::atom::BLOCKING_EVENT_OBJECT
+                    | super::atom::ATTACKING_EVENT_PLAYER
+                    | super::atom::ATTACKING_CHOSEN_PLAYER
                     | super::atom::CONVOKED_SOURCE
-            )
+            ) || a.kind == super::atom::FACT && a.value == super::atom::fact::ALONE
         })
     }
 
@@ -222,6 +258,13 @@ impl super::Filter {
             })
     }
 
+    /// Whether an atom asks what crewed or saddled what this turn ([`crate::rare::CREWED`]; CR
+    /// 702.122c, 702.171c).
+    #[inline]
+    pub fn reads_crewed(&self) -> bool {
+        self.needs & super::needs::MARK != 0 && self.holds(super::atom::CREWED)
+    }
+
     /// Whether an atom names the object the triggering event names (CR 603.2):
     /// the resolving trigger keeps its event group for it.
     pub fn reads_event_object(&self) -> bool {
@@ -233,22 +276,148 @@ impl super::Filter {
                     | super::atom::DEALT_DAMAGE_TO_EVENT_OBJECT
                     | super::atom::ATTACHED_TO_EVENT_OBJECT
             )
-        }) || self.reads_event_ref()
+        }) || self.reads_crewed() && self.needs & super::atom::crewed::EVENT_NEEDS != 0
+            || self.combat_history().is_some_and(|v| {
+                super::atom::combat_history::needs(v) == super::needs::EVENT_PLAYER
+            })
+            || self.reads_event_ref()
             || self.reads_event_defending()
     }
 
-    /// Whether an atom tests [`atom::DEALT_DAMAGE_TO_PLAYER`] (CR 120.3a):
-    /// shares [`needs::MARK`](super::needs::MARK).
-    pub fn reads_damage_seats(&self) -> bool {
+    /// Whether an atom tests a fact of the candidate that the link rows hold, its
+    /// [`Candidate::seat_history`](super::Candidate::seat_history) (CR 120.3a, 122.6) or its pair
+    /// (CR 702.95b), whether the source exiled it (CR 607.2a), whether it attacked in a last turn
+    /// (CR 508.1), has dealt damage (CR 120.2a) or has a sticker (CR 123.4): shares
+    /// [`needs::MARK`](super::needs::MARK).
+    pub fn reads_seat_history(&self) -> bool {
+        use super::atom::{
+            ATTACKED_LAST_TURN, COMBAT_HISTORY, COUNTERS_PUT, DEALT_DAMAGE_TO_PLAYER,
+            DONE_THIS_TURN, EXILED_WITH, HAS_DEALT, PAIRED, STICKERED,
+        };
+        self.needs & super::needs::MARK != 0
+            && (self.atoms.iter().take(self.atoms_n.into())).any(|a| {
+                matches!(
+                    a.kind,
+                    DEALT_DAMAGE_TO_PLAYER
+                        | COUNTERS_PUT
+                        | PAIRED
+                        | EXILED_WITH
+                        | ATTACKED_LAST_TURN
+                        | HAS_DEALT
+                        | DONE_THIS_TURN
+                        | COMBAT_HISTORY
+                        | STICKERED
+                )
+            })
+    }
+
+    /// The link of an [`atom::EXILED_WITH`](super::atom::EXILED_WITH) test (CR 607.2a).
+    pub fn exiled_with(&self) -> Option<u16> {
+        let mut atoms = self.atoms.iter().take(self.atoms_n.into());
+        atoms.find_map(|a| (a.kind == super::atom::EXILED_WITH).then_some(a.value as u16))
+    }
+
+    /// How many links its [`atom::EXILED_WITH`](super::atom::EXILED_WITH) tests name: 2 for more than one.
+    pub fn links_asked(&self) -> u32 {
+        let Some(link) = self.exiled_with() else {
+            return 0;
+        };
+        let mut atoms = self.atoms.iter().take(self.atoms_n.into());
+        1 + u32::from(atoms.any(|a| a.kind == super::atom::EXILED_WITH && a.value as u16 != link))
+    }
+
+    /// Whether it asks for what an ability of its source is linked to (CR 607.2a, 607.2d).
+    pub fn reads_linked(&self) -> bool {
+        self.reads_chosen()
+            || self.reads_seat_history() && self.exiled_with().is_some()
+            || self.shares_with_linked()
+    }
+
+    /// The [`atom::last_turn`](super::atom::last_turn) of an
+    /// [`atom::ATTACKED_LAST_TURN`](super::atom::ATTACKED_LAST_TURN) test (CR 508.1).
+    pub fn last_attack(&self) -> Option<i16> {
+        if self.needs & super::needs::MARK == 0 {
+            return None;
+        }
+        let mut atoms = self.atoms.iter().take(self.atoms_n.into());
+        atoms.find_map(|a| (a.kind == super::atom::ATTACKED_LAST_TURN).then_some(a.value))
+    }
+
+    /// The [`has_dealt`](crate::enter::has_dealt) bits an [`atom::HAS_DEALT`](super::atom::HAS_DEALT)
+    /// test asks for, of all such tests together (CR 120.2a); 0 for a filter without one.
+    pub fn has_dealt(&self) -> u16 {
+        self.mark_bits(super::atom::HAS_DEALT)
+    }
+
+    /// The bits of [`crate::spell::DONE_THIS_TURN`] that its
+    /// [`atom::DONE_THIS_TURN`](super::atom::DONE_THIS_TURN) tests ask for together (CR 509.1g); 0 without one.
+    pub fn done_this_turn(&self) -> u16 {
+        self.mark_bits(super::atom::DONE_THIS_TURN)
+    }
+
+    /// The [`atom::combat_history`](super::atom::combat_history) word of its [`atom::COMBAT_HISTORY`](super::atom::COMBAT_HISTORY) test, of
+    /// which the compiler gives a filter one at most.
+    pub fn combat_history(&self) -> Option<i16> {
+        if self.needs & super::needs::MARK == 0 {
+            return None;
+        }
+        let mut atoms = self.atoms.iter().take(self.atoms_n.into());
+        atoms.find_map(|a| (a.kind == super::atom::COMBAT_HISTORY).then_some(a.value))
+    }
+
+    /// The values of its atoms of `kind`, a kind of mark, together.
+    fn mark_bits(&self, kind: u8) -> u16 {
+        if self.needs & super::needs::MARK == 0 {
+            return 0;
+        }
+        (self.atoms.iter().take(self.atoms_n.into()))
+            .filter(|a| a.kind == kind)
+            .fold(0, |m, a| m | a.value as u16)
+    }
+
+    /// The kinds of sticker an [`atom::STICKERED`](super::atom::STICKERED) test asks for, of all such tests together
+    /// (CR 123.4); 0 for a filter without one.
+    pub fn stickers(&self) -> u8 {
+        if self.needs & super::needs::MARK == 0 {
+            return 0;
+        }
+        (self.atoms.iter().take(self.atoms_n.into()))
+            .filter(|a| a.kind == super::atom::STICKERED)
+            .fold(0, |m, a| m | a.value as u8)
+    }
+
+    /// Whether some such test is of the last turn `of`.
+    pub fn last_attack_of(&self, of: i16) -> bool {
+        (self.atoms.iter().take(self.atoms_n.into()))
+            .any(|a| a.kind == super::atom::ATTACKED_LAST_TURN && a.value == of)
+    }
+
+    /// Whether an atom tests [`atom::PAIRED`](super::atom::PAIRED) (CR 702.95b).
+    pub fn reads_pair(&self) -> bool {
+        self.needs & super::needs::MARK != 0
+            && (self.atoms.iter().take(self.atoms_n.into())).any(|a| a.kind == super::atom::PAIRED)
+    }
+
+    /// Whether an atom tests [`atom::WAS_CAST`] (CR 601.2a) or the zone the spell was cast from
+    /// ([`Self::reads_cast_from`]): the engine writes where a card spell was cast from for every
+    /// card only then ([`crate::rare::WAS_CAST`]).
+    pub fn reads_was_cast(&self) -> bool {
+        self.reads_cast_from()
+            || (self.atoms.iter().take(self.atoms_n.into()))
+                .any(|a| a.kind == super::atom::WAS_CAST)
+    }
+
+    /// Whether an atom tests [`atom::COUNTERS_PUT`] (CR 122.6): the engine marks each put only
+    /// for a program that asks ([`crate::rare::COUNTERS_PUT`]).
+    pub fn reads_counters_put(&self) -> bool {
         self.needs & super::needs::MARK != 0
             && (self.atoms.iter().take(self.atoms_n.into()))
-                .any(|a| a.kind == super::atom::DEALT_DAMAGE_TO_PLAYER)
+                .any(|a| a.kind == super::atom::COUNTERS_PUT)
     }
 
     /// Whether an atom tests [`atom::DEALT_DAMAGE_TO_PLAYER`] for damage of any
     /// kind (CR 120.3a): the read that needs the `DAMAGE_SEAT_ANY` row written
-    /// ([`reads_damage_seats`](Self::reads_damage_seats) with a combat limit
-    /// reads the always-written combat row).
+    /// ([`Self::reads_combat_seats`] is the one with a combat limit).
     pub fn reads_damage_seats_any(&self) -> bool {
         use super::atom::{DEALT_DAMAGE_TO_PLAYER, SEAT_QUALITY, player_damage, seat_quality};
         (self.atoms.iter().take(self.atoms_n.into())).any(|a| {
@@ -257,13 +426,39 @@ impl super::Filter {
         })
     }
 
+    /// Whether an atom asks which players an object dealt combat damage this turn (CR 510.2,
+    /// 120.3a). Every read of the `DAMAGE_SEAT` row asks this first and the engine writes the row
+    /// only for a program that has such a filter (`Program::reads_combat_seats`), so an atom that is
+    /// missing here reads nothing.
+    pub fn reads_combat_seats(&self) -> bool {
+        use super::atom::{
+            DEALT_DAMAGE_TO_PLAYER, DEALT_TO_CONTROLLER, SEAT_QUALITY, player_damage, seat_quality,
+        };
+        (self.atoms.iter().take(self.atoms_n.into())).any(|a| match a.kind {
+            DEALT_TO_CONTROLLER => true,
+            DEALT_DAMAGE_TO_PLAYER => a.value & player_damage::COMBAT != 0,
+            SEAT_QUALITY => a.value & seat_quality::WHAT == seat_quality::COMBAT_DAMAGED,
+            _ => false,
+        })
+    }
+
+    /// Whether an atom asks which players the source has attacked this turn (CR 508.6): the declaration keeps
+    /// them only for a program that asks ([`crate::side::ATTACKED_PLAYERS`]).
+    pub fn reads_attacked_players(&self) -> bool {
+        use super::atom::{SEAT_QUALITY, seat_quality as q};
+        (self.atoms.iter().take(self.atoms_n.into()))
+            .any(|a| a.kind == SEAT_QUALITY && a.value & q::WHAT == q::ATTACKED_BY_SOURCE)
+    }
+
     /// Whether an atom tests a per-object this-turn history flag (CR 120.2a,
-    /// 120.3, 403.4, 508.6): shares [`needs::DEFENDER`](super::needs::DEFENDER).
+    /// 120.3, 403.4, 508.6) or another stored fact of the facts word (a designation, whether it
+    /// was cast, CR 601.2a): shares [`needs::DEFENDER`](super::needs::DEFENDER).
     pub fn reads_turn_history(&self) -> bool {
         (self.atoms.iter().take(self.atoms_n.into())).any(|a| {
             matches!(
                 a.kind,
                 super::atom::FACT
+                    | super::atom::WAS_CAST
                     | super::atom::WAS_DEALT_DAMAGE_THIS_TURN
                     | super::atom::ATTACKED_THIS_TURN
                     | super::atom::DEALT_DAMAGE_THIS_TURN

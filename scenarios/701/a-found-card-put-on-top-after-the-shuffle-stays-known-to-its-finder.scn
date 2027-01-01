@@ -1,0 +1,40 @@
+# p1's real spell (Oracle id d9353eb6-c7e7-4d85-a0c2-32b1d091881a) searches the library for a card, shuffles and puts that card
+# on top. The card was never shuffled in, so p1 knows what lies on top, and nobody else does
+# (CR 701.23a, 701.24a, 401.2).
+scenario a-found-card-put-on-top-after-the-shuffle-stays-known-to-its-finder
+cites 701.24a
+source cr-rule 701.24a
+seats 4
+format commander
+tag search shuffle oracle multiplayer
+def "Shelf Finder" oracle d9353eb6-c7e7-4d85-a0c2-32b1d091881a
+def "Sought" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Shelf Finder" as @x
+card p1 library "Filler Card" x 3
+card p1 library "Sought" as @f
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {2}{B}
+tape shuffle p1 3 4 1 2
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @f
+
+[expect]
+decision p1 priority main1
+zone @f library
+count p1 library 4
+known @f p1
+hidden-from @f p2
+hidden-from @f p3
+hidden-from @f p4

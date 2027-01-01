@@ -81,9 +81,10 @@ fn the_window_leads_and_the_reselect_follows() {
     );
     assert_eq!(
         body.effects.get(1),
-        Some(&Effect::May(vec![Effect::ReselectAttack(ObjRef::Target(
-            0
-        ))])),
+        Some(&Effect::May(vec![Effect::ReselectAttack(
+            ObjRef::Target(0),
+            false
+        )])),
         "{:?}",
         body.effects
     );
@@ -92,14 +93,13 @@ fn the_window_leads_and_the_reselect_follows() {
 /// A window no reader has a case for keeps its refusal (CR 500.1).
 #[test]
 fn another_window_refuses() {
-    let Some(r) = judge(&card("ExtraTurn", &reselect(false, false))) else {
+    let Some(r) = judge(&card("CleanupStep", &reselect(false, false))) else {
         return;
     };
     assert!(r.is_err(), "lowered: {:?}", r.map(|l| l.card.abilities));
 }
 
-/// Every other combat change refuses, by its own `CombatChange::` kind (the
-/// census names it before the lane's `shape:change combat` could).
+/// Every other combat change refuses.
 #[test]
 fn another_combat_change_refuses() {
     let other = r#"{"AssignAttack":{"objects":{"args":{"args":{"index":0,"slot":0},"kind":"Target"},"kind":"One"},"to":{"kind":"AbilityController"}}}"#;
@@ -107,18 +107,32 @@ fn another_combat_change_refuses() {
         return;
     };
     let e = r.expect_err("refused");
-    assert!(e.iter().any(|m| m == "CombatChange::AssignAttack"), "{e:?}");
+    assert!(e.iter().any(|m| m == "shape:change combat"), "{e:?}");
 }
 
-/// A reselect limited to players, or a may of its own, is not the lowered
-/// one: refused by name, never dropped.
+/// A reselect limited to players is not the lowered one: refused by name, never dropped; an
+/// optional reselect lowers with its flag preserved (CR 506.4c, 508.7).
 #[test]
 fn a_reselect_with_other_flags_refuses() {
-    for (o, p) in [(true, false), (false, true)] {
+    for (o, p) in [(false, true), (true, true)] {
         let Some(r) = judge(&card("DeclareAttackers", &reselect(o, p))) else {
             return;
         };
         let e = r.expect_err("refused");
         assert!(e.iter().any(|m| m.contains("change combat")), "{e:?}");
     }
+    let Some(r) = judge(&card("DeclareAttackers", &reselect(true, false))) else {
+        return;
+    };
+    let card = r.expect("optional reselect lowers").card;
+    let Ability::Triggered { body, .. } = &card.abilities[0] else {
+        panic!("expected trigger");
+    };
+    assert_eq!(
+        body.effects.get(1),
+        Some(&Effect::May(vec![Effect::ReselectAttack(
+            ObjRef::Target(0),
+            true,
+        )]))
+    );
 }

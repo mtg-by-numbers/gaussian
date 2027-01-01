@@ -1,0 +1,32 @@
+# The first mode of a real sorcery (Oracle id 14c3e48b-4c4e-4787-8c50-0e3aee19aa23) makes three tokens; the
+# stun counter belongs to the other mode (CR 700.2a).
+scenario a-real-first-mode-makes-its-tokens-and-puts-no-counter
+cites 700.2a
+source cr-rule 700.2a
+seats 2
+format duel
+tag counter token modal oracle
+def "Stand-in Stairs" oracle 14c3e48b-4c4e-4787-8c50-0e3aee19aa23
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Bear" as @c
+card p1 hand "Stand-in Stairs" as @s
+turn p1 main1 number 3
+priority p1
+mana p1 {W}{W}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+
+[actions]
+p1 cast @s mode 0
+p1 pass
+p2 pass
+
+[expect]
+count p1 battlefield 3
+untapped @a
+counter @a stun 0
+decision p1 priority main1

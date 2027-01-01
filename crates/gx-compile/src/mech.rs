@@ -80,7 +80,7 @@ use crate::layout::{AbilityRow, MAX_ABILITIES, Row, keyword_bit, types};
 use crate::routine;
 
 pub(crate) mod annihilator;
-mod dethrone;
+pub(crate) mod dethrone;
 pub(crate) mod dredge;
 pub mod encore;
 mod foretell;
@@ -193,7 +193,10 @@ fn rebound(c: &Card, row: &mut Row) -> Result<(), Refusal> {
 /// The signature bit of a parameterised keyword, 0 for one with none.
 pub fn bit(k: Keyword) -> u64 {
     match k {
-        Keyword::Protection(_) | Keyword::ProtectionFrom(_) => kw::PROTECTION,
+        Keyword::Protection(_)
+        | Keyword::ProtectionFrom(_)
+        | Keyword::ProtectionKeeps(..)
+        | Keyword::ProtectionOutsideIdentity => kw::PROTECTION,
         Keyword::Landwalk(_) => kw::LANDWALK,
         Keyword::Devoid => kw::DEVOID,
         Keyword::Toxic(_) => kw::TOXIC,
@@ -290,6 +293,7 @@ fn attach_row(
 pub(crate) fn equip_row(
     cost: &gx_ir::cost::Cost,
     target: Option<&Filter>,
+    once_each_turn: bool,
     st: &Subtypes,
 ) -> Result<AbilityRow, Refusal> {
     use gx_ir::cost::CostPart;
@@ -326,9 +330,19 @@ pub(crate) fn equip_row(
     };
     let limits = gx_ir::ability::Limits {
         sorcery: true,
+        // Wrong compile (CR 602.5b): it may be activated again this turn.
+        once_each_turn: once_each_turn && !crate::toggle::on("equip-again-this-turn"),
         ..Default::default()
     };
-    crate::layout::ability_row(cost, &limits, &body, st, 0)
+    crate::layout::ability_row(cost, &limits, &body, st, 0).map(equip_sort)
+}
+
+/// `row` marked as an equip ability (CR 702.6a), for a rule about those abilities.
+fn equip_sort(row: AbilityRow) -> AbilityRow {
+    AbilityRow {
+        sort: gx_prog::spell::ability_sort::EQUIP,
+        ..row
+    }
 }
 
 /// CR 702.6a, 702.6c: equip whose cost has more than mana, or whose target has
@@ -336,29 +350,35 @@ pub(crate) fn equip_row(
 /// at sorcery speed: the cost legs are the ones an activated ability has, the
 /// target filter is tested as it is activated and as it resolves (CR 608.2b),
 /// and the attaching does nothing when the target is gone, as a creature
-/// sacrificed to pay the cost (CR 601.2c, 602.2b). An `{X}` refuses.
+/// sacrificed to pay the cost (CR 601.2c, 602.2b). An `{X}` refuses. A cost paid
+/// one way of several is a row for each way (`layout::split::ways`).
 fn equip_where(
-    cost: &gx_ir::cost::Cost,
-    target: &Filter,
+    (cost, target, once): (&gx_ir::cost::Cost, &Filter, bool),
     (c, row): (&Card, &mut Row),
     st: &Subtypes,
 ) -> Result<(), Refusal> {
     if !subtype(c, "Equipment") {
         return Err("engine:equip variant".into());
     }
-    let r = equip_row(cost, Some(target), st)?;
-    if crate::toggle::on("equip-falls-off-without-the-quality") {
-        // Wrong (CR 702.6c): the limit is the attachment's own, tested every
-        // time state-based actions are checked.
-        row.mech.attach = attach::AURA;
-        row.mech.enchant = types::CREATURE;
-        row.enchant_filter = r.targets.first().map(|t| t.filter);
-        row.targets = r.targets.clone();
+    let ways = crate::layout::split::ways(cost, st);
+    if once && ways.is_some() {
+        return Err("engine:uses of a split ability".into());
     }
-    if row.abilities.len() == MAX_ABILITIES {
-        return Err("engine:ability count".into());
+    for cost in ways.as_deref().unwrap_or(core::slice::from_ref(cost)) {
+        let r = equip_row(cost, Some(target), once, st)?;
+        if crate::toggle::on("equip-falls-off-without-the-quality") {
+            // Wrong (CR 702.6c): the limit is the attachment's own, tested every
+            // time state-based actions are checked.
+            row.mech.attach = attach::AURA;
+            row.mech.enchant = types::CREATURE;
+            row.enchant_filter = r.targets.first().map(|t| t.filter);
+            row.targets = r.targets.clone();
+        }
+        if row.abilities.len() == MAX_ABILITIES {
+            return Err("engine:ability count".into());
+        }
+        row.abilities.push(r);
     }
-    row.abilities.push(r);
     Ok(())
 }
 
@@ -425,23 +445,108 @@ fn ward_life(n: u8, row: &mut Row) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// One life for each point of what a ward's trigger reads (CR 119.4).
+const fn leg_of_power() -> gx_prog::spell::Leg {
+    gx_prog::spell::Leg {
+        kind: gx_prog::spell_legs::LIFE_VALUE,
+        n: 1,
+        filter: gx_prog::filter::Filter::ANY,
+    }
+}
+
+/// CR 702.37a, 702.37b, 702.168a: records a face's printed morph, megamorph or
+/// disguise turn-face-up cost: mana in `Mech::morph`, flex/X/non-mana parts in
+/// `Row::morph_legs` (`Program::morph_flex`, at most eight legs).
+fn morph_cost(
+    cost: &gx_ir::cost::Cost,
+    disguise: bool,
+    megamorph: bool,
+    row: &mut Row,
+    st: &Subtypes,
+) -> Result<(), Refusal> {
+    use gx_ir::cost::{CostPart, ManaCost};
+    use gx_prog::{part, spell::leg};
+    if row.mech.morph.is_some() || cost.parts.is_empty() {
+        return Err("engine:morph variant".into());
+    }
+    let mut mana = None;
+    let mut legs = Vec::new();
+    for p in &cost.parts {
+        match p {
+            CostPart::Mana(m) if mana.is_none() => {
+                mana = Some(*m);
+                legs.extend(flex_legs(m)?);
+                if m.x > 0 {
+                    legs.push(gx_prog::spell::Leg {
+                        kind: leg::X_MANA,
+                        n: u16::from(m.x),
+                        filter: gx_prog::filter::Filter::ANY,
+                    });
+                }
+            }
+            _ => {
+                let l = crate::routine::pay_leg(p, st)?;
+                if !matches!(
+                    l.kind,
+                    leg::LIFE
+                        | leg::DISCARD
+                        | leg::SACRIFICE
+                        | leg::SACRIFICE_OTHER
+                        | leg::MOVE
+                        | part::REVEAL
+                ) || l.n == 0
+                    || l.filter.reads_x()
+                {
+                    return Err("engine:morph variant".into());
+                }
+                legs.push(l);
+            }
+        }
+    }
+    if legs.len() > 8 {
+        return Err("engine:morph variant".into());
+    }
+    row.morph_legs = legs;
+    row.mech.morph = Some((pips(&mana.unwrap_or(ManaCost::default())), disguise));
+    row.mech.megamorph = megamorph;
+    Ok(())
+}
+
 /// CR 702.21a: records a face's printed ward cost of other parts than mana or life
 /// alone: the mana in `Mech::ward`, each other part a leg the payment asks its
 /// payer for (`crate::routine::pay_leg`, as "unless they discard a card" does).
 fn ward_cost(cost: &gx_ir::cost::Cost, row: &mut Row, st: &Subtypes) -> Result<(), Refusal> {
+    use gx_ir::arith::Expr;
     use gx_ir::cost::{CostPart, ManaCost};
-    use gx_prog::spell::leg;
+    use gx_ir::filter::{ObjRef, Prop};
+    use gx_ir::value::Value;
+    use gx_prog::{spell::leg, spell_legs};
     let mut mana = None;
     let mut legs = Vec::new();
     for part in &cost.parts {
         match part {
-            CostPart::Mana(m) if mana.is_none() => mana = Some(*m),
+            CostPart::Mana(m) | CostPart::Helped { mana: m, .. } if mana.is_none() => {
+                mana = Some(*m);
+                legs.extend(crate::routine::pay::helpers(part, &cost.parts)?);
+            }
+            // CR 702.21a, 608.2h: life equal to the power of the permanent, which the trigger reads as
+            // it resolves (`gx-core::trigger::keyword`).
+            CostPart::PayLife(Value::Expr(e)) if **e == Expr::Of(Prop::Power, ObjRef::Source) => {
+                legs.push(leg_of_power());
+            }
             _ => {
                 let l = crate::routine::pay_leg(part, st)?;
-                // A leg over the source, a random pick or a choice was never played.
-                if !matches!(l.kind, leg::LIFE | leg::DISCARD | leg::SACRIFICE)
-                    || matches!(part, CostPart::Discard { random: true, .. })
-                    || l.n == 0
+                // A leg over the source or a choice was never played.
+                if !matches!(
+                    l.kind,
+                    leg::LIFE
+                        | leg::DISCARD
+                        | leg::DISCARD_RANDOM
+                        | leg::SACRIFICE
+                        | spell_legs::BLIGHT
+                        | spell_legs::GET_COUNTERS
+                        | spell_legs::COLLECT_EVIDENCE
+                ) || l.n == 0
                     || l.filter.reads_x()
                 {
                     return Err("engine:ward cost".into());
@@ -477,7 +582,7 @@ fn is_monocoloured(v: &[gx_ir::filter::Filter]) -> bool {
 /// The colour and card-type masks of a "hexproof from" quality (CR 702.11d):
 /// a colour, a colour-count quality (monocoloured, multicoloured, colourless;
 /// CR 105.2a-c), a card type, or a union of them; `None` for any other quality.
-fn hexproof_masks(f: &gx_ir::filter::Filter) -> Option<(u8, u16)> {
+pub(crate) fn hexproof_masks(f: &gx_ir::filter::Filter) -> Option<(u8, u16)> {
     use gx_ir::filter::Filter as F;
     match f {
         F::Colour(c) => Some((1 << *c as u8, 0)),
@@ -521,6 +626,8 @@ pub(crate) fn contextual(compiled: &gx_prog::filter::Filter) -> bool {
                     | atom::COMMANDER
                     | atom::CHOSEN_TYPE
                     | atom::CHOSEN_COLOUR
+                    | atom::CHOSEN_PLAYER
+                    | atom::CHOSEN_QUALITY
             )
         })
 }
@@ -541,7 +648,10 @@ fn protection_from(f: &gx_ir::filter::Filter, row: &mut Row, st: &Subtypes) -> R
         row.mech.protection |= PROTECTED_FROM_EVERYTHING;
         return Ok(());
     }
-    if contextual(&compiled) || row.protection_filters.len() == MAX_PROTECTION_FILTERS {
+    if contextual(&compiled)
+        || compiled.reads_chosen_name()
+        || row.protection_filters.len() == MAX_PROTECTION_FILTERS
+    {
         return Err("engine:protection quality".into());
     }
     row.mech.protection |= PROTECTED_BY_FILTER;
@@ -587,6 +697,7 @@ fn enchant(
             | Relation::NamedOpponent
             | Relation::OpponentSeat(_)
             | Relation::EnchantedPlayer
+            | Relation::ChosenPlayer
             | Relation::ControllerOf(_)
             | Relation::DefendingPlayerOf(_)
             | Relation::Bound(_) => {
@@ -626,6 +737,9 @@ fn enchant_player(r: Option<Relation>, c: &Card, row: &mut Row) -> Result<(), Re
     Ok(())
 }
 
+/// `Keyword::EnchantWhere(f)` of an Equipment that can be attached only to some creatures (CR 301.5): the same
+/// filter without a target. Its equip ability may target another creature, and does nothing then (CR 701.3b).
+///
 /// `Keyword::EnchantWhere(f)` (CR 702.5a, 303.4a): one compiled filter is the
 /// Aura spell's target and what the Aura may stay attached to (704.5m, 303.4f),
 /// served by `Program::enchant_filter`. A filter that reads more than the host
@@ -639,7 +753,8 @@ fn enchant_where(
     st: &Subtypes,
 ) -> Result<(), Refusal> {
     let refused = || Refusal::from("engine:enchant filter");
-    if !subtype(c, "Aura") || !row.targets.is_empty() {
+    let equipment = subtype(c, "Equipment");
+    if subtype(c, "Aura") == equipment || !row.targets.is_empty() || row.enchant_filter.is_some() {
         return Err(refused());
     }
     let compiled = compile(f, Site::SpellTarget, st)?;
@@ -657,11 +772,14 @@ fn enchant_where(
     {
         return Err(refused());
     }
+    row.enchant_filter = Some(compiled);
+    if equipment {
+        return Ok(());
+    }
     row.mech.attach = attach::AURA;
     let mut t = Target::plain(1u8 << zone_code(Zone::Battlefield), 0, false);
     t.filter = compiled;
     row.targets = vec![t];
-    row.enchant_filter = Some(compiled);
     Ok(())
 }
 
@@ -692,6 +810,16 @@ fn start_your_engines(row: &mut Row) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Landwalk of the byte `m` (CR 702.14a): one quality beside basic land types fits a face.
+fn landwalk(m: u8, row: &mut Row) -> Result<(), Refusal> {
+    let (cur, new) = (row.mech.landwalk >> 5, m >> 5);
+    if m == 0 || cur != 0 && new != 0 && cur != new {
+        return Err("engine:landwalk variant".into());
+    }
+    row.mech.landwalk |= m;
+    Ok(())
+}
+
 /// Applies one keyword of card `c` to its row: the bit, then what the
 /// parameterised ones expand into. `st` numbers the subtypes a filter names
 /// (CR 205.3).
@@ -704,18 +832,12 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
             return Ok(());
         }
         Keyword::ProtectionFrom(f) => return protection_from(f, row, st),
-        Keyword::Landwalk(m) => {
-            if *m == 0 {
-                return Err("engine:landwalk variant".into());
-            }
-            let cur = row.mech.landwalk >> 5;
-            let new = *m >> 5;
-            if cur != 0 && new != 0 && cur != new {
-                return Err("engine:landwalk variant".into());
-            }
-            row.mech.landwalk |= *m;
-            return Ok(());
+        // CR 702.16n: only an Aura's grant says it.
+        // CR 702.16a: a printed one would read who controls it at each check.
+        Keyword::ProtectionKeeps(..) | Keyword::ProtectionOutsideIdentity => {
+            return Err("engine:protection quality".into());
         }
+        Keyword::Landwalk(m) => return landwalk(*m, row),
         Keyword::Devoid => {
             row.colours = 0;
             return Ok(());
@@ -731,24 +853,28 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         }
         Keyword::Enchant(h) => return enchant(h, c, row, st),
         Keyword::EnchantPlayer(r) => return enchant_player(*r, c, row),
-        Keyword::Equip(m) if subtype(c, "Equipment") => attach_row(m, types::CREATURE, false, st)?,
+        Keyword::Equip(m) if subtype(c, "Equipment") => {
+            equip_sort(attach_row(m, types::CREATURE, false, st)?)
+        }
         Keyword::Fortify(m) if subtype(c, "Fortification") => {
             row.mech.attach = attach::FORTIFICATION;
             attach_row(m, types::LAND, true, st)?
         }
         Keyword::Equip(_) => return Err("engine:equip variant".into()),
-        Keyword::EquipWhere { cost, target } => return equip_where(cost, target, (c, row), st),
+        Keyword::EquipWhere {
+            cost,
+            target,
+            once_each_turn,
+        } => return equip_where((cost, target, *once_each_turn), (c, row), st),
         Keyword::Fortify(_) => return Err("engine:fortify variant".into()),
-        Keyword::Morph(m) | Keyword::Megamorph(m) | Keyword::Disguise(m) => {
-            if m.x > 0 || row.mech.morph.is_some() {
-                return Err("engine:morph variant".into());
-            }
-            // CR 107.4e, 107.4f, 602.2b: each symbol is announced as an
-            // ability's, so it rides as a FLEX_PIP leg of the turn-up.
-            row.morph_legs = flex_legs(m)?;
-            row.mech.morph = Some((pips(m), matches!(k, Keyword::Disguise(_))));
-            row.mech.megamorph = matches!(k, Keyword::Megamorph(_));
-            return Ok(());
+        Keyword::Morph(cost) | Keyword::Megamorph(cost) | Keyword::Disguise(cost) => {
+            return morph_cost(
+                cost,
+                matches!(k, Keyword::Disguise(_)),
+                matches!(k, Keyword::Megamorph(_)),
+                row,
+                st,
+            );
         }
         Keyword::Ward(m) => return ward(*m, row),
         Keyword::WardLife(n) => return ward_life(*n, row),
@@ -771,7 +897,7 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         Keyword::Nightbound => return day_night(gx_prog::enter::bound::NIGHT, row),
         Keyword::Foretell(m) => return foretell::keyword(m, row),
         Keyword::Plot(m) => return plot::keyword(m, row),
-        Keyword::Mutate(_) => return Err("engine:mutate".into()),
+        Keyword::Mutate(m) => return crate::bestow::mutate(m, c, row),
         Keyword::Unearth(_) => return Err("engine:unearth".into()),
         Keyword::Encore(_) | Keyword::EncoreCost(_) => return Err("engine:encore".into()),
         // CR 702.52a: a graveyard-listed optional draw replacement.

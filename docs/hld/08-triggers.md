@@ -231,9 +231,17 @@ delayed trigger's named object does, so its routine reads it as
 `ctx.event_a` (#3819). When that spell or ability is countered while the ward
 trigger waits, `GroupLki` keeps it as it last was (`act::lki::group`: a spell's
 `ZoneMove`, an ability's `PopStack` of cause `Counter`), so a second ward still asks its last
-known controller to pay (CR 118.12a, 608.2h). Of the objects of all waiting groups at most 64
-can leave in one batch, each counted once however many triggers wait for it (CR 603.2c); past that the
-batch is a counted stall. The designations' inherent triggers (the monarch's end-step draw and
+known controller to pay (CR 118.12a, 608.2h). A `PhaseOut` does the same for a permanent a waiting trigger
+is about: while it is phased out it is treated as though it did not exist (CR 702.26b), so `act::lki::here`
+sends every reader to that row. It is the same object still: phased in again, it is read as it is (CR 702.26d).
+The source of an ability, what its cost named and what the source is attached to are kept the same way
+(`SourceLki`, `PendingLki`). The image goes to no zone (`Lki.to` is `Lki.from`, `new_ref` 0;
+`emit::phased_image`), and a later departure's image takes its place (`emit::image_renewed`).
+When a batch takes away more than 24 such sources, or more than 64 objects of waiting groups, those past that are
+captured and told to their abilities one at a time before the batch's rows run (`act::lki::rest`,
+`act::lki::group::emit_rest`; CR 113.7a, 603.2c); only the `Lki` rows themselves bound them. An
+ability that does nothing but act on those objects (`gx_prog::spell::only_acts`: damage, a destroy, a tap) is told
+nothing in such a batch and needs no row, so any number of them may leave. The designations' inherent triggers (the monarch's end-step draw and
 its combat-damage steal, the initiative's steal) and the rad counters' mill
 (CR 122.1i, `RAD_MILL` `0x7F37`) are sourceless ones: `is_inherent` lists
 them, and the rad one resolves from the store (`gx-core::control::rad`)
@@ -241,11 +249,12 @@ because its effect reads what it milled, which no stub table can. `marks` is the
 number (D-ARCH1), and no two of its ids or blocks overlap. Those codes live in the engine's own region,
 `ENGINE_BASE` `0x7C00..=0x7FFF`, which is reserved (D-1459-29): the
 real-card program's four windows all end below it - spells are card ids,
-statics `0x0800`, abilities `0x2800`, triggers `0x4800`, 8 ids per card
-over at most 1,023 cards, so the last is `0x67FF`; a face's triggers 8 to 11
+statics `0x0800` (5,120 of them), abilities `0x2C00`, triggers `0x4C00`, 8 ids per card
+over at most 1,023 cards, so the last is `0x6BFF`; a face's abilities 8 to 11
+(`spell::MAX_ABILITIES` is 12) have 4 ids per card from `0x1C00`; a face's triggers 8 to 11
 (`spell::MAX_TRIGGERS` is 12; the owner's decision 12-15, #3495) have 4 ids per
-card from `0x6800` (the last is `0x77FB`). `gx-bench::real::windows`
-(`trigger_routine`, `trigger_split`) is the one place the packing is written, so
+card from `0x6C00` (the last is `0x7BFB`). `gx-bench::real::windows`
+(`trigger_routine`, `trigger_split`, `ability_routine`, `ability_split`) is the one place the packing is written, so
 every id of a face of up to eight triggers is where it was. That is the rule, not a
 coincidence: `exec::pay` and the cost-only frame ask
 `ward_cost_ability` before `Program::cost_ability`, so a keyword code that
@@ -275,12 +284,46 @@ apart.
 | `RING_BEARER` | the source is on the battlefield under the ability's controller and is the Ring-bearer (CR 701.54e) |
 | `ATTACHED` | the object the source is attached to now passes the filter (CR 301.5, 303.4) |
 | `KICKED` | the source's spell was kicked at least once (CR 702.33d); with a non-zero value, kicked with a kicker whose kick bit is in that mask (CR 702.33f), read from the live slot's kick bits |
-| `TALLY_NTH` | the this-turn tally whose id its filter slot carries, counted after the event, equals its value, read in the event's player's row (the controller's for a life gain): the cards drawn this turn (CR 121.2, one per card, the later draws of one batch taken off, so the card that makes the count fires it), the spells cast (CR 601.2i; all, noncreature, or instant and sorcery, each its own tally) and the life gained or lost this turn (CR 119.9, 119.3, points, so `1` — "the first time" — holds when the tally is the event's own amount, the later ones of its batch taken off); `tally::YOUR_TURN` asks that the controller is the active player and `tally::EVENT_TURN` that the event's player is (CR 102.1); "the Nth time each turn", built by `spell::tally_nth` |
-| `OBJ_TURN_NTH` | the event object's per-turn count under the link id its filter slot carries (0 when absent), read after the event, compares by `cmp` with its value (CR 603.2); built by `spell::obj_turn_nth` |
+| `TALLY_NTH` | the this-turn tally whose id its filter slot carries, counted after the event, equals its value, read in the event's player's row (the controller's for a life gain): the cards drawn this turn (CR 121.2, one per card, the later draws of one batch taken off, so the card that makes the count fires it), the spells cast (CR 601.2i; all, noncreature, or instant and sorcery, each its own tally) and the life gained or lost this turn (CR 119.9, 119.3, points, so `1` — "the first time" — holds when the tally is the event's own amount, the later ones of its batch taken off), or the count of a watch over batches (`Watch::batches`, CR 603.2c, read in the controller's row: "whenever you discard one or more cards for the first time each turn"); `tally::YOUR_TURN` asks that the controller is the active player and `tally::EVENT_TURN` that the event's player is (CR 102.1), and `tally::EVERY_SEAT` reads the sum of every seat's row ("the first noncreature spell of a turn", whoever casts it, CR 601.2i); "the Nth time each turn", built by `spell::tally_nth` |
+| `OBJ_TURN_NTH` | the event object's per-turn count under the link id its filter slot carries (0 when absent), read after the event, compares by `cmp` with its value (CR 603.2); built by `spell::obj_turn_nth`. `spell::first_time` asks that a bit of `DONE_THIS_TURN` (`0x7E93`) is not noted on it: the first time that permanent became tapped (bit 0), or that a counter of any kind, a +1/+1 counter or a charge counter was put on it (bits 2 to 4, CR 122.6), this turn. `trigger::tapped::mark` notes them once the batch is heard, only in a program with `rare::FIRST_TAP` or `rare::FIRST_COUNTER`. Bit 1 is "can't be regenerated" (CR 701.19c) |
 | `COUNTER_NTH` | the put takes the counters of the event's kind on the event's object from below its value to its value or more (CR 122.7): "when the fourth plan counter is put on this" |
 | `OPPONENTS` | the number of the controller's opponents still in the game (seats not in the header's left mask) compares with its value (CR 102.2, 102.3, 800.4a): "unless you have two or more opponents" |
+| `TESTED` | the condition the trigger's own routine starts with: the row runs those ops (`gx-core::trigger::cond::tested`) on the state right after the event, writing nothing. The general one, for a condition no other kind asks |
+| `CAUSED` | a spell or ability causes the event ([below](#what-causes-an-event)): one of any player's, the controller's or an opponent's, or one its event's player controls (`CAUSED_BY`), and with `CAUSED_IS` a spell its filter passes ("a white instant or sorcery spell causes you to gain life") |
+| `LATER_DRAW` | the draw is not the first card its player draws in their own draw step (CR 504.1, 121.2): each card of an instruction is a draw of its own, a replaced draw is none, and a draw made before the source came counts. `NE` asks the opposite |
+| `DAMAGED_DEFENDER` | the damage was dealt to the defending player of the source, or of the object it is attached to (CR 506.2, 508.5): "deals combat damage to defending player", where a redirected part may go to somebody else |
 
 </details>
+
+### What causes an event
+
+A row that asks for a cause is tested as the event occurs, and not again as the ability resolves. `control::cause` reads
+the control stack for it, so nothing is stored; a discard's replacement asks the same place (CR 614.1a). So
+does a rule that some spells and abilities "can't cause you to" sacrifice, discard or exile (CR 101.2, 614.17): a row of
+the can't class under a `CAUSED` condition ([07](07-replacement.md)), which every choice that offers such a move asks too.
+A cost is caused by the spell or ability that has it: a payment asked about before that has a frame says so on the
+event (`emit::OWN_COST`), and only a cost that an instruction makes has the cause of the instruction.
+
+- The innermost of these is the cause: the spell or ability that resolves; the spell being cast or the ability being
+  activated, for what its costs do (CR 601.2h, 602.2b); a mana ability, which has no object on the stack (CR 605.3b).
+- A cost that an instruction asks for ("unless you discard a card", CR 118.12) belongs to the spell or ability that
+  resolves.
+- Combat damage and other turn-based actions, state-based actions and special actions are caused by none.
+- A replacement effect changes an event and not its cause (CR 614.6). There are two exceptions, for what the effect itself
+  does: a routine in place of a draw, and "shuffle it into its owner's library instead", are caused by the ability of the
+  permanent or card that says so.
+- A triggered ability of a spell or card is an ability, not the spell: "a white spell" does not mean it.
+
+`gx_prog::spell::tested::runs` is the one list of ops a `TESTED` row may hold, read by the
+compiler (`gx-compile::layout::tested`), which refuses a condition with any other by the op's
+name, and by the engine. A look-back trigger, and "that player" of an attack or a damage event,
+refuse: the row could not read what the ability reads as it resolves.
+
+A state trigger (CR 603.8) with any state but counters on its source or a count of objects is a
+`TESTED` row too: its routine holds the state's ops first, then those of its own "if", and jumps
+over the state's as it resolves, for only the "if" is asked again (603.4). There is no event, so
+"that player" refuses. `TEST` reads the ability's own source; a count of the chosen colour, with
+none chosen, has no value and holds nothing (607.5a).
 
 The program entry's subject test calls `trigger::cond::holds` last, with
 the ability's controller, its source and the event (a `TALLY_NTH` reads the
@@ -331,6 +374,13 @@ No byte is added to the pending row or the store. `counters[1]` of an ability is
 no counter (CR 122.1): an ability holds none, so `COUNT_COUNTERS` and
 `MOVE_COUNTERS` do not read it (`gx-core::exec::counters`).
 
+**What goes along with a reflexive trigger** (CR 603.12, 608.2c). `REFLEX`'s second operand, a set
+register + 1, names the objects the instruction before it moved or made: the live ones become the event
+group of the pending row, as a delayed trigger's held objects do, so the row and its save keep their
+form. Without the operand the group is the one object of the first trigger's event. A member that leaves
+its zone while the trigger waits, by a move or as it is cast, leaves its last-known row in the group
+(CR 608.2h).
+
 **Defending player** (CR 508.5, 508.5a). A trigger of an attack, of a block or of combat damage
 keeps who its attacker's defending player was: reserve bits 4 to 7 of the pending row, seat + 1,
 which `TriggerPut` moves to the ability object's facts word (`ATTACKED_SEAT`, beside `REF_SEAT`).
@@ -370,7 +420,11 @@ the target of). It is the last entry of the same run and no member of the group:
 pending row's reserve says that the run ends with one, bit 18 of the ability's group word
 (`GROUP_OTHER_BIT`) after the put, which always takes a word of its own. `Pending::members_at` and
 `ability_group` give the members alone, so a reader of the group never sees it;
-`trigger::other_object` gives the object. No trigger stages one yet.
+`trigger::other_object` gives the object. `trigger::group::event_other` says which events have one: a
+target or an activated ability (the spell or ability) and damage (its source, "that source's
+controller"). An object that left is what it last was (CR 608.2h): one that was gone at the event
+already, as a creature sacrificed to deal the damage, takes the image that the ability that resolves
+keeps of it (`trigger::image::gone_image`).
 
 No byte is added to `slot.toml` or `Matches` (continuation matches reuse bit 7
 of `Match.ctl`). `derived::narrow` drops `facet::STACK` from `TriggerPend`
@@ -463,7 +517,13 @@ whose targets exist; the chosen mode word rides the ability's `choices` run and
 that chooses several modes is asked for one at a time (`control::trigger::modes`),
 as many as `Program::mode_pick` of its routine says, or `Program::mode_when` by a condition: each answer adds its bit to the
 mode word, so the frame keeps nothing else. With no mode chosen, or when fewer can be
-chosen than it must choose, the ability leaves the stack (CR 603.3c). Returning to the `Sba` frame closes
+chosen than it must choose, the ability leaves the stack (CR 603.3c). `ModePick::by` says who decides:
+the controller, the controller who may name none ("you may choose two"), or a `Chance` row of
+`Purpose::Pick` over the modes that can be chosen ("choose one at random"), drawn in the mode stage; under a
+`mode_when` each branch has its own. "Choose up to X" is a count read with `CountRead::MODES`: X is read once the
+ability is on the stack, and with X 0 it chooses no mode and is removed (CR 603.3c). When each
+mode must target a different player, the modes' targets are one word (`Program::up_to_targets`), and a mode is
+offered only while the chosen ones and it have a player each (`modes::apart`). Returning to the `Sba` frame closes
 the CR 117.5 loop.
 
 **State triggers** (CR 603.8): each `state` entry has a condition routine and
@@ -496,6 +556,26 @@ writes `Delayed.player`, `seat + 1` (0 for none; no seat, no record, CR 608.2b).
 When it fires, the pending row's event player is that seat, which `PlayerRef::Held`
 reads as `ctx.event_a`. A kept player who has left is not asked: CR 800.4g would pass the choice on, but that player can draw nothing (CR 800.4a).
 
+A delayed trigger with `gx_prog::delayed::NUMBER` keeps a number (CR 603.7c, 608.2h), such as the mana
+value of a spell that is gone by the time the trigger resolves. The creating routine reads it into a register,
+`DELAY` writes `Delayed.number`, and the pending row has it as its amount, which the body reads as
+`ctx.event_n`. But for a chosen card name (below), only a trigger on a step keeps one, since another event has an amount of its own. A number
+above 65,535 fails by name with `ExecError::Staging`.
+
+A card name chosen in the resolution that makes a delayed trigger is gone with the resolving object, so a trigger on
+damage by a source of "the chosen name" (CR 201.4, 603.7c) keeps the name's id as this number, and its filter reads it
+there (`trigger::dmgtrig`). Its body may not read the amount of the damage. Any other delayed trigger or player effect
+that reads a name or creature type chosen in its own resolution is refused by name (`engine:chosen value site`).
+
+A delayed trigger with `gx_prog::delayed::FIRST` is made for the first spell of a name only ("if this is the
+first time a spell you control with this spell's name has resolved this game", CR 702.192a). `Delayed.number`
+holds the card number of its source, and `DELAY` makes no record while its controller has one with the same routine and
+card number. The record has no end, so it is the memory of that first time: the source, a copy or a card, may be long gone.
+The body reads the card number as `ctx.event_n`, and `COPY_OF_CARD` copies the card by it.
+
+The step qualifier `gx_prog::delayed::EITHER_MAIN` is "the next main phase" (CR 505.1): the record hears the
+beginning of whichever main phase comes first, so a phase that is skipped or added needs no rule of its own.
+
 A compiled card's delayed trigger (`filter == gx_prog::delayed::PROGRAM`) with
 `gx_prog::delayed::HELD` owns its own held-object set in the store's links pool
 (`gx-core::trigger::held`; CR 603.7c, 400.7): `DELAY` reads the live objects of
@@ -507,6 +587,8 @@ own delayed row and link rows, so two pending triggers of one source never share
 objects. When the record fires, `trigger::held::pend` carries only the rows of
 its row whose `owner` still resolves to the same object (CR 400.7) as a live
 event group with no LKI images (zero live members emits a plain `TriggerPend`).
+With `gx_prog::delayed::NAMED` too, the event is about the linked object and the effect about the held ones ("return
+this card when that token dies"): the record keeps both, and the held set is the trigger's group.
 In a game that remembers tokens that are gone for the choice of a source of damage (`act::gone_token`,
 CR 609.7a) the group also lists those of the set, behind its members, and after them one entry that is no
 object: slot `0xF000` plus how many they are, incarnation `0xFFFF`. The ability is not about them, and
@@ -517,6 +599,12 @@ With `gx_prog::delayed::KEEP` too, the event object of the creating trigger, whe
 is kept as it last existed (CR 608.2h): `Delayed.named_lki` names the last-known row the resolving trigger holds
 and takes one reference, which `DelayedEnd` gives back. `trigger::held::pend` hands the row on as the group's one
 member with its image. The compiler sets the bit for a body that makes a token copy of that object.
+Such a record has `Delayed.flags` bit 6 set. In every other compiled record `named_lki` is the source (CR 603.7d):
+when the spell or permanent whose ability made the record leaves while it waits, and the trigger's body reads its
+source (it deals the damage, a value of it is read, or the trigger has a target, CR 702.16b), `act::delayed_source` gives the record the source's
+last-known row in the same batch (`DelayedAdd`, `cause` bit 0), so the damage of a red spell is still dealt by a red
+source. A source that is gone as `DELAY` runs has its row from the resolving ability. A program without such a body
+(`rare::DELAYED_SOURCE`) asks nothing.
 When the record ends (fire-once in `trigger::pend`, cleanup expiry in
 `control::trigger::expire_delayed`, or controller departure in
 `control::leave::pending`), `trigger::held::end_rows` stages `LinkClear` for
@@ -561,6 +649,14 @@ object (CR 400.7), has a new timestamp and therefore its own fresh use; a giver
 that stays (or loses and regains its abilities in the same turn, CR 604.2,
 613.7a) keeps its timestamp and stays spent; `TurnBegin`'s `clear_turn_marks`
 frees every row next turn.
+
+"This ability triggers only once" (CR 603.2h) is a row with `TriggerRow::once_ever`
+(`Program::once_ever`), whose index entry has `flags::ONCE` and no `DELAYED`. As it triggers, its
+source gets a `marks::link::TRIG_ONCE_EVER` row (`LINK_BY_VALUE`, value the routine), which lasts as
+long as the object does: a copy has its own, a card that comes back has none (CR 400.7), and a
+countered trigger has been spent. `trigger::again` makes no extra trigger of it. The table of links
+holds 320 rows; with no free one, rows of objects that are gone are taken, and with none of these the
+action is refused with a capacity error, so a mark is never the row that is lost.
 
 The record source's slot carries a hint, facts word bit 48 `MARK_SRC`
 ([01](01-store-identity-zones.md) "Facts word and seat facts"): the fold that
@@ -657,14 +753,22 @@ a spell or activated ability.
 
 | `On` | Event row | Player |
 |---|---|---|
-| `Enter`, `Die`, `Leave`, `LeaveToExile`, `LeaveToHand`, `ToGraveyard`, `Discard`, `Unattached` | `ZoneMove`, `Unattach` | the object's controller at the event (a discard's is the discarding player, CR 701.9a) |
+| `Enter`, `Die`, `Leave`, `LeaveAlive` ("without dying": every class off the battlefield but `Die`, CR 700.4), `ToExile` (its operand holds the zones it hears a move out of; it looks back when they include the battlefield or a graveyard, but not when it hears every zone, CR 603.6c, 603.10a), `LeaveToHand`, `ToGraveyard`, `Discard`, `Unattached` | `ZoneMove`, `Unattach` | the object's controller at the event (a discard's is the discarding player, CR 701.9a) |
 | `Attacks`, `Blocks`, `Tapped` | `DeclareAttacker`, `DeclareBlocker`, `Tap` | the object's controller at the event |
-| `Transforms`, `TurnedFaceUp` | `SetFace`, `TurnFaceUp` | the permanent's controller |
+| `Transforms`, `TurnedFaceUp` | `SetFace`, `TurnFaceUp` | the permanent's controller; the row's own seat test reads who turned it face up, the event's `seat` (CR 708.7) |
+| `Plotted` (CR 702.170a, listed from exile) | `LinkSet` of the plot mark | the card's owner |
+| `EntersAttacking` (CR 508.4) | `DeclareAttacker` marked entered; `Attacks` never hears that row (CR 508.3a), and a creature that attacks nothing writes none (CR 508.4a) | the object's controller at the event |
+| `Mills` (CR 701.17a) | `ZoneMove` with cause `Mill`, one per card, to any zone a replacement sends it (CR 701.17c); a card put into a graveyard from a library in another way (a surveil, "the rest into your graveyard") is not heard | the card's owner, whose library it was |
+| `PlayerBecomesTarget` (CR 115.1) | an `Act` of action `PLAYER_TARGETED` (never written, as `BECOMES_TARGET` is not), one per player a spell or ability targets or is changed to target; the filter of its other object is over that spell or ability, which its pending row keeps as the event's other object ("counter that spell") | the targeted player |
+| `Activated` (CR 602.2, 606.1) | an `Act` of action `ACTIVATED` (never written), staged as the activation is complete and only when some program hears it; it names the source, the ability on the stack and its sort: a loyalty ability, or the keyword it is printed as (`gx_prog::spell::ability_sort`, which the program answers for a routine, `Program::ability_sort`). A mana ability makes one only when it has such a keyword, and only a trigger that names the keyword and doesn't leave mana abilities out hears it (CR 605.1a); a trigger that would hear any other is refused. A copy of an ability isn't activated (CR 707.10) | the player who activated it |
+| tapped for mana, by a trigger that adds none (CR 106.12a, 605.5a) | the same `Act`, of the sort `TAPPED_FOR_MANA`, staged as the mana ability ends and only when it made mana; a source that its own cost takes is heard as it leaves. The ability waits on the stack; one that adds mana runs at once (605.4a) |
 | `Cast` | `CastCommitted` | the spell's controller, which is its caster (CR 601.2a) |
 | `Damage` | `DamageDealt` | a player recipient's seat; an object recipient's controller (CR 120.3) |
 | `Draw`, `GainLife`, `LoseLife` | the same kind | the row's `seat` |
 | `Step` | `StepBegin` | the step's player: the row's `seat` (CR 503) |
-| `ManifestDread`, `RingTempts` | `Act` | the row's `seat` |
+| `ManifestDread`, `RingTempts`, `Proliferates` (CR 701.34a, also when nothing was chosen) | `Act` | the row's `seat` |
+| `Shuffles` (CR 701.24a) | `Shuffle`, one per time a library is shuffled: two effects that shuffle one library at the same time are two, though the library is shuffled once (CR 701.24f); also a library of one card or none (CR 701.24e), and also when the card to be shuffled in went elsewhere (CR 701.24c) | the player whose library it is |
+| `CompletesDungeon` (CR 309.7) | `Designate` of the seat's count of completed dungeons | the seat |
 | a batch of any of these | — | none: the row fires once for the batch (CR 603.2c) |
 
 </details>
@@ -779,6 +883,15 @@ relinks for that slot.
 | `verify` or undo after a delayed trigger was created | 603.7 | the delayed record is in the store, so the rebuild and the rollback both keep it |
 
 </details>
+
+### A spell that was given cascade (CR 702.85a, 113.10)
+
+"Whenever you cast a spell with cascade" asks what the spell has as it is cast, not only what its face prints. An
+ability that gives cascade to a player's spells is itself a cast row that reveals and casts, so the compiler marks it
+(`gx_prog::spell::this::GIVES_CASCADE`). A row whose filter asks for cascade and whose spell prints none walks the
+candidates of the same cast for a marked row that hears it (`gx-core::trigger::program::given_cascade`): static givers
+and delayed "the next spell" givers alike, in any order. A spell that prints cascade, and a row that does not ask,
+never walk.
 
 ## How the reference engines do it
 

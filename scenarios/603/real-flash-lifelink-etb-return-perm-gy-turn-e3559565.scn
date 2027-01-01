@@ -1,0 +1,81 @@
+# CR 603.3d, 702.8a, 702.15a: a real {1}{W} 2/1 Flash Lifelink legendary
+# creature (Oracle id e3559565-0512-4525-addb-bf27903bcd13) returns a target
+# permanent card put into its controller's graveyard this turn to hand on entry.
+# Cast on the opponent's turn (Flash) after a creature and an instant enter the
+# graveyard this turn beside an older graveyard permanent: the fresh permanent
+# is offered and returned to hand while the older permanent is not offered and
+# the instant stays in the graveyard. Lifelink gains 2 life in combat next turn.
+scenario real-flash-lifelink-etb-return-perm-gy-turn-e3559565
+cites 603.3d 702.15a
+source cr-rule 603.3d
+seats 2
+format duel
+tag oracle flash lifelink trigger graveyard
+def "Stand-in Medic" oracle e3559565-0512-4525-addb-bf27903bcd13
+def "Stand-in Elk" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Stand-in Medic" as @doc
+card p1 hand "Stand-in Bolt" as @bolt
+card p1 battlefield "Stand-in Elk" as @fresh
+card p1 graveyard "Stand-in Bear" as @old
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {R}{1}{W}
+turn p2 main1
+priority p2
+
+[actions]
+# On p2's turn: p1 bolts @fresh so both @bolt (instant) and @fresh (permanent)
+# enter p1's graveyard this turn while @old was already there.
+p2 pass
+p1 cast @bolt target @fresh
+p1 pass
+p2 pass
+
+[expect]
+zone @bolt graveyard
+zone @fresh graveyard
+zone @old graveyard
+
+[actions]
+# Cast @doc on p2's turn (Flash): ETB trigger offers @fresh (not @old).
+p2 pass
+p1 cast @doc
+p1 pass
+p2 pass
+
+[expect]
+zone @doc battlefield
+has-keyword @doc lifelink
+decision p1 choose
+offered choose @fresh
+not-offered choose @old
+not-offered choose @bolt
+
+[actions]
+p1 choose @fresh
+p2 pass
+p1 pass
+
+[expect]
+zone @fresh hand
+zone @old graveyard
+zone @bolt graveyard
+
+[actions]
+# On p1's next turn, @doc attacks (sole attacker) and deals 2 lifelink combat damage.
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @doc p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p2 18
+life p1 22

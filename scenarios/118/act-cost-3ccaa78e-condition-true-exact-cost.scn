@@ -1,0 +1,45 @@
+# CR 118.7a, 602.2b, 601.2f: controlling a legendary creature reduces 3ccaa78e from {4}{W} to {2}{W}, leaving {W}.
+scenario act-cost-3ccaa78e-condition-true-exact-cost
+cites 118.7a 602.2b 601.2f
+source cr-rule 118.7a
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle 3ccaa78e-f3e5-4de4-b53c-cecd73a73b9c
+def "Legend Octopus" oracle 4bbc5df9-60d7-46c1-8856-91c9c74abf18
+def "White Gem" oracle 824597b8-c89a-47ec-8526-7efc6e24ef0e
+
+[setup]
+card p1 battlefield "Cost Subject" as @src
+card p1 battlefield "Legend Octopus" as @leg
+card p1 hand "White Gem" as @gem
+mana p1 {2}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+not-offered activate @src 0
+
+[actions]
+p1 cast @gem
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @gem
+p1 activate @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+tapped @src
+power @src 2
+power @leg 1
+toughness @leg 9

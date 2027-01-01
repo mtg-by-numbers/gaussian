@@ -9,6 +9,15 @@ pub use gx_state::facts::{Field, get};
 
 use gx_state::event::EmitStore;
 
+// What a copy of a spell does not have (CR 707.10), as the store names it and as a cast writes it.
+const _: () = {
+    use {gx_prog::casting::alt, gx_state::facts::cast_by};
+    assert!(alt::PLAIN as u64 == cast_by::PLAIN);
+    assert!(alt::ESCAPE as u64 == cast_by::ESCAPE);
+    assert!(alt::FORETELL as u64 == cast_by::FORETELL);
+    assert!(alt::OWN_YARD as u64 == cast_by::OWN_YARD);
+};
+
 /// The facts word of `obj` (CR 400.7, 608.2h): its live word, else the word it
 /// had when it left, else 0.
 pub fn of<G: EmitStore + ?Sized>(g: &mut G, group: Option<u16>, obj: u32) -> u64 {
@@ -27,8 +36,27 @@ pub fn of<G: EmitStore + ?Sized>(g: &mut G, group: Option<u16>, obj: u32) -> u64
         .unwrap_or(0)
 }
 
-/// `GET` of a gift, alternative-cost, renowned or monstrous flag of a facts
-/// word (CR 702.174, 118.9, 702.112b, 701.37b).
+/// Where the spell that `obj` is or was came from, as "you cast it from your hand" asks for the player
+/// `you` ([`gx_state::facts::cast_from`]; CR 601.2a, 608.2h).
+pub(crate) fn cast_from<G: EmitStore + ?Sized>(
+    g: &mut G,
+    group: Option<u16>,
+    obj: u32,
+    you: u8,
+) -> u64 {
+    let w = of(g, group, obj);
+    gx_state::facts::cast_from(w, you, || {
+        let r = g.regions();
+        let si = gx_state::store::resolve(r.slots, gx_state::store::ObjRef::from_u32(obj));
+        match si.and_then(|si| r.slots.get(usize::from(si))) {
+            Some(s) => Some(s.owner()),
+            None => crate::act::held_lki_owner(g, group, obj).map(|o| o as u8),
+        }
+    })
+}
+
+/// `GET` of a gift, renowned or monstrous flag of a facts word, or of which alternative cost
+/// was paid (CR 702.174, 118.9, 702.112b, 701.37b).
 pub fn flag_prop(w: u64, p: u8) -> u32 {
     use gx_prog::filter::prop;
     match p {
@@ -38,11 +66,12 @@ pub fn flag_prop(w: u64, p: u8) -> u32 {
         ),
         // Engine point (CR 702.96c): an overloaded spell reads as not cast for
         // its alternative cost, so its printed text, "target", is the one used.
-        prop::ALT_PAID => u32::from(
-            get(w, gx_state::facts::ALT) != 0 && !gx_state::mutant::on("overload-text-unchanged"),
-        ),
-        // CR 601.2a: the zone the spell was cast from + 1, 0 when never cast.
-        prop::CAST_FROM => get(w, gx_state::facts::ZONE) as u32,
+        prop::ALT_PAID if gx_state::mutant::on("overload-text-unchanged") => 0,
+        // Engine point (CR 702.185a): however it was cast, it was for the warp cost.
+        prop::ALT_PAID if gx_state::mutant::on("any-cast-reads-as-warped") => {
+            u32::from(gx_prog::casting::alt::WARP)
+        }
+        prop::ALT_PAID => get(w, gx_state::facts::ALT) as u32,
         prop::MONSTROUS => u32::from(get(w, gx_state::facts::MONSTROUS) != 0),
         _ => renowned(w),
     }
@@ -80,7 +109,7 @@ pub(crate) fn arrived_of<B: ?Sized>(r: &gx_state::event::emit::Regions<'_, B>, s
 /// [`arrived_of`] of facts word `w`.
 #[inline]
 const fn arrived_bits(w: u64) -> u8 {
-    (get(w, gx_state::facts::ARRIVED) as u8) << gx_prog::filter::blocked_by::ARRIVED_SHIFT
+    gx_prog::filter::blocked_by::arrived(get(w, gx_state::facts::ARRIVED) as u8)
 }
 
 /// Fills [`Candidate::turn_history`](gx_prog::filter::Candidate::turn_history)
@@ -126,11 +155,26 @@ pub(crate) fn fill_turn_history_opt<B: ?Sized>(
     }
 }
 
-/// Sets the damage-pair bits of `c.turn_history` (CR 120.3, 603.10a) that `f`
-/// reads: one bit test when `f` reads none, then per atom the pair it names
-/// (the source, its host, or the event's object).
-#[inline]
+/// Fills what `f` reads of the candidate that the link rows hold: the damage pairs of
+/// `c.turn_history` (CR 120.3, 603.10a), what crewed what, its seat rows, its pair and what exiled it.
+/// One bit test when `f` reads none.
+#[inline(always)]
 pub(crate) fn fill_damage_pair<B: ?Sized>(
+    c: &mut gx_prog::filter::Candidate,
+    f: &gx_prog::filter::Filter,
+    r: &gx_state::event::emit::Regions<'_, B>,
+    cx: &gx_prog::filter::FilterCx,
+    cand: u32,
+) {
+    if f.reads_mark() {
+        fill_from_rows(c, f, r, cx, cand);
+    }
+}
+
+/// [`fill_damage_pair`] for a filter that reads a mark: each kind of row its atoms name.
+#[cold]
+#[inline(never)]
+fn fill_from_rows<B: ?Sized>(
     c: &mut gx_prog::filter::Candidate,
     f: &gx_prog::filter::Filter,
     r: &gx_state::event::emit::Regions<'_, B>,
@@ -140,23 +184,33 @@ pub(crate) fn fill_damage_pair<B: ?Sized>(
     if f.reads_damage_pair() {
         fill_damage_pair_slow(c, f, r, cx, cand);
     }
-    if f.reads_damage_seats() {
-        fill_damage_seats_slow(c, r, cand);
+    if let Some(value) = f.combat_history() {
+        crate::control::combat::history::fill(c, value, r, cx, cand);
+    }
+    if f.reads_crewed() {
+        fill_crewed(c, f, r, cx, cand);
+    }
+    if f.reads_seat_history() {
+        fill_seat_history(c, f, r, (cand, cx.controller));
+        fill_pair(c, f, r, (cand, cx.source, cx.controller));
+        fill_exiled_with(c, f, r, (cand, cx.source, cx.origin));
     }
 }
 
-/// Fills [`Candidate::dealt_seats`](gx_prog::filter::Candidate::dealt_seats) and
-/// `dealt_combat_seats` from `cand`'s per-turn seat rows (CR 120.3a, 510.2): one
-/// pass over the used link rows, none when the pool holds none. A departed
-/// candidate's rows stay until the turn sweep (CR 608.2h).
+/// Fills [`Candidate::seat_history`](gx_prog::filter::Candidate::seat_history), as `you` reads
+/// it, from `cand`'s per-turn seat rows (CR 120.3a, 510.2, 122.6): one pass over the used link
+/// rows, none when the pool holds none. A departed candidate's rows stay until the turn sweep
+/// (CR 608.2h).
 #[cold]
 #[inline(never)]
-fn fill_damage_seats_slow<B: ?Sized>(
+fn fill_seat_history<B: ?Sized>(
     c: &mut gx_prog::filter::Candidate,
+    f: &gx_prog::filter::Filter,
     r: &gx_state::event::emit::Regions<'_, B>,
-    cand: u32,
+    (cand, you): (u32, u8),
 ) {
-    use crate::marks::link::{DAMAGE_SEAT, DAMAGE_SEAT_ANY};
+    use crate::marks::link::{COUNTERS_PUT, DAMAGE_SEAT, DAMAGE_SEAT_ANY};
+    use gx_prog::filter::atom::seat_history::{COMBAT_DAMAGED, DAMAGED, bits};
     if cand == 0 || crate::control::step::none_used(r.links_free, r.links.len()) {
         return;
     }
@@ -171,12 +225,101 @@ fn fill_damage_seats_slow<B: ?Sized>(
             continue;
         }
         if rec.link == DAMAGE_SEAT_ANY {
-            c.dealt_seats = rec.value as u8;
+            c.seat_history |= bits(DAMAGED, rec.value as u8, you);
         }
-        if rec.link == combat_id {
-            c.dealt_combat_seats = rec.value as u8;
+        if rec.link == combat_id && f.reads_combat_seats() {
+            c.seat_history |= bits(COMBAT_DAMAGED, rec.value as u8, you);
+        }
+        if rec.link == COUNTERS_PUT {
+            c.seat_history |= gx_prog::spell::tally::counters_put_bits(rec.value, you);
         }
     }
+}
+
+/// Fills the bits of [`Candidate::worn`](gx_prog::filter::Candidate::worn) that say whether `cand`
+/// is paired, and whether with `source` (CR 702.95b), or that it attacked in the last turn of its
+/// controller or of `you` (CR 508.1), when `f` asks.
+#[cold]
+fn fill_pair<B: ?Sized>(
+    c: &mut gx_prog::filter::Candidate,
+    f: &gx_prog::filter::Filter,
+    r: &gx_state::event::emit::Regions<'_, B>,
+    (cand, source, you): (u32, u32, u8),
+) {
+    if f.reads_pair() {
+        c.worn |= gx_view::chars::pairs::bits(pair_cells(r), cand, source);
+    }
+    // CR 508.1.
+    if let Some(of) = f.last_attack() {
+        let links = (&*r.links, &*r.links_free);
+        let hot = (c.sig >> gx_prog::filter::sig::CTL) as u8;
+        let seats = (hot.trailing_zeros() as u8, you);
+        c.worn |= gx_view::chars::last_attack::bit(links, cand, of, seats);
+    }
+    // CR 120.2a.
+    if f.has_dealt() != 0 {
+        c.worn |=
+            gx_view::chars::last_attack::dealt((&*r.links, &*r.links_free), cand, f.has_dealt());
+    }
+    // CR 509.1g.
+    if f.done_this_turn() != 0 {
+        let links = (&*r.links, &*r.links_free);
+        c.worn |= gx_view::chars::last_attack::done(links, cand, f.done_this_turn());
+    }
+    // CR 123.4.
+    if f.stickers() != 0 {
+        let rows = (&*r.stickers, &*r.stickers_free);
+        c.worn |= gx_view::ce::sticker::worn(rows, cand, f.stickers());
+    }
+}
+
+/// Fills the bit of [`Candidate::worn`](gx_prog::filter::Candidate::worn) that says whether
+/// `source`, still there or gone, exiled `cand` under the link `f` names (CR 607.2a, 400.7) by the
+/// asking ability or one linked to it (`origin`, CR 607.5).
+#[cold]
+fn fill_exiled_with<B: ?Sized>(
+    c: &mut gx_prog::filter::Candidate,
+    f: &gx_prog::filter::Filter,
+    r: &gx_state::event::emit::Regions<'_, B>,
+    (cand, source, origin): (u32, u32, u32),
+) {
+    let Some(link) = f.exiled_with() else {
+        return;
+    };
+    let card = gx_state::store::ObjRef::from_u32(cand);
+    let Some(slot) = gx_state::store::resolve(r.slots, card) else {
+        return;
+    };
+    let by = gx_state::store::ObjRef::from_u32(source);
+    // Engine point (CR 607.2a, 113.7a): wrong, a source that is gone exiled nothing.
+    let there = gx_state::store::resolve(r.slots, by).is_some()
+        || !gx_state::mutant::on("exiled-with-source-must-be-there");
+    let asks = gx_view::ce::linked::Asker {
+        source,
+        link,
+        origin,
+    };
+    let by_it = there && crate::exec::exiled_by(pair_cells(r), asks, slot);
+    // Engine point (CR 607.2c): wrong, every token was created with the source.
+    let any_token =
+        link == gx_prog::enter::CREATED_WITH_LINK && gx_state::mutant::on("created-with-any-token");
+    // Engine point (CR 607.2a): wrong, every card in exile was exiled with the source.
+    if by_it
+        || any_token
+        || gx_state::mutant::on("exiled-with-any")
+            && r.slots
+                .get(usize::from(slot))
+                .is_some_and(|s| s.zone == gx_state::zone::exile(r.n))
+    {
+        c.worn |= gx_prog::filter::atom::worn::EXILED_WITH;
+    }
+}
+
+/// What a pair is read from.
+pub(crate) fn pair_cells<'a, B: ?Sized>(
+    r: &'a gx_state::event::emit::Regions<'_, B>,
+) -> gx_view::chars::pairs::Cells<'a> {
+    (&*r.slots, &*r.links, &*r.links_free, r.n)
 }
 
 #[cold]
@@ -210,6 +353,60 @@ fn fill_damage_pair_slow<B: ?Sized>(
         };
         if damage_pair_row(r, (by, to), any_to) {
             c.turn_history |= bit;
+        }
+    }
+}
+
+/// Sets [`CREWED`](gx_prog::filter::turn_history::CREWED) when the pair `f` asks for has a row
+/// (`marks::link::CREWED` or `SADDLED`; CR 702.122c, 702.171c): one pass over the used link rows. The one that was tapped is matched
+/// as a whole reference (CR 400.7); what it was tapped for may have left since (CR 608.2h).
+#[cold]
+#[inline(never)]
+fn fill_crewed<B: ?Sized>(
+    c: &mut gx_prog::filter::Candidate,
+    f: &gx_prog::filter::Filter,
+    r: &gx_state::event::emit::Regions<'_, B>,
+    cx: &gx_prog::filter::FilterCx,
+    cand: u32,
+) {
+    use crate::marks::link;
+    use gx_prog::filter::atom::{self, crewed};
+    let atoms = f.atoms.iter().take(f.atoms_n.into());
+    for a in atoms.filter(|a| a.kind == atom::CREWED) {
+        // CR 702.122c, 702.171c: what crewed a permanent did not saddle it.
+        let link = if a.value & crewed::SADDLED == 0 {
+            link::CREWED
+        } else {
+            link::SADDLED
+        };
+        let (by, of) = match a.value & !crewed::SADDLED {
+            crewed::SOURCE => (cand, cx.source),
+            crewed::EVENT_OBJECT => (cand, cx.event_object),
+            _ => (cx.source, cand),
+        };
+        // Engine point (CR 702.122c): wrong, the pair is read the other way round.
+        let (by, of) = if gx_state::mutant::on("crewed-pair-reversed") {
+            (of, by)
+        } else {
+            (by, of)
+        };
+        if by == 0 || of == 0 || crate::control::step::none_used(r.links_free, r.links.len()) {
+            continue;
+        }
+        let want = crate::trigger::link::tag(of);
+        // Engine point (CR 702.122c): wrong, a creature that crewed anything counts.
+        let any = gx_state::mutant::on("crewed-ignores-the-vehicle");
+        // Engine point (CR 702.171c): wrong, one that crewed it saddled it, and the reverse.
+        let both = gx_state::mutant::on("crewed-is-saddled");
+        if crate::marks::used_rows(r.links_free, r.links.len())
+            .filter_map(|i| r.links.get(i))
+            .any(|l| {
+                (l.link == link || both && matches!(l.link, link::CREWED | link::SADDLED))
+                    && l.owner == by
+                    && (any || l.value == want)
+            })
+        {
+            c.turn_history |= gx_prog::filter::turn_history::CREWED;
         }
     }
 }
@@ -490,7 +687,7 @@ fn clear_saddled_slow<
     Ok(())
 }
 
-/// Clears [`gx_state::facts::ARRIVED`] (bits 61-62, id 53, `At::Graveyard`) on
+/// Clears [`gx_state::facts::ARRIVED`] (bits 61-63, id 53, `At::Graveyard`) on
 /// every card in every seat's graveyard as the next turn begins (CR 500.4,
 /// 514.2). Called only when [`Program::reads_arrivals`](gx_view::derive::Program::reads_arrivals)
 /// holds, and emits nothing when no graveyard card carries a non-zero code.
@@ -550,19 +747,70 @@ fn clear_arrivals<
     Ok(())
 }
 
-/// `GET` of a property the facts word of `v` holds (CR 702.174, 702.112, 702.37,
+/// How many permanents were tapped to crew `of` this turn (CR 702.122b): one row for each pair, which
+/// stays when the creature leaves (CR 608.2h).
+#[cold]
+#[inline(never)]
+fn crewed_by<B: ?Sized>(r: &gx_state::event::emit::Regions<'_, B>, of: u32) -> u32 {
+    let rows = crate::marks::used_rows(r.links_free, r.links.len()).filter_map(|i| r.links.get(i));
+    let tag = crate::trigger::link::tag(of);
+    let theirs = rows.filter(|x| x.link == crate::marks::link::CREWED && x.value == tag);
+    // Engine point (CR 608.2h): wrong, a creature that has left is not counted.
+    let here = gx_state::mutant::on("crewed-by-those-still-there");
+    let there = |x: &&gx_state::store::d05_cast_resolve::LinkedAbilityRecord| {
+        !here
+            || gx_state::store::resolve(r.slots, gx_state::store::ObjRef::from_u32(x.owner))
+                .is_some()
+    };
+    theirs.filter(there).count() as u32
+}
+
+/// How many creatures `of` devoured as it entered (CR 702.82b): the mark goes at the next turn once the
+/// permanent has left, so an ability still on the stack reads it (CR 608.2h).
+#[cold]
+#[inline(never)]
+fn devoured<G: EmitStore + ?Sized>(g: &mut G, of: u32) -> u32 {
+    let there = gx_state::store::ObjRef::from_u32(of);
+    // Engine point (CR 608.2h): wrong, a permanent that has left devoured nothing.
+    if gx_state::mutant::on("devoured-of-a-gone-one-is-none")
+        && gx_state::store::resolve(g.regions().slots, there).is_none()
+    {
+        return 0;
+    }
+    crate::marks::link_value(g, of, crate::marks::link::DEVOUR).into()
+}
+
+/// `GET`, for the player `you`, of a property the facts word of `v` holds (CR 702.174, 702.112, 702.37,
 /// 601.2a): gift promised or given, alternative cost paid, renowned, monstrous and
-/// the zone cast from; `None` for any other property.
+/// the zone cast from, of what crewed it (CR 702.122b) or it devoured (CR 702.82b), and its unlocked doors (CR 709.5c); `None` for any other property.
 pub(crate) fn get_prop<G: EmitStore + ?Sized>(
     g: &mut G,
     group: Option<u16>,
     v: u32,
-    p: u8,
+    (p, hi): (u8, u8),
+    you: u8,
 ) -> Option<u32> {
     use gx_prog::filter::prop;
+    // CR 601.2a, 603.4: the zone the spell was cast from + 1, 0 when never cast
+    // (or when `hi != 0` requires the controller to be the caster and `CAST_BY_OTHER` is set).
+    if p == prop::CAST_FROM {
+        if hi != 0 && gx_state::facts::get(of(g, group, v), gx_state::facts::CAST_BY_OTHER) != 0 {
+            return Some(0);
+        }
+        return Some(cast_from(g, group, v, you) as u32);
+    }
+    if p == prop::CREWED_BY {
+        return Some(crewed_by(&g.regions(), v));
+    }
+    if p == prop::DEVOURED {
+        return Some(devoured(g, v));
+    }
+    if p == prop::DOORS {
+        return Some(gx_state::facts::open_doors(of(g, group, v)));
+    }
     let flag = matches!(
         p,
-        prop::GIFT_PROMISED | prop::ALT_PAID | prop::RENOWNED | prop::MONSTROUS | prop::CAST_FROM
+        prop::GIFT_PROMISED | prop::ALT_PAID | prop::RENOWNED | prop::MONSTROUS
     );
     if !flag && p != prop::GIFTED {
         return None;

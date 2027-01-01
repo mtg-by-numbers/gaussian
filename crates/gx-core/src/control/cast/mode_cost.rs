@@ -18,7 +18,7 @@ use gx_state::rng::ChanceSource;
 use gx_view::derive::Program;
 
 use super::super::{Ctx, GameStore, StepError};
-use super::{Listing, MAX_MODES, costmods, list_help, modes, origin};
+use super::{Listing, MAX_MODES, costmods, list_help, modes, on_stack, origin};
 
 /// Whether one of `spell`'s own-cost modes must be paid.
 pub(super) fn own(prog: &dyn Program, spell: &Spell<'_>) -> bool {
@@ -60,9 +60,14 @@ pub(super) fn list<
     let costs = prog.mode_costs(spell.routine);
     // Wrong engine (scoped point `SpreeListedUnpayable`): no mode is priced.
     let free = gx_state::mutant::on("spree-listed-unpayable");
+    let there = on_stack::moves_targets(cx, spell, (slot, seat))?;
+    let at = (slot, seat, face);
     let mut any = false;
     for m in 0..u32::from(spell.modes).min(MAX_MODES) {
-        if !free && !modes::feasible_mode(cx, prog, spell, slot, seat, m, None)? {
+        let test = |cx: &mut Ctx<'_, '_, J, L, G, C>| {
+            modes::feasible_mode(cx, prog, spell, slot, seat, m, None)
+        };
+        if !free && !on_stack::judged(cx, there, at, test)? {
             continue;
         }
         let mut with = *spell;
@@ -92,6 +97,15 @@ pub(super) fn list<
             let red = origin::listed_reduction(cx, seat, slot, (card, face))?;
             any = plain(cx, memo, seat, (slot, card, face), (&with, &red), command)?;
         }
+        // CR 118.8: the part that a permission has beside the cost is in one question with the mode's.
+        let id = (seat, slot, card, face);
+        if any
+            && cx.env.cost_for.is_some()
+            && let Some(paid) =
+                origin::top_permit::cost::beside_paid(cx, memo, id, (&with, 0, true))?
+        {
+            any = paid;
+        }
         if any {
             break;
         }
@@ -120,28 +134,28 @@ fn plain<
     (with, red): (&Spell<'_>, &Pips),
     command: bool,
 ) -> Result<bool, StepError> {
-    if FLEX
-        && let Some(ok) = super::flex::listing_pays(
-            cx,
-            seat,
-            (slot, card, face),
-            with,
-            memo.supply(),
-            (&[0; 8], red, &[0; 8]),
-            command,
-        )
-    {
+    let any = origin::top_permit::listed(cx, memo, seat, (slot, card, face))?;
+    let symbols = memo.symbols(cx.env.derive.prog, (card, face), true);
+    if let Some(ok) = super::flex::listing_pays(
+        cx,
+        seat,
+        (slot, card, face),
+        (with, symbols),
+        memo.supply(),
+        (&[0; 8], red, &[0; 8], any),
+        command,
+    ) {
         return Ok(ok);
     }
     if command {
-        let admit = super::super::admit::listing_spell(cx, (card, face), None);
+        let admit =
+            super::super::admit::spell_to_be(cx, seat, (slot, card, face), None) | any.admit();
         // Wrong engine (scoped point `ModeListingNoTax`): the tax is left out.
-        let tax = if gx_state::mutant::on("mode-listing-no-tax") {
-            0
+        let t = if gx_state::mutant::on("mode-listing-no-tax") {
+            super::locked_total(with, red)
         } else {
-            super::super::commander::tax(cx.g, slot)
+            super::castable::taxed_total(cx.g, slot, with, red)
         };
-        let t = super::total::with_generic(super::locked_total(with, red), tax);
         return super::convoke::pays(cx, seat, (card, face), memo.supply(), &t, admit);
     }
     list_help::pays_plain(cx, memo, seat, (slot, card, face), with, red)

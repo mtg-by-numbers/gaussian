@@ -1,0 +1,62 @@
+# Four seats. "Whenever you attack a player" triggers once for p2, attacked by two creatures,
+# and once for p3, and not for the attack on a planeswalker of p4 (CR 508.3e). Each token
+# enters tapped and attacks the player of its own trigger (CR 508.4).
+scenario a-real-token-for-each-player-you-attack-attacks-that-player
+cites 508.3e
+source cr-rule 508.3e
+seats 4
+format commander
+tag combat attack trigger token oracle multiplayer
+def "Glass Bird" oracle 65ea7eb1-751b-4ecd-83cb-e9b6015ec194
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Timber Guide" oracle 04f2c320-dfcc-440a-9e24-3c2083d74e7c
+
+[setup]
+card p1 battlefield "Glass Bird"
+card p1 battlefield "Field Hound" as @a
+card p1 battlefield "Field Hound" as @b
+card p1 battlefield "Field Hound" as @c
+card p1 battlefield "Field Hound" as @d
+card p4 battlefield "Timber Guide" as @walker counter loyalty 5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 attack @c p3
+p1 attack @d @walker
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2 creature
+decision p1 priority
+
+[actions]
+p1 pass-to p1 damage
+
+[expect]
+life p2 35
+life p3 37
+life p4 40

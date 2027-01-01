@@ -1,0 +1,73 @@
+# CR 602.1c, 702.10b: a real {2}{R} 3/1 haste Gnome (Oracle id
+# 3efb64a4-04f6-4b78-be1c-5b6320c02a71) taps to grant another target creature
+# haste until end of turn. Cast on p1's main phase alongside a sick 3/3
+# Centaur, haste lets the Gnome tap immediately, offers only the other creature
+# (not itself), lets the Centaur attack p2 for 3 immediately, and expires on
+# p2's turn. Four seats.
+scenario real-std-haste-gnome-taps-immediately-grants-other-haste-3efb64a4-a1
+cites 602.1c
+source cr-rule 602.1c
+seats 4
+format commander
+tag oracle multiplayer activated tap haste another-creature expires
+def "Stand-in Gnome" oracle 3efb64a4-04f6-4b78-be1c-5b6320c02a71
+def "Stand-in Cent" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+
+[setup]
+card p1 hand "Stand-in Gnome" as @gnome
+card p1 battlefield "Stand-in Cent" as @cent sick
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @gnome
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @gnome battlefield
+offered activate @gnome 0
+
+[actions]
+p1 activate @gnome ability 0
+
+[expect]
+decision p1 choose
+offered choose @cent
+not-offered choose @gnome
+
+[actions]
+p1 choose @cent
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @gnome
+has-keyword @cent haste
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @cent p2
+p1 pass-to p1 main2
+
+[expect]
+life p2 37
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+not-keyword @cent haste

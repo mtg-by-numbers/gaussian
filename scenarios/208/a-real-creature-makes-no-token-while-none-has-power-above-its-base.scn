@@ -1,0 +1,46 @@
+# The same with a creature a spell made 4/4, whose base power is 4 (Oracle id 1d078108, CR 208.4b), and another
+# player's with a counter: no token.
+scenario a-real-creature-makes-no-token-while-none-has-power-above-its-base
+cites 208.1
+source cr-rule 208.1
+seats 4
+format commander
+tag creature token end-step layer oracle multiplayer
+def "Stand-in Recruiter" oracle 1d078108-f88c-4a32-a28f-bae5182b2f53
+def "Stand-in Growth" oracle 013a465b-7034-45fe-bf62-c3d273131ec5
+def "Two Drop" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Stand-in Recruiter" as @s
+card p1 battlefield "Two Drop" as @a
+card p2 battlefield "Two Drop" as @x counter +1/+1 1
+card p2 hand "Stand-in Growth" as @g
+mana p2 {G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @g
+p2 choose 0
+p2 choose target @a
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+power @a 4
+stack 0
+count p1 battlefield 2

@@ -18,11 +18,6 @@ use gx_ir::change::Change;
 use gx_ir::continuous::Continuous;
 use gx_ir::effect::Effect;
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`): the census
-/// counts `Change::CopyOf` as lowered, so a card refused by an exception or a
-/// shape refuses by its own kind, never by the copy change's.
-pub const KINDS: &[&str] = &["Change::CopyOf"];
-
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {
@@ -50,22 +45,47 @@ fn copy_effect(k: &str, a: &Value) -> Answer<Effect> {
         let duration = match effects::check_effect(a)? {
             d @ (gx_ir::continuous::Duration::EndOfTurn
             | gx_ir::continuous::Duration::UntilYourNextTurn
+            | gx_ir::continuous::Duration::UntilNextEndStep
+            | gx_ir::continuous::Duration::WhileSourceOnBattlefield
             | gx_ir::continuous::Duration::Indefinite) => d,
             gx_ir::continuous::Duration::WhileSourcePhasedIn => {
                 return Err("Duration::WhileOnBattlefield".into());
-            }
-            gx_ir::continuous::Duration::WhileSourceOnBattlefield => {
-                return Err("Duration::UntilEvent".into());
             }
             gx_ir::continuous::Duration::WhileYouControlSource => {
                 return Err("Duration::WhileControlled".into());
             }
             gx_ir::continuous::Duration::WhileSourceTapped
-            | gx_ir::continuous::Duration::WhileAffectedHasCounter(_) => {
+            | gx_ir::continuous::Duration::WhileAffectedHasCounter(_)
+            | gx_ir::continuous::Duration::WhileAffectedTapped => {
                 return Err("Duration::WhileMatches".into());
             }
             gx_ir::continuous::Duration::EndOfCombat => {
                 return Err("Duration::EndOfCombat".into());
+            }
+            gx_ir::continuous::Duration::EndOfItsNextCombat => {
+                return Err("Duration::UntilNext".into());
+            }
+            gx_ir::continuous::Duration::DuringAddedCombat => {
+                return Err("CombatChange::OnlyAttackers".into());
+            }
+            gx_ir::continuous::Duration::DuringExtraTurn => {
+                return Err("Duration::ExtraTurn".into());
+            }
+            gx_ir::continuous::Duration::DuringNextTurnOf(_) => {
+                return Err("Duration::DuringNextTurn".into());
+            }
+            gx_ir::continuous::Duration::EndOfYourNextTurn => {
+                return Err("Duration::UntilEndOfNextTurn".into());
+            }
+            gx_ir::continuous::Duration::WhileYouControlTappedSource => {
+                return Err("Duration::Either".into());
+            }
+            gx_ir::continuous::Duration::UntilPaid(_) => {
+                return Err("Duration::UntilPaid".into());
+            }
+            gx_ir::continuous::Duration::UntilSourceCast
+            | gx_ir::continuous::Duration::WhileSourceInExile => {
+                return Err("shape:copy until cast".into());
             }
         };
         let except = super::m1p_copytok::except(ca.get("exceptions").unwrap_or(&Value::Null))?;

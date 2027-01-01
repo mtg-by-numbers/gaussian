@@ -1,0 +1,62 @@
+# A card is merged over 2341b59b-ce46-4efe-be94-c3851d3cd9e8, which has tribute 3, and a spell creates a copy of the merged creature. The
+# token has the abilities of both cards (CR 702.140e, 707.2): an opponent of its player's choice may put three +1/+1 counters on it
+# (702.104a), and if none does, its second ability destroys a permanent as it enters (702.104b).
+scenario a-real-token-copy-of-a-merged-creature-enters-with-the-tribute-of-the-card-under-it
+cites 702.140e 702.104a
+source cr-rule 702.140e
+seats 4
+format commander
+tag faces oracle
+def "Paid Beast" oracle 2341b59b-ce46-4efe-be94-c3851d3cd9e8
+def "Gust Bird" oracle 1cadb1e1-19b6-4ce5-8eb5-7851cec7dfa3
+def "Quick Twin" oracle 112f2b3f-32e7-40b1-b80e-0b99184a840c
+def "Bright Anthem" oracle e3886fe8-9b76-4613-8891-4ec74657c087
+
+[setup]
+card p1 battlefield "Paid Beast" as @b
+card p2 battlefield "Bright Anthem" as @x
+card p1 hand "Gust Bird" as @a
+card p1 hand "Quick Twin" as @k
+mana p1 {W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{G}{G}{G}{G}{20}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a face 1 target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @k target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @k stack
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose 0
+
+[expect]
+token @t "6/7"
+counter @t +1/+1 3
+zone @x battlefield
+stack 0

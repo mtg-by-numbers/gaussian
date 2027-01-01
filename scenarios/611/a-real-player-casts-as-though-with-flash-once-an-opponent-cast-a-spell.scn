@@ -1,0 +1,73 @@
+# Oracle id b74c072d-77ac-460d-9d9c-75b25874f58b lets its controller cast spells at instant speed in a turn in which
+# an opponent has cast one (CR 611.3a, 601.3e, 800.4i). p1's own spell does not count. p3's does, also after p3 left
+# the game. In the next turn it counts no more.
+scenario a-real-player-casts-as-though-with-flash-once-an-opponent-cast-a-spell
+cites 611.3a 601.3e 800.4i
+source cr-rule 611.3a
+seats 3
+format commander
+tag static flash cast condition history multiplayer oracle
+def "Stand-in Soldier" oracle b74c072d-77ac-460d-9d9c-75b25874f58b
+def "Free Bear" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Spark Dart" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Soldier" as @soldier
+card p1 hand "Free Bear" as @bear
+card p1 hand "Free Bear" as @bear2
+card p1 hand "Spark Dart" as @own
+card p3 hand "Spark Dart" as @other
+mana p1 {R}
+mana p3 {R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+
+[expect]
+not-castable @bear
+
+[actions]
+p1 cast @own target p2
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+life p2 37
+
+[actions]
+p2 pass
+p3 cast @other target p2
+p3 pass
+
+[expect]
+castable @bear
+
+[actions]
+p1 pass
+p2 pass
+p3 concede
+p2 pass
+
+[expect]
+castable @bear
+
+[actions]
+p1 cast @bear
+p1 pass
+p2 pass
+
+[expect]
+zone @bear battlefield
+
+[actions]
+p2 pass-to p1 upkeep
+
+[expect]
+not-castable @bear2

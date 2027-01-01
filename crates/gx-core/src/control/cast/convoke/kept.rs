@@ -34,7 +34,7 @@ use gx_prog::spell::GENERIC;
 
 use super::super::super::{Ctx, FrameRef, GameStore, StepError, activate};
 use super::super::{SlotWalk, stage};
-use super::{allowed_pips, merge_slot_tap_pay, pull_tap_repl, tap_prohibited};
+use super::{allowed_pips, grant, merge_slot_tap_pay, pull_tap_repl, tap_prohibited};
 use crate::cost::WidePips;
 use crate::mana;
 
@@ -69,7 +69,7 @@ impl Want {
             return Ok(Some(cx.read_plan(f.at as usize)));
         }
         let o = super::super::obj(cx, f);
-        let Some(spell) = super::super::spell_for(cx, cx.env.derive.prog, o.slot) else {
+        let Some(spell) = super::super::spell_for(cx, cx.env.derive.prog, f, o.slot) else {
             return Ok(None);
         };
         super::super::total::locked(cx, f, o, &spell, &[0; 8])
@@ -320,18 +320,22 @@ fn build<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(mana::Supply, u8), StepError> {
     let mut s = mana::Supply::of([0; unit::CELLS]);
     bar.potential_keeping(cx, (seat, skip), keep, &mut s)?;
-    let mut gen_only = delve;
+    let (mut gen_only, mut idle) = (delve, 0u8);
     for slot in activate::bits(keep) {
         let v = cx.d.view();
         let Some(e) = chars::get(&v, usize::from(slot)) else {
             continue;
         };
+        if grant::limited(recs, chars::types(&e)) {
+            idle = idle.saturating_add(1);
+            continue;
+        }
         let allow = allowed_pips(recs, chars::types(&e), chars::colours(&e));
         if merge_slot_tap_pay(activate::SlotMana::None, allow, &mut s, &mut gen_only) {
             cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
         }
     }
-    Ok((s, gen_only))
+    Ok((s, gen_only.saturating_add(idle.min(grant::room(recs)))))
 }
 
 /// Whether supply `a` (with its generic-only units) is kept over `b`: it
@@ -345,11 +349,8 @@ fn better(
     b: (&mana::Supply, u8),
 ) -> bool {
     if let Some(t) = total {
-        let pays = |(s, n): (&mana::Supply, u8)| {
-            let mut t = *t;
-            t.generic = t.generic.saturating_sub(u16::from(n));
-            mana::pays(s, &t, admit)
-        };
+        let pays =
+            |(s, n): (&mana::Supply, u8)| mana::pays(s, &mana::any::helped(t, n, admit), admit);
         let (pa, pb) = (pays(a), pays(b));
         if pa != pb {
             return pa;

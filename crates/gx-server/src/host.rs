@@ -265,7 +265,7 @@ impl<P: Program> Host<P> {
     pub fn create(&mut self, line: &str) -> Result<String, String> {
         let v = wire::read(line)?;
         if wire::kind(&v) != "create" || wire::int(&v, "v") != Some(crate::session::VERSION) {
-            return Err("expected a version 1 create".into());
+            return Err("expected a version 2 create".into());
         }
         let c = table::read_create(&v)?;
         self.reap();
@@ -355,8 +355,8 @@ impl<P: Program> Host<P> {
         // automatic payment: refused here, at table build, by the same rule
         // the command line asks.
         table::check_autopay(&g.kinds, t.autopay)?;
-        let seed = (lobby.seed)()?;
-        let setup = table::setup(t, seed).ok_or("table: a deck is missing")?;
+        let (seed, mask) = ((lobby.seed)()?, (lobby.seed)()?);
+        let setup = table::setup(t, seed, mask).ok_or("table: a deck is missing")?;
         let mut s = Session::new((lobby.make)(), lobby.names.clone(), setup.clone())?;
         if let Some(dir) = &lobby.records {
             let h = Header {
@@ -454,7 +454,7 @@ impl<P: Program> Host<P> {
     pub fn hello(&mut self, line: &str) -> Result<(Key, u8), String> {
         let v = wire::read(line)?;
         if wire::kind(&v) != "hello" || wire::int(&v, "v") != Some(crate::session::VERSION) {
-            return Err("expected a version 1 hello".into());
+            return Err("expected a version 2 hello".into());
         }
         let id = v
             .get("game")
@@ -553,10 +553,11 @@ impl<P: Program> Host<P> {
         if g.table.is_some() {
             return self.handle_table(k, seat, kind, &v);
         }
+        let bot = !matches!(g.kinds[si].as_str(), "" | "human");
         let Some(s) = g.session.as_mut() else { return };
         let reply = match kind {
             "answer" => match wire::read_answer(&v) {
-                Ok(a) => answer(s, seat, &a, answers_cap)
+                Ok(a) => answer(s, seat, &a, (answers_cap, true), bot)
                     .err()
                     .map(|r| wire::refused(Some(a.tag), &r)),
                 Err(e) => Some(wire::refused(None, &e)),
@@ -648,7 +649,7 @@ impl<P: Program> Host<P> {
         let Some(a) = s.native_choose(seat, policy) else {
             return Native::Wait;
         };
-        match answer(s, seat, &a, cap) {
+        match answer(s, seat, &a, (cap, false), true) {
             Ok(()) => Native::Answered,
             Err(_) => Native::Done,
         }
@@ -680,12 +681,15 @@ pub enum Native {
 }
 
 /// An answer under the host's caps: no more ids than the decision listed
-/// options (18 checklist), no answer past the game's answer limit.
+/// options (18 checklist), no answer past the game's answer limit. `told`: its ids are those the seat was sent
+/// (a native seat answers with the engine's codes). `bot`: the server's own, which takes another option where the
+/// game has no room for its choice.
 fn answer<P: Program>(
     s: &mut Session<P>,
     seat: u8,
     a: &crate::session::Answer,
-    cap: usize,
+    (cap, told): (usize, bool),
+    bot: bool,
 ) -> Result<(), String> {
     let listed = s.posed().map_or(0, |p| p.codes.len());
     if a.ids.len() > listed.max(1) {
@@ -694,5 +698,12 @@ fn answer<P: Program>(
     if s.recorded() + a.ids.len() > cap {
         return Err("the game reached its answer limit".into());
     }
-    s.answer(seat, a).map_err(|r| r.reason())
+    let done = if bot {
+        s.answer_bot(seat, a, told)
+    } else if told {
+        s.answer(seat, a)
+    } else {
+        s.answer_codes(seat, a)
+    };
+    done.map_err(|r| r.reason())
 }

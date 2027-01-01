@@ -21,9 +21,10 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
-use gx_view::derive::{Buffer, Source};
+use gx_view::derive::{Buffer, Source, ViewId};
 
 use super::codes::{position, zone_of};
+use super::error::derive_err;
 use super::{Exec, ExecError, live, zone_code};
 use gx_prog::op::{Arg, Opcode};
 
@@ -63,6 +64,84 @@ fn countered_to(s: &Slot, n: usize, to: Arg) -> Option<(u8, Pos)> {
 }
 
 impl Exec<'_> {
+    /// Whether the object in slot `si` of the stack can't be countered (CR 101.2: "can't" wins over
+    /// "counter target spell"): the spell (`card`, `face`) says so of itself, a permanent says so of
+    /// it, or the triggered ability `routine` says so (CR 603.1a). The one place that asks.
+    fn uncounterable<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        (si, card, face): (usize, u16, u8),
+        ability: bool,
+        routine: Option<u16>,
+        pc: u16,
+    ) -> Result<bool, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let prog = self.work.derive.prog;
+        if ability {
+            if routine.is_some_and(|r| prog.trigger_cant_be_countered(r))
+                && !gx_state::mutant::on("trigger-cant-be-countered-ignored")
+            {
+                return Ok(true);
+            }
+            if prog.rare() & gx_prog::rare::WIDE_RULE == 0 {
+                return Ok(false);
+            }
+            (self.work.derive)
+                .pull(&*g, d, ViewId::Chars)
+                .map_err(derive_err(pc))?;
+            return Ok(crate::control::player_rules::abilities_stay(
+                prog,
+                g,
+                &d.view(),
+                si,
+            ));
+        }
+        let own = prog.cant_be_countered(card, face);
+        let always = own.is_some_and(|c| c.kind == gx_prog::spell::cond::NONE);
+        if always && !gx_state::mutant::on("cant-be-countered-ignored") {
+            return Ok(true);
+        }
+        // CR 611.3a: while its own condition holds, for the player who controls it.
+        if let Some(c) = own.filter(|_| !always) {
+            (self.work.derive.pull(&*g, d, ViewId::Chars)).map_err(derive_err(pc))?;
+            let o = g
+                .regions()
+                .slots
+                .get(si)
+                .map(|s| (s.controller(), s.incarnation));
+            let (ctl, incarnation) = o.ok_or(ExecError::Slots(pc))?;
+            let slot = si as u16;
+            let spell = ObjRef { slot, incarnation }.to_u32();
+            let holds = crate::trigger::cond::holds(g, &*d, prog, c, ctl, spell, None);
+            if holds || gx_state::mutant::on("uncounterable-condition-unasked") {
+                return Ok(true);
+            }
+        }
+        let marked = prog.has_turn_rules() || crate::mana::rider::shields(prog);
+        if marked && crate::marks::turn_rule::shields(g, prog, si) {
+            return Ok(true);
+        }
+        if prog.rare() & gx_prog::rare::WIDE_RULE == 0
+            && !crate::control::player_rules::can_give(prog)
+        {
+            return Ok(false);
+        }
+        self.work
+            .derive
+            .pull(&*g, d, ViewId::Chars)
+            .map_err(derive_err(pc))?;
+        Ok(crate::control::player_rules::cant_be_countered(
+            prog,
+            g,
+            &d.view(),
+            si,
+            self.stack_obj,
+        ))
+    }
+
     /// Runs `COUNTER` of the object `v` names (CR 701.6a, 113.7, 702.34a): a
     /// countered spell goes to its owner's graveyard or the zone `to` names (or
     /// exile if cast with flashback); a countered ability leaves the stack and ceases to exist.
@@ -109,19 +188,7 @@ impl Exec<'_> {
         else {
             return Ok(());
         };
-        // CR 101.2: "can't" wins over "counter target spell".
-        if !ability
-            && self.work.derive.prog.cant_be_countered(card, face)
-            && !gx_state::mutant::on("cant-be-countered-ignored")
-        {
-            return Ok(());
-        }
-        // CR 603.1a, 101.2: a triggered ability that says it can't be countered is
-        // not countered either.
-        if ability
-            && routine.is_some_and(|r| self.work.derive.prog.trigger_cant_be_countered(r))
-            && !gx_state::mutant::on("trigger-cant-be-countered-ignored")
-        {
+        if self.uncounterable(g, d, (si, card, face), ability, routine, pc)? {
             return Ok(());
         }
         if zn != zone::stack(n) {
@@ -136,12 +203,8 @@ impl Exec<'_> {
             incarnation: inc,
         };
         if ability {
-            let shown = g
-                .regions()
-                .slots
-                .get(si)
-                .map(|s| ObjRef::from_u32(s.stack_source))
-                .and_then(|src| crate::control::activate::hand_conceal(g, src));
+            let staged = self.work.staged.get(..self.staged).unwrap_or(&[]);
+            let hide = crate::control::activate::hand_conceal(g, obj, staged);
             self.stage(
                 Event::new(K::PopStack, 0)
                     .with_a(obj.to_u32())
@@ -149,13 +212,8 @@ impl Exec<'_> {
                 pc,
             )?;
             // CR 702.49b: a card the ability showed is hidden again.
-            if let Some((src, others)) = shown {
-                self.stage(
-                    Event::new(K::Conceal, 0)
-                        .with_a(src.to_u32())
-                        .with_b(others),
-                    pc,
-                )?;
+            if let Some(hide) = hide {
+                self.stage(hide, pc)?;
             }
         } else {
             let op = Opcode::Counter;

@@ -1,0 +1,110 @@
+# The first player's effect gave this creature protection from each of their opponents (Oracle id
+# c53f2d1c-5a53-4020-aace-a1d9f75e47c7). The second player gains control of it and its own ability, which has no target, gives it
+# protection from each opponent of theirs (Oracle id 5d4ea910-3b16-4f98-89be-c1b2cfff4bf0). Each effect has its own player, so
+# no player's spell finds it.
+scenario two-real-effects-of-two-players-protect-one-permanent-from-each-other-player
+cites 702.16k
+source cr-rule 702.16k
+seats 4
+format commander
+tag keyword protection player multiplayer oracle resolution control animate
+def "Tale Figure" oracle 5d4ea910-3b16-4f98-89be-c1b2cfff4bf0
+def "Ledge Guard" oracle c53f2d1c-5a53-4020-aace-a1d9f75e47c7
+def "Red Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+autopay
+card p1 battlefield "Tale Figure" as @f
+card p1 battlefield "Ledge Guard" as @g
+card p2 battlefield "Red Giant" as @red
+card p3 battlefield "Moss Bear" as @spare
+card p1 hand "Spark" as @s1
+card p2 hand "Spark" as @s2
+card p3 hand "Spark" as @s3
+mana p1 {G}{G}{G}{G}
+mana p2 {G}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @f ability 0
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @f ability 1
+p1 choose 0
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @g target @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op EXCHANGE_CONTROL @f @red
+p1 pass
+p2 activate @f ability 2
+p2 choose 0
+p2 choose 0
+p2 choose 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @f p2
+stats @f 7 8
+
+[actions]
+p1 op ADD_MANA p1 74496
+
+[actions]
+p1 cast @s1
+
+[expect]
+offered target @red
+offered target @spare
+not-offered target @f
+
+[actions]
+p1 choose target @spare
+p1 pass
+p2 op ADD_MANA p2 74496
+
+[actions]
+p2 cast @s2
+
+[expect]
+offered target @red
+offered target @spare
+not-offered target @f
+
+[actions]
+p2 choose target @spare
+p2 pass
+p3 op ADD_MANA p3 74496
+
+[actions]
+p3 cast @s3
+
+[expect]
+offered target @red
+offered target @spare
+not-offered target @f
+
+[actions]
+p3 choose target @spare
+
+[expect]
+zone @s3 stack

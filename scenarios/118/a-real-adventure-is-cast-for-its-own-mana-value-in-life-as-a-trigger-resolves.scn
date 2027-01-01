@@ -1,0 +1,65 @@
+# The card may be cast for life equal to the spell's mana value, as the ability resolves. Cast as its Adventure it is
+# the spell for {2}{B}, so 3 life are paid (CR 118.9, 716.3a), and as that spell resolves its player draws a card and
+# loses 1 life more; the creature card is on an adventure then.
+scenario a-real-adventure-is-cast-for-its-own-mana-value-in-life-as-a-trigger-resolves
+cites 118.9 608.2g
+source cr-rule 118.9
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Hunger Stand-in" oracle 12b859f8-36f3-43cd-b537-6e07857b247e
+def "Night Rider Stand-in" oracle 10c0f814-e302-49ff-aded-1b8d8424fd60
+def "Flat Stand-in" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Hunger Stand-in" as @a
+card p2 library "Flat Stand-in" as @land
+card p2 library "Night Rider Stand-in" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass-to p1 damage
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @land exile
+zone @bear exile
+life p1 40
+decision p1 choose
+
+[actions]
+p1 choose @bear
+
+[expect]
+decision p1 choose
+offered choose 0
+offered choose 1
+
+[actions]
+p1 choose 1
+
+[expect]
+zone @bear stack
+life p1 37
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear exile
+life p1 36

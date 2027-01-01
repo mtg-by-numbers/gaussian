@@ -27,6 +27,7 @@ group! {
     /// A spell's forage cost offers a Food after a card is exiled, mixing its two ways
     /// (CR 701.61a).
     CastForageMixesWays,
+    CastForageOpenAfterAChoice,
     /// A spell's forage cost is payable only by sacrificing a Food (CR 701.61a).
     CastForageSacrificeOnly,
     /// A spell's forage cost offers graveyard cards when there are fewer than three
@@ -44,6 +45,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CastBlightPickPerCounter, "cast-blight-pick-per-counter"),
     (M::CastBlightOneCounter, "cast-blight-one-counter"),
     (M::CastForageMixesWays, "cast-forage-mixes-ways"),
+    (M::CastForageOpenAfterAChoice, "cast-forage-open-after-a-choice"),
     (M::CastForageSacrificeOnly, "cast-forage-sacrifice-only"),
     (M::CastForageOffersShortCards, "cast-forage-offers-short-cards"),
 ];
@@ -99,6 +101,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-forage-or-pay-exiles-three-graveyard-cards-and-offers-no-food-after-the-first"],
     ),
     (
+        M::CastForageOpenAfterAChoice,
+        &["701.61a"],
+        &["a-real-forage-is-paid-with-a-food-that-either-of-two-effects-exiles"],
+    ),
+    (
         M::CastForageSacrificeOnly,
         &["701.61a"],
         &["a-real-forage-or-pay-exiles-three-cards-when-there-is-no-food"],
@@ -120,6 +127,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CastBlightPickPerCounter, "gx-core::control::cast::blight_leg"),
     (M::CastBlightOneCounter, "gx-core::control::cast::blight_leg"),
     (M::CastForageMixesWays, "gx-core::control::cast::forage_leg"),
+    (M::CastForageOpenAfterAChoice, "gx-core::control::cast::forage_leg"),
     (M::CastForageSacrificeOnly, "gx-core::control::cast::forage_leg"),
     (M::CastForageOffersShortCards, "gx-core::control::cast::forage_leg"),
 ];

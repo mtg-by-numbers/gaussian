@@ -14,10 +14,10 @@ use gx_core::control::choose::{self, APNAP, kind as ck};
 use gx_encode::encoder::{Out, SeatEncoder};
 use gx_encode::rows::Rows1;
 use gx_encode::view::{Board, Object, SeatView};
-use gx_state::event::emit::frame;
+use gx_state::event::emit::{frame, set_tail};
 use gx_state::event::{EmitStore, Event, emit};
 use gx_state::journal::NoJournal;
-use gx_state::store::d04_control_stack::FrameChoose;
+use gx_state::store::d04_control_stack::{FrameChoose, FrameResolve};
 use gx_state::store::n4;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 
@@ -128,4 +128,49 @@ fn a_choice_that_is_no_round_marks_nothing() {
     let mut g = world();
     pose(&mut g, ck::PERMANENT, &[A]);
     assert_eq!(marks(&mut g, 2), vec![(204, false), (205, false)]);
+}
+
+/// A `Resolve` frame whose second set register holds `before`, what players picked before in a loop over the players,
+/// under the `Choose` frame of a pick that names it and holds `own`.
+fn pose_loop(g: &mut St, before: &[u32], own: &[u32]) {
+    let r = g.regions();
+    let (s, resolve) = (
+        r.slots.len(),
+        FrameResolve::SIZE + set_tail::SETS + 2 * r.slots.len() / 8,
+    );
+    let size = choose::size(s);
+    let f = r
+        .frames
+        .get_mut(0..resolve + size)
+        .expect("room for both frames");
+    f.fill(0);
+    let (host, top) = f.split_at_mut(resolve);
+    host[frame::KIND] = FrameKind::Resolve as u8;
+    host[frame::SIZE..frame::SIZE + 2].copy_from_slice(&(resolve as u16).to_le_bytes());
+    host[frame::BELOW..frame::BELOW + 2].copy_from_slice(&frame::NONE_BELOW.to_le_bytes());
+    host[FrameResolve::SIZE + set_tail::K] = 2;
+    top[frame::KIND] = FrameKind::Choose as u8;
+    top[frame::SIZE..frame::SIZE + 2].copy_from_slice(&(size as u16).to_le_bytes());
+    top[offset_of!(FrameChoose, ckind)] = ck::PERMANENT;
+    top[offset_of!(FrameChoose, earlier)] = 2;
+    for &i in before {
+        host[FrameResolve::SIZE + set_tail::SETS + (s + i as usize) / 8] |= 1 << (i % 8);
+    }
+    for &i in own {
+        top[FrameChoose::SIZE + i as usize / 8] |= 1 << (i % 8);
+    }
+    r.control.depth = 2;
+    r.control.top = resolve as u16;
+    r.control.used = (resolve + size) as u16;
+}
+/// CR 101.4b, 101.4a: in a loop over the players the picks before are marked too, a hidden one for its owner alone.
+#[test]
+fn the_picks_of_a_loop_are_marked() {
+    let mut g = world();
+    pose_loop(&mut g, &[A, HAND], &[B]);
+    assert_eq!(marks(&mut g, 2), vec![(204, true), (205, true)]);
+    assert_eq!(
+        marks(&mut g, 1),
+        vec![(204, true), (205, true), (206, true)]
+    );
 }

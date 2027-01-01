@@ -215,3 +215,89 @@ fn only_a_single_target_lowers_to_its_own_event() {
     let twice = format!(r#"{{"kind":"AllOf","args":[{SINGLE},{THIS},{THIS}]}}"#);
     assert_eq!(event(&cast(&twice)), Err("shape:spell targets twice".into()));
 }
+
+/// CR 708.7: "whenever you turn a permanent face up" names who does it, and no kind of permanent.
+#[test]
+fn a_player_who_turns_a_permanent_face_up_lowers() {
+    let ev = |objects: &str| {
+        format!(
+            r#"{{"Player":{{"event":"TurnsFaceUp","objects":{objects},"players":{YOU}}}}}"#
+        )
+    };
+    assert_eq!(
+        event(&ev(r#"{"kind":"Any"}"#)),
+        Ok(TriggerEvent::TurnsFaceUp {
+            players: you(),
+            objects: Filter::Any,
+        })
+    );
+    assert!(event(&ev(r#"{"kind":"CardType","args":"Creature"}"#)).is_err());
+}
+
+/// CR 702.170a, 113.6b: "when this card becomes plotted" works in every zone, so its scope says nothing;
+/// a scope of exile alone stays one.
+#[test]
+fn a_plotted_trigger_of_every_zone_has_no_scope() {
+    let lower = |zones: &str| {
+        let this = r#"{"kind":"SameObject","args":{"kind":"Source"}}"#;
+        let event = format!(r#"{{"Object":{{"event":"Plotted","objects":{this}}}}}"#);
+        let body = r#"{"instructions":[{"kind":"Effect","args":{"result":0,"operation":{"kind":"Draw","args":{"player":{"kind":"AbilityController"},"count":{"kind":"Constant","args":1}}}}}]}"#;
+        let inner = format!(r#"{{"kind":"Triggered","args":{{"event":{event},"body":{body}}}}}"#);
+        let x = format!(r#"{{"zones":[{zones}],"ability":{inner}}}"#);
+        gx_front::lower::discard::own_scope(&json::parse(x.as_bytes()).expect("json"))
+    };
+    let every = r#""Battlefield","Graveyard","Hand","Library","Stack","Exile","Command","Ante""#;
+    let Some(got) = lower(every) else {
+        panic!("a scope of every zone is the trigger's own");
+    };
+    // The answer is the trigger's, never one about its zones.
+    assert!(!matches!(got, Err(ref r) if r.contains("scoped")), "{got:?}");
+    assert!(lower(r#""Exile""#).is_none());
+}
+
+/// CR 702.170a: "when this card becomes plotted".
+#[test]
+fn a_card_that_becomes_plotted_lowers() {
+    let this = r#"{"kind":"SameObject","args":{"kind":"Source"}}"#;
+    assert_eq!(
+        event(&format!(r#"{{"Object":{{"event":"Plotted","objects":{this}}}}}"#)),
+        Ok(TriggerEvent::BecomesPlotted(Filter::SameObject(
+            ObjRef::Source
+        )))
+    );
+}
+
+/// CR 108.2b, 603.2c: a card put into exile from anywhere is a card (neither token nor copy),
+/// any other object from anywhere is refused, and "from your library and/or your graveyard" is
+/// one event over both zones.
+#[test]
+fn a_card_put_into_exile_lowers_with_its_zones() {
+    use gx_ir::filter::Zone;
+    let to_exile = |from: &str, objects: &str| {
+        format!(r#"{{"ZoneChange":{{"from":{from},"objects":{objects},"to":"Exile"}}}}"#)
+    };
+    let any = r#"{"kind":"Any"}"#;
+    let change = |objects| TriggerEvent::ZoneChange {
+        from: None,
+        to: Zone::Exile,
+        objects,
+    };
+    assert_eq!(event(&to_exile("null", any)), Ok(change(Filter::Card)));
+    let creature = r#"{"kind":"CardType","args":"Creature"}"#;
+    assert_eq!(
+        event(&to_exile("null", creature)),
+        Err("shape:put into exile from anywhere".into())
+    );
+    let either = |last: &str| {
+        let (a, b) = (to_exile(r#""Graveyard""#, any), to_exile(last, any));
+        format!(r#"{{"Batch":{{"event":{{"AnyOf":[{a},{b}]}},"per":"Whole"}}}}"#)
+    };
+    assert_eq!(
+        event(&either(r#""Library""#)),
+        Ok(TriggerEvent::Batch(Box::new(change(Filter::AnyOf(vec![
+            Filter::AllOf(vec![Filter::Card, Filter::Zone(Zone::Graveyard)]),
+            Filter::AllOf(vec![Filter::Card, Filter::Zone(Zone::Library)]),
+        ])))))
+    );
+    assert!(event(&either("null")).is_err());
+}

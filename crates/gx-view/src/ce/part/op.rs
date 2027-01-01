@@ -49,6 +49,8 @@ pub enum Op {
     /// Layer 4: the creature types become the ids packed in `arg`; the
     /// other subtypes stay (CR 205.3m), told by [`super::Program::subtype_types`].
     SetCreatureSubtypes,
+    /// Layer 4: removes only land subtypes, leaving creature/artifact/enchantment subtypes (CR 205.3i, 305.7).
+    ClearLandSubtypes,
     /// Layer 7b: base power becomes `p` (CR 613.4b).
     SetPower,
     /// Layer 7b: base toughness becomes `t` (CR 613.4b).
@@ -106,6 +108,12 @@ pub enum Op {
     /// the link of [`set_link`](gx_prog::count::set_link). The walk records each ability as a
     /// [`Op::GrantActivated`] part does.
     GrantActivatedOf,
+    /// Layer 3: the name becomes the one with the id `arg`, in place of every name (CR 612.8, 613.1c).
+    SetName,
+    /// Layer 6: the member has each keyword of a list that a card of a set has, read anew
+    /// each walk (CR 113.10, 613.1f, 611.3a): `arg` holds the list and the set
+    /// ([`gx_prog::keyword_set`]). The walk applies an [`Op::AddKeywords`] part for each it finds.
+    GrantKeywordsOf,
 }
 
 pub use gx_prog::count::{
@@ -134,6 +142,7 @@ impl Op {
                 | Self::RemoveSubtypes
                 | Self::SetSubtypes
                 | Self::SetCreatureSubtypes
+                | Self::ClearLandSubtypes
                 | Self::AddChosenType
         )
     }
@@ -151,7 +160,21 @@ impl Op {
     /// Whether what this op does is worked out anew from other objects, so that its entry carries
     /// `flag::FULL_WALK` (CR 611.3a).
     pub const fn is_anew(self) -> bool {
-        self.is_pt_count() || matches!(self, Self::GrantStatic | Self::GrantActivatedOf)
+        self.is_pt_count() || self.is_of_set() || matches!(self, Self::GrantStatic)
+    }
+
+    /// Whether this op gives what the objects of a set have (CR 113.10).
+    pub const fn is_of_set(self) -> bool {
+        matches!(self, Self::GrantActivatedOf | Self::GrantKeywordsOf)
+    }
+
+    /// Whether this op, with argument `arg`, gives what the cards exiled with its source have (CR 607.2a).
+    pub const fn reads_linked(self, arg: u64) -> bool {
+        match self {
+            Self::GrantActivatedOf => arg & gx_prog::count::SET_NON_LINKED == 0,
+            Self::GrantKeywordsOf => arg & gx_prog::keyword_set::LINKED != 0,
+            _ => false,
+        }
     }
 
     /// Whether this op writes power or toughness in layer 7 (CR 613.4).
@@ -247,22 +270,53 @@ impl Part {
     /// [`Op::Control`]'s `arg` for "the effect's controller".
     pub const EFFECT_CONTROLLER: u64 = u64::MAX;
 
+    /// [`Op::Control`]'s `arg` for "the monarch" (CR 726.1, 726.5): `chars::chosen::part_of` puts their
+    /// seat here for the walk, and drops the part while there is none.
+    pub const MONARCH: u64 = u64::MAX - 1;
+
+    /// The seat an [`Op::Control`] part gives control to (CR 613.1b): the one its effect's `regs` hold, the
+    /// effect's controller `ctl`, or a literal one. `None` for a monarch not filled in: nobody.
+    pub const fn control_seat(&self, ctl: u8, regs: Option<[i16; 3]>) -> Option<u8> {
+        match (self.arg, self.from_regs, regs) {
+            (_, true, Some([seat, ..])) => Some(seat as u8),
+            (Self::EFFECT_CONTROLLER, ..) => Some(ctl),
+            (Self::MONARCH, ..) => None,
+            (seat, ..) => Some(seat as u8),
+        }
+    }
+
     /// [`Op::SetColors`]'s and [`Op::AddColors`]'s `arg` for "the colour its
     /// source chose as it entered" (CR 105.3, 607.2d, 613.1e); bit 7 sits
     /// outside the five WUBRG colour bits `0..5`.
     pub const CHOSEN_COLOUR: u64 = 1 << 7;
 
-    /// The `ce::head::dyn_code` bits of an amount kept with the controller's seat, 0 for any other: its
-    /// commander casts or a this-turn tally (CR 903.8, 500.4, [`COUNT_CMDR_CASTS`]), or its
-    /// counters of a kind (CR 122.1).
+    /// The `ce::head::dyn_code` bits of an amount that is no count of objects, 0 for any other: the
+    /// controller's commander casts or a this-turn tally (CR 903.8, 500.4, [`COUNT_CMDR_CASTS`]), its
+    /// counters of a kind (CR 122.1), or another amount ([`gx_prog::count::amount`]).
     pub const fn seat_codes(&self) -> u16 {
         const BOTH: u64 = COUNT_CMDR_MV | COUNT_CMDR_CASTS;
         if !matches!(self.op, Op::ModPtCount | Op::SetPtCount) || self.arg & BOTH != BOTH {
             return 0;
         }
-        match self.arg & COUNT_TURN_TALLY == 0 && self.arg as u8 != 0 {
-            true => crate::ce::head::dyn_code::OPPONENT_SEAT_COUNTERS,
-            false => crate::ce::head::dyn_code::TURN_HISTORY,
+        use crate::ce::head::dyn_code;
+        use gx_prog::count::{amount, amount_linked, amount_of};
+        match amount_of(self.arg) {
+            0 if self.arg & COUNT_TURN_TALLY == 0 && self.arg as u8 != 0 => {
+                dyn_code::OPPONENT_SEAT_COUNTERS
+            }
+            0 => dyn_code::TURN_HISTORY,
+            amount::LIFE | amount::LESS_MOST_LIFE => dyn_code::SEAT_LIFE,
+            _ if gx_prog::count::counts_unspent(self.arg) => dyn_code::SEAT_POOL,
+            w if amount_linked(w) => dyn_code::LINKED_CREATURE_CARD,
+            // CR 702.179f: the controller's speed follows the designation write.
+            _ if amount_of(self.arg) == amount::OF_IT
+                && self.arg as u8 == gx_prog::filter::prop::SPEED =>
+            {
+                dyn_code::SEAT_LIFE
+            }
+            // A counted size follows cards, permanents and the players in the game by itself
+            // (`chars::seed::unread::counts_moved`).
+            _ => 0,
         }
     }
 }
@@ -296,12 +350,16 @@ pub struct GrantedStatic<'a> {
     pub casting: Option<&'a gx_prog::casting::Casting>,
     /// Changes of what spells cost, of one an effect gives a player (CR 601.2f, 611.2a).
     pub cost_mods: &'a [gx_prog::costmod::CostMod],
+    /// The keywords it says the grantee has, as `Program::words` (CR 113.10).
+    pub words: u16,
+    /// The replacement effects its grantee has by it (CR 113.10, 614.1a), each "this object" the grantee.
+    pub repl: &'a [crate::repl_index::ReplDef],
 }
 
 impl GrantedStatic<'_> {
     /// A granted static with `parts` parts and condition code `cond`.
     #[rustfmt::skip]
     pub const fn new(parts: u8, cond: u8) -> Self {
-        Self { parts, cond, cond_arg: (0, 0), cond_filter: None, player_rules: &[], casting: None, cost_mods: &[] }
+        Self { parts, cond, cond_arg: (0, 0), cond_filter: None, player_rules: &[], casting: None, cost_mods: &[], words: 0, repl: &[] }
     }
 }

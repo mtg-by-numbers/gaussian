@@ -41,6 +41,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-static-effect-reaches-objects-that-arrive-later"],
     ),
     (
+        M::StaticLockedAtEntry,
+        &["611.3"],
+        &["a-static-effect-ends-when-its-source-leaves"],
+    ),
+    (
         M::ShieldEndsAtFirstUse,
         &["615.3"],
         &["a-real-spell-prevents-damage-to-you-and-your-permanents"],

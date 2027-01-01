@@ -1,0 +1,49 @@
+# The commander's first cast from the command zone is paid with other mana and countered. The
+# second is paid with one mana of aa6723a2-75da-49f5-a1ba-cbfa82c55301, and both casts count: two
+# additional +1/+1 counters (CR 106.6, 903.8, 601.2i).
+scenario a-real-palaces-mana-counts-a-cast-that-was-countered
+cites 106.6
+source cr-rule 106.6
+seats 4
+format commander
+tag cast mana commander oracle multiplayer
+def "Stand-in Palace" oracle aa6723a2-75da-49f5-a1ba-cbfa82c55301
+def "Stand-in Hound" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Stand-in No" oracle cc187110-1148-4090-bbb8-e205694a39f5
+
+[setup]
+commander p1 "Stand-in Hound" as @c
+card p1 battlefield "Stand-in Palace" as @a
+card p2 hand "Stand-in No" as @no
+mana p1 {W}{C}{C}{C}
+mana p2 {U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 cast @no target @c
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose 1
+
+[expect]
+zone @c command
+
+[actions]
+p1 activate @a ability 1
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c +1/+1 2

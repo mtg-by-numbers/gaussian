@@ -1,0 +1,120 @@
+# Four seats. CR 603.3: a real {2}{U}{U} 2/4 legendary Pilot (Oracle id
+# aaafcd69-6295-4d79-8e67-98df0c9bae88) triggers on entering to create a 3/2
+# colorless Vehicle artifact token with crew 1, and gives Vehicles its
+# controller controls flying. Casting it creates the flying 3/2 Vehicle token,
+# which a 1/1 Elf crews into a 3/2 flying artifact creature; when p2 kills a
+# second copy in response to its ETB trigger, the trigger still creates the 3/2
+# Vehicle token.
+scenario real-std-pilot-etb-vehicle-token-crew-aaafcd69-a0
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger etb vehicle-token crew source-gone
+def "Stand-in Pilot" oracle aaafcd69-6295-4d79-8e67-98df0c9bae88
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Stand-in Kill" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Stand-in Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 hand "Stand-in Pilot" as @p1_pilot
+card p1 battlefield "Stand-in Elf" as @elf
+card p1 battlefield "Stand-in Mire" as @b1
+card p1 battlefield "Stand-in Mire" as @b2
+card p1 battlefield "Stand-in Mire" as @b3
+card p2 hand "Stand-in Pilot" as @p2_pilot
+card p2 battlefield "Stand-in Shore" as @u1
+card p2 battlefield "Stand-in Shore" as @u2
+card p2 battlefield "Stand-in Shore" as @u3
+card p2 battlefield "Stand-in Shore" as @u4
+card p1 hand "Stand-in Kill" as @kill
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @p1_pilot
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @p1_pilot battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @veh "Vehicle"
+not-type @veh creature
+has-keyword @veh flying
+
+[actions]
+p1 activate @veh ability 0
+p1 choose @elf
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @elf
+has-type @veh creature
+power @veh 3
+toughness @veh 2
+has-keyword @veh flying
+
+[actions]
+p1 pass-to p2 main1
+p2 activate @u1
+p2 activate @u2
+p2 activate @u3
+p2 activate @u4
+p2 cast @p2_pilot
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @p2_pilot battlefield
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @b1
+p1 activate @b2
+p1 activate @b3
+p1 cast @kill target @p2_pilot
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @p2_pilot graveyard
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+token @veh2 "Vehicle"
+controller @veh2 p2
+not-keyword @veh2 flying

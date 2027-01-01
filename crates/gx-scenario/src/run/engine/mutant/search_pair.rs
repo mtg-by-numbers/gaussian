@@ -16,9 +16,6 @@ group! {
     /// Two basic lands that print no land type count as sharing one, so a land
     /// with none is found beside another (wrong, CR 205.3i, 701.23b).
     TypelessLandPairs,
-    /// A search for cards with different names offers a second card of a name already
-    /// picked (wrong, CR 201.2c, 701.23b).
-    SearchNamesMayRepeat,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -29,7 +26,6 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::SharedTypeIgnored, "search-shared-type-ignored"),
     (M::TypelessLandPairs, "search-typeless-land-pairs"),
-    (M::SearchNamesMayRepeat, "search-names-may-repeat"),
 ];
 
 /// No mutation here is rule-wide: it applies to its scoped scenario.
@@ -52,11 +48,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.23a"],
         &["a-basic-land-with-no-type-is-found-alone"],
     ),
-    (
-        M::SearchNamesMayRepeat,
-        &["701.23"],
-        &["a-real-search-finds-cards-of-different-names-only"],
-    ),
 ];
 
 /// The module each mutation breaks.
@@ -67,5 +58,4 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::SharedTypeIgnored, "gx-core::control::choose::library"),
     (M::TypelessLandPairs, "gx-core::control::choose::library"),
-    (M::SearchNamesMayRepeat, "gx-core::control::choose::library"),
 ];

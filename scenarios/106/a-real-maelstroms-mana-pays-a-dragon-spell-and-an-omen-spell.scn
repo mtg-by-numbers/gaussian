@@ -1,0 +1,48 @@
+# A real land 49e9fba7-8465-4bbb-95db-73a7e149f494 taps for {C}, or for one mana of any colour
+# spent only on a Dragon spell or an Omen spell. Its {R} pays a {1}{R} Dragon spell, and the
+# {1}{R} Omen that is a face of a real Dragon card: that face alone is no Dragon spell (CR 721.3a,
+# 106.6). It pays no {1}{R} Goblin.
+scenario a-real-maelstroms-mana-pays-a-dragon-spell-and-an-omen-spell
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Maelstrom" oracle 49e9fba7-8465-4bbb-95db-73a7e149f494
+def "Stand-in Whelp" oracle 3f48f6a7-906d-4287-8440-06bfabc93b89
+def "Stand-in Omen" oracle e24916ff-7566-4f27-8e31-732311a4a88c
+def "Stand-in Raider" oracle 56c5afdc-6777-45c7-8e2c-3cadecb95c5a
+
+[setup]
+card p1 battlefield "Stand-in Maelstrom" as @land
+card p1 hand "Stand-in Whelp" as @dragon
+card p1 hand "Stand-in Omen" as @omen
+card p1 hand "Stand-in Raider" as @goblin
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {1}
+turn p1 main1
+priority p1
+
+[expect]
+castable @dragon
+castable-face @omen 1 inset
+not-castable @goblin
+
+[actions]
+p1 activate @land ability 4
+
+[expect]
+pool p1 2
+castable @dragon
+castable-face @omen 1 inset
+not-castable @goblin
+
+[actions]
+p1 cast @omen face 1 as inset
+
+[expect]
+zone @omen stack
+pool p1 0

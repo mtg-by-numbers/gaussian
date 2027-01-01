@@ -1,0 +1,58 @@
+# A real land (Oracle id 71c52bf5) gives {C}, or for {3} and life equal to the number of colours in its
+# controller's commanders' identity a card: 1 with a white commander. A player without a commander cannot pay
+# that.
+scenario a-real-land-draws-for-life-by-the-commanders-colours
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag activate commander cost life draw land oracle
+def "Stand-in Hound" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Stand-in Room" oracle 71c52bf5-2a5d-488e-8b15-7ef290e4b77d
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+commander p1 "Stand-in Hound" as @cmd
+card p1 battlefield "Stand-in Room" as @a
+card p1 battlefield "Stand-in Room" as @b
+card p2 battlefield "Stand-in Room" as @o
+card p2 battlefield "Blue Isle" x 3
+mana p1 {C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @a 0
+
+[actions]
+p1 activate @a ability 0
+
+[expect]
+pool p1 3
+offered activate @b 1
+
+[actions]
+p1 activate @b ability 1
+
+[expect]
+life p1 39
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+
+[actions]
+p1 pass
+
+[expect]
+offered activate @o 0
+not-offered activate @o 1

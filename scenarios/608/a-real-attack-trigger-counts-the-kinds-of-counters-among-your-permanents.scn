@@ -1,0 +1,55 @@
+# Four seats. A real 3/3 attacks and gives a creature +X/+X, X the number of different kinds of counters among the
+# permanents its controller controls (Oracle id 41d408dc; CR 122.1, 608.2h). Three +1/+1 counters on two creatures are one kind,
+# a charge counter on one of them and on a land is a second, a shield counter a third; a stun counter an opponent's
+# creature holds adds nothing. The number is worked out as the ability resolves: the charge counters gone by then do not count.
+scenario a-real-attack-trigger-counts-the-kinds-of-counters-among-your-permanents
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger count counters oracle multiplayer
+def "Stand-in Rhino" oracle 41d408dc-f6fe-45b2-b225-2ac25db9ad0f
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Deep Woods" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Rhino" as @rhino
+card p1 battlefield "Moss Bear" counter +1/+1 1
+card p1 battlefield "Moss Bear" as @a counter +1/+1 2 counter charge 1
+card p1 battlefield "Moss Bear" as @plain counter shield 1
+card p1 battlefield "Deep Woods" as @land counter charge 2
+card p2 battlefield "Moss Bear" as @theirs counter stun 1
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @rhino p2
+p1 attack done
+p1 choose target @plain
+
+[expect]
+stats @plain 2 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @plain 5 5
+
+[actions]
+p1 op REMOVE_COUNTERS @a charge 1
+p1 op REMOVE_COUNTERS @land charge 2
+
+[expect]
+stats @plain 5 5

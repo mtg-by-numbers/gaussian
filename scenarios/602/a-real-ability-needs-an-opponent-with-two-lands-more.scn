@@ -1,0 +1,66 @@
+# CR 602.5, 109.5, 102.2: p2 has one land more than p1, which is not enough. Then p2 plays another: two more than p1, and
+# p1 may activate, though p1 has more lands than p3 and p4. p3 may as well, and p2 may not.
+scenario a-real-ability-needs-an-opponent-with-two-lands-more
+cites 602.1b 602.5
+source cr-rule 602.1b
+seats 4
+format commander
+tag activate restriction oracle multiplayer
+def "Watch Tower" oracle 3893f320-47fd-49ec-a78c-80bfb607a279
+def "Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+card p1 battlefield "Watch Tower" as @mine
+card p1 battlefield "Isle" x 2
+card p2 battlefield "Watch Tower" as @second
+card p2 battlefield "Isle" x 3
+card p2 hand "Isle" as @land
+card p3 battlefield "Watch Tower" as @third
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered activate @mine 1
+
+[actions]
+p1 pass
+p2 pass-to p2 end
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass-to p2 main1
+p2 play @land
+p2 pass
+
+[expect]
+not-offered activate @second 1
+
+[actions]
+p3 pass
+p4 pass
+
+[expect]
+offered activate @mine 1
+
+[actions]
+p1 activate @mine ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose

@@ -1,0 +1,42 @@
+# Four seats. As combat begins on p1's turn the creature of Oracle id e8fbcafd may move a counter
+# of a picked kind from one creature of p1 onto another (CR 122.5, 608.2d).
+scenario a-real-counter-moves-to-a-second-creature-at-each-combat
+cites 122.5
+source cr-rule 122.5
+seats 4
+format commander
+tag counters choice oracle multiplayer
+def "Cheer" oracle e8fbcafd-3617-4cd7-b55d-457fb7b60162
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Cheer" as @k
+card p1 battlefield "Bear" as @a counter flying 1 counter +1/+1 1
+card p1 battlefield "Bear" as @b
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @a
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose flying
+
+[expect]
+counter @a flying 0
+counter @a +1/+1 1
+counter @b flying 1
+has-keyword @b flying
+not-keyword @a flying

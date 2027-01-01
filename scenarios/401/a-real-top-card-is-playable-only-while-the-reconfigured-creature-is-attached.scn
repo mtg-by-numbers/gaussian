@@ -1,0 +1,75 @@
+# p1 may always look at the top card. While the creature Equipment is a creature p1 may not cast the instant on
+# top; attached to another creature it lets p1 cast it, and once it is unattached the next card is not
+# castable (CR 401.5, 611.3a).
+scenario a-real-top-card-is-playable-only-while-the-reconfigured-creature-is-attached
+cites 401.5 611.3a
+source cr-rule 401.5
+seats 4
+format commander
+tag library visibility static multiplayer oracle
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Jelly" oracle 751f22bc-bcea-4213-a37b-b5f72448a4c4
+
+[setup]
+card p1 battlefield "Stand-in Wood" as @m1
+card p1 battlefield "Stand-in Jelly" as @src
+card p1 battlefield "Stand-in Bear" as @host
+card p1 library "Stand-in Bolt" as @one
+card p1 library "Stand-in Bolt" as @two
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {4}{U}{U}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m1
+
+[expect]
+known @one p1
+not-known @one p2
+not-known @one p3
+not-known @one p4
+not-castable-as @one top
+
+[actions]
+p1 activate @src ability 0
+p1 choose target @host
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @src @host
+castable-as @one top
+
+[actions]
+p1 cast @one as top target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+castable-as @two top
+
+[actions]
+p1 activate @src ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+unattached @src
+known @two p1
+not-known @two p2
+not-known @two p3
+not-known @two p4
+not-castable-as @two top

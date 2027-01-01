@@ -1,0 +1,70 @@
+# Card A (Oracle id 1463795b) lets each player draw one card in a turn. The upkeep trigger of card B (Oracle id
+# 7d4676fa) offers two, which can't be chosen though none was drawn (CR 121.2b). Card C (Oracle id e793ede9) offers one:
+# the first time it may be taken, the second it can't (CR 121.3), and the draw step gives nothing. Nor can the draw be what p1 does for "if you do" of card
+# D (Oracle id 1c45e872), so nothing is discarded (CR 118.12).
+scenario a-real-offer-of-more-draws-than-the-turn-allows-is-not-made
+cites 121.2b
+source cr-rule 121.2b
+seats 4
+format commander
+tag draw static cant trigger choice oracle multiplayer
+def "Stand-in Law" oracle 1463795b-ec0c-44d6-ae1a-55f78d9843ec
+def "Stand-in Bringer" oracle 7d4676fa-4bfe-43b4-9241-c2a33214852a
+def "Stand-in Oil" oracle e793ede9-044a-44e9-bc9c-99b0034503eb
+def "Stand-in Djinn" oracle 1c45e872-3af8-47a4-9dc7-a99c293338f8
+
+[setup]
+card p3 battlefield "Stand-in Law" as @law
+card p1 battlefield "Stand-in Bringer" as @bringer
+card p1 battlefield "Stand-in Oil" as @one
+card p1 battlefield "Stand-in Oil" as @two
+card p1 hand "Stand-in Djinn" as @djinn
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 library 9
+
+[actions]
+p1 op MOVE @one graveyard
+
+[expect]
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+count p1 library 8
+
+[actions]
+p1 op MOVE @two graveyard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op MOVE @djinn battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main1
+
+[expect]
+count p1 library 8
+count p1 hand 1

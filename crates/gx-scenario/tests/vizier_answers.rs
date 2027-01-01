@@ -215,13 +215,14 @@ fn read_ahead_counts_chapters_from_one() {
 }
 
 #[test]
-fn read_ahead_refuses_zero_and_past_the_last_chapter() {
+fn read_ahead_refuses_past_the_last_chapter_and_is_never_asked_for_zero() {
     if !have_release() {
         return;
     }
-    for n in [0, 4] {
+    // CR 702.155a: the engine lists no chapter 0, so its refusal would be the adapter's own.
+    for (n, want) in [(0, Code::Unsupported), (4, Code::Illegal)] {
         let (code, out) = saga(n);
-        assert_eq!(code, Code::Illegal, "{n}: {out}");
+        assert_eq!(code, want, "{n}: {out}");
     }
 }
 

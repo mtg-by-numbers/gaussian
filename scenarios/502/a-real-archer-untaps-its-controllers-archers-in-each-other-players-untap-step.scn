@@ -1,0 +1,30 @@
+# CR 502.3: a real creature (Oracle id e403fadb-537c-41ac-924a-450f0eabe2c4) untaps all Archers its controller
+# controls during each other player's untap step. In p2's untap step it untaps itself, an Archer, and
+# p1's creature that is no Archer stays tapped.
+scenario a-real-archer-untaps-its-controllers-archers-in-each-other-players-untap-step
+cites 502.3
+source cr-rule 502.3
+seats 4
+format commander
+tag turn untap oracle multiplayer
+def "Stand-in Waker" oracle e403fadb-537c-41ac-924a-450f0eabe2c4
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Myr" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Waker" as @self tapped
+card p1 battlefield "Stand-in Bear" as @bear tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 end
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+untapped @self
+tapped @bear

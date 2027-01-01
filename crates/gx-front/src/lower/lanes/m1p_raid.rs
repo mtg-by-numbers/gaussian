@@ -12,16 +12,14 @@
 //! `Occurrences`, window `ThisTurn`; it lowers to the number
 //! [`Expr::TurnHistory`] of [`History::Attacked`] for the controller, which
 //! the condition compares ("at least one"). Another player, measure or
-//! window refuses by shape. The kind `PlayerEvent::Attacks` is exempted only
-//! inside an ability in which every use of it is that trigger event or that
-//! history ([`exempt`]).
+//! window refuses by shape.
 //!
 //! "The creatures you attacked with this turn" is `attacked_count`'s.
 
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::triggered as shared_triggered;
-use crate::lower::filter::player_set;
+use crate::lower::filter::{filter, player_set};
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::arith::{Expr, History};
@@ -31,17 +29,12 @@ use gx_ir::flow::Cond;
 use gx_ir::value::Cmp;
 use gx_ir::value::Value as Num;
 
-/// The parser kinds this lane lowers (joined to `lower::lowered`): none; the
-/// one it needs is [`exempt`]ed inside the trigger shape.
-pub const KINDS: &[&str] = &[];
-
-/// This lane's hooks: the player's attack as a trigger event, its history as
-/// a number, and the census exemption.
+/// This lane's hooks: the player's attack as a trigger event, and its history as
+/// a number.
 pub const HOOKS: Hooks = Hooks {
     trigger_event: Some(event),
     number: Some(number),
     triggered: Some(triggered),
-    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -84,33 +77,40 @@ fn attacks(p: &Value) -> Result<TriggerEvent, Refusal> {
     })
 }
 
-/// Whether intervening "if" `c` is that the attacking player of the event attacked you
-/// and/or a planeswalker you control, this combat, at least
-/// once (CR 508.1b, 506.4, 603.4): `Compare(EventHistory(Attack { attackers
-/// Any, by EventSubject, defenders PlayersAndPlaneswalkers(You) }, Occurrences,
-/// ThisCombat), GreaterOrEqual 1)`.
-fn attacked_you(c: &Value) -> bool {
-    let Some(h) = (kind(c) == Some("Compare")).then(|| args(c)) else {
-        return false;
-    };
-    let left = at(h, "left");
-    let t = at(h, "test");
+/// The attackers that the intervening "if" `c` asks for, one filter for each count of this combat's attackers that has to
+/// be one or more (CR 508.1b, 506.4, 603.4): the attacking player attacked you and/or a planeswalker you control, or
+/// objects of a kind attacked ("a Pirate and a Vehicle attacked this combat": one may be both). `None` for any other.
+fn attacked(c: &Value) -> Answer<Vec<Filter>> {
+    if kind(c) == Some("AllOf") {
+        let each = args(c).arr()?.iter().map(attacked);
+        return each
+            .collect::<Option<Result<Vec<_>, _>>>()
+            .map(|r| r.map(|v| v.concat()));
+    }
+    let h = (kind(c) == Some("Compare")).then(|| args(c))?;
+    let (left, t) = (at(h, "left"), at(h, "test"));
     let hist = args(left);
-    let atk = at(at(hist, "event"), "Attack");
+    let counts = kind(left) == Some("EventHistory")
+        && at(hist, "measure").str() == Some("Occurrences")
+        && at(hist, "window").str() == Some("ThisCombat")
+        && kind(t) == Some("Compare")
+        && at(args(t), "comparison").str() == Some("GreaterOrEqual")
+        && kind(at(args(t), "value")) == Some("Constant")
+        && at(args(t), "value").get("args").and_then(Value::int) == Some(1);
+    let of = counts.then(|| at(hist, "event"))?;
+    if let Some(o) = of.get("Object") {
+        return (at(o, "event").str() == Some("Attacks") && o.obj()?.len() == 2)
+            .then(|| Ok(vec![filter(at(o, "objects"))?]));
+    }
+    let atk = of.get("Attack")?;
     let one = |v: &Value, who: &str| kind(v) == Some("One") && kind(args(v)) == Some(who);
     let one_walkers = |v: &Value| {
         matches!(v.obj(), Some([(k, set)]) if k == "PlayersAndPlaneswalkers" && one(set, "AbilityController"))
     };
-    kind(left) == Some("EventHistory")
-        && at(hist, "measure").str() == Some("Occurrences")
-        && at(hist, "window").str() == Some("ThisCombat")
-        && kind(at(atk, "attackers")) == Some("Any")
+    (kind(at(atk, "attackers")) == Some("Any")
         && one(at(atk, "by"), "EventSubject")
-        && one_walkers(at(atk, "defenders"))
-        && kind(t) == Some("Compare")
-        && at(args(t), "comparison").str() == Some("GreaterOrEqual")
-        && kind(at(args(t), "value")) == Some("Constant")
-        && at(args(t), "value").get("args").and_then(Value::int) == Some(1)
+        && one_walkers(at(atk, "defenders")))
+    .then(|| Ok(vec![Filter::AttackingPlayerOrWalker(Relation::You)]))
 }
 
 /// A trigger on an opponent attacking you and/or a planeswalker you control
@@ -118,12 +118,13 @@ fn attacked_you(c: &Value) -> bool {
 /// player of the set, with one or more of the attackers attacking the
 /// controller or a planeswalker they control ([`Filter::AttackingPlayerOrWalker`]).
 /// The history is of the declaration and nothing undoes it, so it is asked as
-/// the attackers are declared only. Any other shape keeps its refusal.
+/// the attackers are declared only ([`Cond::OnEvent`]). Any other shape keeps its refusal.
 fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
     let p = player_attacks(ev)?;
-    if !attacked_you(at(x, "intervening_if")) {
-        return None;
-    }
+    let each = match attacked(at(x, "intervening_if"))? {
+        Ok(each) => each,
+        Err(e) => return Some(Err(e)),
+    };
     let Value::Obj(members) = x else { return None };
     let rest = Value::Obj(
         members
@@ -139,23 +140,35 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
             event: event @ TriggerEvent::AttacksWith { .. },
             mut body,
         } if at(p, "objects").is_null() => {
-            // The row folds this count into its own trigger-time count.
-            let attacking = ObjSet::Zone {
-                zone: Zone::Battlefield,
-                players: None,
-                filter: Filter::AllOf(vec![
-                    Filter::Permanent,
-                    Filter::AttackingPlayerOrWalker(Relation::You),
-                    Filter::Attacking,
-                ]),
+            // The row folds these counts into its own trigger-time count.
+            let some = |of: Filter| {
+                let attacking = ObjSet::Zone {
+                    zone: Zone::Battlefield,
+                    players: None,
+                    filter: Filter::AllOf(vec![Filter::Permanent, of, Filter::Attacking]),
+                };
+                Cond::Compare(Num::Count(Box::new(attacking)), Cmp::Ge, Num::Fixed(1))
+            };
+            // Wrong lowering (scenario mutant): the first kind is enough.
+            let mut all: Vec<Cond> = each.into_iter().map(some).collect();
+            if crate::toggle::on("attacked-by-the-first-kind-alone") {
+                all.truncate(1);
+            }
+            let asked = match all.pop() {
+                Some(one) if all.is_empty() => one,
+                Some(last) => {
+                    all.push(last);
+                    Cond::All(all)
+                }
+                None => return Err(shape("attack history")),
             };
             body.effects.insert(
                 0,
-                Effect::Intervening(Cond::Compare(
-                    Num::Count(Box::new(attacking)),
-                    Cmp::Ge,
-                    Num::Fixed(1),
-                )),
+                Effect::Intervening(if crate::toggle::on("attacked-you-asked-again") {
+                    asked
+                } else {
+                    Cond::OnEvent(Box::new(asked))
+                }),
             );
             Ok(Ability::Triggered { event, body })
         }
@@ -196,59 +209,6 @@ fn raid(h: &Value) -> Result<Num, Refusal> {
         return Err(shape("attack history players"));
     }
     Ok(your_attackers())
-}
-
-/// Whether `v` is a triggered ability, or a delayed trigger an ability creates
-/// (CR 603.7), whose event is the player's attack, bare or with a condition on
-/// the event ("whenever you attack while ...", CR 603.2, 603.4).
-fn event_use(v: &Value) -> bool {
-    if !matches!(kind(v), Some("Triggered" | "CreateTrigger")) {
-        return false;
-    }
-    let ev = at(args(v), "event");
-    let ev = ev.get("Filtered").map_or(ev, |f| at(f, "event"));
-    player_attacks(ev).is_some()
-}
-
-/// Counts in `v`: `[uses of the player's attack event, uses that are a
-/// triggered ability's own event or an attack history]`.
-fn tally(v: &Value, n: &mut [u32; 2]) {
-    if let Some(items) = v.arr() {
-        items.iter().for_each(|x| tally(x, n));
-    }
-    let Some(members) = v.obj() else {
-        return;
-    };
-    if event_use(v) {
-        n[1] += 1;
-    }
-    if attack_history(v).is_some() {
-        n[1] += 1;
-    }
-    for (k, x) in members {
-        if k == "Player" && at(x, "event").str() == Some("Attacks") {
-            n[0] += 1;
-        }
-        tally(x, n);
-    }
-}
-
-/// Whether `k` is the player's attack event and every use of it in ability
-/// `a` is a triggered ability's event (CR 508.3d) or an attack history
-/// (CR 508.1): [`number`] refuses a history of another shape by name.
-fn exempt(a: &Value, k: &str) -> bool {
-    // The window of the one history `triggered` lowers (CR 506.4, 508.1b).
-    if k == "HistoryWindow::ThisCombat" {
-        return kind(a) == Some("Triggered")
-            && player_attacks(at(args(a), "event")).is_some()
-            && attacked_you(at(args(a), "intervening_if"));
-    }
-    if k != "PlayerEvent::Attacks" {
-        return false;
-    }
-    let mut n = [0; 2];
-    tally(a, &mut n);
-    n[0] > 0 && n[0] == n[1]
 }
 
 /// How many creatures you declared as attackers this turn.

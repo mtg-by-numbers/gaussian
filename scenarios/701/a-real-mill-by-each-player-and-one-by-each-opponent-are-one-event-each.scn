@@ -1,0 +1,175 @@
+# CR 701.17a, 101.4, 603.2c. Each player mills two cards, one of them a land; then each opponent mills as many cards as
+# p1 gained life this turn. The creature with Oracle id b30eae2a hears each nonland card: four, then twelve. The
+# creature with Oracle id 7656f93b hears each of the two events once.
+scenario a-real-mill-by-each-player-and-one-by-each-opponent-are-one-event-each
+cites 701.17a
+source cr-rule 701.17a
+seats 4
+format commander
+tag trigger mill oracle multiplayer
+def "Card A" oracle b30eae2a-bc1c-45a3-93ae-e1c30d26797c
+
+def "Card B" oracle 7656f93b-336f-49cb-b8fe-c2b5c014258f
+
+def "Card C" oracle adde6737-516c-4d6f-9363-388ad37d4114
+
+def "Card D" oracle 78780f37-f215-4ae1-adce-6255b0146873
+
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 library "Stand-in Bear" as @a1
+card p1 library "Stand-in Forest" as @a2
+card p2 library "Stand-in Bear" as @b1
+card p2 library "Stand-in Forest" as @b2
+card p3 library "Stand-in Bear" as @c1
+card p3 library "Stand-in Forest" as @c2
+card p4 library "Stand-in Bear" as @d1
+card p4 library "Stand-in Forest" as @d2
+
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @b
+card p1 battlefield "Card D" as @d
+card p1 battlefield "Stand-in Bear" as @x
+card p1 hand "Card C" as @c
+mana p1 {U}{2}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 cast @c target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 6
+count p1 graveyard 2
+count p4 graveyard 2
+
+[actions]
+p1 order 0
+p1 order 1
+p1 choose @x
+p1 choose done
+p1 order 2
+p1 order 3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 6
+life p1 44
+counter @x +1/+1 1
+stack 0
+
+[actions]
+p1 activate @d ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 19
+count p1 graveyard 2
+count p2 graveyard 6
+count p4 graveyard 6
+
+[actions]
+p1 order 0
+p1 order 1
+p1 choose @x
+p1 choose done
+p1 order 2
+p1 order 3
+p1 order 4
+p1 order 5
+p1 order 6
+p1 order 7
+p1 order 8
+p1 order 9
+p1 order 10
+p1 order 11
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+events TriggerPend 19
+life p1 56
+counter @x +1/+1 2
+stack 0

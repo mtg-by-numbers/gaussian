@@ -46,7 +46,6 @@ fn a_yes_no_choice_reads_yes_and_no() {
             moves: &[],
         },
         seats: &seats,
-        attackers: &[],
         pool: &[],
     };
     let p = ask::pending(&parse(DECISION), &cx, 1, 3);

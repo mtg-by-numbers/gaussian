@@ -1,0 +1,66 @@
+# p1's real creature (Oracle id ec79255f-4b4d-4a0a-89d8-c59ba640275b) enters and makes a token for each
+# nontoken creature put into p1's graveyard from the battlefield this turn: one that p1 owns and p2
+# controls, and one that died, came back as a new object (CR 400.7) and died again. A token of p1,
+# a creature of p2 and a card put there from the library do not count. Three.
+scenario a-real-creature-counts-the-nontoken-creatures-put-into-your-graveyard
+cites 404.1 111.7
+source cr-rule 404.1
+seats 2
+format duel
+tag history oracle
+def "Card A" oracle ec79255f-4b4d-4a0a-89d8-c59ba640275b
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card C" oracle 424c6f5e-b386-47e9-b3fe-25b263097d40
+def "Card D" oracle 446a9d7e-9c1a-4e83-8342-2ed5acae2eed
+
+[setup]
+card p1 hand "Card A" as @it
+card p1 hand "Card C" as @sap
+card p1 hand "Card D" as @mill
+card p1 battlefield "Card B" as @one sick
+card p1 battlefield "Card B" as @lent controller p2 sick
+card p2 battlefield "Card B" as @theirs sick
+mana p1 {G}{U}{2}{G}
+await @tok "1/1"
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sap
+p1 pass
+p2 pass
+
+[expect]
+zone @tok battlefield
+
+[actions]
+p1 op DESTROY @tok
+p1 op DESTROY @one
+
+[expect]
+zone @one graveyard
+
+[actions]
+p1 op MOVE @one battlefield
+
+[expect]
+zone @one battlefield
+
+[actions]
+p1 op DESTROY @one
+p1 op DESTROY @lent
+p1 op DESTROY @theirs
+p1 cast @mill target p1
+p1 pass
+p2 pass
+p1 cast @it
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 3 creature
+count p1 graveyard 9

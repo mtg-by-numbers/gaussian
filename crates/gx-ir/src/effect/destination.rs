@@ -1,5 +1,9 @@
 //! `gx-ir::effect::destination`: [`Destination`], moved out of [`super`] (the file-length cap).
 
+/// The id under which a move beneath a counted number of cards binds that number, just before it: no other
+/// `Effect::BindValue` numbers this high.
+pub const BENEATH: u8 = 0xFE;
+
 /// A destination of a move (CR 400.3: a card goes to its owner's zone).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Destination {
@@ -48,4 +52,17 @@ pub enum Destination {
     /// Its owner's library, on top, several in the order the ability's controller picks: the text
     /// gives the order to them, where [`Destination::LibraryTop`] leaves it to the owner (CR 401.4, 101.1).
     LibraryTopYourOrder,
+    /// Exile, face down: the player who looked at the card before may look at it as long as it stays
+    /// there, and no other player (CR 406.3). The take of a look and the move of a whole hand name it.
+    ExileFaceDown,
+    /// Its owner's library, on top or on the bottom as the ability's controller chooses on resolution: the
+    /// text gives the choice to them, where [`Destination::LibraryTopOrBottom`] leaves it to the owner (CR 608.2d,
+    /// 401.4, 101.1). One object only.
+    LibraryTopOrBottomYours,
+    /// Its owner's library, beneath as many cards from the top as the number an earlier
+    /// `Effect::BindValue` of this id counted, or on the bottom when the library holds no more (CR 401.7, 608.2h).
+    LibraryBeneath(u8),
+    /// The command zone (CR 408.1): "returns each commander they control from the battlefield to the command
+    /// zone".
+    CommandZone,
 }

@@ -1,0 +1,43 @@
+# After p1's instant each permanent enters tapped this turn, those of both players and one that
+# was no permanent as the effect began (CR 614.1c). What is there stays as it is, and in the
+# next turn permanents enter untapped.
+scenario a-real-instant-has-every-permanent-of-the-turn-enter-tapped
+cites 614.1c
+source cr-rule 614.1c
+seats 2
+format duel
+tag replacement enters oracle
+def "Late Arrival" oracle 1c367fa2-844a-4083-9484-c6def1dee8a8
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Late Arrival" as @late
+card p2 battlefield "Plain Bear" as @old
+card p1 graveyard "Plain Bear" as @mine
+card p2 graveyard "Plain Bear" as @theirs
+card p1 graveyard "Plain Bear" as @next
+mana p1 {W}{W}
+card p1 library "Plain Bear" x 12
+card p2 library "Plain Bear" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @late
+p1 pass
+p2 pass
+p1 op PUT_ONTO_BATTLEFIELD @mine p1 0
+p1 op PUT_ONTO_BATTLEFIELD @theirs p2 0
+
+[expect]
+count p1 hand 1
+tapped @mine
+tapped @theirs
+untapped @old
+
+[actions]
+p1 pass-to p2 main1
+p2 op PUT_ONTO_BATTLEFIELD @next p1 0
+
+[expect]
+untapped @next

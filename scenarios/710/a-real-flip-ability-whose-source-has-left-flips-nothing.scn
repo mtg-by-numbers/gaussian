@@ -1,0 +1,44 @@
+# The ability flips the creature it is on. That creature left before the ability resolved, so nothing flips, neither the card
+# where it is now nor another creature of the same name (CR 710.1b, 400.7).
+scenario a-real-flip-ability-whose-source-has-left-flips-nothing
+cites 710.1b
+source cr-rule 710.1b
+engine-only "the damage and the moves are ops: they make the event the triggered ability of the card under test reads, and casts would only add themselves"
+seats 4
+format commander
+tag faces oracle multiplayer
+def "Sparkler" oracle 47795817-73e5-4af6-bd1e-d69b193e8e9e
+
+[setup]
+card p1 battlefield "Sparkler" as @g
+card p1 battlefield "Sparkler" as @h
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @g p3 1
+p1 op MOVE @g hand
+p1 op MOVE @g battlefield
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @g 1 1
+stats @h 1 1
+
+[actions]
+p1 op DEAL_DAMAGE @h p3 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @g 1 1
+stats @h 2 2

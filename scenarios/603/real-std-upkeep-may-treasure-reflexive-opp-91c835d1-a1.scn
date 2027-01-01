@@ -1,0 +1,100 @@
+# Four seats. CR 603.3, 603.5 (ruling 2024-04-12): a real {1}{R} 2/2 menace
+# Human Rogue (Oracle id 91c835d1-22ca-4c90-9ba6-c8e01bbc0347) triggers at the
+# beginning of its controller's upkeep to optionally create a Treasure token;
+# when they do, a reflexive trigger goes on the stack giving target opponent a
+# tapped Treasure token. On p1's first upkeep, accepting creates an untapped
+# Treasure for p1 and puts the reflexive trigger on the stack targeting p2 (not
+# p1), which resolves to give p2 a tapped Treasure. On p1's next upkeep,
+# declining creates no Treasures for anyone.
+scenario real-std-upkeep-may-treasure-reflexive-opp-91c835d1-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger upkeep reflexive treasure
+def "Stand-in Rogue" oracle 91c835d1-22ca-4c90-9ba6-c8e01bbc0347
+
+[setup]
+card p1 battlefield "Stand-in Rogue" as @rogue
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 untap
+priority p1
+
+[actions]
+p1 pass-to p1 upkeep
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+token @p1_tr "Treasure"
+untapped @p1_tr
+offered choose p2
+offered choose p3
+offered choose p4
+not-offered choose p1
+
+[actions]
+p1 choose target p2
+
+[expect]
+stack 1
+tokens p2 0 artifact
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @p2_tr "Treasure"
+tapped @p2_tr
+tokens p2 1 artifact
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 upkeep
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+count p1 stack 0
+tokens p1 1 artifact
+tokens p2 1 artifact

@@ -1,0 +1,86 @@
+# CR 603.3, 608.2h (ruling 2025-10-02): a real {W}{B} 1/1 Rogue (Oracle id
+# 0feacc7c-b93e-4322-bc8b-b3c19006128e) triggers when it dies to optionally
+# exile itself; when you do, a reflexive trigger returns target creature card
+# with mana value at most its last-known power from p1's graveyard to the
+# battlefield. Pumping it to 4/4 before p2 destroys it lets the reflexive
+# trigger target a MV-3 creature (not a MV-5 creature) and return it. Four
+# seats.
+scenario real-std-dies-exile-self-reanimate-by-lki-power-0feacc7c-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle multiplayer trigger dies reflexive lki graveyard
+def "Stand-in Rogue" oracle 0feacc7c-b93e-4322-bc8b-b3c19006128e
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Stand-in Centaur" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Stand-in Assassin" oracle 0cbe2a00-4303-4ade-98b5-4172d97f15fb
+def "Stand-in Doom" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 battlefield "Stand-in Rogue" as @rogue
+card p1 hand "Stand-in Growth" as @pump
+card p1 graveyard "Stand-in Centaur" as @mv3
+card p1 graveyard "Stand-in Assassin" as @mv5
+card p2 hand "Stand-in Doom" as @kill
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {G}
+mana p2 {1}{B}{B}
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @kill target @rogue
+p2 pass
+p3 pass
+p4 pass
+p1 cast @pump target @rogue
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @rogue 4
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @rogue graveyard
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @rogue exile
+decision p1 choose
+offered choose @mv3
+not-offered choose @mv5
+
+[actions]
+p1 choose @mv3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @mv3 battlefield
+zone @mv5 graveyard

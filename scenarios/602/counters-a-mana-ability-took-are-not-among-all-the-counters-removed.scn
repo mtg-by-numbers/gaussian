@@ -1,0 +1,41 @@
+# The source has a mana ability that costs one of its gold counters. Used while the other ability is paid (CR 601.2g), it
+# leaves two of three: "all" is the number there as the cost is paid (CR 601.2h, 122.8), so 2 life are gained, not 3.
+scenario counters-a-mana-ability-took-are-not-among-all-the-counters-removed
+cites 602.2b 608.2h
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost counter x oracle multiplayer
+def "Stand-in Dial" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {B} cost remove-counter gold 1 activated {1} "GAIN_LIFE ctx.controller, ctx.x; RET" cost remove-counter gold all
+
+[setup]
+card p1 battlefield "Stand-in Dial" as @s counter gold 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 1
+
+[expect]
+decision p1 choose
+offered activate @s 0
+
+[actions]
+p1 activate @s ability 0
+p1 choose done
+
+[expect]
+counter @s gold 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 42

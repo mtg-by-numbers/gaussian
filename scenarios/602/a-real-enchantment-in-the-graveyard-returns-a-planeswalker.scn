@@ -1,0 +1,53 @@
+# An enchantment card (Oracle id 080df9eb-c26b-494a-96b4-d7e47e501866) is exiled from its owner's graveyard as part of a cost (CR 602.2b): a planeswalker card of
+# theirs returns to the battlefield. The planeswalker card of p2 is no target.
+scenario a-real-enchantment-in-the-graveyard-returns-a-planeswalker
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle multiplayer activated graveyard
+def "Watchful Lamp" oracle 080df9eb-c26b-494a-96b4-d7e47e501866
+def "Timber Guide" oracle 04f2c320-dfcc-440a-9e24-3c2083d74e7c
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 graveyard "Watchful Lamp" as @x
+card p1 graveyard "Timber Guide" as @w
+card p2 graveyard "Timber Guide" as @w2
+card p1 battlefield "Stand-in Plains" as @l1
+card p1 battlefield "Stand-in Plains" as @l2
+card p1 battlefield "Stand-in Plains" as @l3
+card p1 battlefield "Stand-in Plains" as @l4
+card p1 battlefield "Stand-in Plains" as @l5
+card p1 battlefield "Stand-in Plains" as @l6
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+
+[expect]
+offered activate @x
+
+[actions]
+p1 activate @l1
+p1 activate @l2
+p1 activate @l3
+p1 activate @l4
+p1 activate @l5
+p1 activate @l6
+p1 activate @x target @w
+
+[expect]
+zone @x exile
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w battlefield
+zone @w2 graveyard

@@ -32,7 +32,7 @@ fn stateless(id: u16) -> bool {
 
 /// Whether the candidates `sub` (two or more, `first` the lowest of them) are
 /// one ability several times over: equal entries but for their source, whose
-/// sources are the same card under the same controller; mandatory, not for one
+/// sources have it from the same card under the same controller; mandatory, not for one
 /// use, [`stateless`], and nothing is done to the source itself ([`super::body::on_source`]). Regeneration shields of one permanent also count:
 /// equal but for the row each one spends (CR 701.19a). So do effects that each
 /// prevent all of the damage, whoever made them ([`prevents_all`]).
@@ -76,6 +76,10 @@ fn same<G: EmitStore + ?Sized>(
     if let Some(done) = same_all_or_drops(g, idx, rest, e) {
         return done;
     }
+    // Counters are added, whoever adds them first (CR 614.1c, 616.1f).
+    if routine::more_counters(e.routine).is_some() && all_of(idx, rest, e.routine) {
+        return true;
+    }
     let regen = routine::form(e.routine) == routine::REGENERATE
         && !gx_state::mutant::on("regeneration-shields-always-asked");
     if (e.shield != NIL && !regen)
@@ -109,6 +113,17 @@ fn same<G: EmitStore + ?Sized>(
     while let Some(j) = repl_index::first(&m) {
         repl_index::remove(&mut m, j);
         if origin(g, ch, idx.entry(j).source) != Some(whose) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Whether every candidate in `m` has the routine `id`.
+fn all_of(idx: &ReplIndex<'_>, mut m: Bits, id: u16) -> bool {
+    while let Some(j) = repl_index::first(&m) {
+        repl_index::remove(&mut m, j);
+        if idx.entry(j).routine != id {
             return false;
         }
     }
@@ -218,14 +233,21 @@ fn still_slow(idx: &ReplIndex<'_>, ev: &Event, cand: Bits) -> Bits {
     out
 }
 
-/// The card and the controller of the object at `source`.
+/// The card the object at `source` has its abilities from, the copied card of a copy (CR 707.2), and its
+/// controller.
 pub(super) fn origin<G: EmitStore + ?Sized>(
     g: &mut G,
     ch: &View<'_>,
     source: u32,
 ) -> Option<(u16, u8)> {
     let si = slot_of(g, source)?;
-    let card = g.regions().slots.get(si)?.card;
+    let own = g.regions().slots.get(si)?.card;
+    // Engine point (CR 707.2, wrong): two copies with one card of their own are one ability twice.
+    let card = if gx_state::mutant::on("copies-alike-by-own-card") {
+        own
+    } else {
+        crate::exec::faces::door::card_of(ch, si, own)
+    };
     Some((card, controller_of(g, ch, source)?))
 }
 

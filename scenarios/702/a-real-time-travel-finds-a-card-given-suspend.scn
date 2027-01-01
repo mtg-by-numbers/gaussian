@@ -1,0 +1,89 @@
+# A card that was given suspend is suspended while it has a time counter (CR 702.62a, 702.62b), so time
+# travel offers it (CR 701.56a). A real instant (Oracle id fef9425d-82d5-470b-9cbc-8c03a001099e) exiles
+# p1's own creature with two time counters. Two real sorceries (Oracle id
+# 5207621d-aecf-40ae-8108-2bd571e3a427) cast in the same turn take one counter each; with the last one
+# gone the owner may cast it for nothing. Four seats.
+scenario a-real-time-travel-finds-a-card-given-suspend
+cites 702.62b 701.56a
+source cr-rule 702.62b
+seats 4
+format commander
+tag oracle counters suspend multiplayer
+def "Card A" oracle fef9425d-82d5-470b-9cbc-8c03a001099e
+def "Card T" oracle 5207621d-aecf-40ae-8108-2bd571e3a427
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @first
+card p1 hand "Card T" as @t1
+card p1 hand "Card T" as @t2
+card p1 battlefield "Stand-in Bear" as @bear
+mana p1 {U}{U}{U}{U}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear exile
+now-counter @bear time 2
+
+[actions]
+p1 cast @t1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @bear
+
+[actions]
+p1 choose done
+p1 choose @bear
+
+[expect]
+now-counter @bear time 1
+count p1 stack 0
+
+[actions]
+p1 cast @t2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+p1 choose @bear
+
+[expect]
+now-counter @bear time 0
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield

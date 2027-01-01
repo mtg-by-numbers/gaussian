@@ -1,0 +1,45 @@
+# An ability of a creature lets its controller put a creature card from their hand onto the battlefield, one
+# choice of a card or none. They put a Wolf, and the creature untaps (CR 118.12, 608.2d).
+scenario a-real-creature-untaps-for-the-wolf-it-put
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag move choice oracle multiplayer
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Day Piper" oracle cede233b-4e27-4738-8099-c8e46862ba96
+def "Wolf" oracle 8b492764-10b6-4506-be11-22daa9220a91
+
+[setup]
+card p1 battlefield "Day Piper" as @s
+card p1 hand "Wolf" as @w
+card p1 hand "Bear" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {G}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @w
+offered choose @b
+offered choose done
+tapped @s
+
+[actions]
+p1 choose @w
+
+[expect]
+zone @w battlefield
+zone @b hand
+untapped @s

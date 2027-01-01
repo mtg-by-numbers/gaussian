@@ -1,0 +1,38 @@
+# CR 601.2f, 601.2g, 602.2b: a 4/3 Wurm boosted to power 6 locks 1cf27d78 at {1}{G} before sacrificing it for {C}{C} leaves no Wurms.
+scenario act-cost-1cf27d78-locked-before-sac-wurm
+cites 601.2f 601.2g 602.2b
+source cr-rule 601.2f
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle 1cf27d78-d6ae-4fa2-9c8d-c277913f821c
+def "Small Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+def "Bone Mill" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+
+[setup]
+card p1 battlefield "Cost Subject" as @src
+card p1 battlefield "Small Wurm" as @wurm
+card p1 battlefield "Bone Mill" as @altar
+mana p1 {5}{G}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 activate @src hold-mana
+p1 activate @altar
+p1 choose @wurm
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wurm graveyard
+pool p1 6
+tapped @src
+tokens p1 1 creature

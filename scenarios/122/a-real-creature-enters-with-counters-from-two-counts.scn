@@ -1,0 +1,61 @@
+# A 0/0 that enters with a counter for each other red creature its controller has and one for each other green one: two
+# counts, so a creature of both colours is counted twice. An opponent's creature is counted by neither. A counter is
+# removed as a cost, for 1 damage or for a 1/1 token.
+scenario a-real-creature-enters-with-counters-from-two-counts
+cites 122.6
+source cr-rule 122.6
+seats 2
+format duel
+tag entry counters oracle
+def "Coil Beast" oracle 796f1e1f-7fec-429d-82ae-125f541d6cc7
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Two Tone" oracle 04576b4d-2977-4cdf-b4a5-b0b47995e962
+
+[setup]
+card p1 hand "Coil Beast" as @u
+card p1 battlefield "Plain Bear" as @g1
+card p1 battlefield "Plain Bear" as @g2
+card p1 battlefield "Hill Brute" as @r
+card p1 battlefield "Two Tone" as @both
+card p2 battlefield "Hill Brute" as @foe
+card p2 battlefield "Two Tone" as @foes
+mana p1 {R}{G}{2}{2}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @u
+p1 pass
+p2 pass
+
+[expect]
+counter @u +1/+1 5
+power @u 5
+
+[actions]
+p1 activate @u
+p1 choose 0
+p1 choose target @g1
+
+[expect]
+counter @u +1/+1 4
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+damage @g1 1
+
+[actions]
+p1 activate @u
+p1 choose 1
+p1 pass
+p2 pass
+
+[expect]
+counter @u +1/+1 3
+tokens p1 1 creature

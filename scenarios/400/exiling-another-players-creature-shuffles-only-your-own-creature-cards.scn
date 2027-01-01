@@ -1,0 +1,54 @@
+# Four seats. The creature (Oracle id e7438616) is owned by p2 and controlled by p1. It dies, and its
+# trigger is p1's, who exiles it from p2's graveyard (CR 404.1). The creature card in p1's own graveyard
+# goes into p1's library; the one in p2's stays.
+scenario exiling-another-players-creature-shuffles-only-your-own-creature-cards
+cites 400.7e
+source cr-rule 400.7e
+seats 4
+format commander
+tag trigger optional payment control multiplayer oracle
+def "Yard Stand-in" oracle e7438616-cc42-4a6d-a7e3-5856cb0782fa
+def "Stolen Stand-in" oracle cd0d7141-46d2-4aa3-bc77-6b3b4513803e
+def "Kill Stand-in" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Giant Stand-in" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Bear Stand-in" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Yard Stand-in" as @x
+card p1 battlefield "Stolen Stand-in" as @hold attached @x
+card p1 hand "Kill Stand-in" as @m
+mana p1 {1}{B}{B}
+card p1 graveyard "Giant Stand-in" as @q
+card p2 graveyard "Bear Stand-in" as @theirs
+tape shuffle p1 9 8 7 6 5 4 3 2 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @m target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x graveyard
+decision p1 choose
+offered choose yes
+offered choose no
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @x exile
+zone @q library
+zone @theirs graveyard

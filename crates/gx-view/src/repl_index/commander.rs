@@ -8,7 +8,7 @@ use super::{Build, NIL, ReplDef, class, entry_of, filter, flags, qual, routine};
 use crate::derive::DeriveError;
 use gx_state::event::EventKind;
 use gx_state::store::ObjRef;
-use gx_state::zone::{self, ZoneClass, status};
+use gx_state::zone::{self, ZoneClass};
 
 /// The zone-move classes of CR 903.9b: to a hand or a library, from the
 /// battlefield or from any other zone.
@@ -68,13 +68,12 @@ pub fn commander_drawable(
 }
 
 /// Whether `slot` is a commander outside the command zone (CR 903.9b): a
-/// card with the owner's commander marker; a token or a copy never has one
-/// (13 "Commander marker", D20).
+/// card with the owner's commander marker, or a merged permanent with one among its cards
+/// ([`of`](gx_state::event::emit::commander::of)); a token or a copy never is one (13 "Commander marker", D20).
 pub fn commander_here(slot: &gx_state::store::d01_store_identity_zones::Slot, n: usize) -> bool {
-    gx_state::event::emit::commander::index_of(slot.cmdr).is_some()
+    gx_state::event::emit::commander::of(slot).is_some()
         && slot.zone != zone::NONE
         && slot.zone != zone::command(n)
-        && slot.status & (status::TOKEN | status::COPY) == 0
 }
 
 /// Adds the 903.9b entry of the commander in slot `si`.
@@ -95,6 +94,12 @@ pub(super) fn add(
     if gx_state::mutant::on("commander-entry-library-only") {
         zq &= !(1 << ZoneClass::LeaveHand as u16 | 1 << ZoneClass::ToHand as u16);
     }
+    // CR 401.4, 903.9b: a card in its owner's library isn't put into it again as its owner arranges it there.
+    // Engine point: wrong, its owner is asked once more.
+    let there = slot.zone == zone::library(usize::from(slot.owner()));
+    if there && !gx_state::mutant::on("arranged-commander-asked-again") {
+        zq &= !(1 << ZoneClass::ToLibrary as u16);
+    }
     b.add(&entry_of(&def, src, NIL), zq, Some(si))?;
     // Engine point (CR 121.1, 903.9b): wrong, a draw meets no commander entry.
     if commander_drawable(slot, n) && !gx_state::mutant::on("commander-draw-unheard") {
@@ -108,15 +113,8 @@ pub(super) fn add(
 /// a commander rule, or a seat has designated one (`cmd_card`, set by
 /// `Designate`). At most eight seat reads, once per rebuild (W5-8).
 pub fn game_has(facts: &crate::derive::Facts<'_>) -> bool {
-    use core::mem::offset_of;
-    use gx_state::store::d13_multiplayer::SeatCmdr;
-    const CARD: usize = offset_of!(SeatCmdr, cmd_card_0);
     gx_prog::format::format(facts.format).is_some_and(|f| f.commander.is_some())
-        || facts.seats.iter().take(facts.n).any(|s| {
-            s.commander
-                .get(CARD..CARD + 4)
-                .is_some_and(|c| c.iter().any(|&b| b != 0))
-        })
+        || (facts.seats.iter().take(facts.n)).any(gx_state::event::emit::commander::has)
 }
 
 /// Whether entry `e` is a 903.9b entry, which the commander's owner, not

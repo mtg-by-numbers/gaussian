@@ -1,0 +1,22 @@
+# Two seats. A real creature card (Oracle id c8b0436e-16d2-4d48-a894-454d69a3743b, {3}) may be cast from exile. One exiled face down
+# has no characteristics and so no such permission (CR 406.3a). The one beside it, face up, is offered.
+scenario a-real-creature-exiled-face-down-is-not-castable-by-its-own-permission
+cites 406.3a
+source cr-rule 406.3a
+seats 2
+format duel
+tag cast exile face-down oracle
+def "Hollow Pest" oracle c8b0436e-16d2-4d48-a894-454d69a3743b
+
+[setup]
+card p1 exile "Hollow Pest" as @hidden face-down
+card p1 exile "Hollow Pest" as @open
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {C}{C}{C}
+turn p1 main1
+priority p1
+
+[expect]
+castable-yard @open
+not-castable-yard @hidden

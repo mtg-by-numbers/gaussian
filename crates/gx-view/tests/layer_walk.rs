@@ -140,7 +140,10 @@ impl Program for Prog {
                 arg: ARTIFACT as u64,
                 ..part(layer::L4, Op::AddTypes, 0, 0, Filter::SELF)
             },
-            (104, 0) => part(layer::L3, Op::SetPt, 0, 0, Filter::SELF),
+            (104, 0) => part(layer::L1B, Op::SetPt, 0, 0, Filter::SELF),
+            // CR 612.8: a name set, in one effect with a layer-4 part.
+            (106, 0) => Part { arg: 77, ..part(layer::L3, Op::SetName, 0, 0, Filter::SELF) },
+            (106, 1) => Part { arg: ARTIFACT as u64, ..part(layer::L4, Op::AddTypes, 0, 0, Filter::SELF) },
             (105, 0) => part(layer::L1A, Op::Copy, 0, 0, Filter::SELF),
             _ => return None,
         })
@@ -589,7 +592,7 @@ macro_rules! suite {
                 assert_eq!(armed.disarm(), 0);
             }
 
-            /// A CE whose layer is not built (3 text) makes `chars` report so instead
+            /// A CE whose layer is not built (1b) makes `chars` report so instead
             /// of a wrong answer.
             #[test]
             fn unbuilt_layers_report_not_built() {
@@ -605,6 +608,35 @@ macro_rules! suite {
                 );
                 assert!(ce::needs_unbuilt(&d.view()));
                 assert_eq!(armed.disarm(), 0);
+            }
+
+            /// 612.8, 613.1c, 707.2: a set name takes the place of the printed one and of a copied one,
+            /// whichever effect is newer; without the effect the copied name is back.
+            #[test]
+            fn a_name_set_in_layer_3() {
+                let (mut g, mut d, _) = game();
+                let bear = g.obj(battlefield(&g)[0]).unwrap().to_u32();
+                let si = gx_state::store::ObjRef::from_u32(bear).slot as usize;
+                let mut payload = [0u16; RECORD_WORDS];
+                let pull = |g: &St, d: &mut Dv| {
+                    chars::pull(g, d, &Prog, &mut *sc()).unwrap();
+                    let e = chars::get(&d.view(), si).unwrap();
+                    (e.name, chars::types(&e) & ARTIFACT != 0)
+                };
+                let printed = pull(&g, &mut d);
+                assert_ne!(printed, (77, false));
+                let ev = ce_add(0, bear, bear, 106, [0; 3], 0, &mut payload);
+                assert!(em::<NoJournal>(&mut g, &mut d, ev, &payload));
+                assert_eq!(pull(&g, &mut d), (77, true));
+                assert!(!ce::needs_unbuilt(&d.view()));
+                let v = gx_view::ce::part::copy_val::pack(3, 0, 0);
+                let regs = gx_view::ce::part::copy_val::to_regs(v);
+                let ev = ce_add(1, bear, bear, 105, regs, 0, &mut payload);
+                assert!(em::<NoJournal>(&mut g, &mut d, ev, &payload));
+                assert_eq!(pull(&g, &mut d), (77, true));
+                let end = Event::new(gx_state::event::EventKind::CeEnd, 0).with_c(0);
+                assert!(em::<NoJournal>(&mut g, &mut d, end, &[]));
+                assert_eq!(pull(&g, &mut d), (3, false));
             }
 
             /// 707.2, 613.2a: a copy effect in sublayer 1a gives the bear the

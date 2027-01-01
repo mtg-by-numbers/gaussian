@@ -1,0 +1,42 @@
+# Four seats. The ability of a real Goblin (Oracle id 1726f9cd-6f18-4509-b95b-bca82ba795a4) resolves for an
+# opponent whose one creature can't have counters put on it: they put none, are asked nothing, and nobody puts
+# them instead (CR 101.3, 701.68a).
+scenario a-real-goblin-has-no-blight-from-a-creature-that-takes-no-counters
+cites 101.3
+source cr-rule 101.3
+seats 4
+format commander
+tag keyword activate counters oracle multiplayer
+def "Weird Champion" oracle 1726f9cd-6f18-4509-b95b-bca82ba795a4
+def "Plain Centaur" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+def "Tall Beast" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Bare Warrior" oracle 6f2f4c31-74dc-4a52-96ad-94c3d51398d1
+
+[setup]
+card p1 battlefield "Weird Champion" as @c
+card p2 battlefield "Bare Warrior" as @x
+card p1 battlefield "Plain Centaur" as @m
+card p3 battlefield "Tall Beast" as @z
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c ability 0 target p2
+p1 choose @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+count p1 stack 0
+counter @c -1/-1 2
+counter @x -1/-1 0
+counter @m -1/-1 0
+counter @z -1/-1 0
+life p1 39

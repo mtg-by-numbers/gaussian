@@ -1,0 +1,57 @@
+# CR 303.4e, 702.8a, 611.3a: a real {3}{U} Flash Aura (Oracle id
+# e0206af2-8034-4351-a797-a1d996f080b5) enchants an artifact or creature at
+# instant speed on an opponent's turn. Its entry trigger taps the enchanted
+# permanent, removes its flying and activated abilities, and keeps it from
+# untapping during its controller's untap step while a second tapped creature
+# retains its abilities and untaps normally.
+scenario real-flash-aura-tap-blank-freeze-e0206af2
+cites 702.8a
+source cr-rule 702.8a
+seats 2
+format duel
+tag oracle aura flash layers freeze
+def "Stand-in Aura" oracle e0206af2-8034-4351-a797-a1d996f080b5
+def "Stand-in Flyer" oracle 013e4281-4e3e-47c2-ac9a-f570668bcb16
+def "Stand-in Relic" oracle 09aeea91-b1dc-443f-a509-4758f052c0a7
+def "Stand-in Charm" oracle 0c2841bb-038c-4fbf-8360-bc0a1522b58d
+
+[setup]
+card p1 hand "Stand-in Aura" as @aura
+card p2 battlefield "Stand-in Flyer" as @victim
+card p2 battlefield "Stand-in Flyer" as @ctrl tapped
+card p2 battlefield "Stand-in Relic" as @art
+card p2 battlefield "Stand-in Charm" as @ench
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {3}{U}
+turn p2 main1
+priority p2
+
+[actions]
+# Cast on p2's turn to prove Flash; active player p2 receives priority after @aura resolves.
+p2 pass
+p1 cast @aura target @victim
+p1 pass
+p2 pass
+p2 pass
+p1 pass
+
+[expect]
+zone @aura battlefield
+attached @aura @victim
+tapped @victim
+not-keyword @victim flying
+has-keyword @ctrl flying
+
+[actions]
+# Advance through p1's turn and into p2's next main1: @ctrl untaps and can
+# activate its mana ability while @victim stays tapped without abilities.
+p2 pass-to p1 main1
+p1 pass-to p2 main1
+
+[expect]
+tapped @victim
+untapped @ctrl
+not-keyword @victim flying
+not-offered activate @victim
+offered activate @ctrl

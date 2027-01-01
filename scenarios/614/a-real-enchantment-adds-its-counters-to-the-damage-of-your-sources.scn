@@ -1,0 +1,46 @@
+# Cast with X = 2 the enchantment enters with two counters (CR 107.3m); damage from a source p1 controls
+# to p2 is that much more, to p1 it is not. A second one with one counter adds its own number: p2, who is
+# dealt the damage, orders the two.
+scenario a-real-enchantment-adds-its-counters-to-the-damage-of-your-sources
+cites 614.1a 107.3m
+source cr-rule 614.1a
+seats 2
+format duel
+tag replacement damage counters oracle
+def "Slow Fire" oracle 13daa21c-278d-45bd-9a6e-a77d6a558453
+def "Red Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Slow Fire" as @two
+card p1 hand "Slow Fire" as @one
+card p1 hand "Red Bolt" as @bolt
+card p1 battlefield "Plain Bear" as @mine
+mana p1 {R}{R}{R}{R}{R}{R}{R}{3}
+card p1 library "Plain Bear" x 12
+card p2 library "Plain Bear" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @two x 2
+p1 pass
+p2 pass
+p1 op DEAL_DAMAGE @mine p2 1
+p1 op DEAL_DAMAGE @mine p1 1
+
+[expect]
+life p2 17
+life p1 19
+
+[actions]
+p1 cast @one x 1
+p1 pass
+p2 pass
+p1 cast @bolt target p2
+p1 pass
+p2 pass
+p2 choose 0
+
+[expect]
+life p2 11

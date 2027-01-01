@@ -1,0 +1,89 @@
+# A sorcery given jump-start is cast only when a sorcery could be (CR 702.133a). It asks for a land card discarded
+# itself: that is paid first, since any card pays for jump-start (CR 118.8).
+scenario a-sorcery-given-jump-start-waits-for-a-main-phase-and-discards-for-both-costs
+cites 702.133a
+source cr-rule 702.133a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Spark Hauler" oracle 5d93b4a9-0d51-45bd-a0e7-90737d019822
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Cinder Study" oracle 6a9031b6-3f4d-4a36-90e1-ac77b8518cee
+
+[setup]
+autopay
+card p1 battlefield "Red Ridge" x 6
+card p1 battlefield "Spark Hauler" as @hauler
+card p1 battlefield "Moss Cub" as @cub
+energy p1 4
+card p1 graveyard "Cinder Study" as @a
+card p1 hand "Red Ridge" as @land
+card p1 hand "Filler Card" as @card
+card p1 hand "Filler Card" as @card2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat
+
+[actions]
+p1 activate @hauler ability 0
+p1 choose @cub
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hauler p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+energy p1 2
+not-castable-as @a jump-start
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+castable-as @a jump-start
+
+[actions]
+p1 cast @a as jump-start
+
+[expect]
+offered choose @land
+not-offered choose @card
+
+[actions]
+p1 choose @land
+
+[expect]
+offered choose @card
+offered choose @card2
+
+[actions]
+p1 choose @card
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a exile
+zone @land graveyard
+zone @card graveyard
+zone @card2 hand
+count p1 hand 3

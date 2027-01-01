@@ -1,0 +1,42 @@
+# Four seats. As it enters, a creature (Oracle id 60b18d94) returns up to one Vampire card: one that is every creature
+# type and has mana value 5 (Oracle id 66d4370e). It enters as a copy of a creature of mana value 2, and p1 loses 5,
+# by the card as it last was in the graveyard (CR 608.2h).
+scenario a-real-attacker-that-returns-a-copier-costs-the-mana-value-it-had-in-the-graveyard
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag graveyard copy trigger oracle multiplayer
+def "Bay Knight" oracle 60b18d94-8ae5-4508-b4db-18f92c2d39fd
+def "Everyone" oracle 66d4370e-19b9-4680-9b1e-a192537bc002
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Bay Knight" as @s
+card p1 graveyard "Everyone" as @c
+card p2 battlefield "Moss Bear" as @b
+mana p1 {B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b
+
+[expect]
+zone @c battlefield
+power @c 2
+life p1 35

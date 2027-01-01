@@ -1,0 +1,45 @@
+# When one of the attacked players leaves the game before the attack trigger resolves, the
+# controller and the remaining attacked players still draw a card and discard at random, while
+# unattacked players do neither (CR 800.4a, 508.5).
+scenario a-real-devil-attack-survives-departed-attacked-player
+cites 800.4 508.5
+source cr-rule 800.4
+seats 4
+format commander
+tag oracle
+def "Stand-in Rider" oracle a7da9ec5-f82f-4a6d-9737-06a1556e2dd6
+def "Stand-in Devil" oracle 228ee6b0-2012-4ef8-8aab-552feece801d
+
+[setup]
+card p1 battlefield "Stand-in Rider" as @rider
+card p1 battlefield "Stand-in Devil" as @dev
+card p1 library "Filler Card" as @c1
+card p2 library "Filler Card" as @c2
+card p3 library "Filler Card" as @c3
+card p4 library "Filler Card" as @c4
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 3
+card p3 library "Filler Card" x 3
+card p4 library "Filler Card" x 3
+tape pick 1 0
+tape pick 1 0
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @rider p2
+p1 attack @dev p3
+p2 concede
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c1 graveyard
+zone @c3 graveyard
+zone @c4 library
+decision p1 priority

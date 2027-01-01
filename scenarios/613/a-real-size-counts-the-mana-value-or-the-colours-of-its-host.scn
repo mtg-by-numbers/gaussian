@@ -1,0 +1,48 @@
+# Four seats. The equipped creature gets +X/+X, X its own mana value (Oracle id dc748941, CR 202.3), and an enchanted one
+# +1/+1 (0904cc0e), an equipped one +1/+0 (79441673), for each of its colours (CR 105.2): a two-mana 2/2 is 4/4, with a
+# +1/+1 counter 5/5; two-colour 6/4s are 8/6 and 8/4; a colourless 1/1 gets nothing for its colours. The numbers follow
+# the Equipment to its next host.
+scenario a-real-size-counts-the-mana-value-or-the-colours-of-its-host
+cites 613.4c
+source cr-rule 613.4c
+seats 4
+format commander
+tag layers count oracle multiplayer
+engine-only "a static size is read from the state alone: a cast would only put the same objects where they are"
+def "Stand-in Scale" oracle dc748941-fd91-4a0e-b0c4-04c9092ff158
+def "Stand-in Dye" oracle 0904cc0e-e2c9-4a85-89c7-4254fd423bf8
+def "Stand-in Prism" oracle 79441673-6e43-41bc-936c-958dbb9d92da
+def "Stand-in Wurm" oracle 38bdb4f8-012e-460c-ad20-e51bec1e6745
+def "Stand-in Steel" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Moss Bear" as @b counter +1/+1 1
+card p1 battlefield "Stand-in Wurm" as @w
+card p1 battlefield "Stand-in Wurm" as @v
+card p1 battlefield "Stand-in Steel" as @s
+card p1 battlefield "Stand-in Scale" attached @b as @g
+card p1 battlefield "Stand-in Dye" attached @w
+card p1 battlefield "Stand-in Prism" attached @v as @p
+card p1 battlefield "Stand-in Dye" attached @s
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[expect]
+stats @b 5 5
+stats @w 8 6
+stats @v 8 4
+stats @s 1 1
+
+[actions]
+p1 op ATTACH_TO @g @s
+p1 op ATTACH_TO @p @b
+
+[expect]
+stats @b 4 3
+stats @s 2 2
+stats @v 6 4

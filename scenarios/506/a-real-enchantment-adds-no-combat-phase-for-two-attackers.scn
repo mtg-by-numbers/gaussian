@@ -1,0 +1,38 @@
+# Four seats. p1 controls a real enchantment (05678253-a40f-4c11-8ac4-335b3a02532e) and attacks p2 and p3 with a creature each (14c8f55d-d177-4c25-a931-ebeb9e6062a0): neither
+# attacks alone. Nothing triggers, though it is the first combat phase of the turn.
+scenario a-real-enchantment-adds-no-combat-phase-for-two-attackers
+cites 506.5
+source cr-rule 506.5
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Hour" oracle 05678253-a40f-4c11-8ac4-335b3a02532e
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card Hour" as @h
+card p1 battlefield "Card Bear" as @b
+card p1 battlefield "Card Bear" as @c
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b p2
+p1 attack @c p3
+
+[expect]
+stack 0
+tapped @b
+power @b 2

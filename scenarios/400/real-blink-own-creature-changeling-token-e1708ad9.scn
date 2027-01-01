@@ -1,0 +1,42 @@
+# CR 400.7j, 702.73a: a real {1}{W} instant (Oracle id
+# e1708ad9-35d4-4243-92ca-ddf9d129aa32) exiles a target creature its controller
+# controls, returns that card to the battlefield under its owner's control as a
+# fresh object (untapped with counters cleared), and creates a 1/1 colourless
+# Shapeshifter token with changeling (all creature types).
+scenario real-blink-own-creature-changeling-token-e1708ad9
+cites 400.7j 702.73a
+source cr-rule 400.7j
+seats 2
+format duel
+tag oracle instant blink token changeling
+def "Stand-in Blink" oracle e1708ad9-35d4-4243-92ca-ddf9d129aa32
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Blink" as @blink
+card p1 battlefield "Stand-in Bear" as @ally tapped counter +1/+1 2
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {1}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @blink target @ally
+p1 pass
+p2 pass
+
+[expect]
+zone @blink graveyard
+zone @ally battlefield
+untapped @ally
+counter @ally +1/+1 0
+power @ally 2
+toughness @ally 2
+tokens p1 1
+token @shape "1/1 Shapeshifter"
+colourless @shape
+has-keyword @shape changeling
+subtype @shape Elf
+subtype @shape Goblin

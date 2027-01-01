@@ -40,5 +40,12 @@ decision p1 choose
 [actions]
 p1 concede
 
+# The next player in turn order makes the choice of a controller who left (CR 800.4g, 800.4h).
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose done
+
 [expect]
 decision p2 priority

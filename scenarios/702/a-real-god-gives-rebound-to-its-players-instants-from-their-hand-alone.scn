@@ -1,0 +1,88 @@
+# Card A (Oracle id 34ef174e) gives rebound to an instant spell that its player casts from their hand (CR 702.88a): the spell is exiled as it
+# resolves and may be cast at their next upkeep, and then goes to the graveyard, as it was cast from exile. One cast from a graveyard gains
+# nothing, and neither does another player's.
+scenario a-real-god-gives-rebound-to-its-players-instants-from-their-hand-alone
+cites 702.88a 601.2a
+source cr-rule 702.88a
+seats 2
+format duel
+tag faces oracle
+def "Card A" oracle 34ef174e-1b3d-43d5-9f72-3d35befbdd7f
+def "Small Spark" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Think More" oracle fa85c5a2-8e83-4624-a35a-a0bbf17ecbb4
+
+[setup]
+autopay
+card p1 battlefield "Card A" as @t tapped
+card p1 hand "Small Spark" as @a
+card p1 graveyard "Think More" as @f
+card p2 hand "Small Spark" as @o
+mana p1 {R}{U}{U}{U}
+mana p2 {R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @f as flashback
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 cast @o target p1
+
+[expect]
+stack 2
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+zone @o graveyard
+life p1 18
+
+[actions]
+p1 pass
+p2 pass
+p1 cast @a target p2
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @a exile
+life p2 18
+
+[actions]
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+
+[actions]
+p1 choose @a
+p1 choose p2
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @a graveyard
+life p2 16

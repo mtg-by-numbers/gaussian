@@ -388,8 +388,11 @@ impl<P: Program> CanonSession<'_, P> {
         if !self.book.has_restricted_mana() {
             return COST_ADMIT;
         }
-        let entry = chars::get(&self.d.view(), usize::from(slot));
-        let own = entry.and_then(|e| admit::ability_mask(self.book, &e, true).ok());
+        let v = self.d.view();
+        let own = chars::get(&v, usize::from(slot)).and_then(|e| {
+            let by = e.controller();
+            admit::ability_mask(self.book, (&e, v.chars_spill), by, true).ok()
+        });
         COST_ADMIT | own.unwrap_or(0)
     }
 

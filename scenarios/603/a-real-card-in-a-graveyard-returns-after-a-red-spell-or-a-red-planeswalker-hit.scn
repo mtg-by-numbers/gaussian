@@ -1,0 +1,94 @@
+# One trigger names damage from two sorts of source, a spell and a permanent (CR 603.1b): each of
+# them alone returns the card, damage from a red creature or from an artifact does not, and the source has
+# to be its owner's.
+# Real Oracle cards:
+# - Stand-in Bird (65ddd04c-7207-4f6c-ae1b-c5e02a520a51): a creature that returns from its owner's graveyard to their hand when a red instant or sorcery spell or a red planeswalker of theirs deals damage to an opponent.
+# - Stand-in Zapper (a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d): an instant, 2 damage to any target.
+# - Stand-in Pyre (536c1112-694f-42f8-a7b1-604389e54a95): a red planeswalker, +1: 1 damage to any target.
+# - Stand-in Sparker (29b3cb3e-aeb1-43eb-8095-9f7881aa34bd): a red 1/1 creature, {T}: 1 damage to any target.
+# - Stand-in Rod (c29a04ab-4e14-45d8-a993-3fffd0e2f6eb): an artifact, {3}, {T}: 1 damage to any target.
+scenario a-real-card-in-a-graveyard-returns-after-a-red-spell-or-a-red-planeswalker-hit
+cites 603.1b
+source cr-rule 603.1b
+seats 4
+format commander
+tag trigger damage oracle multiplayer
+def "Stand-in Bird" oracle 65ddd04c-7207-4f6c-ae1b-c5e02a520a51
+def "Stand-in Zapper" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Stand-in Pyre" oracle 536c1112-694f-42f8-a7b1-604389e54a95
+def "Stand-in Sparker" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Stand-in Rod" oracle c29a04ab-4e14-45d8-a993-3fffd0e2f6eb
+
+[setup]
+card p1 graveyard "Stand-in Bird" as @first
+card p3 graveyard "Stand-in Bird" as @third
+card p1 hand "Stand-in Zapper" as @jolt
+card p1 battlefield "Stand-in Sparker" as @spark
+card p1 battlefield "Stand-in Rod" as @rod
+card p3 battlefield "Stand-in Pyre" as @pyre counter loyalty 3
+mana p1 {R}{3}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @spark ability 0 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @rod ability 0 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+events TriggerPend 0
+zone @first graveyard
+
+[actions]
+p1 cast @jolt target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 36
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @first hand
+zone @third graveyard
+
+[actions]
+p1 pass-to p3 main1
+p3 activate @pyre ability 0 target p2
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+life p2 35
+events TriggerPend 2
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @third hand

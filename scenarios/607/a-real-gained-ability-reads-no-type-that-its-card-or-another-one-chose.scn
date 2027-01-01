@@ -1,0 +1,47 @@
+# Four seats. A real artifact creature has all activated abilities of the artifact cards in its
+# controller's graveyard (Oracle id 1ef3b48a-55ef-422e-ac7f-e1c1057eec2c). One of them asks for a creature card
+# of the type chosen as its artifact entered (2b4973cc-83b0-4986-a19e-b4252706527e). Nothing was chosen for the
+# creature that has it now, though the same artifact on the battlefield chose Goblin: no card is offered (CR
+# 607.5a).
+scenario a-real-gained-ability-reads-no-type-that-its-card-or-another-one-chose
+cites 607.5a
+source cr-rule 607.5a
+seats 4
+format commander
+tag multiplayer oracle
+def "Scholar" oracle 1ef3b48a-55ef-422e-ac7f-e1c1057eec2c
+def "Stand-in Herald" oracle 2b4973cc-83b0-4986-a19e-b4252706527e
+def "Card D" oracle 50608184-90d3-43d2-a221-deb186c78323
+
+[setup]
+card p1 battlefield "Scholar" as @s
+card p1 graveyard "Stand-in Herald" as @x
+card p1 hand "Stand-in Herald" as @h
+card p1 library "Card D" as @one
+mana p1 {12}
+tape pick 3 0
+tape pick 2 0
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Goblin
+p1 activate @s ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+chosen-type @h Goblin
+not-offered choose @one
+zone @one library

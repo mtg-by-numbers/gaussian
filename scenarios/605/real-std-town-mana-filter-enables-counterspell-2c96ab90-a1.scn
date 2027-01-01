@@ -1,0 +1,56 @@
+# CR 605.3a: a real Town land (Oracle id 2c96ab90-155b-4bf4-acc9-65a2f0cd3189)
+# has a mana ability paying {1} and tapping to add one mana of any color. On
+# p2's turn with p2's burn spell on the stack and {1}{U} in pool, activating
+# that filter adds {U} immediately without using the stack so p1 can cast a
+# {U}{U} counterspell. Four seats.
+scenario real-std-town-mana-filter-enables-counterspell-2c96ab90-a1
+cites 605.3a
+source cr-rule 605.3a
+seats 4
+format commander
+tag oracle multiplayer mana filter land counterspell
+def "Stand-in Town" oracle 2c96ab90-155b-4bf4-acc9-65a2f0cd3189
+def "Stand-in Stop" oracle cc187110-1148-4090-bbb8-e205694a39f5
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Town" as @town
+card p1 hand "Stand-in Stop" as @stop
+card p2 hand "Stand-in Bolt" as @bolt
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{U}
+mana p2 {R}
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @bolt target p1
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 2
+offered activate @town 2
+
+[actions]
+p1 activate @town ability 2
+
+[expect]
+tapped @town
+count p1 stack 0
+castable @stop
+
+[actions]
+p1 cast @stop target @bolt
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bolt graveyard
+life p1 40

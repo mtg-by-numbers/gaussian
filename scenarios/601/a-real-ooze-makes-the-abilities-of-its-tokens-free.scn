@@ -1,0 +1,55 @@
+# Cast for X = 2 it brings two artifact tokens, each of which can be tapped and given up for {1} to grow a creature by a counter.
+# The abilities of its player's artifact tokens cost {1} less, so both are used with no mana. That of an artifact that is
+# no token, {1} too, isn't offered.
+scenario a-real-ooze-makes-the-abilities-of-its-tokens-free
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag costs activate oracle multiplayer
+def "Ooze Maker" oracle 472d9a18-19a0-46c0-a4bf-328ebec7ce41
+def "Plain Lens" oracle c97361b5-af16-4a7b-af85-a429dbaf4ad2
+
+[setup]
+card p1 hand "Ooze Maker" as @o
+card p1 battlefield "Plain Lens" as @s
+mana p1 {G}{G}{C}{C}
+await @a "Mutagen"
+await @b "Mutagen"
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @o x 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+not-offered activate @s 1
+
+[actions]
+p1 activate @a target @o
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @b target @o
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @o 4
+toughness @o 5

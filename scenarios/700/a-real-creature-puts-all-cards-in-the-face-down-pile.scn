@@ -1,0 +1,57 @@
+# 9938d178 enters: p1 puts all five cards face down, nothing is shown, and p2 chooses the empty pile. All five go
+# to the graveyard (ruling of 2024-11-08).
+scenario a-real-creature-puts-all-cards-in-the-face-down-pile
+cites 700.3d
+source cr-rule 700.3d
+seats 4
+format commander
+tag trigger pile oracle multiplayer
+def "Card A" oracle 9938d178-0ce6-45c0-b317-fd5c54231579
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @s
+card p1 library "Card B" as @c1
+card p1 library "Card B" as @c2
+card p1 library "Card B" as @c3
+card p1 library "Card B" as @c4
+card p1 library "Card B" as @c5
+card p1 library "Card B" as @c6
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+mana p1 {4}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+[expect]
+decision p1 choose
+offered choose p4
+not-known @c1 p2
+[actions]
+p1 choose p2
+[expect]
+decision p2 choose
+not-known @c1 p2
+not-known @c5 p2
+[actions]
+p2 choose 1
+[expect]
+decision p1 priority
+zone @s battlefield
+count p1 hand 0
+zone @c1 graveyard
+zone @c5 graveyard
+zone @c6 library

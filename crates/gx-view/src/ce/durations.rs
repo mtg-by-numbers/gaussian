@@ -10,16 +10,18 @@ use super::{ce_scope, dur};
 /// A point in the turn where durations end (CR 611.2b, 514.2).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Point {
-    /// The cleanup step: "until end of turn" ends (514.2).
-    Cleanup,
+    /// The cleanup step of the turn with this number: "until end of turn" ends (514.2).
+    Cleanup(u32),
     /// Step `code` begins: "until <step>" with that code ends.
     StepBegins(u32),
     /// Seat `seat`'s turn begins: "until your next turn" of that seat ends.
     TurnBegins(u8),
-    /// Any check: "for as long as" conditions that no longer hold end.
+    /// Any batch: "for as long as" conditions that no longer hold end, and nothing else.
+    Lapse,
+    /// Any check: what [`Point::Lapse`] ends, and what lost the one object it affects.
     Check,
-    /// The combat phase ends: "until end of combat" ends (511.3).
-    EndOfCombat,
+    /// The combat phase of this name (`dur::combat_phase`) ends: "until end of combat" ends (511.3).
+    EndOfCombat(u32),
 }
 
 /// What [`watch`] found.
@@ -59,59 +61,76 @@ fn ends_at(
                 || outlasts(rec)
         })
     };
+    // The controller is layer 2's, from `chars` (D12, 611.2b).
+    let controlled = |r: u32| {
+        (seen(r).and_then(|s| crate::chars::get(v, s)))
+            .is_some_and(|e| e.controller() == rec.controller())
+    };
+    // CR 611.2b: the source stays tapped on the battlefield. Engine point: wrong, it may untap or leave.
+    let tapped = |r: u32| {
+        gx_state::mutant::on("while-tapped-never-ends")
+            || (seen(r).and_then(|s| f.slots.get(s)))
+                .is_some_and(|x| x.status & gx_state::zone::status::TAPPED != 0)
+    };
+    if at == Point::Lapse && !dur::is_while(rec.dur_kind) {
+        return false;
+    }
     match (rec.dur_kind, at) {
-        (dur::END_OF_TURN, Point::Cleanup) | (dur::END_OF_COMBAT, Point::EndOfCombat) => true,
-        (dur::UNTIL_STEP, Point::StepBegins(code)) => rec.until == code,
+        (dur::END_OF_TURN, Point::Cleanup(_)) | (dur::END_OF_COMBAT, Point::EndOfCombat(_)) => true,
+        // CR 514.2: the turn is over, and with it the added phase.
+        (dur::DURING_ADDED_COMBAT, Point::Cleanup(_)) => true,
+        (dur::END_OF_COMBAT_OF, _) => combat_of_ends(f, rec, at),
+        (dur::UNTIL_STEP, Point::StepBegins(code)) => rec.until == code && !never_ends(),
         // Engine points (`gx_scenario` wrong engines; constant false in a release build).
-        (dur::UNTIL_YOUR_NEXT_TURN, Point::Cleanup)
+        (dur::UNTIL_YOUR_NEXT_TURN, Point::Cleanup(_))
             if gx_state::mutant::on("until-next-turn-ends-at-cleanup") =>
         {
             true
         }
-        // Engine point (CR 611.2a): an effect with no stated duration ends at
-        // cleanup.
-        (dur::INDEFINITE, Point::Cleanup)
+        // Engine point (CR 611.2a): an effect with no stated duration ends at cleanup.
+        (dur::INDEFINITE, Point::Cleanup(_))
             if gx_state::mutant::on("indefinite-effect-ends-at-cleanup") =>
         {
             true
         }
-        // Engine point (CR 701.15a): wrong, an effect until its controller's
-        // next turn, such as a goad, never ends.
+        // Engine point (CR 701.15a): wrong, an effect until its controller's next turn, such as a goad, never ends.
         (dur::UNTIL_YOUR_NEXT_TURN, Point::TurnBegins(s)) => {
             rec.controller() == s && !gx_state::mutant::on("next-turn-effect-never-ends")
         }
+        (dur::END_OF_YOUR_NEXT_TURN, _) => next_turn_ends(f, rec, at),
+        (dur::DURING_NEXT_TURN_OF, Point::TurnBegins(s)) => sleeper_ends(f, rec, s),
         (dur::WHILE_PHASED_IN, _) => seen(rec.until).is_none(),
+        // CR 702.99c, 400.7: the card left exile, or the object it is encoded on is gone.
+        (dur::WHILE_IN_EXILE, _) => {
+            f.resolve(rec.scope).is_none()
+                || f.resolve(rec.until).is_none() && !gx_state::mutant::on("encoded-card-may-leave")
+        }
+        // Engine point (CR 611.2a): wrong, the card leaving exile another way than by a cast ends it.
+        (dur::UNTIL_CAST, _) if gx_state::mutant::on("until-cast-ends-as-the-card-leaves") => {
+            f.resolve(rec.until).is_none()
+        }
         // CR 702.26d: it has not left while it is phased out. Engine point: wrong, it ends.
         (dur::WHILE_ON_BATTLEFIELD, _) => {
             on_bf(rec.until).is_none()
                 || gx_state::mutant::on("phasing-ends-what-stays") && seen(rec.until).is_none()
         }
-        // The controller is layer 2's, from `chars` (D12, 611.2b).
-        (dur::WHILE_CONTROLLED, _) => !seen(rec.until)
-            .and_then(|s| crate::chars::get(v, s))
-            .is_some_and(|e| e.controller() == rec.controller()),
-        // CR 611.2b: for as long as the source stays tapped on the battlefield.
-        (dur::WHILE_TAPPED, _) if !gx_state::mutant::on("while-tapped-never-ends") => {
-            !seen(rec.until).is_some_and(|s| {
-                f.slots
-                    .get(s)
-                    .is_some_and(|x| x.status & gx_state::zone::status::TAPPED != 0)
-            })
+        (dur::WHILE_CONTROLLED, _) => !controlled(rec.until),
+        (dur::WHILE_TAPPED, _) => !tapped(rec.until),
+        // CR 611.2b, 400.7: for as long as the one scoped object remains tapped on the battlefield.
+        (dur::WHILE_AFFECTED_TAPPED, _) => affected_tapped_ends(tapped(rec.scope)),
+        // Engine point (CR 611.2b): wrong, it stays while the source is tapped, whoever controls that.
+        (dur::WHILE_CONTROLLED_AND_TAPPED, _) => {
+            !tapped(rec.until)
+                || !controlled(rec.until) && !gx_state::mutant::on("while-tapped-for-any-player")
         }
         // CR 611.2b, 122.1: for as long as the one scoped object, still on the
         // battlefield, has a counter of kind `until`.
-        (dur::WHILE_COUNTER, _) if !gx_state::mutant::on("while-counter-never-ends") => {
-            !seen(rec.scope).is_some_and(|s| {
-                f.slots
-                    .get(s)
-                    .is_some_and(|x| crate::sba_cand::counters_of(f, x, rec.until as u8) > 0)
-            })
-        }
+        (dur::WHILE_COUNTER, _) => while_counter_ends(f, seen(rec.scope), rec.until as u8),
         // CR 400.7, 611.2a: an indefinite record scoped to a single object ends
         // once that object leaves its zone (new incarnation; phasing keeps it,
         // CR 702.26d). Unscoped (`NONE`) and locked-set (`SET..`) records stay
         // indefinite (CR 611.2c).
-        (dur::INDEFINITE, _) => {
+        (dur::INDEFINITE | dur::UNTIL_CAST | dur::UNTIL_PAID, _) => {
             rec.scope != ce_scope::NONE
                 && ce_scope::set(rec.scope).is_none()
                 && f.resolve(rec.scope).is_none()
@@ -120,15 +139,129 @@ fn ends_at(
     }
 }
 
+fn affected_tapped_ends(is_tapped: bool) -> bool {
+    !is_tapped && !gx_state::mutant::on("while-affected-tapped-never-ends")
+}
+
+fn while_counter_ends(f: &Facts<'_>, slot: Option<usize>, kind: u8) -> bool {
+    !gx_state::mutant::on("while-counter-never-ends")
+        && !slot.is_some_and(|s| {
+            f.slots
+                .get(s)
+                .is_some_and(|x| crate::sba_cand::counters_of(f, x, kind) > 0)
+        })
+}
+
+/// Engine point (CR 611.2a): wrong, an effect goes on for good. Constant false in a release build.
+#[must_use]
+pub fn never_ends() -> bool {
+    gx_state::mutant::on("until-cast-never-ends")
+}
+
+/// Whether [`dur::DURING_NEXT_TURN_OF`] of `rec` ends as a turn of `seat` would have begun: that player left (CR
+/// 800.4m). A turn that begins wakes it ([`wakes`]). One for the turn of its object's controller ends as that object
+/// is no more (CR 400.7).
+fn sleeper_ends(f: &Facts<'_>, rec: &CeRecord, seat: u8) -> bool {
+    if rec.until == dur::OF_ITS_CONTROLLER {
+        return its_controller(f, rec).is_none();
+    }
+    rec.until == u32::from(seat) && f.left >> (seat & 7) & 1 != 0
+}
+
+/// Whether [`dur::END_OF_YOUR_NEXT_TURN`] of `rec` ends at `at`: in the cleanup of that turn (CR 514.2,
+/// 611.2a), or as it would have begun for a player who left (CR 800.4m).
+fn next_turn_ends(f: &Facts<'_>, rec: &CeRecord, at: Point) -> bool {
+    // Engine point: wrong, it goes on for good.
+    if never_ends() {
+        return false;
+    }
+    match at {
+        // CR 800.4j: the turn a player leaves in goes on, so it ends that player's effect too. Engine point:
+        // wrong, that effect waits for one more turn of theirs.
+        Point::Cleanup(_)
+            if f.left >> (rec.controller() & 7) & 1 != 0
+                && gx_state::mutant::on("next-turn-end-needs-its-player") =>
+        {
+            false
+        }
+        // Engine point: wrong, the turn it was made in counts.
+        Point::Cleanup(turn) => {
+            let now = rec.until == turn && !gx_state::mutant::on("next-turn-end-is-this-turns");
+            dur::is_your_next_turn(rec.controller(), f.active, now)
+        }
+        // Engine points: wrong, the turn never would have begun, or a turn that is taken ends it
+        // as it begins.
+        Point::TurnBegins(s) if rec.controller() == s => {
+            if f.left >> (s & 7) & 1 != 0 {
+                !gx_state::mutant::on("next-turn-end-outlasts-a-leaver")
+            } else {
+                gx_state::mutant::on("next-turn-end-is-its-beginning")
+            }
+        }
+        _ => false,
+    }
+}
+
+/// Engine point (CR 109.4): wrong, whose next combat phase it is was settled as the effect was made. Never so in play.
+#[inline(always)]
+pub fn combat_settled() -> bool {
+    gx_state::mutant::on("next-combat-stays-with-its-first-player")
+}
+
+/// Whether the combat phase named `phase` is the one an [`dur::END_OF_COMBAT_OF`] record of `until` waits for,
+/// `ctl` being who controls its object now: that player's, but not the one it was made in (CR 611.2a, 109.4).
+pub fn is_that_combat(until: u32, phase: u32, ctl: u8) -> bool {
+    let ctl = match combat_settled() {
+        true => dur::combat_seat(until),
+        false => ctl,
+    };
+    // Engine points: wrong, anyone's phase counts, or the one it was made in.
+    let its = dur::combat_seat(phase) == ctl;
+    (its || gx_state::mutant::on("next-combat-is-anyones"))
+        && (until != phase || gx_state::mutant::on("next-combat-is-this-one"))
+}
+
+/// Who controls the one object of `rec` (CR 109.4), `None` once it is no more (CR 400.7).
+fn its_controller(f: &Facts<'_>, rec: &CeRecord) -> Option<u8> {
+    let s = f.resolve(rec.scope)?;
+    f.slots.get(s).map(|x| x.controller())
+}
+
+/// Whether [`dur::END_OF_COMBAT_OF`] of `rec` ends at `at`: with a combat phase of its object's controller, but
+/// for the one it was made in (CR 611.2a, 511.3), or as its object is no more (CR 400.7).
+fn combat_of_ends(f: &Facts<'_>, rec: &CeRecord, at: Point) -> bool {
+    if never_ends() {
+        return false;
+    }
+    let ctl = its_controller(f, rec);
+    match at {
+        Point::EndOfCombat(phase) => ctl.is_none_or(|c| is_that_combat(rec.until, phase, c)),
+        Point::TurnBegins(_) => ctl.is_none(),
+        // Engine point: wrong, the turn's end ends it.
+        Point::Cleanup(_) => gx_state::mutant::on("next-combat-is-this-turn"),
+        _ => false,
+    }
+}
+
 /// Whether some live record's duration reads the `chars` view: only
-/// [`dur::WHILE_CONTROLLED`] does (the layer-2 controller, CR 611.2b, D12).
+/// those of [`dur::needs_control`] do (the layer-2 controller, CR 611.2b, D12).
 /// Every other kind reads the record and the store alone, so a caller of
 /// [`watch`] pulls `chars` first only when this holds; otherwise the view it
 /// passes may be stale and [`watch`] never reads it (#392). One pass over
 /// the record table; nothing allocates.
 pub fn reads_chars<G: Source + ?Sized>(g: &G) -> bool {
     let f = g.facts();
-    used(f.ce, f.ce_free).any(|(_, rec)| rec.dur_kind == dur::WHILE_CONTROLLED)
+    used(f.ce, f.ce_free).any(|(_, rec)| dur::needs_control(rec.dur_kind))
+}
+
+/// Whether a "for as long as" duration is live ([`dur::is_while`]), and then whether one of them reads
+/// `chars` ([`reads_chars`]): one pass over the live records.
+pub fn lapse_reads<G: Source + ?Sized>(g: &G) -> Option<bool> {
+    let f = g.facts();
+    used(f.ce, f.ce_free)
+        .filter(|(_, rec)| dur::is_while(rec.dur_kind))
+        .map(|(_, rec)| dur::needs_control(rec.dur_kind))
+        .reduce(|a, b| a | b)
 }
 
 /// The used records of `ce` in record order, with their indices: those whose
@@ -207,6 +340,95 @@ pub fn watch<G: Source + ?Sized>(
         w.total += 1;
     }
     w
+}
+
+/// The first record at or past `from` that waits for the turn of seat `seat`, which begins now (CR 611.2a,
+/// 500.7), and what it is from here on: the same effect of the same time, until end of turn (CR 613.7b). One for the
+/// turn of its object's controller waits for `seat` when that is who controls it now, phased out too (CR 702.26d):
+/// the store's controller, which follows layer 2.
+pub fn wakes<G: Source + ?Sized>(g: &G, seat: u8, from: usize) -> Option<(usize, CeRecord)> {
+    let f = g.facts();
+    // Engine point (CR 611.2a): wrong, the turn of any player is that turn.
+    let its = |rec: &CeRecord| {
+        let whose = match rec.until {
+            dur::OF_ITS_CONTROLLER => its_controller(&f, rec).map_or(rec.until, u32::from),
+            of => of,
+        };
+        whose == u32::from(seat) || gx_state::mutant::on("next-turn-effect-is-anyones")
+    };
+    let (k, rec) = used(f.ce, f.ce_free)
+        .find(|&(k, rec)| k >= from && rec.dur_kind == dur::DURING_NEXT_TURN_OF && its(rec))?;
+    // Engine point (CR 514.2): wrong, it goes on after that turn.
+    let dur_kind = match never_ends() {
+        true => dur::INDEFINITE,
+        false => dur::END_OF_TURN,
+    };
+    let now = CeRecord {
+        dur_kind,
+        until: 0,
+        ..*rec
+    };
+    Some((k, now))
+}
+
+/// The first record at or past `from` that waits for the added combat phase that begins as `waiting` of them wait
+/// (CR 500.8, 611.2a), and what it is from here on: the same effect of the same time, until that phase ends.
+pub fn wakes_in_combat<G: Source + ?Sized>(
+    g: &G,
+    waiting: u32,
+    from: usize,
+) -> Option<(usize, CeRecord)> {
+    let f = g.facts();
+    let (k, rec) = used(f.ce, f.ce_free).find(|&(k, rec)| {
+        k >= from && rec.dur_kind == dur::DURING_ADDED_COMBAT && rec.until == waiting
+    })?;
+    let now = CeRecord {
+        dur_kind: dur::END_OF_COMBAT,
+        until: 0,
+        ..*rec
+    };
+    Some((k, now))
+}
+
+/// The wrong reading that an effect waiting for one extra turn applies in any of them (CR 500.7).
+pub fn wakes_on_any_extra() -> bool {
+    gx_state::mutant::on("extra-turn-effect-wakes-on-any-extra")
+}
+
+/// The first record at or past `from` that waits for the extra turn with `tag` (CR 500.7, 611.2a),
+/// and what it is from here on: the same effect of the same time, until end of that turn.
+pub fn wakes_in_extra_turn<G: Source + ?Sized>(
+    g: &G,
+    tag: u32,
+    from: usize,
+) -> Option<(usize, CeRecord)> {
+    let f = g.facts();
+    let (k, rec) = used(f.ce, f.ce_free).find(|&(k, rec)| {
+        k >= from
+            && rec.dur_kind == dur::DURING_EXTRA_TURN
+            && (rec.until == tag || wakes_on_any_extra())
+    })?;
+    let now = CeRecord {
+        dur_kind: dur::END_OF_TURN,
+        until: 0,
+        ..*rec
+    };
+    Some((k, now))
+}
+
+/// Whether a live sleeping record waits for the extra turn with `tag` (CR 500.7).
+pub fn has_extra_turn_tag(ce: &[CeRecord], free: &[u32], tag: u32) -> bool {
+    used(ce, free).any(|(_, rec)| rec.dur_kind == dur::DURING_EXTRA_TURN && rec.until == tag)
+}
+
+/// The records that last until step `code`, which begins now (CR 500.4), in record order.
+pub fn until_step<G: Source + ?Sized>(g: &G, code: u32) -> impl Iterator<Item = u16> + '_ {
+    let f = g.facts();
+    used(f.ce, f.ce_free)
+        .filter(move |(_, rec)| {
+            rec.dur_kind == dur::UNTIL_STEP && rec.until == code && !never_ends()
+        })
+        .map(|(k, _)| k as u16)
 }
 
 #[cfg(test)]

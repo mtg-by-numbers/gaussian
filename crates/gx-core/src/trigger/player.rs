@@ -47,7 +47,13 @@ pub(super) fn subject_byte(e: &TrigEntry, ev: &Event, x: &Match, obj_ctl: u8) ->
 #[inline(never)]
 fn subject_byte_slow(ev: &Event, obj_ctl: u8) -> u16 {
     match ev.event_kind() {
-        Some(K::Draw | K::GainLife | K::LoseLife | K::StepBegin | K::Act) => seat_byte(ev.seat()),
+        Some(
+            K::Draw | K::GainLife | K::LoseLife | K::StepBegin | K::Act | K::Shuffle | K::Chance,
+        ) => seat_byte(ev.seat()),
+        // CR 726.2, 603.2: a player designation (monarch, initiative) names its seat in `ev.seat()`.
+        Some(K::Designate) if ev.seat() != SEAT_NONE => seat_byte(ev.seat()),
+        // CR 603.9, 603.2: a player leaving the game is named in `ev.b`'s seat mask.
+        Some(K::SeatLeaves) if ev.b != 0 => seat_byte(ev.b.trailing_zeros() as u8),
         // Engine point `damage-event-player-is-source` (CR 702.115a, 603.2;
         // wrong): "that player" is the damage source's controller, not the
         // player dealt the damage.
@@ -66,11 +72,16 @@ fn subject_byte_slow(ev: &Event, obj_ctl: u8) -> u16 {
 /// read it: only a compiled body has a `ctx.event_a` register to read
 /// (CR 603.2), so a stub row writes none and pays nothing here.
 #[inline]
-pub(super) fn event_controller<D: Buffer + ?Sized>(d: &D, e: &TrigEntry, ev: &Event) -> u8 {
+pub(super) fn event_controller<D: Buffer + ?Sized>(
+    d: &D,
+    e: &TrigEntry,
+    ev: &Event,
+    subject: u32,
+) -> u8 {
     if e.subject_filter & filter::PROGRAM == 0 {
         return SEAT_NONE;
     }
-    object_controller(d, ev)
+    object_controller(d, ev, subject)
 }
 
 /// The controller the object had at the event (CR 603.10a look-back, 608.2h),
@@ -79,8 +90,12 @@ pub(super) fn event_controller<D: Buffer + ?Sized>(d: &D, e: &TrigEntry, ev: &Ev
 /// entry is gone.
 #[cold]
 #[inline(never)]
-fn object_controller<D: Buffer + ?Sized>(d: &D, ev: &Event) -> u8 {
-    let obj = event_object(ev);
+fn object_controller<D: Buffer + ?Sized>(d: &D, ev: &Event, subject: u32) -> u8 {
+    let obj = if ev.kind == K::ZoneMove as u8 && subject != 0 {
+        subject
+    } else {
+        event_object(ev)
+    };
     if obj == 0 {
         return SEAT_NONE;
     }

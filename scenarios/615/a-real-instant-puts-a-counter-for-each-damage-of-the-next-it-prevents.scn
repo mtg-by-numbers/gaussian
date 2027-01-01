@@ -1,0 +1,54 @@
+# p1 casts the Faith (3397aa3d) at p1's Imp, a 1/1, which blocks p2's Beast, a 6/4. Of the 6 damage 3 are prevented and 3 +1/+1 counters are
+# put on the Imp right after, before a creature with lethal damage dies: a 4/4 with 3 damage (CR 615.5, 704.3).
+scenario a-real-instant-puts-a-counter-for-each-damage-of-the-next-it-prevents
+cites 615.5
+source cr-rule 615.5
+seats 4
+format commander
+tag prevention damage counters combat oracle multiplayer
+def "Burst Imp" oracle 7efd5d62-6da2-428a-98e3-5b842f668656
+def "Small Faith" oracle 3397aa3d-bf73-4ca3-a806-059361603079
+def "Old Ash Brute" oracle 13b0a3f3-04a5-465f-898b-13a28f795a16
+def "White Land" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p1 hand "Small Faith" as @f
+card p1 battlefield "White Land" x 2
+card p1 battlefield "Burst Imp" as @imp
+card p2 battlefield "Old Ash Brute" as @beast
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1 number 3
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 cast @f target @imp
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @beast p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 block @imp @beast
+p2 pass-to p2 main2
+
+[expect]
+life p1 40
+zone @imp battlefield
+power @imp 4
+toughness @imp 4
+damage @imp 3

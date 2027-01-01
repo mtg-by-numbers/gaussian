@@ -1,0 +1,24 @@
+# The creature lets its controller pay {X} for a Samurai spell, where X is its mana value, here 4. Only three
+# colorless mana float.
+scenario three-mana-do-not-pay-for-a-samurai-with-mana-value-4
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Test Swordmaster" oracle bfaf20a7-a11c-4f57-8eb6-b03b5223704d
+def "Test Ronin" oracle 0319a50f-cbcd-45ab-9630-9e9f1498d23d
+
+[setup]
+mana p1 {C}{C}{C}
+card p1 battlefield "Test Swordmaster" as @source
+card p1 hand "Test Ronin" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @spell

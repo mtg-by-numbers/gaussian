@@ -6,7 +6,8 @@
 //! resolves the kind to the owner's zone, CR 400.3). "`n`th from the top" is
 //! position `0x80 | (n - 1)`, the number of cards above it, for `n` from 2 to
 //! 128; the state's move puts a card past the bottom on the bottom (CR
-//! 401.7). Any other `n` refuses `engine:library position <n>`.
+//! 401.7). Any other `n` refuses `engine:library position <n>`. "Beneath the top X cards" is `0x40 | r`, with
+//! the counted number in register `r`.
 //!
 //! "Shuffle it into its owner's library" ([`shuffled`]) puts each object on
 //! top of its owner's library and then shuffles each of those libraries once
@@ -24,10 +25,13 @@ mod top_or_bottom;
 use crate::filter::Refusal;
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::value::Value;
 
 /// The first "`n`th from the top" position code (gx-core
 /// `exec::codes::position::FROM_TOP`); the low seven bits hold `n - 1`.
 const FROM_TOP: u16 = 0x80;
+/// The position code "as many cards above it as this register holds" (`position::BENEATH`).
+pub(super) const BENEATH: u16 = 0x40;
 
 /// Compiles `Move(s, d)`: an exile a later return reads is
 /// [`super::until::exile`]'s; any other is `d`'s op on each object.
@@ -46,26 +50,15 @@ pub(super) fn line(
     {
         return Err("compile:target read after return".into());
     }
-    if d == Destination::LibraryTopOrBottom {
-        return top_or_bottom::line(s, alone, c, t);
+    match d {
+        Destination::LibraryTopOrBottom => return top_or_bottom::line(s, (alone, false), c, t),
+        Destination::LibraryTopOrBottomYours => return top_or_bottom::line(s, (alone, true), c, t),
+        Destination::LibraryBeneath(id) => return beneath(s, id, alone, c, t),
+        Destination::ExileFaceDown => return face_down(s, alone, c, t),
+        _ => {}
     }
     if d == Destination::LibraryShuffled {
-        // CR 608.2c, 701.24a: a count of the cards shuffled in reads the set
-        // one `MOVE_SET` put on top, then each owner's library is shuffled.
-        if t.this_way.read()
-            && !alone
-            && let ObjSet::Zone {
-                players: Some(owners),
-                ..
-            } = s
-        {
-            super::sacrifice::move_this_way(s, Destination::LibraryTop, c, t)?;
-            if crate::toggle::on("shuffle-in-set-not-shuffled") {
-                return Ok(());
-            }
-            return super::each_seat(owners, true, t, |p| format!("SHUFFLE {p}"));
-        }
-        return shuffled(s, alone, t, c);
+        return shuffled_in(s, alone, t, c);
     }
     if t.this_way.returns() {
         return super::until::exile(s, d, c, t);
@@ -76,21 +69,149 @@ pub(super) fn line(
     if t.this_way.read() && super::results::read(s).is_some() {
         return super::sacrifice::move_this_way(s, d, c, t);
     }
-    if let Some((k, f)) = super::results::as_set(s, t) {
+    // A result that is one card in a register is tested and moved below ([`super::each_obj`]).
+    let card = |k: u8| {
+        super::results::read(s).and_then(|r| r.card(t)).is_some()
+            && !super::results::has_set(usize::from(k), t)
+    };
+    if let Some((k, f)) = super::results::as_set(s, t).filter(|x| !card(x.0)) {
+        // CR 607.2a: a set exiled on a face that reads "the exiled cards" is linked as it moves.
+        if d == Destination::Exile && !t.batched && super::linked::face_link().is_some() {
+            return super::sacrifice::move_this_way(s, d, c, t);
+        }
         return super::mill_this_way::move_matching(k, f, d, c, t);
     }
     if let Some(done) = super::linked::line(s, d, alone, c, t) {
         return done;
     }
     if t.this_way.read() {
+        if let Some(i) = held_exile(s, d, t) {
+            // Emptied here: the return may stand in a branch this body does not take.
+            let set = super::sacrifice::free_set_past_library(t, "exile")?;
+            t.lines.push(format!("SET_OP s{set}, s{set}, #0"));
+            t.this_way.back.push((i, set));
+        }
         super::sacrifice::move_this_way(s, d, c, t)?;
         return super::put_from_hand::order_moved(s, d, c, t);
     }
     if let Some(done) = super::word_library::together(s, d, c, t) {
         return done;
     }
+    if let Some(i) = held_exile(s, d, t) {
+        let set = super::until::collect(t)?;
+        t.this_way.note_became(i, set);
+    }
+    if d == Destination::LibraryBottomRandom && !t.batched {
+        return at_random(s, c, t);
+    }
     let op = move_op(d, c)?;
     super::each_obj(s, alone, true, t, c, |o| op.replace("{o}", o))
+}
+
+/// The objects of `s` on the bottom in a random order, which is one of the whole set (CR 401.4).
+fn at_random(s: &ObjSet, c: &mut Compiled, t: &mut super::Text<'_>) -> Result<(), Refusal> {
+    c.library = true;
+    // Scoped wrong compile (CR 401.4): on top.
+    let d = if crate::toggle::on("random-bottom-is-top") {
+        Destination::LibraryTop
+    } else {
+        Destination::LibraryBottomRandom
+    };
+    super::sacrifice::move_this_way(s, d, c, t)
+}
+
+/// The objects of `s` shuffled into their owners' libraries (CR 701.24a).
+fn shuffled_in(
+    s: &ObjSet,
+    alone: bool,
+    t: &mut super::Text<'_>,
+    c: &mut Compiled,
+) -> Result<(), Refusal> {
+    // CR 608.2c, 701.24a: a count of the cards shuffled in reads the set
+    // one `MOVE_SET` put on top, then each owner's library is shuffled.
+    if t.this_way.read()
+        && !alone
+        && let ObjSet::Zone {
+            players: Some(owners),
+            ..
+        } = s
+    {
+        super::sacrifice::move_this_way(s, Destination::LibraryTop, c, t)?;
+        if crate::toggle::on("shuffle-in-set-not-shuffled") {
+            return Ok(());
+        }
+        return super::each_seat(owners, true, t, |p| format!("SHUFFLE {p}"));
+    }
+    shuffled(s, alone, t, c)
+}
+
+/// "Put it into its owner's library just beneath the top X cards" (CR 401.7): the bound number `id` counted
+/// into a register, which the position names.
+fn beneath(
+    s: &ObjSet,
+    id: u8,
+    alone: bool,
+    c: &mut Compiled,
+    t: &mut super::Text<'_>,
+) -> Result<(), Refusal> {
+    let n = super::amount(&Value::Bound(id), c, t)?;
+    let r = n.strip_prefix('r').and_then(|r| r.parse::<u16>().ok());
+    let mut at = (BENEATH | r.ok_or("compile:library position")?) << 8;
+    if crate::toggle::on("library-from-top-is-top") {
+        at = 0;
+    }
+    c.library = true;
+    super::each_obj(s, alone, true, t, c, |o| format!("MOVE {o}, #{at}, #0"))
+}
+
+/// "Exile all cards from your hand face down" (CR 406.3): the cards of one player's hand or graveyard, or
+/// a pile of single objects and top cards, or the source, as one set. Any other set refuses, as a whole library, more rows than one batch holds, and so does one that a
+/// later instruction returns.
+fn face_down(
+    s: &ObjSet,
+    alone: bool,
+    c: &mut Compiled,
+    t: &mut super::Text<'_>,
+) -> Result<(), Refusal> {
+    let one = |s: &ObjSet| matches!(s, ObjSet::One(_) | ObjSet::Top(_));
+    let whole = match s {
+        ObjSet::Zone { zone, players, .. } => {
+            matches!(zone, Zone::Hand | Zone::Graveyard)
+                && matches!(players, Some(PlayerSet::One(_)))
+        }
+        ObjSet::Union(pile) => pile.iter().all(one),
+        // CR 702.143d: a permanent that becomes a foretold card.
+        ObjSet::One(ObjRef::Source) => true,
+        _ => false,
+    };
+    if !whole || alone || t.this_way.returns() {
+        return Err("compile:face-down exile move".into());
+    }
+    super::sacrifice::move_this_way(s, Destination::ExileFaceDown, c, t)
+}
+
+/// The target whose exile this is, when a delayed trigger of the body holds what it becomes.
+fn held_exile(s: &ObjSet, d: Destination, t: &super::Text<'_>) -> Option<u8> {
+    match s {
+        ObjSet::One(ObjRef::Target(i)) if d == Destination::Exile && !t.batched => {
+            Some(*i).filter(|i| t.this_way.holds(*i))
+        }
+        _ => None,
+    }
+}
+
+/// Dispatches `Effect::Counter` and `Effect::CounterWhen` to [`counter`] / [`counter_when`].
+pub(super) fn counter_any(
+    e: &Effect,
+    alone: bool,
+    c: &mut Compiled,
+    t: &mut super::Text<'_>,
+) -> Result<(), Refusal> {
+    match e {
+        Effect::Counter(s, d) => counter(s, *d, alone, c, t),
+        Effect::CounterWhen { on, to, when } => counter_when(on, *to, when, alone, c, t),
+        _ => Ok(()),
+    }
 }
 
 /// Compiles `Counter(s, d)`: each spell countered goes to `d` (CR 701.6a, 614.6); the graveyard,
@@ -102,18 +223,148 @@ pub(super) fn counter(
     c: &mut Compiled,
     t: &mut super::Text<'_>,
 ) -> Result<(), Refusal> {
-    let (to, _) = match d {
-        Destination::Graveyard => {
-            return super::each_obj(s, alone, true, t, c, |o| format!("COUNTER {o}"));
-        }
-        Destination::Exile | Destination::Hand => set_zone(d)?,
-        Destination::LibraryTop | Destination::LibraryBottom => {
-            c.library = true;
-            set_zone(d)?
-        }
-        _ => return Err("compile:counter destination".into()),
+    if t.this_way.read()
+        && !alone
+        && d != Destination::Graveyard
+        && let ObjSet::One(o) = s
+    {
+        return counter_tracked(*o, d, None, c, t);
+    }
+    let Some(to) = counter_to(d, c)? else {
+        return super::each_obj(s, alone, true, t, c, |o| format!("COUNTER {o}"));
     };
     super::each_obj(s, alone, true, t, c, |o| format!("COUNTER {o}, #{to}"))
+}
+
+/// The destination operand of `COUNTER` for `d` (`None` for the default graveyard).
+fn counter_to(d: Destination, c: &mut Compiled) -> Result<Option<u16>, Refusal> {
+    match d {
+        Destination::Graveyard => Ok(None),
+        Destination::Exile | Destination::Hand => Ok(Some(set_zone(d)?.0)),
+        Destination::LibraryTop | Destination::LibraryBottom => {
+            c.library = true;
+            Ok(Some(set_zone(d)?.0))
+        }
+        _ => Err("compile:counter destination".into()),
+    }
+}
+
+/// Emits `COUNTER` on `obj` to `to`, optionally gated by `when` (CR 701.6a, 614.6).
+fn emit_counter_to(
+    obj: &str,
+    to: u16,
+    when: Option<&Filter>,
+    c: &mut Compiled,
+    t: &mut super::Text<'_>,
+) -> Result<(), Refusal> {
+    let Some(when) = when.filter(|_| !crate::toggle::on("counter-dest-when-ignored")) else {
+        t.lines.push(format!("COUNTER {obj}, #{to}"));
+        return Ok(());
+    };
+    let fid = super::filter_ref(c, when, t)?;
+    let mark = t.next;
+    let cond = t.reg()?;
+    t.lines.push(format!("TEST r{cond}, {fid}, {obj}"));
+    let jump = t.lines.len();
+    t.lines.push(String::new());
+    t.lines.push(format!("COUNTER {obj}"));
+    let skip = t.lines.len();
+    t.lines.push(String::new());
+    let then = t.pc();
+    t.lines.push(format!("COUNTER {obj}, #{to}"));
+    let end = t.pc();
+    t.lines[jump] = format!("JUMP_IF r{cond}, #{then}");
+    t.lines[skip] = format!("JUMP #{end}");
+    t.release(mark, c);
+    Ok(())
+}
+
+/// Compiles a single-spell `COUNTER` whose result is read by a later instruction (e.g.
+/// `PlayGrant` over `InZone(Exile, Moved(at))`, CR 400.7, 614.6, 701.6a): records the new object
+/// in a set only when the spell was actually countered AND `when` (if any) matched so this effect
+/// itself redirected it (never when another replacement effect exiled a non-matching spell).
+fn counter_tracked(
+    o: ObjRef,
+    d: Destination,
+    when: Option<&Filter>,
+    c: &mut Compiled,
+    t: &mut super::Text<'_>,
+) -> Result<(), Refusal> {
+    let Some(to) = counter_to(d, c)? else {
+        return Err("compile:counter destination".into());
+    };
+    let obj = super::resolve_obj(o, t)?;
+    let s = super::sacrifice::free_set_past_library(t, "kept counter")?;
+    let mark = t.next;
+    let n = t.reg()?;
+    t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
+    if let Some(when) = when.filter(|_| !crate::toggle::on("counter-dest-when-ignored")) {
+        let fid = super::filter_ref(c, when, t)?;
+        let cond = t.reg()?;
+        t.lines.push(format!("TEST r{cond}, {fid}, {obj}"));
+        let jump = t.lines.len();
+        t.lines.push(String::new());
+        t.lines.push(format!("COUNTER {obj}"));
+        let done = t.lines.len();
+        t.lines.push(String::new());
+        let then = t.pc();
+        t.lines.push(format!("SET_ADD s{s}, {obj}, #0"));
+        t.lines.push(format!("COUNT_SET r{n}, s{s}, #0"));
+        t.lines.push(format!("COUNTER {obj}, #{to}"));
+        let left = t.reg()?;
+        t.lines.push(format!("COUNT_SET r{left}, s{s}, #0"));
+        t.lines.push(format!("SUB r{n}, r{n}, r{left}"));
+        t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
+        let skip = t.lines.len();
+        t.lines.push(String::new());
+        t.lines.push(format!("SET_ADD s{s}, {obj}, #0"));
+        let end = t.pc();
+        t.lines[jump] = format!("JUMP_IF r{cond}, #{then}");
+        t.lines[done] = format!("JUMP #{end}");
+        t.lines[skip] = format!("JUMP_IF_NOT r{n}, #{end}");
+    } else {
+        t.lines.push(format!("SET_ADD s{s}, {obj}, #0"));
+        t.lines.push(format!("COUNT_SET r{n}, s{s}, #0"));
+        t.lines.push(format!("COUNTER {obj}, #{to}"));
+        let left = t.reg()?;
+        t.lines.push(format!("COUNT_SET r{left}, s{s}, #0"));
+        t.lines.push(format!("SUB r{n}, r{n}, r{left}"));
+        t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
+        let skip = t.lines.len();
+        t.lines.push(String::new());
+        t.lines.push(format!("SET_ADD s{s}, {obj}, #0"));
+        let end = t.pc();
+        t.lines[skip] = format!("JUMP_IF_NOT r{n}, #{end}");
+    }
+    t.release(mark, c);
+    super::results::leave(t, t.this_way.at, super::results::Place::Set(s));
+    Ok(())
+}
+
+/// Compiles `CounterWhen { on, to, when }`: counters a single spell, redirecting to `to` only
+/// when it matches `when` (CR 701.6a, 614.6).
+pub(super) fn counter_when(
+    s: &ObjSet,
+    d: Destination,
+    when: &Filter,
+    alone: bool,
+    c: &mut Compiled,
+    t: &mut super::Text<'_>,
+) -> Result<(), Refusal> {
+    if alone {
+        return Err("compile:counter destination".into());
+    }
+    let ObjSet::One(o) = s else {
+        return Err("compile:counter destination".into());
+    };
+    if t.this_way.read() && d != Destination::Graveyard {
+        return counter_tracked(*o, d, Some(when), c, t);
+    }
+    let Some(to) = counter_to(d, c)? else {
+        return counter(s, d, alone, c, t);
+    };
+    let obj = super::resolve_obj(*o, t)?;
+    emit_counter_to(&obj, to, Some(when), c, t)
 }
 
 /// The routine text of a move to `d`, `{o}` standing for the moved object.
@@ -122,6 +373,11 @@ pub(super) fn move_op(d: Destination, c: &mut Compiled) -> Result<String, Refusa
         Destination::Exile => "EXILE {o}".into(),
         Destination::Hand => "MOVE {o}, #1, #0".into(),
         Destination::Graveyard => "MOVE {o}, #3, #0".into(),
+        // Scoped wrong compile (CR 408.1): to its owner's hand.
+        Destination::CommandZone if crate::toggle::on("command-zone-is-hand") => {
+            "MOVE {o}, #1, #0".into()
+        }
+        Destination::CommandZone => "MOVE {o}, #6, #0".into(),
         // One object alone has no order to pick.
         Destination::LibraryTop | Destination::LibraryTopYourOrder => {
             c.library = true;
@@ -139,13 +395,19 @@ pub(super) fn move_op(d: Destination, c: &mut Compiled) -> Result<String, Refusa
         // shuffle of the library, never a lone op.
         Destination::LibraryShuffled => return Err("compile:shuffled library move".into()),
         // One object's own routine ([`super::top_or_bottom`]), never a lone op.
-        Destination::LibraryTopOrBottom => return Err("compile:top or bottom move".into()),
+        Destination::LibraryTopOrBottom | Destination::LibraryTopOrBottomYours => {
+            return Err("compile:top or bottom move".into());
+        }
+        // [`line`] writes it, with the register of the number.
+        Destination::LibraryBeneath(_) => return Err("compile:beneath a number of cards".into()),
         // Random-order bottom placement requires `MOVE_SET` (`mill_this_way::move_matching`).
         Destination::LibraryBottomRandom => return Err("compile:random bottom move".into()),
         // Only `ChooseCards` names it ([`super::put_from_hand`]), never a lone move.
         Destination::BattlefieldAttached(_) | Destination::BattlefieldYours => {
             return Err("compile:attached battlefield move".into());
         }
+        // A whole hand ([`face_down`]) and the take of a look (`m1p_look`) name it.
+        Destination::ExileFaceDown => return Err("compile:face-down exile move".into()),
     })
 }
 
@@ -155,14 +417,18 @@ pub(super) fn move_op(d: Destination, c: &mut Compiled) -> Result<String, Refusa
 pub(super) fn set_zone(d: Destination) -> Result<(u16, u8), Refusal> {
     Ok(match d {
         Destination::Exile => (5, 3),
+        Destination::ExileFaceDown => (5 | super::library::EXILE_FACE_DOWN, 3),
         Destination::Hand => (1, 0),
         Destination::Graveyard => (3, 0),
+        Destination::CommandZone => (6, 0),
         Destination::LibraryTop | Destination::LibraryTopYourOrder => (0, 0),
         Destination::LibraryBottom => (256, 0),
         Destination::LibraryBottomRandom => (1024, 0),
         Destination::LibraryFromTop(_)
         | Destination::LibraryShuffled
         | Destination::LibraryTopOrBottom
+        | Destination::LibraryTopOrBottomYours
+        | Destination::LibraryBeneath(_)
         | Destination::BattlefieldAttached(_)
         | Destination::BattlefieldYours => {
             return Err(super::sacrifice::THIS_WAY.into());
@@ -433,7 +699,7 @@ pub(super) fn shuffled(
 
 /// The `zone` operand of "`n`th from the top of its owner's library": the
 /// library's zone code 0, and `n - 1` cards above it (CR 401.7).
-fn from_top(n: u8) -> Result<u16, Refusal> {
+pub(super) fn from_top(n: u8) -> Result<u16, Refusal> {
     if !(2..=128).contains(&n) {
         return Err(format!("engine:library position {n}"));
     }
@@ -458,7 +724,11 @@ pub(super) const fn returns_to_battlefield(d: Destination) -> bool {
         | Destination::LibraryFromTop(_)
         | Destination::LibraryShuffled
         | Destination::LibraryTopOrBottom
-        | Destination::LibraryTopYourOrder => false,
+        | Destination::LibraryTopOrBottomYours
+        | Destination::LibraryBeneath(_)
+        | Destination::LibraryTopYourOrder
+        | Destination::CommandZone
+        | Destination::ExileFaceDown => false,
         Destination::BattlefieldAttached(_) | Destination::BattlefieldYours => true,
     }
 }

@@ -1,0 +1,29 @@
+scenario three-cards-are-exiled-for-the-mana-and-the-cost-of-a-cast-from-a-graveyard
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag oracle
+def "Card 0" oracle 72177c93-ed1f-47bd-99a6-ad229a292d46
+def "Card 1" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+def "Card 2" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Card 3" oracle 62d18d2b-fa68-49cd-b62d-803728ddfa8b
+
+[setup]
+card p1 battlefield "Card 0" as @r
+card p1 battlefield "Card 1" as @d
+card p1 battlefield "Card 2" as @l1
+card p1 battlefield "Card 2" as @l2
+card p1 graveyard "Card 3" as @a
+card p1 graveyard "Card 2" as @g1
+card p1 graveyard "Card 2" as @g2
+card p1 graveyard "Card 2" as @g3
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @a grave-limited

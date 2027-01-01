@@ -1,0 +1,54 @@
+# Oracle id 2c195485-83f9-424f-854a-50c4f5b04182 gives its controller one more land play in each turn of theirs while
+# they control a second Elf (CR 611.3a, 305.2). The source is an Elf itself and does not count, nor does p2's. Once p1
+# controls another, one more land may be played, and no third.
+scenario a-real-player-has-an-additional-land-play-only-beside-another-elf
+cites 611.3a 305.2
+source cr-rule 611.3a
+seats 2
+format duel
+tag static land play condition oracle
+def "Stand-in Guide" oracle 2c195485-83f9-424f-854a-50c4f5b04182
+def "Wood Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Moss Plot" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Guide" as @guide
+card p2 battlefield "Wood Elf" as @theirs
+card p1 hand "Wood Elf" as @elf
+mana p1 {G}
+card p1 hand "Moss Plot" as @first
+card p1 hand "Moss Plot" as @second
+card p1 hand "Moss Plot" as @third
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @first
+p1 choose @guide
+p1 pass
+p2 pass
+
+[expect]
+lands-played p1 1
+not-playable @second
+
+[actions]
+p1 cast @elf
+p1 pass
+p2 pass
+
+[expect]
+zone @elf battlefield
+playable @second
+
+[actions]
+p1 play @second
+p1 choose @guide
+p1 pass
+p2 pass
+
+[expect]
+lands-played p1 2
+not-playable @third

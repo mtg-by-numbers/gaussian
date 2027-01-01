@@ -1,0 +1,43 @@
+# A real creature (Oracle id 8f06fcc9) removes one or more counters to take a creature whose power is at most that number.
+# Its own power 0 or 1 creature would be a target even for 0, but "one or more" is at least 1 (CR 601.2b, 602.2b).
+scenario a-real-creature-with-one-weak-target-offers-one-counter-but-not-none
+cites 602.2b 601.2c
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost counter x oracle multiplayer
+def "Stand-in Device A" oracle 8f06fcc9-9018-4c55-af63-c44350a6cfeb
+def "Stand-in Device B" oracle 65f8e726-be50-49ee-96fc-d3a2080d7b8c
+def "Stand-in Device C" oracle 48e3f6dd-68ab-420a-ad4d-fe7ee39486d3
+
+[setup]
+card p1 battlefield "Stand-in Device A" as @s counter +1/+1 2
+card p2 battlefield "Stand-in Device B" as @z counter +1/+1 1
+card p2 battlefield "Stand-in Device C" as @w
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s
+
+[expect]
+decision p1 choose
+offered mode 1
+offered mode 2
+not-offered mode 0
+not-offered mode 3
+
+[actions]
+p1 choose 1
+p1 choose target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @w p1

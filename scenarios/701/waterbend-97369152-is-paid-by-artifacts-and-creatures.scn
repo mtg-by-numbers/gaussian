@@ -1,0 +1,57 @@
+# 3 untapped artifacts and creatures pay for the {3} of a waterbend cost, one that came this turn too and the one whose ability it is; a tapped
+# one and another player's do not (CR 701.67a). 
+scenario waterbend-97369152-is-paid-by-artifacts-and-creatures
+cites 701.67 701.67a
+source cr-rule 701.67a
+seats 4
+format commander
+tag cost waterbend oracle multiplayer
+def "Card Under Test" oracle 97369152-3b85-4cf1-aeb9-b3a8f1c37611
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Relic" oracle 011ff7a5-6bce-4784-a19b-e74f7b49b8f1
+
+[setup]
+card p1 battlefield "Card Under Test" as @c
+card p1 battlefield "Stand-in Bear" as @h1 sick
+card p1 battlefield "Stand-in Relic" as @h2
+card p1 battlefield "Stand-in Bear" as @t tapped
+card p2 battlefield "Stand-in Bear" as @o
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @c 0
+
+[actions]
+p1 activate @c
+p1 convoke
+
+[expect]
+offered choose @c
+offered choose @h1
+offered choose @h2
+not-offered choose @t
+not-offered choose @o
+
+[actions]
+p1 choose @c
+p1 choose @h1
+p1 choose @h2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c +1/+1 3
+has-type @c creature
+has-type @c artifact
+not-offered activate @c 0
+tapped @c
+tapped @h1
+tapped @h2

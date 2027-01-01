@@ -1,0 +1,65 @@
+# CR 607.2a, 111.7. 22c643b1 exiles a token creature: the token ceases to exist in exile, attacking creates
+# no token copy, and nothing returns when 22c643b1 leaves (ruling of 2021-07-23).
+scenario a-real-horse-exiling-a-token-makes-no-copy-and-returns-nothing
+cites 607.2a
+source cr-rule 607.2a
+seats 4
+format commander
+tag oracle triggers
+def "Mist Horse" oracle 22c643b1-62dd-477c-8944-97b3becdfdbe
+def "Call Watch" oracle 5b2364d7-a811-4595-a1b4-224c70555ffa
+
+[setup]
+card p1 hand "Call Watch" as @w
+card p1 hand "Mist Horse" as @h
+mana p1 {4}{U}{W}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p4 end number 4
+priority p4
+
+[actions]
+p4 pass
+p1 cast @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 2 creature
+token @tok "1/1 Soldier"
+
+[actions]
+p4 pass
+p1 cast @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @tok
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+tokens p1 1 creature
+
+[actions]
+p4 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @h p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature

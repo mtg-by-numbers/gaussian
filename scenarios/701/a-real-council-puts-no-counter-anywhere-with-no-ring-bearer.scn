@@ -1,0 +1,48 @@
+# The council of Oracle id b97a11c2 votes for its first word after both creatures of p1 have left. The Ring
+# tempts p1, who has no creature to choose. The counter goes on the Ring-bearer, and there is none: no other
+# creature and no player gets it (CR 701.54a, 701.54d, 608.2h).
+scenario a-real-council-puts-no-counter-anywhere-with-no-ring-bearer
+cites 701.54a 701.54d
+source cr-rule 701.54a
+seats 4
+format commander
+tag creature trigger designation vote counter oracle multiplayer
+def "Small Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Stand-in Queen" oracle b97a11c2-7119-4399-9565-bf69520d3988
+
+[setup]
+card p2 battlefield "Small Bear" as @o
+card p1 battlefield "Stand-in Queen" as @q
+card p1 hand "Plain Elf" as @e
+card p3 battlefield "Small Bear" as @b
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @e battlefield
+p1 pass-to p1 begin-combat
+p1 op MOVE @e graveyard
+p1 op MOVE @q graveyard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+p2 choose 0
+p3 choose 1
+p4 choose 0
+
+[expect]
+ring-level p1 1
+not-ring-bearer @b
+power @b 2
+power @o 2
+counter @o +1/+1 0
+counter @b +1/+1 0
+count p1 hand 0
+stack 0

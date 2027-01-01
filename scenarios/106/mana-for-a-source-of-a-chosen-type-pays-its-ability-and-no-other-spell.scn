@@ -1,0 +1,40 @@
+# The land chose Faerie. Its blue mana pays an ability of a Faerie and a Faerie spell, and no other blue spell.
+scenario mana-for-a-source-of-a-chosen-type-pays-its-ability-and-no-other-spell
+cites 106.6
+source cr-rule 106.6
+seats 4
+format commander
+tag mana cast oracle multiplayer
+def "Stand-in Village" oracle 5715ed43-395c-4877-99a7-8e28e7bf9dce
+def "Stand-in Fae Thief" oracle 924c7c4e-9c4b-496a-ba49-7fb3918a8d07
+def "Stand-in Fae" oracle 11f77158-0240-4882-94a4-6bd6b3d94bcc
+def "Stand-in Cantrip" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+
+[setup]
+card p1 hand "Stand-in Village" as @v
+card p1 battlefield "Stand-in Fae Thief" as @p
+card p1 hand "Stand-in Fae" as @fh
+card p1 hand "Stand-in Cantrip" as @o
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @v
+p1 choose Faerie
+p1 activate @v ability 2
+
+[expect]
+offered activate @p
+castable @fh
+not-castable @o
+
+[actions]
+p1 activate @p
+
+[expect]
+pool p1 0
+stack 1

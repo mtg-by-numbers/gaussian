@@ -202,7 +202,7 @@ pub(crate) fn any_dirty_mask(
 
 /// Bit `i` of a word set.
 #[inline]
-pub(crate) fn has(words: &[u32], i: usize) -> bool {
+pub fn has(words: &[u32], i: usize) -> bool {
     words.get(i / 32).is_some_and(|w| w & (1 << (i % 32)) != 0)
 }
 

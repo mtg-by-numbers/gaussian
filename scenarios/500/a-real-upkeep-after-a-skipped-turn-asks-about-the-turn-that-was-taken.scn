@@ -1,0 +1,43 @@
+# A real creature gets a counter at the beginning of each upkeep if its controller lost life in the
+# turn before. p1 loses life in p1's turn and p2 skips their turn. The skipped turn is no turn at all,
+# so in p3's upkeep the turn before is p1's. In p4's upkeep it is p3's, in which no life was lost.
+scenario a-real-upkeep-after-a-skipped-turn-asks-about-the-turn-that-was-taken
+cites 500.11 603.4
+source cr-rule 500.11
+seats 4
+format commander
+tag oracle multiplayer
+def "Late Atoner" oracle f44dc71d-d08a-45ed-ac7c-f6d1ef811d96
+
+[setup]
+card p1 battlefield "Late Atoner" as @c
+turn p1 main2
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 op LOSE_LIFE p1 1
+p1 op SKIP_NEXT p2 4
+p1 pass-to p3 upkeep
+
+[expect]
+count p1 stack 1
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+counter @c +1/+1 1
+
+[actions]
+p3 pass-to p4 upkeep
+
+[expect]
+count p1 stack 0
+counter @c +1/+1 1

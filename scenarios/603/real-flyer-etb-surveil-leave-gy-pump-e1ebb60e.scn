@@ -1,0 +1,76 @@
+# CR 603.3: a real {2}{W} 2/3 flying creature (Oracle id
+# e1ebb60e-fbf3-4f8f-a76f-d637ec59ffb0) surveils 1 on entry and gets +1/+1
+# until end of turn whenever one or more cards leave its controller's graveyard.
+# Surveiling into the graveyard does not pump it; exiling a card from its
+# controller's graveyard pumps it to 3/4, exiling from the opponent's graveyard
+# does not, and the pump ends at cleanup.
+scenario real-flyer-etb-surveil-leave-gy-pump-e1ebb60e
+cites 603.3
+source cr-rule 603.3
+seats 2
+format duel
+tag oracle creature flying surveil graveyard trigger
+def "Stand-in Bird" oracle e1ebb60e-fbf3-4f8f-a76f-d637ec59ffb0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in ExileGY" oracle 7681ea90-be9d-4a43-845e-ba051b438429
+
+[setup]
+card p1 hand "Stand-in Bird" as @bird
+card p1 hand "Stand-in ExileGY" as @ex1
+card p1 hand "Stand-in ExileGY" as @ex2
+card p1 library "Stand-in Bear" as @top1
+card p1 graveyard "Stand-in Bear" as @own_gy
+card p2 graveyard "Stand-in Bear" as @opp_gy
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {2}{W}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bird
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+# Surveil 1: put @top1 into graveyard.
+p1 choose @top1
+
+[expect]
+zone @bird battlefield
+has-keyword @bird flying
+zone @top1 graveyard
+power @bird 2
+toughness @bird 3
+
+[actions]
+# Exiling opponent's graveyard card does not trigger the pump.
+p1 cast @ex1 target @opp_gy
+p1 pass
+p2 pass
+
+[expect]
+zone @opp_gy exile
+power @bird 2
+toughness @bird 3
+
+[actions]
+# Exiling controller's own graveyard card triggers +1/+1 until end of turn.
+p1 cast @ex2 target @own_gy
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @own_gy exile
+power @bird 3
+toughness @bird 4
+
+[actions]
+# Pump wears off on the next turn.
+p1 pass-to p2 main1
+
+[expect]
+power @bird 2
+toughness @bird 3

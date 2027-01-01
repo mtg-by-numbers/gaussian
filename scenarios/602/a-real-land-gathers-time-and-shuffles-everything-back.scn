@@ -1,0 +1,66 @@
+# A real land (Oracle id 69143645) gives {U} and a time counter. With twelve counters, not with eleven, and a
+# Time Lord its controller exiles it for the other ability: hand and graveyard go into the library and they
+# draw seven.
+scenario a-real-land-gathers-time-and-shuffles-everything-back
+cites 602.2b 701.24a
+source cr-rule 602.2b
+seats 4
+format commander
+tag activate counter cost library draw land oracle
+def "Stand-in Tower" oracle 69143645-97b6-4c7c-9fa2-844fb3b99822
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Time Lord" oracle 2a73db99-5e31-49a8-91e7-b28b3434585d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Tower" as @a counter time 11
+card p1 battlefield "Blue Isle" as @j
+card p1 battlefield "Stand-in Time Lord"
+card p1 hand "Stand-in Bear" as @h
+card p1 graveyard "Stand-in Bolt" as @g
+card p1 battlefield "Blue Isle" as @i
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @a 0
+not-offered activate @a 1
+
+[actions]
+p1 activate @a ability 0
+
+[expect]
+pool p1 1
+counter @a time 12
+tapped @a
+
+[actions]
+p1 op UNTAP @a
+
+[expect]
+offered activate @a 1
+
+[actions]
+p1 activate @i
+p1 activate @j
+p1 activate @a ability 1
+
+[expect]
+zone @a exile
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 7
+count p1 graveyard 0
+count p1 library 3

@@ -1,0 +1,48 @@
+# A real creature (Oracle id 9a293c87-ad40-4c6c-9fa4-9a8b5f081ac9) has deathtouch as long as p1 surveilled
+# this turn. A scry does not give it, a surveil does, and once the next turn begins it is gone.
+scenario a-real-creature-surveils-and-has-deathtouch-until-the-turn-ends
+cites 701.25d 611.3a
+source cr-rule 701.25d
+seats 2
+format duel
+tag history oracle
+def "Card A" oracle 9a293c87-ad40-4c6c-9fa4-9a8b5f081ac9
+def "Card B" oracle 362fc643-ab76-4160-a73e-73397464db40
+def "Card C" oracle 4c9bcba6-87b5-4fb3-97ee-6fe5b739337d
+
+[setup]
+card p1 battlefield "Card A" as @assassin sick
+card p1 hand "Card B" as @scry
+card p1 hand "Card C" as @surveil
+mana p1 {1}{U}{W}{U}{B}{R}{G}{2}
+card p1 library "Filler Card" as @c1
+card p1 library "Filler Card" as @c2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @scry
+p1 pass
+p2 pass
+p1 choose done
+p1 choose @c1
+
+[expect]
+not-keyword @assassin deathtouch
+
+[actions]
+p1 cast @surveil
+p1 pass
+p2 pass
+p1 choose done
+
+[expect]
+has-keyword @assassin deathtouch
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+not-keyword @assassin deathtouch

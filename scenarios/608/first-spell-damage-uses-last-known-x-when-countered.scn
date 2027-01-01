@@ -1,0 +1,48 @@
+# Four seats. p1 casts an {X}{R} spell with X=4 (mana value 5 on the stack,
+# CR 202.3e). p2 counters it before the first-spell trigger resolves; the
+# trigger still uses the spell's last-known mana value (5, CR 608.2h) and deals
+# 5 damage to the randomly chosen opponent p3.
+scenario first-spell-damage-uses-last-known-x-when-countered
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle multiplayer choice trigger random damage
+def "First Spell Berserker" oracle 1b355139-4891-436c-9079-0ce17ecc2d65
+def "Red X Spell" oracle 0596920f-9946-42f4-a03b-24aab67f9f1b
+def "Blue Counter" oracle cc187110-1148-4090-bbb8-e205694a39f5
+
+[setup]
+card p1 battlefield "First Spell Berserker" as @smasher
+card p1 hand "Red X Spell" as @xspell
+mana p1 {R}{4}
+card p2 hand "Blue Counter" as @cnt
+mana p2 {U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+tape pick 3 1
+
+[actions]
+p1 cast @xspell x 4 target p2
+p1 pass
+p2 cast @cnt target @xspell
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p3
+
+[expect]
+zone @xspell graveyard
+life p2 40
+life p3 35
+life p4 40
+stack 0

@@ -1,0 +1,57 @@
+# At its controller's end step an enchantment returns the chosen permanent card of their graveyard if they sacrifice a permanent
+# that shares a card type with it, and it gains the ability that it is exiled instead of leaving (CR 113.10, 614.1a). The
+# enchantment is gone as it dies, and it is exiled all the same.
+scenario a-real-enchantment-returns-a-card-for-a-sacrifice-and-it-is-exiled-as-it-dies
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Kept Promise" oracle 83914a83-4de2-4d64-9770-f68a12014167
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Moss Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Ridge" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+autopay
+card p1 battlefield "Kept Promise" as @e
+card p1 graveyard "Plain Cub" as @c
+card p1 battlefield "Moss Cub" as @b
+card p1 battlefield "Red Ridge" as @r
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @b
+
+[expect]
+zone @c battlefield
+zone @b graveyard
+
+[actions]
+p2 op DESTROY @e
+p2 op DESTROY @c
+
+[expect]
+zone @e graveyard
+zone @c exile

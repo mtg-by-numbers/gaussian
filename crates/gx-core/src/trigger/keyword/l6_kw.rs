@@ -28,7 +28,7 @@ impl Keywords {
     /// the face names (CR 613.2a, 707.2).
     pub(crate) fn before(rd: &WardRead<'_>, e: &ChEntry) -> Self {
         Self {
-            bits: chars::face_of(rd.prog, e.copy).keywords & BITS,
+            bits: chars::face_of_patched(rd.prog, rd.facts.patches, e.copy).keywords & BITS,
             from: 0,
         }
     }
@@ -110,7 +110,7 @@ pub(super) fn before_entry(
             break;
         }
         let kw = kws.at(rd, si, &ce_e);
-        let Some(p) = ce::part_of(rd.prog, ce_e.routine, ce_e.part) else {
+        let Some(p) = ce::entry_part(rd.prog, &ce_e) else {
             continue;
         };
         if !matches!(p.op, Op::AddKeywords | Op::RemoveKeywords | Op::RemoveAll) {

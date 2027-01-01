@@ -61,7 +61,7 @@ fn apply_one(
     w: &Walk<'_, '_>,
     p: &Part,
     x: &mut ChEntry,
-    ctl: u8,
+    (ctl, src): (u8, u32),
     regs: Option<[i16; 3]>,
 ) -> Result<(), DeriveError> {
     match (p.op, regs) {
@@ -79,6 +79,16 @@ fn apply_one(
                 Err(e) => return Err(e),
             }
         }
+        (Op::GrantKeywordsOf, _) => {
+            for arg in w.keywords_of(p, ctl, src)?.args() {
+                let one = Part {
+                    op: Op::AddKeywords,
+                    arg,
+                    ..*p
+                };
+                apply(&one, x, (ctl, w.f.left), None);
+            }
+        }
         _ => apply(p, x, (ctl, w.f.left), regs),
     }
     Ok(())
@@ -89,7 +99,7 @@ fn apply_part(
     w: &Walk<'_, '_>,
     py: &Part,
     after: &mut ChEntry,
-    ctl: u8,
+    by: (u8, u32),
     regs: Option<[i16; 3]>,
     pt_delta: Option<(i16, i16)>,
 ) -> Result<(), DeriveError> {
@@ -112,7 +122,7 @@ fn apply_part(
         }
         Ok(())
     } else {
-        apply_one(w, py, after, ctl, regs)
+        apply_one(w, py, after, by, regs)
     }
 }
 
@@ -143,8 +153,7 @@ pub(super) fn applies_in(
     let Some(py) = y.part else {
         return Ok(0);
     };
-    let started = derive::has(w.started, y.ce.effect as usize);
-    let fixed = started.then(|| w.fixed_set(y.ce.effect)).flatten();
+    let fixed = w.fixed(&y.ce);
     let mut buf = [0u32; MAX_WORDS];
     let mem = buf.get_mut(..w.words).ok_or(DeriveError::Mismatch)?;
     if win == ALL {
@@ -169,7 +178,8 @@ pub(super) fn applies_in(
             return Err(DeriveError::Capacity(ID));
         };
         let mut after = base;
-        apply_part(w, &py, &mut after, ctl, regs, pt_delta)?;
+        let own = w.pt_count_delta_of(&py, (ctl, si), pt_delta);
+        apply_part(w, &py, &mut after, (ctl, y.ce.src), regs, own)?;
         *dst = Copy {
             slot: si as u16,
             entry: after,
@@ -200,7 +210,8 @@ fn apply_group_part(
         .flatten();
     for si in derive::members(mem) {
         if let Some(existing) = out.iter_mut().take(*n).find(|c| usize::from(c.slot) == si) {
-            apply_part(w, py, &mut existing.entry, ctl, regs, pt_delta)?;
+            let own = w.pt_count_delta_of(py, (ctl, si), pt_delta);
+            apply_part(w, py, &mut existing.entry, (ctl, y.ce.src), regs, own)?;
             continue;
         }
         let Some(&base) = w.walk.get(si) else {
@@ -210,7 +221,8 @@ fn apply_group_part(
             return Err(DeriveError::Capacity(ID));
         };
         let mut after = base;
-        apply_part(w, py, &mut after, ctl, regs, pt_delta)?;
+        let own = w.pt_count_delta_of(py, (ctl, si), pt_delta);
+        apply_part(w, py, &mut after, (ctl, y.ce.src), regs, own)?;
         *dst = Copy {
             slot: si as u16,
             entry: after,
@@ -276,7 +288,7 @@ pub(super) fn applies_group_in(
             apply_group_part(w, y, &py, mem, out, &mut n)?;
         } else {
             let started = local_started || derive::has(w.started, y.ce.effect as usize);
-            let fixed = started.then(|| w.fixed_set(y.ce.effect)).flatten();
+            let fixed = w.fixed(&y.ce);
             let mem = part_buf.get_mut(..w.words).ok_or(DeriveError::Mismatch)?;
             mem.fill(0);
             if win == ALL {
@@ -335,8 +347,7 @@ fn any_copy_single(
     let Some(py) = y.part else {
         return Ok(false);
     };
-    let started = derive::has(w.started, y.ce.effect as usize);
-    let fixed = started.then(|| w.fixed_set(y.ce.effect)).flatten();
+    let fixed = w.fixed(&y.ce);
     let mut buf = [0u32; MAX_WORDS];
     let mem = buf.get_mut(..w.words).ok_or(DeriveError::Mismatch)?;
     w.members(&y.ce, &py, fixed, mem);
@@ -353,7 +364,8 @@ fn any_copy_single(
             continue;
         };
         let mut after = base;
-        apply_part(w, &py, &mut after, ctl, regs, pt_delta)?;
+        let own = w.pt_count_delta_of(&py, (ctl, si), pt_delta);
+        apply_part(w, &py, &mut after, (ctl, y.ce.src), regs, own)?;
         let copy = Copy {
             slot: si as u16,
             entry: after,
@@ -416,7 +428,11 @@ pub(super) fn holds_over_windowed(
         }
         false
     })?;
-    Ok(w.turned(e, need == 0 || total >= need))
+    Ok(super::super::scope::negate::turned(
+        w,
+        e,
+        need == 0 || total >= need,
+    ))
 }
 
 /// Applies `y`'s part to a stack copy of one working entry `base`, returning
@@ -436,7 +452,7 @@ pub(super) fn apply_slot(
         .then(|| w.f.ce.get(y.ce.record as usize).map(|r| r.regs))
         .flatten();
     let mut after = *base;
-    apply_one(w, &py, &mut after, ctl, regs)?;
+    apply_one(w, &py, &mut after, (ctl, y.ce.src), regs)?;
     Ok(after)
 }
 
@@ -446,11 +462,8 @@ pub(super) fn member_in(w: &Walk<'_, '_>, x: &Entry, c: &ChEntry, si: usize) -> 
     let Some(px) = x.part else {
         return false;
     };
-    let fixed = derive::has(w.started, x.ce.effect as usize)
-        .then(|| w.fixed_set(x.ce.effect))
-        .flatten();
-    if let Some(set) = fixed.and_then(|k| w.sets.get(k * w.stride..k * w.stride + w.words)) {
-        return derive::has(set, si);
+    if let Some(fixed) = w.fixed(&x.ce) {
+        return w.fixed_has(fixed, si);
     }
     let you = effect_controller(w.f, w.walk, &x.ce);
     let pf = (w.pfs && x.ce.record == NO_RECORD)

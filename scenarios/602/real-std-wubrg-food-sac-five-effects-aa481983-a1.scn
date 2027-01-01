@@ -1,0 +1,71 @@
+# Four seats. CR 602.2b, 608.1: a real {2} Food artifact (Oracle id
+# aa481983-8f1a-4519-9371-5e7edcd3274f) has an activated ability costing
+# {2}{W}{U}{B}{R}{G}, tapping, and sacrificing itself so target player gains 3
+# life and draws a card, each opponent discards a card, it deals 3 damage to
+# any target, and up to one target creature gets three +1/+1 counters.
+# Activating moves the Food to graveyard as a cost and waits on the stack until
+# all four seats pass, then resolves all five effects across all four seats.
+scenario real-std-wubrg-food-sac-five-effects-aa481983-a1
+cites 602.2b 608.1
+source cr-rule 602.2b
+seats 4
+format commander
+tag oracle standard multiplayer activated sacrifice food multi-effect
+def "Stand-in Food" oracle aa481983-8f1a-4519-9371-5e7edcd3274f
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Food" as @food
+card p1 battlefield "Stand-in Bear" as @ally
+card p2 hand "Stand-in Bear" as @p2_a
+card p2 hand "Stand-in Bear" as @p2_b
+card p3 hand "Stand-in Bear" as @p3_a
+card p4 hand "Stand-in Bear" as @p4_a
+card p1 library "Stand-in Bear" as @d1
+card p1 library "Filler Card" x 7
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {2}{W}{U}{B}{R}{G}
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @food 0
+
+[actions]
+p1 activate @food ability 0
+p1 choose target p1
+p1 choose target p2
+p1 choose target @ally
+
+[expect]
+zone @food graveyard
+pool p1 0
+stack 1
+life p1 40
+life p2 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @p2_a
+
+[expect]
+life p1 43
+zone @d1 hand
+zone @p2_a graveyard
+zone @p2_b hand
+zone @p3_a graveyard
+zone @p4_a graveyard
+life p2 37
+counter @ally +1/+1 3
+power @ally 5
+toughness @ally 5

@@ -1,0 +1,35 @@
+# Four seats. Beside a Forest the same ability (59a82f57) gives a green mana, and is not offered for no mana.
+scenario a-real-land-makes-the-type-of-another-land-and-then-not-none
+cites 106.7
+source cr-rule 106.7
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Card Sky" oracle 59a82f57-fe2f-4834-a4ee-4b948eef1e12
+
+[setup]
+card p1 battlefield "Card Sky" as @x
+card p1 battlefield "Card Forest" as @f
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @x 4
+not-offered activate @x 0
+not-offered activate @x 6
+
+[actions]
+p1 activate @x ability 4
+
+[expect]
+pool p1 1
+tapped @x
+life p1 39
+life p2 40
+life p3 40
+life p4 40

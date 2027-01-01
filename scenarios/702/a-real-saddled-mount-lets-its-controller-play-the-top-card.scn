@@ -1,0 +1,66 @@
+# Four seats. A real Mount (Oracle id bc983c67-eb5d-4a85-a12e-a410f85e949e) is saddled by other creatures tapped
+# for its cost, and attacks that turn: the card on top is exiled and may be played this turn (CR
+# 702.171a, 702.171b).
+scenario a-real-saddled-mount-lets-its-controller-play-the-top-card
+cites 702.171b
+source cr-rule 702.171b
+seats 4
+format commander
+tag multiplayer oracle activate cost trigger attack
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Mount" oracle bc983c67-eb5d-4a85-a12e-a410f85e949e
+
+[setup]
+card p1 library "Stand-in Plains" as @t
+card p1 battlefield "Stand-in Mount" as @x
+card p1 battlefield "Moss Bear" as @w0
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x
+p1 choose @w0
+
+[expect]
+tapped @w0
+untapped @x
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @t exile
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+zone @t exile
+
+[actions]
+p1 play @t
+
+[expect]
+zone @t battlefield

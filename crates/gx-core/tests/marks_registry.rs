@@ -64,6 +64,21 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "mirror of link::HELD (gx-blob cannot import gx-core), equal to gx-view's list by the_blob_and_the_view_keep_the_same_public_links",
     ),
     (
+        "gx-state/src/event/emit/link.rs",
+        "0x7EA0",
+        "a mirror of `marks::link::DAMAGE_SUM`, held equal by a constant check in gx-core's `act::tally::sums`",
+    ),
+    (
+        "gx-state/src/event/emit/link.rs",
+        "0x7EA3",
+        "a mirror of `marks::link::DAMAGE_SUM` + 3, held equal by a constant check in gx-core's `act::tally::sums`",
+    ),
+    (
+        "gx-state/src/event/emit/link.rs",
+        "0x7F58",
+        "mirror of link::PLAY_PERMIT (gx-state is below gx-core), pinned by the_permission_link_of_a_gone_source_is_the_registrys",
+    ),
+    (
         "gx-prog/src/spell/cond_row.rs",
         "0x7E07",
         "mirror of link::ATTACKS_TURN (gx-compile has no gx-core edge), pinned by the test below",
@@ -72,6 +87,16 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "gx-prog/src/spell/cond_row.rs",
         "0x7E91",
         "mirror of link::TARGETED_TURN (gx-compile has no gx-core edge), pinned by the test below",
+    ),
+    (
+        "gx-prog/src/spell/cond_row.rs",
+        "0x7E93",
+        "mirror of link::DONE_THIS_TURN (gx-compile has no gx-core edge), pinned by the test below",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
+        "0x7FC4",
+        "mirror of link::CREATED_WITH (gx-blob cannot import gx-core), pinned by blob_link_tag",
     ),
     (
         "gx-blob/src/canon/rewrite.rs",
@@ -84,9 +109,19 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "mirror of link::TAP_PAID (gx-blob cannot import gx-core), pinned by blob_link_tag",
     ),
     (
+        "gx-state/src/event/emit/link.rs",
+        "0x7FC1",
+        "link::SECRET_CHOICE is this constant itself (gx-view, gx-blob and gx-search read it below gx-core)",
+    ),
+    (
         "gx-blob/src/canon/rewrite.rs",
         "0x7F82",
         "mirror of link::PAID_OBJECT (gx-blob cannot import gx-core), pinned by blob_link_tag",
+    ),
+    (
+        "gx-state/src/event/emit/link.rs",
+        "0x7F5B",
+        "mirror of link::FORETOLD (gx-state cannot import gx-core), pinned by the_link_of_a_foretold_card_is_the_registrys",
     ),
     (
         "gx-blob/src/canon/rewrite.rs",
@@ -145,13 +180,13 @@ const ALLOWED: &[(&str, &str, &str)] = &[
     ),
     (
         "gx-blob/src/canon/rewrite.rs",
-        "0x7E18",
-        "mirror of link::ACT_TALLY_GRANT_KEY (gx-blob cannot import gx-core), pinned by blob_link_tag",
+        "0x7EB0",
+        "mirror of link::ACT_TALLY_GRANT (gx-blob cannot import gx-core), pinned by blob_link_tag",
     ),
     (
         "gx-blob/src/canon/rewrite.rs",
-        "0x7E1B",
-        "mirror of the last id of link::ACT_TALLY_GRANT_KEY's four, pinned by blob_link_tag",
+        "0x7EC0",
+        "mirror of link::ACT_TALLY_OF, the id after its sixteen, pinned by blob_link_tag",
     ),
     (
         "gx-blob/src/canon/rewrite.rs",
@@ -179,11 +214,6 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "mask of TAKE_TOP's packed card count (as gx-core exec/sets.rs reads it), not a link id",
     ),
     (
-        "gx-core/src/exec/library/scry.rs",
-        "0x7fff",
-        "mask of a packed 15-bit count, not a link id",
-    ),
-    (
         "gx-core/src/exec/sets.rs",
         "0x7fff",
         "mask of a packed count, not a link id",
@@ -207,6 +237,17 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "gx-state/src/event/emit/link.rs",
         "0x7F84",
         "a mirror of `marks::link::GONE_LOOKS`, held equal by a test below",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
+        "0x7F85",
+        "mirror of marks::link::PILE_FIRST: gx-blob is below gx-core \
+         (gx-scenario tests/blob_link_tag.rs holds them equal)",
+    ),
+    (
+        "gx-state/src/event/emit/link.rs",
+        "0x7F46",
+        "a mirror of `marks::link::CHOSEN_TYPE`, held equal by a constant check in gx-core's `chosen`",
     ),
     (
         "gx-state/src/event/emit/link.rs",
@@ -238,9 +279,93 @@ const ALLOWED: &[(&str, &str, &str)] = &[
          (gx-scenario tests/until_return_id.rs holds them equal)",
     ),
     (
+        "gx-compile/src/routine/until.rs",
+        "0x7F51",
+        "mirror of marks::routine::UNTIL_PHASE_IN_TAPPED: gx-compile is below gx-core \
+         (gx-scenario tests/until_return_id.rs holds them equal)",
+    ),
+    (
         "gx-blob/src/canon/rewrite.rs",
         "0x7E0D",
         "mirror of marks::link::ENLISTED_BY: gx-blob is below gx-core \
+         (gx-scenario tests/blob_link_tag.rs holds them equal)",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
+        "0x7E80",
+        "mirror of marks::link::BLOCKED_PAIR.0: gx-blob is below gx-core \
+         (gx-scenario tests/blob_link_tag.rs holds them equal)",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
+        "0x7E8F",
+        "mirror of marks::link::BLOCKED_PAIR.1: gx-blob is below gx-core \
+         (gx-scenario tests/blob_link_tag.rs holds them equal)",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
+        "0x7E98",
+        "mirror of marks::link::CREWED: gx-blob is below gx-core \
+         (gx-scenario tests/blob_link_tag.rs holds them equal)",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
+        "0x7E99",
+        "mirror of marks::link::SADDLED: gx-blob is below gx-core \
+         (gx-scenario tests/blob_link_tag.rs holds them equal)",
+    ),
+    (
+        "gx-prog/src/spell.rs",
+        "0x7FBD",
+        "the link id of the card a gained ability is of, which marks::link::LINK_ORIGIN reads \
+         (gx-view has no gx-core edge)",
+    ),
+    (
+        "gx-prog/src/chosen.rs",
+        "0x7FC8",
+        "the views read what a permanent chose under a copy effect (GIVEN_CHOICE)",
+    ),
+    (
+        "gx-prog/src/spell.rs",
+        "0x7F4E",
+        "the views read whose copy an ability is of (MADE_UNLINKED)",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
+        "0x7FBD",
+        "mirror of marks::link::LINK_ORIGIN: gx-blob is below gx-core \
+         (gx-scenario tests/blob_link_tag.rs holds them equal)",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
+        "0x7E9A",
+        "mirror of marks::link::RESOLVED_ORIGIN: gx-blob is below gx-core \
+         (gx-scenario tests/blob_link_tag.rs holds them equal)",
+    ),
+    (
+        "gx-prog/src/enter.rs",
+        "0x7FA8",
+        "the link id of a pair, which marks::link::PAIRED reads (gx-view has no gx-core edge)",
+    ),
+    (
+        "gx-prog/src/enter.rs",
+        "0x7FC4",
+        "the link id of what created a token, which marks::link::CREATED_WITH reads (gx-view has no gx-core edge)",
+    ),
+    (
+        "gx-prog/src/enter.rs",
+        "0x7FC3",
+        "the link id of the damage a permanent has dealt, which marks::link::HAS_DEALT reads (gx-view has no gx-core edge)",
+    ),
+    (
+        "gx-prog/src/enter.rs",
+        "0x7FC0",
+        "the link id of the last turns' attackers, which marks::link::LAST_ATTACKS reads (gx-view has no gx-core edge)",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
+        "0x7FA8",
+        "mirror of marks::link::PAIRED: gx-blob is below gx-core \
          (gx-scenario tests/blob_link_tag.rs holds them equal)",
     ),
     (
@@ -259,9 +384,29 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "the table of counters a spell is given to enter with, which marks::link::ENTERS_WITH_CHARGE reads",
     ),
     (
+        "gx-prog/src/enter.rs",
+        "0x7FBB",
+        "the table of counters a spell is given to enter with, which marks::link::ENTERS_WITH_FINALITY reads",
+    ),
+    (
+        "gx-prog/src/enter.rs",
+        "0x7FC7",
+        "the table of counters a spell is given to enter with, which marks::link::ENTERS_WITH_UNDER reads",
+    ),
+    (
+        "gx-prog/src/enter.rs",
+        "0x7FBC",
+        "the mark of a spell that enters tapped, which marks::link::ENTERS_TAPPED reads",
+    ),
+    (
         "gx-prog/src/spell/tally.rs",
         "0x7E92",
         "the layout of the mark, which marks::link::OWN_ENTRY reads (gx-view has no gx-core edge)",
+    ),
+    (
+        "gx-prog/src/spell/tally.rs",
+        "0x7E96",
+        "the layout of the mark, which marks::link::COUNTERS_PUT reads (gx-view has no gx-core edge)",
     ),
     (
         "gx-prog/src/chosen.rs",
@@ -289,6 +434,26 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "the table of kept choices, which marks::link::CHOSEN_PLAYER reads",
     ),
     (
+        "gx-prog/src/chosen.rs",
+        "0x7FB5",
+        "the table of kept choices, which marks::link::CHOSEN_NAME reads",
+    ),
+    (
+        "gx-prog/src/chosen.rs",
+        "0x7F93",
+        "the table of kept choices, which marks::link::CHOSEN_NUMBER reads",
+    ),
+    (
+        "gx-prog/src/chosen.rs",
+        "0x7FBE",
+        "the table of kept choices, which marks::link::CHOSEN_CARD_TYPE reads",
+    ),
+    (
+        "gx-prog/src/chosen.rs",
+        "0x7FBF",
+        "the table of kept choices, which marks::link::CHOSEN_PARITY reads",
+    ),
+    (
         "gx-view/src/ce/riot.rs",
         "0x7F5C",
         "mirror of marks::link::RIOT: gx-view is below gx-core",
@@ -300,8 +465,8 @@ const ALLOWED: &[(&str, &str, &str)] = &[
     ),
     (
         "gx-view/src/ce/riot.rs",
-        "0x7F5F",
-        "mirror of marks::link::SUSPEND_HASTE: gx-view is below gx-core",
+        "0x7FB7",
+        "mirror of marks::link::ENTERED_KEYWORD: gx-view is below gx-core",
     ),
 ];
 
@@ -495,20 +660,24 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// No engine link id or inherent routine id is written as a number outside
-/// the registry (D-ARCH1: an id picked by grep is how two namespaces came to
-/// share one pool with nothing separating them).
-#[test]
-fn no_engine_id_is_written_outside_the_registry() {
-    // Cargo reads the tree; Bazel gets every crate's `src_files` as data
-    // (crates/gx-core/BUILD.bazel), found under its runfiles, so the scan runs in both.
-    let crates = match (
+/// The directory of the crates. Cargo reads the tree; Bazel gets every crate's `src_files` as data
+/// (crates/gx-core/BUILD.bazel), found under its runfiles, so a scan runs in both.
+fn crates_dir() -> PathBuf {
+    match (
         std::env::var_os("TEST_SRCDIR"),
         std::env::var_os("TEST_WORKSPACE"),
     ) {
         (Some(dir), Some(ws)) => Path::new(&dir).join(ws).join("crates"),
         _ => Path::new(env!("CARGO_MANIFEST_DIR")).join(".."),
-    };
+    }
+}
+
+/// No engine link id or inherent routine id is written as a number outside
+/// the registry (D-ARCH1: an id picked by grep is how two namespaces came to
+/// share one pool with nothing separating them).
+#[test]
+fn no_engine_id_is_written_outside_the_registry() {
+    let crates = crates_dir();
     let mut files = Vec::new();
     let mut dirs: Vec<PathBuf> = std::fs::read_dir(&crates)
         .expect("crates dir")
@@ -579,23 +748,31 @@ fn the_attack_count_id_gx_prog_restates_is_the_registry_id() {
         gx_prog::spell::TARGETED_TURN,
         gx_core::marks::link::TARGETED_TURN
     );
+    assert_eq!(
+        gx_prog::spell::DONE_THIS_TURN,
+        gx_core::marks::link::DONE_THIS_TURN
+    );
 }
 
 /// Engine ids the turn sweep frees with their object without being in
 /// `OBJECT_MARKS`: `chosen::is_mark_record`'s.
-const CHOSEN_SWEPT: [u16; 12] = [
+const CHOSEN_SWEPT: [u16; 16] = [
     link::CHOSEN_PLAYER,
+    link::CHOSEN_NAME,
+    link::CHOSEN_NUMBER,
+    link::CHOSEN_CARD_TYPE,
+    link::CHOSEN_PARITY,
     link::CHOSEN_SIZE,
     link::CHOSEN_TYPE,
     link::CHOSEN_COLOUR,
     link::CHOSEN_WORD,
     link::RIOT,
-    link::REVEAL,
     link::UNLEASH,
     link::DEVOUR,
     link::AMPLIFY,
     link::TRIBUTE,
     link::MADE_UNLINKED,
+    link::GIVEN_CHOICE,
 ];
 
 /// Engine ids not freed by the turn sweep's object rule, each with the reason
@@ -606,9 +783,16 @@ const NOT_SWEPT: &[(u16, &str)] = &[
     (link::RING_LEVEL, "retired, never written"),
     (link::ENTRY_COPY, "staged, taken out by the entry stage"),
     (link::ENTER_PRICE, "staged, taken out by the entry stage"),
+    (link::COUNTER_CHOICE, "staged, taken out by the entry stage"),
+    (link::ENTERS_UNDER, "staged, taken out by the entry stage"),
+    (
+        link::ENTERS_WHEN,
+        "staged, taken out as the object's entry is settled",
+    ),
     (link::HELD, "its delayed record frees it (trigger::held)"),
     (link::PLAY_PERMIT, "the exile permit sweep frees it"),
     (link::EXERT, "the untap step frees it"),
+    (link::PAIRED, "control::pairs frees it as the pair ends"),
     (
         link::SPLICE.0,
         "owned by the spell, cleared as its part starts",
@@ -665,6 +849,21 @@ fn the_link_a_full_pool_gives_up_is_the_registrys() {
     );
 }
 
+/// The link whose owner may be gone as it is written, for a permission over the cards that object exiled.
+#[test]
+fn the_permission_link_of_a_gone_source_is_the_registrys() {
+    assert_eq!(
+        gx_state::event::emit::PLAY_PERMIT_LINK,
+        gx_core::marks::link::PLAY_PERMIT
+    );
+}
+
+/// The link of the cards that the end of the game reveals in exile (CR 702.143f).
+#[test]
+fn the_link_of_a_foretold_card_is_the_registrys() {
+    assert_eq!(gx_state::event::emit::FORETOLD_LINK, gx_core::marks::link::FORETOLD);
+}
+
 /// The ids `gx_view::seat_view::PUBLIC_LINKS` restates are the registry's, and
 /// every kind that gives a play permission when its blank value (seat 0, turn
 /// 0) is read is among them: a blanked permit would offer a card to seat 0 and
@@ -703,4 +902,61 @@ fn public_links_are_the_registry_ids() {
     ] {
         assert!(!link_is_public(id), "{id:#x}");
     }
+}
+
+/// The places of `gx-core` that make an `AddCounters` row: how many each file has, and how many of them say
+/// that no effect puts the counters (CR 614.16). A new place adds its line here and answers the question.
+/// `costs/counters.rs` has a probe beside the row that says it, and `costs/loyalty.rs` a probe beside a row
+/// that is named there.
+const PUTS_COUNTERS: &[(&str, usize, usize)] = &[
+    ("act/entering.rs", 1, 0),
+    ("act/entering/turn.rs", 1, 0),
+    ("act/points.rs", 1, 1),
+    ("act/toxic.rs", 2, 2),
+    ("control/activate/costs/counters.rs", 2, 1),
+    ("control/activate/costs/energy.rs", 1, 1),
+    ("control/activate/costs/event.rs", 1, 1),
+    ("control/activate/costs/loyalty.rs", 2, 0),
+    ("control/choose/object.rs", 1, 0),
+    ("control/resolve/levels.rs", 1, 0),
+    ("control/step/lore.rs", 1, 1),
+    ("exec/counters.rs", 1, 0),
+    ("exec/library.rs", 1, 0),
+    ("exec/seat_ops.rs", 3, 0),
+    ("replace/body.rs", 3, 0),
+    ("replace/counters.rs", 1, 0),
+];
+
+/// Whether `line` names `AddCounters` as the kind of a row it makes, and not as one it compares with.
+fn makes_counters(line: &str) -> bool {
+    let code = line.split("//").next().unwrap_or("").trim();
+    let kind = code.trim_end_matches(',').rsplit(' ').next();
+    let alone = code.split(' ').count() == 1 || code.contains("=> ");
+    (alone && matches!(kind, Some("K::AddCounters" | "EventKind::AddCounters")))
+        || code.split("Event::new(").skip(1).any(|rest| {
+            rest.split(',').next().is_some_and(|k| k.ends_with("AddCounters"))
+        })
+}
+
+/// CR 614.16: "if an effect would put counters" is not about a cost, a turn-based action or damage, and
+/// a row that says nothing reads as an effect's. So every place that makes one is counted.
+#[test]
+fn every_place_that_puts_counters_says_whether_an_effect_does() {
+    let root = crates_dir().join("gx-core/src");
+    let mut files = Vec::new();
+    rust_files(&root, &mut files);
+    let mut got = Vec::new();
+    for p in &files {
+        let name = p.strip_prefix(&root).expect("under src").to_string_lossy().into_owned();
+        let src = std::fs::read_to_string(p).expect("source file");
+        let places = src.lines().filter(|l| makes_counters(l)).count();
+        let said = src.matches("with_cause(NOT_BY_EFFECT)").count();
+        if (places, said) != (0, 0) && !name.ends_with("tests.rs") {
+            got.push((name, places, said));
+        }
+    }
+    got.sort();
+    let mut want: Vec<_> = PUTS_COUNTERS.iter().map(|&(n, a, b)| (n.to_string(), a, b)).collect();
+    want.sort();
+    assert_eq!(got, want);
 }

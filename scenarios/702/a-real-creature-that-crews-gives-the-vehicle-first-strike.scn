@@ -1,0 +1,47 @@
+# Four seats. A creature (dde61c4c-1815-45b3-9e68-3097c28c363c) crews a Vehicle, which gains first strike.
+scenario a-real-creature-that-crews-gives-the-vehicle-first-strike
+cites 702.122b
+source cr-rule 702.122b
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Shiftg" oracle dde61c4c-1815-45b3-9e68-3097c28c363c
+def "Card Wagon" oracle 0f1ada92-538b-40cb-9bf3-5c415f5325e6
+
+[setup]
+card p1 battlefield "Card Shiftg" as @c
+card p1 battlefield "Card Wagon" as @x
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x
+p1 choose @c
+
+[expect]
+tapped @c
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+has-keyword @x first-strike
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+has-keyword @x first-strike

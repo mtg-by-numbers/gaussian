@@ -1,0 +1,39 @@
+# The target of a loyalty ability of a planeswalker (Oracle id 781162c4-9c0f-436c-b9a5-214e60e009e4) leaves
+# and comes back before combat. It is another object, so the delayed trigger does not follow it: it deals
+# damage and stays (CR 603.7c, 400.7).
+scenario a-real-creature-that-left-and-came-back-stays-when-it-deals-damage
+cites 603.7c 400.7
+source cr-rule 603.7c
+seats 3
+format commander
+tag delayed damage hand planeswalker oracle multiplayer
+def "Card A" oracle 781162c4-9c0f-436c-b9a5-214e60e009e4
+def "Swift Cat" oracle 695ebb35-55fd-4ed1-8cbe-e3fc1223115b
+
+[setup]
+card p1 battlefield "Card A" as @s counter loyalty 4
+card p1 battlefield "Swift Cat" as @a
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s ability 0 target @a
+p1 pass
+p2 pass
+p3 pass
+p1 op MOVE @a exile
+p1 op MOVE @a battlefield
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p1 attack @a p2
+p1 pass-to p1 main2
+
+[expect]
+life p2 38
+zone @a battlefield
+stack 0

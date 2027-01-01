@@ -1,0 +1,54 @@
+# Only the creature cards that this Saga exiled come back, face down, under its controller (CR 607.2a, 708.3).
+scenario a-real-saga-puts-the-creature-cards-it-exiled-face-down
+cites 708.3 607.2a
+source cr-rule 708.3
+seats 4
+format commander
+tag face-down oracle multiplayer
+def "Tale" oracle f2bf5014-677a-4880-b926-d93457348bdc
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p2 library "Bear" as @a
+card p2 library "Wood" as @b
+card p2 exile "Bear" as @other
+card p1 battlefield "Tale" as @s counter lore 1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 draw
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a exile
+zone @b exile
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-down @a
+controller @a p1
+stats @a 2 2
+subtype @a Cyberman
+zone @b exile
+zone @other exile

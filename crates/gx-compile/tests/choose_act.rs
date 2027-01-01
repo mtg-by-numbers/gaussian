@@ -238,9 +238,10 @@ fn each_player_picks_one_list_per_kind_and_the_rest_is_sacrificed() {
     // sacrifice (cause 2) with one `MOVE_SET` (opcode 86).
     assert_eq!(got.matches("opcode: 50,").count(), 2, "{got}");
     assert_eq!(got.matches("opcode: 86, modes: 21, a: 2, b: 3, c: 2").count(), 1, "{got}");
-    // One `FOR_EACH_SEAT` (opcode 8) holds both picks, each by the loop's seat.
+    // One `FOR_EACH_SEAT` (opcode 8) holds both picks, each by the loop's seat plus a constant: the count,
+    // and the set the players before picked, which the player is shown (CR 101.4, 608.2d).
     assert_eq!(got.matches("opcode: 8,").count(), 1, "{got}");
-    assert_eq!(got.matches("opcode: 19, modes: 16, a: 1, b: 0, c: 256").count(), 2, "{got}");
+    assert_eq!(got.matches("opcode: 19, modes: 32, a: 1, b: 0").count(), 2, "{got}");
 }
 
 #[test]
@@ -293,14 +294,43 @@ fn each(seats: EachSeats, chooser: EachChooser) -> Body {
     )
 }
 
-/// The opponent picks at its own seat, the greatest power is read at that seat,
-/// and the picks are one batch.
+/// The opponent picks at its own seat, the greatest power is read at that seat, below 0 too (the fold
+/// starts under every size, CR 107.1b), and the picks are one batch.
 #[test]
 fn each_opponent_chooses_in_a_seat_loop_and_the_picks_are_one_batch() {
     same(
         &each(EachSeats::Opponents, EachChooser::Seat),
-        "SET_OP #0, #0, #0\nFOR_EACH_SEAT r0, #1, #14\nLOAD r1, #0\nFOR_EACH_OBJ r2, #0, #11\nGET r4, r2, #4\nEQ r5, r4, r0\nJUMP_IF r5, #8\nJUMP #10\nGET r3, r2, #1\nMAX r1, r1, r3\nNEXT #3\nCHOOSE_OBJ r1, #10, r0\nSET_OP #0, #1, #2\nNEXT #1\nBATCH_OPEN\nFOR_EACH_IN r0, #0, #18\nDESTROY r0\nNEXT #15\nBATCH_CLOSE\nRET",
+        "SET_OP #0, #0, #0\nFOR_EACH_SEAT r0, #1, #20\nLOAD r1, #0\nSUB r1, r1, #32767\nLOAD r2, r1\nFOR_EACH_OBJ r3, #0, #13\nGET r5, r3, #4\nEQ r6, r5, r0\nJUMP_IF r6, #10\nJUMP #12\nGET r4, r3, #1\nMAX r2, r2, r4\nNEXT #5\nEQ r1, r2, r1\nJUMP_IF_NOT r1, #16\nLOAD r2, #0\nADD r3, r0, k26\nCHOOSE_OBJ r1, #10, r3\nSET_OP #0, #1, #2\nNEXT #1\nBATCH_OPEN\nFOR_EACH_IN r0, #0, #24\nDESTROY r0\nNEXT #21\nBATCH_CLOSE\nRET",
     );
+}
+
+/// "Destroy each creature your opponents control with power greater than the greatest power among
+/// creatures you control": two different sets. With none of yours the number is 0 (CR 107.2), and
+/// with only negative sizes it keeps its sign (CR 107.1b).
+#[test]
+fn a_size_is_compared_with_0_when_the_other_set_is_empty() {
+    let of = |r: Relation, more: Vec<Filter>| ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(
+            [Filter::Permanent, Filter::Type(CardType::Creature), Filter::Controller(r)]
+                .into_iter()
+                .chain(more)
+                .collect(),
+        ),
+    };
+    let most = Expr::Most(Prop::Power, of(Relation::You, Vec::new()));
+    let over = Filter::Compare(Prop::Power, Cmp::Gt, Value::Expr(Box::new(most)));
+    let b = body(Vec::new(), vec![Effect::Destroy(of(Relation::Opponent, vec![over]))]);
+    let ops = routine::compile(&b, &Subtypes::default()).expect("compiles").ops;
+    let mut asm = String::new();
+    gx_prog::op::disassemble(&ops, &mut asm).expect("disassembles");
+    let l: Vec<&str> = asm.lines().collect();
+    let end = l.iter().position(|x| x.contains("NEXT")).expect("the fold's loop");
+    assert!(l[..end].iter().any(|x| x.contains("SUB")), "starts below every size: {asm}");
+    assert!(l[end + 1].contains("EQ"), "{asm}");
+    assert!(l[end + 2].contains("JUMP_IF_NOT"), "{asm}");
+    assert!(l[end + 3].contains("LOAD") && l[end + 3].ends_with("#0"), "{asm}");
 }
 
 /// The controller picks one for each opponent offset, exactly one each.

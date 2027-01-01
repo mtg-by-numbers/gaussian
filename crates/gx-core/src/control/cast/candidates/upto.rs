@@ -15,6 +15,8 @@
 //! Cost: a spell or ability whose mask is 0 reads it only where a target has
 //! no candidate, or at a later target of a stack object's listing.
 
+use gx_prog::filter::{atom, cmp};
+use gx_prog::spell::Target;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -55,6 +57,17 @@ pub(crate) fn has_required_distinct_in(mask: u16, range: core::ops::Range<usize>
     (((mask >> 8) & !mask) & rmask) != 0
 }
 
+/// One past the last target of the word an amount is divided over (CR 601.2d), for a spell or
+/// ability with no modes and up-to mask `mask`: that word is the first and has optional places, so
+/// what follows the last optional one is of another word ("any number of targets. Tap two target
+/// permanents"), which takes no share and may name the same target again (CR 115.3). 8 when no place is optional.
+pub(crate) fn divided_end(mask: u16) -> usize {
+    match mask as u8 {
+        0 => 8,
+        m => 8 - m.leading_zeros() as usize,
+    }
+}
+
 /// One past the last target of the word of target `i`, among `n` targets.
 pub(crate) fn word_end(mask: u16, i: usize, n: usize) -> usize {
     let mut j = i + 1;
@@ -88,7 +101,57 @@ pub(crate) fn mask_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     me: u16,
 ) -> u16 {
-    routine_of(cx, me).map_or(0, |r| cx.env.derive.prog.up_to_targets(r))
+    let Some(r) = routine_of(cx, me) else {
+        return 0;
+    };
+    let prog = cx.env.derive.prog;
+    let s = cx.g.regions().slots.get(usize::from(me)).copied();
+    match s.and_then(|s| {
+        Some((
+            crate::control::resolve::effect_of(prog, &s)?,
+            s.controller(),
+        ))
+    }) {
+        Some((t, by)) => mask(cx, (t.targets, r), by),
+        None => prog.up_to_targets(r),
+    }
+}
+
+/// The up-to mask of `specs`, the targets of `routine` that `by` chooses. A place for what one
+/// opponent controls ([`atom::SEAT_OFFSET`]: "for each player, target ... that player controls") asks
+/// for nothing where no such player is in the game (CR 601.2c, 800.4a), so it may be left empty.
+pub(crate) fn mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (specs, routine): (&[Target], u16),
+    by: u8,
+) -> u16 {
+    let mut m = cx.env.derive.prog.up_to_targets(routine);
+    for (i, t) in specs.iter().take(8).enumerate() {
+        let of = t.filter.atoms.iter().take(usize::from(t.filter.atoms_n));
+        for a in of.filter(|a| a.kind == atom::SEAT_OFFSET && a.cmp == cmp::EQ) {
+            if absent(cx.g, by, a.value) {
+                m |= 1 << i;
+            }
+        }
+    }
+    m
+}
+
+/// Whether the table has no player `offset` seats after `by`.
+fn absent<G: GameStore>(g: &mut G, by: u8, offset: i16) -> bool {
+    let n = crate::exec::seats(g);
+    // Engine point (CR 601.2c, 800.4a): wrong, a place of a player who is not there must be filled.
+    if gx_state::mutant::on("absent-player-target-asked") {
+        return false;
+    }
+    let seat = |o: usize| ((usize::from(by) + o) % n.max(1)) as u8;
+    usize::try_from(offset).map_or(true, |o| o >= n || crate::exec::each::left(g, seat(o)))
+}
+
+/// Engine point (CR 601.2c, 115.3): wrong, a pick of a word, places or a run, may be one that the word has.
+#[inline]
+pub(in crate::control::cast) fn may_repeat() -> bool {
+    gx_state::mutant::on("up-to-target-may-repeat")
 }
 
 /// The targets stack object `me` chose earlier in the word of target `i`,
@@ -99,7 +162,7 @@ pub(crate) fn taken<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     i: usize,
 ) -> Option<([u32; 8], usize)> {
     let mask = mask_of(cx, me);
-    if !continues(mask, i) || gx_state::mutant::on("up-to-target-may-repeat") {
+    if !continues(mask, i) || may_repeat() {
         return None;
     }
     let mut lo = i;

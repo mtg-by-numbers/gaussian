@@ -1,0 +1,69 @@
+# Four seats. CR 603.3, 113.7a: a real {1}{B}{R}{G} 3/4 legendary Warlock
+# (Oracle id 5a9baafb-bffd-4e28-bbe1-b4154cd86bf3) triggers at its controller's
+# upkeep so each player draws two cards. It does not trigger on an opponent's
+# upkeep, and when an opponent destroys it in response to its upkeep trigger,
+# all four players still draw two cards each on resolution.
+scenario real-std-upkeep-each-player-draws-two-5a9baafb-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle trigger upkeep draw source-gone multiplayer
+def "Stand-in Warlock" oracle 5a9baafb-bffd-4e28-bbe1-b4154cd86bf3
+def "Stand-in Doom" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Stand-in Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Warlock" as @war
+card p2 battlefield "Stand-in Bog" as @b1
+card p2 battlefield "Stand-in Bog" as @b2
+card p2 battlefield "Stand-in Bog" as @b3
+card p2 battlefield "Stand-in Bog" as @b4
+card p2 battlefield "Stand-in Bog" as @b5
+card p2 hand "Stand-in Doom" as @doom
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 upkeep
+priority p2
+
+[expect]
+stack 0
+
+[actions]
+p2 pass-to p1 upkeep
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 activate @b4 ability 0
+p2 activate @b5 ability 0
+p2 cast @doom target @war pay @b1 pay @b2 pay @b3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @war graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 2
+count p2 hand 3
+count p3 hand 3
+count p4 hand 3

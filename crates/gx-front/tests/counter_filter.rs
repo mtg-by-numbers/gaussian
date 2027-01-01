@@ -9,6 +9,7 @@ gx_alloc::install!();
 
 use gx_front::json::{Value, parse};
 use gx_front::lower::filter::filter;
+use gx_ir::effect::Counter;
 use gx_ir::filter::Filter;
 use gx_ir::value::{Cmp, Value as Num};
 
@@ -23,7 +24,7 @@ fn lower(kind: &str, comparison: &str, value: &str) -> Result<Filter, String> {
 const FOUR: &str = r#"{"kind":"Constant","args":4}"#;
 const ZERO: &str = r#"{"kind":"Constant","args":0}"#;
 
-fn counters(kind: u8, cmp: Cmp, n: i32) -> Filter {
+fn counters(kind: Counter, cmp: Cmp, n: i32) -> Filter {
     Filter::Counters {
         kind,
         cmp,
@@ -36,11 +37,11 @@ fn counters(kind: u8, cmp: Cmp, n: i32) -> Filter {
 fn a_named_kind_lowers_to_its_id() {
     assert_eq!(
         lower(r#"{"Named":"PageCounter"}"#, "GreaterOrEqual", FOUR),
-        Ok(counters(6, Cmp::Ge, 4))
+        Ok(counters(Counter::Page, Cmp::Ge, 4))
     );
     assert_eq!(
         lower(r#"{"Named":"StunCounter"}"#, "Equal", FOUR),
-        Ok(counters(5, Cmp::Eq, 4))
+        Ok(counters(Counter::Stun, Cmp::Eq, 4))
     );
 }
 
@@ -49,11 +50,11 @@ fn a_named_kind_lowers_to_its_id() {
 fn a_power_toughness_pair_lowers_to_its_id() {
     assert_eq!(
         lower(r#"{"PowerToughness":[1,1]}"#, "Greater", ZERO),
-        Ok(counters(1, Cmp::Gt, 0))
+        Ok(counters(Counter::PlusOne, Cmp::Gt, 0))
     );
     assert_eq!(
         lower(r#"{"PowerToughness":[-1,-1]}"#, "GreaterOrEqual", FOUR),
-        Ok(counters(2, Cmp::Ge, 4))
+        Ok(counters(Counter::MinusOne, Cmp::Ge, 4))
     );
 }
 
@@ -62,9 +63,9 @@ fn a_power_toughness_pair_lowers_to_its_id() {
 fn no_kind_counts_every_kind() {
     assert_eq!(
         lower("null", "Greater", ZERO),
-        Ok(counters(0xff, Cmp::Gt, 0))
+        Ok(counters(Counter::EachKind, Cmp::Gt, 0))
     );
-    assert_eq!(lower("null", "Equal", ZERO), Ok(counters(0xff, Cmp::Eq, 0)));
+    assert_eq!(lower("null", "Equal", ZERO), Ok(counters(Counter::EachKind, Cmp::Eq, 0)));
 }
 
 /// Every comparison a card uses maps to its own `Cmp`.
@@ -78,29 +79,29 @@ fn each_comparison_maps() {
         ("Greater", Cmp::Gt),
         ("GreaterOrEqual", Cmp::Ge),
     ] {
-        assert_eq!(lower(k, name, FOUR), Ok(counters(1, cmp, 4)), "{name}");
+        assert_eq!(lower(k, name, FOUR), Ok(counters(Counter::PlusOne, cmp, 4)), "{name}");
     }
 }
 
-/// An even/odd match, a kind with no id and a power pair that is not a
+/// An even/odd match of one kind (CR 122.1), a kind with no id and a power pair that is not a
 /// counter kind refuse, each by its own name.
 #[test]
 fn what_has_no_atom_refuses() {
     let k = r#"{"PowerToughness":[1,1]}"#;
-    let same = lower(k, "SameParity", ZERO).expect_err("an even/odd count has no atom");
-    assert!(same.contains("counter comparison"), "{same}");
+    let same = lower(k, "SameParity", ZERO).expect_err("an even/odd count of one kind has no atom");
+    assert_eq!(same, "shape:counter parity kind");
     assert_eq!(
         lower(r#"{"Named":"TicketCounter"}"#, "Greater", ZERO),
-        Err("CounterName::TicketCounter".into())
+        Err("shape:player counter filter".into())
     );
     // CR 122.1c: a shield counter has an id, so a filter counts it.
     assert_eq!(
         lower(r#"{"Named":"ShieldCounter"}"#, "Greater", ZERO),
-        Ok(counters(7, Cmp::Gt, 0))
+        Ok(counters(Counter::Shield, Cmp::Gt, 0))
     );
     assert_eq!(
         lower(r#"{"PowerToughness":[0,-1]}"#, "Greater", ZERO),
-        Ok(counters(0x76, Cmp::Gt, 0))
+        Ok(counters(Counter::Pt(0x76), Cmp::Gt, 0))
     );
     assert_eq!(
         lower(r#"{"PowerToughness":[3,3]}"#, "Greater", ZERO),
@@ -118,7 +119,7 @@ fn the_announced_x_lowers_as_a_value() {
             r#"{"kind":"AnnouncedX"}"#
         ),
         Ok(Filter::Counters {
-            kind: 1,
+            kind: gx_ir::effect::Counter::PlusOne,
             cmp: Cmp::Lt,
             value: Num::X
         })

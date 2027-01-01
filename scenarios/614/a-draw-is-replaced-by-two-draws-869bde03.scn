@@ -1,0 +1,24 @@
+scenario a-draw-is-replaced-by-two-draws-869bde03
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 869bde03-8813-43a9-9df5-a21c62511b4b
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p1 draw
+
+[expect]
+count p1 hand 2
+count p1 library 6

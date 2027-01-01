@@ -1,0 +1,42 @@
+# Four seats. p1 controls a real enchantment (Oracle id dc1711cf-c62b-436b-ba35-56bef8ef14d0)
+# with an {X}{R} card on top of p1's library (mana value 1 off the stack, CR 202.3e).
+# Revealing it makes each opponent lose 1 life.
+scenario a-real-end-step-reveal-top-x-card-causes-one-life-loss
+cites 608.2h 701.20a
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger reveal life oracle multiplayer
+def "Dark Revelation" oracle dc1711cf-c62b-436b-ba35-56bef8ef14d0
+def "Flare Bolt" oracle 00cfbea0-e862-468b-90d5-7478eb9847c0
+
+[setup]
+card p1 battlefield "Dark Revelation" as @ench
+card p1 library "Flare Bolt" as @top
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+known @top p1
+known @top p2
+known @top p3
+known @top p4
+life p1 40
+life p2 39
+life p3 39
+life p4 39

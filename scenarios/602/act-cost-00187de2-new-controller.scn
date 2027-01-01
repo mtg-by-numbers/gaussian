@@ -1,0 +1,35 @@
+# CR 602.2b, 601.2f, 701.46a: p2 controls p1's 00187de2; p2's 1 instant in graveyard (not p1's 5) sets the cost to {6}{U}.
+scenario act-cost-00187de2-new-controller
+cites 602.2b 601.2f 701.46a
+source cr-rule 602.2b
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle 00187de2-bc48-4137-97d8-a9a0fafc76c1
+def "Plain Spell One" oracle 0544b707-ec67-43e3-a25d-fd7005ab673d
+
+[setup]
+card p1 battlefield "Cost Subject" as @src controller p2
+card p1 graveyard "Plain Spell One" x 5
+card p2 graveyard "Plain Spell One"
+mana p2 {6}{U}
+turn p2 main1
+priority p2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+offered activate @src 0
+
+[actions]
+p2 activate @src
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+pool p2 0
+counter @src +1/+1 4

@@ -1,0 +1,59 @@
+# A real instant (Oracle id fcea912b-58b1-4068-ac4d-1bc89aa7f33c) costs {2} less if it targets a
+# creature spell: {U}{U}. The red instant beside it is no choice with two mana.
+scenario a-real-scatter-costs-less-for-a-creature-spell
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag casting oracle multiplayer
+def "Evidence Stand-in" oracle fcea912b-58b1-4068-ac4d-1bc89aa7f33c
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Spark" oracle 1a6e8369-241f-4ddc-b4cd-a974d6b689a7
+def "Plain Bolt" oracle 1dc816b5-8918-4a0c-bb10-74abe579a98c
+
+[setup]
+card p2 hand "Plain Spark" as @body
+card p3 hand "Plain Bolt" as @red
+card p1 hand "Evidence Stand-in" as @spell
+card p1 battlefield "Ash Bear" as @bear
+mana p2 {R}{R}{R}{R}{R}
+mana p3 {R}{R}{R}{R}{R}
+mana p1 {U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @body
+p2 pass
+p3 cast @red target @bear
+p3 pass
+p4 pass
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+
+[expect]
+offered target @body
+not-offered target @red
+
+[actions]
+p1 choose target @body
+
+[expect]
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @body graveyard

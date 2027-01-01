@@ -1,0 +1,53 @@
+# Four seats. A real 0/3 makes its base power equal to a target creature's power as it resolves (Oracle id d5a4edda),
+# for good: 6 of a 6/4 makes it 6/3, its own +1/+1 counter 7/4, and it stays when the 6/4 grows or is gone. A target of
+# power -1 makes it -1, not 0 (CR 107.1b). The base toughness is never touched.
+scenario a-real-base-power-alone-becomes-a-targets-power-and-stays
+cites 613.4c
+source cr-rule 613.4c
+seats 4
+format commander
+tag trigger count oracle multiplayer
+def "Stand-in Beast" oracle d5a4edda-fb04-43fa-8e0e-cc9f19b0776b
+def "Ivory Wurm" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Stand-in Snake" oracle 72074972-418d-4dce-83cf-ce8cf310fc42
+
+[setup]
+card p1 battlefield "Stand-in Beast" as @c counter +1/+1 1
+card p2 battlefield "Ivory Wurm" as @w
+card p2 battlefield "Stand-in Snake" as @s counter -1/-1 2
+mana p1 {U}{U}{2}
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @c 7 4
+
+[actions]
+p1 op ADD_COUNTERS @w +1/+1 1
+
+[expect]
+stats @w 7 5
+stats @c 7 4
+
+[actions]
+p1 op DESTROY @w
+p1 activate @c target @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @s -1 1
+stats @c 0 4

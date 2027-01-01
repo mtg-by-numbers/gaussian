@@ -23,11 +23,11 @@ use crate::record::Pins;
 use crate::session::{N, Setup, VERSION};
 use crate::wire::{self, Value};
 
-/// Cards in one deck at most, commanders included: the four-seat store
+/// Cards in one deck at most, commanders included and Attractions not (`deck::count`): the four-seat store
 /// keeps 160 slots per seat (100 for the deck, the rest for tokens and
 /// copies; `store::SLOTS_PER_SEAT`).
 pub const DECK_MAX: usize = 100;
-/// Distinct names in one deck list at most.
+/// Lines in one deck list at most, its Attractions included.
 pub const LINES_MAX: usize = DECK_MAX + 8;
 
 /// What the server needs to make games from tables: the program, its card
@@ -354,12 +354,17 @@ pub fn read_deck<P>(lobby: &Lobby<P>, format: u8, v: &Value) -> Result<Checked, 
         .into_iter()
         .map(|(n, _)| id(n).map(CardId))
         .collect::<Result<_, _>>()?;
-    let total = main.iter().fold(commanders.len(), |t, e| {
-        t.saturating_add(usize::from(e.count))
-    });
-    if total > DECK_MAX {
+    let lines = main.iter().map(|e| (e.card, u32::from(e.count)));
+    let n =
+        deck::count(&lobby.facts, commanders.len(), lines).map_err(|e| format!("deck: {e:?}"))?;
+    if !n.fits(DECK_MAX as u32) {
+        let (size, own, most) = (
+            n.size,
+            n.attractions.saturating_add(n.sheets),
+            deck::ATTRACTIONS_MAX,
+        );
         return Err(format!(
-            "deck: {total} cards; this server holds at most {DECK_MAX}"
+            "deck: {size} cards, {own} Attractions and sticker sheets; this server holds at most {DECK_MAX} and {most}"
         ));
     }
     let d = Deck {
@@ -378,8 +383,8 @@ pub fn read_deck<P>(lobby: &Lobby<P>, format: u8, v: &Value) -> Result<Checked, 
     })
 }
 
-/// The setup of a table whose every seat holds a deck, with `seed`.
-pub fn setup(t: &Table, seed: u64) -> Option<Setup> {
+/// The setup of a table whose every seat holds a deck, with `seed` and `mask`.
+pub fn setup(t: &Table, seed: u64, mask: u64) -> Option<Setup> {
     let decks: Vec<&Checked> = t.decks.iter().flatten().collect();
     if decks.len() != N {
         return None;
@@ -391,6 +396,7 @@ pub fn setup(t: &Table, seed: u64) -> Option<Setup> {
         life: u32::from(row.life(N as u8)),
         format: t.format,
         seed,
+        mask,
         autopay: t.autopay,
         start_choice: t.start_choice,
         deal: t.deal.clone(),

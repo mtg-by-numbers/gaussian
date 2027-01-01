@@ -1,0 +1,51 @@
+# Four seats. CR 606.2, 606.3: a real blue planeswalker (Oracle id
+# cbd483b5-5554-43ed-a729-535d01b0d5d3) has a +1 loyalty ability that draws a
+# card then discards a card. Activating adds a loyalty counter immediately,
+# uses the stack, prevents another loyalty activation that turn, and on
+# resolution draws the top card and lets its controller discard an older card.
+scenario real-std-walker-plus-one-loot-once-cbd483b5-a1
+cites 606.2 606.3
+source cr-rule 606.2
+seats 4
+format commander
+tag oracle planeswalker loyalty loot multiplayer
+def "Stand-in Walker" oracle cbd483b5-5554-43ed-a729-535d01b0d5d3
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @pw counter loyalty 3
+card p1 hand "Stand-in Bear" as @old
+card p1 library "Stand-in Bolt" as @top
+card p1 library "Filler Card" x 7
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @pw ability 0
+
+[expect]
+counter @pw loyalty 4
+count p1 stack 1
+not-offered activate @pw 0
+not-offered activate @pw 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @old
+
+[expect]
+zone @old graveyard
+zone @top hand
+not-offered activate @pw 0

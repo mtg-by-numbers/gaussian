@@ -1,0 +1,56 @@
+# Four seats. A permanent of p1 takes 1 life from each opponent of p1 for each creature that attacks
+# them, whoever controls it (CR 508.3a). p2 attacks p3 twice, p1 and a planeswalker of p4: p3 loses
+# 2, one for each creature, and nobody else.
+scenario a-real-attack-on-one-of-your-opponents-costs-that-player-life
+cites 508.3a
+source cr-rule 508.3a
+seats 4
+format commander
+tag combat attack trigger oracle multiplayer
+def "Grave Mage" oracle 7264d3b3-fd46-4ea3-a85d-f0b068c331ad
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Timber Guide" oracle 04f2c320-dfcc-440a-9e24-3c2083d74e7c
+
+[setup]
+card p1 battlefield "Grave Mage"
+card p2 battlefield "Field Hound" as @a
+card p2 battlefield "Field Hound" as @b
+card p2 battlefield "Field Hound" as @c
+card p2 battlefield "Field Hound" as @d
+card p4 battlefield "Timber Guide" as @walker counter loyalty 5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat number 3
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a p3
+p2 attack @b p3
+p2 attack @c p1
+p2 attack @d @walker
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 order 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 40
+life p2 40
+life p3 38
+life p4 40

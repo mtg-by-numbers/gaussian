@@ -22,12 +22,14 @@ use gx_prog::subtype_kinds::ty::ARTIFACT;
 use gx_state::event::{EmitStore, Event, EventKind as K, designation, emit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d04_control_stack::FramePriority;
 use gx_state::store::d06_layers::ChEntry;
+use gx_state::store::d11_copy_faces::Patch;
 use gx_state::zone::{self, status};
 use gx_view::ce::part::{Program, static_cond};
 use gx_view::chars::{self, ch_flag};
-use gx_view::derive::{Buffer, PullCx, Source, ViewId};
+use gx_view::derive::{Buffer, PullCx, Source, View, ViewId};
 use gx_view::sba_cand;
 
 use super::priority::flag as prio_flag;
@@ -136,10 +138,33 @@ fn gains<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &D, prog: &dyn Progra
             *gives |= face_gives(prog, card, face);
         }
     }
+    if gx_state::event::emit::patch::any_part(f.patches_free) {
+        merged_gives((prog, f.patches, &v), permanents(), &mut gives);
+    }
     for (need, gives) in need.iter_mut().zip(&gives) {
         *need &= gives;
     }
     need
+}
+
+/// Adds to `gives`, a byte for each seat, what the components under the top of each merged permanent give
+/// (CR 702.140e).
+#[cold]
+#[inline(never)]
+fn merged_gives<'a>(
+    (prog, patches, v): (&dyn Program, &[Patch], &View<'_>),
+    permanents: impl Iterator<Item = (usize, &'a Slot, Option<ChEntry>, usize)>,
+    gives: &mut [u8; 8],
+) {
+    let at = (chars::copies(v.ce_orders), patches);
+    for (si, slot, ch, ctl) in permanents {
+        if ch.is_none_or(|e| e.flags & ch_flag::LOST_ALL == 0)
+            && let Some(gives) = gives.get_mut(ctl)
+        {
+            chars::lower_ability_faces(prog, at, slot, v.chars, si)
+                .for_each(|(card, face)| *gives |= face_gives(prog, card, face));
+        }
+    }
 }
 
 /// How often a permanent counts for storied: once if it is an artifact, legendary or a Saga

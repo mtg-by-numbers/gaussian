@@ -37,7 +37,7 @@ impl World {
     /// a search's dealt world and a seat view hold them.
     fn redact(&mut self, seat: u8) {
         let slots = self.g.slots;
-        gx_view::seat_view::redact_links(&mut self.g.links, &slots, seat, 4);
+        gx_view::seat_view::redact_links(&mut self.g.links, (&slots, &self.g.seat_facts), seat, 4);
     }
 }
 

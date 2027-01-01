@@ -13,7 +13,7 @@ use super::{Entry, pt, trial};
 use crate::ce::part::{Op, Part, Program, layer};
 use crate::ce::{self, NO_RECORD};
 use crate::chars::{Walk, colours};
-use crate::derive::{self, DeriveError};
+use crate::derive::DeriveError;
 use gx_state::event::chars_field::{self as cf, FieldMask};
 use gx_state::event::emit::ce_scope;
 use gx_state::store::d06_layers::CeEntry;
@@ -99,7 +99,7 @@ pub(super) fn provides(
     }
     // Once started with a fixed member set from an earlier layer (CR 613.6),
     // `x`'s membership cannot change in layer 5.
-    if derive::has(w.started, x0.ce.effect as usize) && w.fixed_set(x0.ce.effect).is_some() {
+    if w.fixed(&x0.ce).is_some() {
         return Ok(false);
     }
     let (yw, xr) = group_rw(w, buf, y_mask, x_mask);

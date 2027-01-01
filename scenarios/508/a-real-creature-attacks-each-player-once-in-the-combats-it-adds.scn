@@ -1,0 +1,85 @@
+# Oracle id 653e4b68-3184-4352-ac91-127f7e6d7c12 attacks p2, untaps and adds a combat phase, attacks p3 in it, and in the next may attack p4
+# only: a player it has attacked this turn stays barred through every later combat (CR 508.6).
+scenario a-real-creature-attacks-each-player-once-in-the-combats-it-adds
+cites 508.6
+source cr-rule 508.6
+seats 4
+format commander
+tag static oracle multiplayer combat turn
+def "Stand-in Razer" oracle 653e4b68-3184-4352-ac91-127f7e6d7c12
+
+[setup]
+card p1 battlefield "Stand-in Razer" as @r
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered attack @r p2
+offered attack @r p3
+offered attack @r p4
+
+[actions]
+p1 attack @r p2
+
+[actions]
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered attack @r p3
+offered attack @r p4
+not-offered attack @r p2
+
+[actions]
+p1 attack @r p3
+
+[actions]
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered attack @r p4
+not-offered attack @r p2
+not-offered attack @r p3
+
+[actions]
+p1 attack @r p4
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 36
+life p3 36
+life p4 36

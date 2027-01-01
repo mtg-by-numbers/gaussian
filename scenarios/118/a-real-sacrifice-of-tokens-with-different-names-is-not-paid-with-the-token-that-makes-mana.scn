@@ -1,0 +1,29 @@
+# The Font's cost is {3}, {T} and three artifact tokens with different names. Two mana are there: the Petal would have to
+# make the third and be given up as the third name (CR 118.3). The two Statue tokens have one name (CR 201.2b).
+scenario a-real-sacrifice-of-tokens-with-different-names-is-not-paid-with-the-token-that-makes-mana
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost sacrifice names token oracle multiplayer
+def "Test Font" oracle a68e57f3-f138-4c26-b8d5-55d1adec44a8
+def "Test Petal" oracle 32e5339e-9e4f-46f8-b305-f9d6d3ba8bb5
+def "Test Rod" oracle 7810915f-df4d-445a-8ba8-fe6ed3abf1ae
+def "Test Statue" oracle 53390f91-a159-482f-9f64-f5adc812680b
+
+[setup]
+mana p1 {C}{C}
+card p1 battlefield "Test Font" as @font
+card p1 battlefield "Test Petal" token as @petal
+card p1 battlefield "Test Rod" token as @rod
+card p1 battlefield "Test Statue" token as @statue
+card p1 battlefield "Test Statue" token
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @font 1

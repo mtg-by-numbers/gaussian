@@ -1,0 +1,80 @@
+# A real creature (Oracle id a6a7af21) lets its controller exile the top card of their library whenever they cast a spell
+# with mana value 4 or greater; if they do, they may play it until they exile another card with it. A second time they
+# choose not to, and the first card can still be played; a third time they do, and it no longer can.
+scenario a-real-permission-until-another-card-is-exiled-stays-when-no-card-is
+cites 607.2a 603.3
+source cr-rule 607.2a
+seats 4
+format commander
+tag trigger exile cast duration oracle multiplayer
+def "Stand-in Rogue" oracle a6a7af21-e52c-4f7f-a57f-bd365d075966
+def "Quick Aid" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "White Plain" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Dread Beast" oracle 028fa430-722d-45aa-b415-3f84076091a9
+
+[setup]
+card p1 battlefield "Stand-in Rogue" as @rogue
+card p1 hand "Dread Beast" as @c1
+card p1 hand "Dread Beast" as @c2
+card p1 hand "Dread Beast" as @c3
+card p1 battlefield "White Plain" as @a
+card p1 battlefield "White Plain" as @b
+card p1 library "Quick Aid" as @x
+card p1 library "Quick Aid" as @y
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+mana p1 {3}{B}{3}{B}{3}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x exile
+zone @y library
+castable-impulse @x
+
+[actions]
+p1 cast @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @y library
+castable-impulse @x
+
+[actions]
+p1 cast @c3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @y exile
+not-castable-impulse @x
+castable-impulse @y

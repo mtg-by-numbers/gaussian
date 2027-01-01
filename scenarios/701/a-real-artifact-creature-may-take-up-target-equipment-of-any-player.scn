@@ -1,0 +1,56 @@
+# Four seats. A real creature, 2/2, may have any number of target Equipment attached to it as
+# it enters and as it attacks: here one of its controller and one on a creature of p2 as it
+# enters, then nothing as it attacks, since its controller says no.
+scenario a-real-artifact-creature-may-take-up-target-equipment-of-any-player
+cites 701.3 115.6
+source cr-rule 701.3
+seats 4
+format commander
+tag attach trigger oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Blade" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Stand-in Rack" oracle fa3335be-80b1-49d7-9809-5bef13be79f4
+
+[setup]
+card p1 hand "Stand-in Rack" as @c
+card p1 battlefield "Stand-in Blade" as @e
+card p1 battlefield "Stand-in Blade" as @h
+card p2 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Stand-in Blade" as @f attached @b
+mana p1 {3}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered target @e
+offered target @f
+offered target @h
+not-offered target @b
+
+[actions]
+p1 choose target @e
+p1 choose target @f
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 1
+
+[expect]
+attached @e @c
+attached @f @c
+unattached @h
+controller @f p2
+stats @c 6 2

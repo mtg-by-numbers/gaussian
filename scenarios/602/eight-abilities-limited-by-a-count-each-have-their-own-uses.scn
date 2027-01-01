@@ -1,0 +1,169 @@
+# CR 602.5b: an artifact has eight abilities, each of which can be activated each turn no more times than
+# there are artifacts on the battlefield (two). Each has its own uses: all are activated twice, and none a third time.
+scenario eight-abilities-limited-by-a-count-each-have-their-own-uses
+cites 602.5b 113.2c
+source cr-rule 602.5b
+seats 2
+format duel
+tag activate restriction count
+def "Brass Engine" artifact activated {0} "GAIN_LIFE ctx.controller, #1; RET" max-per-turn-count "artifact" activated {0} "GAIN_LIFE ctx.controller, #1; RET" max-per-turn-count "artifact" activated {0} "GAIN_LIFE ctx.controller, #1; RET" max-per-turn-count "artifact" activated {0} "GAIN_LIFE ctx.controller, #1; RET" max-per-turn-count "artifact" activated {0} "GAIN_LIFE ctx.controller, #1; RET" max-per-turn-count "artifact" activated {0} "GAIN_LIFE ctx.controller, #1; RET" max-per-turn-count "artifact" activated {0} "GAIN_LIFE ctx.controller, #1; RET" max-per-turn-count "artifact" activated {0} "GAIN_LIFE ctx.controller, #1; RET" max-per-turn-count "artifact"
+def "Brass Cog" artifact
+
+[setup]
+card p1 battlefield "Brass Engine" as @e
+card p1 battlefield "Brass Cog"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @e ability 0
+p1 pass
+p2 pass
+
+[expect]
+life p1 21
+offered activate @e 0
+offered activate @e 1
+
+[actions]
+p1 activate @e ability 1
+p1 pass
+p2 pass
+
+[expect]
+life p1 22
+offered activate @e 1
+offered activate @e 2
+
+[actions]
+p1 activate @e ability 2
+p1 pass
+p2 pass
+
+[expect]
+life p1 23
+offered activate @e 2
+offered activate @e 3
+
+[actions]
+p1 activate @e ability 3
+p1 pass
+p2 pass
+
+[expect]
+life p1 24
+offered activate @e 3
+offered activate @e 4
+
+[actions]
+p1 activate @e ability 4
+p1 pass
+p2 pass
+
+[expect]
+life p1 25
+offered activate @e 4
+offered activate @e 5
+
+[actions]
+p1 activate @e ability 5
+p1 pass
+p2 pass
+
+[expect]
+life p1 26
+offered activate @e 5
+offered activate @e 6
+
+[actions]
+p1 activate @e ability 6
+p1 pass
+p2 pass
+
+[expect]
+life p1 27
+offered activate @e 6
+offered activate @e 7
+
+[actions]
+p1 activate @e ability 7
+p1 pass
+p2 pass
+
+[expect]
+life p1 28
+offered activate @e 7
+
+[actions]
+p1 activate @e ability 0
+p1 pass
+p2 pass
+
+[expect]
+life p1 29
+not-offered activate @e 0
+
+[actions]
+p1 activate @e ability 1
+p1 pass
+p2 pass
+
+[expect]
+life p1 30
+not-offered activate @e 1
+
+[actions]
+p1 activate @e ability 2
+p1 pass
+p2 pass
+
+[expect]
+life p1 31
+not-offered activate @e 2
+
+[actions]
+p1 activate @e ability 3
+p1 pass
+p2 pass
+
+[expect]
+life p1 32
+not-offered activate @e 3
+
+[actions]
+p1 activate @e ability 4
+p1 pass
+p2 pass
+
+[expect]
+life p1 33
+not-offered activate @e 4
+
+[actions]
+p1 activate @e ability 5
+p1 pass
+p2 pass
+
+[expect]
+life p1 34
+not-offered activate @e 5
+
+[actions]
+p1 activate @e ability 6
+p1 pass
+p2 pass
+
+[expect]
+life p1 35
+not-offered activate @e 6
+
+[actions]
+p1 activate @e ability 7
+p1 pass
+p2 pass
+
+[expect]
+life p1 36
+not-offered activate @e 7

@@ -28,6 +28,30 @@ pub mod copy_cause {
     pub const HELD: u8 = 1;
 }
 
+/// `CopyStack.c`: bits 0 to 15 the LKI row of an original that left the stack ([`copy_cause::HELD`]), bits 16 to
+/// 23 the 1-based patch the copy holds in place of its original's (its exceptions, CR 707.9; 0: none).
+pub mod copy_c {
+    use crate::event::emit::patch::MAX_PATCHES;
+
+    const _: () = assert!(MAX_PATCHES <= u8::MAX as usize);
+    const _: () = assert!(crate::store::n8::LKI_ROWS <= u16::MAX as usize + 1);
+
+    /// `c` with patch `patch` beside its row.
+    pub const fn with_patch(c: u32, patch: u8) -> u32 {
+        c | (patch as u32) << 16
+    }
+
+    /// The LKI row.
+    pub const fn row(c: u32) -> usize {
+        (c & 0xFFFF) as usize
+    }
+
+    /// The patch.
+    pub const fn patch(c: u32) -> u8 {
+        (c >> 16) as u8
+    }
+}
+
 /// The fields a copy takes from its original.
 #[derive(Clone, Copy)]
 struct Original {
@@ -52,6 +76,24 @@ struct Original {
     facts: u64,
 }
 
+impl Original {
+    /// The same spell face down with profile `down`: its copy has the profile's characteristics
+    /// alone, is face up, and names no card (CR 707.2, 708.2, 708.5).
+    fn face_down(self, down: u8) -> Original {
+        let face = PROFILE | down;
+        Original {
+            card: 0,
+            face,
+            cast_as: 0,
+            base: u32::from(face) << 16,
+            ..self
+        }
+    }
+}
+
+/// The face byte's bit that names a face-down profile (`gx-view`'s `copy_val::PROFILE`).
+const PROFILE: u8 = 0x80;
+
 impl<B: MarkOps> Regions<'_, B> {
     /// `CopyStack` (CR 707.10): slot `a` (free) becomes a copy of stack
     /// object `b`, controlled and owned by `seat`, on top of the stack.
@@ -63,12 +105,16 @@ impl<B: MarkOps> Regions<'_, B> {
         let held = ev.cause & copy_cause::HELD != 0;
         // CR 608.2h: a spell that left the stack is copied as it last was.
         let (src, o) = if held {
-            (None, self.original_held(ev.c() as usize))
+            (None, self.original_held(copy_c::row(ev.c())))
         } else {
             let src = self.live(ev.b)?;
             (Some(src), self.original(src, stack))
         };
-        let o = o.ok_or(EmitError::BadOperand(k))?;
+        let mut o = o.ok_or(EmitError::BadOperand(k))?;
+        // CR 707.9: the exceptions are copiable values of the copy, over the original's in the patch chain.
+        if copy_c::patch(ev.c()) != 0 {
+            o.base = o.base & 0x00FF_FFFF | u32::from(copy_c::patch(ev.c())) << 24;
+        }
         if si >= self.slots.len() || Some(si) == src {
             return Err(EmitError::BadOperand(k));
         }
@@ -80,7 +126,7 @@ impl<B: MarkOps> Regions<'_, B> {
             .and_then(|sl| triggers::lone_group_word(sl.choice_at));
         let lki = match src {
             Some(x) => self.copy_lki_deltas(x, group)?,
-            None => triggers::LkiDeltas::EMPTY,
+            None => self.held_lki_deltas(&o)?,
         };
         let plan = self.plan_move(si as u16, zone::NONE, stack, Pos::Top)?;
         self.journal_move(&plan, ev.batch)?;
@@ -128,6 +174,9 @@ impl<B: MarkOps> Regions<'_, B> {
         self.copy_lki_save(&lki, o.base, ev.batch)?;
         let r = self.apply_plan(&plan)?;
         self.copy_runs(si, targets, choices, o.image.as_ref());
+        if o.stack_source == 0 {
+            self.uncast_fact(choices);
+        }
         if let Some(run) = group_run {
             self.copy_group_run(si, run, choices.map(|(_, at, _)| at), group_off, lone);
         }
@@ -227,7 +276,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if ev.cause & copy_cause::HELD == 0 {
             return self.live(ev.b).is_ok();
         }
-        self.lki_used(ev.c() as usize)
+        self.lki_used(copy_c::row(ev.c()))
             .is_some_and(|l| triggers::lki_row_spell(l, self.lki_spill).is_some())
     }
 
@@ -251,13 +300,13 @@ impl<B: MarkOps> Regions<'_, B> {
         } else {
             u32::from(s.card) | u32::from(s.face) << 16
         };
-        Some(Original {
+        let o = Original {
             card: s.card,
             face: s.face,
             cast_as: s.cast_as,
             cast_x: s.cast_x,
             cast_flags: s.cast_flags,
-            paid: if s.stack_source != 0 { s.pile } else { 0 },
+            paid: s.pile,
             amount: s.counters_1,
             stack_source: s.stack_source,
             stack_ability: s.stack_ability,
@@ -266,7 +315,11 @@ impl<B: MarkOps> Regions<'_, B> {
             choices: stack_word::run(s.choice_at),
             image: None,
             facts: 0,
-        })
+        };
+        // Engine point (CR 707.2, 708.2): wrong, a copy of a face-down spell is the card itself.
+        let down = s.status & status::FACE_DOWN != 0
+            && !crate::mutant::on("face-down-spell-copied-as-its-card");
+        Some(if down { o.face_down(s.down) } else { o })
     }
 
     /// What a copy of the spell LKI row `row` holds takes (CR 608.2h,
@@ -279,21 +332,35 @@ impl<B: MarkOps> Regions<'_, B> {
         let at = core::mem::offset_of!(ChEntry, copy);
         let base = u32::from_le_bytes(l.chars_copy.get(at..at + 4)?.try_into().ok()?);
         let runs = |n: usize| (n != 0).then_some((0, n));
-        Some(Original {
+        // Engine point (CR 113.7a, 608.2h): wrong, the copy of an ability that left has no source.
+        let extra = triggers::lki_row_ability(l, self.lki_spill);
+        let ability =
+            extra.filter(|a| a.source != 0 && !crate::mutant::on("ability-image-without-source"));
+        let face = (base >> 16) as u8;
+        let o = Original {
             card: base as u16,
-            face: (base >> 16) as u8,
+            face,
             cast_as: img.cast_as,
             cast_x: img.cast_x,
             cast_flags: img.cast_flags,
-            paid: 0,
-            amount: 0,
-            stack_source: 0,
+            // Engine point (CR 608.2h): wrong, what the ability or spell's cost paid is not known to its copy.
+            paid: extra
+                .filter(|_| !crate::mutant::on("ability-image-without-paid-object"))
+                .map_or(0, |a| a.paid),
+            amount: ability.map_or(0, |a| a.amount),
+            stack_source: ability.map_or(0, |a| a.source),
             stack_ability: img.routine,
             base,
             targets: runs(img.targets().len()),
             choices: runs(img.choices().len()),
             image: Some(img),
             facts: triggers::lki_row_facts(l, self.lki_spill).unwrap_or(0),
+        };
+        let down = face & PROFILE != 0;
+        Some(if down {
+            o.face_down(face & !PROFILE)
+        } else {
+            o
         })
     }
 
@@ -315,10 +382,32 @@ impl<B: MarkOps> Regions<'_, B> {
         if let Some((group_at, true)) = group {
             self.push_group_lki(group_at, &mut deltas, Some(K::CopyStack))?;
         }
+        self.lki_room(&deltas, K::CopyStack)?;
+        Ok(deltas)
+    }
+
+    /// The rows a copy `o` of an ability or spell that left the stack holds, as the original did
+    /// (CR 608.2h, 707.10).
+    fn held_lki_deltas(&self, o: &Original) -> Result<triggers::LkiDeltas, EmitError> {
+        let mut deltas = triggers::LkiDeltas::EMPTY;
+        let mut push = |word: u16| {
+            let row = word & crate::event::push_ability::LKI_MASK;
+            deltas.push(row.checked_sub(1).unwrap_or(triggers::NO_LKI), 1);
+        };
+        push(o.paid);
+        if o.stack_source != 0 {
+            push(o.cast_flags);
+        }
+        self.lki_room(&deltas, K::CopyStack)?;
+        Ok(deltas)
+    }
+
+    /// Whether each row of `deltas` is in use and has room for that many more holders.
+    pub(super) fn lki_room(&self, deltas: &triggers::LkiDeltas, k: K) -> Result<(), EmitError> {
         for &(row, n) in deltas.slice() {
             let l = self
                 .lki_used(usize::from(row))
-                .ok_or(EmitError::BadOperand(K::CopyStack))?;
+                .ok_or(EmitError::BadOperand(k))?;
             if u16::from(l.refs) + u16::from(n) > u16::from(u8::MAX - 1) {
                 return Err(EmitError::Capacity(CapacityExceeded {
                     what: Capacity::CopyRefs,
@@ -327,7 +416,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 }));
             }
         }
-        Ok(deltas)
+        Ok(())
     }
 
     /// Journals the rows [`Self::copy_lki_deltas`] found and the copied
@@ -359,6 +448,18 @@ impl<B: MarkOps> Regions<'_, B> {
                 None,
                 &mut spills,
             );
+        }
+    }
+
+    /// CR 707.10: the copy of a spell was not cast, so nothing was so as it was cast
+    /// ([`stack_word::AS_CAST`]); `choices` is its run. An ability's words are its own. Engine
+    /// point `copy-keeps-what-was-so-as-cast` (wrong): it has the original's answer.
+    fn uncast_fact(&mut self, choices: Option<(usize, usize, usize)>) {
+        let w = choices.and_then(|(_, at, _)| self.choices.get_mut(at));
+        if let Some(w) = w.filter(|w| **w & stack_word::AS_CAST != 0)
+            && !crate::mutant::on("copy-keeps-what-was-so-as-cast")
+        {
+            *w = stack_word::AS_CAST | stack_word::NOT_HELD;
         }
     }
 

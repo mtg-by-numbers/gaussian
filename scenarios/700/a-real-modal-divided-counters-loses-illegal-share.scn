@@ -1,0 +1,92 @@
+# CR 700.2c, 601.2d, 608.2b. 4137a22c's mode 0 exiles a creature with power 3 or greater without asking
+# for a divided share; mode 2 distributes two +1/+1 counters among one or two target creatures. When one
+# of two targets becomes illegal before resolution, the remaining target still gets only one counter
+# (ruling of 2014-09-20).
+scenario a-real-modal-divided-counters-loses-illegal-share
+cites 700.2c
+source cr-rule 700.2c
+seats 4
+format commander
+tag oracle modal divided
+def "Tribe Charm" oracle 4137a22c-f793-4e27-a9b2-72740a6e2121
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dark Word" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 hand "Tribe Charm" as @s1
+card p1 hand "Tribe Charm" as @s2
+card p1 hand "Tribe Charm" as @s3
+mana p1 {W}{W}{W}{B}{B}{B}{G}{G}{G}
+card p1 battlefield "Plain Cub" as @a
+card p1 battlefield "Plain Cub" as @b
+card p1 battlefield "Plain Cub" as @c
+card p2 battlefield "Plain Cub" as @g counter +1/+1 1
+card p2 hand "Dark Word" as @m
+mana p2 {1}{B}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1 number 5
+priority p1
+
+[actions]
+# 1) Mode 0: exile @g (power 3). Must not ask for a share.
+p1 cast @s1
+p1 choose 0
+p1 choose target @g
+
+[expect]
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g exile
+
+[actions]
+# 2) Mode 2 with 1 target (@a): gets two +1/+1 counters.
+p1 cast @s2
+p1 choose 2
+p1 choose target @a
+p1 choose done
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @a +1/+1 2
+
+[actions]
+# 3) Mode 2 with 2 targets (@b, @c), 1 counter each; p2 destroys @b in response.
+p1 cast @s3
+p1 choose 2
+p1 choose target @b
+p1 choose target @c
+p1 choose 1
+p1 choose 1
+p1 pass
+p2 cast @m target @b
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b graveyard
+counter @c +1/+1 1

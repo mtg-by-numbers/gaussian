@@ -5,7 +5,7 @@
 gx_alloc::install!();
 
 use gx_front::json::{Value, parse};
-use gx_front::lower::{ability, cmdr, families, filter};
+use gx_front::lower::{ability, cmdr, filter};
 use gx_ir::effect::{Effect, Mana};
 use gx_ir::filter::Filter;
 
@@ -19,32 +19,6 @@ fn refusal<T>(r: Result<T, String>) -> String {
 
 const ADD: &str = r#"{"kind":"AddMana","args":{"players":{"kind":"One","args":{"kind":"AbilityController"}},
     "restriction":null,"mana":"CommanderIdentity"}}"#;
-
-#[test]
-fn cmdr_registers_its_kind() {
-    assert_eq!(
-        cmdr::KINDS,
-        [
-            "ManaProduction::CommanderIdentity",
-            "ObjectState::Commander",
-            "Ability::DeckRule",
-            "DeckRule::Partner",
-            "DeckRule::ChooseBackground",
-            "DeckRule::DoctorsCompanion",
-            "DeckRule::CanBeCommander",
-            "DeckRule::AnyNumberOfCopies",
-            "DeckRule::UpToCopies",
-            "PartnerKind::Any",
-            "PartnerKind::CharacterSelect",
-            "PartnerKind::FatherAndSon",
-            "PartnerKind::FriendsForever",
-            "PartnerKind::Survivors",
-            "PartnerKind::With",
-        ]
-    );
-    assert!(families::lowered("ManaProduction::CommanderIdentity"));
-    assert!(families::lowered("ManaProduction::CouldProduce"));
-}
 
 /// CR 903.4, 903.4f: one mana of any colour in the commander's identity
 /// lowers to a choice among all five colours limited by identity.

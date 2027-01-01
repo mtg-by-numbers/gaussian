@@ -1,0 +1,52 @@
+# Four seats. p2 took 3 damage. At the end step a real creature (Oracle id f41f0290-0f9d-4c51-935e-f69d2120e4a7)
+# has each opponent lose the life they lost this turn: p2 loses 3 more, the others none. Its controller gains
+# what all of them lost this way, 3 (CR 608.2c, 119.3).
+scenario life-lost-by-each-opponent-in-turn-is-gained-in-all
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle multiplayer
+def "The Fiend" oracle f41f0290-0f9d-4c51-935e-f69d2120e4a7
+def "The Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "The Fiend" as @f
+card p1 hand "The Bolt" as @s
+mana p1 {R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+p1 attack done
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 34
+life p3 40
+life p4 40
+life p1 43

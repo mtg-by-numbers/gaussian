@@ -1,0 +1,39 @@
+# p1's creatures (Oracle ids 93cfa771 and 22f0dbbb), both with a +1/+1 counter, take each other's activated
+# abilities: neither can wait for the other, so the older takes first, here the mimic. p2's creature (Oracle id
+# 5e961d15), with a counter, is in the ooze's set alone.
+scenario two-real-takers-in-a-loop-go-by-age-the-mimic-first
+cites 613.8b
+source cr-rule 613.8b
+seats 4
+format commander
+tag oracle layers multiplayer
+def "Study Ooze" oracle 93cfa771-067f-44ed-9e29-6caf698ee9aa
+def "Toy Mimic" oracle 22f0dbbb-9d8d-42bc-8903-fc0b65e00952
+def "Spark Caller" oracle 5e961d15-5972-4e4b-9385-1cd7cd7c6bbe
+
+[setup]
+card p1 battlefield "Toy Mimic" as @v counter +1/+1 1
+card p1 battlefield "Study Ooze" as @k counter +1/+1 1
+card p2 battlefield "Spark Caller" as @q counter +1/+1 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @v 1
+offered activate @k 2
+
+[actions]
+p1 activate @k ability 2 target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+tapped @k
+untapped @v

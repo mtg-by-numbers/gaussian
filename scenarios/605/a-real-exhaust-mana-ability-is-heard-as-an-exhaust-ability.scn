@@ -1,0 +1,41 @@
+# Four seats. An exhaust ability of a real creature (Oracle id 68c7e459-0932-4644-a3c0-9a1eae1db7a3) is a
+# mana ability: it uses no stack (CR 605.3b), but it is activated, so a real creature
+# (c3dc6b0e-8790-4bd3-b166-63b2dc77488f) that hears exhaust abilities gets a counter (CR 603.2).
+scenario a-real-exhaust-mana-ability-is-heard-as-an-exhaust-ability
+cites 605.3b 603.2 702.177a
+source cr-rule 605.3b
+seats 4
+format commander
+tag trigger activated oracle multiplayer
+def "Card A" oracle 68c7e459-0932-4644-a3c0-9a1eae1db7a3
+def "Card B" oracle c3dc6b0e-8790-4bd3-b166-63b2dc77488f
+
+[setup]
+card p1 battlefield "Card A" as @b
+card p1 battlefield "Card B" as @m
+mana p1 {G}
+card p1 library "Filler Card" as @l11
+card p1 library "Filler Card" as @l12
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @b ability 0
+
+[expect]
+counter @m +1/+1 0
+count p1 stack 1
+not-offered activate @b 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @m +1/+1 1
+decision p1 priority main1

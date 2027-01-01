@@ -10,11 +10,11 @@
 //! takes neither jump (CR 608.2b): the second one then skips the body rather
 //! than running it for an object the guard could not decide.
 
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::prop;
 
-use super::{Compiled, Text, amount};
+use super::{Compiled, Text};
 use crate::filter::Refusal;
 
 /// `Tap(One(AttachedToSourceLki))`: taps the object the source is attached to
@@ -63,6 +63,18 @@ pub(crate) fn giver(t: &mut Text<'_>) -> Result<String, Refusal> {
     Ok(format!("r{r}"))
 }
 
+/// The register holding the other object of the trigger's event (CR 603.2), which may be gone by
+/// now, as a [`giver`]. Only a triggered ability has an event.
+pub(crate) fn event_other(t: &mut Text<'_>) -> Result<String, Refusal> {
+    if !t.trigger {
+        return Err("engine:event's other object outside a trigger".into());
+    }
+    let r = t.reg()?;
+    t.lines
+        .push(format!("GET r{r}, ctx.self, #{}", prop::EVENT_OTHER));
+    Ok(format!("r{r}"))
+}
+
 /// The host of target `i`, or of the source's host (CR 301.5, 303.4, 608.2h):
 /// the `ATTACHED` read of a register a departed target left holds its
 /// last-known host. `None` for any other reference.
@@ -93,6 +105,28 @@ pub(crate) fn host_of(o: ObjRef, t: &mut Text<'_>) -> Option<Result<String, Refu
     }))
 }
 
+/// The register with the source of the ability that is target `i` (CR 113.7a), read as the body
+/// began; an op on a source that is gone does nothing (CR 608.2h).
+pub(crate) fn source_of(i: u8, t: &Text<'_>) -> Result<String, Refusal> {
+    // Wrong, on purpose, for the scenario mutant: the ability itself.
+    if crate::toggle::on("source-of-ability-is-ability") {
+        return Ok(format!("r{i}"));
+    }
+    match t.copies.get(usize::from(i) + 16) {
+        Some(&k) if k != super::NO_COPY => Ok(format!("r{k}")),
+        _ => Err("engine:source of an ability".into()),
+    }
+}
+
+/// The register with the controller's Ring-bearer as the instruction runs, dead when there is none
+/// (CR 701.54e, 608.2h).
+pub(crate) fn ring_bearer(t: &mut Text<'_>) -> Result<String, Refusal> {
+    let r = t.reg()?;
+    t.lines
+        .push(format!("GET r{r}, ctx.controller, #{}", prop::RING_BEARER));
+    Ok(format!("r{r}"))
+}
+
 pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     match o {
         ObjRef::Source => Ok("ctx.self".into()),
@@ -106,12 +140,14 @@ pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal
         // The source's card is a filter atom, never an operand: it names the
         // card the source became, which a routine holds no reference to.
         ObjRef::SourceCard => Err("compile:source card as an object".into()),
-        // CR 400.7j: a paid object is read as the power the leg wrote to X,
-        // never as an operand of its own.
+        // CR 400.7j: what the payment made of the object it moved (`targets::held_paid`).
+        ObjRef::Paid(_) if !t.trigger => super::m1p::copytok::copied_operand(o, t),
         ObjRef::Paid(_) => Err("compile:paid object as an object (guard)".into()),
         // CR 608.2h, 303.4: the same read, outside a batch (`host_lki`).
         ObjRef::AttachedToSourceLki => host_lki(t),
         ObjRef::GrantingObject => giver(t),
+        ObjRef::SourceOf(i) => source_of(i, t),
+        ObjRef::EventOther => event_other(t),
         // CR 400.7: the register the move of target `i` left holds the object
         // it made (`exec::moved`), so the read takes it as it is.
         ObjRef::TargetBecame(i) => Ok(format!("r{i}")),
@@ -129,7 +165,9 @@ pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal
         ObjRef::Exiled(k) => t.exiled_operand(k),
         ObjRef::Returned(k) => t.returned_operand(k),
         ObjRef::Picked(k) => t.picked_operand(k),
+        ObjRef::Moved(k) => t.moved_operand(k),
         ObjRef::Bound(k) => t.bound_object(k),
+        ObjRef::RingBearer => ring_bearer(t),
         ObjRef::HostOfTarget(_) | ObjRef::HostOfSourceHost | ObjRef::HostOfBound(_) => {
             host_of(o, t).unwrap_or_else(|| Err("compile:host".into()))
         }
@@ -149,9 +187,11 @@ fn skippable(o: &ObjRef) -> bool {
             | ObjRef::HostOfTarget(_)
             | ObjRef::HostOfSourceHost
             | ObjRef::GrantingObject
+            | ObjRef::EventOther
             | ObjRef::EventDestination
             | ObjRef::EventSpellSoleTarget
             | ObjRef::Picked(_)
+            | ObjRef::Moved(_)
     )
 }
 
@@ -219,7 +259,12 @@ pub(crate) fn emit_skips(
                 return Err("engine:object after a move not built: skip source".into());
             }
             // CR 400.7, 603.6c: the object the event's move made.
-            ObjRef::EventDestination | ObjRef::GrantingObject => resolve_obj(ex, t)?,
+            ObjRef::EventDestination
+            | ObjRef::GrantingObject
+            | ObjRef::SourceOf(_)
+            | ObjRef::RingBearer
+            | ObjRef::Moved(_)
+            | ObjRef::EventOther => resolve_obj(ex, t)?,
             ObjRef::EventSubject => return Err("engine:event subject".into()),
             ObjRef::Manifested(k) => t.made_operand(k)?,
             ObjRef::Exiled(k) => t.exiled_operand(k)?,
@@ -237,7 +282,7 @@ pub(crate) fn emit_skips(
             },
         };
         t.lines.push(format!("EQ r{k}, r{loop_reg}, {ex_op}"));
-        skips.push(skip_hole(&mut t.lines, k, true));
+        skips.push(left_out_hole(t, k, ex));
     }
     Ok(skips)
 }
@@ -247,9 +292,28 @@ pub(crate) fn emit_skips(
 pub(crate) fn patch_skips(lines: &mut [String], skips: &[usize], next: usize) {
     for &at in skips {
         if let Some(l) = lines.get_mut(at) {
-            *l = format!("JUMP #{next}");
+            fill_hole(l, next);
         }
     }
+}
+
+/// The hole of an object `ex` a set leaves out by identity (CR 109.2), taken when register `k` is 1.
+/// Unlike [`skip_hole`] an "up to" target that was not chosen lets every object through: its register
+/// is dead, and it leaves nobody out (CR 601.2c, 608.2c). Every other loop keeps the one shape that the
+/// forecast of mana reads ahead.
+fn left_out_hole(t: &mut Text<'_>, k: u8, ex: ObjRef) -> usize {
+    // Scoped wrong compile (CR 608.2c): with no target chosen every object is left out.
+    let all_out = crate::toggle::on("unchosen-target-leaves-all-out");
+    if !matches!(ex, ObjRef::Target(i) if super::flow::up_to(i, t)) || all_out {
+        return skip_hole(&mut t.lines, k, true);
+    }
+    t.lines.push(format!("JUMP_IF r{k},"));
+    t.lines.len() - 1
+}
+
+/// Writes the jump to `next` into the hole `l` of [`skip_hole`] or [`left_out_hole`].
+fn fill_hole(l: &mut String, next: usize) {
+    *l = format!("{} #{next}", if l.is_empty() { "JUMP" } else { l.as_str() });
 }
 
 /// The two ops a skip needs: a jump over it when the object passes
@@ -302,6 +366,9 @@ pub(crate) enum DynCompare {
     /// target slot (`TargetPlayer`) or the triggering event's player
     /// (`EventSubject`, CR 603.2).
     Controller(Relation),
+    /// The object, a creature that attacks a player, attacks the player the relation names (CR
+    /// 508.1b).
+    Attacks(Relation),
 }
 
 /// A [`DynCompare`] whose right-hand side has already been evaluated into an
@@ -395,7 +462,25 @@ fn split_clauses(
             | Relation::DefendingPlayerOf(_)
             | Relation::DefendingPlayerOfSource),
         ) => guards.extend(seat_guard(*r)),
+        Filter::AttackingPlayer(r @ Relation::TargetPlayer(_)) => attacked(*r, keep, guards),
         _ => keep.push(f.clone()),
+    }
+}
+
+/// "Attacking that player", whose seat a register holds (CR 508.1b). The defending player is also the
+/// controller of an attacked planeswalker (CR 508.5), so the filter asks that the creature attacks a
+/// player at all, and the guard asks which.
+fn attacked(r: Relation, keep: &mut Vec<Filter>, guards: &mut Vec<DynCompare>) {
+    let player = [Relation::You, Relation::Opponent].map(Filter::AttackingPlayer);
+    keep.push(
+        if crate::toggle::on("attacked-player-counts-their-permanents") {
+            Filter::Attacking
+        } else {
+            Filter::AnyOf(player.into())
+        },
+    );
+    if !crate::toggle::on("attacked-player-is-every-player") {
+        guards.push(DynCompare::Attacks(r));
     }
 }
 
@@ -412,6 +497,28 @@ fn seat_guard(r: Relation) -> Option<DynCompare> {
     (!crate::toggle::on(dropped)).then_some(DynCompare::Controller(r))
 }
 
+/// Whether a set of permanents is asked its power or toughness and not said to be of creatures: a
+/// noncreature permanent has neither (CR 208.3), and the engine keeps a 0 for it.
+fn sized(keep: &[Filter], guards: &[DynCompare]) -> bool {
+    let size = |p: &Prop| matches!(p, Prop::Power | Prop::Toughness);
+    let asked = |f: &Filter| matches!(f, Filter::Compare(p, ..) | Filter::Parity(p, _) if size(p));
+    (keep.iter().any(asked)
+        || (guards.iter()).any(|g| matches!(g, DynCompare::Compare { prop, .. } if size(prop))))
+        && !keep.contains(&Filter::Type(CardType::Creature))
+        && !crate::toggle::on("noncreature-permanent-has-power-zero")
+}
+
+/// The owner guard of "that defending player owns", taken out of the static tests `keep`: a card in a zone
+/// that all players share has no controller to ask for (CR 108.3, 108.4a, 506.2).
+fn defenders(keep: &mut Vec<Filter>) -> Option<(PlayerRef, bool)> {
+    let theirs = Filter::Owner(Relation::DefendingPlayerOfSource);
+    let at = keep.iter().position(|f| *f == theirs)?;
+    keep.remove(at);
+    // Wrong compile (CR 108.3): whoever owns it.
+    let any = crate::toggle::on("defending-player-relation-dropped");
+    (!any).then_some((PlayerRef::DefendingPlayerOf(ObjRef::Source), true))
+}
+
 /// Splits an `ObjSet::Zone` into its static filter, excluded-object skips,
 /// dynamic owner guard, and dynamic `Filter::Compare` guards.
 pub(crate) fn set_filter_owner(s: &ObjSet) -> Result<ZoneSet, Refusal> {
@@ -426,6 +533,10 @@ pub(crate) fn set_filter_owner(s: &ObjSet) -> Result<ZoneSet, Refusal> {
     }
     if matches!(s, ObjSet::Held) {
         return Err("engine:held set".into());
+    }
+    // CR 603.4: only a trigger's own "if" asks how the group entered (`flow::row`).
+    if matches!(s, ObjSet::EventGroupWhere(_)) {
+        return Err("engine:event group test outside a trigger's if".into());
     }
     // CR 608.2c: a moved set is counted (`routine::this_way`), never an effect's
     // set or a filter's.
@@ -447,8 +558,11 @@ pub(crate) fn set_filter_owner(s: &ObjSet) -> Result<ZoneSet, Refusal> {
     let mut excluded = Vec::new();
     let mut guards = Vec::new();
     split_clauses(filter, &mut keep, &mut excluded, &mut guards);
+    if *zone == Zone::Battlefield && sized(&keep, &guards) {
+        keep.push(Filter::Type(CardType::Creature));
+    }
     let owner = match players {
-        None | Some(PlayerSet::All) => None,
+        None | Some(PlayerSet::All) => defenders(&mut keep),
         Some(PlayerSet::One(PlayerRef::You)) => {
             keep.push(Filter::Owner(Relation::You));
             None
@@ -483,6 +597,7 @@ pub(crate) fn set_filter(s: &ObjSet) -> Result<(Filter, Vec<ObjRef>), Refusal> {
     let mut keep = vec![f];
     keep.extend(seats.into_iter().filter_map(|g| match g {
         DynCompare::Controller(r) => Some(Filter::Controller(r)),
+        DynCompare::Attacks(r) => Some(Filter::AttackingPlayer(r)),
         DynCompare::Compare { .. } => None,
     }));
     Ok((Filter::AllOf(keep), ex))
@@ -510,7 +625,7 @@ pub(crate) fn set_filter_seats(
     for g in zs.guards {
         match g {
             DynCompare::Compare { prop, cmp, rhs } => keep.push(Filter::Compare(prop, cmp, rhs)),
-            seat @ DynCompare::Controller(_) => seats.push(seat),
+            seat => seats.push(seat),
         }
     }
     Ok((Filter::AllOf(keep), zs.excluded, seats))
@@ -533,7 +648,7 @@ pub(crate) fn eval_guards(
                     Prop::ColorCount => prop::COLOR_COUNT,
                 },
                 cmp: *cmp,
-                rhs: amount(rhs, c, t)?,
+                rhs: super::arith::compared(*p, rhs, c, t)?,
             },
             DynCompare::Controller(Relation::DefendingPlayerOfSource) => {
                 let r = t.reg()?;
@@ -545,8 +660,11 @@ pub(crate) fn eval_guards(
                     rhs: format!("r{r}"),
                 }
             }
-            DynCompare::Controller(r) => EvalCompare {
-                code: prop::CONTROLLER,
+            DynCompare::Controller(r) | DynCompare::Attacks(r) => EvalCompare {
+                code: match g {
+                    DynCompare::Attacks(_) => prop::DEFENDING,
+                    _ => prop::CONTROLLER,
+                },
                 cmp: Cmp::Eq,
                 rhs: super::player(
                     &match r {
@@ -588,7 +706,7 @@ pub(crate) fn emit_guards(
                 t.lines.push(format!("LOAD r{k}, #0"));
             }
             t.lines.push(format!("EQ r{k}, r{o}, {ex_op}"));
-            skips.push(skip_hole(&mut t.lines, k, true));
+            skips.push(left_out_hole(t, k, ex));
         }
     }
     if let Some((who, want_eq)) = owner {
@@ -635,7 +753,7 @@ pub(crate) fn emit_guards(
 pub(crate) fn patch_guards(skips: &[usize], next: usize, t: &mut Text<'_>) {
     for &at in skips {
         if let Some(l) = t.lines.get_mut(at) {
-            *l = format!("JUMP #{next}");
+            fill_hole(l, next);
         }
     }
 }

@@ -19,9 +19,6 @@ group! {
     WinGameIgnored,
     /// DRAW_GAME does nothing: the game goes on (CR 104.4c broken).
     DrawGameIgnored,
-    /// EXCHANGE_LIFE swaps the totals whatever "can't gain" or "can't lose"
-    /// says (CR 119.7, 119.8 broken).
-    ExchangeIgnoresCant,
     /// A constructed deck has no minimum size (CR 100.2a broken).
     ConstructedSizeIgnored,
     /// A constructed deck has no copy limit (CR 100.2a broken).
@@ -67,7 +64,6 @@ group! {
 pub const ALL: &[(M, &[&str])] = &[
     (M::WinGameIgnored, &["104.2", "104.2b"]),
     (M::DrawGameIgnored, &["104.4", "104.4c"]),
-    (M::ExchangeIgnoresCant, &["119.7", "119.8"]),
     (M::ConstructedSizeIgnored, &["100.2", "100.2a"]),
     (M::ConstructedCopiesIgnored, &["100.2", "100.2a"]),
     (M::LimitedAsConstructed, &["100.2b"]),
@@ -193,21 +189,6 @@ impl Hooks for M {
         }
     }
 
-    fn before<G: Layout>(
-        self,
-        _g: &mut Game<G>,
-        code: Option<Opcode>,
-        regs: &[u32; 8],
-    ) -> Option<Box<dyn Any>> {
-        // The two seats EXCHANGE_LIFE names, read before the action.
-        match (self, code) {
-            (M::ExchangeIgnoresCant, Some(Opcode::ExchangeLife)) => {
-                Some(Box::new([regs[0], regs[1]]))
-            }
-            _ => None,
-        }
-    }
-
     /// A routine's assembly text as the wrong engine reads it: under
     /// [`M::ChanceIgnored`] a coin flip or a die roll draws no random result,
     /// so its destination register loads 0 (CR 100.3 broken).
@@ -239,7 +220,7 @@ impl Hooks for M {
         self,
         g: &mut Game<G>,
         b: &super::Before,
-        saved: Option<&dyn Any>,
+        _saved: Option<&dyn Any>,
     ) -> Result<(), Refusal> {
         if self == M::LossEndsGame {
             end_on_one_loss(g);
@@ -256,22 +237,6 @@ impl Hooks for M {
                     }
                 }
                 _ => {}
-            }
-        }
-        let Some(&[seat, other]) = saved.and_then(|s| s.downcast_ref::<[u32; 2]>()) else {
-            return Ok(());
-        };
-        if self == M::ExchangeIgnoresCant {
-            let (x, y) = (seat as usize, other as usize);
-            let (lx, ly) = (b.lives.get(x).copied(), b.lives.get(y).copied());
-            if let (Some(lx), Some(ly)) = (lx, ly) {
-                let seats = &mut g.g.regions().seats;
-                if let Some(s) = seats.get_mut(x) {
-                    s.life = ly;
-                }
-                if let Some(s) = seats.get_mut(y) {
-                    s.life = lx;
-                }
             }
         }
         Ok(())

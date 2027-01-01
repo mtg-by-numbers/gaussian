@@ -1,0 +1,58 @@
+# CR 702.170a. The card with Oracle id 6a0a7b02 deals 2 damage to one target as it is plotted. p1 plots it for {3}{R}:
+# the ability of the card in exile triggers. Cast from there a turn later, it does not trigger again.
+scenario a-real-card-deals-damage-as-it-is-plotted
+cites 702.170a
+source cr-rule 702.170a
+seats 4
+format commander
+tag trigger keyword plot oracle multiplayer
+def "Card A" oracle 6a0a7b02-10e6-4dbf-8356-659095519480
+
+[setup]
+card p1 hand "Card A" as @a
+mana p1 {3}{R}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 play @a plot
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 choose target p2
+
+[expect]
+zone @a exile
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 cast @a face 2 as impulse
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+stack 0
+events TriggerPend 1
+life p2 38

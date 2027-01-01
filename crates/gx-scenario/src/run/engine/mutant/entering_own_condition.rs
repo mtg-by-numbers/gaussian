@@ -1,6 +1,7 @@
 // group: EnteringOwnCondition + HOMES + SCOPED + POINTS
-//! Engine point: an entering permanent's own conditional static is read as an
-//! unconditional one (CR 614.12, 604.1).
+//! Engine points: a conditional static is read as an unconditional one as a permanent enters, its
+//! own or one already there, or its condition counts the permanent itself (CR 614.12, 604.1); and
+//! as a keyword's instances are counted (CR 702.25b).
 
 group! {
     EnteringOwnCondition;
@@ -11,6 +12,16 @@ group! {
     /// test of itself (counters, CR 122.1) applies whatever the test (wrong,
     /// CR 614.12, 611.3a).
     EnteringOwnSourceFilterIgnored,
+    /// Its own static "during your turn" applies on any player's turn as it enters (wrong, CR 614.12).
+    OwnTurnUnreadAsItEnters,
+    /// The permanent that enters counts itself, or its own entry, for its condition (wrong, CR 614.12).
+    EnteringOwnConditionCountsItself,
+    /// A static of a permanent already there is read without its condition as another enters
+    /// (wrong, CR 614.12, 611.3a).
+    EnteringMeetsAStaticWithoutItsCondition,
+    /// The count of a keyword's instances takes a static as working whatever its condition (wrong,
+    /// CR 611.3a, 702.25b).
+    KeywordCountSkipsACondition,
 }
 
 pub const POINTS: &[(M, &str)] = &[
@@ -22,18 +33,71 @@ pub const POINTS: &[(M, &str)] = &[
         M::EnteringOwnSourceFilterIgnored,
         "entering-own-source-filter-ignored",
     ),
+    (M::OwnTurnUnreadAsItEnters, "entering-own-turn-unread"),
+    (
+        M::EnteringOwnConditionCountsItself,
+        "entering-own-condition-counts-itself",
+    ),
+    (
+        M::EnteringMeetsAStaticWithoutItsCondition,
+        "entering-meets-a-static-without-its-condition",
+    ),
+    (
+        M::KeywordCountSkipsACondition,
+        "keyword-count-skips-a-condition",
+    ),
 ];
 pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::EnteringOwnStaticConditionIgnored,
         &["614.12"],
-        &["a-conditional-every-creature-type-is-read-with-its-condition-as-it-enters"],
+        &[
+            "a-conditional-every-creature-type-is-read-with-its-condition-as-it-enters",
+            "a-real-artifact-that-is-a-creature-with-three-artifacts-enters-untapped-as-the-second",
+            "a-real-copy-of-an-artifact-that-is-a-creature-with-three-artifacts-enters-untapped-as-the-second",
+            "a-real-planeswalker-that-is-a-creature-on-its-turn-enters-untapped-on-another-turn",
+            "a-real-copy-of-a-planeswalker-that-is-a-creature-on-its-turn-enters-untapped-on-another-turn",
+            "a-real-vehicle-that-is-a-creature-on-other-turns-enters-untapped-on-its-controllers-turn",
+            "a-real-copy-of-a-vehicle-that-is-a-creature-on-other-turns-enters-untapped-on-its-controllers-turn",
+            "a-real-artifact-that-is-a-creature-on-other-turns-gets-no-entry-counter-on-its-controllers-turn",
+            "a-real-creature-that-is-a-bear-on-its-turn-enters-as-a-human-on-another-turn",
+            "a-real-creature-that-is-a-dragon-after-two-entries-enters-as-a-human-as-the-first",
+        ],
     ),
     (
         M::EnteringOwnSourceFilterIgnored,
         &["614.12"],
         &["an-artifact-that-is-a-creature-with-eight-counters-is-read-without-them-as-it-enters"],
+    ),
+    (
+        M::OwnTurnUnreadAsItEnters,
+        &["614.12"],
+        &["a-real-copy-of-a-planeswalker-that-is-a-creature-on-your-turn-has-no-counter-on-another-turn"],
+    ),
+    (
+        M::EnteringOwnConditionCountsItself,
+        &["614.12"],
+        &[
+            "a-real-artifact-that-is-a-creature-with-three-artifacts-enters-untapped-as-the-third",
+            "a-real-creature-that-is-a-dragon-after-two-entries-enters-as-a-human-as-the-second",
+            "a-real-god-enters-untapped-with-its-own-symbol-as-the-fifth",
+            "a-real-god-with-its-own-symbol-as-the-fifth-gets-no-entry-counter",
+            "a-real-god-cast-with-its-own-symbol-as-the-fifth-gets-no-entry-counter",
+        ],
+    ),
+    (
+        M::EnteringMeetsAStaticWithoutItsCondition,
+        &["614.12"],
+        &[
+            "a-real-artifact-enters-untapped-while-the-permanent-that-makes-it-a-creature-on-its-turn-waits",
+            "a-real-enchantment-enters-untapped-while-a-permanent-that-asks-for-five-has-three",
+        ],
+    ),
+    (
+        M::KeywordCountSkipsACondition,
+        &["702.25b"],
+        &["a-real-giver-of-flanking-that-is-not-red-keeps-giving-it-under-an-aura-that-strips-red-creatures"],
     ),
 ];
 pub const HOMES: &[(M, &str)] = &[
@@ -43,6 +107,22 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (
         M::EnteringOwnSourceFilterIgnored,
+        "gx-view::chars::scope::entered",
+    ),
+    (
+        M::EnteringOwnConditionCountsItself,
+        "gx-view::chars::scope::entered",
+    ),
+    (
+        M::EnteringMeetsAStaticWithoutItsCondition,
         "gx-core::act::entering::remove_all",
+    ),
+    (
+        M::OwnTurnUnreadAsItEnters,
+        "gx-core::act::entering::remove_all",
+    ),
+    (
+        M::KeywordCountSkipsACondition,
+        "gx-core::trigger::keyword",
     ),
 ];

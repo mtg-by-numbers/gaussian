@@ -1,0 +1,56 @@
+# Once during each of their turns p1 may cast a permanent spell from the graveyard for a land more. The instant is no
+# permanent, and after one cast no other card can be cast.
+scenario a-real-permanent-from-the-graveyard-costs-a-land-once-each-turn
+cites 118.3 601.3b
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Stand-in Ship" oracle 8a83ecee-092b-456c-803f-a9aaa17c4da9
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Ship" as @src counter charge 8
+card p1 battlefield "Stand-in Forest" as @l1
+card p1 battlefield "Stand-in Forest" as @l2
+card p1 battlefield "Stand-in Bear" as @own
+card p1 graveyard "Stand-in Bear" as @a
+card p1 graveyard "Stand-in Bear" as @b
+card p1 graveyard "Stand-in Bolt" as @c
+mana p1 {G}{G}{G}{G}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @a grave-limited
+castable-as @b grave-limited
+not-castable-as @c grave-limited
+
+[actions]
+p1 cast @a as grave-limited
+
+[expect]
+offered choose @l1
+offered choose @l2
+not-offered choose @own
+not-offered choose @src
+
+[actions]
+p1 choose @l1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+zone @l1 graveyard
+zone @l2 battlefield
+not-castable-as @b grave-limited

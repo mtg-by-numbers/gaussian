@@ -1,0 +1,61 @@
+# An attacker exiles a card from the graveyard with a counter on it, then makes a tapped attacking copy of each card
+# its controller owns in exile with such a counter: the card just exiled and an older one, not the card without a
+# counter. The copies are exiled at end of combat (CR 508.4). Four seats.
+scenario a-real-attack-copies-each-marked-card-in-exile
+cites 508.4
+source cr-rule 508.4
+seats 4
+format commander
+tag oracle multiplayer
+def "Card A" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card B" oracle 8481d91e-0242-4edc-8f4a-ffa47cf2e097
+def "Card C" oracle 43dc4b0c-e437-4abc-a3fb-48bd3098de88
+
+[setup]
+card p1 battlefield "Card C" as @m
+card p1 graveyard "Card B" as @g
+card p1 exile "Card A" as @x
+card p1 exile "Card A" as @y counter memory 1
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @m p2
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+zone @g exile
+
+[actions]
+p1 choose p2
+p1 choose p2
+
+[expect]
+tokens p1 2 creature
+zone @x exile
+decision p1 priority
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+tokens p1 0
+zone @g exile

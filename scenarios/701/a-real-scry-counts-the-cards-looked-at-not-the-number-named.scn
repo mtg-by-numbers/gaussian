@@ -1,0 +1,74 @@
+# Four seats. A real creature gets +1/+1 for each card looked at while its controller scries (Oracle id 64fa0416). A
+# scry 2 (bd85fe4d) of a library of one looks at one card: 3/3 to 4/4. With two cards there it looks at both: 6/6. When
+# another player scries two, nothing is added.
+scenario a-real-scry-counts-the-cards-looked-at-not-the-number-named
+cites 701.22a 608.2h
+source cr-rule 701.22a
+seats 4
+format commander
+tag trigger count oracle multiplayer
+def "Stand-in Noble" oracle 64fa0416-16b7-4128-ac6c-f30373074a1e
+def "Stand-in Orb" oracle bd85fe4d-1d62-416f-ac2d-e287911c84e3
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Noble" as @n
+card p1 battlefield "Stand-in Orb" as @a
+card p1 battlefield "Stand-in Orb" as @b
+card p2 battlefield "Stand-in Orb" as @c
+card p2 library "Moss Bear" as @q
+card p1 library "Filler Card"
+card p1 graveyard "Moss Bear" as @g
+mana p1 {2}
+mana p2 {1}
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @n 4 4
+
+[actions]
+p1 op MOVE @g library
+p1 activate @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+p1 choose @g
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @n 6 6
+
+[actions]
+p1 pass
+p2 activate @c
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose done
+p2 choose @q
+
+[expect]
+count p1 stack 0
+stats @n 6 6

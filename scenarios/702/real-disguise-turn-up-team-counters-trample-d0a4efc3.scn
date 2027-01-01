@@ -1,0 +1,106 @@
+# CR 702.168a, 702.168d, 603.3: a real {3}{G} 4/4 creature with Disguise
+# {5}{G}{G} (Oracle id d0a4efc3-fa68-48f2-a6d0-2fff93e05c77) puts a +1/+1
+# counter on each creature its controller controls and gives them trample until
+# end of turn when turned face up. Cast face down as a 2/2 with ward {2},
+# turned face up for {5}{G}{G} on the next turn so both it and an ally receive
+# +1/+1 counters and trample, tramples past a 2/2 blocker, and loses trample
+# next turn while keeping the counters.
+scenario real-disguise-turn-up-team-counters-trample-d0a4efc3
+cites 702.168a 702.168d 603.3
+source cr-rule 702.168a
+seats 2
+format duel
+tag oracle disguise trigger counter trample combat
+def "Stand-in Centaur" oracle d0a4efc3-fa68-48f2-a6d0-2fff93e05c77
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Centaur" as @cent
+card p1 battlefield "Stand-in Bear" as @ally
+card p2 battlefield "Stand-in Bear" as @blocker
+card p1 battlefield "Stand-in Wood" as @g1
+card p1 battlefield "Stand-in Wood" as @g2
+card p1 battlefield "Stand-in Wood" as @g3
+card p1 battlefield "Stand-in Wood" as @g4
+card p1 battlefield "Stand-in Wood" as @g5
+card p1 battlefield "Stand-in Wood" as @g6
+card p1 battlefield "Stand-in Wood" as @g7
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {3}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cent as face-down
+p1 pass
+p2 pass
+
+[expect]
+zone @cent battlefield
+face-down @cent
+stats @cent 2 2
+has-keyword @cent ward
+counter @ally +1/+1 0
+
+[actions]
+# Next p1 turn: tap 7 Woods and turn @cent face up -> triggers counters + trample for team.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 main1
+p1 activate @g1
+p1 activate @g2
+p1 activate @g3
+p1 activate @g4
+p1 activate @g5
+p1 activate @g6
+p1 activate @g7
+p1 play @cent up
+p1 pass
+p2 pass
+
+[expect]
+face-up @cent
+counter @cent +1/+1 1
+counter @ally +1/+1 1
+power @cent 5
+toughness @cent 5
+power @ally 3
+toughness @ally 3
+has-keyword @cent trample
+has-keyword @ally trample
+
+[actions]
+# Combat: 5/5 trample attacks into 2/2 blocker -> 2 to blocker, 3 trample to p2.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @cent p2
+p1 attack done
+p1 pass
+p2 pass
+p2 block @blocker @cent
+p1 pass
+p2 pass
+p1 choose 2
+
+[expect]
+zone @blocker graveyard
+life p2 17
+
+[actions]
+# Next turn: trample wears off while +1/+1 counters stay.
+p1 pass-to p2 main1
+
+[expect]
+not-keyword @cent trample
+not-keyword @ally trample
+counter @cent +1/+1 1
+counter @ally +1/+1 1

@@ -1,0 +1,177 @@
+# p1 casts a sorcery (Oracle id 0ba1837b) that deals 4 damage to each of X targets, with X = 68: sixty-six creatures, and a
+# player before and after them. Each takes 4 damage; the creature that was not chosen takes none (CR 115.4, 601.2c).
+scenario a-real-word-of-any-targets-names-sixty-six-creatures-and-two-players
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag oracle target multiplayer damage
+def "Stand-in Volley" oracle 0ba1837b-67a1-40d1-b617-8c94834d02ba
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Volley" as @volley
+mana p1 {9}{9}{9}{9}{9}{9}{9}{5}{R}{R}{R}
+card p1 battlefield "Moss Bear" as @c1
+card p2 battlefield "Moss Bear" as @c2
+card p3 battlefield "Moss Bear" as @c3
+card p4 battlefield "Moss Bear" as @c4
+card p1 battlefield "Moss Bear" as @c5
+card p2 battlefield "Moss Bear" as @c6
+card p3 battlefield "Moss Bear" as @c7
+card p4 battlefield "Moss Bear" as @c8
+card p1 battlefield "Moss Bear" as @c9
+card p2 battlefield "Moss Bear" as @c10
+card p3 battlefield "Moss Bear" as @c11
+card p4 battlefield "Moss Bear" as @c12
+card p1 battlefield "Moss Bear" as @c13
+card p2 battlefield "Moss Bear" as @c14
+card p3 battlefield "Moss Bear" as @c15
+card p4 battlefield "Moss Bear" as @c16
+card p1 battlefield "Moss Bear" as @c17
+card p2 battlefield "Moss Bear" as @c18
+card p3 battlefield "Moss Bear" as @c19
+card p4 battlefield "Moss Bear" as @c20
+card p1 battlefield "Moss Bear" as @c21
+card p2 battlefield "Moss Bear" as @c22
+card p3 battlefield "Moss Bear" as @c23
+card p4 battlefield "Moss Bear" as @c24
+card p1 battlefield "Moss Bear" as @c25
+card p2 battlefield "Moss Bear" as @c26
+card p3 battlefield "Moss Bear" as @c27
+card p4 battlefield "Moss Bear" as @c28
+card p1 battlefield "Moss Bear" as @c29
+card p2 battlefield "Moss Bear" as @c30
+card p3 battlefield "Moss Bear" as @c31
+card p4 battlefield "Moss Bear" as @c32
+card p1 battlefield "Moss Bear" as @c33
+card p2 battlefield "Moss Bear" as @c34
+card p3 battlefield "Moss Bear" as @c35
+card p4 battlefield "Moss Bear" as @c36
+card p1 battlefield "Moss Bear" as @c37
+card p2 battlefield "Moss Bear" as @c38
+card p3 battlefield "Moss Bear" as @c39
+card p4 battlefield "Moss Bear" as @c40
+card p1 battlefield "Moss Bear" as @c41
+card p2 battlefield "Moss Bear" as @c42
+card p3 battlefield "Moss Bear" as @c43
+card p4 battlefield "Moss Bear" as @c44
+card p1 battlefield "Moss Bear" as @c45
+card p2 battlefield "Moss Bear" as @c46
+card p3 battlefield "Moss Bear" as @c47
+card p4 battlefield "Moss Bear" as @c48
+card p1 battlefield "Moss Bear" as @c49
+card p2 battlefield "Moss Bear" as @c50
+card p3 battlefield "Moss Bear" as @c51
+card p4 battlefield "Moss Bear" as @c52
+card p1 battlefield "Moss Bear" as @c53
+card p2 battlefield "Moss Bear" as @c54
+card p3 battlefield "Moss Bear" as @c55
+card p4 battlefield "Moss Bear" as @c56
+card p1 battlefield "Moss Bear" as @c57
+card p2 battlefield "Moss Bear" as @c58
+card p3 battlefield "Moss Bear" as @c59
+card p4 battlefield "Moss Bear" as @c60
+card p1 battlefield "Moss Bear" as @c61
+card p2 battlefield "Moss Bear" as @c62
+card p3 battlefield "Moss Bear" as @c63
+card p4 battlefield "Moss Bear" as @c64
+card p1 battlefield "Moss Bear" as @c65
+card p2 battlefield "Moss Bear" as @c66
+card p3 battlefield "Moss Bear" as @c67
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @volley x 68
+p1 choose target p3
+p1 choose target @c1
+p1 choose target @c2
+p1 choose target @c3
+p1 choose target @c4
+p1 choose target @c5
+p1 choose target @c6
+p1 choose target @c7
+p1 choose target @c8
+p1 choose target @c9
+p1 choose target @c10
+p1 choose target @c11
+p1 choose target @c12
+p1 choose target @c13
+p1 choose target @c14
+p1 choose target @c15
+p1 choose target @c16
+p1 choose target @c17
+p1 choose target @c18
+p1 choose target @c19
+p1 choose target @c20
+p1 choose target @c21
+p1 choose target @c22
+p1 choose target @c23
+p1 choose target @c24
+p1 choose target @c25
+p1 choose target @c26
+p1 choose target @c27
+p1 choose target @c28
+p1 choose target @c29
+p1 choose target @c30
+p1 choose target @c31
+p1 choose target @c32
+p1 choose target @c33
+p1 choose target @c34
+p1 choose target @c35
+p1 choose target @c36
+p1 choose target @c37
+p1 choose target @c38
+p1 choose target @c39
+p1 choose target @c40
+p1 choose target @c41
+p1 choose target @c42
+p1 choose target @c43
+p1 choose target @c44
+p1 choose target @c45
+p1 choose target @c46
+p1 choose target @c47
+p1 choose target @c48
+p1 choose target @c49
+p1 choose target @c50
+p1 choose target @c51
+p1 choose target @c52
+p1 choose target @c53
+p1 choose target @c54
+p1 choose target @c55
+p1 choose target @c56
+p1 choose target @c57
+p1 choose target @c58
+p1 choose target @c59
+p1 choose target @c60
+p1 choose target @c61
+p1 choose target @c62
+p1 choose target @c63
+p1 choose target @c64
+p1 choose target @c65
+p1 choose target @c66
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+life p2 36
+life p3 36
+life p4 40
+zone @c1 graveyard
+zone @c8 graveyard
+zone @c9 graveyard
+zone @c32 graveyard
+zone @c33 graveyard
+zone @c64 graveyard
+zone @c65 graveyard
+zone @c66 graveyard
+zone @c67 battlefield

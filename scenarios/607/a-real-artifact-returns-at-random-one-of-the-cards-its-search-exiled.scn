@@ -1,0 +1,60 @@
+# Four seats. A real artifact (Oracle id 57889a8e-0039-45c2-a608-ab315d51aa3a) exiles the creature cards found
+# as it enters; its second ability returns one of them at random. Another creature card in exile is none of
+# its cards (CR 607.2a): the draw is one of two, and the second is taken.
+scenario a-real-artifact-returns-at-random-one-of-the-cards-its-search-exiled
+cites 607.2a
+source cr-rule 607.2a
+seats 4
+format commander
+tag oracle multiplayer exile search random
+def "Stand-in Ship" oracle 57889a8e-0039-45c2-a608-ab315d51aa3a
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Ship" as @s
+card p1 exile "Stand-in Bear" as @o
+card p1 library "Stand-in Bear" as @a
+card p1 library "Stand-in Bear" as @b
+card p1 library "Filler Card" x 3
+mana p1 {8}
+tape shuffle p1 3 2 1
+tape pick 2 1
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @a @b
+
+[expect]
+zone @a exile
+zone @b exile
+
+[actions]
+p1 activate @s ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b hand
+zone @a exile
+zone @o exile
+stack 0

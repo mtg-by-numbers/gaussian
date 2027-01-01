@@ -1,0 +1,44 @@
+# CR 508.4, 614.1a: p1 attacks p2 with a creature (38515f89) that makes one token attacking each opponent, and a second
+# permanent (f15b3b76) adds one of another kind for each of them. What the effect says of its tokens holds for the
+# added ones too, so each attacks the opponent of the token it was added to: one more at p2, at p3 and at p4.
+scenario real-tokens-added-to-one-for-each-opponent-attack-each-its-own
+cites 508.4
+source cr-rule 508.4
+seats 4
+format commander
+tag combat attack token replacement oracle multiplayer
+def "Stand-in Cathar" oracle 38515f89-348b-4cf3-b7bd-1f6fe4ce2fba
+def "Stand-in General" oracle f15b3b76-d38a-48db-bb44-3296183c8641
+
+[setup]
+card p1 battlefield "Stand-in Cathar" as @c
+card p1 battlefield "Stand-in General" as @g sick
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority
+stack 0
+tokens p1 6 creature
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 30
+life p3 38
+life p4 38

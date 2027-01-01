@@ -94,7 +94,7 @@ fn with_x(code: u64, x: u16) -> u64 {
 /// If `d` and `codes` match the cast announce alternative-cost question
 /// (CR 601.2b, 118.9), returns `Some((idx0, idx1, conditional))` with the
 /// listing positions of `Choose(0)` (printed) and `Choose(1)` (alternative),
-/// and whether the face's alternative-cost record has `flag::AT_LEAST`.
+/// and whether the face's alternative-cost record has a condition beside it.
 fn alt_ask_shape<P: Program>(
     g: &mut St,
     book: &P,
@@ -128,7 +128,7 @@ fn alt_ask_shape<P: Program>(
     let rec = book
         .casting(sl.card, sl.face)
         .iter()
-        .find(|c| c.alternative())?;
+        .position(|c| c.alternative())?;
     if book.has_alt_riders() && book.alt_rider(sl.card, sl.face) == rider::WARP {
         let from = *r.frames.get(at + offset_of!(CastFrame, from))?;
         if from != ZONE_HAND {
@@ -143,7 +143,8 @@ fn alt_ask_shape<P: Program>(
             _ => return None,
         }
     }
-    Some((idx0?, idx1?, rec.at_least()))
+    let beside = book.cast_extra(sl.card, sl.face, u8::try_from(rec).ok()?);
+    Some((idx0?, idx1?, beside.is_some_and(|x| x.number.is_some())))
 }
 
 /// Whether the probe store took the alternative cost for casting `slot`:

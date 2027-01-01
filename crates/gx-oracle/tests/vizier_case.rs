@@ -294,7 +294,11 @@ fn number_and_word_answers_read() {
     assert_eq!(
         c.actions,
         [
-            Act::ChooseNumber { by: 0, n: 2 },
+            Act::ChooseNumber {
+                by: 0,
+                of: "x".into(),
+                n: 2,
+            },
             Act::ChooseWord {
                 by: 0,
                 of: "x".into(),
@@ -307,6 +311,7 @@ fn number_and_word_answers_read() {
             },
             Act::Choose {
                 by: 0,
+                of: "x".into(),
                 value: Target::Player(1)
             },
         ]
@@ -336,20 +341,15 @@ fn what_gaussian_does_not_serve_is_refused_by_kind() {
         (uns, "action:producing")
     );
     assert_eq!(
-        refused(&one, "A choose for $a choice 1 = \"text\";"),
+        refused(&one, "A choose for $a choice 1 = @x;"),
         (uns, "action:choose-value")
-    );
-    // An ability another object grants.
-    assert_eq!(
-        refused(&one, "A activate $a ability granted $a slot 1 targeting $a;"),
-        (uns, "action:activate-granted")
     );
     assert_eq!(
         refused("player A { outside_game = []; }", "A pass priority;"),
         (uns, "state:player")
     );
     assert_eq!(
-        refused("priority { available = false; }", "A pass priority;"),
+        refused("priority { available = soon; }", "A pass priority;"),
         (uns, "state:priority")
     );
     let local =
@@ -516,10 +516,6 @@ fn begin_cast_and_word_lists_read() {
         (Code::Unsupported, "action:begin_cast")
     );
     assert_eq!(
-        refused("", "A choose for $s choice 0 = dungeon \"x\";"),
-        (Code::Unsupported, "engine:dungeon-not-lowered")
-    );
-    assert_eq!(
         refused("", "A choose for $s choice 0 = component \"x\";"),
         (Code::Unsupported, "action:choose-component")
     );
@@ -566,4 +562,55 @@ fn a_graveyard_written_bottom_to_top_is_set_up_top_card_first() {
         .map(|c| (c.alias.as_str(), c.zone == Zone::Graveyard))
         .collect();
     assert_eq!(held, [("top", true), ("low", true)]);
+}
+
+/// A dungeon by its name (CR 701.49a), the ability another object gives (CR 113.10a), the colours
+/// of a list of mana (CR 106.1b) and the end of an effect that lasts until its cost is paid (CR 116.2c).
+#[test]
+fn dungeons_given_abilities_and_mana_lists_read() {
+    let c = read(&case(
+        &format!("card oracle \"{ID1}\" as $s {{ owner = A; zone = battlefield; }}"),
+        "A choose for $s choice 0 = dungeon \"x\";\nA activate $s ability granted $g slot 2;\n\
+         A activate $s ability printed 1 producing white blue;\nA take special_action;",
+    ))
+    .expect("reads");
+    assert_eq!(
+        c.actions[0],
+        Act::ChooseDungeon {
+            by: 0,
+            name: "x".into()
+        }
+    );
+    assert!(matches!(&c.actions[1], Act::Activate { ability: 2, granted: Some(g), .. } if g == "g"));
+    assert!(matches!(&c.actions[2], Act::Activate { granted: None, more, .. } if more == &["blue"]));
+    assert_eq!(c.actions[3], Act::EndEffect(0));
+    assert_eq!(
+        refused("", "A take a_breath;"),
+        (Code::Unsupported, "action:take")
+    );
+}
+
+/// `variable y` counts the objects named to pay with, and a count that is not theirs is refused.
+#[test]
+fn variable_y_counts_the_objects_that_pay() {
+    let state = format!("card oracle \"{ID1}\" as $s {{ owner = A; zone = hand; }}");
+    let cast = |y: u8| format!("A cast $s choosing {{ variable y = {y}; exile = $s; }};");
+    assert!(read(&case(&state, &cast(1))).is_ok());
+    assert_eq!(
+        refused(&state, &cast(2)),
+        (Code::Unsupported, "action:choosing")
+    );
+}
+
+/// A pool is a list or fields (CR 106.4), an experience counter is a player's (CR 122.1), and with no
+/// priority to be had the opening hands are held (CR 103.5).
+#[test]
+fn pools_experience_and_opening_hands_read() {
+    let pool = |of: &str| {
+        let state = format!("mana A = {{ {of} }};\nplayer A {{ counters = {{\"experience\": 2}}; }}");
+        read(&case(&state, "A pass priority;")).expect("reads").mana
+    };
+    assert_eq!(pool("white: 1, red: 2"), pool("white = 1; red = 2;"));
+    let c = read(&case("priority { available = false; }", "A keep opening_hand;")).expect("reads");
+    assert!(c.opening);
 }

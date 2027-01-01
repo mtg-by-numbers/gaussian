@@ -1,0 +1,44 @@
+# One mana of each colour may be paid rather than the mana cost of any spell (CR 118.9), and the copy of a prepare
+# spell is one (CR 723.3c). The copy costs {B}{B}, and with one mana of each colour in the pool it is offered and cast.
+scenario the-copy-of-a-prepare-spell-is-cast-for-five-colours-as-a-real-artifact-lets-it
+cites 118.9 723.3c
+source cr-rule 118.9
+seats 4
+format commander
+tag cost oracle designation
+def "Dusk Lanternkeep" oracle 44443716-8356-40cd-a879-35264b29108c
+def "Test Prism" oracle 6fd5e591-fae8-4128-a4d3-a848c8a8ffda
+
+[setup]
+card p1 battlefield "Dusk Lanternkeep" as @sorc
+card p1 battlefield "Test Prism" as @prism
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {W}{U}{B}{R}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESIGNATE @sorc prepared 0
+
+[expect]
+prepared @sorc
+castable-as @sorc prepared
+
+[actions]
+p1 cast @sorc as prepared target p2
+
+[expect]
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+count p2 hand 2

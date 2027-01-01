@@ -1,0 +1,51 @@
+# p1 may cast artifact spells from the graveyard for three life more. Each enters with a finality counter; at two
+# life no other can be cast, and a creature that is no artifact never can.
+scenario a-real-artifact-from-the-graveyard-costs-three-life-and-is-marked
+cites 118.3 614.1c
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Stand-in Prince" oracle 2d44bdd2-aa31-415a-be71-d9e98ef12334
+def "Stand-in Myr" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Prince" as @src
+card p1 graveyard "Stand-in Myr" as @a
+card p1 graveyard "Stand-in Ring" as @b
+card p1 graveyard "Stand-in Bear" as @c
+card p2 graveyard "Stand-in Myr" as @d
+mana p1 {W}{U}{B}{B}{G}{G}
+life p1 5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @a grave-limited
+castable-as @b grave-limited
+not-castable-as @c grave-limited
+not-castable-as @d grave-limited
+
+[actions]
+p1 cast @a as grave-limited
+
+[expect]
+life p1 2
+pool p1 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+counter @a finality 1
+not-castable-as @b grave-limited

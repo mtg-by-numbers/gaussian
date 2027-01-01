@@ -1,0 +1,35 @@
+scenario three-artifact-creatures-are-tapped-for-a-card-and-a-life-4042ab14
+cites 701.2
+source cr-rule 701.2
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 4042ab14-c579-4d82-a642-576b88508ec7
+def "Card B" oracle 18f22960-87ec-43cd-82ea-ec5cabf49ad3
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @b
+card p1 battlefield "Card B" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @a
+p1 choose @a
+p1 choose @b
+p1 choose @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+tapped @a
+tapped @b
+tapped @c
+count p1 hand 1
+life p1 39

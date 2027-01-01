@@ -1,0 +1,46 @@
+# The target opponent reveals their hand, then the caster chooses a nonland card from that player's
+# graveyard or hand and exiles it (CR 608.2d, 608.2h, 701.20a). The creature in the hand and the one
+# in the graveyard are both offered, the two lands are not, nor a card in the caster's own graveyard.
+scenario a-real-pick-after-a-reveal-is-from-the-hand-or-the-graveyard
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag reveal choose exile oracle
+def "Stand-in Look" oracle 256d884f-5dea-4906-a53d-cf14d43e6bc8
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Look" as @spell
+card p1 graveyard "Stand-in Bear" as @own
+card p2 hand "Stand-in Bear" as @hand
+card p2 hand "Stand-in Forest" as @land
+card p2 graveyard "Stand-in Growth" as @yard
+card p2 graveyard "Stand-in Forest" as @yland
+mana p1 {B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target p2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @hand
+offered choose @yard
+not-offered choose @land
+not-offered choose @yland
+not-offered choose @own
+
+[actions]
+p1 choose @hand
+
+[expect]
+zone @hand exile
+zone @yard graveyard

@@ -1,10 +1,10 @@
 //! `gx-core::control::cast::origin::yard`: a permission to cast a card from
-//! its owner's graveyard at its own mana cost, held while its controller
-//! controls a permanent with a subtype (CR 601.3, 113.6, 604.1).
+//! its owner's graveyard, or from exile, at its own mana cost, held while the condition beside
+//! its record does (CR 601.3, 113.6, 604.1).
 //!
 //! The card's static ability functions from the graveyard (CR 113.6c,
 //! 604.1), so the permission is offered there where the card lies; its
-//! condition is a board fact of the controller, read by the listing. Once the
+//! condition is read by the listing, its caster as "you". Once the
 //! cast begins, the `Cast` frame's own legality check (CR 601.2e) governs it,
 //! as it does the printed cast's. The spell is cast as a spell of its printed
 //! face for its own mana cost (CR 118.9 does not apply: no alternative cost is
@@ -12,59 +12,67 @@
 //! tested, and [`super::leave_to`] sends it nowhere special: a creature spell
 //! resolves onto the battlefield (CR 608.3).
 //!
-//! Cost: one `ViewId::Chars` pull per card with a yard record, and one walk
-//! of the battlefield per such card; the pull is the derive mask's cheap
-//! fresh path once the listing has pulled `chars` for its first card. A
-//! program with no yard record reaches neither.
+//! Cost: one condition per card with a yard record. A program with no yard
+//! record reaches none.
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md#algorithms).
 
+use gx_prog::casting::Casting;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::zone::{self, status};
 use gx_view::chars;
-use gx_view::derive::{Buffer, ViewId};
 
-use super::{Listing, printed_testable};
+use super::super::affinity;
+use super::{Listing, SlotWalk, own_ways};
 use crate::control::{Ctx, GameStore, StepError};
 
-/// Whether `seat` controls a phased-in battlefield permanent with subtype
-/// `id` (CR 109.1, 613.1d): the condition a graveyard cast permission holds
-/// on (CR 601.3, 604.1). Layer 4's changes and changeling count
-/// ([`chars::has_subtype`]); a derived view that cannot be pulled is a
-/// stall, never a quiet "no".
-pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    id: u16,
-) -> Result<bool, StepError> {
-    cx.pull(ViewId::Chars)?;
-    let prog = cx.env.derive.prog;
-    let f = cx.g.facts();
-    let v = cx.d.view();
-    for &si_u16 in zone::segment(f.order, f.zones, f.index, zone::battlefield(f.n)) {
-        let si = usize::from(si_u16);
-        let Some(slot) = f.slots.get(si) else {
-            continue;
-        };
-        // CR 702.25a: a phased-out permanent is not a permanent its
-        // controller controls for this.
-        if slot.status & status::PHASED_OUT != 0 {
-            continue;
-        }
-        let Some(e) = chars::get(&v, si) else {
-            continue;
-        };
-        if e.controller() == seat && chars::has_subtype(prog, &e, id) {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+/// Engine point (CR 113.6b): wrong, a permission of the graveyard is one of exile too.
+fn own_by_yards() -> bool {
+    gx_state::mutant::on("exile-own-by-yards")
 }
 
-/// Whether `seat` may cast the card `(slot, card)` of its graveyard by a
+/// Whether the card in `slot` is in exile.
+pub(super) fn in_exile<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> bool {
+    let r = cx.g.regions();
+    let s = r.slots.get(usize::from(slot));
+    s.is_some_and(|s| s.zone == zone::exile(r.n))
+}
+
+/// Adds to `walk` the cards of `seat` in exile that it may cast by their own permission
+/// (CR 601.3, 113.6, 109.5): face up, as a card exiled face down has no abilities (CR 406.3).
+#[cold]
+#[inline(never)]
+pub(super) fn exiled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    walk: &mut SlotWalk,
+) {
+    let prog = cx.env.derive.prog;
+    let r = cx.g.regions();
+    for &s in zone::segment(r.order, r.zones, r.index, zone::exile(r.n)) {
+        let own = r.slots.get(usize::from(s)).is_some_and(|x| {
+            // Engine point (CR 109.5): wrong, whoever is asked may cast it.
+            (x.owner() == seat || gx_state::mutant::on("exile-own-anybodys"))
+                // Engine point (CR 406.3): wrong, a card exiled face down has its abilities.
+                && (x.status & status::FACE_DOWN == 0
+                    || gx_state::mutant::on("exile-own-face-down"))
+                && x.status & (status::TOKEN | status::COPY) == 0
+                && chars::casting_active(prog, x.card, 0)
+                    .any(|c| c.exile_own || (c.yard() && own_by_yards()))
+        });
+        if own {
+            walk.insert(s);
+        }
+    }
+}
+
+/// Whether `seat` may cast the card `(slot, card)` of its graveyard, or of its own in exile, by a
 /// permission at its own mana cost now: the record's condition holds
-/// ([`holds`], CR 601.3) and the printed cast's tests pass with the card's own
+/// ([`affinity::holds`], CR 601.3) and the printed cast's tests pass with the card's own
 /// cost (CR 118.6, 601.2f, 601.2g).
 pub(super) fn yard_castable<
     J: Journal,
@@ -83,19 +91,32 @@ pub(super) fn yard_castable<
     let Some(spell) = prog.spell(card, 0) else {
         return Ok(false);
     };
-    // CR 118.6: a card with no mana cost cannot be cast at its own cost.
-    if prog.face(card, 0).no_cost {
-        return Ok(false);
-    }
     let mut held = false;
-    for record in chars::casting_active(prog, card, 0).filter(|c| c.yard()) {
-        if holds(cx, seat, record.yard_subtype.wrapping_sub(1))? {
+    let exiled = in_exile(cx, slot);
+    let any = own_by_yards();
+    let from = |c: &&Casting| {
+        if exiled {
+            c.exile_own || (any && c.yard())
+        } else {
+            c.yard()
+        }
+    };
+    for record in chars::casting_active(prog, card, 0).filter(from) {
+        if affinity::holds(cx, (seat, slot), (card, 0), record)? {
             held = true;
             break;
         }
     }
+    // CR 113.10: a permission the card was given has no condition of its own.
+    if !held && !exiled {
+        held = super::given::was_given(cx, slot, Casting::yard);
+    }
     if !held {
+        // CR 601.3, 702.152a, 702.185a: cast from graveyard using its blitz or warp cost alone.
+        if !exiled && chars::casting_active(prog, card, 0).any(Casting::yard_alt) {
+            return super::alt_cast::own_castable(cx, (seat, slot, card, 0), false, memo, false);
+        }
         return Ok(false);
     }
-    printed_testable(cx, seat, (slot, card), &spell, memo, true, 0)
+    Ok(own_ways(cx, seat, (slot, card, 0), &spell, memo))
 }

@@ -44,7 +44,7 @@ fn start() -> Option<(Sh, SocketAddr, &'static RealCmdr)> {
         bot_seed: SEED,
         autopay: true,
     };
-    let s = table::commander_session(r, SEED, true, None).unwrap_or_else(|e| panic!("{e}"));
+    let s = table::commander_session(r, table::Seeds::named(SEED), true, None).unwrap_or_else(|e| panic!("{e}"));
     let t = Table::new(s, cfg()).unwrap_or_else(|e| panic!("{e}"));
     let mut next = SEED;
     let maker = table::commander_maker(r, cfg(), move || {

@@ -37,6 +37,12 @@ pub(super) fn obj_turn_nth<G: EmitStore + ?Sized>(
         };
         return crate::marks::link_value(g, obj, link) & of == 0;
     }
+    // CR 603.2: whether what the row names was noted before, not whether anything else is.
+    if link == crate::marks::link::DONE_THIS_TURN {
+        let any = gx_state::mutant::on("tapped-turn-reads-any-mark");
+        let bits = if any { !0 } else { c.value as u16 };
+        return !crate::marks::done::has(g, obj, bits);
+    }
     let count = if link == crate::marks::link::ATTACKS_TURN {
         crate::marks::attacks::of(g, obj).times
     } else {

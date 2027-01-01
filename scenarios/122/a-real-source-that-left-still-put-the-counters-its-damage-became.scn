@@ -1,0 +1,65 @@
+# As p1's real creature with wither (Oracle id 54b44499-398b-47ad-b790-bd5b5994d1a6) enters in p2's
+# turn its ability waits, and goes on the stack when p1 would next get priority (CR 603.3). It deals
+# 1 damage to each creature of p2's, and its source is put into the graveyard before that. Its
+# last known controller, p1, puts the counters the damage becomes (CR 113.7a, 608.2h, 120.3d). At p2's
+# end step a counter was put on @any (fbd37284-35ff-4409-b6d5-f813c06c4931), so @bear gets a +1/+1
+# counter, which goes with its -1/-1 counter (CR 704.5q); p2 did not put the one on @you (cb45860a-1937-4803-b6d8-331a35be39fd), so no token is made.
+scenario a-real-source-that-left-still-put-the-counters-its-damage-became
+cites 122.6 113.7a 120.3d 608.2h
+source cr-rule 122.6
+seats 2
+format duel
+tag counter damage history oracle
+def "Card A" oracle 54b44499-398b-47ad-b790-bd5b5994d1a6
+def "Card B" oracle fbd37284-35ff-4409-b6d5-f813c06c4931
+def "Card C" oracle cb45860a-1937-4803-b6d8-331a35be39fd
+def "Card D" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @src
+card p2 battlefield "Card B" as @any
+card p2 battlefield "Card C" as @you
+card p2 battlefield "Card D" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p1 op MOVE @src battlefield
+
+[expect]
+events TriggerPend 1
+stack 0
+
+[actions]
+p2 pass
+
+[expect]
+stack 1
+
+[actions]
+p1 op MOVE @src graveyard
+p1 pass
+p2 pass
+
+[expect]
+now-counter @any -1/-1 1
+now-counter @you -1/-1 1
+now-counter @bear -1/-1 1
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p2 end
+p2 pass
+p1 pass
+
+[expect]
+now-counter @bear +1/+1 0
+now-counter @bear -1/-1 0
+now-counter @any -1/-1 1
+tokens p2 0 creature
+stack 0

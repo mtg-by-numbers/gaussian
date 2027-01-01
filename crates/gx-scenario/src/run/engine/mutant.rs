@@ -104,6 +104,16 @@ macro_rules! group_opt {
     };
 }
 
+/// The rows of every group, each added by a function of its own. One function with a step for each group
+/// grows with every group, and at 745 of them the optimiser of the compiler ran out of stack on it.
+fn gathered<T>(groups: &[fn(&mut Vec<T>)]) -> std::vec::IntoIter<T> {
+    let mut v = Vec::new();
+    for add in groups {
+        add(&mut v);
+    }
+    v.into_iter()
+}
+
 /// The group files, [`Mutation`] with one variant each, its name, parse,
 /// [`Mutation::all`] and [`Mutation::scoped`] (rows in this order, each
 /// group's in its own). The row lists are collected, not chained: a chain
@@ -126,9 +136,9 @@ macro_rules! groups {
         impl Mutation {
             /// Every rule-wide wrong engine, with the CR ids whose scenarios must fail on it.
             pub fn all() -> impl Iterator<Item = (Mutation, &'static [&'static str])> {
-                let mut v = Vec::new();
-                $(v.extend($file::ALL.iter().map(|&(m, ids)| (Mutation::$var(m), ids)));)*
-                v.into_iter()
+                gathered(&[$(|v| {
+                    v.extend($file::ALL.iter().map(|&(m, ids)| (Mutation::$var(m), ids)));
+                },)*])
             }
 
             /// The claim-scoped wrong engines whose group file declares a
@@ -138,9 +148,7 @@ macro_rules! groups {
             pub fn scoped() -> impl Iterator<
                 Item = (Mutation, &'static [&'static str], &'static [&'static str]),
             > {
-                let mut v = Vec::new();
-                $(v.extend(group_opt!(@scoped $var $file $($opt)*));)*
-                v.into_iter()
+                gathered(&[$(|v| v.extend(group_opt!(@scoped $var $file $($opt)*)),)*])
             }
 
             /// The wrong engines whose group file declares a `HOMES` row
@@ -149,17 +157,13 @@ macro_rules! groups {
             /// the mutation breaks. `corpus/cite_homes.rs` checks the rule-map
             /// rows of the ids its scenarios cite against it.
             pub fn homes() -> impl Iterator<Item = (Mutation, &'static str)> {
-                let mut v = Vec::new();
-                $(v.extend(group_opt!(@homes $var $file $($opt)*));)*
-                v.into_iter()
+                gathered(&[$(|v| v.extend(group_opt!(@homes $var $file $($opt)*)),)*])
             }
 
             /// Every wrong engine a group file declares, in each file's
             /// declaration order, whether or not an `ALL` row names it.
             pub fn variants() -> impl Iterator<Item = Mutation> {
-                let mut v = Vec::new();
-                $(v.extend($file::VARIANTS.iter().map(|&m| Mutation::$var(m)));)*
-                v.into_iter()
+                gathered(&[$(|v| v.extend($file::VARIANTS.iter().map(|&m| Mutation::$var(m))),)*])
             }
 
             /// The group files, in [`Mutation::all`] order.
@@ -478,21 +482,36 @@ impl<G: Layout> Game<G> {
         kind: Kind,
     ) -> u32 {
         let count = u32::from(dec.count);
-        let kind = if kind == Kind::Verb
-            && self.mutation == Mutation::ShareShifted
-            && matches!(
-                gx_core::control::cast::asked(&mut *self.g, &self.prog, dec.frame),
-                Some(gx_core::control::cast::Asked::Share)
-            ) {
-            Kind::Share
-        } else {
-            kind
+        let kind = match (kind, self.mutation) {
+            (Kind::Verb, Mutation::ShareShifted)
+                if matches!(
+                    gx_core::control::cast::asked(&mut *self.g, &self.prog, dec.frame),
+                    Some(gx_core::control::cast::Asked::Share)
+                ) =>
+            {
+                Kind::Share
+            }
+            // CR 601.2b: the way that a choice of costs is paid is announced, and so is
+            // the value of X.
+            (Kind::Verb, Mutation::AnnounceIgnored)
+                if self.cast_choice_pending().unwrap_or(false)
+                    || matches!(
+                        gx_core::control::cast::asked(&mut *self.g, &self.prog, dec.frame),
+                        Some(gx_core::control::cast::Asked::X)
+                    ) =>
+            {
+                Kind::Announce
+            }
+            _ => kind,
         };
         if let Some(i) = self.mutation.ext_choice(index, count, kind) {
             return i;
         }
         let m = match kind {
-            _ if replace || dec.topic == gx_core::control::Topic::Replacement => {
+            _ if replace
+                || dec.topic == gx_core::control::Topic::Replacement
+                || self.mutation == Mutation::ReplaceChoiceIgnored && self.asks_mana_type(dec) =>
+            {
                 Mutation::ReplaceChoiceIgnored
             }
             Kind::Target => Mutation::TargetIgnored,

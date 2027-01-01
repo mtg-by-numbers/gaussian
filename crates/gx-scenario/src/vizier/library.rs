@@ -3,7 +3,9 @@
 //! that order, so the last card named ends outermost and the one left over
 //! goes first. The suite names the cards from the outer end inwards, the
 //! left-over card innermost (CR 401.4, 401.2): the adapter collects the
-//! answers of one loop and gives them to the engine turned round.
+//! answers of one loop and gives them to the engine turned round. For the
+//! bottom some of its cases name them the other way round, for the same text;
+//! those stay different.
 
 use super::Driver;
 use crate::dsl::{Arg, Verb};
@@ -11,6 +13,9 @@ use crate::run::Refusal as RunRefusal;
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Act, PickList, Target};
 use gx_state::event::EventKind;
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::rc::Rc;
 
 /// What a [`Driver`] keeps between the answers of a library ordering.
 #[derive(Debug, Default)]
@@ -20,7 +25,18 @@ pub(super) struct State {
     /// A game that is being driven to find out where an answer leads: it
     /// asks nothing of its own.
     pub(super) probing: bool,
+    /// The answers of [`Driver::stays_in_library`], shared by a game and every fresh one driven from it.
+    stays: Stays,
+    /// The answers of [`Driver::goes_on_top`], shared the same way.
+    tops: Stays,
+    /// The answers of [`Driver::go_together`], shared the same way.
+    loops: Stays,
 }
+
+/// The action, the seat and the whole game state a question was asked in.
+type Asked = (usize, usize, Vec<u8>);
+
+type Stays = Rc<RefCell<BTreeMap<Asked, bool>>>;
 
 /// A loop of single-card answers that is being collected.
 #[derive(Debug)]
@@ -102,7 +118,7 @@ impl Driver<'_> {
         for a in later {
             let one = match a {
                 Act::Checkpoint | Act::AssertReplay => continue,
-                Act::Choose { by: b, value } if *b == by => value,
+                Act::Choose { by: b, value, .. } if *b == by => value,
                 _ => break,
             };
             let Some(&s) = self
@@ -130,13 +146,59 @@ impl Driver<'_> {
         Ok(true)
     }
 
+    /// Whether the cards of `l` end next to each other in one library, answered as they are named.
+    fn go_together(&mut self, l: &Loop) -> bool {
+        let Ok(state) = self.blob() else {
+            return self.probe_together(l);
+        };
+        let key = (self.at, l.by, state);
+        let known = self.library.loops.borrow().get(&key).copied();
+        known.unwrap_or_else(|| {
+            let one = self.probe_together(l);
+            self.library.loops.borrow_mut().insert(key, one);
+            one
+        })
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn probe_together(&self, l: &Loop) -> bool {
+        let Some(mut probe) = self.replayed() else {
+            return true;
+        };
+        let last = l.offered.len() - 1;
+        for &s in l.named.iter().take(last) {
+            let arg = vec![Arg::Int(s as i64)];
+            if probe.apply(l.by, Verb::Choose, arg).is_err() {
+                return true;
+            }
+        }
+        let Ok(read) = probe.read() else {
+            return true;
+        };
+        let mut libraries = read
+            .zones
+            .iter()
+            .filter(|z| z.0 == crate::dsl::Zone::Library);
+        libraries.any(|(_, _, os)| {
+            os.windows(l.offered.len())
+                .any(|w| w.iter().all(|o| l.offered.contains(&o.slot)))
+        })
+    }
+
     /// Gives the engine the loop's answers: the card left over, then the
     /// named ones from the innermost out; the outermost is placed alone.
     fn send_order_loop(&mut self, l: &Loop) -> Result<(), Refusal> {
         let left = l.offered.iter().find(|s| !l.named.contains(s)).copied();
-        let order = left
-            .into_iter()
-            .chain(l.named.iter().skip(1).rev().copied());
+        let last = l.offered.len() - 1;
+        // Picks that send the cards to several places are no order and are said as they are asked.
+        let order: Vec<usize> = if self.go_together(l) {
+            left.into_iter()
+                .chain(l.named.iter().skip(1).rev().copied())
+                .collect()
+        } else {
+            l.named.iter().copied().take(last).collect()
+        };
         for slot in order {
             self.apply(l.by, Verb::Choose, vec![Arg::Int(slot as i64)])?;
         }
@@ -151,9 +213,26 @@ impl Driver<'_> {
     /// one) looks like the first answer of a loop, and the loop it may
     /// precede is a decision of its own. A fresh game is driven to this
     /// action and answers it as it stands.
+    ///
+    /// A fresh game passes the earlier actions of this one, so without the
+    /// kept answers it would ask again at each of them and drive a game for
+    /// each: the number of games would double with every such answer.
     #[cold]
     #[inline(never)]
     fn stays_in_library(&mut self, by: usize) -> bool {
+        let Ok(state) = self.blob() else {
+            return self.probe_stays(by);
+        };
+        let key = (self.at, by, state);
+        let known = self.library.stays.borrow().get(&key).copied();
+        known.unwrap_or_else(|| {
+            let stays = self.probe_stays(by);
+            self.library.stays.borrow_mut().insert(key, stays);
+            stays
+        })
+    }
+
+    fn probe_stays(&mut self, by: usize) -> bool {
         let value = match self.case.actions.get(self.at) {
             Some(Act::Choose { value, .. }) => value,
             Some(Act::ChooseOrdered {
@@ -169,9 +248,12 @@ impl Driver<'_> {
             return false;
         };
         let shuffles = probe.eng.events(EventKind::Shuffle);
+        let moves = probe.eng.events(EventKind::ZoneMove);
         if probe.apply(by, Verb::Choose, vec![v]).is_err()
             // A search shuffles after its pick (CR 701.23a), an order does not.
             || probe.eng.events(EventKind::Shuffle) != shuffles
+            // Nor does a card that is kept in mind while the next player searches go anywhere yet.
+            || probe.eng.events(EventKind::ZoneMove) == moves
         {
             return false;
         }
@@ -217,7 +299,7 @@ impl Driver<'_> {
             return Ok(());
         }
         // Only cards that began the game in a library were put there from it.
-        let start = Driver::new(self.case, self.salt)?.read()?;
+        let start = self.fresh()?.read()?;
         let from_library = handles.iter().all(|h| {
             start.zones.iter().any(|(z, _, os)| {
                 *z == crate::dsl::Zone::Library && os.iter().any(|o| o.handles.contains(h))
@@ -266,7 +348,7 @@ impl Driver<'_> {
             && !self.library.probing
             && self.order_list_short(by, ts.len())?
         {
-            return Err(Refusal::illegal("the order leaves out a card"));
+            return Err(super::never_asked("an order that leaves out a card"));
         }
         if let PickList::Targets(ts) = picks
             && !self.library.probing
@@ -277,7 +359,46 @@ impl Driver<'_> {
             let turned = PickList::Targets(ts.iter().rev().cloned().collect());
             return self.choose_ordered(by, &turned);
         }
+        if let PickList::Targets(ts) = picks
+            && !self.library.probing
+            && ts.len() >= 2
+            && self.lands_reversed(by, picks, ts)
+        {
+            let turned = PickList::Targets(ts.iter().rev().cloned().collect());
+            return self.choose_ordered(by, &turned);
+        }
         self.choose_ordered(by, picks)
+    }
+
+    /// Whether the list `ts`, answered as written, leaves its cards on top of their library in
+    /// the reverse order. A scry's or a surveil's answers count from the top, but not those of
+    /// a look that may exile and exiled nothing, though its loop reads the same (CR 401.4): a
+    /// fresh game tells them apart.
+    #[cold]
+    #[inline(never)]
+    fn lands_reversed(&mut self, by: usize, picks: &PickList, ts: &[Target]) -> bool {
+        if !matches!(self.eng.scry_loop_pending(), Ok(true)) {
+            return false;
+        }
+        let slots = self.object_slots(ts);
+        let Some(mut probe) = self.replayed() else {
+            return false;
+        };
+        if probe.choose_ordered(by, picks).is_err() {
+            return false;
+        }
+        let Ok(read) = probe.read() else {
+            return false;
+        };
+        read.zones.iter().any(|(z, _, os)| {
+            *z == crate::dsl::Zone::Library
+                && os.len() >= slots.len()
+                && os
+                    .iter()
+                    .map(|o| o.slot)
+                    .take(slots.len())
+                    .eq(slots.iter().rev().copied())
+        })
     }
 
     /// Whether the pending decision orders more cards of a library than the `n` a list names,
@@ -327,9 +448,22 @@ impl Driver<'_> {
     /// Whether the ordering loop at this action puts the cards of `slots` on the top of their
     /// library: a fresh game answers it, and they are its first cards. When they are the
     /// whole library the end is not told, and the top is taken.
+    fn goes_on_top(&mut self, by: usize, slots: &[usize]) -> bool {
+        let Ok(state) = self.blob() else {
+            return self.probe_top(by, slots);
+        };
+        let key = (self.at, by, state);
+        let known = self.library.tops.borrow().get(&key).copied();
+        known.unwrap_or_else(|| {
+            let top = self.probe_top(by, slots);
+            self.library.tops.borrow_mut().insert(key, top);
+            top
+        })
+    }
+
     #[cold]
     #[inline(never)]
-    fn goes_on_top(&mut self, by: usize, slots: &[usize]) -> bool {
+    fn probe_top(&mut self, by: usize, slots: &[usize]) -> bool {
         let Some(mut probe) = self.replayed() else {
             return false;
         };
@@ -350,8 +484,8 @@ impl Driver<'_> {
     }
 
     /// A fresh game driven to this action.
-    fn replayed(&self) -> Option<Self> {
-        let mut probe = Driver::new(self.case, self.salt).ok()?;
+    pub(super) fn replayed(&self) -> Option<Self> {
+        let mut probe = self.fresh().ok()?;
         // The actions of a loop that is being collected have not been sent.
         for (i, a) in self.case.actions[..self.at].iter().enumerate() {
             probe.act(i, a).ok()?;
@@ -370,6 +504,14 @@ impl Driver<'_> {
         if self.library_order_answer(by, value)? {
             return Ok(());
         }
+        let one = std::slice::from_ref(value);
+        let shown = match self.pending_choice()? {
+            Some(p) => (self.object_slots(one).iter()).any(|&s| super::ordinals::offers(&p, s)),
+            None => true,
+        };
+        if !shown && self.pick_by_kinds(self.at, by, one)? {
+            return Ok(());
+        }
         self.choose_one(by, value)
     }
 
@@ -385,5 +527,17 @@ impl Driver<'_> {
             return Ok(());
         }
         self.choose_many(at, by, picks)
+    }
+}
+
+impl Driver<'_> {
+    /// A new game of this case, which keeps what was already found out about
+    /// its actions.
+    pub(super) fn fresh(&self) -> Result<Self, Refusal> {
+        let mut d = Driver::new(self.case, self.salt)?;
+        d.library.stays = Rc::clone(&self.library.stays);
+        d.library.tops = Rc::clone(&self.library.tops);
+        d.library.loops = Rc::clone(&self.library.loops);
+        Ok(d)
     }
 }

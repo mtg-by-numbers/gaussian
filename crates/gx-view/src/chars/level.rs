@@ -2,6 +2,7 @@
 //! (CR 717.2a, 717.2d).
 
 use crate::ce::part::{Program, level_src};
+use crate::repl_index::ReplDef;
 use gx_prog::casting::Casting;
 use gx_prog::cda::Cda;
 use gx_prog::player_rule::PlayerRule;
@@ -28,25 +29,56 @@ pub fn level_of(prog: &dyn Program, ctl_base: u8) -> u8 {
 /// functions for an object at `level` ([`level_of`]): its minimum level is
 /// met, or the program has none (`level` 0).
 pub fn record_active(prog: &dyn Program, level: u8, at: (u16, u8), source: u8, i: u8) -> bool {
+    // Engine point (wrong, CR 717.2a): a cost change works whatever the level of its Class.
+    if source == level_src::COST_MOD && gx_state::mutant::on("cost-change-ignores-its-level") {
+        return true;
+    }
     level == 0 || level >= prog.record_min_level(at.0, at.1, source, i)
 }
 
-/// The player rules `list` of the face `at` that function for a permanent with `ctl_base` (CR 717.2a,
-/// 720.3c): those before the first one whose level is not reached or whose Case is not solved.
+/// The player rules `list` of the face `at` that function for a permanent with `ctl_base` ([`active`]).
 pub fn rules_active<'p>(
     prog: &dyn Program,
     ctl_base: u8,
     at: (u16, u8),
     list: &'p [PlayerRule],
 ) -> &'p [PlayerRule] {
-    if list.is_empty()
-        || !(prog.has_class_levels() || prog.has_cases())
-        || gx_state::mutant::on("player-rule-ignores-its-gate")
-    {
+    if gx_state::mutant::on("player-rule-ignores-its-gate") {
+        return list;
+    }
+    active(prog, ctl_base, (at, level_src::PLAYER_RULE), list)
+}
+
+/// The replacement definitions `list` of the face `at` that function for an object with `ctl_base`
+/// ([`active`]).
+#[inline]
+pub fn repl_active<'p>(
+    prog: &dyn Program,
+    ctl_base: u8,
+    at: (u16, u8),
+    list: &'p [ReplDef],
+) -> &'p [ReplDef] {
+    // Engine point (wrong, CR 717.2a): a replacement works whatever the level of its Class.
+    if list.is_empty() || gx_state::mutant::on("replacement-ignores-its-gate") {
+        return list;
+    }
+    active(prog, ctl_base, (at, level_src::REPLACEMENT), list)
+}
+
+/// The records of `list`, the `source` list ([`level_src`]) of the face `at`, that function for an object
+/// with `ctl_base` (CR 717.2a, 717.2d, 720.3c): those before the first one whose level is not reached or
+/// whose Case is not solved. The gates of such a list never go down.
+fn active<'p, T>(
+    prog: &dyn Program,
+    ctl_base: u8,
+    (at, source): ((u16, u8), u8),
+    list: &'p [T],
+) -> &'p [T] {
+    if list.is_empty() || !(prog.has_class_levels() || prog.has_cases()) {
         return list;
     }
     let level = gx_state::event::emit::class_level(ctl_base);
-    let works = |i: u8| match prog.record_min_level(at.0, at.1, level_src::PLAYER_RULE, i) {
+    let works = |i: u8| match prog.record_min_level(at.0, at.1, source, i) {
         level_src::SOLVED => gx_state::event::emit::is_solved(ctl_base),
         min => level >= min,
     };

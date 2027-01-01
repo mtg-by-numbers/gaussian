@@ -1,0 +1,117 @@
+# CR 301.5, 702.6a: a real {1} legendary Equipment (Oracle id
+# 2ffb38ec-5852-4e91-85a5-cfccd1f23556) has Equip {2}, grants vigilance, and
+# puts a +1/+1 counter on equipped creature whenever another artifact or
+# creature dies. Not offered on p2's turn; equipping creature A grants vigilance
+# (stays untapped when attacking) and a +1/+1 counter when p2's creature dies;
+# re-equipping to creature B moves vigilance while A keeps its counter. Four
+# seats.
+scenario real-std-equip-grants-vigilance-and-moves-counters-stay-2ffb38ec-a2
+cites 702.6a
+source cr-rule 702.6a
+seats 4
+format commander
+tag oracle multiplayer equip vigilance counter sorcery-only
+def "Stand-in Gear" oracle 2ffb38ec-5852-4e91-85a5-cfccd1f23556
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bird" oracle a8d31e2f-7b2e-4135-8074-9e6ef778bd80
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Mtn" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Stand-in Gear" as @eq
+card p1 battlefield "Stand-in Bear" as @bear1
+card p1 battlefield "Stand-in Bear" as @bear2 sick
+card p1 battlefield "Stand-in Mtn" as @m1
+card p1 battlefield "Stand-in Mtn" as @m2
+card p1 battlefield "Stand-in Mtn" as @m3
+card p1 battlefield "Stand-in Mtn" as @m4
+card p1 battlefield "Stand-in Mtn" as @m5
+card p1 hand "Stand-in Bolt" as @bolt
+card p2 battlefield "Stand-in Bird" as @bird tapped
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered activate @eq 0
+
+[actions]
+p1 pass
+p2 pass-to p1 main1
+
+[expect]
+offered activate @eq 0
+
+[actions]
+p1 activate @m1
+p1 activate @m2
+p1 activate @eq ability 0
+p1 choose @bear1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @eq @bear1
+has-keyword @bear1 vigilance
+
+[actions]
+p1 activate @m3
+p1 cast @bolt target @bird
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bird graveyard
+power @bear1 3
+toughness @bear1 3
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear1 p2
+p1 attack done
+
+[expect]
+untapped @bear1
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 37
+
+[actions]
+p1 activate @m4
+p1 activate @m5
+p1 activate @eq ability 0
+p1 choose @bear2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @eq @bear2
+has-keyword @bear2 vigilance
+not-keyword @bear1 vigilance
+power @bear1 3
+toughness @bear1 3

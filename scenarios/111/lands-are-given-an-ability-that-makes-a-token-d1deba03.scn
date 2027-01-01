@@ -1,0 +1,29 @@
+scenario lands-are-given-an-ability-that-makes-a-token-d1deba03
+cites 111.2
+source cr-rule 111.2
+seats 4
+format commander
+tag oracle
+def "Card A" oracle d1deba03-b26a-4a0d-b242-24bb3a3f9ea6
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 battlefield "Card B" as @l
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @l ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+tapped @l
+tokens p1 1 artifact
+pool p1 0

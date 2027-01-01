@@ -1,0 +1,43 @@
+# A Vehicle (Oracle id 88075828-a76e-412d-b738-182f50e3a133) destroys up to one creature of each player as it enters, and gets two
+# counters when a creature its controller controlled was destroyed this way (CR 608.2h, 400.7j): a card of
+# theirs that another player controlled is none, though it is in their graveyard now.
+scenario a-real-vehicle-gets-no-counters-for-its-controllers-own-card-another-player-controlled
+cites 608.2h 400.7j
+source cr-rule 608.2h
+seats 3
+format commander
+tag vehicle destroy counters oracle multiplayer
+def "Stand-in Vehicle" oracle 88075828-a76e-412d-b738-182f50e3a133
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+
+[setup]
+card p1 hand "Stand-in Vehicle" as @s
+card p1 battlefield "Stand-in Wurm" as @keep
+card p1 battlefield "Stand-in Bear" as @a controller p2
+card p3 battlefield "Stand-in Bear" as @b
+mana p1 {B}{6}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p1 choose done
+p1 choose @a
+p1 choose @b
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @a graveyard
+zone @b graveyard
+zone @keep battlefield
+counter @s +1/+1 0
+stack 0

@@ -1,0 +1,83 @@
+# As a real creature (Oracle id c8de07d4-9bc1-4bfe-b5a4-0a58e05af022) attacks, its controller pays, and the trigger of that payment has nine target
+# permanents of theirs (CR 603.12, 601.2c). Each kind of counter on each of the nine is doubled; the tenth keeps its one.
+# Four seats.
+scenario a-real-attacker-doubles-the-counters-of-nine-target-permanents
+cites 601.2c 115.1d 603.3d
+source cr-rule 601.2c
+seats 4
+format commander
+tag trigger target counter combat oracle multiplayer
+def "Card A" oracle c8de07d4-9bc1-4bfe-b5a4-0a58e05af022
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Land W" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Land U" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Land R" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Land G" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @src
+autopay
+card p1 battlefield "Land W" as @lw
+card p1 battlefield "Land U" as @lu
+card p1 battlefield "Land R" as @lr
+card p1 battlefield "Land G" as @lg
+card p1 battlefield "Plain Bear" as @c1 counter +1/+1 1
+card p1 battlefield "Plain Bear" as @c2 counter +1/+1 1
+card p1 battlefield "Plain Bear" as @c3 counter +1/+1 1
+card p1 battlefield "Plain Bear" as @c4 counter +1/+1 1
+card p1 battlefield "Plain Bear" as @c5 counter +1/+1 1
+card p1 battlefield "Plain Bear" as @c6 counter +1/+1 1
+card p1 battlefield "Plain Bear" as @c7 counter +1/+1 1
+card p1 battlefield "Plain Bear" as @c8 counter +1/+1 1
+card p1 battlefield "Plain Bear" as @c9 counter +1/+1 2
+card p1 battlefield "Plain Bear" as @c10 counter +1/+1 1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @src p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose target @c1
+p1 choose target @c2
+p1 choose target @c3
+p1 choose target @c4
+p1 choose target @c5
+p1 choose target @c6
+p1 choose target @c7
+p1 choose target @c8
+
+[expect]
+offered target @c9
+
+[actions]
+p1 choose target @c9
+p1 choose done
+
+[expect]
+stack 1
+counter @c1 +1/+1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @c1 +1/+1 2
+counter @c8 +1/+1 2
+counter @c9 +1/+1 4
+counter @c10 +1/+1 1

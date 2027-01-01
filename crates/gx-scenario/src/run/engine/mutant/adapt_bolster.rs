@@ -24,6 +24,11 @@ group! {
     /// The least power among creatures is read as the greatest (wrong,
     /// CR 208.1).
     LeastIsGreatest,
+    /// The greatest power among creatures is 0 when each is below 0 (wrong,
+    /// CR 107.1b).
+    GreatestCountsFromZero,
+    /// A noncreature permanent has power and toughness 0 (CR 208.3).
+    NoncreatureHasPowerZero,
     /// "More life than an opponent" holds when an opponent has more (wrong,
     /// CR 102.3).
     MoreLifeReadAsLess,
@@ -38,6 +43,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::BolsterByPower => "bolster-by-power",
         M::BolsterLeastOfAll => "bolster-least-of-all-creatures",
         M::LeastIsGreatest => "least-read-as-greatest",
+        M::GreatestCountsFromZero => "greatest-power-counts-from-zero",
+        M::NoncreatureHasPowerZero => "noncreature-permanent-has-power-zero",
         M::MoreLifeReadAsLess => "more-life-read-as-less",
     }
 }
@@ -53,8 +60,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::BolsterByPower, &["701.39a"], &["a-real-bolster-picks-the-least-toughness-you-control"]),
     (M::BolsterLeastOfAll, &["701.39a"], &["a-real-bolster-picks-the-least-toughness-you-control"]),
     (M::LeastIsGreatest, &["208.1"], &["a-real-spell-destroys-only-a-creature-with-the-least-power"]),
+    (M::GreatestCountsFromZero, &["107.1b"], &["a-real-greatest-power-may-be-below-zero", "a-real-trigger-knows-an-opponents-greatest-power-below-zero"]),
     (M::MoreLifeReadAsLess, &["102.3"], &["a-real-spell-asks-whether-you-have-more-life-than-an-opponent"]),
     (M::LeastIsGreatest, &["701.21a"], &["a-real-edict-for-the-least-power-offers-only-those-tied-for-it"]),
+    (M::NoncreatureHasPowerZero, &["208.3"], &["a-real-enchantment-is-not-the-creature-with-the-greatest-power"]),
 ];
 
 /// The module each wrong engine breaks.
@@ -65,5 +74,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BolsterByPower, "gx-front::lower::keyword_act::adapt"),
     (M::BolsterLeastOfAll, "gx-front::lower::keyword_act::adapt"),
     (M::LeastIsGreatest, "gx-compile::routine::arith"),
+    (M::GreatestCountsFromZero, "gx-compile::routine::arith"),
+    (M::NoncreatureHasPowerZero, "gx-compile::routine::guards"),
     (M::MoreLifeReadAsLess, "gx-front::lower::mostlife"),
 ];

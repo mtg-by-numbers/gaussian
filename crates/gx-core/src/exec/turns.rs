@@ -18,7 +18,8 @@
 //! - `ENTER_ATTACKING creature, target` puts a creature onto the attack
 //!   without declaring it (CR 506.3, 508.4): an entered `DeclareAttacker` row
 //!   no attack trigger sees. A creature that cannot attack that target
-//!   stays out of combat (506.3a to 506.3f, 508.4a).
+//!   stays out of combat (506.3a to 506.3f, 508.4a). With a third operand it names what the
+//!   objects of the next batches attack as they enter (611.3c, `act::joins`).
 //! - `REMOVE_FROM_COMBAT creature` takes a combatant out (CR 506.4).
 //!
 //! This file is declared by `route.rs` with `#[path]`, so `super` is
@@ -26,7 +27,7 @@
 //!
 //! Cost: runs only when one of these ops executes; zero cost otherwise.
 
-use gx_prog::op::{Arg, Opcode};
+use gx_prog::op::{Arg, Opcode, next_attack};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -38,7 +39,7 @@ use super::super::{Exec, ExecError, SEAT_LIMIT, derive_err, live, seats};
 use super::At;
 use crate::control::combat::ty;
 use crate::control::step::{PHASE, id};
-use crate::control::turn::skip;
+use crate::control::turn::{join_newest, skip};
 use crate::control::turn_end;
 
 /// Rows one flush stages at most: the trigger phase after it holds this many
@@ -226,8 +227,14 @@ impl Exec<'_> {
             let Some((idx, obj, ability)) = item else {
                 break;
             };
-            let need_room = idx == 0 && limit >= 2 && self.staged + 2 > limit;
-            if self.staged > 0 && (self.staged >= limit || need_room) {
+            // Engine point (CR 725.1b, 701.20a): wrong, a card shown for an ability stays shown as the turn ends.
+            let hides = ability && !gx_state::mutant::on("ended-turn-leaves-the-card-shown");
+            let staged = self.work.staged.get(..self.staged).unwrap_or(&[]);
+            let hide = (hides.then(|| ObjRef::from_u32(obj)))
+                .and_then(|o| crate::control::activate::hand_conceal(g, o, staged));
+            // The last row waits for the mark that follows it.
+            let rows = 1 + usize::from(hide.is_some()) + usize::from(idx == 0);
+            if self.staged > 0 && self.staged + rows > limit {
                 self.flush::<J, L, G>(g, d, log, pc)?;
                 let after = {
                     let r = g.regions();
@@ -248,9 +255,15 @@ impl Exec<'_> {
                 // owner's graveyard instead of exile.
                 Event::zone_move(0, obj, owner_graveyard(g, obj), Cause::Resolve)
             } else {
-                Event::zone_move(0, obj, exile, Cause::Exile)
+                // CR 800.4a: the resolving spell itself, once its caster has left, goes as they did.
+                crate::control::leave::held_move(&g.regions_ref(), ObjRef::from_u32(obj))
+                    .unwrap_or(Event::zone_move(0, obj, exile, Cause::Exile))
             };
             self.stage(ev, pc)?;
+            // CR 702.49b: a card the ability showed is hidden again.
+            if let Some(hide) = hide {
+                self.stage(hide, pc)?;
+            }
         }
         if self.staged > 0 && self.staged >= limit {
             self.flush::<J, L, G>(g, d, log, pc)?;
@@ -270,14 +283,24 @@ impl Exec<'_> {
         self.flush::<J, L, G>(g, d, log, pc)
     }
 
-    /// `ADD_TURN seat` (CR 500.7).
+    /// `ADD_TURN seat` (CR 500.7); with `#1` the turn has a tag of its own, for the delayed trigger
+    /// that waits for it (`trigger::its_turn`).
     fn add_turn<G: EmitStore>(&mut self, g: &mut G, at: &At<'_, '_>) -> Result<(), ExecError> {
         let (op, pc) = (at.ins.op, at.pc);
         let Some(s) = self.val(at.routine, at.ins.args[0], pc, op)? else {
             return Ok(());
         };
         let s = Self::seat(g, s, pc, op)?;
-        self.stage(Event::new(K::AddTurn, 0).with_seat(s), pc)
+        let tag = match at.ins.args[1] {
+            Arg::None | Arg::Imm(0) => 0,
+            Arg::Imm(1) => {
+                let tag = crate::trigger::its_turn::free_tag(g, self.work.derive.prog);
+                tag.ok_or(ExecError::TurnTags(pc))?
+            }
+            _ => return Err(ExecError::Operand { pc, op }),
+        };
+        let ev = Event::new(K::AddTurn, 0).with_seat(s);
+        self.stage(ev.with_flags(tag), pc)
     }
 
     /// `ADD_STEP #id|follows<<8, seat` (CR 500.8 to 500.10a).
@@ -299,7 +322,8 @@ impl Exec<'_> {
         if g.regions().turn_plan.active != s {
             return Ok(());
         }
-        self.stage(Event::new(K::AddStep, 0).with_c(step | after << 8), pc)
+        let row = Event::new(K::AddStep, 0).with_c(step | after << 8);
+        self.stage(row.with_b(join_newest(g)), pc)
     }
 
     /// `SKIP_NEXT seat, #bit` (CR 500.11).
@@ -373,6 +397,68 @@ impl Exec<'_> {
         Ok(())
     }
 
+    /// `ENTER_ATTACKING -, target, #how` (CR 508.4, 611.3c): what the ops after it put onto the
+    /// battlefield attacks `target` as it enters, until the next op of this kind. A target that can't be
+    /// attacked is none; with [`next_attack::ANY`] the first opponent stands in for it, and the
+    /// controller chooses once it is there (`RESELECT`).
+    #[cold]
+    #[inline(never)]
+    fn next_attacks<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        at: &At<'_, '_>,
+        how: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        // In a held batch each op covers the rows staged since the one before.
+        if self.arriving.kind != 0 {
+            self.mark_arrivals(g);
+        }
+        self.arriving = Event::ZERO;
+        let cursor = g.regions().turn_plan.cursor;
+        if how & next_attack::OFF != 0 || !(id::BEGIN_COMBAT..=id::END_COMBAT).contains(&cursor) {
+            return Ok(());
+        }
+        self.work
+            .derive
+            .pull(&*g, d, ViewId::Chars)
+            .map_err(derive_err(at.pc))?;
+        let active = g.regions().turn_plan.active;
+        let (n, first) = (seats(g) as u32, u32::from(active));
+        let named = self
+            .val(at.routine, at.ins.args[1], at.pc, at.ins.op)?
+            .filter(|&t| attackable(g, d, t, active).is_some());
+        let any = how & next_attack::ANY != 0;
+        let target = named.or_else(|| {
+            let mut others = (1..n).map(|i| (first + i) % n).filter(|_| any);
+            others.find(|&s| attackable(g, d, s, active).is_some())
+        });
+        if let Some(t) = target {
+            self.arriving = crate::act::joins::marker(t);
+        }
+        Ok(())
+    }
+
+    /// Stages the marker of [`Exec::next_attacks`] behind the rows it covers, if any of them puts
+    /// something onto the battlefield. With no room for it, the plain op does the work.
+    #[cold]
+    #[inline(never)]
+    pub(in crate::exec) fn mark_arrivals<G: EmitStore + ?Sized>(&mut self, g: &mut G) {
+        use crate::act::joins;
+        let n = g.regions().n;
+        let rows = self.work.staged.get(..self.staged).unwrap_or(&[]);
+        let mut since = rows.iter().rev().take_while(|e| !joins::is(e));
+        if since.any(|e| joins::enters(n, e))
+            && let Some(row) = self.work.staged.get_mut(self.staged)
+        {
+            *row = self.arriving;
+            self.staged += 1;
+        }
+    }
+
     /// `ENTER_ATTACKING creature, target` (CR 506.3, 508.4).
     fn enter_attacking<G: EmitStore + Source>(
         &mut self,
@@ -384,7 +470,11 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         let (op, pc) = (at.ins.op, at.pc);
-        let [a, b, _] = at.ins.args;
+        let [a, b, c] = at.ins.args;
+        if let Arg::Imm(how) = c {
+            return self.next_attacks(g, d, at, how);
+        }
+        self.arriving = Event::ZERO;
         let (Some(o), Some(t)) = (
             self.val(at.routine, a, pc, op)?,
             self.val(at.routine, b, pc, op)?,

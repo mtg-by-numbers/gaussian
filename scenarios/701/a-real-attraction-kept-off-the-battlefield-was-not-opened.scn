@@ -1,0 +1,38 @@
+# A creature attacks and its controller opens an Attraction, but nothing can enter the battlefield: the card
+# stays where it is and no Attraction was opened, so the creature gets no counter.
+scenario a-real-attraction-kept-off-the-battlefield-was-not-opened
+cites 701.51c
+source cr-rule 701.51c
+seats 4
+format commander
+tag attraction oracle multiplayer
+def "Stand-in Hunter" oracle dcb9337b-d5fd-4cd2-a41f-900d170a5ded
+def "Stand-in Ride" oracle 2155f3d8-c876-42bc-b546-a476425a4133
+
+[setup]
+card p1 battlefield "Stand-in Hunter" as @g
+card p2 battlefield "Stub Cant Enter" as @p
+card p1 attraction-deck "Stand-in Ride" as @a
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @g p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a attraction-deck
+power @g 2
+stack 0

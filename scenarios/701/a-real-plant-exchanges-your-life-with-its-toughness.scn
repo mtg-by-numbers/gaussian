@@ -1,0 +1,33 @@
+# 1372dd15 is a 0/13 with a +1/+1 counter. p1, at 5, goes to 14 and the toughness is set to 5, 6 with the
+# counter. The power is not changed.
+scenario a-real-plant-exchanges-your-life-with-its-toughness
+cites 701.12g
+source cr-rule 701.12g
+seats 4
+format commander
+tag life exchange oracle multiplayer
+def "Card A" oracle 1372dd15-cdb9-470c-b3e8-3423697e46e8
+
+[setup]
+life p1 5
+card p1 battlefield "Card A" as @t counter +1/+1 1
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @t ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 14
+toughness @t 6
+power @t 1
+tapped @t
+has-keyword @t defender

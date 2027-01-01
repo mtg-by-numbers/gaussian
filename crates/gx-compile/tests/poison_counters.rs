@@ -19,7 +19,6 @@ use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 use gx_ir::value::{Cmp, Value};
 use gx_prog::casting::flag as cflag;
 use gx_prog::op::{Arg, Instr, Opcode};
-use gx_prog::spell::tally;
 
 fn decode(ops: &[gx_prog::op::d02_ir_program_filters::Op]) -> Vec<Instr> {
     ops.iter().map(|&o| Instr::decode(o).unwrap()).collect()
@@ -109,7 +108,6 @@ fn corrupted_static_and_casting_reduction_compile() {
     );
     casting::row(&rule, &st, &mut rows).unwrap();
     let rec = rows.records[0];
-    assert_eq!(rec.flags, cflag::REDUCE | cflag::AT_LEAST | cflag::SEAT_COUNTER);
-    assert_eq!(rec.subtype, u16::from(ids::SEAT_POISON) | tally::ANY_OPPONENT);
-    assert_eq!((rec.at_least, rec.pips[gx_prog::spell::GENERIC]), (3, 2));
+    assert_eq!(rec.flags, cflag::REDUCE | cflag::VALUE);
+    assert_eq!((rows.numbers.len(), rec.pips[gx_prog::spell::GENERIC]), (1, 2));
 }

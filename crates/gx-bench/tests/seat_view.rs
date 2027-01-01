@@ -9,7 +9,7 @@
 gx_alloc::install!();
 
 use gx_blob::StoreCodec;
-use gx_blob::redact::{N4, redact};
+use gx_blob::redact::{N4, cover};
 use gx_state::event::{Event, EventKind as K, emit};
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
@@ -85,20 +85,33 @@ fn redact_equals_the_seat_view_for_every_seat() {
     let armed = gx_alloc::check::arm();
     let end = g.encode(&mut blob).unwrap();
     for seat in 0..N as u8 {
-        let k = redact(&N4, &blob[..end], seat, &mut seat_blob).unwrap();
+        let k = cover(&N4, &blob[..end], seat, &mut seat_blob).unwrap();
         assert_eq!(k, end);
         *copy = *g;
         let hid = seat_view::redact_slots(&mut copy.slots, seat, N);
-        let links = seat_view::redact_links(&mut copy.links, &copy.slots, seat, N);
+        let links = seat_view::redact_links(&mut copy.links, (&copy.slots, &copy.seat_facts), seat, N);
         // No frames are pushed here: nothing to clear.
         assert_eq!(
             seat_view::redact_frames(&mut copy.frames, &copy.control, &copy.slots, seat, N),
             0
         );
+        seat_view::redact_counts(&mut copy.frames, &mut copy.control, seat);
+        seat_view::redact_rows(&mut copy.frames, &mut copy.control, &copy.slots, seat, N);
+        seat_view::redact_hidden(
+            &mut copy.slots,
+            &mut copy.facts,
+            &mut copy.order,
+            &copy.zones,
+            &mut copy.lki,
+            seat,
+            N,
+        );
         // 3 hands of 3 and 4 libraries of 5; the face-down permanent for
         // all but its controller.
         assert_eq!(hid, 9 + 20 + usize::from(seat != 1), "seat {seat}");
         assert_eq!(links, usize::from(seat != 2), "the hand card's link only");
+        // The generator is no part of a view: only the blob's copy blanks it (CR 401.2).
+        copy.header.rng = gx_state::store::d01_store_identity_zones::Header::ZERO.rng;
         let e2 = copy.encode(&mut view_blob).unwrap();
         assert_eq!(e2, end);
         assert!(

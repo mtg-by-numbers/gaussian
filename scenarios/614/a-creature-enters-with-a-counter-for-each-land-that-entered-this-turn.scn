@@ -1,0 +1,58 @@
+# A real enchantment, on the battlefield all along: with one land in, a creature enters with one counter; a second land and
+# two tokens enter with two each (CR 614.1c, 614.12; ruling 2025-07-25). The land that was there before counts for nothing.
+scenario a-creature-enters-with-a-counter-for-each-land-that-entered-this-turn
+cites 614.12 614.1c
+source cr-rule 614.12
+seats 2
+format duel
+tag enter counter land history oracle
+def "Rich Soil" oracle 6fa78914-85b3-46fd-977a-0e5b4d29eca4
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Forest Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Isle Land" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Pair Maker" oracle 5b2364d7-a811-4595-a1b4-224c70555ffa
+def "Land Putter" oracle 34bcc217-dd91-45a0-90d7-a94d02f1f317
+
+[setup]
+card p1 battlefield "Rich Soil"
+card p1 battlefield "Isle Land"
+card p1 hand "Forest Land" as @l1
+card p1 hand "Isle Land" as @l2
+card p1 hand "Bear" as @b1
+card p1 hand "Bear" as @b0
+card p1 hand "Land Putter" as @put
+card p1 hand "Pair Maker" as @pair
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{W}{W}{W}{W}{U}{U}{U}{U}{B}{B}{B}{R}{R}{R}{R}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+await @s1 "Soldier"
+await @s2 "Soldier"
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b0
+p1 pass
+p2 pass
+
+[expect]
+counter @b0 +1/+1 0
+
+[actions]
+p1 play @l1
+p1 cast @b1
+p1 pass
+p2 pass
+p1 cast @put
+p1 pass
+p2 pass
+p1 choose @l2
+p1 cast @pair
+p1 pass
+p2 pass
+
+[expect]
+counter @b1 +1/+1 1
+counter @b0 +1/+1 0
+counter @s1 +1/+1 2
+counter @s2 +1/+1 2

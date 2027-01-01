@@ -8,6 +8,12 @@ use gx_compile::layout;
 use gx_front::json;
 use gx_front::lower;
 use gx_front::ogram::FaceRec;
+use gx_ir::ability::Ability;
+use gx_ir::card::Card;
+use gx_ir::effect::{Body, Effect};
+use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet};
+use gx_ir::flow::Cond;
+use gx_ir::value::{Cmp, Value};
 use gx_prog::op::{Arg, Instr, Opcode};
 
 fn face_rec(card_json: &str) -> FaceRec {
@@ -214,9 +220,8 @@ fn investigate_zero_times_emits_no_tokens() {
 }
 
 #[test]
-fn investigate_dynamic_or_out_of_range_count_refuses() {
+fn investigate_out_of_range_count_refuses() {
     for times_json in [
-        r#"{"kind": "AnnouncedX"}"#,
         r#"{"kind": "Constant", "args": -1}"#,
         r#"{"kind": "Constant", "args": 9}"#,
     ] {
@@ -473,4 +478,75 @@ fn investigate_eight_times_with_a_target_compiles() {
         8
     );
     assert!(ops.contains(&Opcode::Destroy));
+}
+
+/// A sorcery whose body is `effects`, compiled.
+fn sorcery(effects: Vec<Effect>) -> Result<Vec<Instr>, String> {
+    let body = Body {
+        effects,
+        ..Body::default()
+    };
+    let card = Card {
+        types: vec![CardType::Sorcery],
+        abilities: vec![Ability::Spell(body)],
+        ..Card::default()
+    };
+    let row = layout::compile(&card, &Subtypes::default())?;
+    Ok(row
+        .ops
+        .iter()
+        .filter_map(|&op| Instr::decode(op).ok())
+        .collect())
+}
+
+fn draw() -> Effect {
+    Effect::Draw(PlayerSet::One(PlayerRef::You), Value::Fixed(1))
+}
+
+/// CR 608.2: a body done again a number of times counts them down in a register read once, and goes
+/// back to the first effect; one done again by choice only jumps.
+#[test]
+fn a_body_done_again_goes_back_to_its_first_effect() {
+    let ops = |n| {
+        let ins = sorcery(vec![draw(), Effect::Again(n)]).expect("compiles");
+        ins.iter().map(|i| i.op).collect::<Vec<_>>()
+    };
+    let twice = ops(Some(Value::Fixed(2)));
+    let at = |op| twice.iter().position(|&x| x == op).expect("the op");
+    assert!(at(Opcode::Le) < at(Opcode::Draw), "0 times is no time: {twice:?}");
+    assert!(at(Opcode::Draw) < at(Opcode::Sub), "{twice:?}");
+    assert!(ops(None).contains(&Opcode::Jump));
+}
+
+/// A pass begins with none of the cards the pass before it moved: here a player may decline to mill, and
+/// then nothing was milled this time (CR 608.2c).
+#[test]
+fn a_body_done_again_begins_with_empty_sets() {
+    let mill = Effect::Mill(PlayerSet::One(PlayerRef::You), Value::Fixed(1));
+    let milled = Cond::Compare(
+        Value::Count(Box::new(ObjSet::MovedWhere(0, Box::new(Filter::Any)))),
+        Cmp::Ge,
+        Value::Fixed(1),
+    );
+    let again = Effect::If { cond: milled, then: vec![Effect::Again(None)], otherwise: vec![] };
+    let ins = sorcery(vec![Effect::May(vec![mill]), again]).expect("compiles");
+    let body = ins
+        .iter()
+        .position(|i| !matches!(i.op, Opcode::Load | Opcode::SetOp));
+    let clears = ins.iter().rposition(|i| i.op == Opcode::SetOp);
+    let last = clears.expect("a set is emptied");
+    assert_eq!(Some(last + 1), body, "all before the pass: {ins:?}");
+}
+
+/// What stands after the end of a pass would never be done: refused, in an arm or beside it, and so is
+/// a pass that ends inside an instruction done a number of times.
+#[test]
+fn a_body_done_again_from_its_middle_refuses() {
+    let why = Err("engine:repeat process inside".to_string());
+    assert_eq!(sorcery(vec![Effect::Again(None), draw()]).map(|_| ()), why);
+    let may = Effect::May(vec![Effect::Again(None)]);
+    assert_eq!(sorcery(vec![draw(), may, draw()]).map(|_| ()), why);
+    let each = Effect::Repeat(Value::Fixed(2), vec![Effect::Again(None)]);
+    let why = Err("engine:repeat body".to_string());
+    assert_eq!(sorcery(vec![draw(), each]).map(|_| ()), why);
 }

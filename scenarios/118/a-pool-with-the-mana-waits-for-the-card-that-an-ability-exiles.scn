@@ -1,0 +1,44 @@
+# A pool holds the mana of an ability that exiles two creature cards too, and the graveyard has one (Oracle id
+# 3165fe8f). An artifact (Oracle id 8d02b297) sacrifices a creature for mana nobody needs, which is the other card.
+scenario a-pool-with-the-mana-waits-for-the-card-that-an-ability-exiles
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost mana oracle
+def "Stand-in Garden" oracle 3165fe8f-52d7-40f7-bb14-8f4300a564e6
+def "Stand-in Altar" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Garden" as @s
+card p1 battlefield "Stand-in Altar" as @altar
+card p1 battlefield "Stand-in Bear" as @b1
+card p1 graveyard "Stand-in Bear" as @b2
+mana p1 {G}
+card p1 library "Plain Field" x 8
+card p2 library "Plain Field" x 8
+card p3 library "Plain Field" x 8
+card p4 library "Plain Field" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @s 0
+
+[actions]
+p1 activate @s ability 0
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 activate @altar ability 0
+p1 choose @b1
+p1 choose @b1
+p1 choose @b2
+
+[expect]
+zone @b1 exile
+zone @b2 exile

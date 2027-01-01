@@ -24,6 +24,11 @@ priority p1
 
 [actions]
 p1 cast @offer gift none target p2
+
+[expect]
+decision p1 priority
+
+[actions]
 p1 cast @echo target @offer
 p1 pass
 p2 pass
@@ -32,7 +37,7 @@ p2 pass
 decision p1 choose
 
 [actions]
-p1 choose 0
+p1 choose p1
 
 [expect]
 decision p1 priority main1

@@ -1,0 +1,57 @@
+# CR 603.12, 608.2d. p1 draws, then discards a creature card. Only then is a creature chosen, and it is dealt 3 damage.
+scenario a-real-nonland-card-discarded-for-a-may-deals-three-damage
+cites 603.3d 701.9a
+source cr-rule 603.3d
+seats 4
+format commander
+tag trigger discard damage oracle multiplayer
+def "Cold Hunt" oracle 8f976399-29a9-4eb7-844d-3d3f2fdf6ea7
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Hill Ogre" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 hand "Cold Hunt" as @s
+card p1 hand "Green Wood" as @l
+card p1 hand "Plain Cub" as @x
+card p2 battlefield "Hill Ogre" as @o
+mana p1 {U}{R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @l
+offered choose @x
+offered choose done
+count p1 hand 3
+
+[actions]
+p1 choose @x
+
+[expect]
+zone @x graveyard
+offered choose @o
+
+[actions]
+p1 choose target @o
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @o graveyard
+zone @s graveyard
+count p1 hand 2

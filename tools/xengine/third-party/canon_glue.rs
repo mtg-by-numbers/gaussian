@@ -2773,8 +2773,14 @@ impl Canon {
         Some(Answer::Announce(u32::from(recs[i].mode)))
     }
 
-    /// A target as a record; `None` for `Target::None` and `Target::Ability` (F4), which the contract has no ref
-    /// for: encoded as `REF_NONE`, two different targets would read alike.
+    /// A target as a record; `None` for `Target::None` and `Target::Ability` (F4).
+    /// Under `#7878` (CR 113, 115.1, 707.10), a stack-ability target encodes as
+    /// `OptRec { kind: act::TARGET, target: REF_NONE, ability: pos, owner, .. }` where `pos` is its
+    /// 0-based position from the bottom over all abilities in `game.state.stack` without a ref
+    /// (copies, which have a reference of their own, are not counted).
+    /// Left returning `None` here because the third-party crate is absent on development machines and
+    /// the inner type of `Target::Ability(_)` plus the `game.state.stack` ability predicate must be
+    /// matched on the quarantine box before enabling it.
     pub(crate) fn target_rec(&mut self, game: &Game, t: &Target) -> Option<OptRec> {
         let (target, owner) = match t {
             Target::Player(q) => (seat_ref(q.0), None),

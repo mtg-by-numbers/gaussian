@@ -1,0 +1,40 @@
+# p2 has two creatures, one of them tapped. As not all of them can block it, p1's real creature (Oracle id 9aa2f27b) can't be
+# blocked (CR 509.1b, ruling of 2014-02-01). The creature of p3 has nothing to do with it, and p3's only one blocks alone.
+scenario a-real-creature-is-unblockable-while-one-creature-of-the-defender-is-tapped
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format commander
+tag combat oracle multiplayer block
+def "Stand-in Kraken" oracle 9aa2f27b-4c00-44c1-8bc4-014350f05b6d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Kraken" as @kraken
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Bear" tapped as @b
+card p3 battlefield "Stand-in Bear" as @c
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @kraken p2
+p1 attack @bear p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers
+not-offered block @a @kraken
+offered block @a @bear

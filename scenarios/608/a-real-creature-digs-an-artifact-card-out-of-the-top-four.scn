@@ -1,0 +1,51 @@
+# Four seats. A real creature's tap ability looks at the top four cards of the library: one
+# artifact card may be taken, the creature card is not offered and neither is the artifact
+# that is fifth. The other three go to the bottom.
+scenario a-real-creature-digs-an-artifact-card-out-of-the-top-four
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag look library oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Blade" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in Smith" oracle 4a46ea59-6c5d-4bed-9951-b5590f9a1bdb
+
+[setup]
+card p1 battlefield "Stand-in Smith" as @c
+card p1 library "Stand-in Bear" as @x
+card p1 library "Stand-in Ring" as @r
+card p1 library "Filler Card" x 2
+card p1 library "Stand-in Blade" as @e
+mana p1 {1}
+tape pick 3 0
+tape pick 2 0
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @r
+not-offered choose @x
+not-offered choose @e
+offered choose done
+
+[actions]
+p1 choose @r
+
+[expect]
+zone @r hand
+zone @x library
+count p1 library 13

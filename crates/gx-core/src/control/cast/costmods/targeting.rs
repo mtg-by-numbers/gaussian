@@ -10,6 +10,8 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md).
 
+use super::super::on_stack::Reads;
+use super::super::origin::target_match::records;
 use super::{Active, MAX_ACTIVE};
 use crate::control::{Ctx, GameStore, StepError};
 use gx_prog::costmod::{CostMod, flag};
@@ -125,6 +127,14 @@ impl Active {
         mods
     }
 
+    /// What the kept rows and the words of face `at` read of a target to say what it does to the cost.
+    pub(super) fn reads(&self, prog: &dyn Program, at: (u16, u8)) -> Reads {
+        let own = records(prog, at.0, at.1);
+        let words = own.recs.iter().take(own.n).map(|r| &r.alt.filter);
+        let rows = self.targeting(prog);
+        Reads::of((rows.iter().flatten()).map(|m| &m.filter).chain(words))
+    }
+
     /// How much mana a target takes off the cost by each kept row: less than 0 for one that adds,
     /// and at least 1 for one that gives the spell another way to pay.
     pub(super) fn takes_off(&self, prog: &dyn Program) -> [i32; MAX_ACTIVE] {
@@ -176,9 +186,11 @@ impl Active {
         let (cand, _) = self.object_candidate(cx, r)?;
         for ((h, m), row) in hits.iter_mut().zip(mods).zip(&self.rows) {
             let Some(m) = m else { continue };
+            // CR 115.1, 201.5: "spells that target this creature": the row's own source.
+            let this = r.slot == row.slot && !gx_state::mutant::on("cost-target-is-never-this");
             let mut fx = FilterCx {
                 controller: row.ctl,
-                source: 0,
+                source: if this { r.to_u32() } else { 0 },
                 attached: 0,
                 source_card: 0,
                 ..FilterCx::default()

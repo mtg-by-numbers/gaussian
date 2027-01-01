@@ -1,0 +1,66 @@
+# Oracle id f68b90af-9502-4d99-aadf-2bfcea8a655a: any player may activate it, and the controller of the target chooses the colour (CR 608.2d,
+# 702.16a); the target may be another player's.
+scenario a-real-protection-is-from-the-colour-the-creature-s-controller-chooses
+cites 702.16b
+source cr-rule 702.16b
+seats 4
+format commander
+tag oracle choice grant multiplayer
+def "Card A" oracle f68b90af-9502-4d99-aadf-2bfcea8a655a
+def "Ox" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Bolt R" oracle fa46ced5-b701-4aa3-b4a1-36fb15b80696
+def "Bolt U" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+
+[setup]
+card p1 battlefield "Card A" as @s
+card p3 battlefield "Ox" as @ox
+card p1 hand "Bolt R" as @r
+card p1 hand "Bolt U" as @u
+mana p2 {4}
+mana p1 {R}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 activate @s ability 0 target @ox
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose 3
+p1 cast @r
+
+[expect]
+not-offered target @ox
+offered target @s
+
+[actions]
+p1 choose target @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @u
+
+[expect]
+offered target @ox
+
+[actions]
+p1 choose target @ox
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ox hand

@@ -1,0 +1,64 @@
+# Four seats. A real creature returns from the graveyard with a finality counter and may then
+# take up one Equipment its controller controls. It is chosen as the ability resolves; that of
+# p2 is not offered. 2/2, +2/+0 for each Equipment on it and +2/+0 of this one: 6/2. It dies
+# again and is exiled.
+scenario a-real-creature-that-returns-may-take-up-one-equipment
+cites 701.3 122.1h
+source cr-rule 701.3
+seats 4
+format commander
+tag attach graveyard counter oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Blade" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Stand-in Guard" oracle 6f4c94b6-f829-4646-a574-083997b78dfb
+
+[setup]
+card p1 graveyard "Stand-in Guard" as @c
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Blade" as @e1 attached @b
+card p1 battlefield "Stand-in Blade" as @e2
+card p2 battlefield "Stand-in Blade" as @f
+mana p1 {3}
+mana p1 {W}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+zone @c battlefield
+counter @c finality 1
+
+[actions]
+p1 choose 1
+
+[expect]
+offered choose @e1
+offered choose @e2
+not-offered choose @f
+
+[actions]
+p1 choose @e1
+
+[expect]
+attached @e1 @c
+stats @c 6 2
+stats @b 2 2
+unattached @e2
+
+[actions]
+p1 op DESTROY @c
+
+[expect]
+zone @c exile
+unattached @e1

@@ -10,7 +10,7 @@ use gx_core::control::{Ctx, DecisionKind, Env, Outcome, StoreRng, apply, game, s
 use gx_core::legal::{self, class, class_of};
 use gx_prog::filter::{Clause, Filter, cmp, patch, sig};
 use gx_prog::op::{assemble, d02_ir_program_filters::Op};
-use gx_prog::player_rule::{PlayerRule, ban, kind};
+use gx_prog::player_rule::{PlayerRule, ban, kind, whom};
 use gx_prog::spell::{Cond, Spell, Timing, cond};
 use gx_state::event::Event;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
@@ -101,8 +101,8 @@ fn casts(kind_of_cond: u8, n4: [u16; 4], owner: u8, life: [i32; 4], value: i16, 
     let book = Book {
         ops,
         rule: [PlayerRule {
-            kind: kind::CANT_CAST,
-            n: ban::encode_cond(ban::EACH, 0),
+            kind: kind::CANT_CAST | whom::EACH,
+            n: ban::encode_cond(0),
             filter,
         }],
         cond: Cond {

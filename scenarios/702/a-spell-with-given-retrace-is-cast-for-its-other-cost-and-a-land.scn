@@ -1,0 +1,60 @@
+# Given retrace leaves the card's cost to the card (CR 702.81a, 118.9): with too little mana for its mana cost it is
+# cast for its evoke cost, the land card is discarded besides, and it is sacrificed as it enters.
+scenario a-spell-with-given-retrace-is-cast-for-its-other-cost-and-a-land
+cites 702.81a
+source cr-rule 702.81a
+seats 4
+format commander
+tag cast grant oracle multiplayer
+def "Old Rootwalker" oracle dbcbdf37-c40f-4068-b4a7-a849cab1056c
+def "Slag Grub" oracle 127795e6-3f0e-4318-95ad-ccb1912580ac
+def "Scrap Lion" oracle 1306c72f-fc6b-470b-a95e-0364e0e30ac7
+def "Tide Flat" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Old Rootwalker" as @giver
+card p1 graveyard "Slag Grub" as @a
+card p2 battlefield "Scrap Lion" as @art
+card p1 hand "Tide Flat" as @l1
+card p1 hand "Filler Card" as @card
+mana p1 {R}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @a retrace
+
+[actions]
+p1 cast @a as retrace
+p1 choose @l1
+
+[expect]
+zone @a stack
+zone @l1 graveyard
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 choose target @art
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+zone @art graveyard
+zone @card hand
+not-castable-as @a retrace

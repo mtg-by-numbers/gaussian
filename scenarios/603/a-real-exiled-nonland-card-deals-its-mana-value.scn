@@ -1,0 +1,42 @@
+# A real creature (Oracle id d56f24a1) exiles the top card of its controller's library, which they may play this turn.
+# It is no land: when they do, damage equal to its mana value, 4 (CR 603.12, 608.2c).
+scenario a-real-exiled-nonland-card-deals-its-mana-value
+cites 603.3d 608.2h
+source cr-rule 603.12
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Stand-in Ogre" oracle d56f24a1-04dc-4769-9941-05bd99508e40
+def "Stand-in Giant" oracle 2457a9f7-8a46-4c7a-b35e-bcbf4a79c365
+
+[setup]
+card p1 battlefield "Stand-in Ogre" as @o
+card p1 library "Stand-in Giant" as @x
+mana p1 {2}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @o ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x exile
+
+[actions]
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 36
+stack 0

@@ -56,7 +56,7 @@ fn a_reveal_until_in_a_seat_loop_clears_the_set_before_its_loop() {
         MUL r1, r1, #256; ADD r1, r1, #1; TAKE_TOP s0, ctx.controller, r1; \
         FOR_EACH_IN r2, s0, #13; REVEAL r2, #255; SET_ADD s1, r2, #0; \
         TEST r3, #0, r2; JUMP_IF_NOT r3, #4; SET_ADD s1, r2, #1; \
-        PUT_ONTO_BATTLEFIELD r2, ctx.controller, #1; MOVE_SET s1, #1024, #0; \
+        PUT_ONTO_BATTLEFIELD r2, ctx.controller, #1; MOVE_SET s1, #1024, #1024; \
         NEXT #0; RET";
     assert_eq!(ops_of(&b), want(text));
 }
@@ -72,7 +72,7 @@ fn a_lone_reveal_until_clears_the_set_once() {
     let text = "SET_OP s1, s1, #0; LOAD r0, #256; MUL r0, r0, #256; ADD r0, r0, #1; \
         TAKE_TOP s0, ctx.controller, r0; FOR_EACH_IN r1, s0, #12; REVEAL r1, #255; \
         SET_ADD s1, r1, #0; TEST r2, #0, r1; JUMP_IF_NOT r2, #3; SET_ADD s1, r1, #1; \
-        PUT_ONTO_BATTLEFIELD r1, ctx.controller, #1; MOVE_SET s1, #1024, #0; RET";
+        PUT_ONTO_BATTLEFIELD r1, ctx.controller, #1; MOVE_SET s1, #1024, #1024; RET";
     assert_eq!(ops_of(&b), want(text));
 }
 

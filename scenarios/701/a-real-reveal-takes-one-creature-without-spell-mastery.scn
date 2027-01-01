@@ -1,0 +1,48 @@
+# Four seats. The same sorcery with one such card in the graveyard: it is itself still on the
+# stack, so one creature card at most goes to the hand.
+scenario a-real-reveal-takes-one-creature-without-spell-mastery
+cites 701.20a
+source cr-rule 701.20a
+seats 4
+format commander
+tag library reveal graveyard oracle
+def "Stand-in Balm" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Call" oracle 8f31d870-872d-4671-80d1-8d2ecd2c38d2
+
+[setup]
+card p1 hand "Stand-in Call" as @c
+card p1 graveyard "Stand-in Bolt" as @g1
+card p1 library "Stand-in Bear" as @a1
+card p1 library "Stand-in Bolt" as @a2
+card p1 library "Stand-in Bear" as @a3
+card p1 library "Stand-in Bear" as @a4
+card p1 library "Stand-in Balm" as @a5
+mana p1 {1}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+known @a5 p3
+
+[actions]
+p1 choose @a3
+
+[expect]
+zone @a3 hand
+zone @a1 graveyard
+zone @a4 graveyard
+zone @a2 graveyard
+decision p1 priority main1

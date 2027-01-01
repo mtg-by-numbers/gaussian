@@ -1,0 +1,36 @@
+# A real creature (Oracle id d8ae8c38-501e-44ea-9faf-cf9d11ba6616) with power 2 changes the cost of
+# instants and sorceries with mana value 4 or greater alone: with two mana the {3}{R} instant can
+# be cast, and the {2}{R} instant can't.
+scenario a-real-witch-leaves-a-spell-of-mana-value-three
+cites 601.2f 208.1
+source cr-rule 601.2f
+seats 4
+format commander
+tag static oracle multiplayer
+def "Evidence Stand-in" oracle d8ae8c38-501e-44ea-9faf-cf9d11ba6616
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Fire" oracle 2fcb2342-202d-4baa-82ad-66d782142264
+def "Plain Kick" oracle c0899c12-5462-4ff1-a9e5-d99cffa7c6cc
+
+[setup]
+card p1 battlefield "Evidence Stand-in" as @witch
+card p1 hand "Plain Kick" as @three
+card p1 hand "Plain Fire" as @four
+card p2 battlefield "Ash Bear" as @bear
+mana p1 {R}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @four
+not-castable @three
+
+[actions]
+p1 cast @four target @bear
+
+[expect]
+pool p1 0

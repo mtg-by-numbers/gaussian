@@ -10,7 +10,8 @@
 //!   cards of the library in the listed order, or the last `count`; every
 //!   other card keeps its relative order. The fold rewrites the library's
 //!   `ORDER` only: no object is made, no incarnation changes, no zone-change
-//!   or shuffle row exists (so none is heard), and `KNOWN` is left alone.
+//!   or shuffle row exists (so none is heard), and `KNOWN` is left alone:
+//!   whoever orders cards out of sight hides them with `Conceal` rows.
 //!   It is journalled as one `ORDER` record (remove at, insert at) per listed
 //!   card, which rollback inverts in reverse, byte for byte.
 //! - `LibraryRandomBottom seat, c`: the payload at `c` is a `u16` `count`

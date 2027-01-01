@@ -37,6 +37,7 @@
 //! activation.
 
 use gx_prog::filter::{self as pf, FilterCx};
+use gx_prog::op::Ctx as Slot;
 use gx_prog::spell::{On, Trigger, seat, this};
 use gx_state::event::emit::{pflag, trig_put};
 use gx_state::event::mana as unit;
@@ -144,7 +145,7 @@ pub(super) fn tap_for_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     // CR 603.2, 605.4a: every row that hears the tap runs, in index order.
     for (i, &row) in heard.iter().enumerate().take(total).skip(done) {
         let go = (i == done).then_some(resume).flatten();
-        if let Some(flow) = run_row(cx, Some(f), seat, row, go)? {
+        if let Some(flow) = run_row(cx, Some((f, produced)), seat, row, go)? {
             cx.set(usize::from(f.at) + super::ROW, 1, i as u64)?;
             return Ok(Some(flow));
         }
@@ -191,13 +192,49 @@ fn top_activate<G: EmitStore + ?Sized>(g: &mut G) -> Option<&[u8]> {
     r.frames.get(usize::from(f.at)..)
 }
 
-/// The source of the mana ability on top, and who activated it, when `{T}` is in its cost (CR 106.12).
-pub(crate) fn tapped_source<G: EmitStore + ?Sized>(
+/// A mana ability that is being activated or resolves (CR 605.1a, 605.3b).
+#[derive(Clone, Copy)]
+pub(crate) struct ManaSource {
+    /// Who activated it.
+    pub seat: u8,
+    /// Its source.
+    pub src: ObjRef,
+    /// Whether `{T}` is in its cost.
+    pub taps: bool,
+    /// Its routine.
+    pub routine: u16,
+}
+
+/// The mana ability on top, which uses no stack.
+pub(crate) fn mana_source<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
-) -> Option<(u8, ObjRef)> {
+) -> Option<ManaSource> {
+    let top = g.regions().control.top;
+    mana_sources(g, prog)
+        .next()
+        .filter(|&(at, _)| at == top)
+        .map(|(_, m)| m)
+}
+
+/// Every mana ability on the control stack, from the top down, with the place of its frame: one is activated
+/// while the cost of another is paid (CR 602.2b, 605.3a).
+pub(crate) fn mana_sources<'g, G: EmitStore + ?Sized>(
+    g: &'g mut G,
+    prog: &'g dyn Program,
+) -> impl Iterator<Item = (u16, ManaSource)> + use<'g, G> {
+    let r = g.regions();
+    let (frames, used) = (&*r.frames, r.control.used);
+    let frame = move |at| crate::control::frame_at(frames, used, at);
+    let top = frame(r.control.top).filter(|_| r.control.depth != 0);
+    core::iter::successors(top, move |f| frame(f.below))
+        .filter(|f| f.kind == crate::control::FrameKind::Activate)
+        .filter_map(move |f| Some((f.at, mana_ability(prog, frames.get(usize::from(f.at)..)?)?)))
+}
+
+/// The mana ability of the `Activate` frame with the bytes `f`.
+fn mana_ability(prog: &dyn Program, f: &[u8]) -> Option<ManaSource> {
     use super::flag::{COST_ONLY, NO_STACK};
-    let f = top_activate(g)?;
     let &[a, b] = f.get(super::ABILITY..super::ABILITY + 2)? else {
         return None;
     };
@@ -206,8 +243,22 @@ pub(crate) fn tapped_source<G: EmitStore + ?Sized>(
     let r = u16::from_le_bytes([a, b]);
     let ab =
         gx_view::act_sets::basic_ability_by_routine(r).or_else(|| prog.ability_by_routine(r))?;
-    (ab.tap && flags & (NO_STACK | COST_ONLY) == NO_STACK)
-        .then(|| (seat, ObjRef::from_u32(u32::from_le_bytes(src))))
+    (flags & (NO_STACK | COST_ONLY) == NO_STACK).then(|| ManaSource {
+        seat,
+        src: ObjRef::from_u32(u32::from_le_bytes(src)),
+        taps: ab.tap,
+        routine: r,
+    })
+}
+
+/// The source of the mana ability on top, and who activated it, when `{T}` is in its cost (CR 106.12).
+pub(crate) fn tapped_source<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+) -> Option<(u8, ObjRef)> {
+    mana_source(g, prog)
+        .filter(|m| m.taps)
+        .map(|m| (m.seat, m.src))
 }
 
 /// Runs the waiting "sacrifice" rows marked [`this::FOR_MANA`] that the
@@ -284,12 +335,12 @@ fn at_once<G: EmitStore + ?Sized>(g: &mut G, i: usize) -> Option<Pending> {
 /// The row's routine, at once and with no stack (CR 605.4a): its controller
 /// is the trigger's, and the tapper rides `ctx.event_a` (D-M5), as in
 /// `control::resolve`. A choice of a mana type (CR 106.1b) stops it for the
-/// option of the `Activate` frame `f` (`Some` flow); `resume` is the pc and the
+/// option of the `Activate` frame `f` (`Some` flow), which comes with the types that the tap made; `resume` is the pc and the
 /// register and answer of the option it stopped for. A row run for a sacrifice
 /// has no frame and no choice.
 fn run_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: Option<FrameRef>,
+    f: Option<(FrameRef, u8)>,
     seat: u8,
     (routine, ctl, source): (u16, u8, u32),
     resume: Option<Resume>,
@@ -311,11 +362,20 @@ fn run_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         ctl
     };
     let mut ctx = Context::seats(you, active);
-    if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::Source as usize) {
+    if let Some(s) = ctx.slots.get_mut(Slot::Source as usize) {
         *s = source;
     }
-    if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::EventA as usize) {
+    if let Some(s) = ctx.slots.get_mut(Slot::EventA as usize) {
         *s = u32::from(seat);
+    }
+    // CR 106.12a: "any type that land produced": the types that the tap made.
+    if let (Some(s), Some((_, made))) = (ctx.slots.get_mut(Slot::EventB as usize), f) {
+        // Engine point (CR 106.12a): wrong, the mana can be of any type.
+        *s = if gx_state::mutant::on("tapped-type-any") {
+            (1 << unit::TYPES) - 1
+        } else {
+            made.into()
+        };
     }
     let rt = Routine {
         ops: sp.ops,
@@ -352,7 +412,7 @@ fn run_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         (Ok(_), _) => Ok(None),
         // CR 106.1b, 605.4a: the type of a mana is chosen as the row runs; the
         // frame asks, and the row goes on from the answer.
-        (Err(e @ ExecError::Choose { .. }), Some(f)) => {
+        (Err(e @ ExecError::Choose { .. }), Some((f, _))) => {
             crate::exec::choice::activate(cx, f, e, pc).map(Some)
         }
         // A replacement on the added mana, another choice, or a long routine

@@ -1,0 +1,49 @@
+# A card may go from the graveyard to the hand in its owner's upkeep: the
+# graveyard is exiled in answer to the trigger, so there is no card to return and no question (CR 608.2d).
+scenario a-real-card-exiled-from-its-graveyard-in-answer-is-not-asked-about
+cites 608.2d 400.7
+source cr-rule 608.2d
+seats 4
+format duel
+tag oracle trigger multiplayer
+def "Upkeep Returner" oracle 0ef760f4-bbec-4735-8d60-fc24d973452a
+def "Yard Eater" oracle 1573f7f9-672c-421a-b1ac-3d0d8aea59ca
+
+[setup]
+card p1 graveyard "Upkeep Returner" as @r
+card p2 battlefield "Yard Eater" as @e
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 main1
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 activate @e target p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @r exile
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority upkeep
+stack 0
+zone @r exile

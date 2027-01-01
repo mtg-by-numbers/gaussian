@@ -82,13 +82,81 @@ pub(in crate::control) fn picked<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     read_set(cx, at + SET)
 }
 
+/// The candidates of the list at `at`, picked or not.
+pub(in crate::control) fn marked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> SlotSet {
+    let marks = at + SET + set_bytes(cx.g.regions().slots.len());
+    read_set(cx, marks)
+}
+
+/// Takes the objects `gone`, none of them picked, off the candidates of the list at `at`, and says
+/// whether enough are left for the picks it still owes.
+pub(in crate::control) fn without<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    gone: &SlotSet,
+) -> Result<bool, StepError> {
+    let marks = at + SET + set_bytes(cx.g.regions().slots.len());
+    for i in members(gone, 0) {
+        let b = cx.read(marks + i / 8, 1);
+        cx.set(marks + i / 8, 1, b & !(1 << (i % 8)))?;
+    }
+    let left: u32 = open_set(cx, at).iter().map(|w| w.count_ones()).sum();
+    Ok(left >= u32::from(owed(cx, at)))
+}
+
+/// Takes the pick of the object in `si` off the list at `at`, which counts it: it can be picked again.
+pub(in crate::control) fn again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    si: usize,
+) -> Result<(), StepError> {
+    let bit = at + SET + si / 8;
+    let b = cx.read(bit, 1);
+    cx.set(bit, 1, b & !(1 << (si % 8)))
+}
+
+/// How many more the list at `at` has to pick.
+pub(in crate::control) fn owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> u16 {
+    cx.read(at + MIN, 1).saturating_sub(cx.read(at + PICKED, 1)) as u16
+}
+
+/// The activation in its cost stage that the `OBJECT` list `f` is over, whichever part it pays
+/// (this module's lists and `activate::costs::power`'s).
+pub(in crate::control) fn activation<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<FrameRef> {
+    let at = usize::from(f.at);
+    if f.kind != FrameKind::Choose || cx.read(at + CKIND, 1) as u8 & 0x0f != kind::OBJECT {
+        return None;
+    }
+    let dest = cx.read(at + DEST, 2) as u16;
+    cx.frame(dest)
+        .filter(|d| d.kind == FrameKind::Activate && d.pc == activate::stage::COSTS)
+}
+
 /// The candidates of the list at `at` that are not picked.
 fn open_set<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: usize,
 ) -> SlotSet {
-    let marks = at + SET + set_bytes(cx.g.regions().slots.len());
-    let (mut set, taken) = (read_set(cx, marks), picked(cx, at));
+    let (mut set, taken) = (marked(cx, at), picked(cx, at));
     set.iter_mut().zip(taken).for_each(|(w, t)| *w &= !t);
     set
 }
@@ -127,6 +195,9 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 ) -> Result<Flow, StepError> {
     super::pull_chars(cx)?;
     let at = usize::from(f.at);
+    if activate::costs::among::settle(cx, (at, paid))? {
+        return Ok(Flow::Continue);
+    }
     if cx.read(at + PICKED, 1) < cx.read(at + MAX, 1) && open_set(cx, at).iter().any(|&w| w != 0) {
         let seat = cx.read(at + super::SEAT, 1) as u8;
         return Ok(Flow::Decide(Ask {

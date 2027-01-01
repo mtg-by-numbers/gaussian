@@ -487,7 +487,8 @@ fn named_unattached_trigger_keeps_host_lki() {
         controller: s0,
         flags: 1,
         player: 0,
-        reserve: [0; 3],
+        reserve: 0,
+        number: 0,
     };
     trigger::delay::<NoJournal, (), St>(&mut w.g, &mut w.d, &mut (), &rec, 0).expect("delay");
 
@@ -531,7 +532,8 @@ fn named_unattached_trigger_resolves_pre_batch_host_lki() {
             controller: s0,
             flags: 1,
             player: 0,
-            reserve: [0; 3],
+            reserve: 0,
+            number: 0,
         };
         trigger::delay::<NoJournal, (), St>(&mut w.g, &mut w.d, &mut (), &rec, 0).expect("delay");
 

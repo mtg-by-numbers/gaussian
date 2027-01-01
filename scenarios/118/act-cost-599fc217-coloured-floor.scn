@@ -1,0 +1,43 @@
+# CR 118.7a, ruling 2013-09-15: 9 creatures in p1's graveyard reduce 599fc217's {7}{G}{G} to {G}{G}, leaving both green pips.
+scenario act-cost-599fc217-coloured-floor
+cites 118.7a 602.2b 601.2f 701.37a
+source cr-rule 118.7a
+seats 4
+format commander
+tag activate cost oracle multiplayer
+def "Cost Subject" oracle 599fc217-e0a3-45ee-b9aa-cd7f181dcdf3
+def "Plain Scorpion" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+def "Green Gem" oracle 376ee366-e082-402f-b4db-6592fcfcacd2
+
+[setup]
+card p1 battlefield "Cost Subject" as @src
+card p1 graveyard "Plain Scorpion" x 9
+card p1 hand "Green Gem" as @gem
+mana p1 {G}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[expect]
+not-offered activate @src 0
+
+[actions]
+p1 cast @gem
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @gem
+p1 activate @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+counter @src +1/+1 5
+monstrous @src

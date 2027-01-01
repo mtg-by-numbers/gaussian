@@ -1,0 +1,90 @@
+# Four seats. A real flyer (Oracle id c47050c2) entering in main1 does not trigger (ruling of 2022-06-10). Flashed in during
+# declare attackers, it skips an attacker that left before resolution and offers to leave an attacker whose planeswalker left
+# attacking nothing (CR 506.4c, 508.7).
+scenario a-real-flyer-skips-departed-attacker-and-leaves-one-attacking-nothing
+cites 508.7 506.4c
+source cr-rule 508.7
+seats 4
+format commander
+tag combat oracle multiplayer reselect
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Walker" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+def "Stand-in Officer" oracle c47050c2-9b46-427e-85d6-058fd6a61e67
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @a
+card p1 battlefield "Stand-in Bear" as @b
+card p1 hand "Stand-in Officer" as @o1
+card p1 battlefield "Stand-in Plains" as @p1a
+card p1 battlefield "Stand-in Plains" as @p1b
+card p1 battlefield "Stand-in Plains" as @p1c
+card p1 battlefield "Stand-in Plains" as @p1d
+card p1 battlefield "Stand-in Plains" as @p1e
+card p2 battlefield "Stand-in Walker" as @w counter loyalty 3
+card p2 hand "Stand-in Officer" as @o2
+card p2 battlefield "Stand-in Plains" as @l1
+card p2 battlefield "Stand-in Plains" as @l2
+card p2 battlefield "Stand-in Plains" as @l3
+card p2 battlefield "Stand-in Plains" as @l4
+card p2 battlefield "Stand-in Plains" as @l5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @o1 pay @p1a pay @p1b pay @p1c pay @p1d pay @p1e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 0
+zone @o1 battlefield
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b @w
+p1 pass
+p2 cast @o2 pay @l1 pay @l2 pay @l3 pay @l4 pay @l5
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 op MOVE @a graveyard
+p1 op MOVE @w exile
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose p2
+offered choose p3
+offered choose p4
+offered choose 3
+not-offered choose p1
+
+[actions]
+p2 choose 3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block done
+p1 pass-to p1 main2
+
+[expect]
+life p2 40
+life p3 40
+life p4 40

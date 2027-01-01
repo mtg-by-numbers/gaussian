@@ -12,34 +12,34 @@ use gx_ir::card::Card;
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::{Body, Effect, Mana};
 use gx_ir::enter::{Choose, Entry};
-use gx_ir::filter::CardType;
-use gx_ir::mana::{ChosenUse, ManaMore, Use};
+use gx_ir::filter::{CardType, Filter};
+use gx_ir::mana::{ManaMore, Only, Sources};
 
 /// The class byte, type nibble and attribute nibble of a constant word's key.
 fn parts(w: u32) -> (u8, u8, u8) {
     (w as u8, (w >> 8) as u8 & 15, (w >> 12) as u8 & 15)
 }
 
-fn more(mana: Mana, of: ChosenUse) -> Effect {
+/// Mana for creature spells of the chosen type, and with `sources` for abilities of such creatures, in any zone or on
+/// the battlefield.
+fn more(mana: Mana, sources: Option<bool>) -> Effect {
+    let of = Filter::AllOf(vec![Filter::Type(CardType::Creature), Filter::ChosenType]);
     Effect::AddManaMore(Box::new(ManaMore {
         mana: vec![(mana, 1)],
-        spell: Use::Creature,
-        ability: if of == ChosenUse::Spell { Use::None } else { Use::Creature },
-        spell_subtype: None,
-        ability_subtype: None,
-        ability_any_zone: false,
-        prohibition: false,
-        of_chosen: Some(of),
-        spell_prop: None,
+        only: Some(Only {
+            spells: Some(of.clone()),
+            abilities: sources.map(|any_zone| Sources { of, any_zone }),
+            ..Only::default()
+        }),
     }))
 }
 
 /// A land that chooses `choice` as it enters and has "`{T}`: add `mana`, limited to the type".
-fn land(mana: Mana, of: ChosenUse, choice: Option<Choose>) -> Card {
+fn land(mana: Mana, sources: Option<bool>, choice: Option<Choose>) -> Card {
     let mut abilities = vec![Ability::Activated {
         cost: Cost { parts: vec![CostPart::Tap] },
         limits: Limits::default(),
-        body: Body { targets: Vec::new(), effects: vec![more(mana, of)], ..Default::default() },
+        body: Body { targets: Vec::new(), effects: vec![more(mana, sources)], ..Default::default() },
     }];
     if choice.is_some() {
         abilities.push(Ability::Enter(Box::new(Entry { choose: choice, ..Entry::default() })));
@@ -56,9 +56,9 @@ fn words(row: &Row) -> Vec<(u8, u8, u8)> {
 #[test]
 fn a_chosen_type_unit_has_the_of_type_attribute_and_the_placeholder_class() {
     let st = Subtypes::default();
-    let spell = compile(&land(Mana::C, ChosenUse::Spell, Some(Choose::CreatureType)), &st);
+    let spell = compile(&land(Mana::C, None, Some(Choose::CreatureType)), &st);
     assert_eq!(words(&spell.expect("compiles")), [(1, 5, 2 | 4)]);
-    let both = land(Mana::C, ChosenUse::SpellOrAbility, Some(Choose::CreatureType));
+    let both = land(Mana::C, Some(false), Some(Choose::CreatureType));
     assert_eq!(words(&compile(&both, &st).expect("compiles")), [(1, 5, 2 | 4 | 8)]);
 }
 
@@ -66,10 +66,7 @@ fn a_chosen_type_unit_has_the_of_type_attribute_and_the_placeholder_class() {
 /// of an ability on the battlefield only.
 #[test]
 fn an_ability_in_any_zone_is_the_ability_attribute_alone() {
-    let mut c = land(Mana::C, ChosenUse::SpellOrAbility, Some(Choose::CreatureType));
-    let Ability::Activated { body, .. } = &mut c.abilities[0] else { unreachable!() };
-    let Effect::AddManaMore(m) = &mut body.effects[0] else { unreachable!() };
-    m.ability_any_zone = true;
+    let c = land(Mana::C, Some(true), Some(Choose::CreatureType));
     let row = compile(&c, &Subtypes::default()).expect("compiles");
     assert_eq!(words(&row), [(1, 5, 2 | 8)]);
 }
@@ -77,7 +74,7 @@ fn an_ability_in_any_zone_is_the_ability_attribute_alone() {
 /// One mana of any colour is split into five abilities (CR 605.1a), each keeping the limit.
 #[test]
 fn any_colour_splits_into_five_abilities_that_keep_the_limit() {
-    let row = compile(&land(Mana::Any, ChosenUse::SpellOrAbility, Some(Choose::CreatureType)), &Subtypes::default())
+    let row = compile(&land(Mana::Any, Some(false), Some(Choose::CreatureType)), &Subtypes::default())
         .expect("compiles");
     assert_eq!(row.abilities.len(), 5);
     let w = words(&row);
@@ -89,8 +86,8 @@ fn any_colour_splits_into_five_abilities_that_keep_the_limit() {
 #[test]
 fn a_face_without_the_entry_choice_refuses() {
     let st = Subtypes::default();
-    let none = compile(&land(Mana::C, ChosenUse::Spell, None), &st);
+    let none = compile(&land(Mana::C, None, None), &st);
     assert_eq!(none.err().as_deref(), Some("compile:mana chosen type without an entry choice"));
-    let colour = compile(&land(Mana::C, ChosenUse::Spell, Some(Choose::Colour)), &st);
+    let colour = compile(&land(Mana::C, None, Some(Choose::Colour)), &st);
     assert_eq!(colour.err().as_deref(), Some("compile:mana chosen type without an entry choice"));
 }

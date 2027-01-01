@@ -97,6 +97,7 @@ gx_tests(
         "arrival_changes_target",
         "anyof_words",
         "any_number_real",
+        "opening_hand",
         "range_targets",
         "phase_out_one",
         "two_any_words",
@@ -104,6 +105,7 @@ gx_tests(
         "attacks_player",
         "becomes",
         "charge_counters",
+        "chosen",
         "chosen_value",
         "class_layout",
         "coin_flip",
@@ -134,8 +136,8 @@ gx_tests(
         "reselect_trigger",
         "reveal_top",
         "reveal_until_rest",
-        "sb_colour",
         "search_pair",
+        "secret_choice",
         "selfhit",
         "size_one_side",
         "start_engines",
@@ -256,6 +258,7 @@ gx_tests(
     # `census_out` reads it with `cached_with_verdicts` to check the census it
     # writes, `ir_version` through `Index::open`.
     census_data = [
+        "attacks_player",
         "earlier_reads",
         "arrival_changes_target",
         "finish_decks_095",
@@ -339,10 +342,12 @@ gx_tests(
         "damage_replacements": ["tests/named_faces/mod.rs"],
         "given_anyof": ["tests/named_faces/mod.rs"],
         "look_arrange": ["tests/named_faces/mod.rs"],
+        "opening_hand": ["tests/named_faces/mod.rs"],
         "pay_by_doing": ["tests/named_faces/mod.rs"],
         "range_targets": ["tests/named_faces/mod.rs"],
         "phase_out_one": ["tests/named_faces/mod.rs"],
         "zone_replacements": ["tests/named_faces/mod.rs"],
+        "secret_choice": ["tests/named_faces/mod.rs"],
     },
     compile_data = ["src/lib.rs", "readings.toml"],
     data = {

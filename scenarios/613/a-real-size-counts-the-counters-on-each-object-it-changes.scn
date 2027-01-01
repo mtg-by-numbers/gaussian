@@ -1,0 +1,54 @@
+# Four seats. A size by the counters on each object it changes (CR 122.1, 613.4c): p1's creatures get +1/+1 for each
+# +1/+1 counter on them (Oracle id d772b16b), and creatures p1 does not control get -1/-1 for each slime counter on them
+# (c71b2325). Each has its own number, and p1's own creature with a slime counter keeps its size. A 2/2 with two slime
+# counters dies (CR 704.5f), and it had one on it, so p1 creates a 1/1.
+scenario a-real-size-counts-the-counters-on-each-object-it-changes
+cites 613.4c
+source cr-rule 613.4c
+seats 4
+format commander
+tag layers count oracle multiplayer
+engine-only "a static size is read from the state alone: a cast would only put the same objects where they are"
+def "Stand-in Hailer" oracle d772b16b-31db-48aa-8bb6-da32f45eebe4
+def "Stand-in Ooze" oracle c71b2325-bde6-4364-a93b-8477ffeb25d8
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Hailer" as @h counter +1/+1 1
+card p1 battlefield "Stand-in Ooze" as @s
+card p1 battlefield "Moss Bear" as @b counter +1/+1 2 counter slime 1
+card p2 battlefield "Moss Bear" as @o counter +1/+1 1 counter slime 1
+card p3 battlefield "Moss Bear" as @p
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[expect]
+stats @h 5 5
+stats @s 7 7
+stats @b 6 6
+stats @o 2 2
+stats @p 2 2
+
+[actions]
+p1 op ADD_COUNTERS @b +1/+1 1
+p1 op ADD_COUNTERS @p slime 1
+
+[expect]
+stats @b 8 8
+stats @p 1 1
+stats @o 2 2
+
+[actions]
+p1 op ADD_COUNTERS @p slime 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @p graveyard
+tokens p1 1 creature

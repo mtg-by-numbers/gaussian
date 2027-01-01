@@ -1,0 +1,56 @@
+# A real creature (Oracle id b0bc2d60) gives every Sliver an ability: tap to regenerate a Sliver. An
+# opponent's Sliver uses it to save another; a creature of another type is no legal target.
+scenario a-real-sliver-lets-any-sliver-regenerate-another
+cites 613.1f
+source cr-rule 613.1f
+seats 4
+format commander
+tag grant activate regenerate target multiplayer oracle
+def "Stand-in Keeper" oracle b0bc2d60-20d0-4ca2-be86-65b297226ac7
+def "Stand-in Sliver" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Murder" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+
+[setup]
+card p1 battlefield "Stand-in Keeper" as @c
+card p2 battlefield "Stand-in Sliver" as @s
+card p2 battlefield "Stand-in Sliver" as @t
+card p2 battlefield "Stand-in Bear" as @b
+card p1 hand "Stand-in Murder" as @k
+mana p1 {B}{B}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @k target @t
+p1 pass
+
+[expect]
+offered activate @s 0
+
+[actions]
+p2 activate @s ability 0
+
+[expect]
+offered target @t
+offered target @c
+not-offered target @b
+
+[actions]
+p2 choose target @t
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @t battlefield
+tapped @t

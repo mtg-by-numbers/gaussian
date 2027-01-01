@@ -1,0 +1,25 @@
+scenario a-static-ability-of-286e7ef1-applies-and-shows-tapping
+cites 604.1
+source cr-rule 604.1
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 286e7ef1-d763-4b48-8603-a161dcf7efbc
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Card A" as @c1 tapped
+card p2 battlefield "Card A" as @c2 tapped
+card p3 battlefield "Card B" x 2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 end
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+tapped @c1

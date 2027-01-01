@@ -1,0 +1,102 @@
+# The first spell its controller casts from anywhere other than their hand each turn has demonstrate (CR 702.144a, 603.2). One cast from the hand has none and
+# does not count; the next one, cast from the graveyard, is copied; one cast from the hand or the command zone after it has none.
+scenario a-real-creature-gives-demonstrate-to-the-first-spell-not-cast-from-the-hand
+cites 702.144a
+source cr-rule 702.144a
+seats 4
+format commander
+tag faces oracle
+def "Copy Doctor" oracle 9ecf19ba-754e-4bb3-b526-fe9df87a0f08
+def "Small Spark" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "Fire Again" oracle 7aa31280-12c3-479d-a6dd-f1c669043083
+def "First Dog" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Big Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+commander p1 "First Dog" command as @d
+card p1 battlefield "Copy Doctor" as @x
+card p1 hand "Small Spark" as @a
+card p1 hand "Big Spark" as @b
+card p1 graveyard "Fire Again" as @f
+mana p1 {R}{4}{R}{R}{W}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a target p2
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @f as flashback target p2
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+p1 choose p2
+p1 choose p3
+p3 choose p1
+
+[expect]
+count p1 stack 3
+count p3 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+life p2 34
+life p1 38
+now-counter @x +1/+1 1
+
+[actions]
+p1 cast @b target p2
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @d
+
+[expect]
+stack 1

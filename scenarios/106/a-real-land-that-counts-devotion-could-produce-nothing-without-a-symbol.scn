@@ -1,0 +1,28 @@
+# The same land without a symbol among its controller's permanents would add no {G}, so no colour of
+# it is there for 95560508-7ac9-4be9-8a3f-3c7d5b52807b. The green symbol beside it is another
+# player's (CR 106.7, 700.5).
+scenario a-real-land-that-counts-devotion-could-produce-nothing-without-a-symbol
+cites 106.7
+source cr-rule 106.7
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Rock" oracle 95560508-7ac9-4be9-8a3f-3c7d5b52807b
+def "Stand-in Spell" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Stand-in Shrine" oracle 84dc18f0-8225-4b40-a165-b10321e41769
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Rock"
+card p2 battlefield "Stand-in Shrine"
+card p1 battlefield "Stand-in Bear"
+card p1 hand "Stand-in Spell" as @sp
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered cast @sp

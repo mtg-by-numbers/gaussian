@@ -1,0 +1,61 @@
+# The fifth mode of a real sorcery (Oracle id 335a6c6a-030f-45d4-806c-467a22962eed) takes every
+# counter of every kind off each opponent and none off its controller (CR 122.1i). Cast again, it
+# finds nothing to take.
+scenario a-real-sorcery-takes-every-counter-off-each-opponent
+cites 122.1i
+source cr-rule 122.1i
+seats 4
+format commander
+tag counters player modes oracle multiplayer
+def "Card A" oracle 335a6c6a-030f-45d4-806c-467a22962eed
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card A" as @one
+card p1 hand "Card A" as @two
+card p2 battlefield "Stand-in Bear" as @bear counter charge 2
+poison p1 1
+energy p1 2
+poison p2 9
+rad p2 3
+energy p3 4
+experience p3 5
+poison p4 1
+mana p1 {B}{B}{B}{B}{B}{B}{B}{B}{B}{B}{B}{B}{W}{W}{W}{W}{W}{W}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one mode 4 mode done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @one graveyard
+poison p1 1
+energy p1 2
+poison p2 0
+rad p2 0
+energy p3 0
+experience p3 0
+poison p4 0
+counter @bear charge 2
+
+[actions]
+p1 cast @two mode 4 mode done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @two graveyard
+poison p2 0
+poison p1 1
+zone @bear battlefield

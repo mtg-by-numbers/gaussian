@@ -8,7 +8,7 @@ gx_alloc::install!();
 
 use gx_server::json::Out;
 use gx_server::session::{Dv, N, Scratch, St};
-use gx_server::view::{Defs, For, write_view_with};
+use gx_server::view::{Defs, For, Numbers, write_view_with};
 use gx_state::event::push_ability::ACTIVATED_FLAG;
 use gx_state::event::{Event, EventKind as K, designation, emit};
 use gx_state::journal::NoJournal;
@@ -92,10 +92,12 @@ impl Game {
         let mut c = Box::new(Dv::ZERO);
         chars::pull(&*self.g, &mut *c, &Prog, &mut *x).expect("chars");
         let mut defs = Defs::default();
+        let nums = Numbers::of(&mut self.g);
         let mut f = For {
             g: &mut self.g,
             seat,
             defs: &mut defs,
+            nums: &nums,
         };
         let mut o = Out::new();
         o.obj();
@@ -149,18 +151,36 @@ fn a_source_that_left_writes_no_src() {
     assert!(!obj_of(&line, 20).contains("\"src\""), "{line}");
 }
 
-/// A face-down source is named by its slot only; its card is not sent to
+/// CR 800.4a, 608.2m: an ability whose controller left keeps its slot for the rest of its text and has
+/// ceased to exist, so nobody is shown it; another player's ability is still there.
+#[test]
+fn the_ability_of_a_player_who_left_is_not_shown() {
+    let mut t = Game::new();
+    t.put(10, 2);
+    let src = t.obj(10);
+    t.push(20, src, true);
+    let theirs = Event::new(K::PushAbility, 1).with_seat(2).with_a(21).with_b(src).with_c(1);
+    t.em(theirs.with_flags(ACTIVATED_FLAG));
+    let listed = |t: &mut Game, slot: u16| t.view(0).contains(&format!("{{\"o\":{slot},"));
+    assert!(listed(&mut t, 20) && listed(&mut t, 21));
+    t.em(Event::new(K::SeatLeaves, 1).with_b(1 << 1));
+    assert!(!listed(&mut t, 20) && listed(&mut t, 21));
+}
+
+/// A face-down source is named by its number only; neither its slot nor its card is sent to
 /// the opponent.
 #[test]
-fn a_face_down_source_shows_only_its_slot() {
+fn a_face_down_source_shows_only_its_number() {
     let mut t = Game::new();
     t.put(10, 1);
     let src = t.obj(10);
     t.em(Event::new(K::TurnFaceDown, 0).with_a(src));
     t.push(20, src, false);
     let line = t.view(0);
-    assert!(obj_of(&line, 20).contains("\"src\":10"), "{line}");
-    assert!(!obj_of(&line, 10).contains("\"card\""), "{line}");
+    let down = Numbers::of(&mut t.g).num(0, 10);
+    assert_ne!(down, 10);
+    assert!(obj_of(&line, 20).contains(&format!("\"src\":{down}")), "{line}");
+    assert!(!obj_of(&line, down).contains("\"card\""), "{line}");
 }
 
 /// CR 509.1, 509.1h: two blockers on one attacker are both listed, in pair

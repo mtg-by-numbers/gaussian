@@ -4,7 +4,7 @@
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Who asks the judge".
 
 use super::*;
-use crate::control::activate::{Bar, Eats};
+use crate::control::activate::{Bar, Eats, Helps};
 use crate::control::cast::{self, costs};
 use crate::control::question::how;
 use crate::judge::How;
@@ -38,6 +38,16 @@ impl Own {
             _ => Self::Any,
         }
     }
+
+    /// Of all parts of the cost.
+    fn all<'l>(legs: impl IntoIterator<Item = &'l Leg>) -> Self {
+        let parts = legs.into_iter().map(Self::of);
+        parts.fold(Self::Nothing, |a, b| match (a, b) {
+            (Self::Nothing, x) | (x, Self::Nothing) => x,
+            (Self::Tapped, Self::Tapped) => Self::Tapped,
+            _ => Self::Any,
+        })
+    }
 }
 
 /// Whether a cost part of kind `k` is no payment, or is told apart: mana is in the total, and life in
@@ -56,21 +66,13 @@ pub(in crate::control) fn own<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         let Some(ab) = activate::frame_ability(cx, f) else {
             return Own::Nothing;
         };
-        return ab
-            .costs
-            .iter()
-            .map(Own::of)
-            .fold(Own::Nothing, |a, b| match (a, b) {
-                (Own::Nothing, x) | (x, Own::Nothing) => x,
-                (Own::Tapped, Own::Tapped) => Own::Tapped,
-                _ => Own::Any,
-            });
+        return Own::all(ab.costs);
     }
     if !cx.env.has_casting {
         return Own::Nothing;
     }
     let o = cast::obj(cx, f);
-    costs::cost_leg(cx, f, o).map_or(Own::Nothing, |l| Own::of(&l))
+    Own::all(costs::own_legs(cx, f, o).iter().flatten())
 }
 
 /// Whether the payment of frame `f` surely stands with any one answer that costs no more than `eats`
@@ -93,11 +95,14 @@ pub(in crate::control) fn plenty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     if untold(own, eats, bar) {
         return Ok(false);
     }
-    let Some(helps) = cast::convoke::losing::helps(cx, f, seat)? else {
-        return Ok(false);
-    };
     let total = cx.read_plan(usize::from(f.at));
     let admit = crate::control::admit::admit(cx, f)?;
+    // CR 609.4b, 702.51a: what helps counts as mana there, and pays for less than any mana does.
+    let less = |h: &Helps| h.some() && mana::any::any(admit);
+    let helps = cast::convoke::losing::helps(cx, f, seat)?;
+    let Some(helps) = helps.filter(|h| !less(h)) else {
+        return Ok(false);
+    };
     activate::surely(cx, seat, bar, helps, (&total, admit), eats)
 }
 
@@ -142,14 +147,14 @@ mod tests {
                 filter: Filter::ANY,
             })
         };
-        let none: [u8; 17] = [
+        let none: [u8; 19] = [
             leg::LIFE,
             leg::FLEX_PIP,
             leg::X_MANA,
             leg::INSTANT_ONLY,
             leg::ONCE_PER_TURN,
-            leg::REDUCE_EACH,
-            leg::REDUCE_IF,
+            leg::MANA_CHANGE,
+            leg::LESS_BY_OWN_COST,
             leg::REQUIRES_CONTROL,
             leg::REQUIRES_SAME_NAME,
             spell_legs::ONCE_EVER,
@@ -160,6 +165,8 @@ mod tests {
             spell_legs::REQUIRES_POWER_SUM,
             spell_legs::REQUIRES_POWERS,
             spell_legs::REQUIRES_YARD,
+            spell_legs::HELPED,
+            spell_legs::HELPED_X,
         ];
         for k in 1..=u8::MAX {
             assert_eq!(of(k) == Own::Nothing, none.contains(&k), "kind {k}");

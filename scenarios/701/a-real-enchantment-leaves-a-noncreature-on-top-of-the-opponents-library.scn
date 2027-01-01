@@ -1,0 +1,39 @@
+# A real enchantment (a5a2d17d) has an opponent reveal a noncreature card at
+# their upkeep: the card stays on top of the library (drawn in draw step) and
+# the enchantment stays unchanged (CR 707.2, 701.20a).
+scenario a-real-enchantment-leaves-a-noncreature-on-top-of-the-opponents-library
+cites 701.20b
+source cr-rule 701.20b
+seats 4
+format commander
+tag oracle copy reveal multiplayer
+def "Stand-in Marrow" oracle a5a2d17d-5759-46fb-8e44-694bd3b72f5d
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Marrow" as @marrow
+card p2 library "Stand-in Forest" as @top
+card p2 library "Filler Card" x 6
+card p1 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 end
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @top hand
+zone @marrow battlefield

@@ -98,14 +98,23 @@ impl From<ReplError> for ActError {
     }
 }
 
+pub(crate) mod acts_on;
 mod combat_skip;
 mod commit;
+mod counters_put;
+pub(crate) mod delayed_source;
 pub mod echo;
 pub(crate) mod entering;
 pub(crate) mod gone_token;
+mod hand_known;
+pub(crate) mod joins;
+mod lapse;
+mod left_copy;
+pub(crate) mod left_types;
 mod listen;
 pub(crate) mod lki;
 mod patch_hold;
+pub(crate) mod placed;
 mod points;
 mod quiet;
 pub mod shuffle;
@@ -120,7 +129,8 @@ pub mod observe;
 
 pub(crate) use lki::{
     ability_source_lki, group_lki_row, held_lki, held_lki_attached, held_lki_cells,
-    held_lki_counters, held_lki_owner, held_spell_row, lki_card_slot, pending_source_lki,
+    held_lki_counters, held_lki_owner, held_lki_stickers, held_spell, held_spell_row, held_spell_x,
+    lki_card_slot, lki_is_free, pending_source_lki,
 };
 
 /// A collecting set member's last-known image (CR 608.2h, 400.7j): see
@@ -217,21 +227,21 @@ where
     O: observe::Observe + ?Sized,
 {
     let batch = g.regions().header.batch_next;
+    let mut order = false;
     let mut scan = if p.events.iter().any(|e| {
         e.kind == K::ZoneMove as u8
             || e.kind == K::TurnFaceDown as u8
-            || (e.kind == K::SetFace as u8
-                && e.cause <= gx_state::event::emit::face_change::CONVERT
-                && pcx.prog.has_turn_entries())
+            || (entering::turn::is_turn(e) && pcx.prog.has_turn_entries())
     }) {
-        entering::any(g, pcx.prog, p.events)
+        order = control::replace::tucked::any(g, p.events);
+        entering::any(g, pcx.prog, (p.events, p.events))
     } else {
         entering::Scan::default()
     };
     if no_abilities && scan.has_entries() {
         scan = scan.with_no_abilities();
     }
-    if p.own.is_empty() && !scan.any() {
+    if p.own.is_empty() && !scan.any() && !order {
         // The no-listener test first, from the index as it stands: a batch
         // whose kinds the last build, plus the slots dirtied since, cannot
         // hear needs no refresh (03 "No listener"; P6).
@@ -307,6 +317,9 @@ where
     };
     if !p.payload.is_empty() && p.events.iter().any(|e| e.kind == K::PatchAdd as u8) {
         rows.result |= replace::result::HAS_PATCH;
+    }
+    if !p.payload.is_empty() {
+        rows.read_effects(pcx.prog, p.payload);
     }
     if !p.own.is_empty() {
         pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
@@ -384,6 +397,23 @@ where
     })
 }
 
+/// The row phase 1 stops at for an open choice ([`replace::early_turn`]), if one waits.
+#[inline(always)]
+fn early_turn<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    rows: &Rows<'_>,
+) -> Result<Option<usize>, ReplError>
+where
+    G::Derived: Buffer,
+{
+    if !rows.rows().iter().any(entering::chosen::pending) {
+        return Ok(None);
+    }
+    replace::early_turn(g, d, pcx, rows)
+}
+
 fn finish_observed<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
     g: &mut G,
     d: &mut G::Derived,
@@ -399,11 +429,14 @@ where
 {
     // CR 702.155b, 614.12: a read-ahead Saga's chosen number is made before
     // the replacements of the counters it enters with modify it, so the
-    // question comes before phase 1 runs on the batch.
-    if choosing
-        && !gx_state::mutant::on("read-ahead-asked-after-replacements")
-        && rows.rows().iter().any(entering::chosen::ahead_pending)
-    {
+    // question comes before phase 1 runs on the rows of its player. The
+    // players before that one order theirs first (CR 101.4).
+    let turn = if choosing && !gx_state::mutant::on("read-ahead-asked-after-replacements") {
+        early_turn(g, d, pcx, rows)?
+    } else {
+        None
+    };
+    if turn == Some(0) {
         take_batch(g, batch)?;
         entering::late::staged_so(rows);
         let frame =
@@ -416,7 +449,13 @@ where
     } else {
         None
     };
-    let next = replace::phase1_via(g, d, pcx, rows, 0, None, chance_shuf)?;
+    let next = match turn.and_then(|at| replace::Stop::of(rows, at)) {
+        None => replace::phase1_via(g, d, pcx, rows, 0, None, chance_shuf)?,
+        Some(stop) => {
+            let from = (0, None, chance_shuf);
+            replace::phase1_to((&mut *g, &mut *d, &mut *pcx), rows, from, stop)?
+        }
+    };
     if let Phase1::Choose { cursor, .. } = next
         && replace::drawn::waits(rows, cursor)
     {
@@ -458,7 +497,14 @@ where
         }
         written += cut as u16;
         batch = next_batch(g).map_err(ActError::Batch)?;
-        let next = replace::phase1_via(g, d, pcx, rows, 0, None, shuf)?;
+        let next = if replace::drawn::runs(rows.rows(), 0) {
+            // CR 614.11: the rows before the routine are done, and it is next.
+            gx_view::repl_index::refresh_only(g, d, &pcx.prog, &mut pcx.work)
+                .map_err(ReplError::Derive)?;
+            replace::drawn::stop(0)
+        } else {
+            replace::phase1_via(g, d, pcx, rows, 0, None, shuf)?
+        };
         match next {
             Phase1::Choose { cursor, .. } if replace::drawn::waits(rows, cursor) => cut = cursor,
             _ => {
@@ -491,7 +537,32 @@ where
     out
 }
 
-/// [`one_by_one`] on a batch resumed from a `Replace` frame. Observes nothing.
+/// The texts that follow damage, row `cut` and those behind it: the rows before them are written as
+/// `batch`, then the first text runs in a frame that holds the rest (CR 615.5).
+#[cold]
+#[inline(never)]
+fn after_damage<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    pcx: &mut PullCx<'_>,
+    rows: &mut Rows<'_>,
+    (batch, cut): (u16, usize),
+    run: Run<'_, O>,
+) -> Result<Acted, ActError>
+where
+    G::Derived: Buffer,
+    O: observe::Observe + ?Sized,
+{
+    replace::rider::unlink(rows);
+    if cut != 0 {
+        return one_by_one::<J, L, G, O>(g, d, log, pcx, rows, (batch, cut), run);
+    }
+    take_batch(g, batch)?;
+    control::replace::suspend_run::<J, L, G>(g, d, log, rows, (batch, 0), run.payload)
+}
+
+/// [`one_by_one`] or [`after_damage`] on a batch resumed from a `Replace` frame. Observes nothing.
 pub(crate) fn draw_on<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
@@ -510,7 +581,15 @@ where
         phase1: true,
         shuf,
     };
-    one_by_one::<J, L, G, observe::NoObserve>(g, d, log, pcx, rows, at, run)
+    after_damage::<J, L, G, observe::NoObserve>(g, d, log, pcx, rows, at, run)
+}
+
+/// Whether a permanent of several cards goes into its owner's library in `rows` and that player has the order
+/// to say (CR 731.3a), which marks its move. Costs a game without such a permanent one test.
+#[inline(always)]
+pub(crate) fn tucks<G: EmitStore + ?Sized>(g: &mut G, rows: &mut Rows<'_>) -> bool {
+    let (_, (piles, free)) = g.regions_piles();
+    gx_state::event::emit::pile::any(piles, free) && control::replace::tucked::stage(g, rows)
 }
 
 /// What follows phase 1, which stopped at `next`: a question's frame, or phases 2 to 4.
@@ -543,6 +622,10 @@ where
             };
             take_batch(g, batch)?;
             entering::late::staged_so(rows);
+            if decider == replace::drawn::ROUTINE {
+                let (at, payload) = ((batch, cursor), run.payload);
+                return control::replace::suspend_run::<J, L, G>(g, d, log, rows, at, payload);
+            }
             let frame = control::replace::suspend::<J, L, G>(g, d, log, rows, &open, run.payload)
                 .map_err(ActError::Frame)?;
             Ok(Acted::waits(rows, frame, batch))
@@ -560,14 +643,21 @@ where
             // CR 614.1c, 614.12, 614.17c, 607.2: "as this enters, choose ..."
             // is posed only for moves that survived phase 1 onto the
             // battlefield, and before phases 2 to 4 write the batch.
-            if (choosing || rows.rows().iter().any(entering::late::is_create))
-                && rows.rows().iter().any(entering::chosen::pending)
+            // What a replacement effect makes attack asks whom (CR 508.4; `joins::arrive`).
+            if tucks(g, rows)
+                || (choosing
+                    || rows.result & replace::result::MODIFIED != 0
+                    || rows.rows().iter().any(entering::late::is_create))
+                    && rows.rows().iter().any(entering::chosen::pending)
             {
                 take_batch(g, batch)?;
                 let frame =
                     control::replace::suspend_entry::<J, L, G>(g, d, log, rows, batch, run.payload)
                         .map_err(ActError::Frame)?;
                 return Ok(Acted::waits(rows, frame, batch));
+            }
+            if let Some(cut) = replace::drawn::behind(rows) {
+                return after_damage::<J, L, G, O>(g, d, log, pcx, rows, (batch, cut), run);
             }
             replace::rider::unlink(rows);
             let asked = commit_held::<J, L, G, O>(g, d, log, pcx, rows, batch, run)?;
@@ -615,14 +705,15 @@ pub(crate) fn resolved<G: EmitStore + ?Sized>(
 /// instead of drawn, CR 903.9b), or 0 (empty).
 fn draw_nth<G: EmitStore + ?Sized>(g: &mut G, seat: u8, k: usize, before: &[Event]) -> u32 {
     let r = g.regions();
-    let lib = zone::segment(r.order, r.zones, r.index, zone::library(seat as usize));
+    let lib = (zone::library(seat as usize), r.n);
+    let lib = zone::cards(r.order, r.zones, r.index, r.slots, lib);
     let moved = |o: u32| {
         before
             .iter()
             .any(|e| kind_of(e.kind) == Some(K::ZoneMove) && e.a == o)
     };
     (0..)
-        .map_while(|j| zone::drawn(lib, j))
+        .map_while(|j| zone::drawn(lib.clone(), j))
         .filter_map(|slot| {
             r.slots.get(slot as usize).map(|s| {
                 ObjRef {
@@ -675,8 +766,7 @@ where
         return Ok(0);
     }
     pcx.pull(&*g, d, ViewId::Chars)?;
-    let src_slot =
-        gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(src)).map(usize::from);
+    let src_slot = lki::here(g, None, src);
     let src_ch = {
         let live = src_slot.and_then(|x| chars::get(&d.view(), x));
         // A source that has left reads its last known information (CR

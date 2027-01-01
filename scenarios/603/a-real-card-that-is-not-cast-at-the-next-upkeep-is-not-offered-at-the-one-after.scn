@@ -1,0 +1,57 @@
+# CR 603.7b, 608.2d. p1 leaves the exiled card uncast at the beginning of p1's next upkeep. The delayed trigger is over: the
+# upkeep after that offers nothing, and the card stays in exile.
+scenario a-real-card-that-is-not-cast-at-the-next-upkeep-is-not-offered-at-the-one-after
+cites 603.7b
+source cr-rule 603.7b
+seats 4
+format commander
+tag trigger cast exile upkeep oracle multiplayer
+def "Hero Pack" oracle 3d5c98ff-fcf1-42bd-9533-2648791a4f45
+def "Hot Spike" oracle 2837888c-bfa8-4955-9334-0605ad409f7e
+
+[setup]
+card p1 battlefield "Hero Pack" as @p
+card p1 graveyard "Hot Spike" as @h
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @p p2
+p1 pass-to p1 damage
+
+[expect]
+life p2 36
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @h exile
+
+[actions]
+p1 pass-to p1 upkeep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+p1 op TAP @p
+p1 pass-to p1 main1
+p1 pass-to p2 upkeep
+p1 pass-to p1 upkeep
+
+[expect]
+stack 0
+zone @h exile

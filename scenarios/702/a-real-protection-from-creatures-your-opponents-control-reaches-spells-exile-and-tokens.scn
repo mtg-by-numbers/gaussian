@@ -1,0 +1,98 @@
+# On the second player's turn the creature is protected from creatures "your opponents" control (Oracle id
+# 6077e650-32f9-4954-8286-9c8a3f3227ae): from the ability of a card exiled from a graveyard as its cost, from the one that
+# triggers as a creature spell is cast, whose source is that spell on the stack, and from the ability of a token (CR 702.16a).
+scenario a-real-protection-from-creatures-your-opponents-control-reaches-spells-exile-and-tokens
+cites 702.16b
+source cr-rule 702.16b
+seats 4
+format commander
+tag keyword protection player multiplayer oracle graveyard stack activate
+def "Mist Word" oracle 6077e650-32f9-4954-8286-9c8a3f3227ae
+def "Red Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Pain Mage" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Late Swimmer" oracle a9b3ee21-1af1-4e7e-8e48-d7c90d056f5c
+def "Husk Herald" oracle bd9b3009-f389-4831-b250-80c4bb8f25e5
+def "Twin Song" oracle 9e2adca5-f39c-4a09-bcce-8238ebac2c4a
+def "Rush Chant" oracle fa46ced5-b701-4aa3-b4a1-36fb15b80696
+
+[setup]
+card p1 hand "Mist Word" as @y
+card p1 battlefield "Red Giant" as @h
+card p2 battlefield "Pain Mage" as @q2
+card p2 graveyard "Late Swimmer" as @g2
+card p2 hand "Husk Herald" as @c2
+card p2 hand "Twin Song" as @t2
+card p2 hand "Rush Chant" as @r2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+await-copy @tok @q2
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 op ADD_MANA p1 73984
+p1 op ADD_MANA p1 73984
+p1 cast @y target @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 op ADD_MANA p2 73984
+p2 op ADD_MANA p2 73984
+p2 op ADD_MANA p2 73984
+p2 op ADD_MANA p2 73984
+p2 activate @g2
+
+[expect]
+offered target @q2
+not-offered target @h
+
+[actions]
+p2 choose target @q2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 op ADD_MANA p2 73984
+p2 op ADD_MANA p2 73984
+p2 op ADD_MANA p2 73984
+p2 op ADD_MANA p2 73984
+p2 op ADD_MANA p2 73984
+p2 cast @c2
+
+[expect]
+offered target @q2
+not-offered target @h
+
+[actions]
+p2 choose target @q2
+p2 op ADD_MANA p2 73984
+p2 op ADD_MANA p2 73984
+p2 op ADD_MANA p2 73984
+p2 cast @t2 target @q2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 op ADD_MANA p2 74496
+p2 cast @r2 target @tok
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 activate @tok
+
+[expect]
+offered target @q2
+not-offered target @h
+
+[actions]
+p2 choose target p2
+
+[expect]
+decision p2 priority

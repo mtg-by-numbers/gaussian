@@ -7,19 +7,40 @@
 use gx_prog::player_rule::PlayerRule;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
-use gx_view::derive::Program;
+use gx_view::derive::{Buffer, Program};
 
 use super::costmods;
 use crate::control::{Ctx, GameStore, StepError, player_rules};
 
-/// The spell a permission is asked about: a card, its face, and the face-down
-/// profile when it would be cast face down (CR 708.4).
-pub(super) type Asked = (u16, u8, Option<u8>);
+/// The spell a permission is asked about: a card and its slot, its face, and the
+/// face-down profile when it would be cast face down (CR 708.4).
+#[derive(Clone, Copy)]
+pub(super) struct Asked {
+    pub slot: u16,
+    pub card: u16,
+    pub face: u8,
+    pub down: Option<u8>,
+}
+
+/// What the spell `asked` of `seat` would be, in a game where its face does not say it
+/// ([`costmods::as_spell`]).
+type Would = Option<gx_state::store::d06_layers::ChEntry>;
+
+#[inline]
+fn would<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    asked: Asked,
+) -> Would {
+    costmods::as_spell(cx, seat, (asked.slot, asked.face), down(asked))
+}
 
 /// The spell `asked` as a face-down one unless a wrong engine reads the card.
-fn down((_, _, down): Asked) -> Option<u8> {
+fn down(asked: Asked) -> Option<u8> {
     // Engine point (CR 708.4, 601.3e): wrong, the printed card is asked about.
-    down.filter(|_| !gx_state::mutant::on("face-down-flash-reads-printed"))
+    asked
+        .down
+        .filter(|_| !gx_state::mutant::on("face-down-flash-reads-printed"))
 }
 
 /// The candidate of a spell not yet cast on the stack: `asked` as `caster`
@@ -30,12 +51,12 @@ fn down((_, _, down): Asked) -> Option<u8> {
 fn candidate(
     prog: &dyn Program,
     caster: u8,
-    asked: Asked,
+    (asked, would): (Asked, Would),
     filter: &gx_prog::filter::Filter,
 ) -> gx_prog::filter::Candidate {
-    let card_face = (asked.0, asked.1);
-    match down(asked) {
-        None => costmods::filter_candidate(prog, caster, card_face, None, filter),
+    let card_face = (asked.card, asked.face);
+    match down(asked).filter(|_| would.is_none()) {
+        None => costmods::filter_candidate(prog, caster, card_face, would, filter),
         profile => costmods::face_candidate(prog, caster, card_face, profile, None, false, false),
     }
 }
@@ -48,39 +69,71 @@ fn candidate(
 pub(super) fn ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    card_face: (u16, u8),
+    (slot, card, face): (u16, u16, u8),
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
     if !prog.has_flash_for() {
         return Ok(false);
     }
-    ok_as(cx, seat, (card_face.0, card_face.1, None))
+    let asked = Asked {
+        slot,
+        card,
+        face,
+        down: None,
+    };
+    let would = would(cx, seat, asked);
+    ok_as(cx, seat, (asked, would))
 }
 
 /// [`ok`] of the spell `asked`, for a program with a permission.
 fn ok_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    asked: Asked,
+    asked: (Asked, Would),
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
-    if prog.has_turn_rules() && turn_covers(cx.g, prog, seat, asked) {
+    if has(&asked.1) || prog.has_turn_rules() && turn_covers(cx.g, prog, seat, asked) {
         return Ok(true);
     }
-    let rules = player_rules::active(cx, seat, gx_prog::player_rule::kind::FLASH_FOR)?;
-    Ok(any_covers(prog, rules, seat, asked))
+    if rules_unread() {
+        return Ok(false);
+    }
+    let (mut hit, mut first) = (false, true);
+    // Overflow path: a gated FLASH_FOR rule can depend on the current step.
+    cx.env.step_read = true;
+    player_rules::each(cx, seat, gx_prog::player_rule::kind::FLASH_FOR, |r| {
+        let read = first || !first_only();
+        hit = hit || read && covers(prog, r, seat, asked);
+        first = false;
+    })?;
+    Ok(hit)
+}
+
+/// Whether the spell has flash by an effect that reaches it off the battlefield (CR 601.3e, 611.3a, 702.8a).
+fn has(would: &Would) -> bool {
+    // Engine point (CR 702.8a): wrong, only the flash a card prints is read.
+    would.is_some_and(|e| gx_view::chars::keywords(&e) & gx_view::chars::kw::FLASH != 0)
+        && !gx_state::mutant::on("given-flash-unread")
+}
+
+/// Whether some effect may give cards flash where they are cast from (CR 702.8a), so that a card has to
+/// be asked for itself ([`has`]).
+pub(super) fn may_be_given(prog: &dyn Program) -> bool {
+    use gx_prog::side::{ZONE_SCOPE, flag};
+    prog.side_flags() & flag(ZONE_SCOPE) != 0
 }
 
 /// Whether a rule an effect gave `seat` for the turn covers the face (CR 601.3e,
 /// 611.2a; `marks::link::TURN_RULE`): a row's number is 1 for any spell, or 2
-/// plus the signature bit of the one card type it covers.
+/// plus the signature bit of the one card type it covers. A rule about the next
+/// spell alone is a `NEXT_SPELL` row that the cast uses up ([`super::until_cast`]).
 #[cold]
 #[inline(never)]
 fn turn_covers<G: gx_state::event::EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     seat: u8,
-    asked: Asked,
+    (asked, would): (Asked, Would),
 ) -> bool {
     // Wrong on purpose under a mutant: the rule is never read.
     if gx_state::mutant::on("turn-flash-ignored") {
@@ -88,13 +141,34 @@ fn turn_covers<G: gx_state::event::EmitStore + ?Sized>(
     }
     // Wrong on purpose under a mutant: a rule for one type covers every spell.
     let any_type = gx_state::mutant::on("turn-flash-any-type");
-    let types = match down(asked) {
-        Some(profile) => prog.face_down(profile).types,
-        None => prog.face(asked.0, asked.1).types,
+    let types = match (&would, down(asked)) {
+        (Some(e), _) => gx_view::chars::types(e),
+        (None, Some(profile)) => prog.face_down(profile).types,
+        (None, None) => prog.face(asked.card, asked.face).types,
     };
     crate::marks::turn_rule::any(g, seat, gx_prog::player_rule::kind::FLASH_FOR, |n| {
         n == 1 || any_type || (n >= 2 && types & (1 << (n - 2)) != 0)
-    })
+    }) || next_covers(g, prog, seat, (types, asked, would))
+}
+
+/// Whether a rule about the next spell `seat` casts lets it cast this one as though it had flash.
+fn next_covers<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    seat: u8,
+    (types, asked, would): (u16, Asked, Would),
+) -> bool {
+    use crate::marks::turn_rule::{Kinds, next_row};
+    let face = down(asked).is_none().then_some((asked.card, asked.face));
+    let kinds = Kinds::of(prog, face, would.as_ref());
+    let mut from = 0;
+    while let Some(row) = next_row(g, prog, (seat, from), (types, &kinds)) {
+        if row.n & gx_prog::player_rule::spells::AS_FLASH != 0 {
+            return true;
+        }
+        from = row.at + 1;
+    }
+    false
 }
 
 /// Whether an effect gave `seat` flash for some spells this turn (CR 601.3e,
@@ -109,8 +183,11 @@ pub(super) fn turn_any<G: gx_state::event::EmitStore + ?Sized>(
     if gx_state::mutant::LIVE && gx_state::mutant::on("turn-flash-needs-a-permanent") {
         return false;
     }
+    use crate::marks::turn_rule;
+    use gx_prog::player_rule::{kind, spells};
     prog.has_turn_rules()
-        && crate::marks::turn_rule::any(g, seat, gx_prog::player_rule::kind::FLASH_FOR, |_| true)
+        && (turn_rule::any(g, seat, kind::FLASH_FOR, |_| true)
+            || turn_rule::any(g, seat, kind::NEXT_SPELL, |n| n & spells::AS_FLASH != 0))
 }
 
 /// [`ok`] from the permanents a listing found once (`Listing::sources`): which
@@ -123,16 +200,50 @@ pub(super) fn ok_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     asked: Asked,
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
-    if prog.has_turn_rules() && turn_covers(cx.g, prog, seat, asked) {
+    let asked = (asked, would(cx, seat, asked));
+    if has(&asked.1) || prog.has_turn_rules() && turn_covers(cx.g, prog, seat, asked) {
         return Ok(true);
     }
     let Some(rules) = found.rules(prog) else {
         return Ok(prog.has_flash_for() && ok_as(cx, seat, asked)?);
     };
+    let (g, v) = (&mut *cx.g, cx.d.view());
+    let mut gated = false;
     let flash = rules
-        .filter(|(_, _, r)| r.kind == gx_prog::player_rule::kind::FLASH_FOR)
+        .filter(|(_, _, r)| r.what() == gx_prog::player_rule::kind::FLASH_FOR)
+        // CR 611.3a: a permission under a condition counts only while that holds.
+        .filter(|(s, _, r)| {
+            if gx_prog::player_rule::gate::of(r).is_some() {
+                gated = true;
+            }
+            player_rules::stands(prog, g, &v, (seat, s.slot), (s.card, s.face), r.n)
+        })
         .map(|(_, _, r)| *r);
-    Ok(any_covers(prog, flash, seat, asked))
+    let ok = any_covers(prog, flash, seat, asked);
+    if gated {
+        cx.env.step_read = true;
+    }
+    Ok(ok)
+}
+
+/// Whether the `FLASH_FOR` rule `r` covers the spell.
+fn covers(prog: &dyn Program, r: &PlayerRule, seat: u8, asked: (Asked, Would)) -> bool {
+    let fx = gx_prog::filter::FilterCx {
+        controller: seat,
+        ..gx_prog::filter::FilterCx::default()
+    };
+    let cand = candidate(prog, seat, asked, &r.filter);
+    gx_prog::filter::test(&r.filter, &cand, &fx)
+}
+
+/// Engine point (CR 601.3e): wrong, no rule of a permanent gives flash.
+fn rules_unread() -> bool {
+    gx_state::mutant::on("as-though-flash-ignored")
+}
+
+/// Engine point (CR 601.3e): wrong, only the first such rule is read.
+fn first_only() -> bool {
+    gx_state::mutant::on("second-as-though-flash-ignored")
 }
 
 /// Whether one of the `FLASH_FOR` rules covers the spell.
@@ -140,21 +251,16 @@ fn any_covers(
     prog: &dyn Program,
     rules: impl Iterator<Item = PlayerRule>,
     seat: u8,
-    asked: Asked,
+    asked: (Asked, Would),
 ) -> bool {
-    if gx_state::mutant::on("as-though-flash-ignored") {
+    if rules_unread() {
         return false;
     }
-    let fx = gx_prog::filter::FilterCx {
-        controller: seat,
-        ..gx_prog::filter::FilterCx::default()
-    };
     for r in rules {
-        let cand = candidate(prog, seat, asked, &r.filter);
-        if gx_prog::filter::test(&r.filter, &cand, &fx) {
+        if covers(prog, &r, seat, asked) {
             return true;
         }
-        if gx_state::mutant::on("second-as-though-flash-ignored") {
+        if first_only() {
             break;
         }
     }

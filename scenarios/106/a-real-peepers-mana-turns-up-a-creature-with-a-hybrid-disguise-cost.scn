@@ -1,0 +1,37 @@
+# The {U} of acf22340-7ff9-443f-a846-c44bb5a3f4e7 pays a symbol of a hybrid disguise cost of a
+# creature that is face down (CR 106.6, 107.4e, 116.2b).
+scenario a-real-peepers-mana-turns-up-a-creature-with-a-hybrid-disguise-cost
+cites 106.6
+source cr-rule 106.6
+seats 4
+format duel
+tag cast mana face-down oracle
+def "Stand-in Peeper" oracle acf22340-7ff9-443f-a846-c44bb5a3f4e7
+def "Stand-in Technician" oracle d7f777ae-6122-4af9-b962-7574bc8e2691
+
+[setup]
+mana p1 {R}
+card p1 battlefield "Stand-in Peeper" as @p
+card p1 battlefield "Stand-in Technician" as @down face-down
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @p
+
+[expect]
+pool p1 2
+playable @down up
+
+[actions]
+p1 play @down up
+p1 choose 0
+p1 choose 1
+
+[expect]
+face-up @down
+pool p1 0

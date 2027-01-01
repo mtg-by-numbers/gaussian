@@ -30,13 +30,21 @@ pub(in crate::control) fn dead<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         part,
         done: u8::try_from(done).ok()?,
     };
-    let w = Window::read_under(cx, f, Some(rest)).ok()?;
+    let w = Window::read_under(
+        cx,
+        f,
+        Known {
+            rest: Some(rest),
+            said: None,
+        },
+    )
+    .ok()?;
     if w.b.rest == 0 {
         return None;
     }
     let (mut no, mut open) = ([0; SLOT_WORDS], [0; SLOT_WORDS]);
     for slot in (0..32 * SLOT_WORDS as u16).filter(|&s| hand::has(cands, s)) {
-        match w.begins(slot) {
+        match w.begins(cx, &me, slot) {
             Some(true) => {}
             Some(false) => hand::mark(&mut no, slot),
             None => hand::mark(&mut open, slot),
@@ -48,7 +56,13 @@ pub(in crate::control) fn dead<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
 impl Window {
     /// Whether everything can be paid for in a way that begins with what is left of the ability under way
     /// and takes the object in `slot` for it; `None` where the search does not know, or no row takes it.
-    fn begins(&self, slot: u16) -> Option<bool> {
+    /// Where the records leave a step open the rules code makes the rest of the ability.
+    fn begins<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        me: &Under,
+        slot: u16,
+    ) -> Option<bool> {
         let (b, x) = (&self.b, bit(place(&self.b.seat, slot)?));
         let mut mine = b.seat.rows().iter().enumerate();
         if !mine.any(|(k, r)| b.rest >> k & 1 != 0 && b.seat.can_pick(r, &b.state) & x != 0) {
@@ -58,7 +72,17 @@ impl Window {
             rows: b.rest,
             with: x,
         };
-        match self.ask_records(b, Some(first)) {
+        let mut told = self.ask_records(b, Some(first));
+        // Engine point (wrong): what else ends as the object leaves is not looked at.
+        let alone = gx_state::mutant::on("mana-pick-asks-the-records-alone");
+        if told == Answer::Limit(Why::Open)
+            && !alone
+            && cx.top().is_some_and(|top| top.at == self.f.at)
+        {
+            let rec = Rec::rest(me.slot, me.ability, slot);
+            told = ask_after(cx, (self.seat, self.of), b, rec, self.way_out()).ok()?;
+        }
+        match told {
             Answer::Yes => Some(true),
             Answer::No => Some(false),
             Answer::Limit(_) => None,

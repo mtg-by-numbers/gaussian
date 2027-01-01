@@ -1,0 +1,52 @@
+# Four seats. A real sorcery (Oracle id 2b7c4dab-e432-4b34-b058-3cec5c0d72df) makes X 1/1 tokens and, if X
+# is 5 or more, destroys all other creatures. "Other" is other than the tokens it just made (CR 701.8a, 608.2c):
+# with X = 5 its caster keeps the five tokens and loses their own creature, a token made earlier among
+# them, and every opponent loses theirs. A second one with X = 4 destroys nothing.
+scenario a-real-spell-makes-five-tokens-and-destroys-all-other-creatures
+cites 701.8a
+source cr-rule 701.8a
+seats 4
+format commander
+tag oracle multiplayer token destroy other
+def "Stand-in Muster" oracle 2b7c4dab-e432-4b34-b058-3cec5c0d72df
+def "Card B" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Muster" as @four
+card p1 hand "Stand-in Muster" as @five
+card p1 battlefield "Card B" as @mine
+card p2 battlefield "Card B" as @p2b
+card p4 battlefield "Card B" as @p4b
+mana p1 {8}{W}{W}{W}{W}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @four x 4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 5
+zone @mine battlefield
+zone @p2b battlefield
+
+[actions]
+p1 cast @five x 5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 5
+zone @mine graveyard
+zone @p2b graveyard
+zone @p4b graveyard
+stack 0

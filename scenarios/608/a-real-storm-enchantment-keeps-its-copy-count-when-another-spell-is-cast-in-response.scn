@@ -1,0 +1,70 @@
+# Four seats. Ruling 2018-10-05 on bonus card (Oracle id dd4cf149-2fae-40e5-b50b-639f6bcec65e):
+# copy count is fixed as the spell is cast even if another instant is cast in response, and copies
+# created on the stack are not cast and do not re-trigger the enchantment (CR 601.2i, 608.2h, 707.10).
+scenario a-real-storm-enchantment-keeps-its-copy-count-when-another-spell-is-cast-in-response
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle trigger multiplayer copy
+def "Stand-in Storm" oracle dd4cf149-2fae-40e5-b50b-639f6bcec65e
+def "Stand-in Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+life p3 20
+life p4 20
+card p1 battlefield "Stand-in Storm" as @e
+card p1 hand "Stand-in Spark" as @s1
+card p1 hand "Stand-in Spark" as @s2
+mana p1 {R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+# Cast Spark 1 targeting p3 (0 earlier -> trigger 1 will make 0 copies).
+p1 cast @s1 target p3
+# In response before trigger 1 resolves, cast Spark 2 targeting p4 (1 earlier -> trigger 2 makes 1 copy).
+p1 cast @s2 target p4
+# Trigger 2 resolves: 1 copy of Spark 2 targeting p4 (keep target).
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p4
+
+[expect]
+decision p1 priority
+
+[actions]
+# Copy of Spark 2 resolves (p4: 17), then Spark 2 resolves (p4: 14).
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p4 14
+life p3 20
+
+[actions]
+# Trigger 1 resolves: STILL 0 copies! Then Spark 1 resolves (p3: 17, not 14).
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 17
+life p4 14

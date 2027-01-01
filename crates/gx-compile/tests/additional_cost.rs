@@ -1,9 +1,9 @@
 //! CR 601.2b, 601.2h, 118.8: a required additional cost with a discard or a
 //! sacrifice compiles to one `ADDITIONAL` record that carries the part as its
 //! `alt` leg, and every release face the front lowers to
-//! `Casting::AdditionalCost` compiles. A choice of a sacrifice or mana (CR
-//! 118.8, M1P-13a) compiles to one `CHOICE` record, the release card
-//! `d437ecc2` (FDN) among them. Skips, saying so, when the release is absent.
+//! `Casting::AdditionalCost` compiles. A choice of costs (CR
+//! 118.8, M1P-13a) compiles to a `CHOICE` record for each way, the release
+//! card `d437ecc2` (FDN) among them. Skips, saying so, when the release is absent.
 
 gx_alloc::install!();
 
@@ -122,6 +122,7 @@ fn life_tap_and_move_compile_to_additional_records() {
             2,
             1,
         ),
+        (vec![discard(1, true)], leg::DISCARD_RANDOM, 1, 0),
         (vec![tap_untapped(2)], leg::TAP_UNTAPPED, 2, 0),
         (vec![mana(2, 0), tap_untapped(1)], leg::TAP_UNTAPPED, 1, 2),
         (vec![move_zone(Bf, false, 1, Hand)], leg::MOVE, 1, 0),
@@ -158,10 +159,11 @@ fn life_tap_and_move_compile_to_additional_records() {
 
 #[test]
 fn other_shapes_are_refused_by_name() {
+    // CR 107.5, 602.1b: no cost of a spell has the {T} of a permanent.
+    let tap = compiled(vec![CostPart::Tap]);
+    assert_eq!(tap.err().as_deref(), Some("engine:cost part tap"));
     for parts in [
-        vec![discard(1, true)],
         vec![discard(1, false), sacrifice(1)],
-        vec![CostPart::Tap],
         vec![CostPart::PayLife(Value::Fixed(0))],
         vec![tap_untapped(0)],
         vec![CostPart::Move {
@@ -210,11 +212,19 @@ fn yard() -> ObjSet {
 /// CR 107.3a, 601.2b, 701.9a, 406.2: "discard X cards" and "exile X cards from
 /// your graveyard" are one `ADDITIONAL` record whose leg pays the announced X;
 /// a face with an `{X}` of its own shares the one X.
+fn exile_x(set: ObjSet) -> CostPart {
+    CostPart::times_x(CostPart::Move {
+        set,
+        count: 1,
+        to: gx_ir::effect::Destination::Exile,
+    })
+}
+
 #[test]
 fn x_cards_are_one_additional_record_with_an_x_leg() {
     for (part, want) in [
-        (CostPart::DiscardX { filter: Filter::Any }, spell_legs::DISCARD_X),
-        (CostPart::ExileX { set: yard() }, spell_legs::EXILE_GY_X),
+        (CostPart::times_x(discard(1, false)), spell_legs::DISCARD_X),
+        (exile_x(yard()), spell_legs::EXILE_GY_X),
     ] {
         let row = compiled(vec![part.clone()]).expect("compiles");
         let [rec] = row.casting.records.as_slice() else {
@@ -237,13 +247,14 @@ fn x_cards_are_one_additional_record_with_an_x_leg() {
 /// CR 107.3a, 701.21a: "sacrifice X creatures" is one `ADDITIONAL` record.
 #[test]
 fn sacrifice_x_is_one_additional_record_with_a_sacrifice_x_leg() {
-    let row = compiled(vec![CostPart::SacrificeX {
+    let row = compiled(vec![CostPart::times_x(CostPart::Sacrifice {
         set: ObjSet::Zone {
             zone: Zone::Battlefield,
             players: None,
             filter: Filter::Type(CardType::Creature),
         },
-    }]).expect("compiles");
+        count: 1,
+    })]).expect("compiles");
     let rec = row
         .casting
         .records
@@ -261,9 +272,9 @@ fn x_cards_beside_other_parts_or_off_the_graveyard_are_refused() {
         filter: Filter::Any,
     };
     for parts in [
-        vec![CostPart::ExileX { set: hand }],
-        vec![CostPart::DiscardX { filter: Filter::Any }, discard(1, false)],
-        vec![CostPart::DiscardX { filter: Filter::Any }, CostPart::PayLife(Value::X)],
+        vec![exile_x(hand)],
+        vec![CostPart::times_x(discard(1, false)), discard(1, false)],
+        vec![CostPart::times_x(discard(1, false)), CostPart::PayLife(Value::X)],
     ] {
         assert!(compiled(parts).is_err());
     }
@@ -282,45 +293,47 @@ fn one_of(a: Vec<CostPart>, b: Vec<CostPart>) -> CostPart {
     CostPart::OneOf(vec![Cost { parts: a }, Cost { parts: b }])
 }
 
+/// CR 601.2b, 118.8: each way is a record of its own, in printed order, with its mana and its part that is no mana.
 #[test]
-fn a_sacrifice_or_mana_is_one_choice_record() {
-    for part in [
-        one_of(vec![sacrifice(1)], vec![mana(3, 1)]),
-        one_of(vec![mana(3, 1)], vec![sacrifice(1)]),
-    ] {
-        let row = compiled(vec![part]).expect("compiles");
-        let [rec] = row.casting.records.as_slice() else {
-            panic!("one casting record, got {}", row.casting.records.len());
+fn each_way_of_a_choice_is_a_record() {
+    let ways = |parts: Vec<Vec<CostPart>>| {
+        let ways = parts.into_iter().map(|parts| Cost { parts }).collect();
+        let row = compiled(vec![CostPart::OneOf(ways)]).expect("compiles");
+        let one = |r: &gx_prog::casting::Casting| {
+            assert_eq!(r.flags, flag::CHOICE);
+            let mana = (r.pips[2], r.pips[gx_prog::spell::GENERIC]);
+            (r.alt.kind, r.alt.n, mana)
         };
-        assert_eq!(rec.flags, flag::CHOICE);
-        assert!(rec.choice() && rec.flags & flag::ADDITIONAL == 0);
-        assert_eq!((rec.alt.kind, rec.alt.n), (leg::SACRIFICE, 1));
-        assert_eq!((rec.pips[2], rec.pips[gx_prog::spell::GENERIC]), (1, 3));
-    }
+        row.casting.records.iter().map(one).collect::<Vec<_>>()
+    };
+    let (kill, card) = (|| vec![sacrifice(1)], || vec![discard(1, false)]);
+    let gone = (leg::SACRIFICE, 1, (0, 0));
+    assert_eq!(ways(vec![kill(), vec![mana(3, 1)]]), [gone, (0, 0, (1, 3))]);
+    assert_eq!(ways(vec![vec![mana(3, 1)], kill()]), [(0, 0, (1, 3)), gone]);
+    assert_eq!(
+        ways(vec![kill(), card(), vec![CostPart::PayLife(Value::Fixed(4))]]),
+        [gone, (leg::DISCARD, 1, (0, 0)), (leg::LIFE, 4, (0, 0))]
+    );
+    assert_eq!(
+        ways(vec![vec![sacrifice(1), mana(1, 0)], card()]),
+        [(leg::SACRIFICE, 1, (0, 1)), (leg::DISCARD, 1, (0, 0))]
+    );
 }
 
 #[test]
 fn another_choice_is_refused_by_name() {
-    for part in [
-        one_of(vec![discard(1, false)], vec![mana(3, 1)]),
-        one_of(vec![sacrifice(1)], vec![sacrifice(2)]),
-        one_of(vec![sacrifice(1), mana(1, 0)], vec![mana(3, 1)]),
-        CostPart::OneOf(vec![
-            Cost {
-                parts: vec![sacrifice(1)],
-            },
-            Cost {
-                parts: vec![mana(3, 1)],
-            },
-            Cost {
-                parts: vec![discard(1, false)],
-            },
-        ]),
+    let way = |part: CostPart| Cost { parts: vec![part] };
+    for (part, why) in [
+        (
+            one_of(vec![sacrifice(1), discard(1, false)], vec![mana(3, 1)]),
+            "engine:additional cost choice",
+        ),
+        (
+            CostPart::OneOf((1..5).map(|n| way(sacrifice(n))).collect()),
+            "engine:additional cost count",
+        ),
     ] {
-        assert_eq!(
-            compiled(vec![part]).err().as_deref(),
-            Some("engine:additional cost choice")
-        );
+        assert_eq!(compiled(vec![part]).err().as_deref(), Some(why));
     }
 }
 
@@ -338,7 +351,7 @@ fn a_choice_beside_a_kicker_is_refused_by_name() {
 }
 
 /// The release card `d437ecc2` (FDN): "as an additional cost to cast this
-/// spell, sacrifice a creature or pay {3}{B}" compiles to one `CHOICE` record.
+/// spell, sacrifice a creature or pay {3}{B}" compiles to a `CHOICE` record for each way.
 #[test]
 fn the_release_sacrifice_or_mana_choice_compiles() {
     let Some(dir) = ogram::default_dir() else {
@@ -352,14 +365,13 @@ fn the_release_sacrifice_or_mana_choice_compiles() {
         .find(|l| l.oracle_id.starts_with("d437ecc2"))
         .expect("the card lowers");
     let row = layout::compile(&l.card, &Subtypes::default()).expect("compiles");
-    let rec = row
-        .casting
-        .records
-        .iter()
-        .find(|r| r.choice())
-        .expect("a CHOICE record");
-    assert_eq!((rec.alt.kind, rec.alt.n), (leg::SACRIFICE, 1));
-    assert_eq!((rec.pips[2], rec.pips[gx_prog::spell::GENERIC]), (1, 3));
+    let [first, second] = row.casting.records.as_slice() else {
+        panic!("a record for each way");
+    };
+    assert!(first.choice() && second.choice());
+    assert_eq!((first.alt.kind, first.alt.n), (leg::SACRIFICE, 1));
+    let mana = (second.pips[2], second.pips[gx_prog::spell::GENERIC]);
+    assert_eq!((second.alt.kind, mana), (0, (1, 3)));
 }
 
 /// Whether `l`'s additional cost is a choice (the tests above own those).
@@ -378,6 +390,7 @@ fn every_release_additional_cost_face_compiles() {
     let st = Subtypes::default();
     let (mut found, mut compiled) = (0usize, 0usize);
     for l in cards.iter() {
+        st.next_judged();
         let has =
             l.card.abilities.iter().any(
                 |a| matches!(a, Ability::Casting(c) if matches!(**c, Casting::AdditionalCost(_)) && !is_choice(c)),

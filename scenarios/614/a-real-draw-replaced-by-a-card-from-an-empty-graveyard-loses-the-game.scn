@@ -1,0 +1,32 @@
+# Four seats. A real enchantment (Oracle id 8b34b211-985b-4934-bb3b-8e6672685ac2) has its controller return
+# a card from their graveyard to their hand in place of a draw, and lose the game if they can't. p1 reaches
+# their draw step with no card there: they lose, with cards in their library (CR 614.11, 104.3e), and the
+# turn goes on without them.
+scenario a-real-draw-replaced-by-a-card-from-an-empty-graveyard-loses-the-game
+cites 614.11
+source cr-rule 614.11
+seats 4
+format commander
+tag replace draw oracle multiplayer
+def "Card A" oracle 8b34b211-985b-4934-bb3b-8e6672685ac2
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 library "Filler Card" as @l1
+card p1 library "Filler Card" as @l2
+card p1 library "Filler Card" as @l3
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events SeatLeaves 1
+events Draw 0

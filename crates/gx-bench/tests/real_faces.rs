@@ -148,7 +148,7 @@ fn the_program_serves_the_faces() {
         book.spell(2, 0).is_some() && book.spell(2, 1).is_some(),
         "both faces of the second modal card are spells"
     );
-    assert_ne!(book.subtypes(2, 1), [1; 4], "subtypes resolve by face");
+    assert_ne!(book.subtypes(2, 1), [1; 6], "subtypes resolve by face");
     assert_ne!(
         book.face(2, 0).name,
         book.face(2, 1).name,
@@ -299,6 +299,70 @@ fn both_spell_faces_of_a_modal_card_are_cast_options() {
     );
 }
 
+/// A [`RealBook`] that doesn't say which routines it has, so that each id there is gets asked.
+struct AnyId<'a>(&'a RealBook);
+
+impl Program for AnyId<'_> {
+    fn face(&self, card: u16, face: u8) -> gx_view::ce::part::Face {
+        self.0.face(card, face)
+    }
+    fn card_masks(&self) -> Option<gx_view::ce::part::CardMasks<'_>> {
+        self.0.card_masks()
+    }
+    fn part(&self, routine: u16, part: u8) -> Option<gx_view::ce::part::Part> {
+        self.0.part(routine, part)
+    }
+    fn permit(&self, id: u16) -> Option<&gx_prog::side::Permit> {
+        self.0.permit(id)
+    }
+    fn spell_by_routine(&self, routine: u16) -> Option<gx_prog::spell::Spell<'_>> {
+        self.0.spell_by_routine(routine)
+    }
+    fn ability_by_routine(&self, routine: u16) -> Option<gx_prog::spell::Ability<'_>> {
+        self.0.ability_by_routine(routine)
+    }
+    fn trigger_by_routine(&self, routine: u16) -> Option<gx_prog::spell::Trigger<'_>> {
+        self.0.trigger_by_routine(routine)
+    }
+}
+
+/// A question about every routine of a program is asked of each id that it has a spell, an activated or a
+/// triggered ability for, back faces and tokens among them, and of few others.
+#[test]
+fn a_program_is_asked_by_the_routines_it_has() {
+    let Some(p) = pool() else { return };
+    let two = RealBook::of(&p.iter().collect::<Vec<_>>()).expect("two-faced cards enter");
+    let decks = real::load().ok();
+    for book in std::iter::once(&two).chain(decks.as_ref().map(|r| &r.book)) {
+        let mut asked = std::collections::BTreeSet::new();
+        let end = book.some_routine(&mut |r| {
+            asked.insert(r);
+            false
+        });
+        assert!(!end);
+        let serves = |r: &u16| {
+            book.spell_by_routine(*r).is_some()
+                || book.ability_by_routine(*r).is_some()
+                || book.trigger_by_routine(*r).is_some()
+        };
+        let all: Vec<u16> = (0..=u16::MAX).filter(serves).collect();
+        assert!(all.iter().any(|&r| r > 0x2000), "some ability");
+        assert!(all.iter().all(|r| asked.contains(r)));
+        assert!(asked.len() < 24 * (all.len() + 1));
+        assert!(all.iter().all(|&r| book.some_routine(&mut |x| x == r)));
+        let answers = |p: &dyn Program| {
+            [
+                p.has_source_pick(),
+                p.links_cards(),
+                p.has_source_while(),
+                p.has_delayed_source(),
+            ]
+        };
+        println!("{} ids asked: {:?}", asked.len(), answers(book));
+        assert_eq!(answers(book), answers(&AnyId(book)));
+    }
+}
+
 /// Card ids are the input order, token rows follow the cards and back-face
 /// rows follow the tokens, so adding two-faced cards after one-faced ones moves
 /// no card and no token relative to the cards; a real deck names cards only.
@@ -435,7 +499,6 @@ fn a_transform_ability_turns_the_permanent_over() {
         .expect("the activation names a placed copy");
     let was = before[slots.iter().position(|&s| s == slot).unwrap()];
     assert_eq!(was.face, 0, "it starts front face up");
-    assert_eq!(was.status & zone::status::TRANSFORMED, 0);
     let mut o = w.apply(&d, i);
     // Pass priority until the ability has resolved (the face bit moved).
     for _ in 0..4000 {
@@ -458,11 +521,6 @@ fn a_transform_ability_turns_the_permanent_over() {
     }
     let now = w.g.slots[usize::from(slot)];
     assert_eq!(now.face, 1, "it is back face up (CR 701.27a)");
-    assert_ne!(
-        now.status & zone::status::TRANSFORMED,
-        0,
-        "TRANSFORMED is set"
-    );
     assert_eq!(
         (now.incarnation, now.zone, now.controller()),
         (was.incarnation, was.zone, was.controller()),

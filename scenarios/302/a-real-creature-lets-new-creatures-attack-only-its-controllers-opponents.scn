@@ -1,0 +1,52 @@
+# Four seats. While p1 has a real creature (Oracle id f9d72bd4), the new creature of p2 attacks p3, p4 or a planeswalker of
+# p3 as though it had haste, and neither p1 nor a planeswalker of p1 (CR 302.6, 609.4). A new creature with defender
+# stays home, and one that is not new attacks p1 too.
+scenario a-real-creature-lets-new-creatures-attack-only-its-controllers-opponents
+cites 302.6 609.4
+source cr-rule 302.6
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Stand-in Rider" oracle f9d72bd4-8b4c-47bb-9361-a8cb5e5f64cb
+def "Stand-in Walker" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wall" oracle cd4cadb4-3156-49bd-b36e-12ba5c85938b
+
+[setup]
+card p1 battlefield "Stand-in Rider" as @rider
+card p1 battlefield "Stand-in Walker" as @mine counter loyalty 3
+card p3 battlefield "Stand-in Walker" as @theirs counter loyalty 3
+card p2 battlefield "Stand-in Bear" sick as @new
+card p2 battlefield "Stand-in Wall" sick as @wall
+card p2 battlefield "Stand-in Bear" as @old
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 attackers
+offered attack @new p3
+offered attack @new p4
+offered attack @new @theirs
+not-offered attack @new p1
+not-offered attack @new @mine
+not-offered attack @wall p3
+offered attack @old p1
+offered attack @old @mine
+not-keyword @new haste
+
+[actions]
+p2 attack @new p3
+p2 attack done
+
+[expect]
+attacking @new

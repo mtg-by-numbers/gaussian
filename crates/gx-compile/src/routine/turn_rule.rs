@@ -8,7 +8,8 @@
 //! | `TurnRuleUntilYourNextTurn(Rule::Hexproof)` | `GRANT_RULE #(HEXPROOF \| UNTIL_NEXT_TURN), #0` | 611.2a, 500.1 |
 //! | `TurnRule(Rule::FlashSpells(f))` | `GRANT_RULE #FLASH_FOR, #n` | 601.3e |
 //! | `TurnRule(Rule::CastFromGraveyard(f))` | `GRANT_RULE #CAST_FROM_GRAVE, #n` | 601.3 |
-//! | `GameRule(Rule::NoMaxHandSize)` | `GRANT_RULE #(NO_MAX_HAND \| FOR_GAME), #0` | 402.2 |
+//! | `TurnRule(Rule::SpellsCantBeCountered(f, next))` | `GRANT_RULE #operand(CANT_BE_COUNTERED or NEXT_SPELL), #mask` | 101.2, 611.2a |
+//! | `TurnRule(Rule::NextSpellFlash(f))` | `GRANT_RULE #operand(NEXT_SPELL), #(mask \| AS_FLASH)`; of the chosen creature type the mask is 0 | 601.3e, 611.2a, 607.2d |
 //!
 //! The one instruction records the rule for the ability's controller until the
 //! turn ends (`gx-core`'s `marks::link::TURN_RULE`); the readers of the rule
@@ -16,15 +17,15 @@
 //! controls. A flash row's number `n` is the spell filter: 1 for any spell, 2
 //! plus the card type's signature bit for the spells of one type; any other
 //! filter refuses as `engine:turn rule flash filter`. A rule for the rest of
-//! the game is a row of `marks::link::GAME_RULE`, no sweep frees it. Any other
+//! the game is an ability the player has (`crate::effects::seat`). Any other
 //! rule refuses as `engine:turn rule`, as does the same rule given twice by one
 //! resolution (it has one row).
 
 use super::Text;
 use crate::filter::{Refusal, type_bit};
-use gx_ir::filter::Filter;
+use gx_ir::filter::{CardType, Filter};
 use gx_ir::rule::Rule;
-use gx_prog::player_rule::{FOR_GAME, UNTIL_NEXT_TURN, kind};
+use gx_prog::player_rule::{UNTIL_NEXT_TURN, kind, operand, spells as mask};
 
 /// Compiles the rule `r` into `t`: for the turn, or (`until`) until its
 /// controller's next turn begins (CR 611.2a, 500.1).
@@ -90,21 +91,83 @@ pub(super) fn line(r: &Rule, until: bool, t: &mut Text<'_>) -> Result<(), Refusa
                 .push(format!("GRANT_RULE #{}, #{n}", kind::CAST_FROM_GRAVE));
             Ok(())
         }
+        Rule::SpellsCantBeCountered(f, next) => shield_line(f, *next, t),
+        // CR 607.2d: the engine keeps the type beside the row, as the source may leave.
+        Rule::NextSpellFlash(Filter::ChosenType) => {
+            spells_line(kind::NEXT_SPELL, mask::AS_FLASH, t)
+        }
+        Rule::NextSpellFlash(f) => {
+            let n = spells(f).ok_or_else(|| "engine:turn rule spell filter".to_owned())?;
+            spells_line(kind::NEXT_SPELL, n | mask::AS_FLASH, t)
+        }
+        Rule::NextSpell {
+            filter,
+            flash,
+            uncounterable,
+            plus_one,
+            from_hand_to_hand,
+        } => next_spell_line(
+            filter,
+            (*flash, *uncounterable, *plus_one, *from_hand_to_hand),
+            t,
+        ),
         _ => Err("engine:turn rule".to_owned()),
     }
 }
 
-/// Compiles the rule `r` the controller has for the rest of the game into `t`
-/// (CR 611.2a, 402.2): only no maximum hand size.
-pub(super) fn game_line(r: &Rule, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if !matches!(r, Rule::NoMaxHandSize) {
-        return Err("engine:turn rule".to_owned());
+/// CR 601.3e, 101.2, 614.1c, 608.2n: a next-spell rule with its rider bits.
+fn next_spell_line(
+    filter: &Filter,
+    (flash, uncounterable, plus_one, from_hand_to_hand): (bool, bool, bool, bool),
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let mut n = spells(filter).ok_or_else(|| "engine:turn rule spell filter".to_owned())?;
+    if flash {
+        n |= mask::AS_FLASH;
     }
-    let code = u16::from(kind::NO_MAX_HAND) | FOR_GAME;
-    let same = format!("GRANT_RULE #{code},");
-    if t.lines.iter().any(|l| l.starts_with(&same)) {
+    if uncounterable {
+        n |= mask::UNCOUNTERABLE;
+    }
+    if plus_one {
+        n |= mask::PLUS_ONE;
+    }
+    if from_hand_to_hand {
+        n |= mask::HAND_TO_HAND;
+    }
+    spells_line(kind::NEXT_SPELL, n, t)
+}
+
+/// CR 101.2, 611.2a: the spells covered can't be countered; the number is the mask of them.
+fn shield_line(f: &Filter, next: bool, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let n = spells(f).ok_or_else(|| "engine:turn rule spell filter".to_owned())?;
+    let kind = if next {
+        kind::NEXT_SPELL
+    } else {
+        kind::CANT_BE_COUNTERED
+    };
+    spells_line(kind, n, t)
+}
+
+/// The instruction that gives the rule `kind` about the spells of the number `n`.
+fn spells_line(kind: u8, n: u16, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let line = format!("GRANT_RULE #{}, #{n}", operand(kind));
+    // One resolution owns one row of a kind and number.
+    if t.lines.contains(&line) {
         return Err("engine:turn rule given twice".to_owned());
     }
-    t.lines.push(format!("GRANT_RULE #{code}, #0"));
+    t.lines.push(line);
     Ok(())
+}
+
+/// The mask of the spells `f` passes (`gx_prog::player_rule::spells`): every spell, or some of the
+/// card types creature, instant and sorcery.
+fn spells(f: &Filter) -> Option<u16> {
+    match f {
+        Filter::Any => Some(mask::ANY),
+        Filter::Type(CardType::Creature) => Some(mask::CREATURE),
+        Filter::Type(CardType::Instant) => Some(mask::INSTANT),
+        Filter::Type(CardType::Sorcery) => Some(mask::SORCERY),
+        Filter::AnyOf(all) => all.iter().try_fold(0, |n, f| Some(n | spells(f)?)),
+        _ => None,
+    }
 }

@@ -11,6 +11,7 @@
 //! Cost: one pass over a body's targets at compile time; nothing at run time
 //! for a row whose mask is 0.
 
+use super::MAX_TARGETS;
 use crate::filter::Refusal;
 use gx_ir::effect::{Body, Chooser, Target, TargetBase, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef};
@@ -22,6 +23,7 @@ pub(super) fn plain(k: TargetKind) -> TargetKind {
         TargetKind::UpTo(TargetBase::Player, _) => TargetKind::Player,
         TargetKind::UpTo(TargetBase::Object(z), _) => TargetKind::Object(z),
         TargetKind::UpTo(TargetBase::Any, _) => TargetKind::Any,
+        TargetKind::UpTo(TargetBase::Either(a, b), _) => TargetKind::Either(a, b),
         k => k,
     }
 }
@@ -33,7 +35,12 @@ pub(super) fn plain(k: TargetKind) -> TargetKind {
 /// count with neither (an "any number" word) is one place a run word reads.
 pub fn counts(b: &Body) -> Result<u16, Refusal> {
     let mut m = 0u16;
-    for c in &b.counts {
+    // One of exactly a number read from the game is bounded by no X (`CountRead::exact`).
+    for c in b
+        .counts
+        .iter()
+        .filter(|c| !exact(b, c) || crate::routine::run_index(b) == 0)
+    {
         let (lo, hi) = (
             usize::from(c.start),
             usize::from(c.start) + usize::from(c.places),
@@ -45,8 +52,13 @@ pub fn counts(b: &Body) -> Result<u16, Refusal> {
                 .all(|(k, t)| matches!(t.kind, TargetKind::UpTo(_, p) if usize::from(p) == k))
         });
         // CR 115.1d, 601.2c: a count X bounds neither way is an "any number" word's
-        // one place, and only a run word holds its picks.
-        let any = !c.max_x && !c.min_x && c.places == 1 && crate::routine::run_index(b) != 0;
+        // one place, and only a run word holds its picks. Its place must be identifiable
+        // by the engine (last place, or named by `read` or a 1-place `total`).
+        let known = usize::from(c.start) + 1 == b.targets.len()
+            || b.read.as_ref().is_some_and(|r| r.start == c.start)
+            || b.totals.iter().any(|t| t.start == c.start && t.places == 1);
+        let any =
+            !c.max_x && !c.min_x && c.places == 1 && crate::routine::run_index(b) != 0 && known;
         if !ok || !(c.max_x || any) {
             return Err("compile:target count".into());
         }
@@ -57,9 +69,25 @@ pub fn counts(b: &Body) -> Result<u16, Refusal> {
     Ok(m)
 }
 
+/// Whether the word of count `c` takes exactly as many targets as a number `b` reads from the game.
+fn exact(b: &Body, c: &gx_ir::effect::TargetCount) -> bool {
+    c.min_x && !c.max_x && b.read.as_ref().is_some_and(|r| r.start == c.start)
+}
+
+/// The places of the run words of spell body `b` that need a target (CR 601.2c): one of exactly a number
+/// read from the game, which is at least one, so the spell is not cast with none.
+pub(super) fn needed(b: &Body) -> u16 {
+    if crate::toggle::on("kicked-word-needs-none") {
+        return 0;
+    }
+    let all = b.counts.iter().filter(|c| exact(b, c));
+    all.fold(0, |m, c| m | 1 << c.start.min(15))
+}
+
 /// The total caps of body `b` (CR 601.2c; `Program::target_totals`): each row
-/// sums one characteristic over the word's targets, `places` in a row from
-/// `start`, all of them `UpTo` places of one word.
+/// sums or compares one characteristic over the word's targets, `places` in a row from
+/// `start`, all of them `UpTo` places of one word, or over the one place of a run word, whose picks it is
+/// about. A word of any number of targets that compare is a run word, or refuses.
 pub fn totals(b: &Body) -> Result<Vec<gx_prog::spell::TargetTotal>, Refusal> {
     use gx_ir::effect::{TotalCap, TotalProp};
     use gx_prog::spell as sp;
@@ -74,15 +102,26 @@ pub fn totals(b: &Body) -> Result<Vec<gx_prog::spell::TargetTotal>, Refusal> {
             if !word.is_some_and(|w| w.iter().all(|t| matches!(t.kind, TargetKind::UpTo(..)))) {
                 return Err("compile:target total".into());
             }
+            // CR 601.2c: targets that compare with each other bound no number, so a word that fills
+            // every place may have one more legal target; of different players there are only eight.
+            let compared = matches!(t.cap, TotalCap::Apart | TotalCap::Alike);
+            if compared && t.prop != TotalProp::Controller && usize::from(t.places) == MAX_TARGETS {
+                return Err("compile:registers".into());
+            }
             Ok(sp::TargetTotal {
                 mask: (lo..hi).fold(0u8, |m, i| m | 1 << i),
                 prop: match t.prop {
                     TotalProp::ManaValue => sp::TotalProp::ManaValue,
                     TotalProp::Power => sp::TotalProp::Power,
+                    TotalProp::Toughness => sp::TotalProp::Toughness,
+                    TotalProp::Name => sp::TotalProp::Name,
+                    TotalProp::Controller => sp::TotalProp::Controller,
                 },
                 cap: match t.cap {
                     TotalCap::Fixed(n) => sp::TotalCap::Fixed(n),
                     TotalCap::X => sp::TotalCap::CastX,
+                    TotalCap::Apart => sp::TotalCap::Apart,
+                    TotalCap::Alike => sp::TotalCap::Alike,
                 },
             })
         })
@@ -93,7 +132,8 @@ pub fn totals(b: &Body) -> Result<Vec<gx_prog::spell::TargetTotal>, Refusal> {
 /// `PICK_RULES`): who chooses them (CR 601.2c, 603.3d). The targets of a mode, of a divided
 /// amount, of an "up to" word and of a run word are chosen elsewhere, by the controller, and
 /// refuse another chooser. Only a triggered ability has a player its event names; only a spell
-/// or an activated ability keeps the opponent named, for the one target "they control".
+/// or an activated ability keeps the opponent named, for the one target "they control". A target
+/// chosen at random is no "up to" one, and [`super::parts`] refuses it for a spell, which no card has.
 pub fn picks(
     b: &Body,
     ts: &[gx_prog::spell::Target],
@@ -123,6 +163,7 @@ pub fn picks(
     let chooser = match c.who {
         Chooser::Player(PlayerRef::EventSubject) if plain && trigger => chooser::EVENT_PLAYER,
         Chooser::AnOpponent if plain => chooser::AN_OPPONENT,
+        Chooser::AtRandom if plain && mask(&b.targets) == 0 => chooser::AT_RANDOM,
         _ => return Err("engine:target chooser".into()),
     };
     Ok(Some(PickRules {
@@ -245,7 +286,8 @@ fn word_reads(b: &Body, total: &gx_ir::value::Value) -> bool {
 }
 
 /// The amount `b` divides among its targets at 601.2d (CR 601.2d): the
-/// constant total of its divided word, at least one to each of its targets;
+/// constant total of its divided word, at least one to each of its targets (those up to the
+/// last optional one: what follows is of another word, `cast::modes::divided`);
 /// 0 for a body with none. A total read as the spell is cast is the most targets its run word
 /// allows ([`word_reads`]); read any other way, as over the places of a word that may name a
 /// player, it refuses, and so do a share read with no division and a constant smaller than the
@@ -256,6 +298,18 @@ pub(super) fn divide(b: &gx_ir::effect::Body) -> Result<u16, crate::filter::Refu
     let total = match &b.divided {
         None if crate::routine::targets::share_mask(&b.effects) == 0 => return Ok(0),
         None => return Err("compile:share without division".into()),
+        Some(TargetForm::DividedUpTo { up_to, total, .. })
+            if up_to == total && word_reads(b, total) =>
+        {
+            return Ok(gx_prog::spell::DIVIDE_WORD | gx_prog::spell::DIVIDE_AT_MOST);
+        }
+        Some(TargetForm::Divided {
+            up_to: Value::Fixed(k),
+            total,
+            ..
+        }) if (1..=8).contains(k) && word_reads(b, total) => {
+            return Ok(gx_prog::spell::DIVIDE_READ | gx_prog::spell::DIVIDE_CAP | (*k as u16));
+        }
         Some(TargetForm::Divided { up_to, total, .. })
             if up_to == total && word_reads(b, total) =>
         {
@@ -267,8 +321,28 @@ pub(super) fn divide(b: &gx_ir::effect::Body) -> Result<u16, crate::filter::Refu
         }) => u16::try_from(*n).ok(),
         Some(_) => None,
     };
+    let optional = |t: &Target| matches!(t.kind, TargetKind::UpTo(..));
+    let modal = b.effects.iter().any(|e| {
+        matches!(
+            e,
+            gx_ir::effect::Effect::Modal(_)
+                | gx_ir::effect::Effect::ModalPick(_)
+                | gx_ir::effect::Effect::ModalWeighted(_)
+        )
+    });
+    let word = match &b.divided {
+        Some(TargetForm::Divided {
+            up_to: Value::Fixed(u),
+            ..
+        }) if modal => usize::try_from(*u).unwrap_or(usize::MAX),
+        _ => b
+            .targets
+            .iter()
+            .rposition(optional)
+            .map_or(b.targets.len(), |i| i + 1),
+    };
     total
-        .filter(|&n| n >= 1 && usize::from(n) >= b.targets.len())
+        .filter(|&n| n >= 1 && usize::from(n) >= word)
         .ok_or_else(|| "compile:divided total".into())
 }
 

@@ -1,0 +1,50 @@
+# The instant in the graveyard has flashback {W} and needs a target. Five mana float, one of each color, which
+# would also pay the cost that the enchantment gives. But a spell cast with flashback is cast for an alternative
+# cost already, so no other is offered: the only question is the target, and four mana are left.
+scenario flashback-is-not-paid-with-a-cost-that-a-real-permanent-gives
+cites 118.9a 702.34a
+source cr-rule 118.9a
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Test Leyway" oracle caab67eb-65e7-4755-b116-6977e97f0844
+def "Test Purge" oracle 1dafc03b-6c45-4f28-8a1f-b4f1044adc97
+def "Test Weakness" oracle 0006faf6-7a61-426c-9034-579f2cfcfa83
+
+[setup]
+mana p1 {W}{U}{B}{R}{G}
+card p1 battlefield "Test Leyway" as @staff
+card p1 graveyard "Test Purge" as @old
+card p2 graveyard "Test Weakness" as @card
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @old as flashback
+
+[expect]
+not-offered mode 0
+not-offered mode 2
+offered target @card
+
+[actions]
+p1 choose target @card
+
+[expect]
+decision p1 priority
+zone @old stack
+pool p1 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @old exile
+zone @card exile

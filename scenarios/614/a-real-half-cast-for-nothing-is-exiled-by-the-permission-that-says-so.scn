@@ -1,0 +1,65 @@
+# A permission to cast a card from the graveyard without paying its mana cost, which exiles the spell instead of it being
+# put into the graveyard (Oracle id 9059a940-ac28-4322-a11b-af1d107b2edd), lets either half of a split card be cast for nothing
+# (CR 709.3, 118.9). The half goes to exile as it resolves and as it is countered (CR 614.1a, 608.2n, 701.6a).
+scenario a-real-half-cast-for-nothing-is-exiled-by-the-permission-that-says-so
+cites 614.1a
+source cr-rule 614.1a
+seats 3
+format commander
+tag cast graveyard permission free split exile oracle multiplayer
+def "Stand-in Rite" oracle 9059a940-ac28-4322-a11b-af1d107b2edd
+def "Stand-in Split" oracle ae92942b-919c-4ea9-b693-85fcef765d5a
+def "Stand-in Counter" oracle cc187110-1148-4090-bbb8-e205694a39f5
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 hand "Stand-in Rite" as @r1
+card p1 hand "Stand-in Rite" as @r2
+card p1 graveyard "Stand-in Split" as @x1
+card p1 graveyard "Stand-in Split" as @x2
+card p2 battlefield "Stand-in Bear" as @g
+card p2 battlefield "Stand-in Bear" as @h
+card p2 hand "Stand-in Counter" as @k
+mana p1 {B}{B}{B}{B}{8}
+mana p2 {U}{U}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @r1 target @x1
+p1 pass
+p2 pass
+p3 pass
+p1 cast @r2 target @x2
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+zone @r1 exile
+
+[actions]
+p1 cast @x1 as plotted-right target @g
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+tapped @g
+zone @x1 exile
+
+[actions]
+p1 cast @x2 as plotted-right target @h
+p1 pass
+p2 cast @k target @x2
+p2 pass
+p3 pass
+p1 pass
+
+[expect]
+untapped @h
+zone @x2 exile
+zone @k graveyard

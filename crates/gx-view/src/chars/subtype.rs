@@ -15,16 +15,18 @@
 
 #[path = "worn.rs"]
 mod worn;
-pub use worn::{fill_host_entry, fill_host_of, fill_worn, fill_worn_walk};
+pub use worn::{fill_host_entry, fill_host_of, fill_worn, fill_worn_walk, worn_now};
 
+use super::pile_faces::value_faces;
 use super::{ChEntry, ID, ch_flag, kw};
 use crate::ce::part::{Op, Part, Program, copy_val};
 use crate::derive::DeriveError;
 use gx_prog::filter::{
-    self as pf, ALL_CREATURE_TYPES, Candidate, OBJECT_SUBTYPE_CELLS, ObjectSubtypes, atom::family,
-    object_subtypes,
+    self as pf, ALL_CREATURE_TYPES, Candidate, OBJECT_SUBTYPE_CELLS, ObjectSubtypes, atom,
+    atom::family, object_subtypes,
 };
 use gx_prog::subtype_kinds::ty;
+use gx_state::store::d11_copy_faces::Patch;
 
 const NONE: ObjectSubtypes = [0; OBJECT_SUBTYPE_CELLS];
 
@@ -50,7 +52,7 @@ pub fn of(prog: &dyn Program, e: &ChEntry) -> ObjectSubtypes {
     }
     let face = copy_val::face(e.copy);
     if face & copy_val::PROFILE != 0 {
-        return NONE;
+        return face_down(prog, face);
     }
     let card = copy_val::card(e.copy);
     // Engine point (CR 205.3a): wrong, the face's printed subtypes are not read.
@@ -58,6 +60,18 @@ pub fn of(prog: &dyn Program, e: &ChEntry) -> ObjectSubtypes {
         return NONE;
     }
     object_subtypes(prog.subtypes(card, face))
+}
+
+/// The subtype that a face-down profile `face` lists, none for most (CR 708.2).
+#[cold]
+pub(super) fn face_down(prog: &dyn Program, face: u8) -> ObjectSubtypes {
+    // Engine point (CR 708.2): wrong, only the types that the effect lists count.
+    if gx_state::mutant::on("face-down-subtype-dropped") {
+        return NONE;
+    }
+    let mut out = NONE;
+    out[0] = prog.face_down_subtype(face & !copy_val::PROFILE);
+    out
 }
 
 /// Engine points (CR 304.3, 307.3), cold: an instant, or a sorcery, lists no
@@ -97,7 +111,11 @@ pub fn creature_type(prog: &dyn Program, id: u16) -> bool {
 pub(super) fn is_op(op: Op) -> bool {
     matches!(
         op,
-        Op::AddSubtypes | Op::RemoveSubtypes | Op::SetSubtypes | Op::SetCreatureSubtypes
+        Op::AddSubtypes
+            | Op::RemoveSubtypes
+            | Op::SetSubtypes
+            | Op::SetCreatureSubtypes
+            | Op::ClearLandSubtypes
     )
 }
 
@@ -132,9 +150,13 @@ pub(crate) fn any_basic_land(prog: &dyn Program, ids: [u16; 4]) -> bool {
 
 /// Whether layer-4 part `p` sets a land's subtype to one or more basic land
 /// types (CR 305.7): removes the land's printed abilities and replaces them
-/// with the new basic land types' intrinsic mana abilities.
+/// with the new basic land types' intrinsic mana abilities. A part that sets the type its source
+/// chose may be one.
 pub fn is_basic_land_set(prog: &dyn Program, p: &Part) -> bool {
-    p.op == Op::SetSubtypes && p.arg != ALL_CREATURE_TYPES && any_basic_land(prog, ids(p.arg))
+    p.op == Op::AddChosenType && p.arg == crate::ce::part::linked::SET_LAND
+        || p.op == Op::SetSubtypes
+            && p.arg != ALL_CREATURE_TYPES
+            && any_basic_land(prog, ids(p.arg))
 }
 
 /// The scenario mutant that leaves a basic-land set's printed abilities in
@@ -213,7 +235,8 @@ pub fn filter_subtypes(
 /// event's object (CR 205.3m).
 fn reads_host_types(f: &pf::Filter) -> bool {
     use pf::host_ref::{
-        SHARES_CREATURE_TYPE, SHARES_EVENT_CREATURE_TYPE, SHARES_SOURCE_CREATURE_TYPE,
+        SHARES_CREATURE_TYPE, SHARES_EVENT_CREATURE_TYPE, SHARES_SOURCE_CREATURE_TYPE, share,
+        shared,
     };
     // Every such atom reads what the source is attached to or an earlier target; asked first, for
     // this runs for each object looked at.
@@ -223,10 +246,10 @@ fn reads_host_types(f: &pf::Filter) -> bool {
     f.atoms.iter().take(usize::from(f.atoms_n)).any(|a| {
         a.kind == pf::atom::ALIKE
             || a.kind == pf::atom::HOST_REF
-                && matches!(
+                && (matches!(
                     a.value,
                     SHARES_CREATURE_TYPE | SHARES_EVENT_CREATURE_TYPE | SHARES_SOURCE_CREATURE_TYPE
-                )
+                ) || shared(a.value).is_some_and(|(p, _)| p == share::CREATURE_TYPE))
     })
 }
 
@@ -307,6 +330,20 @@ fn clear_for_set(
     }
 }
 
+/// Clears only land subtypes from `cur` (CR 205.3i, 305.7); creature/artifact/enchantment subtypes stay.
+fn clear_land_subtypes(prog: &dyn Program, cur: &mut ObjectSubtypes, flags: &mut u8) {
+    if gx_state::mutant::on("clear-land-subtypes-clears-all") {
+        *cur = NONE;
+        *flags &= !ch_flag::ALL_CREATURE_TYPES;
+        return;
+    }
+    for id in cur.iter_mut() {
+        if *id != 0 && prog.subtype_types(*id) & ty::LAND != 0 {
+            *id = 0;
+        }
+    }
+}
+
 /// CR 305.7: when `Op::SetSubtypes` sets a land's subtype to one or more basic
 /// land types, remove its printed keywords, protection, and printed abilities.
 fn strip_for_basic_land(prog: &dyn Program, x: &mut ChEntry, ids: [u16; 4], all: bool, t: u16) {
@@ -324,21 +361,19 @@ fn strip_for_basic_land(prog: &dyn Program, x: &mut ChEntry, ids: [u16; 4], all:
 /// whose card-type kinds both are requested and match `x`'s current card
 /// types; skips any added or set subtype id whose kind fits none of `x`'s
 /// current card types (an id no list names stays), and sets
-/// `ALL_CREATURE_TYPES` only on a creature or kindred. More ids than the cells
-/// hold (eight, #1994) is a capacity stall (02 "Limits").
-pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, p: &Part) -> Result<(), DeriveError> {
-    let t = super::types(x);
+fn apply_op(
+    prog: &dyn Program,
+    x: &mut ChEntry,
+    cur: &mut ObjectSubtypes,
+    p: &Part,
+    ids: [u16; 4],
+    t: u16,
+) {
     let can_all = t & (ty::CREATURE | ty::KINDRED) != 0;
-    // Every creature type is a flag, not cells (CR 205.3m, 702.73a): a set
-    // replaces it only when creature/kindred types are being replaced, a
-    // remove ends it only when it removes every one; CR 205.3d grants it only
-    // to creatures and kindred.
     let all = p.arg == ALL_CREATURE_TYPES;
-    let ids = if all { [0; 4] } else { ids(p.arg) };
-    let mut cur = of(prog, x);
     match p.op {
         Op::SetSubtypes => {
-            clear_for_set(prog, &mut cur, &mut x.flags, ids, all, t);
+            clear_for_set(prog, cur, &mut x.flags, ids, all, t);
             if all && can_all {
                 x.flags |= ch_flag::ALL_CREATURE_TYPES;
             }
@@ -354,10 +389,31 @@ pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, p: &Part) -> Result<(),
                 x.flags |= ch_flag::ALL_CREATURE_TYPES;
             }
         }
+        // CR 205.3i, 305.7: only the land subtypes go; creature/artifact/enchantment subtypes stay.
+        Op::ClearLandSubtypes if t & ty::LAND != 0 => {
+            clear_land_subtypes(prog, cur, &mut x.flags);
+        }
         Op::AddSubtypes if all && can_all => x.flags |= ch_flag::ALL_CREATURE_TYPES,
         Op::RemoveSubtypes if all => x.flags &= !ch_flag::ALL_CREATURE_TYPES,
         _ => {}
     }
+}
+
+/// `ALL_CREATURE_TYPES` only on a creature or kindred. More ids than the cells
+/// hold (eight, #1994) is a capacity stall (02 "Limits").
+pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, p: &Part) -> Result<(), DeriveError> {
+    let t = super::types(x);
+    // Every creature type is a flag, not cells (CR 205.3m, 702.73a): a set
+    // replaces it only when creature/kindred types are being replaced, a
+    // remove ends it only when it removes every one; CR 205.3d grants it only
+    // to creatures and kindred.
+    let ids = if p.arg == ALL_CREATURE_TYPES {
+        [0; 4]
+    } else {
+        ids(p.arg)
+    };
+    let mut cur = of(prog, x);
+    apply_op(prog, x, &mut cur, p, ids, t);
     if p.op == Op::RemoveSubtypes {
         for c in cur.iter_mut() {
             if *c != 0 && ids.contains(c) {
@@ -414,6 +470,19 @@ pub fn candidate(
     f: &pf::Filter,
     slot: Option<&gx_state::store::d01_store_identity_zones::Slot>,
 ) -> Candidate {
+    candidate_here(prog, e, obj, f, slot)
+}
+
+/// [`candidate`] written out in its caller: for the one place that tests every candidate of a
+/// target as the choices are listed, where the call and the copy of the answer cost more than the body.
+#[inline(always)]
+pub fn candidate_here(
+    prog: &dyn Program,
+    e: &ChEntry,
+    obj: u32,
+    f: &pf::Filter,
+    slot: Option<&gx_state::store::d01_store_identity_zones::Slot>,
+) -> Candidate {
     let mut sig = u128::from_le_bytes(e.signature);
     // Test-only wrong engine (CR 205.2b): a type test reads one card type.
     if gx_state::mutant::on("type-filter-reads-last-type") {
@@ -453,6 +522,7 @@ pub fn candidate(
                 }
                 None => (sig & (1u128 << (pf::sig::STATUS + crate::emblem::STATUS_COMMANDER))) != 0,
             },
+        was_cast: 0,
         defender: 0,
         // CR 122.1: the object's counter cells are store state, which a layer
         // walk does not have: a caller that has the store fills it
@@ -475,13 +545,18 @@ pub fn candidate(
         // CR 201.2a: the name id the object's characteristics hold.
         name: e.name,
         blocked_by: 0,
-        // CR 120.3a, 510.2: per-turn seat rows are link-pool state a caller
-        // with the store fills ([`reads_damage_seats`](pf::Filter::reads_damage_seats)).
-        dealt_seats: 0,
-        dealt_combat_seats: 0,
+        // CR 120.3a, 510.2, 122.6: per-turn seat rows are link-pool state a caller
+        // with the store fills ([`reads_seat_history`](pf::Filter::reads_seat_history)).
+        seat_history: 0,
         desig: 0,
         host: 0,
     }
+}
+
+/// Engine point (CR 702.29b, 702.77b): reinforce is seen on a card in a hand alone, cycling on none.
+#[inline]
+pub(super) fn seen_in_a_hand_alone() -> bool {
+    gx_state::mutant::on("printed-ability-hand-only")
 }
 
 /// Fills `c.printed` from the program when `f` tests printed ability kinds
@@ -492,14 +567,21 @@ pub fn fill_printed(
     c: &mut Candidate,
     f: &pf::Filter,
     prog: &dyn Program,
+    patches: &[Patch],
     slot: Option<&gx_state::store::d01_store_identity_zones::Slot>,
 ) {
     if f.reads_printed()
         && let Some(s) = slot
-        && !(gx_state::mutant::on("printed-ability-hand-only")
-            && s.zone != gx_state::zone::hand(usize::from(s.owner())))
+        && !(seen_in_a_hand_alone() && s.zone != gx_state::zone::hand(usize::from(s.owner())))
     {
-        c.printed = prog.printed_abilities(s.card, s.face);
+        // Cycling can be lost, so the entry answers for it ([`super::abilities`]).
+        c.printed =
+            prog.printed_abilities(s.card, s.face) & !(atom::printed::NOW | atom::printed::CYCLING);
+        // CR 707.8a, 712.1: a card's own faces, a token's by what made it, never a melded permanent.
+        if !gx_state::mutant::on("double-faced-unread") && super::copy::two_faced(prog, patches, s)
+        {
+            c.printed |= atom::printed::TWO_FACES;
+        }
         // Engine point (CR 702.77b): reinforce is lost in a library and on the
         // battlefield (zone numbers 3k).
         if s.zone % 3 == 0 && gx_state::mutant::on("reinforce-lost-in-library-and-battlefield") {
@@ -551,8 +633,79 @@ pub(super) fn retain_fitting(prog: &dyn Program, x: &mut ChEntry, types: u16) {
 // Keyword families (CR 702.51a): see `fill_family`; every site that fills the
 // printed kinds fills these too, since the two atoms share one need bit.
 
-/// The [`family`] bits of the face `(card, face)` has.
-fn bits(prog: &dyn Program, card: u16, face: u8) -> u8 {
+/// The [`family`] bits of the face `(card, face)` has, of a card or a spell with that face up.
+pub fn families(prog: &dyn Program, card: u16, face: u8) -> u16 {
+    u16::from(low_families(prog, card, face)) | late_families(prog, card, face)
+}
+
+/// What a filter `f` asks of the families and the words of the face `(card, face)`, for a card or a
+/// spell that has no entry: it has what the face says ([`fill_family`] for one that has an entry).
+pub fn face_family(prog: &dyn Program, f: &pf::Filter, card: u16, face: u8) -> u8 {
+    let mut of = families(prog, card, face);
+    if prog.face(card, face).keywords & (kw::HEXPROOF | kw::HEXPROOF_FROM) != 0 {
+        of |= family::ANY_HEXPROOF;
+    }
+    let words = match f.asked_words() {
+        0 => 0,
+        _ => f.word_byte(prog.words(card, face) | walk_word(prog.face(card, face).landwalk)),
+    };
+    f.family_byte(of) | words
+}
+
+/// The word of the landwalk byte `walk` ([`family::word::ISLANDWALK`]).
+fn walk_word(walk: u8) -> u16 {
+    /// The Island among the basic land types of a landwalk byte.
+    const ISLAND: u8 = 1 << 1;
+    // Wrong engines (CR 702.14a): any landwalk is islandwalk; no landwalk is read.
+    let island =
+        walk & ISLAND != 0 || walk != 0 && gx_state::mutant::on("any-landwalk-is-islandwalk");
+    if !island || gx_state::mutant::on("landwalk-word-unread") {
+        return 0;
+    }
+    1 << family::word::ISLANDWALK
+}
+
+/// Warp and disturb: a casting record of the face says it (CR 702.185a, 702.146a). Mutate: the card's layout
+/// (CR 702.140a).
+fn late_families(prog: &dyn Program, card: u16, face: u8) -> u16 {
+    let mut out = 0;
+    let rider = prog.alt_rider(card, face);
+    // Engine point: any rider of an alternative cost is read as warp's.
+    if rider == gx_prog::casting::rider::WARP
+        || (rider != 0 && gx_state::mutant::on("any-rider-reads-as-warp"))
+    {
+        out |= family::WARP;
+    }
+    for c in super::level::casting_active(prog, card, face) {
+        // Engine point: every cast from a graveyard is read as disturb.
+        if c.disturb() || (c.yard_cost() && gx_state::mutant::on("yard-cost-reads-as-disturb")) {
+            out |= family::DISTURB;
+        }
+    }
+    // Engine point (CR 702.140a): wrong, no card is found to have mutate.
+    if prog.layout(card) == crate::ce::part::layout::MUTATE
+        && !gx_state::mutant::on("family-filter-mutate-unread")
+    {
+        out |= family::MUTATE;
+    }
+    out
+}
+
+/// The families among the keyword bits `kws`.
+fn keyword_families(kws: u64) -> u8 {
+    [
+        (family::UNEARTH, kw::UNEARTH),
+        (family::MORPH, kw::MORPH),
+        (family::SUSPEND, kw::SUSPEND),
+        (family::KICKER, kw::KICKER),
+    ]
+    .iter()
+    .filter(|(_, mask)| kws & mask != 0)
+    .fold(0, |m, (bit, _)| m | bit)
+}
+
+/// The [`family`] bits of the first byte.
+fn low_families(prog: &dyn Program, card: u16, face: u8) -> u8 {
     let mut out = 0;
     // CR 702.51a: a record that taps creatures to pay.
     if super::level::casting_active(prog, card, face)
@@ -562,17 +715,7 @@ fn bits(prog: &dyn Program, card: u16, face: u8) -> u8 {
     }
     // CR 702.84a, 702.37a, 702.62a, 702.33a: the keyword the face itself has (its
     // signature bit, carried by the copy value in every zone).
-    let kws = prog.face(card, face).keywords;
-    for (bit, mask) in [
-        (family::UNEARTH, kw::UNEARTH),
-        (family::MORPH, kw::MORPH),
-        (family::SUSPEND, kw::SUSPEND),
-        (family::KICKER, kw::KICKER),
-    ] {
-        if kws & mask != 0 {
-            out |= bit;
-        }
-    }
+    out |= keyword_families(prog.face(card, face).keywords);
     // CR 107.3: {X} in the mana cost. CR 716.1: the card has an Adventure, whichever of its
     // two sets of characteristics the object has now.
     if prog.spell(card, face).is_some_and(|s| s.x > 0) {
@@ -605,6 +748,12 @@ fn bits(prog: &dyn Program, card: u16, face: u8) -> u8 {
 pub fn fill_facts(c: &mut Candidate, w: u64, paid: u16) {
     const PAID: u8 = 1 << (gx_prog::filter::atom::fact::PAID_OPTION - 16);
     c.desig = gx_state::facts::get(w, gx_state::facts::DESIG) as u16;
+    // CR 601.2a, 707.10: 0 is put onto the battlefield, a token or a copy.
+    c.was_cast = if gx_state::mutant::on("was-cast-true-when-put") {
+        2
+    } else {
+        gx_state::facts::was_cast_code(w)
+    };
     c.turn_history = gx_state::facts::turn_history_byte(w) | (u8::from(paid != 0) * PAID);
 }
 
@@ -619,43 +768,152 @@ pub fn paid_options(s: &gx_state::store::d01_store_identity_zones::Slot) -> u16 
     }
 }
 
+/// Where what an object has beside the values of its entry is kept.
+#[derive(Clone, Copy, Default)]
+pub struct Texts<'a> {
+    /// The view's `chars_spill`: the abilities that effects gave the objects (CR 113.10).
+    spill: &'a [u8],
+    /// The store's patches, which name the cards under a merged one (CR 702.140e).
+    patches: &'a [Patch],
+}
+
+/// Without the patches the lower cards of a merged permanent are not read.
+impl<'a> From<&'a [u8]> for Texts<'a> {
+    fn from(spill: &'a [u8]) -> Self {
+        Self {
+            spill,
+            patches: &[],
+        }
+    }
+}
+
+impl<'a> From<(&'a [u8], &'a [Patch])> for Texts<'a> {
+    fn from((spill, patches): (&'a [u8], &'a [Patch])) -> Self {
+        Self { spill, patches }
+    }
+}
+
 /// Fills `c.family` from the copy value of `e`, the object's entry (live, or
 /// held by last-known information), when `f` tests a keyword family
-/// (CR 702.51a): one bit test for a filter that does not. A face-down object
-/// has the profile's face, which has none (CR 708.2a). `spill` is the view's `chars_spill`, where the
+/// (CR 702.51a), and the abilities it has now when `f` tests those ([`super::abilities`]): one bit
+/// test for a filter that does neither. A face-down object
+/// has the profile's face, which has none (CR 708.2a). `texts` holds the view's `chars_spill`, where the
 /// abilities an effect gave the object stand (CR 113.10), and empty for one that is gone, whose given
-/// abilities are not kept.
+/// abilities are not kept; and the patches, which name the cards under a merged one (CR 702.140e).
 #[inline]
-pub fn fill_family(
+pub fn fill_family<'a>(
     c: &mut Candidate,
     f: &pf::Filter,
-    spill: &[u8],
+    texts: impl Into<Texts<'a>>,
+    prog: &dyn Program,
+    e: &ChEntry,
+) {
+    if !f.reads_printed() {
+        return;
+    }
+    let texts = texts.into();
+    let given = (super::abilities::Given::Pool(texts.spill), texts.patches);
+    super::abilities::fill(c, f, prog, e, given);
+    fill_families(c, f, given, prog, e);
+}
+
+/// Fills `c.family` alone: [`fill_family`] in the layer walk, which fills the abilities by its own
+/// records. A scope asks for no family but a word (`gx-compile::filter::family`), a count of cards in exile may.
+#[inline]
+pub(super) fn fill_families(
+    c: &mut Candidate,
+    f: &pf::Filter,
+    (given, patches): (super::abilities::Given<'_>, &[Patch]),
     prog: &dyn Program,
     e: &ChEntry,
 ) {
     if f.reads_family() && !gx_state::mutant::on("family-filter-reads-nothing") {
-        let face = copy_val::face(e.copy);
-        if face & copy_val::PROFILE == 0 {
-            let card = copy_val::card(e.copy);
-            c.family = bits(prog, card, super::printed_face(prog, card, face));
+        // CR 113.10, 613.1f: a keyword it has now, whether printed or given.
+        let mut of = u16::from(keyword_families(super::keywords(e)));
+        for (i, (card, face)) in value_faces(prog, patches, e.copy).enumerate() {
+            let printed = families(prog, card, face);
+            // CR 613.1f: an object that lost its abilities keeps none of these but {X} in its cost
+            // and its Adventure, which are no abilities.
+            let lost = super::abilities::lost_all(e);
+            let kept = u16::from(family::HAS_X | family::ADVENTURE);
+            // Of a card under a merged card its abilities alone count (CR 702.140e, 731.2a).
+            of |= match (lost, i) {
+                (true, 0) => printed & kept,
+                (true, _) => 0,
+                (false, 0) => printed,
+                (false, _) => printed & !kept,
+            };
         }
+        // CR 702.11d, 613.1f: a layered keyword, so never what the face prints. Engine point: only
+        // the plain one counts.
+        let from = match gx_state::mutant::on("any-hexproof-misses-hexproof-from") {
+            true => 0,
+            false => kw::HEXPROOF_FROM,
+        };
+        if super::keywords(e) & (kw::HEXPROOF | from) != 0 {
+            of |= family::ANY_HEXPROOF;
+        }
+        c.family = f.family_byte(of);
         // CR 702.34a: a card given flashback has it.
-        if e.granted != 0 && super::granted::flashback(prog, spill, e) {
-            c.family |= family::FLASHBACK;
+        if e.granted != 0
+            && let super::abilities::Given::Pool(spill) = given
+            && super::granted::flashback(prog, spill, e)
+        {
+            c.family |= f.family_byte(u16::from(family::FLASHBACK));
+        }
+        if f.asked_words() != 0 {
+            c.family |= f.word_byte(words_now(prog, (given, patches), e));
         }
     }
+}
+
+/// Whether the object of `e` has the flashback its own face prints (CR 702.34a): none face down (CR 708.2a),
+/// nor once it lost its abilities (CR 613.1f). One that was given to it is not read.
+pub(super) fn prints_flashback(prog: &dyn Program, e: &ChEntry) -> bool {
+    let face = copy_val::face(e.copy);
+    if face & copy_val::PROFILE != 0 || super::abilities::lost_all(e) {
+        return false;
+    }
+    let card = copy_val::card(e.copy);
+    let printed = families(prog, card, super::printed_face(prog, card, face));
+    printed & u16::from(family::FLASHBACK) != 0
+}
+
+/// The words ([`family::word`]) the object of `e` has now: those of its face while it has its
+/// abilities, and those it was given (CR 113.10, 613.1f).
+#[cold]
+#[inline(never)]
+fn words_now(
+    prog: &dyn Program,
+    (given, patches): (super::abilities::Given<'_>, &[Patch]),
+    e: &ChEntry,
+) -> u16 {
+    let printed = if super::abilities::lost_words(e) {
+        0
+    } else {
+        let faces = value_faces(prog, patches, e.copy);
+        faces.fold(0, |m, (card, face)| m | prog.words(card, face))
+    };
+    // Engine point (CR 113.10): only the printed words count.
+    let mut has = printed;
+    if !gx_state::mutant::on("given-words-unread") {
+        given.each(e, |r| has |= super::granted::words(prog, r));
+    }
+    super::granted::each_landwalk(prog, (given, patches), e, |b| has |= walk_word(b));
+    has
 }
 
 /// [`fill_printed`] and [`fill_family`] for a candidate whose entry is `e`:
 /// the two atoms share one need bit, so a site that fills one fills both.
 #[inline]
-pub fn fill_face(
+pub fn fill_face<'a>(
     c: &mut Candidate,
     f: &pf::Filter,
-    (spill, prog): (&[u8], &dyn Program),
+    (texts, prog): (impl Into<Texts<'a>>, &dyn Program),
     slot: Option<&gx_state::store::d01_store_identity_zones::Slot>,
     e: &ChEntry,
 ) {
-    fill_printed(c, f, prog, slot);
-    fill_family(c, f, spill, prog, e);
+    let texts = texts.into();
+    fill_printed(c, f, prog, texts.patches, slot);
+    fill_family(c, f, texts, prog, e);
 }

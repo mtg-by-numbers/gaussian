@@ -14,7 +14,7 @@ use gx_state::event::{EmitStore, Event, EventKind as K, designation as des};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::{
-    ObjRef, d01_store_identity_zones::Slot, d04_control_stack::FrameChoose as FC,
+    ObjRef, d01_store_identity_zones::Slot, d04_control_stack::FrameChoose as FC, resolve,
 };
 use gx_state::{facts, zone};
 use gx_view::chars;
@@ -59,7 +59,15 @@ fn part_at<'p, G: EmitStore + ?Sized>(
     (m, i): (usize, usize),
 ) -> Option<(Spell<'p>, usize, usize)> {
     let mut off = m;
-    for j in 0..if i >= m { count(g, o) } else { 0 } {
+    // A spell that left the stack has no count of them, only its marks (CR 608.2h, 707.10).
+    let parts = if i < m {
+        0
+    } else if resolve(g.regions().slots, o).is_none() {
+        MAX_CARDS
+    } else {
+        count(g, o)
+    };
+    for j in 0..parts {
         if let Some(sp) = mark(g, o, j).and_then(|(_, c)| p.spell(c, 0)) {
             if i < off + sp.targets.len() {
                 return Some((sp, off, i - off));
@@ -302,9 +310,11 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Ops<'_, '_,
                 && (gx_state::store::resolve(r.slots, o)
                     .and_then(|si| r.facts.get(usize::from(si)))
                     .is_some_and(|&w| facts::get(w, facts::SPLICED) != 0)
-                    || r.slots
-                        .get(usize::from(o.slot))
-                        .is_some_and(|s| s.cast_as == gx_state::event::emit::cast_as::FUSED));
+                    // Engine point (CR 702.47a, 702.102b): wrong, a fused spell takes no splice.
+                    || gx_state::mutant::on("fused-spell-takes-no-splice")
+                        && r.slots
+                            .get(usize::from(o.slot))
+                            .is_some_and(|s| s.cast_as == gx_state::event::emit::cast_as::FUSED));
             if skip {
                 return Ok(false);
             }
@@ -319,7 +329,7 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Ops<'_, '_,
         }
         let st = self.picked_state(at);
         let Some(main) = (st.0 < MAX_CARDS && !walk.is_empty())
-            .then(|| super::spell_of(self.0.g, p, o.slot))
+            .then(|| super::spell_for(self.0, p, cf, o.slot))
             .flatten()
         else {
             return Ok(false);
@@ -454,7 +464,7 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Ops<'_, '_,
             return self.0.set(at + PICKED, 1, 1);
         }
         let (p, o) = (self.0.env.derive.prog, super::obj(self.0, cf));
-        let main = super::spell_of(self.0.g, p, o.slot).ok_or(StepError::OutOfRange)?;
+        let main = super::spell_for(self.0, p, cf, o.slot).ok_or(StepError::OutOfRange)?;
         let (st, (cells, gn, admit)) = (self.picked_state(Some(at)), self.pay_supply(cf, seat)?);
         if choose::picked_slot(self.0.g, at, slot)
             || !self.can_add((cf, o, &main, seat), (&cells, gn, admit), st, slot)?

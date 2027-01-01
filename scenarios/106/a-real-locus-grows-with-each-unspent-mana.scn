@@ -1,0 +1,67 @@
+# 579225b5-50e2-4891-8871-0bf6dbc07e33 gets +1/+1 for each unspent mana its player has (CR 106.4,
+# 613.4c). A land that enters adds {C}{C}; the mana stays as the step ends; what pays for a spell
+# makes it smaller at once, also while the cost is being paid.
+scenario a-real-locus-grows-with-each-unspent-mana
+cites 106.4
+source cr-rule 106.4
+seats 4
+format duel
+tag cast mana oracle
+def "Stand-in Locus" oracle 579225b5-50e2-4891-8871-0bf6dbc07e33
+def "Stand-in Dart" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Locus" as @o
+card p1 battlefield "Stand-in Peak" as @m
+card p1 hand "Stand-in Dart" as @s
+card p1 hand "Stand-in Wood" as @f
+mana p2 {G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+stats @o 6 6
+
+[actions]
+p1 play @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 2
+stats @o 8 8
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 main2
+
+[expect]
+pool p1 2
+pool p2 0
+stats @o 8 8
+
+[actions]
+p1 activate @m
+
+[expect]
+stats @o 9 9
+
+[actions]
+p1 cast @s target p2
+
+[expect]
+pool p1 2
+stats @o 8 8

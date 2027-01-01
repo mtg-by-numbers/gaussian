@@ -13,10 +13,9 @@ use gx_bench::real::RealBook;
 use gx_bench::real::rows::compile_row;
 use gx_compile::class::{ClassBar, compile_class};
 use gx_compile::filter::Subtypes;
-use gx_front::ir::ability::{Ability, TriggerEvent};
+use gx_front::ir::ability::Ability;
 use gx_front::ir::card::{Card, Layout};
 use gx_front::ir::cost::ManaCost;
-use gx_front::ir::keyword::Keyword;
 use gx_front::lower::{self, Lowered};
 use gx_view::ce::part::Program;
 use gx_view::trig_index::{flags, program_entry};
@@ -68,8 +67,7 @@ fn abilities_of(c: &Card) -> impl Iterator<Item = &Ability> {
 
 /// No card of the pool lowers to a layout, ability or keyword whose `RealBook` default is
 /// "none": a counter band
-/// (`has_bands`, `trigger_band`, `ability_band`) and mutate (`has_mutate`, `mutate_target`)
-/// both stay out of the compiled rows,
+/// (`has_bands`, `trigger_band`, `ability_band`) stays out of the compiled rows,
 /// by a refusal or because the front never builds them.
 #[test]
 fn no_pool_card_needs_a_default_of_a_kind_that_is_refused() {
@@ -78,14 +76,13 @@ fn no_pool_card_needs_a_default_of_a_kind_that_is_refused() {
     let st = Subtypes::default();
     let mut compiled = 0;
     for l in &pool {
+        st.next_judged();
         if compile_row(l, &st).is_err() { continue }
         compiled += 1;
         for c in faces(l) {
             for a in abilities_of(c) {
                 let kind = match a {
                     Ability::CounterBand(_) => "counter band: `has_bands`",
-                    Ability::Keyword(Keyword::Mutate(_)) => "mutate: `has_mutate`",
-                    Ability::Triggered { event: TriggerEvent::Mutates(_), .. } => "mutates trigger: `has_mutate`",
                     _ => continue,
                 };
                 // A face is compiled alone by the program; its row must refuse.
@@ -96,16 +93,16 @@ fn no_pool_card_needs_a_default_of_a_kind_that_is_refused() {
     assert!(compiled > 10_000, "the pool compiles ({compiled} rows)");
 }
 
-/// `record_min_level` is 0 in `RealBook` for all but the player rules: `ClassRows` has a minimum
-/// level only for these, a static, a trigger and an activated ability, so a level-2 or level-3 ability that writes a
-/// face-wide record (a cost modifier, a casting record, a characteristic-defining ability,
-/// an entry) is refused when the Class face compiles (CR 717.2a). A card compiling with one
+/// `record_min_level` is 0 in `RealBook` for all but the player rules, replacements and cost changes: `ClassRows`
+/// has a minimum level only for these, a static, a trigger and an activated ability, so a level-2 or level-3 ability that writes a
+/// face-wide record (a casting record, a characteristic-defining ability, an entry)
+/// is refused when the Class face compiles (CR 717.2a). A card compiling with one
 /// would be ungated, and this test fails when the refusal goes.
 #[test]
 fn a_class_level_record_outside_the_gated_tables_is_refused() {
     let bar = ClassBar { cost: ManaCost::default(), first: 1 };
     let card = Card {
-        abilities: vec![Ability::CantBeCountered, Ability::CantBeCountered],
+        abilities: vec![Ability::CantBeCountered(None), Ability::CantBeCountered(None)],
         ..Card::default()
     };
     let err = compile_class(&card, &[bar], &Subtypes::default()).expect_err("a level-2 face-wide ability is refused");
@@ -142,12 +139,12 @@ fn a_real_cards_chosen_type_mana_reaches_a_plain_real_book() {
     assert!(book.has_restricted_mana(), "the class byte 1 marks the program restricted");
     assert!(book.chosen_type_mana(), "the program has mana of the chosen type");
     let ranks: Vec<u8> = (1..book.subtype_id_end()).map(|id| book.creature_rank(id)).collect();
-    // A type no card names can be chosen too: it has the last rank, and its mana pays for a
+    // A type no card names can be chosen too: it has the last rank but one (127 is mana of no type), and its mana pays for a
     // creature of every type (CR 702.73a).
-    let unnamed = (1..).zip(&ranks).filter(|&(_, &r)| r == 127).count();
+    let unnamed = (1..).zip(&ranks).filter(|&(_, &r)| r == 126).count();
     assert!(unnamed > 200, "the unnamed creature types share the last rank: {unnamed}");
     assert!((1..).zip(&ranks).all(|(id, &r)| r != 0 || !book.is_creature_subtype(id)), "every creature type has a rank");
-    let mut seen: Vec<u8> = ranks.iter().copied().filter(|&r| r != 0 && r != 127).collect();
+    let mut seen: Vec<u8> = ranks.iter().copied().filter(|&r| r != 0 && r != 126).collect();
     assert!(!seen.is_empty(), "a creature type has a rank");
     seen.sort_unstable();
     assert_eq!(seen, (1..=seen.len() as u8).collect::<Vec<_>>(), "ranks run from 1, each once");

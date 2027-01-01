@@ -119,17 +119,33 @@ fn a_milled_choice_reads_the_set_register() {
     );
 }
 
-/// A choice by another player, of another player's mill, or over no mill refuses.
+/// CR 608.2c, 608.2d: your choice among the cards another player milled is one pick of that same set.
+#[test]
+fn your_choice_of_another_players_mill_reads_their_cards() {
+    let got = compile(vec![
+        mill(PlayerSet::One(PlayerRef::Target(0))),
+        choose_milled(PlayerRef::You),
+    ])
+    .expect("compiles");
+    let take = assemble_text("TAKE_TOP s0, r0, #2").expect("assembles");
+    assert_eq!(format!("{:?}", got.ops[0]), format!("{:?}", take[0]));
+    let choose = assemble_text("CHOOSE_HAND r0, #0, r0").expect("assembles")[0].code();
+    assert_eq!(codes(&got).iter().filter(|k| **k == choose).count(), 1);
+    assert!(
+        got.words
+            .contains(&gx_prog::op::choose_hand::pack(1, 1, gx_prog::op::choose_hand::SET)),
+        "the SET mode word: {:?}",
+        got.words
+    );
+}
+
+/// A choice by another player or over no mill refuses.
 #[test]
 fn a_milled_choice_by_anyone_else_refuses() {
     for e in [
         compile(vec![
             mill(PlayerSet::One(PlayerRef::You)),
             choose_milled(PlayerRef::Target(0)),
-        ]),
-        compile(vec![
-            mill(PlayerSet::One(PlayerRef::Target(0))),
-            choose_milled(PlayerRef::You),
         ]),
         compile(vec![choose_milled(PlayerRef::You)]),
     ] {

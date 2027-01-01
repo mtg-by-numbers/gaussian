@@ -1,0 +1,78 @@
+# Card A (Oracle id 5ade11c0) of p1 says that permanents entering cause no ability of the permanents
+# of its opponents to trigger, and that the abilities of its own controller's permanents trigger
+# once more. A creature of p3 enters: p2 and p3 gain and draw nothing, p1 gains 2 life. Once p1 has
+# left the game the next creature is heard by p2 and by itself.
+scenario a-real-praetor-stops-only-the-abilities-of-its-opponents-permanents
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag trigger multiplayer oracle
+def "Stand-in Praetor" oracle 5ade11c0-41dd-4b6a-9f5b-c5903a3a0d7f
+def "Stand-in Cleric" oracle f3fad295-1af2-4ecc-8546-b121ad6be27b
+def "Stand-in Seer" oracle 3faab84f-7055-4554-b948-181928d8d4e2
+
+[setup]
+card p1 battlefield "Stand-in Praetor" as @norn
+card p1 battlefield "Stand-in Cleric" as @c1
+card p2 battlefield "Stand-in Cleric" as @c2
+card p3 hand "Stand-in Seer" as @s1
+card p3 hand "Stand-in Seer" as @s2
+mana p3 {W}{W}{C}{C}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p3 main1
+priority p3
+
+[actions]
+p3 cast @s1
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @s1 battlefield
+events TriggerPend 2
+count p3 hand 1
+
+[actions]
+p1 order 0
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+life p1 42
+life p2 40
+count p3 hand 1
+
+[actions]
+p1 concede
+p3 cast @s2
+p3 pass
+p4 pass
+p2 pass
+
+[expect]
+zone @s2 battlefield
+stack 2
+
+[actions]
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+
+[expect]
+life p2 41
+count p3 hand 1

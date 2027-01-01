@@ -1,0 +1,67 @@
+// group: ActivationCosts + HOMES + SCOPED + POINTS
+//! `gx-scenario::run::engine::mutant::activation_costs`: engine points for what other objects change in the cost of
+//! an activated ability (CR 601.2f, 602.2b, 118.7). A variant is a one-line wrong branch in `gx-core` behind
+//! `gx_state::mutant::on("name")`, compiled in a debug build only.
+
+group! {
+    ActivationCosts;
+    /// Nothing changes what an ability costs (wrong, CR 602.2b).
+    AbilityCostChangeUnread,
+    /// A change for one sort of ability is for every sort (wrong, CR 702.6a, 702.49a).
+    AbilityCostOfAnySort,
+    /// "You" and "your opponents" are whoever activates it (wrong, CR 109.5).
+    AbilityCostIsAnyones,
+    /// Whatever the source or the target is, it counts (wrong, CR 601.2f).
+    AbilityCostFilterIgnored,
+    /// A change under a condition holds always (wrong, CR 611.3a).
+    AbilityCostUnconditional,
+    /// An ability that cost no mana is not given a mana cost (wrong, CR 118.5, 601.2f).
+    FreeAbilityStaysFree,
+    /// What the printed cost has no more of is lost, though X adds generic mana (wrong, CR 107.3a, 601.2f).
+    AbilityCostCutSparesX,
+}
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (M::AbilityCostChangeUnread, "ability-cost-change-unread"),
+    (M::AbilityCostOfAnySort, "ability-cost-of-any-sort"),
+    (M::AbilityCostIsAnyones, "ability-cost-is-anyones"),
+    (M::AbilityCostFilterIgnored, "ability-cost-filter-ignored"),
+    (M::AbilityCostUnconditional, "ability-cost-unconditional"),
+    (M::FreeAbilityStaysFree, "free-ability-stays-free"),
+    (M::AbilityCostCutSparesX, "ability-cost-cut-spares-x"),
+];
+
+/// No engine point is rule-wide: each is claim-scoped to its scenarios.
+pub const ALL: &[(M, &[&str])] = &[];
+
+const LADY: &str = "a-real-lady-takes-one-off-each-equip-of-her-player-and-no-reconfigure";
+const WHIP: &str = "a-real-war-whip-takes-one-off-the-equip-of-other-equipment-alone";
+const RUNNER: &str = "a-real-dwarf-is-equipped-for-two-less-and-nobody-else-is";
+const FIELD: &str = "a-real-field-asks-two-more-for-each-ability-but-mana-abilities";
+const TAKER: &str = "a-real-taker-asks-one-more-of-opponents-in-its-players-turn-alone";
+const GLASS: &str = "a-real-spirit-asks-one-mana-for-the-loyalty-abilities-of-opponents";
+const TALL: &str = "a-real-giant-takes-three-off-the-x-of-a-power-up";
+
+/// Claim-scoped engine points: CR ids and the scenario file stems each must
+/// kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (M::AbilityCostChangeUnread, &["601.2f"], &[LADY, FIELD, RUNNER]),
+    (M::AbilityCostOfAnySort, &["601.2f"], &[LADY]),
+    (M::AbilityCostIsAnyones, &["601.2f"], &[LADY, TAKER]),
+    (M::AbilityCostFilterIgnored, &["601.2f"], &[WHIP, RUNNER, GLASS]),
+    (M::AbilityCostUnconditional, &["601.2f"], &[TAKER]),
+    (M::FreeAbilityStaysFree, &["601.2f"], &[FIELD, GLASS]),
+    (M::AbilityCostCutSparesX, &["601.2f"], &[TALL]),
+];
+
+/// The module each engine point breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::AbilityCostChangeUnread, "gx-core::control::cast::costmods::abilities"),
+    (M::AbilityCostOfAnySort, "gx-core::control::cast::costmods::abilities"),
+    (M::AbilityCostIsAnyones, "gx-core::control::cast::costmods::abilities"),
+    (M::AbilityCostFilterIgnored, "gx-core::control::cast::costmods::abilities"),
+    (M::AbilityCostUnconditional, "gx-core::control::cast::costmods::abilities"),
+    (M::FreeAbilityStaysFree, "gx-core::control::activate::costs::reduce"),
+    (M::AbilityCostCutSparesX, "gx-core::control::activate::costs::reduce"),
+];

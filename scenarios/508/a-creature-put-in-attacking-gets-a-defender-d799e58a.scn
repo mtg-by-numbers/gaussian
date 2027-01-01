@@ -1,3 +1,5 @@
+# CR 508.4, 603.2. The creature with Oracle id d799e58a attacks and puts a creature onto the battlefield attacking. The
+# player chooses what it attacks. It enters attacking, so the ability triggers again.
 scenario a-creature-put-in-attacking-gets-a-defender-d799e58a
 cites 508.4
 source cr-rule 508.4
@@ -31,6 +33,11 @@ p2 pass
 p3 pass
 p4 pass
 p1 attack @c1 p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
 p1 pass
 p2 pass
 p3 pass
@@ -40,9 +47,11 @@ p1 activate @c4
 p1 activate @c5
 p1 choose done
 p1 choose @c2
-p1 choose 0
+p1 choose p2
 
 [expect]
 zone @c2 battlefield
 tapped @c2
-stack 0
+attacking @c2
+events TriggerPend 2
+stack 1

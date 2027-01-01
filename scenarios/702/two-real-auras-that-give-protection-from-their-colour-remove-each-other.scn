@@ -1,0 +1,41 @@
+# Two white Auras of one card are on a creature (Oracle id 860468b3-625a-4663-a5ae-336ae10fc7d0), and each gives it protection from white. Each
+# keeps itself there and not the other, so both go to the graveyard.
+scenario two-real-auras-that-give-protection-from-their-colour-remove-each-other
+cites 702.16n
+source cr-rule 702.16n
+seats 2
+format commander
+tag keyword protection attach oracle
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Pale Veil" oracle 860468b3-625a-4663-a5ae-336ae10fc7d0
+def "Stand-in Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Pale Veil" attached @bear as @one
+card p1 battlefield "Pale Veil" attached @bear as @two
+card p1 hand "Pale Veil" as @three
+card p1 battlefield "Stand-in Field" as @field
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p1 main2
+
+[expect]
+zone @one graveyard
+zone @two graveyard
+
+[actions]
+p1 cast @three target @bear pay @field
+p1 pass
+p2 pass
+
+[expect]
+attached @three @bear

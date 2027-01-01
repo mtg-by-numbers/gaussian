@@ -39,14 +39,14 @@ p4 pass
 decision p1 choose
 
 [actions]
-p1 choose 1
+p1 choose p3
 
 [expect]
 decision p1 choose
 count p1 battlefield 4
 
 [actions]
-p1 choose 2
+p1 choose p4
 
 [expect]
 decision p1 priority attackers

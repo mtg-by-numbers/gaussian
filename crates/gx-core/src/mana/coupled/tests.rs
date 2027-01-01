@@ -59,7 +59,7 @@ fn a_hybrid_cost_is_paid_by_either_half() {
         let two = [flex_word(key(2), 0b1100, 2) | INDEPENDENT, 0];
         assert!(s.coupled.push_entry(half, two, 0, 1));
         let bb = WidePips::with_generic(of(2, 2), 0);
-        assert_eq!(super::pays(&s, &bb, u128::MAX), pays, "{from}");
+        assert_eq!(super::pays(&s, &bb, crate::mana::any::BARE), pays, "{from}");
     }
 }
 

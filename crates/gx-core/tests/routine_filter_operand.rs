@@ -143,7 +143,7 @@ fn power_le_reg1() -> gx_prog::filter::Filter {
         Filter::Type(CardType::Creature),
         Filter::Compare(Prop::Power, Cmp::Le, n.clone()),
     ]);
-    compile_regs(&f, &Subtypes::default(), &[(n, 1)]).expect("compiles")
+    compile_regs(&f, &Subtypes::default(), &[(n, 1)], None).expect("compiles")
 }
 
 /// `TEST r2, #0, r0`: whether the object in `r0` passes.

@@ -1,0 +1,42 @@
+# CR 609.4b, 601.3e: the real creature (Oracle id 4f890d42) lets p1 spend mana of any type to cast creature spells.
+# A modal card has a creature on its front for {2}{U}{U} and a sorcery on its back for {1}{R}. Four green sources
+# pay for the front and not for the back.
+scenario a-real-permission-for-creature-spells-reads-the-face-that-is-cast
+cites 609.4b 601.3e
+source cr-rule 609.4b
+seats 4
+format commander
+tag cast mana type faces oracle multiplayer
+def "Stand-in Keeper" oracle 4f890d42-e4f1-4eed-aa6c-718865de8927
+def "Stand-in Twin" oracle 8a9fe2dd-50a7-4010-96ba-df4dec265e16
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Keeper"
+card p1 hand "Stand-in Twin" as @m
+card p1 battlefield "Stand-in Forest" as @f0
+card p1 battlefield "Stand-in Forest" as @f1
+card p1 battlefield "Stand-in Forest" as @f2
+card p1 battlefield "Stand-in Forest" as @f3
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[expect]
+not-offered cast @m face 1 cast-as 0
+castable-face @m 0
+
+[actions]
+p1 cast @m
+p1 activate @f0
+p1 activate @f1
+p1 activate @f2
+p1 activate @f3
+
+[expect]
+stack 1
+zone @m stack
+pool p1 0

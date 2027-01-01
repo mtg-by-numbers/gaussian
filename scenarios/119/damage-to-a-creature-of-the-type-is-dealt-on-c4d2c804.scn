@@ -1,0 +1,35 @@
+scenario damage-to-a-creature-of-the-type-is-dealt-on-c4d2c804
+cites 119.1c
+source cr-rule 119.1c
+seats 4
+format commander
+tag oracle
+def "Card A" oracle c4d2c804-1448-4639-b41b-0a86bac083b9
+def "Card B" oracle 110e5695-a9df-4201-9230-99f6abe9978f
+def "Card C" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 hand "Card C" as @z
+mana p1 {R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @z target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+life p2 37
+zone @a graveyard

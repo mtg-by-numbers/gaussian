@@ -1,0 +1,68 @@
+# Every player plays with the top card of their library revealed until the enchantment is destroyed.
+# Cards that come to the top after that are seen by no seat (CR 401.5, 611.3a).
+scenario a-real-top-card-that-comes-up-after-the-source-is-gone-is-unseen
+cites 401.5
+source cr-rule 401.5
+seats 4
+format commander
+tag library visibility static multiplayer oracle
+def "Stand-in Field" oracle 6dcc62f8-2fd9-473b-9e6a-2dd7e610f855
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Wood" as @m1
+card p1 battlefield "Stand-in Wood" as @m2
+card p1 battlefield "Stand-in Wood" as @m3
+card p1 battlefield "Stand-in Field" as @src
+card p1 library "Stand-in Wood" as @p1a
+card p1 library "Stand-in Bear" as @p1b
+card p3 library "Stand-in Wood" as @p3a
+card p3 library "Stand-in Bear" as @p3b
+card p3 library "Stand-in Bolt" as @p3c
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m1
+
+[expect]
+known @p1a p1
+known @p1a p2
+known @p1a p3
+known @p1a p4
+known @p3a p1
+known @p3a p2
+known @p3a p3
+known @p3a p4
+
+[actions]
+p3 op DRAW p3 1
+p1 activate @m2
+
+[expect]
+known @p3b p1
+known @p3b p2
+known @p3b p3
+known @p3b p4
+
+[actions]
+p1 op DESTROY @src
+p3 op DRAW p3 1
+p1 op DRAW p1 1
+p1 activate @m3
+
+[expect]
+not-known @p3c p1
+not-known @p3c p2
+not-known @p3c p3
+not-known @p3c p4
+not-known @p1b p1
+not-known @p1b p2
+not-known @p1b p3
+not-known @p1b p4

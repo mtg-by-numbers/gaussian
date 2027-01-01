@@ -11,7 +11,7 @@ use gx_prog::spell::GENERIC;
 use gx_state::event::mana;
 
 use super::end::End;
-use super::fit::There;
+use super::fit::{There, serves};
 use super::unit::{Bill, at, bits, mask_of};
 use crate::payment::step::{May, bit};
 use crate::payment::table::{Goes, OBJS, Own, ROWS, Row, Set, State, YIELDS, Zone, flag, how};
@@ -193,12 +193,12 @@ impl Ahead {
         for (o, y) in adds.iter_mut().zip(&seat.add).take(seat.yields.into()) {
             let word = |w: u32| {
                 (
-                    bill.reach(mana::key_of(w), mask_of(w)),
+                    serves(bill.reach(mana::key_of(w), mask_of(w))),
                     mana::count(w).min(255) as u8,
                 )
             };
             let [a, b] = y.words.map(word);
-            *o = [a, b, (bill.reach(y.key, y.mask & !how::BITS), y.n)];
+            *o = [a, b, (serves(bill.reach(y.key, y.mask & !how::BITS)), y.n)];
         }
         for i in bits(rows) {
             let r = at(&seat.row, i);
@@ -328,11 +328,12 @@ impl Ahead {
     pub fn hope(&self, end: &End, s: &State, mut there: There, mut units: u32) -> bool {
         // Energy, the battlefield and what is untapped only grow less.
         let zones = self.zones(s);
-        if !end.owed(s, self.life(end, s)) || !end.leave(&zones).met() {
+        // Whatever is still there can get tapped.
+        if !end.owed(&zones, self.life(end, s), Set::MAX) || !end.leave(&zones, 0).met() {
             return false;
         }
-        let cards = (end.play.delve & zones.yard).count_ones();
-        there.add(1 << GENERIC, cards as u16);
+        let cards = (end.play.delve & zones.yard).count_ones() + end.gives();
+        there.add(serves(1 << GENERIC), cards as u16);
         units += cards;
         let Some(things) = self.things(end, s) else {
             return true;

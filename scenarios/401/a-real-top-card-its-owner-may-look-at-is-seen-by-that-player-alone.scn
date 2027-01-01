@@ -1,0 +1,69 @@
+# A real card lets p1 see the top card of their own library and gives no permission to play it: p1 alone
+# knows the card, may not cast it, and knows the next one once the first is gone. With the source
+# destroyed the card that comes to the top after that is seen by nobody (CR 401.5, 611.3a).
+scenario a-real-top-card-its-owner-may-look-at-is-seen-by-that-player-alone
+cites 401.5
+source cr-rule 401.5
+seats 4
+format commander
+tag library visibility static multiplayer oracle
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Whisp" oracle 3951f13e-f6dd-4d67-a088-23925baaf99b
+
+[setup]
+card p1 battlefield "Stand-in Wood" as @m1
+card p1 battlefield "Stand-in Wood" as @m2
+card p1 battlefield "Stand-in Wood" as @m3
+card p1 battlefield "Stand-in Whisp" as @src
+card p1 library "Stand-in Bolt" as @one
+card p1 library "Stand-in Bear" as @two
+card p1 library "Stand-in Bear" as @three
+card p2 library "Stand-in Bear" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @m1
+
+[expect]
+known @one p1
+not-known @one p2
+not-known @one p3
+not-known @one p4
+not-known @two p1
+not-known @two p2
+not-known @two p3
+not-known @two p4
+not-known @theirs p1
+not-known @theirs p2
+not-known @theirs p3
+not-known @theirs p4
+not-castable-as @one top
+
+[actions]
+p1 op DRAW p1 1
+p1 activate @m2
+
+[expect]
+known @two p1
+not-known @two p2
+not-known @two p3
+not-known @two p4
+
+[actions]
+p1 op DESTROY @src
+p1 op DRAW p1 1
+p1 activate @m3
+
+[expect]
+not-known @three p1
+not-known @three p2
+not-known @three p3
+not-known @three p4

@@ -1,0 +1,46 @@
+# A real creature (Oracle id f78db9ad): once during each of their turns its controller may play a land or cast a
+# permanent spell from among the cards put into their graveyard from their library this turn. A milled land and a
+# milled creature card can be played, a milled instant can't, nor a land that was discarded (CR 404.1). The land is
+# played and the creature card can't be cast: it was one use for either (CR 601.1a).
+scenario a-real-permission-for-a-milled-card-is-one-use-for-a-land-or-a-spell
+cites 601.1a
+source cr-rule 601.1a
+seats 4
+format commander
+tag cast graveyard limit land oracle multiplayer
+def "Stand-in Druid" oracle f78db9ad-d4a3-4e49-a76e-bd31124b7837
+def "Small Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Copse" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Quick Aid" oracle df702285-3577-47cc-aa1e-868921cdf6f2
+
+[setup]
+card p1 battlefield "Stand-in Druid" as @druid
+card p1 library "Green Copse" as @land
+card p1 library "Small Bear" as @bear
+card p1 library "Quick Aid" as @aid
+card p1 hand "Green Copse" as @thrown
+mana p1 {W}{G}{C}{C}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MILL p1 3
+p1 op DISCARD p1 1 0
+
+[expect]
+zone @thrown graveyard
+playable @land
+castable-as @bear grave-limited
+not-playable @thrown
+not-castable-as @aid grave-limited
+
+[actions]
+p1 play @land
+
+[expect]
+zone @land battlefield
+not-castable-as @bear grave-limited

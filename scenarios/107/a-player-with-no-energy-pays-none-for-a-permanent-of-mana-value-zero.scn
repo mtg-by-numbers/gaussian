@@ -1,0 +1,43 @@
+# c246cdb4-2fd8-487e-944e-3e52fbd1bbaa asks for energy equal to the permanent's mana value. f0b4331b keeps
+# its player from getting any energy. The permanent has mana value 0: the payment of none is asked, may be
+# made, and gains control.
+scenario a-player-with-no-energy-pays-none-for-a-permanent-of-mana-value-zero
+cites 107.14
+source cr-rule 107.14
+seats 4
+format duel
+tag cost energy control oracle multiplayer
+def "Stand-in Coup" oracle c246cdb4-2fd8-487e-944e-3e52fbd1bbaa
+def "Stand-in Ban" oracle f0b4331b-ddd3-4f11-ba16-67c651c8954c
+def "Stand-in Thopter" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+
+[setup]
+card p1 hand "Stand-in Coup" as @s
+card p2 battlefield "Stand-in Ban" as @q
+card p2 battlefield "Stand-in Thopter" as @x
+mana p1 {C}{C}{C}{U}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose 1
+offered choose 0
+controller @x p2
+
+[actions]
+p1 choose 1
+
+[expect]
+controller @x p1
+energy p1 0

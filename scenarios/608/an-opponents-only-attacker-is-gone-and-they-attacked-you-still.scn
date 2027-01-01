@@ -1,0 +1,44 @@
+# A real enchantment (Oracle id c6639b52: when an opponent attacks, if they attacked its
+# controller or a planeswalker of theirs, it draws a card). The only attacker is removed
+# from combat and destroyed while the ability waits. That the opponent attacked p1 does not
+# change (CR 508.6, 608.2h), so p1 draws.
+scenario an-opponents-only-attacker-is-gone-and-they-attacked-you-still
+cites 608.2h 508.6
+source cr-rule 608.2h
+seats 4
+format commander
+tag combat trigger lki oracle multiplayer
+def "Door Watch" oracle c6639b52-b51d-46e7-a83c-c4621b1cecaa
+def "Ash Bear" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+
+[setup]
+card p1 battlefield "Door Watch"
+card p2 battlefield "Ash Bear" as @a
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a p1
+p1 op REMOVE_FROM_COMBAT @a
+p1 op DESTROY @a
+
+[expect]
+zone @a graveyard
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 hand 1

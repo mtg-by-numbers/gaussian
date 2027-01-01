@@ -62,6 +62,7 @@ fn subtype_per_subtype_grant_compiles() {
             per_types: 0,
             per_subtype: seraph,
             flags: 0,
+            ..Grant::NONE
         }
     );
     assert!(compiled.per());
@@ -92,6 +93,7 @@ fn fixed_grant_compiles() {
             per_types: 0,
             per_subtype: 0,
             flags: 0,
+            ..Grant::NONE
         }
     );
     assert!(!compiled.per());
@@ -123,6 +125,7 @@ fn chosen_type_grant_compiles() {
             per_types: 0,
             per_subtype: 0,
             flags: grant_flags::CHOSEN_TYPE,
+            ..Grant::NONE
         }
     );
     assert!(compiled.reads_chosen_type());
@@ -190,7 +193,7 @@ fn unsupported_grants_and_over_cap_refuse() {
         "engine:entry grant"
     );
 
-    // Extra atom (`Filter::Token`) refuses `engine:entry grant filter`.
+    // What a type and a subtype can't say (`Filter::Token`) is a row of the face's filters.
     let extra_atom = IrGrant {
         who: Filter::AllOf(vec![
             Filter::Type(CardType::Creature),
@@ -200,10 +203,7 @@ fn unsupported_grants_and_over_cap_refuse() {
         counter: Counter::PlusOne,
         amount: Value::Fixed(1),
     };
-    assert_eq!(
-        compile_one(extra_atom, &st).unwrap_err(),
-        "engine:entry grant filter"
-    );
+    assert!(compile_one(extra_atom, &st).unwrap().row().is_some());
 
     // More than two grants on one face refuses `engine:entry grants`.
     let base = IrGrant {
@@ -252,6 +252,7 @@ fn nontoken_tally_grant_compiles() {
             per_types: gx_prog::spell::tally::CREATURE_DIED_CONTROLLED,
             per_subtype: 0,
             flags: grant_flags::TALLY | grant_flags::NONTOKEN,
+            ..Grant::NONE
         }
     );
     assert!(!compiled.per());
@@ -272,7 +273,10 @@ fn opponent_life_lost_grant_compiles() {
     let when = |h, c, n| IrGrant {
         who: who.clone(),
         counter: Counter::PlusOne,
-        amount: Value::When(Box::new(Cond::OpponentHistory(h, c, Value::Fixed(n))), Box::new(Value::Fixed(1))),
+        amount: Value::When(
+            Box::new(Cond::OpponentHistory(h, c, Value::Fixed(n))),
+            Box::new(Value::Fixed(1)),
+        ),
     };
     let compiled = compile_one(when(History::LifeLost, Cmp::Ge, 1), &st).expect("compiles");
     assert_eq!(compiled.flags, grant_flags::TALLY);

@@ -47,6 +47,8 @@ p1 choose @a
 [expect]
 decision p1 priority main1
 library p1 @b @a
+known @a p1
+known @b p1
 count p1 library 2
 not-known @a p2
 not-known @b p4

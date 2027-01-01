@@ -1,0 +1,34 @@
+# Beneath the top X cards: X is announced, and that many cards lie above the permanent in the library of its owner, who is
+# not the player that controlled it (CR 401.7, 400.3).
+scenario a-real-spell-puts-a-permanent-beneath-x-cards-of-its-owners-library
+cites 401.7
+source cr-rule 401.7
+seats 4
+format commander
+tag library zone oracle multiplayer
+def "Buried" oracle e8d78a83-c932-4b55-8f75-7094c672c3a9
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 library "Filler Card" as @a
+card p2 library "Filler Card" as @b
+card p2 library "Filler Card" as @c
+card p2 library "Filler Card" as @d
+card p2 battlefield "Bear" as @t controller p3
+card p1 hand "Buried" as @s
+mana p1 {3}{W}{W}
+card p1 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target @t x 3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+library p2 @a @b @c @t @d

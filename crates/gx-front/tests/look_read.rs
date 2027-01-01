@@ -166,7 +166,11 @@ fn unknown_parts_refuse_by_name() {
     refused(&[("@COUNT@", r#"{"AtLeast":{"kind":"Constant","args":1}}"#)], "take");
     let down = EXILE.replace("FaceUp", "FaceDown");
     assert_ne!(down, EXILE);
-    refused(&[("@CAN@", &down), ("@DEST@", &down)], "to");
+    // CR 406.3: face down it is a place of its own; with a counter on the card it is not read.
+    ok(&[("@CAN@", &down), ("@DEST@", &down)], &["to: Zone(ExileFaceDown)", "rest: Graveyard"]);
+    let marked = down.replace(r#""counters":[]"#, r#""counters":[[{"Named":"HitCounter"},{"kind":"Constant","args":1}]]"#);
+    assert_ne!(marked, down);
+    refused(&[("@CAN@", &marked), ("@DEST@", &marked)], "to");
     // CR 110.4a: "that can enter the battlefield" leaves the permanent cards to pick from.
     ok(&[("@CAN@", FIELD)], &["Type(Planeswalker)", "n: Some(Fixed(1))", "Move(Moved(129), Hand)"]);
     refused(&[("@REST@", &rest(Some("Alphabetical")))], "rest");
@@ -174,6 +178,36 @@ fn unknown_parts_refuse_by_name() {
     let up_to = r#"{"UpTo":{"kind":"Constant","args":1}}"#;
     let own = [("@NODE@", r#"{"kind":"Constant","args":4}"#), ("@PICK@", "MATCHING"), ("@COUNT@", up_to), ("@REST@", &rest(Some("Random")))];
     ok(&own, &["LookTake"]);
+}
+
+/// CR 701.40a, 701.58a, 401.4: one of the cards looked at is manifested or cloaked, and what is left goes to
+/// the bottom at random, or to the top or the bottom as its owner likes: a card that could not enter too.
+#[test]
+fn a_looked_at_card_is_manifested_or_cloaked() {
+    let chain = |n: u8, cloak: bool, entry: &str, rest: &str| {
+        let top = TOP.replace("@NODE@", &format!(r#"{{"kind":"Constant","args":{n}}}"#)).replace("@OWNER@", YOU);
+        let you = format!(r#"{{"kind":"One","args":{YOU}}}"#);
+        lowered(&format!(
+            r#"[{{"kind":"Effect","args":{{"result":0,"operation":{{"kind":"LookAt","args":{{"objects":{top},"player":{YOU}}}}}}}}},
+            {{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"WithSelections","args":{{"action":{{"kind":"Manifest","args":{{
+            "actor":{you},"cloak":{cloak},"entry":{entry},"source":{{"Cards":{{"kind":"Prepared","args":0}}}}}}}},
+            "steps":[{{"binding":0,"chooser":{{"Players":{you}}},"constraints":[],"count":{{"Exactly":{{"kind":"Constant","args":1}}}},"objects":{SEEN}}}]}}}}}}}},
+            {rest}]"#
+        ))
+    };
+    let plain = r#"{"controller":null,"counters":[],"states":[],"tapped":false}"#;
+    let marked = plain.replace(r#""counters":[]"#, r#""counters":[[{"PowerToughness":[1,1]},{"kind":"Constant","args":1}]]"#);
+    let bottom = format!(
+        r#"{{"kind":"Effect","args":{{"result":4294967294,"operation":{{"kind":"ReorderLibrary","args":{{"chooser":{YOU},"end":"Bottom","library_owner":{YOU},"objects":{SEEN},"order":"Random"}}}}}}}}"#
+    );
+    let either = format!(
+        r#"{{"kind":"Effect","args":{{"result":4294967294,"operation":{{"kind":"Move","args":{{"destination":{{"Library":{{"arrival":{{"counters":[],"states":[]}},"order":"DestinationDefault",
+        "position":{{"TopOrBottom":{{"chooser":{{"Players":{{"kind":"One","args":{YOU}}}}}}}}}}}}},"objects":{SEEN},"qualifiers":[]}}}}}}}}"#
+    );
+    has(&chain(4, false, plain, &bottom).expect("lowers"), &["FaceDown(Manifested)"]);
+    has(&chain(4, true, plain, &bottom).expect("lowers"), &["FaceDown(Cloaked)"]);
+    has(&chain(2, false, plain, &either).expect("lowers"), &["FaceDown(Manifested)", "LibraryTopOrBottomYours"]);
+    assert!(chain(4, false, &marked, &bottom).is_err(), "a counter is not read");
 }
 
 /// A chain of the reveal of four, any number of legendary cards to the hand

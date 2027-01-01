@@ -1,0 +1,39 @@
+# CR 608.2h, 120.3e: a real {2}{R} instant (Oracle id
+# f1882cc8-c81a-4131-b639-1bd6e083f8ba) deals 2 plus the count of instant,
+# sorcery, and Adventure cards in its controller's graveyard to a target
+# creature. It does not count itself while resolving (ruling 2023-09-01).
+scenario real-graveyard-count-burn-f1882cc8
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag oracle spell graveyard damage
+def "Stand-in Fire" oracle f1882cc8-c81a-4131-b639-1bd6e083f8ba
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Sorcery" oracle bfde73b2-46bd-4fdb-9468-35819af609f7
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Adv" oracle d6d72f5f-8f5d-4180-b514-f22ff5482902
+def "Stand-in Wall" oracle 0527fc47-2bfc-4d02-90fa-5a1284f89a0a
+
+[setup]
+card p1 hand "Stand-in Fire" as @fire
+card p1 graveyard "Stand-in Bolt"
+card p1 graveyard "Stand-in Sorcery"
+card p1 graveyard "Stand-in Adv"
+card p1 graveyard "Stand-in Bear"
+card p2 battlefield "Stand-in Wall" as @wall
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {2}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @fire target @wall
+p1 pass
+p2 pass
+
+[expect]
+# 2 base + 1 instant + 1 sorcery + 1 Adventure = 5 (creature and self excluded).
+damage @wall 5
+zone @fire graveyard

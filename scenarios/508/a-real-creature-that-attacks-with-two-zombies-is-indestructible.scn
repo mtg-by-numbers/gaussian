@@ -1,0 +1,42 @@
+# Four seats. A creature (558fd7a9), no Zombie itself, attacks with two Zombies and gains indestructible.
+scenario a-real-creature-that-attacks-with-two-zombies-is-indestructible
+cites 508.3a
+source cr-rule 508.3a
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Enkira" oracle 558fd7a9-9b39-4c82-b909-5febf55dc010
+def "Card Zom" oracle 17ae652c-b1c7-4dde-ae9e-50b9e286776c
+
+[setup]
+card p1 battlefield "Card Enkira" as @c
+card p1 battlefield "Card Zom" as @y
+card p1 battlefield "Card Zom" as @z
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @c p2
+p1 attack @y p2
+p1 attack @z p3
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+has-keyword @c indestructible

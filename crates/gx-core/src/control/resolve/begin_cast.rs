@@ -44,9 +44,9 @@ pub(crate) fn options_of(prog: &dyn Program, s: &Slot, n: usize) -> [Option<(u8,
     } else {
         0
     };
-    // CR 118.9a, 702.103a: a cast during a resolution is not offered bestowed
+    // CR 118.9a, 702.103a: a cast during a resolution is not offered bestowed (or 702.140a: mutating)
     // (hold brief RS-702-103-followups).
-    if lay == layout::BESTOW {
+    if layout::own_cost(lay) {
         return [Some((s.face, cast_as::NORMAL)), None, None];
     }
     let at = zone::kind(s.zone, n);
@@ -85,24 +85,31 @@ pub(super) fn begin_cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         return Err(crate::control::exec_error(e, pc));
     }
     let free = flags & cast_flag::FREE != 0;
-    if flags & cast_flag::NEW_TARGETS == 0 && face == cast_flag::CHECK_MAY {
+    let stack = zone::stack(cx.layout_seats());
+    let new_targets = flags == cast_flag::NEW_TARGETS
+        && cx
+            .g
+            .regions()
+            .slots
+            .get(usize::from(card.slot))
+            .is_some_and(|s| s.zone == stack);
+    if !new_targets && face == cast_flag::CHECK_MAY {
         return check_may(cx, (f, (regs, pc, kept)), (ctl, card, flags), mode);
     }
-    if flags & cast_flag::NEW_TARGETS == 0
-        && flags & cast_flag::TRANSFORMED == 0
-        && face == cast_flag::ASK_FACE
-    {
+    if !new_targets && flags & cast_flag::TRANSFORMED == 0 && face == cast_flag::ASK_FACE {
         return ask_face(cx, (f, (regs, pc, kept)), (ctl, card, flags), mode);
     }
     let exiles = u64::from(cast_flag::EXILES) * u64::from(flags & cast_flag::INTO_EXILE != 0);
     suspend(cx, f, &regs, pc, [kept[0], kept[1] | exiles])?;
     if flags & cast_flag::SUSPEND != 0 {
         cast::suspend::begin_resolving(cx, ctl, (card, free), (face, mode))?;
-    } else if flags & cast_flag::NEW_TARGETS != 0 {
+    } else if new_targets {
         // CR 707.10c, 112.2: for a copy (`mode` 1, `exec::faces`) its
         // controller chooses, who need not be the player whose ability
         // resolves; a changed target (CR 115.7a) is the resolving player's.
         let by = if mode == 1 {
+            // Its `face` says how far the seat of the original's controller is from the copy's.
+            cast::places::reseat(cx, card, usize::from(face))?;
             cx.g.regions()
                 .slots
                 .get(usize::from(card.slot))
@@ -120,7 +127,10 @@ pub(super) fn begin_cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     } else if flags & cast_flag::MADNESS != 0 {
         cast::begin_resolving_madness(cx, ctl, card, face, mode)?;
     } else {
-        cast::begin_resolving_as(cx, ctl, card, free, face, mode)?;
+        let any_type = !free
+            && flags & cast_flag::ANY_TYPE != 0
+            && !gx_state::mutant::on("cast-any-type-dropped");
+        cast::begin_resolving_as(cx, ctl, card, (free, any_type), face, mode)?;
     }
     Ok(Flow::Continue)
 }
@@ -165,13 +175,14 @@ pub(crate) fn filter_options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
 /// Whether `card` has at least one face castable under `flags` and mana-value
 /// cap `cap` (`0xFFFF` none) that `seat` can legally and affordably cast now
 /// (CR 601.2, 608.2g). Used by `exec::choice::set_resolve` so `CAST` with
-/// `ONE | MAY` never offers a card whose cast cannot begin.
+/// `ONE | MAY` never offers a card whose cast cannot begin. With `row` the cost of that permission is paid
+/// rather than the mana cost (CR 118.9).
 pub(crate) fn any_playable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     card: ObjRef,
     flags: u16,
-    cap: u32,
+    (cap, row): (u32, Option<u16>),
 ) -> Result<bool, StepError> {
     let mask = if flags & cast_flag::TRANSFORMED != 0 {
         1
@@ -183,7 +194,10 @@ pub(crate) fn any_playable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         let mut m = 0u8;
         for (i, opt) in options_of(prog, &s, n).into_iter().enumerate() {
             let Some((face, _)) = opt else { continue };
-            if prog.spell(s.card, face).is_none() {
+            // CR 305.2, 305.3: a card to play may be a land, whose land play `filter_options` asks for.
+            let land =
+                flags & cast_flag::PLAY != 0 && prog.face(s.card, face).types & land::LAND != 0;
+            if prog.spell(s.card, face).is_none() && !land {
                 continue;
             }
             // CR 601.3e, 715.3a: the type asked for is that of the face being cast.
@@ -196,7 +210,10 @@ pub(crate) fn any_playable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         }
         m
     };
-    Ok(filter_options(cx, (seat, card, flags), mask, false)? != 0)
+    cx.env.cost_for = row.map(|r| (card.slot, crate::control::cast::RecAt::of_permit(r)));
+    let left = filter_options(cx, (seat, card, flags), mask, false);
+    cx.env.cost_for = None;
+    Ok(left? != 0)
 }
 
 /// Suspends `f` after zeroing `PICK_REG` and writing `aux` (CR 608.2g).

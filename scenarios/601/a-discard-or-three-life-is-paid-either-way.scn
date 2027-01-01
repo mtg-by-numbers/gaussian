@@ -1,0 +1,68 @@
+# "Discard a card or pay 3 life": each way pays by itself, and neither costs more mana (CR 601.2b, 118.8, 119.4).
+scenario a-discard-or-three-life-is-paid-either-way
+cites 601.2b
+source cr-rule 601.2b
+seats 4
+format commander
+tag cost choice oracle multiplayer
+def "Card Under Test" oracle 776341cb-d2ec-423f-9250-92dc8bd8d503
+def "Filler Card" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Card Under Test" as @a
+card p1 hand "Card Under Test" as @b
+card p1 hand "Filler Card" as @f
+card p2 battlefield "Stand-in Bear" as @f1
+card p2 battlefield "Stand-in Bear" as @f2
+mana p1 {B}{B}{B}{B}
+life p1 20
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+
+[expect]
+offered mode 0
+offered mode 1
+not-offered mode 2
+
+[actions]
+p1 choose 0
+p1 choose @f1
+
+[expect]
+offered choose @f
+offered choose @b
+not-offered choose @a
+
+[actions]
+p1 choose @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @f graveyard
+zone @f1 graveyard
+life p1 20
+pool p1 2
+
+[actions]
+p1 cast @b
+p1 choose @f2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @f2 graveyard
+life p1 17
+pool p1 0

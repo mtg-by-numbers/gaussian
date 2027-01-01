@@ -1,0 +1,42 @@
+# Four seats. A copy of an instant another player cast is a spell p1 controls that wasn't cast, so
+# the copy ability may target it.
+scenario a-copy-of-a-spell-another-player-cast-was-not-cast
+source cr-rule 707.10
+cites 707.10
+seats 4
+format commander
+def "Stand-in Sneak" oracle 23e6df25-90db-42a4-8658-e592e67be15e
+def "Stand-in Mists" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Stand-in Reversal" oracle d55f6c70-321f-4fb4-bd33-0850ae1a7c36
+
+[setup]
+card p1 battlefield "Stand-in Sneak" as @r
+card p2 hand "Stand-in Mists" as @s
+card p1 hand "Stand-in Reversal" as @k
+mana p2 {U}
+mana p1 {U}{U}{U}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @s
+p2 pass
+p3 pass
+p4 pass
+p1 cast @k target @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 1
+count p2 hand 1
+offered activate @r

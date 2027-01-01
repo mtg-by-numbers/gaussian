@@ -1,0 +1,54 @@
+# An ability is announced before any mana is made for it (CR 602.2b), so its cost goes on to ask for the Equipment
+# that gave it (Oracle id ccc2eb6d-21cf-45cf-b4e4-4b2a2517136a) once a mana ability has given that Equipment up.
+# p1 has only that mana for the three it costs (Oracle id 68e1f7e0-a9b3-437f-8086-0c0cb85f2880, which can take
+# itself too), and an enchantment gives the creature another ability behind it (Oracle id
+# 043f869d-b11c-4c0d-9591-2bf0df7bde55): not offered. p2 has the same and one more artifact: offered. Four seats.
+scenario a-real-given-ability-is-not-offered-once-its-equipment-is-given-up-for-its-mana
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag grant activate cost oracle attach multiplayer
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Mallet" oracle ccc2eb6d-21cf-45cf-b4e4-4b2a2517136a
+def "Stand-in Rite" oracle 043f869d-b11c-4c0d-9591-2bf0df7bde55
+def "Stand-in Altar" oracle 68e1f7e0-a9b3-437f-8086-0c0cb85f2880
+def "Stand-in Trinket" oracle 32e5339e-9e4f-46f8-b305-f9d6d3ba8bb5
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Mallet" as @mallet attached @bear
+card p1 battlefield "Stand-in Rite" as @rite
+card p1 battlefield "Stand-in Altar" as @altar
+card p2 battlefield "Stand-in Bear" as @foe
+card p2 battlefield "Stand-in Mallet" as @far attached @foe
+card p2 battlefield "Stand-in Rite" as @other
+card p2 battlefield "Stand-in Altar" as @block
+card p2 battlefield "Stand-in Trinket" as @trinket
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @bear 0
+
+[actions]
+p1 pass
+
+[expect]
+offered activate @foe 0
+
+[actions]
+p2 activate @foe ability 0 target @rite
+p2 activate @block
+p2 choose @trinket
+p2 activate @block
+p2 choose @block
+p2 choose @far
+
+[expect]
+zone @far graveyard
+tapped @foe

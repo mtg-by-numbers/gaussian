@@ -6,6 +6,7 @@
 //! | effect `k` over a set that a later `ObjSet::Affected(k)` reads | `SET_OP sN, sN, #0`; the set's `FOR_EACH_OBJ` loop of `SET_ADD sN, r, #0`; then the effect itself over `sN` | 608.2c, 611.2c |
 //! | the same read inside effect `k` itself: the group of the one earlier step of the same arm that acts on a set | as above, around that step | 608.2c |
 //! | `Untap(Affected(k))` and every other per-object instruction | `BATCH_OPEN`; `FOR_EACH_IN r, sN, #end`; the op on `r`; `NEXT`; `BATCH_CLOSE` | 608.2c, 608.2f |
+//! | `Count(Affected(k))` | `COUNT_SET r, sN` | 608.2c |
 //! | `Continuous { on: Objects(Affected(k)) }` | `ADD_EFFECT #part` scoped to `sN` | 611.2c |
 //!
 //! The group is fixed once, before the effect acts, so an effect that changes
@@ -20,7 +21,7 @@
 use super::{Compiled, Text, mill_this_way, sacrifice, targets};
 use crate::filter::Refusal;
 use gx_ir::effect::{Effect, Recipient};
-use gx_ir::filter::ObjSet;
+use gx_ir::filter::{ObjRef, ObjSet};
 
 /// The refusal for a group this module does not keep or read.
 const SET: &str = "engine:affected set";
@@ -46,7 +47,12 @@ fn own(e: &mut Effect) -> Option<&mut ObjSet> {
         },
         _ => None,
     }
-    .filter(|s| matches!(s, ObjSet::Zone { .. }))
+    .filter(|s| match s {
+        ObjSet::Zone { .. } | ObjSet::RunWord | ObjSet::EventGroup => true,
+        // The targets of one word: those still legal as it resolves (CR 608.2b).
+        ObjSet::Union(v) => (v.iter()).all(|s| matches!(s, ObjSet::One(ObjRef::Target(_)))),
+        _ => false,
+    })
 }
 
 /// The one step of `list` before the first that reads (`reads`) an effect's own result for
@@ -137,6 +143,10 @@ pub(super) fn gather(
 
 fn fill(set: &ObjSet, reg: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+    if let Some(word) = super::word::gathered(set, t) {
+        t.lines.push(format!("SET_OP s{reg}, {word}, #1"));
+        return Ok(());
+    }
     let mark = t.next;
     mill_this_way::collect_into(set, reg, c, t)?;
     t.release(mark, c);
@@ -153,6 +163,22 @@ pub(crate) fn reg(k: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, Refus
         fill(&set, reg, c, t)?;
     }
     Ok(reg)
+}
+
+/// How many are in the group `s` an earlier effect acted on, or created (CR 608.2c); `None` for any other set.
+pub(super) fn count(
+    s: &ObjSet,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<Option<String>, Refusal> {
+    let set = match s {
+        ObjSet::Affected(k) => reg(*k, c, t)?,
+        ObjSet::CreatedWhere(_, f) => super::created::passing(f, c, t)?,
+        _ => return Ok(None),
+    };
+    let n = t.reg()?;
+    t.lines.push(format!("COUNT_SET r{n}, s{set}, #0"));
+    Ok(Some(format!("r{n}")))
 }
 
 /// The ops `emit` makes for each member of effect `k`'s group, in one batch.

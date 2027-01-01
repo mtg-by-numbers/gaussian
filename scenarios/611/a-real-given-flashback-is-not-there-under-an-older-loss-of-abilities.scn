@@ -1,0 +1,34 @@
+# The loss of abilities was there before the creature that gives flashback to a card in a graveyard: the card has
+# none until the loss is gone.
+scenario a-real-given-flashback-is-not-there-under-an-older-loss-of-abilities
+cites 611.3a 613.8a
+source cr-rule 611.3a
+seats 4
+format commander
+tag oracle multiplayer
+engine-only "both permanents stand there in their order of time, and the loss leaves by an op: how it leaves is not what the card in the graveyard reads"
+def "Deep Scholar" oracle f224db3d-cdd2-43f2-b625-4b861efa6449
+def "Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Grey Quiet" oracle c1cbbda0-e02b-4b9c-8669-ea87ca629520
+
+[setup]
+autopay
+card p1 battlefield "Grey Quiet" as @hush
+card p1 battlefield "Deep Scholar" as @giver
+card p1 graveyard "Spark" as @card
+mana p1 {W}{U}{U}{U}{B}{B}{R}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @card given-flashback
+
+[actions]
+p1 op DESTROY @hush
+
+[expect]
+castable-as @card given-flashback

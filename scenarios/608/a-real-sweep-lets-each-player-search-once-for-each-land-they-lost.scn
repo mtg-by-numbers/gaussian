@@ -1,0 +1,96 @@
+# Four seats. A real sorcery (Oracle id 5b8b1f03-9e2e-40f2-97e0-c9fb8d780d56) takes every artifact,
+# enchantment and nonbasic land. Each land gone gives its own controller one search (CR 608.2h): p1
+# lost two and searches twice, p2 lost an artifact and no land and does not search, p3 lost one
+# and p4 one, which p4 leaves unused. What p1 loses beside the lands, and basics and creatures, count for nothing.
+scenario a-real-sweep-lets-each-player-search-once-for-each-land-they-lost
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag multiplayer sacrifice search land oracle lki
+def "Wide Sweep" oracle 5b8b1f03-9e2e-40f2-97e0-c9fb8d780d56
+def "Old Relic" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Mixed Wood" oracle 02418479-9455-417f-a6a1-004356faff37
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+tape shuffle p1 10 9 8 7 6 5 4 3 2 1
+tape shuffle p3 8 7 6 5 4 3 2 1
+card p1 hand "Wide Sweep" as @x
+card p1 battlefield "Mixed Wood" as @a1
+card p1 battlefield "Mixed Wood" as @a2
+card p1 battlefield "Old Relic" as @r1
+card p1 battlefield "Green Wood" as @g1
+card p1 battlefield "Moss Bear" as @b1
+card p2 battlefield "Old Relic" as @r2
+card p2 battlefield "Green Wood" as @g2
+card p3 battlefield "Mixed Wood" as @a3
+card p4 battlefield "Mixed Wood" as @a4
+card p4 battlefield "Mixed Wood" as @a5 controller p3
+card p1 library "Green Wood" as @l1
+card p1 library "Green Wood" as @l2
+card p1 library "Green Wood" as @l3
+card p1 library "Mixed Wood" as @m1
+card p2 library "Green Wood" as @k2
+card p3 library "Green Wood" as @k3
+card p3 library "Green Wood" as @j3
+card p4 library "Green Wood" as @k4
+mana p1 {5}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a1 graveyard
+zone @a2 graveyard
+zone @a3 graveyard
+zone @a4 graveyard
+zone @a5 graveyard
+zone @r1 graveyard
+zone @r2 graveyard
+zone @g1 battlefield
+zone @g2 battlefield
+zone @b1 battlefield
+
+[actions]
+p1 choose yes
+
+[expect]
+offered choose @l1
+offered choose @l2
+offered choose @l3
+not-offered choose @m1
+
+[actions]
+p1 choose @l1
+p1 choose @l2
+p3 choose yes
+p3 choose @k3
+p3 choose @j3
+p4 choose no
+
+[expect]
+decision p1 priority main1
+zone @l1 battlefield
+zone @l2 battlefield
+zone @l3 library
+zone @k2 library
+zone @k3 battlefield
+zone @j3 battlefield
+zone @k4 library
+tapped @l1
+tapped @l2
+tapped @k3
+tapped @j3
+controller @k3 p3

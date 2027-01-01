@@ -1,0 +1,38 @@
+# e0a6947f cast with X 0: its ability triggers and rolls nothing.
+scenario a-real-vehicle-cast-for-nothing-rolls-no-dice
+cites 706.3b
+source cr-rule 706.3b
+seats 4
+format commander
+tag dice tape oracle multiplayer
+def "Card A" oracle e0a6947f-3d52-45e0-8fd7-0bc07cc8c784
+def "Card B" oracle 256ab1e2-0c6a-41c1-ba01-021f3c90cfa2
+
+[setup]
+card p1 hand "Card A" as @c
+card p1 battlefield "Card B" as @d
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c x 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events Chance 0
+tokens p1 0
+counter @c +1/+1 0
+zone @c battlefield
+stack 0
+life p2 40

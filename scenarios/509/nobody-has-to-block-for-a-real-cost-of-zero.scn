@@ -1,0 +1,56 @@
+# Each creature blocks each combat if able, and the other one has to. A creature without a counter (Oracle id 496e0fbb-cb01-41d6-9c56-23e3ae2bb4f7) can't block unless its controller
+# pays {0}, and a player isn't required to pay a cost, not even that one (CR 118.5, 509.1c). It may block for it.
+scenario nobody-has-to-block-for-a-real-cost-of-zero
+cites 509.1c 509.1d
+source cr-rule 509.1c
+seats 4
+format commander
+tag oracle combat cost multiplayer
+def "Counting Myr" oracle 496e0fbb-cb01-41d6-9c56-23e3ae2bb4f7
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "War Drum" oracle 1accf98a-0905-4a9d-9ab3-72e9f853f4ab
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @a
+card p2 battlefield "Stand-in Bear" as @b
+card p2 battlefield "Counting Myr" as @m
+card p3 battlefield "War Drum" as @d
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 attack @a p2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+done-not-offered
+
+[actions]
+p2 block @b @a
+
+[expect]
+done-offered
+offered block @m @a
+
+[actions]
+p2 block @m @a
+
+[expect]
+blocking @m
+blocked @a
+pool p2 0

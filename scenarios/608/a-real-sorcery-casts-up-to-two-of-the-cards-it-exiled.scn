@@ -1,0 +1,88 @@
+# Four seats. A real sorcery exiles the top six cards and lets its controller cast up to two
+# sorcery cards with mana value 3 or less free. One of mana value 5, an instant and a sorcery
+# exiled before are not offered. After two casts nothing more is asked, and the rest goes to
+# the bottom of the library.
+scenario a-real-sorcery-casts-up-to-two-of-the-cards-it-exiled
+cites 608.2g
+source cr-rule 608.2g
+seats 4
+format commander
+tag cast exile library oracle
+def "Stand-in Axe" oracle 387b6b07-a283-412d-94c3-f7f1dc76e858
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Gift" oracle 30870ee5-6ad7-48a9-983e-d3b018f2344f
+def "Stand-in Hammer" oracle 98fa5a06-0553-40fd-999c-bc31c9b3f4db
+def "Stand-in Hatch" oracle a0a79e9e-38cb-45d8-a7ec-7cf10ef7e5fc
+
+[setup]
+card p1 hand "Stand-in Hatch" as @c
+card p1 exile "Stand-in Hammer" as @other
+card p1 library "Stand-in Hammer" as @s
+card p1 library "Stand-in Gift" as @t
+card p1 library "Stand-in Hammer" as @u
+card p1 library "Stand-in Axe" as @x
+card p1 library "Stand-in Bolt" as @i
+card p1 library "Stand-in Bear" as @m
+mana p1 {2}{U}{R}
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @s
+offered choose @t
+offered choose @u
+not-offered choose @x
+not-offered choose @i
+not-offered choose @m
+not-offered choose @other
+offered choose done
+
+[actions]
+p1 choose @s
+p1 choose target p2
+
+[expect]
+offered choose @t
+offered choose @u
+not-offered choose @s
+
+[actions]
+p1 choose @t
+
+[expect]
+zone @u library
+zone @x library
+zone @i library
+zone @m library
+count p1 library 13
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 37
+life p1 44
+zone @other exile

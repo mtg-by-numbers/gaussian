@@ -1,0 +1,41 @@
+# A real creature (Oracle id bdbf70da) removes all six +1/+1 counters: one extra turn for each five, so one (CR 608.2h, 500.7).
+# No one announces the number of "all counters": it is what the source has as the cost is paid (CR 122.8, 601.2h), and the
+# effect reads it (CR 608.2h).
+scenario a-real-creature-removes-five-counters-for-an-extra-turn
+cites 602.2b 608.2h
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost counter x oracle multiplayer
+def "Stand-in Device A" oracle bdbf70da-af38-4827-9b8b-39f553ebd34a
+
+[setup]
+card p1 battlefield "Stand-in Device A" as @s counter +1/+1 6
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s
+
+[expect]
+stats @s 1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 upkeep
+
+[expect]
+decision p1 priority

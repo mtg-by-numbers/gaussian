@@ -1,0 +1,57 @@
+# 00e94b75 in p1's graveyard has flashback from 2bb2eda7. Its target must have power 3 or more. The only such creature
+# is 45900b2f, as strong as there are card types in all graveyards: creature, land, and the instant that 00e94b75
+# adds. Once that is on the stack (CR 601.2a) it has power 2, so there is no target to choose (CR 601.2c) and no cast.
+# With two creatures there that stay as large, it can be cast at the one it names.
+scenario a-real-spell-in-a-graveyard-is-not-offered-for-a-target-that-counts-that-very-card
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag cast targeting oracle multiplayer
+def "Tall Slayer" oracle 00e94b75-ad31-4e1f-b3be-eed7cd3e4d76
+def "Marsh Reader" oracle 45900b2f-f6a9-4c42-9642-008f3c1cf6dd
+def "Back Giver" oracle 2bb2eda7-3b38-4c56-870f-c3218a1056f5
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Five Elemental" oracle a152674f-be29-40ab-8dd9-376fd4eb3bb8
+
+[setup]
+card p4 hand "Five Elemental" as @big
+card p4 hand "Five Elemental" as @other
+card p1 graveyard "Tall Slayer" as @s
+card p1 graveyard "Back Giver" as @snap
+card p3 graveyard "Ash Bear"
+card p3 graveyard "Wood"
+card p2 battlefield "Marsh Reader" as @m
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @snap battlefield
+p1 choose target @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op ADD_MANA p1 204800
+
+[expect]
+power @m 3
+not-castable-as @s given-flashback
+
+[actions]
+p1 op MOVE @big battlefield
+p1 op MOVE @other battlefield
+p1 cast @s as given-flashback target @big
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @big graveyard
+zone @other battlefield

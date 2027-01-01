@@ -1,0 +1,53 @@
+# d870a93a with three of its kind under p1's control and one of p2's: three dice, a 2, a 5 and a 6. Two
+# results are even, so p1 gets two tapped tokens, and 256ab1e2 hears one roll.
+scenario a-real-ability-rolls-a-die-for-each-artifact-of-its-kind
+cites 706.3b
+source cr-rule 706.3b
+seats 4
+format commander
+tag dice tape oracle multiplayer
+def "Card A" oracle d870a93a-8399-4004-9b45-2b49b001f165
+def "Card B" oracle 256ab1e2-0c6a-41c1-ba01-021f3c90cfa2
+
+[setup]
+card p1 battlefield "Card A" as @b1
+card p1 battlefield "Card A" as @b2
+card p1 battlefield "Card A" as @b3
+card p2 battlefield "Card A" as @o
+card p1 battlefield "Card B" as @d
+mana p1 {1}
+tape die 6 2
+tape die 6 5
+tape die 6 6
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @b1 ability 5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events Chance 3
+tokens p1 2 artifact
+tokens p2 0
+stack 1
+tape-empty
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+life p3 39
+life p4 39
+stack 0

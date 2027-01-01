@@ -1,0 +1,71 @@
+# Four seats. A scry 2 (Oracle id bd85fe4d) of a library of one looks at one card, so a real creature puts a +1/+1
+# counter on each of up to one target creature (28aefa3a) and another taps up to one target nonland permanent
+# (2c595ccb): after one target neither is offered a second.
+scenario a-real-scry-names-up-to-as-many-targets-as-the-cards-looked-at
+cites 601.2c 701.22a
+source cr-rule 601.2c
+seats 4
+format commander
+tag trigger count oracle multiplayer
+def "Stand-in Sage" oracle 28aefa3a-16d3-4207-bb8c-588b722a4041
+def "Stand-in Pilot" oracle 2c595ccb-6703-4670-a1e5-0e74d4b8d3c8
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Orb" oracle bd85fe4d-1d62-416f-ac2d-e287911c84e3
+
+[setup]
+card p1 battlefield "Stand-in Sage" as @n
+card p1 battlefield "Stand-in Pilot" as @p
+card p1 battlefield "Moss Bear" as @a
+card p1 battlefield "Moss Bear" as @b
+card p1 battlefield "Stand-in Orb" as @s
+card p1 library "Filler Card"
+mana p1 {1}
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+p1 order 0
+
+[expect]
+offered target @a
+offered target @b
+offered target @n
+
+[actions]
+p1 choose target @a
+
+[expect]
+offered target @a
+offered target @b
+
+[actions]
+p1 choose target @b
+
+[expect]
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+counter @a +1/+1 1
+counter @b +1/+1 0
+tapped @b
+untapped @a

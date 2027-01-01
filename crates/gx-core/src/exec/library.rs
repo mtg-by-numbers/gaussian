@@ -28,7 +28,8 @@
 //!   tapped"); bit 3 or 4: it enters with one +1/+1 or -1/-1 counter (CR
 //!   122.6: an `AddCounters` row naming the object the move makes, staged
 //!   after the move in its batch); bit 5: under its owner's control, whatever
-//!   `seat` says (CR 110.2a). It goes through `act` like every move, so the entering
+//!   `seat` says (CR 110.2a); bit 7: face down, with the profile of bits 8 to 11 (CR 708.2, 708.3: a
+//!   `TurnFaceDown` row in the move's batch). It goes through `act` like every move, so the entering
 //!   object's own entry and any replacement see it. A card enters under its
 //!   owner's control: a `seat` that is not the owner is not built
 //!   (`Unsupported`; the lowering never emits one). A dead or stale object,
@@ -40,7 +41,7 @@
 
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_state::event::emit::enter_face;
-use gx_state::event::{EmitStore, Event};
+use gx_state::event::{EmitStore, Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
@@ -56,11 +57,11 @@ mod mill;
 mod put_attached;
 mod scry;
 pub(crate) use mill::asked as mill_asked;
-pub(crate) use scry::State as ScryState;
+pub(crate) use scry::{Cards, State as ScryState, offered};
 
 /// `SEARCH`'s counts flag: a choice among the looked-at cards of `s1`
 /// (the module doc).
-pub const SEARCH_LOOK: u32 = 0x8000;
+pub const SEARCH_LOOK: u32 = gx_prog::op::search_look::LOOK;
 
 /// The low byte of a pair search's header word (a filter count no filter has):
 /// the constant a pair's `SEARCH` names is `PAIR_HEAD | n << 8`, then `n` (2 to
@@ -113,6 +114,12 @@ pub mod put_flag {
     /// It enters under its owner's control, whatever the seat operand
     /// (CR 110.2a).
     pub const OWNER: u16 = 32;
+    /// It enters flipped (CR 110.5b, 710.2).
+    pub const FLIPPED: u16 = 64;
+    /// It enters face down (CR 708.3) with the profile in the bits [`PROFILE`].
+    pub const FACE_DOWN: u16 = 1 << 7;
+    /// The profile of a [`FACE_DOWN`] put (`gx_view::ce::part::face_down`), from bit 8.
+    pub const PROFILE: u16 = 0xF << 8;
 }
 
 /// Every `PUT_ONTO_BATTLEFIELD` flag bit.
@@ -121,7 +128,29 @@ const KNOWN_FLAGS: u16 = put_flag::TAPPED
     | put_flag::CONVERTED
     | put_flag::PLUS_ONE
     | put_flag::MINUS_ONE
-    | put_flag::OWNER;
+    | put_flag::OWNER
+    | put_flag::FLIPPED
+    | put_flag::FACE_DOWN
+    | put_flag::PROFILE;
+
+/// The `TurnFaceDown` row of a put with [`put_flag::FACE_DOWN`]: it names the object the move makes and
+/// rides its batch, so the card is face down before anything sees it (CR 708.3).
+fn face_down_row(o: ObjRef, flags: u16) -> Event {
+    let made = ObjRef {
+        slot: o.slot,
+        incarnation: zone::next_incarnation(o.incarnation),
+    };
+    // Engine point (CR 708.2): wrong, it is the plain 2/2 whatever the effect lists.
+    let plain = gx_state::mutant::on("face-down-put-is-plain");
+    let profile = if plain {
+        0
+    } else {
+        (flags & put_flag::PROFILE) >> 8
+    };
+    Event::new(EventKind::TurnFaceDown, 0)
+        .with_a(made.to_u32())
+        .with_cause(profile as u8)
+}
 
 /// The `AddCounters` row of the one counter a put object enters with (CR
 /// 122.6, 614.1c): it names the object the move makes (CR 400.7) and follows
@@ -164,7 +193,182 @@ fn other_library(consts: &[u32], f: Arg) -> bool {
     w & 0xff == PAIR_HEAD && w & zones_head::OTHER != 0
 }
 
+/// What a put that is asked about says of the host (CR 303.4f, 303.4i).
+#[derive(Clone, Copy)]
+pub(crate) enum Onto {
+    /// Nothing: an Aura's controller chooses as it enters.
+    Any,
+    /// It enters attached to this object or player, `None` when that one is undefined.
+    Host(Option<u32>),
+    /// The host isn't known before the pick.
+    Unknown,
+}
+
+/// Builds the `ZoneMove` row putting `o` (card `card`) onto battlefield `bf` under `seat` with
+/// `flags` (CR 400.6, 614.1d, 712.11a, 710.2). Shared by [`entering_barred`] and
+/// [`Exec::put_onto_battlefield`].
+fn enter_event(
+    prog: &dyn gx_view::derive::Program,
+    (o, card): (ObjRef, u16),
+    (bf, seat): (u8, u8),
+    flags: u16,
+) -> Event {
+    let mut face = if flags & put_flag::TAPPED != 0
+        && !gx_state::mutant::on("put-onto-battlefield-enters-untapped")
+    {
+        enter_face::TAPPED
+    } else {
+        0
+    };
+    if flags & (put_flag::TRANSFORMED | put_flag::CONVERTED) != 0 {
+        face |= enter_face::TRANSFORMED | 1;
+    }
+    // Engine point (CR 710.2): wrong, it enters unflipped.
+    if flags & put_flag::FLIPPED != 0
+        && !super::faces::turn::noop(gx_state::event::emit::face_change::FLIP)
+    {
+        let half = prog.layout(card) == layout::FLIP;
+        face |= enter_face::FLIPPED | u32::from(half);
+    }
+    Event::zone_move(0, o.to_u32(), pack_dest(bf, Pos::Top), Cause::Effect)
+        .with_seat(seat)
+        .with_b(face)
+}
+
+/// Bit on `PUT_ATTACHED`'s seat operand asking the card to enter transformed
+/// (CR 712.11a, 303.4h): seat numbers are `0..SEAT_LIMIT` (`<= 8`), so bit 8 is free.
+pub(in crate::exec) const ATTACH_TRANSFORMED: u32 = 0x100;
+
+/// Unpacks `(raw_seat, flags)` for `PUT_ONTO_BATTLEFIELD` or `PUT_ATTACHED`.
+pub(in crate::exec) fn put_seat_flags(op: Opcode, s: u32, flags: u16) -> (u32, u16) {
+    if op == Opcode::PutAttached && s & ATTACH_TRANSFORMED != 0 {
+        // Engine point (CR 712.11a, 303.4h): wrong, a card put onto the battlefield transformed and
+        // attached enters front-face up instead.
+        let back = !gx_state::mutant::on("put-attached-transformed-front-face");
+        (
+            s & !ATTACH_TRANSFORMED,
+            if back { put_flag::TRANSFORMED } else { 0 },
+        )
+    } else {
+        (s, flags)
+    }
+}
+
+/// The `(seat_arg, flags)` of a `PUT_ONTO_BATTLEFIELD` or `PUT_ATTACHED` op, shared by every
+/// reader that asks whether a battlefield put can happen (CR 608.2d, 101.2, 614.17).
+pub(in crate::exec) fn put_enter_spec(ins: &Instr) -> Option<(Arg, u16)> {
+    match ins.op {
+        Opcode::PutOntoBattlefield => Some((ins.args[1], Exec::imm(ins.args[2]))),
+        Opcode::PutAttached => Some((ins.args[1], 0)),
+        _ => None,
+    }
+}
+
+/// Whether the card in slot `si` put onto the battlefield under `seat` is an Aura that
+/// would stay where it is for want of a permanent to enchant (CR 303.4g, 303.4i), the
+/// [`put_attached::no_host`] test that leaves it out of an offer.
+pub fn aura_stays_unattached<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut gx_view::derive::PullCx<'_>,
+    (si, seat): (usize, u8),
+) -> Result<bool, crate::replace::ReplError>
+where
+    G::Derived: Buffer,
+{
+    let r = g.regions();
+    let Some(sl) = r.slots.get(si).copied() else {
+        return Ok(false);
+    };
+    let bf = zone::battlefield(r.n);
+    let o = ObjRef {
+        slot: si as u16,
+        incarnation: sl.incarnation,
+    };
+    let ev = enter_event(pcx.prog, (o, sl.card), (bf, seat), 0);
+    put_attached::no_host(g, d, pcx, (&ev, &[]), (si, sl.card, seat, 0), Onto::Any)
+}
+
+/// Whether `PUT_ONTO_BATTLEFIELD` / `PUT_ATTACHED` of the object in slot `si` under `seat` with
+/// `flags` is forbidden by a `class::CANT` replacement (CR 608.2d, 101.2, 614.17), reusing
+/// [`crate::replace::barred`], or whether that card is an Aura that would stay where it is, with
+/// nothing to enchant there ([`put_attached::no_host`], CR 303.4g, 303.4i). A card that is no Aura
+/// in a program without such a replacement costs one face read.
+pub(crate) fn entering_barred<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut gx_view::derive::PullCx<'_>,
+    (si, seat, flags): (usize, u8, u16),
+    onto: Onto,
+) -> Result<bool, crate::replace::ReplError>
+where
+    G::Derived: Buffer,
+{
+    // Engine point (CR 608.2d, 101.2, 614.17): wrong, a card that can't enter is still offered.
+    if gx_state::mutant::on("barred-put-offered") {
+        return Ok(false);
+    }
+    let r = g.regions();
+    let Some(sl) = r.slots.get(si).copied() else {
+        return Ok(false);
+    };
+    let bf = zone::battlefield(r.n);
+    if sl.zone == bf || sl.zone == zone::NONE {
+        return Ok(false);
+    }
+    let seat = if flags & put_flag::OWNER != 0 {
+        sl.owner()
+    } else {
+        seat
+    };
+    let o = ObjRef {
+        slot: si as u16,
+        incarnation: sl.incarnation,
+    };
+    let ev = enter_event(pcx.prog, (o, sl.card), (bf, seat), flags);
+    let pair = [ev, face_down_row(o, flags)];
+    let staged: &[Event] = if flags & put_flag::FACE_DOWN != 0 {
+        &pair
+    } else {
+        &[]
+    };
+    if pcx.prog.has_cant_enter() && crate::replace::barred(g, d, pcx, (&ev, staged))? {
+        return Ok(true);
+    }
+    put_attached::no_host(g, d, pcx, (&ev, staged), (si, sl.card, seat, flags), onto)
+}
+
 impl Exec<'_> {
+    /// The seat that the `SEARCH` `ins` at `pc` has search a library, and whether it searches another zone too
+    /// (CR 701.23a); `None` for a look at some cards, for a search of other zones alone and for a dead seat.
+    pub(in crate::exec) fn searcher<G: EmitStore>(
+        &self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Option<(u8, bool)> {
+        let [counts, f, seat] = ins.args;
+        if self.val(routine, counts, pc, ins.op).ok()?? & SEARCH_LOOK != 0 {
+            return None;
+        }
+        let head = match f {
+            Arg::Imm(k) => routine.consts.get(usize::from(k)).copied(),
+            _ => None,
+        };
+        let zones = head.filter(|w| w & 0xff == PAIR_HEAD).unwrap_or(0) & zones_head::ZONES;
+        let library = zones == 0 || zones & zones_head::LIBRARY != 0;
+        // The controller searches another player's library.
+        let who = if other_library(routine.consts, f) {
+            Self::copy_controller()
+        } else {
+            seat
+        };
+        let s = self.val(routine, who, pc, ins.op).ok()??;
+        let s = Self::seat(g, s, pc, ins.op).ok()?;
+        library.then_some((s, zones & !zones_head::LIBRARY != 0))
+    }
+
     /// Runs `SEARCH`, `SCRY`, `SURVEIL` or `PUT_ONTO_BATTLEFIELD`.
     pub(super) fn library_step<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
@@ -192,7 +396,7 @@ impl Exec<'_> {
 
     /// The seat a `PUT_ONTO_BATTLEFIELD` puts under: the card's `owner` with
     /// [`put_flag::OWNER`] (CR 110.2a), else the seat operand `s`.
-    fn put_seat<G: EmitStore>(
+    pub(super) fn put_seat<G: EmitStore>(
         g: &mut G,
         s: u32,
         owner: u8,
@@ -229,7 +433,9 @@ impl Exec<'_> {
         if max == u8::MAX && gx_state::mutant::on("search-any-must-find") {
             min = max;
         }
-        if min > max || counts > 0xffff {
+        let valid = counts <= 0xffff
+            || (counts & SEARCH_LOOK != 0 && counts & !gx_prog::op::search_look::KNOWN == 0);
+        if min > max || !valid {
             return Err(bad);
         }
         // A suspension inside an open batch would split it (D4).
@@ -287,7 +493,7 @@ impl Exec<'_> {
             return Ok(());
         };
         let attached = op == Opcode::PutAttached;
-        let flags = if attached { 0 } else { Self::imm(c) };
+        let (s, flags) = put_seat_flags(op, s, if attached { 0 } else { Self::imm(c) });
         let back = flags & (put_flag::TRANSFORMED | put_flag::CONVERTED) != 0;
         if flags & !KNOWN_FLAGS != 0 {
             return Err(bad);
@@ -314,13 +520,6 @@ impl Exec<'_> {
             self.stage(ev, pc)?;
             return self.moved::<J, L, G>(g, d, log, a, o, pc);
         }
-        let mut face = if flags & put_flag::TAPPED != 0
-            && !gx_state::mutant::on("put-onto-battlefield-enters-untapped")
-        {
-            enter_face::TAPPED
-        } else {
-            0
-        };
         if back {
             // CR 712.11a: only a double-faced card (CR 712.1: transforming or
             // modal) may enter transformed or converted; any other card stays
@@ -329,10 +528,8 @@ impl Exec<'_> {
             // stack it goes to its owner's graveyard instead.
             // Engine point (CR 712.11a): wrong, any card with a second face
             // enters transformed.
-            if !matches!(
-                self.work.derive.prog.layout(sl.card),
-                layout::TRANSFORMING | layout::MODAL
-            ) && !gx_state::mutant::on("put-transformed-any-layout")
+            if !layout::double_faced(self.work.derive.prog.layout(sl.card))
+                && !gx_state::mutant::on("put-transformed-any-layout")
             {
                 return Ok(());
             }
@@ -356,12 +553,11 @@ impl Exec<'_> {
                 self.stage(ev, pc)?;
                 return self.moved::<J, L, G>(g, d, log, a, o, pc);
             }
-            face |= enter_face::TRANSFORMED | 1;
         }
         // CR 303.4h, 303.4i: the host an effect puts it onto the battlefield
         // attached to, if it may be.
         let host = if attached && !departed {
-            match self.enter_host(g, d, routine, c, (si, sl, seat), pc)? {
+            match self.enter_host(g, d, routine, c, (si, sl, seat, back), pc)? {
                 put_attached::Host::Stays => {
                     return self.stays_put::<J, L, G>(g, d, log, (a, o, sl), pc);
                 }
@@ -371,9 +567,7 @@ impl Exec<'_> {
         } else {
             None
         };
-        let ev = Event::zone_move(0, o.to_u32(), pack_dest(bf, Pos::Top), Cause::Effect)
-            .with_seat(seat)
-            .with_b(face);
+        let ev = enter_event(self.work.derive.prog, (o, sl.card), (bf, seat), flags);
         self.stage(ev, pc)?;
         if let Some(h) = host {
             self.stage(put_attached::entering_attach(o, h), pc)?;
@@ -381,14 +575,40 @@ impl Exec<'_> {
         if departed {
             return Ok(());
         }
+        if back {
+            self.with_materials(g, o, pc)?;
+        }
         if let Some(ev) = entering_counter(o, flags, seat) {
             self.stage(ev, pc)?;
         }
-        self.battle_protector(g, sl.card, back, o, seat, pc)?;
+        if flags & put_flag::FACE_DOWN != 0 {
+            self.stage(face_down_row(o, flags), pc)?;
+        } else {
+            self.battle_protector(g, sl.card, back, o, seat, pc)?;
+        }
         if !self.open {
             self.arrival_no_abilities = self.arrival_removes_abilities(g, routine);
         }
         self.moved::<J, L, G>(g, d, log, a, o, pc)
+    }
+
+    /// The cards exiled to craft the card `o` in exile go with it as it returns transformed, in one batch with
+    /// its entry: a size worked out from them is right as it enters (CR 702.167c, 614.12).
+    fn with_materials<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        o: ObjRef,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        // Engine point (CR 702.167c, 400.7): wrong, the link stays with the card in exile.
+        if gx_state::mutant::on("craft-link-stays-in-exile") {
+            return Ok(());
+        }
+        let r = g.regions();
+        for ev in crate::control::cast::cost_link::carried((&*r.links, &*r.links_free), o) {
+            self.stage(ev, pc)?;
+        }
+        Ok(())
     }
 
     /// CR 310.9a, 310.12a: a battle put onto the battlefield enters with its

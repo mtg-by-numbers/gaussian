@@ -1,0 +1,84 @@
+# CR 303.4, 611.3a: a real {2}{W} Aura (Oracle id
+# d412150d-3c70-44cf-97cd-965c438e7303) gives enchanted creature +2/+2 and
+# vigilance, and on entry gives another target creature its controller controls
+# +2/+2 and vigilance until end of turn. Enchanted creature is not offered for
+# the entry trigger beside an ally; both attack as 4/4s without tapping; on the
+# next turn the temporary buff wears off while the Aura's static buff stays.
+scenario real-aura-pump-vigilance-and-etb-other-ally-d412150d
+cites 611.3a
+source cr-rule 611.3a
+seats 2
+format duel
+tag oracle aura trigger pump vigilance combat
+def "Stand-in Bond" oracle d412150d-3c70-44cf-97cd-965c438e7303
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Bond" as @aura
+card p1 battlefield "Stand-in Bear" as @host
+card p1 battlefield "Stand-in Bear" as @ally
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {2}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @aura target @host
+p1 pass
+p2 pass
+
+[expect]
+zone @aura battlefield
+attached @aura @host
+power @host 4
+toughness @host 4
+has-keyword @host vigilance
+decision p1 choose
+offered target @ally
+not-offered target @host
+
+[actions]
+p1 choose target @ally
+p1 pass
+p2 pass
+
+[expect]
+power @ally 4
+toughness @ally 4
+has-keyword @ally vigilance
+
+[actions]
+# Both 4/4 vigilance creatures attack without tapping and deal 8 damage.
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @host p2
+p1 attack @ally p2
+
+[expect]
+attacking @host
+attacking @ally
+untapped @host
+untapped @ally
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p2 12
+
+[actions]
+# Next turn: @ally's EOT buff expires while @host keeps the Aura's +2/+2 and vigilance.
+p1 pass-to p2 main1
+
+[expect]
+power @ally 2
+toughness @ally 2
+not-keyword @ally vigilance
+power @host 4
+toughness @host 4
+has-keyword @host vigilance

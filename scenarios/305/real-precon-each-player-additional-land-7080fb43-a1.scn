@@ -1,0 +1,59 @@
+# CR 305.2a, 611.3a: a real {2}{G} enchantment lets each player play one
+# additional land on each of their turns (Oracle id
+# 7080fb43-5d93-41f5-87d3-bc1801805ea0). On p1's turn, p1 plays two lands and is
+# refused a third; on p2's turn, p2 also plays two lands and is refused a third.
+# Four seats.
+scenario real-precon-each-player-additional-land-7080fb43-a1
+cites 305.2a 611.3a
+source cr-rule 305.2a
+seats 4
+format commander
+tag oracle multiplayer static land
+def "Stand-in Rites" oracle 7080fb43-5d93-41f5-87d3-bc1801805ea0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Rites" as @rites
+card p1 hand "Stand-in Wood" as @l1
+card p1 hand "Stand-in Wood" as @l2
+card p1 hand "Stand-in Wood" as @l3
+card p2 hand "Stand-in Wood" as @p2_l1
+card p2 hand "Stand-in Wood" as @p2_l2
+card p2 hand "Stand-in Wood" as @p2_l3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @l1
+
+[expect]
+zone @l1 battlefield
+playable @l2
+
+[actions]
+p1 play @l2
+
+[expect]
+zone @l2 battlefield
+lands-played p1 2
+not-playable @l3
+
+[actions]
+p1 pass-to p2 main1
+p2 play @p2_l1
+
+[expect]
+zone @p2_l1 battlefield
+playable @p2_l2
+
+[actions]
+p2 play @p2_l2
+
+[expect]
+zone @p2_l2 battlefield
+lands-played p2 2
+not-playable @p2_l3

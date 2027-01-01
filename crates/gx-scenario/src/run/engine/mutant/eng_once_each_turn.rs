@@ -2,7 +2,7 @@
 //! `gx-scenario::run::engine::mutant::eng_once_each_turn`: engine points for
 //! "you may do it, but only once each turn" on a triggered ability (CR 603.2h,
 //! 603.3, 400.7); each is a wrong branch in `gx-core` behind
-//! `gx_state::mutant::on("name")` (debug builds only).
+//! `gx_state::mutant::on("name")` (debug builds only). And for "this ability triggers only once" (CR 603.2h, 400.7).
 
 group! {
     EngOnceEachTurn;
@@ -21,6 +21,23 @@ group! {
     /// in the same turn is treated as having already taken the action (wrong,
     /// CR 603.2h, 109.5).
     ControlChangeSharesLimit,
+    /// An ability that triggers only once triggers only once each turn (wrong compile, CR 603.2h).
+    OnceEverIsEachTurn,
+    /// The one trigger of an object spends that of every object with the ability (wrong, CR 603.2h).
+    OnceEverOfEveryObject,
+    /// The one trigger is not remembered (wrong, CR 603.2h).
+    OnceEverForgotten,
+    /// A limit that the card data has and the text of the card has not holds (wrong lowering, CR 603.2).
+    LimitTheTextLacks,
+}
+
+/// The toggle the wrong compile turns on in `gx_front::toggle`; an engine point has none.
+pub const fn toggle(m: M) -> Option<&'static str> {
+    match m {
+        M::OnceEverIsEachTurn => Some("once-ever-is-each-turn"),
+        M::LimitTheTextLacks => Some("limit-the-text-lacks"),
+        _ => None,
+    }
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -29,6 +46,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ResolutionSkipsTest, "do-once-not-tested-on-resolution"),
     (M::CopiesShareLimit, "do-once-shared-by-copies"),
     (M::ControlChangeSharesLimit, "do-once-ignores-controller"),
+    (M::OnceEverOfEveryObject, "once-ever-is-every-objects"),
+    (M::OnceEverForgotten, "once-ever-forgotten"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -45,6 +64,13 @@ const RETURNED: &str = "a-once-each-turn-permanent-that-leaves-and-returns-may-t
 const CONTROL: &str =
     "a-new-controller-of-a-once-each-turn-permanent-may-take-the-action-again-that-turn";
 
+const ONCE_EVER: &str = "a-real-creature-triggers-only-once-though-its-counter-is-gone";
+const ONCE_COUNTERED: &str =
+    "a-real-ability-that-triggers-only-once-is-spent-when-it-is-countered";
+const STUDENT: &str = "a-real-student-whose-trigger-was-countered-triggers-again-in-a-later-turn";
+const ONCE_RETURNED: &str =
+    "a-real-creature-that-returns-triggers-once-more-and-so-does-its-copy";
+
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
@@ -52,6 +78,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::ResolutionSkipsTest, &["603.2h"], &[STACKED, DIED]),
     (M::CopiesShareLimit, &["603.2h"], &[COPIES, RETURNED]),
     (M::ControlChangeSharesLimit, &["603.2h"], &[CONTROL]),
+    (
+        M::OnceEverIsEachTurn,
+        &["603.2h"],
+        &[ONCE_EVER, ONCE_COUNTERED, ONCE_RETURNED],
+    ),
+    (
+        M::OnceEverForgotten,
+        &["603.2h"],
+        &[ONCE_EVER, ONCE_COUNTERED, ONCE_RETURNED],
+    ),
+    (
+        M::OnceEverOfEveryObject,
+        &["603.2h"],
+        &[ONCE_EVER, ONCE_RETURNED],
+    ),
+    (M::LimitTheTextLacks, &["113.3c"], &[STUDENT]),
 ];
 
 /// The module each engine point breaks.
@@ -60,4 +102,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ResolutionSkipsTest, "gx-core::exec"),
     (M::CopiesShareLimit, "gx-core::marks"),
     (M::ControlChangeSharesLimit, "gx-core::marks"),
+    (M::OnceEverIsEachTurn, "gx-front::lower::ability"),
+    (M::OnceEverOfEveryObject, "gx-core::trigger"),
+    (M::OnceEverForgotten, "gx-core::trigger"),
+    (M::LimitTheTextLacks, "gx-front::lower::misread"),
 ];

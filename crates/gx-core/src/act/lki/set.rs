@@ -53,7 +53,7 @@ impl<const N: usize> SetStage<N> {
             return Ok(());
         }
         let dst = self.snaps.get_mut(self.n).ok_or(ReplError::Staging)?;
-        dst.lki_words = super::pending::pack_image(ev, p.si, p.slot, p.raw, p.host, p.ctl);
+        dst.lki_words = super::pending::pack_image(ev, p);
         self.n += 1;
         Ok(())
     }
@@ -90,10 +90,15 @@ pub(super) fn emit_set_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Si
 
 /// The image the innermost `Resolve` frame holds of the member of set register `reg` that
 /// left slot `slot` (CR 608.2h, 400.7j). A row counts only when its `new_ref` is the slot's
-/// present object; a slot not in the register has none.
+/// present object, or, unless `only_own`, that of the first card of the permanent it was part of; a slot not in
+/// the register has none.
 #[cold]
 #[inline(never)]
-pub fn moved_lki<G: EmitStore + ?Sized>(g: &mut G, reg: usize, slot: u16) -> Option<Lki> {
+pub fn moved_lki<G: EmitStore + ?Sized>(
+    g: &mut G,
+    (reg, only_own): (usize, bool),
+    slot: u16,
+) -> Option<Lki> {
     let r = g.regions();
     if !r.set_has(reg, usize::from(slot)) {
         return None;
@@ -104,10 +109,27 @@ pub fn moved_lki<G: EmitStore + ?Sized>(g: &mut G, reg: usize, slot: u16) -> Opt
         incarnation: r.slots.get(usize::from(slot))?.incarnation,
     }
     .to_u32();
+    let own = image_where(&r, (first, count), |new| new == now);
+    // CR 713.8c, 731.3c: a card beside the first one was the same permanent.
+    if own.is_some() || only_own {
+        return own;
+    }
+    let tag = super::read::beside_first(g, usize::from(slot))?;
+    image_where(&g.regions(), (first, count), |new| {
+        crate::marks::link::tag(new) == tag
+    })
+}
+
+/// The image in the run at `first` of `count` whose object went to a reference `is` holds for.
+fn image_where<B: ?Sized>(
+    r: &emit::Regions<'_, B>,
+    (first, count): (usize, usize),
+    is: impl Fn(u32) -> bool,
+) -> Option<Lki> {
     r.targets.get(first..first + count)?.iter().find_map(|t| {
         let l = (t.incarnation == 0)
             .then(|| r.lki.get(usize::from(t.slot)).copied())
             .flatten()?;
-        (l.new_ref == now).then_some(l)
+        is(l.new_ref).then_some(l)
     })
 }

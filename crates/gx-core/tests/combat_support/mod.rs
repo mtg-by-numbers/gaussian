@@ -146,6 +146,7 @@ const CHK_MUST_BLK: [Check; 1] = [Check {
     pips: [0; 8],
     who: gx_prog::filter::Filter::ANY,
     by: gx_prog::filter::Filter::ANY,
+    ..Check::NONE
 }];
 const CHK_LURE: [Check; 1] = [Check {
     kind: Kind::LureRequire,
@@ -154,6 +155,7 @@ const CHK_LURE: [Check; 1] = [Check {
     pips: [0; 8],
     who: gx_prog::filter::Filter::ANY,
     by: gx_prog::filter::Filter::ANY,
+    ..Check::NONE
 }];
 const CHK_BE_BLOCKED: [Check; 1] = [Check {
     kind: Kind::BeBlockedRequire,
@@ -162,6 +164,7 @@ const CHK_BE_BLOCKED: [Check; 1] = [Check {
     pips: [0; 8],
     who: gx_prog::filter::Filter::ANY,
     by: gx_prog::filter::Filter::ANY,
+    ..Check::NONE
 }];
 const CHK_ATK_1: [Check; 1] = [Check {
     kind: Kind::AttackCost,
@@ -170,6 +173,7 @@ const CHK_ATK_1: [Check; 1] = [Check {
     pips: generic_pips(1),
     who: gx_prog::filter::Filter::ANY,
     by: gx_prog::filter::Filter::ANY,
+    ..Check::NONE
 }];
 const CHK_ATK_W: [Check; 1] = [Check {
     kind: Kind::AttackCost,
@@ -178,6 +182,7 @@ const CHK_ATK_W: [Check; 1] = [Check {
     pips: white_pips(1),
     who: gx_prog::filter::Filter::ANY,
     by: gx_prog::filter::Filter::ANY,
+    ..Check::NONE
 }];
 const CHK_BLK_1: [Check; 1] = [Check {
     kind: Kind::BlockCost,
@@ -186,6 +191,7 @@ const CHK_BLK_1: [Check; 1] = [Check {
     pips: generic_pips(1),
     who: gx_prog::filter::Filter::ANY,
     by: gx_prog::filter::Filter::ANY,
+    ..Check::NONE
 }];
 const CHK_BLK_W: [Check; 1] = [Check {
     kind: Kind::BlockCost,
@@ -194,6 +200,7 @@ const CHK_BLK_W: [Check; 1] = [Check {
     pips: white_pips(1),
     who: gx_prog::filter::Filter::ANY,
     by: gx_prog::filter::Filter::ANY,
+    ..Check::NONE
 }];
 const CHK_MUST_BLK_COST_1: [Check; 2] = [
     Check {
@@ -203,6 +210,7 @@ const CHK_MUST_BLK_COST_1: [Check; 2] = [
         pips: [0; 8],
         who: gx_prog::filter::Filter::ANY,
         by: gx_prog::filter::Filter::ANY,
+        ..Check::NONE
     },
     Check {
         kind: Kind::BlockCost,
@@ -211,6 +219,7 @@ const CHK_MUST_BLK_COST_1: [Check; 2] = [
         pips: generic_pips(1),
         who: gx_prog::filter::Filter::ANY,
         by: gx_prog::filter::Filter::ANY,
+        ..Check::NONE
     },
 ];
 const CHK_TAX_YOU_2: [Check; 1] = [Check {
@@ -220,6 +229,7 @@ const CHK_TAX_YOU_2: [Check; 1] = [Check {
     pips: generic_pips(2),
     who: gx_prog::filter::Filter::ANY,
     by: gx_prog::filter::Filter::ANY,
+    ..Check::NONE
 }];
 /// An attack tax that applies only while its source is untapped (CR 611.3a).
 const CHK_GATED_ATK_1: [Check; 1] = [Check {
@@ -229,6 +239,7 @@ const CHK_GATED_ATK_1: [Check; 1] = [Check {
     pips: generic_pips(1),
     who: gx_prog::filter::Filter::ANY,
     by: gx_prog::filter::Filter::ANY,
+    ..Check::NONE
 }];
 /// A block tax that applies only while its source is attacking (CR 611.3a).
 const CHK_GATED_BLK_1: [Check; 1] = [Check {
@@ -238,6 +249,7 @@ const CHK_GATED_BLK_1: [Check; 1] = [Check {
     pips: generic_pips(1),
     who: gx_prog::filter::Filter::ANY,
     by: gx_prog::filter::Filter::ANY,
+    ..Check::NONE
 }];
 /// The empty atom cell of a filter constant.
 const NO_ATOM: gx_prog::filter::Atom = gx_prog::filter::Atom {
@@ -271,6 +283,7 @@ const CHK_BLOCKED_BY_SMALL: [Check; 1] = [Check {
     pips: [0; 8],
     who: gx_prog::filter::Filter::ANY,
     by: SMALL_BLOCKER,
+    ..Check::NONE
 }];
 /// The veil's check for a blocker that has the [`atom::worn`] bit `mask`.
 const fn blocked_by_worn(mask: u8) -> [Check; 1] {

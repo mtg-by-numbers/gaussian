@@ -4,8 +4,8 @@
 
 mod post;
 
-use super::board::{Board, LOYALTY, Stock, X, board, facts, setup, simple};
-use super::cost::Cost;
+use super::board::{Board, LOYALTY, Stock, X, board, facts, setup, simple, token_abilities};
+use super::cost::{Cost, Part};
 use super::shape::UNREAD;
 use super::text::{self, Cond, Kind, Op, Target, Text};
 use super::trigger::{self, Event};
@@ -106,6 +106,7 @@ pub(super) struct Play<'a> {
     pub(super) one_sided: bool,
 }
 
+#[derive(Clone)]
 pub struct Shown {
     pub case: Case,
     /// Alternative legal prompt or shuffle-tape sequences (CR 608.2d, 609.3, 701.24b).
@@ -300,7 +301,8 @@ fn prepare(stock: &Stock<'_>, i: usize, f: &Face, p: &Play<'_>) -> Option<(Board
     let mut b = board(stock, i, f);
     let (how, t) = (p.how, p.text);
     let mut costs = p.cost.mana.clone();
-    let x = costs.contains(&Sym::X);
+    // CR 601.2b, 602.2b: an X in any cost part (e.g. "Remove X counters") is announced too.
+    let x = costs.contains(&Sym::X) || p.cost.parts.iter().any(Part::reads_x);
     b.world.x = if x { X } else { 0 };
     costs.retain(|s| *s != Sym::Generic(0));
     if let Opener::Elsewhere(hand, _) = how {
@@ -408,6 +410,7 @@ fn build_variants(
     if let Some(ef) = extra_fact {
         final_facts.push_str(&format!("\n{ef}"));
     }
+    final_facts.push_str(&token_abilities(&b.world, b.c));
     let mut cases = Vec::new();
     for asks in ask_paths {
         let mut body = match happened {
@@ -457,6 +460,9 @@ pub(super) fn case(stock: &Stock<'_>, i: usize, f: &Face, p: &Play<'_>) -> Optio
     };
     let mut choices = choose(&mut b, stock, i, &t.targets)?;
     b.fund(t)?;
+    // CR 106.4: mana given before a trigger's event is gone by the step it comes in, so no board pays with it.
+    let stays = happened.is_none() || b.world.more.brawl.is_some() || b.world.more.purse.is_none();
+    stays.then_some(())?;
     brawl_purse(&mut b)?;
     let setup = match &happened {
         Some(h) => b.world.more.prior.is_empty().then(|| h.setup(&b))??,

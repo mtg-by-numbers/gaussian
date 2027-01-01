@@ -13,6 +13,7 @@ use super::{
     Event, ReplEntry, Rows, amount, controller_of, result, slot_of, source, with_amount, you_of,
 };
 use crate::control::combat::ty;
+use gx_state::event::emit::maker;
 use gx_state::event::{EmitStore, EventKind as K};
 use gx_state::store::d07_replacement::Shield;
 use gx_state::zone::{self, status};
@@ -55,10 +56,18 @@ fn dest_of<G: EmitStore + Source + ?Sized>(
                 .filter(|h| *h != gx_state::store::ObjRef::NONE.to_u32())?;
             takes_damage(g, ch, host).then_some(host)
         }
+        permanent::DAMAGE_TO_HOST_CONTROLLER => {
+            // CR 614.9: the player who controls the permanent the source is attached to.
+            let host = slot_of(g, e.source)
+                .and_then(|si| g.regions().slots.get(si).map(|s| s.attached))
+                .filter(|h| *h != gx_state::store::ObjRef::NONE.to_u32())?;
+            let seat = controller_of(g, ch, host)?;
+            seat_in_game(g, u32::from(seat)).then_some(u32::from(seat))
+        }
         permanent::DAMAGE_TO_SOURCE => {
             // CR 614.9: a source that left or stopped being a creature, planeswalker or battle
             // is not a recipient any more; a shield row names the permanent that made it.
-            let this = shield_row(g, e).map_or(e.source, |s| s.source);
+            let this = shield_row(g, e).map_or(e.source, |s| maker(g.facts().lki, &s));
             (takes_damage(g, ch, this) || gx_state::mutant::on("redirect-to-departed-lost"))
                 .then_some(this)
         }
@@ -92,17 +101,23 @@ fn dest_of<G: EmitStore + Source + ?Sized>(
     }
 }
 
-/// Whether candidate `e` can apply to `ev` (CR 614.9): non-damage events and
-/// non-redirects always pass immediately; redirects require a legal destination.
+/// Whether candidate `e` can apply to `ev` (CR 614.9): non-damage events always pass
+/// immediately; redirects require a legal destination, and a body the damage it is for.
 #[inline(always)]
 pub(super) fn entry_ok<G: EmitStore + Source + ?Sized>(
     g: &mut G,
+    prog: &dyn gx_view::ce::part::Program,
     ch: &View<'_>,
-    kind: K,
     e: &ReplEntry,
     ev: &Event,
 ) -> bool {
-    kind != K::DamageDealt || !permanent::is_damage_to(e.routine) || dest_of(g, ch, e, ev).is_some()
+    if ev.kind != K::DamageDealt as u8 && ev.kind != K::Act as u8 {
+        return true;
+    }
+    if permanent::is_damage_to(e.routine) {
+        return dest_of(g, ch, e, ev).is_some();
+    }
+    !super::body::is_body(e.routine) || super::body::hears(g, prog, ch, e, ev)
 }
 
 /// Applies entry `e` to damage row `at`. Returns [`result::MODIFIED`] when the
@@ -136,7 +151,11 @@ pub(super) fn apply<G: EmitStore + Source + ?Sized>(
 
 /// The controller of the source of damage `ev`, a player still in the game: of a
 /// source that is gone, the one it last had (CR 113.7a, 608.2h, 614.9).
-fn dealer<G: EmitStore + Source + ?Sized>(g: &mut G, ch: &View<'_>, ev: &Event) -> Option<u8> {
+pub(super) fn dealer<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    ev: &Event,
+) -> Option<u8> {
     let src = source(ev)?;
     let seat = if slot_of(g, src).is_some() {
         controller_of(g, ch, src)

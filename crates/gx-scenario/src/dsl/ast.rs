@@ -26,6 +26,8 @@ pub enum Setup {
     Energy(Seat, u32),
     /// `experience SEAT N`: the seat's experience counters (CR 122.1).
     Experience(Seat, u32),
+    /// `tickets SEAT N`: the seat's ticket counters (CR 107.17).
+    Tickets(Seat, u32),
     /// `spells-cast SEAT N`: spells the seat has already cast this turn (CR 601.2i).
     SpellsCast(Seat, u16),
     /// `lands-played SEAT N`: lands the seat has already played this turn (CR 305.2).
@@ -227,6 +229,8 @@ pub enum Expect {
     Energy(Seat, u32),
     /// `experience SEAT N`: the seat's experience counters (CR 122.1).
     Experience(Seat, u32),
+    /// `tickets SEAT N`: the seat's ticket counters (CR 107.17).
+    Tickets(Seat, u32),
     /// `cmd-damage SEAT @h N`: combat damage the seat was dealt by that
     /// commander this game, its damage-matrix cell (CR 903.10a).
     CmdDamage(Seat, String, u32),
@@ -248,6 +252,10 @@ pub enum Expect {
     /// `subtype @h NAME`, `not-subtype @h NAME`: whether the permanent has
     /// that subtype now, after layer 4 (CR 205.3a, 613.1d).
     Subtype(String, String, bool),
+    /// `token @h "NAME"`: names `@h` the newest token on the battlefield that no handle names and
+    /// that `NAME` describes, `"P/T"`, `"P/T Subtype"` or `"Subtype"` as it is now (CR 111.1).
+    /// There being none is a difference.
+    Token(String, String),
     /// `chosen-type @h NAME`: the creature type the permanent chose as it
     /// entered (CR 614.1c, 614.12, 205.3m).
     ChosenType(String, String),
@@ -265,6 +273,8 @@ pub enum Expect {
     /// `picked @h...|hidden...`: the objects an open APNAP round has picked
     /// so far, as the pending decision's seat sees them (CR 101.4b): a
     /// handle for a card it knows, `hidden` for one it does not (CR 101.4a).
+    /// `picked @h N` where the picks are votes, `picked N...` the votes for
+    /// each word (CR 701.38).
     Picked(Vec<Pick>),
 }
 
@@ -272,8 +282,11 @@ pub enum Expect {
 /// 101.4a leaves face down (shown as a card, never by its name).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Pick {
-    Card(String),
+    /// The card, and how many votes it has: 0 where the picks are no votes.
+    Card(String, u32),
     Hidden,
+    /// How many votes the next word has.
+    Word(u32),
 }
 
 /// A combat fact a scenario checks (10-combat).

@@ -1,0 +1,96 @@
+# A real {3}{W}{W} sorcery (Oracle id 610d9f58-4182-49cb-855c-9b6030e7f714) may be cast as though it had flash if
+# a creature is attacking and a creature is blocking (CR 601.3e), whosever they are: not before the block, and not
+# after the blocker has left. A creature its caster controls and one of an opponent's gain indestructible, then
+# all creatures are destroyed (CR 702.12b).
+scenario a-sorcery-is-cast-in-combat-while-a-creature-attacks-and-a-creature-blocks
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag cast cost reduce oracle
+def "Card A" oracle 610d9f58-4182-49cb-855c-9b6030e7f714
+def "Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+def "Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 hand "Card A" as @spell
+card p1 hand "Card A" as @spell2
+card p1 battlefield "Bear" as @mine
+card p1 battlefield "Bear" as @mine2
+card p2 battlefield "Wurm" as @a
+card p3 battlefield "Bear" as @b
+card p4 battlefield "Bear" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a p3
+p1 op ADD_MANA p1 139264
+p1 op ADD_MANA p1 206080
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-castable @spell
+
+[actions]
+p1 pass
+p3 block @b @a
+p1 op ADD_MANA p1 139264
+p1 op ADD_MANA p1 206080
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+
+[expect]
+offered target @mine
+offered target @mine2
+not-offered target @a
+
+[actions]
+p1 choose target @mine
+
+[expect]
+offered target @a
+offered target @other
+not-offered target @mine2
+
+[actions]
+p1 choose target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 0
+zone @mine battlefield
+zone @a battlefield
+zone @mine2 graveyard
+zone @b graveyard
+zone @other graveyard
+
+[actions]
+p1 op ADD_MANA p1 139264
+p1 op ADD_MANA p1 206080
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-castable @spell2

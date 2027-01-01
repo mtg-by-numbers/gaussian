@@ -67,7 +67,7 @@ pub(super) fn by_source(h: &Value, t: &Value) -> Result<bool, String> {
 }
 
 /// "At least one": `Compare { comparison GreaterOrEqual, value Constant 1 }`.
-pub(super) fn at_least_one(t: &Value) -> Result<(), String> {
+pub(in crate::lower) fn at_least_one(t: &Value) -> Result<(), String> {
     let a = args(t);
     let one = kind(at(a, "value")) == Some("Constant") && args(at(a, "value")).int() == Some(1);
     if kind(t) == Some("Compare") && at(a, "comparison").str() == Some("GreaterOrEqual") && one {

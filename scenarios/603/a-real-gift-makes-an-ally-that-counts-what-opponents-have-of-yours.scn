@@ -1,0 +1,52 @@
+# CR 603.12, 108.3. p2 gains control of p1's artifact, and p1 makes a token. p3 has a land of p1 already: two permanents that p1 owns
+# are controlled by opponents, so the token gets two +1/+1 counters.
+scenario a-real-gift-makes-an-ally-that-counts-what-opponents-have-of-yours
+cites 603.3d
+source cr-rule 603.3d
+seats 4
+format commander
+tag trigger control token counter oracle multiplayer
+def "Tea Elder" oracle 87adda41-113b-4126-8978-25a258b31bdd
+def "Round Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Tea Elder" as @t
+card p1 battlefield "Round Ring" as @r
+card p1 battlefield "Green Wood" as @g controller p3
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target p2
+p1 choose target @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+controller @r p2
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @a "Ally"
+counter @a +1/+1 2
+power @a 3
+controller @a p1
+stack 0

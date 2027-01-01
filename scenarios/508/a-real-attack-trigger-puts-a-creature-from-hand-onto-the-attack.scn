@@ -58,7 +58,7 @@ attacking @second
 zone @pike hand
 
 [actions]
-p1 choose 1
+p1 choose p3
 
 [expect]
 decision p1 priority attackers

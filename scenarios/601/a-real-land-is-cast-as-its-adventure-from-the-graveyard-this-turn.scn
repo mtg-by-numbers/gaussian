@@ -1,0 +1,56 @@
+# A sorcery (Oracle id 322f0459) lets its player play lands and cast spells from their graveyard this turn: a land card with an Adventure
+# (Oracle id 4cc014f3) is there played, or cast as the Adventure (CR 601.3e, 716.3). Both
+# the sorcery and the Adventure would exile it as it resolves, and its player says which does (616.1).
+scenario a-real-land-is-cast-as-its-adventure-from-the-graveyard-this-turn
+cites 601.3e
+source cr-rule 601.3e
+seats 4
+format commander
+tag cast exile oracle multiplayer
+def "Late Will" oracle 322f0459-f394-44f0-977b-55fd0cbe0712
+def "Works Town" oracle 4cc014f3-05e0-442e-9dee-03eab1aa65a3
+
+[setup]
+card p1 hand "Late Will" as @s
+card p1 graveyard "Works Town" as @town
+autopay
+mana p1 {R}{R}{R}{R}{B}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-playable @town
+not-castable-as @town grave-limited-other
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+playable @town
+castable-as @town grave-limited-other
+not-castable-as @town grave-limited
+
+[actions]
+p1 cast @town as grave-limited-other
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1
+decision p1 choose
+
+[actions]
+p1 choose @town
+
+[expect]
+zone @town exile

@@ -202,16 +202,23 @@ fn host_fits_public_wrapper_reads_face_once() {
     let plain = chars::get(&v, 4).unwrap();
 
     let armed = gx_alloc::check::arm();
-    for (att, host, want) in [
-        (&aura, &host_a, true),
-        (&aura, &host_b, false),
-        (&gear, &host_a, true),
-        (&gear, &host_b, false),
-        (&plain, &host_a, false),
+    for ((x, att), (h, host), want) in [
+        ((2, &aura), (0, &host_a), true),
+        ((2, &aura), (1, &host_b), false),
+        ((3, &gear), (0, &host_a), true),
+        ((3, &gear), (1, &host_b), false),
+        ((4, &plain), (0, &host_a), false),
     ] {
         prog.reset();
         assert_eq!(
-            sba_cand::attach::host_fits(&prog, att, host, gx_view::chars::chosen::Marks::EMPTY),
+            sba_cand::attach::host_fits(
+                &prog,
+                (&g.slots, &v, &[]),
+                (x, h),
+                att,
+                host,
+                gx_view::chars::chosen::Marks::EMPTY
+            ),
             want
         );
         assert_eq!(prog.total.get(), 1);

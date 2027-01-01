@@ -1,0 +1,38 @@
+# p1's instant deals 4 damage to p2, who would then gain life and gains none this turn (CR 119.3,
+# 614.6). p3 gains life, and p2 does in the next turn.
+scenario a-real-instant-stops-the-life-its-target-would-gain-this-turn
+cites 614.6 119.3
+source cr-rule 614.6
+seats 3
+format duel
+tag replacement life damage target oracle
+def "Red Hand" oracle 4e9df979-c1c2-4de1-944e-c5e2d782e66e
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Red Hand" as @hand
+mana p1 {R}{R}{R}
+card p1 library "Plain Bear" x 12
+card p2 library "Plain Bear" x 12
+card p3 library "Plain Bear" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @hand target p2
+p1 pass
+p2 pass
+p3 pass
+p1 op GAIN_LIFE p2 3
+p1 op GAIN_LIFE p3 3
+
+[expect]
+life p2 16
+life p3 23
+
+[actions]
+p1 pass-to p2 main1
+p2 op GAIN_LIFE p2 3
+
+[expect]
+life p2 19

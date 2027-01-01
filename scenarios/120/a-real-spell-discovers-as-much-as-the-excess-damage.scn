@@ -1,0 +1,62 @@
+# CR 120.10, 701.57a: with a real spell (Oracle id e30d5114) p1's 2/2 deals two damage to a 6/6, no
+# excess damage, so nothing is discovered. Then their 5/5 deals five to a 2/2, three more than lethal:
+# discover 3 passes over a card of mana value six and stops at one of two.
+scenario a-real-spell-discovers-as-much-as-the-excess-damage
+cites 120.10 701.57a
+source cr-rule 120.10
+seats 4
+format commander
+tag damage excess decision oracle multiplayer
+def "Deep Dig" oracle e30d5114-40d7-4dc5-8067-9c5e9625e097
+def "Sky Wyrm" oracle 0eb41c36-5910-41fd-97fc-1cae2332e5c5
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tall Giant" oracle 08c7db90-c0cf-4482-b7ee-bb033e5996d2
+
+[setup]
+card p1 battlefield "Sky Wyrm" as @wyrm
+card p1 battlefield "Moss Bear" as @mine
+card p2 battlefield "Moss Bear" as @bear
+card p2 battlefield "Tall Giant" as @giant
+card p1 hand "Deep Dig" as @one
+card p1 hand "Deep Dig" as @two
+card p1 library "Sky Wyrm" as @heavy
+card p1 library "Moss Bear" as @found
+mana p1 {G}{G}{1}{1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one target @mine target @giant
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+library p1 @heavy @found
+
+[actions]
+p1 cast @two target @wyrm target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @heavy exile
+zone @found exile
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+zone @bear graveyard
+zone @found hand
+zone @heavy library
+count p1 library 9

@@ -23,6 +23,7 @@
 //! | counted power alone (`SetPowerCount`, a `*/N` card) | refused (`engine:cda count`) | [`Op::SetPowerCount`] | 7a |
 //! | counted toughness alone (`SetToughnessCount`, an `N/*` card) | refused (`engine:cda count`) | [`Op::SetToughnessCount`] | 7a |
 //! | switch power and toughness | `Switch` | `engine:cda size` | 7d |
+//! | the name | `SetName` | `engine:cda name` | 3 |
 //! | lose all abilities | `RemoveAll` | `engine:cda abilities` | 6 |
 //!
 //! Design: [06-layers.md](../../../docs/hld/06-layers.md), [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
@@ -69,7 +70,7 @@ fn op_of(x: &Cda, st: &Subtypes) -> Result<Op, Refusal> {
         }
         CdaChange::LandTypes { mode, types } => {
             if *mode == Mode::Set && types.is_empty() {
-                return Err("engine:empty land types".into());
+                return Ok(Op::ClearLandTypes);
             }
             let arg = pack(types, st, "engine:effect land types")?;
             match mode {
@@ -106,6 +107,12 @@ fn op_of(x: &Cda, st: &Subtypes) -> Result<Op, Refusal> {
         // Wrong compile (CR 613.4d): nothing is switched.
         CdaChange::SwitchPt if toggle::on("switch-dropped") => Op::ModPt { p: 0, t: 0 },
         CdaChange::SwitchPt => Op::Switch,
+        // Wrong compile (CR 612.8): the name stays.
+        CdaChange::SetName(_) if toggle::on("name-setting-ignored") => Op::ModPt { p: 0, t: 0 },
+        // Wrong compile (CR 612.8, 201.2a): it has no name now.
+        CdaChange::SetName(_) if toggle::on("set-name-is-none") => Op::SetName(0),
+        // CR 201.4: the id every other reader of that name asks for.
+        CdaChange::SetName(n) => Op::SetName(st.resolve_card_name(n).ok_or("engine:set name")?),
         CdaChange::Colors {
             mode: Mode::Set,
             colours,
@@ -116,7 +123,8 @@ fn op_of(x: &Cda, st: &Subtypes) -> Result<Op, Refusal> {
         } => Op::AddColors(colour_mask(colours)),
         CdaChange::SetBasePt(p, t) => Op::SetPt { p: *p, t: *t },
         CdaChange::LoseAllAbilities => Op::RemoveAll,
-        CdaChange::AddChosenType => Op::AddChosenType,
+        CdaChange::AddChosenType | CdaChange::ChosenLandType(Mode::Add) => Op::AddChosenType,
+        CdaChange::ChosenLandType(Mode::Set) => Op::SetChosenLand,
         CdaChange::ChosenColor(Mode::Set) => Op::SetColors(CHOSEN_COLOUR),
         CdaChange::ChosenColor(Mode::Add) => Op::AddColors(CHOSEN_COLOUR),
         // CR 205.3m, 608.2d: the type is read from the effect's registers, which
@@ -155,6 +163,10 @@ pub fn effect_op(x: &Cda, st: &Subtypes) -> Result<Option<Op>, Refusal> {
     if x.cda {
         return Ok(None);
     }
+    // CR 607.2d: only a static reads what its source chose as it entered.
+    if matches!(x.change, CdaChange::ChosenLandType(_)) {
+        return Err("engine:effect chosen land type".into());
+    }
     // Wrong compile (CR 613.1e): an added colour of a resolved effect adds none.
     if crate::toggle::on("effect-colour-add-dropped")
         && matches!(
@@ -170,10 +182,60 @@ pub fn effect_op(x: &Cda, st: &Subtypes) -> Result<Option<Op>, Refusal> {
     op_of(x, st).map(Some)
 }
 
-/// Subtype ids packed 16 bits each, the layer-4 part's `arg` (the cells
-/// hold four).
+/// The creature types a card's own characteristic-defining ability defines
+/// (CR 604.3, 205.3m, 613.1d): every creature type, or a non-empty list added
+/// to the printed type line.
+pub(crate) enum OwnCreatureTypes<'a> {
+    All,
+    Added(&'a [String]),
+}
+
+/// [`OwnCreatureTypes`] of one static ability; `None` for any other static.
+pub(crate) fn own_creature_types(
+    s: &gx_ir::statics::StaticAbility,
+) -> Option<OwnCreatureTypes<'_>> {
+    match (&s.scope, s.changes.as_slice(), &s.cond) {
+        (gx_ir::statics::Scope::This, [gx_ir::change::Change::Cda(x)], None) if x.cda => {
+            match &x.change {
+                CdaChange::CreatureTypes {
+                    mode: Mode::Set,
+                    set: Types::All,
+                } => Some(OwnCreatureTypes::All),
+                CdaChange::CreatureTypes {
+                    mode: Mode::Add,
+                    set: Types::Listed(names),
+                } if !names.is_empty() => Some(OwnCreatureTypes::Added(names)),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+/// The layer-4 characteristic-defining static row that adds `names` to the
+/// source's creature types (CR 604.3, 613.1d, 702.140e).
+pub(crate) fn own_creature_types_row(
+    names: &[String],
+    st: &Subtypes,
+) -> Result<crate::statics::StaticRow, Refusal> {
+    let arg = pack(names, st, "engine:cda creature types")?;
+    let scope = Scope {
+        self_only: true,
+        ..Scope::default()
+    };
+    Ok(crate::statics::StaticRow {
+        parts: vec![PartRow::plain(Op::AddSubtypes(arg), scope)],
+        cda: true,
+        ..crate::statics::StaticRow::default()
+    })
+}
+
+/// The subtype ids a layer-4 part's `arg` holds, 16 bits each.
+const PACKED: usize = 4;
+
+/// Subtype ids packed 16 bits each, the layer-4 part's `arg`.
 fn pack(names: &[String], st: &Subtypes, too_many: &str) -> Result<u64, Refusal> {
-    if names.len() > gx_prog::filter::SUBTYPE_CELLS {
+    if names.len() > PACKED {
         return Err(too_many.into());
     }
     names
@@ -217,16 +279,17 @@ pub fn part(x: &Cda, sc: &Scope, st: &Subtypes) -> Result<PartRow, Refusal> {
         | CdaChange::SetToughness(_)
         | CdaChange::SwitchPt => "engine:cda size",
         CdaChange::LoseAllAbilities => "engine:cda abilities",
+        CdaChange::SetName(_) => "engine:cda name",
         CdaChange::SetChosenType => "engine:static chosen type set",
         CdaChange::SetBasePtCount(_)
         | CdaChange::SetPowerCount(_)
         | CdaChange::SetToughnessCount(_) => "engine:cda count",
         // The release marks it characteristic-defining, but it acts in layer
         // 4 or 5 like any other static (CR 105.3, 607.2d, 613.1d, 613.1e).
-        CdaChange::AddChosenType => {
+        CdaChange::AddChosenType | CdaChange::ChosenLandType(_) => {
             return Ok(PartRow {
                 ext: 0,
-                op: Op::AddChosenType,
+                op: op_of(x, st)?,
                 scope: *sc,
             });
         }
@@ -286,7 +349,7 @@ fn count_part(x: &Cda, sc: &Scope, st: &Subtypes) -> Result<PartRow, Refusal> {
     };
     let packed = crate::count::size_arg_scaled(v, st, sides).or_else(|| {
         (!x.cda)
-            .then(|| crate::count::counters_on_source(v))
+            .then(|| crate::count::counters_on_source(v, st))
             .flatten()
     });
     match packed {
@@ -314,12 +377,15 @@ const fn layer4_kind(op: Op) -> Layer4Kind {
         | Op::RemoveSubtypes(_)
         | Op::SetSubtypes(_)
         | Op::SetCreatureTypes(_)
+        | Op::ClearLandTypes
         | Op::AddChosenType
+        | Op::SetChosenLand
         | Op::AddTypesLinked(_) => Layer4Kind::Subtype,
         Op::ModPt { .. }
         | Op::AddKeywords(_)
         | Op::RemoveKeywords(_)
         | Op::Control
+        | Op::MonarchControls
         | Op::Rule(_)
         | Op::SetPt { .. }
         | Op::AddColors(_)
@@ -334,14 +400,17 @@ const fn layer4_kind(op: Op) -> Layer4Kind {
         | Op::SetToughnessCount(_)
         | Op::Double
         | Op::Switch
+        | Op::SetName(_)
         | Op::Copy { .. }
         | Op::GrantTrigger(_)
         | Op::GrantActivated(_)
         | Op::GrantStatic(_)
-        | Op::SeatStatic(_)
+        | Op::SeatStatic(..)
         | Op::SetBasePtCount(_, _)
         | Op::SetPtLinked(_)
         | Op::GrantActivatedOf(_)
+        | Op::GrantKeywordsOf(_)
+        | Op::KeywordsFound { .. }
         | Op::RingBearer(_)
         | Op::Suspect(_) => Layer4Kind::Other,
     }

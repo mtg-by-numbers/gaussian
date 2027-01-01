@@ -1,0 +1,36 @@
+# Two of the same creature: the kicked one enters with two +1/+1 counters, a trample counter and haste, the other with none
+# of them (CR 614.1c, 702.33d, 122.1b; ruling 2024-11-08).
+scenario a-real-stamper-that-was-kicked-enters-with-two-kinds-of-counters-and-haste
+cites 614.1c 702.33d 122.1b
+source cr-rule 614.1c
+seats 2
+format duel
+tag enter kicker counter oracle
+def "Loud Stamper" oracle bb4ebe30-2501-48aa-879a-2402a9eb1be7
+
+[setup]
+card p1 hand "Loud Stamper" as @one
+card p1 hand "Loud Stamper" as @two
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{C}{B}{B}{B}{R}{R}{R}{G}{G}{G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @one kick 1
+p1 pass
+p2 pass
+p1 cast @two kick 0
+p1 pass
+p2 pass
+
+[expect]
+counter @one +1/+1 2
+counter @one trample 1
+has-keyword @one haste
+has-keyword @one trample
+counter @two +1/+1 0
+counter @two trample 0
+not-keyword @two haste
+not-keyword @two trample

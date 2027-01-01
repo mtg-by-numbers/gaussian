@@ -1,0 +1,37 @@
+# Two mana is due and each of two equal given mana abilities is used once each turn: both together pay, and pay no more.
+scenario a-real-creature-pays-with-both-of-its-equal-given-mana-abilities
+cites 601.2g 602.5c
+source cr-rule 602.5c
+seats 2
+format duel
+tag payment oracle
+def "Husk Drinker" oracle 2fdeb920-2e48-4308-9517-743eec219c04
+def "Hollow Drone" oracle 6766c5e4-baa7-4db4-a900-c08fbcd98f5d
+def "Two Due" oracle c97361b5-af16-4a7b-af85-a429dbaf4ad2
+def "Three Due" oracle a2529491-7389-4cfa-92d2-145eda779603
+
+[setup]
+autopay
+card p1 battlefield "Husk Drinker" as @o
+card p1 graveyard "Hollow Drone"
+card p2 graveyard "Hollow Drone"
+card p1 hand "Two Due" as @two
+card p1 hand "Three Due" as @three
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @two
+not-offered cast @three
+
+[actions]
+p1 cast @two
+
+[expect]
+decision p1 priority
+zone @two stack
+life p1 18
+not-offered activate @o 0
+not-offered activate @o 1

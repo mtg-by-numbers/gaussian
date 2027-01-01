@@ -1,0 +1,63 @@
+# CR 104.3a, 118.3, 118.12, 701.21a, 800.4a: 147e0e74 asks each opponent to sacrifice a permanent unless
+# they pay {1}. p2 has no mana and picks @x (owned by p3, lent by p4). p3 has an untapped land and starts
+# paying {1}; while p3 is paying, p4 concedes. @x returns to p3 and is not sacrificed; p3 finishes paying.
+scenario a-lent-pick-is-off-when-its-lender-leaves-during-a-payment
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag multiplayer leave choice oracle
+def "Stand-in Taxer" oracle 147e0e74-f76b-4f0a-951f-d39afdd72c02
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Aura" oracle cd0d7141-46d2-4aa3-bc77-6b3b4513803e
+def "Stand-in Land" oracle 02f16726-f2f6-4943-b71a-93f8e26251d3
+
+[setup]
+card p1 hand "Stand-in Taxer" as @s
+mana p1 {2}{U}
+card p3 battlefield "Stand-in Bear" as @x controller p3
+card p4 battlefield "Stand-in Aura" attached @x controller p2
+card p2 battlefield "Stand-in Bear" as @y
+card p3 battlefield "Stand-in Bear" as @c
+card p3 battlefield "Stand-in Land" as @l1
+card p4 battlefield "Stand-in Bear" as @d
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 choose @x
+
+[expect]
+controller @x p2
+decision p3 choose
+
+[actions]
+p3 choose yes
+
+[expect]
+decision p3 choose
+
+[actions]
+p4 concede
+p3 activate @l1
+
+[expect]
+decision p1 priority
+stack 0
+controller @x p3
+zone @x battlefield
+zone @y battlefield
+zone @c battlefield

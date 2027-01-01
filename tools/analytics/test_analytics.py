@@ -210,31 +210,38 @@ class Snapshot(unittest.TestCase):
     """snapshot writes no row when the ledger run or the census failed or skipped."""
 
     def run_snapshot(self, ledger, census):
-        calls = []
+        calls, envs = [], []
 
         def cargo(*args, env=None):
             calls.append(args[0])
+            envs.append(env)
             return ledger if args[0] == "run" else census
 
         saved = (a.cargo, a.load, a.finish)
         a.cargo = cargo
         a.load = a.finish = lambda *x: self.fail("a row was written")
         try:
-            return a.snapshot(["--commit", "c" * 40]), calls
+            return a.snapshot(["--commit", "c" * 40]), sorted(calls), envs
         finally:
             a.cargo, a.load, a.finish = saved
 
     def test_a_failed_census_writes_nothing(self):
-        code, calls = self.run_snapshot(_Done(0), _Done(101, "census fell"))
+        code, calls, _ = self.run_snapshot(_Done(0), _Done(101, "census fell"))
         self.assertEqual((code, calls), (101, ["run", "test"]))
 
     def test_a_skipped_census_writes_nothing(self):
-        code, _ = self.run_snapshot(_Done(0), _Done(0, "census: SKIP: absent"))
+        code, _, _ = self.run_snapshot(_Done(0), _Done(0, "census: SKIP: absent"))
         self.assertNotEqual(code, 0)
 
-    def test_a_failed_ledger_stops_before_the_census(self):
-        code, calls = self.run_snapshot(_Done(3), _Done(0))
-        self.assertEqual((code, calls), (3, ["run"]))
+    def test_a_failed_ledger_writes_nothing(self):
+        code, _, _ = self.run_snapshot(_Done(3), _Done(0))
+        self.assertEqual(code, 3)
+
+    def test_both_runs_are_threaded_shareable_dev_builds(self):
+        _, _, envs = self.run_snapshot(_Done(3), _Done(0))
+        self.assertEqual(envs, [a.RUN_ENV, a.RUN_ENV])
+        self.assertEqual(a.RUN_ENV, {"CARGO_INCREMENTAL": "0", "GX_RUN_THREADS": str(a.RUN_THREADS)})
+        self.assertTrue(1 <= a.RUN_THREADS <= 32)
 
 
 def _row(c, follows, lowered):

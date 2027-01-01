@@ -88,7 +88,7 @@ fn copy_exceptions_compile_to_templates_and_op() {
     };
     let (sc, sp, nc) = (copy::flag::SET_COLOURS, copy::flag::SET_PT, copy::flag::NO_COST);
     let want = |flags, c, (power, toughness)| {
-        vec![ProgCopyExcept { flags, colours: 1 << (c as u8), power, toughness, add_subtypes: [zombie, 0, 0, 0], ..ProgCopyExcept::NONE }]
+        vec![ProgCopyExcept { flags, colours: 1 << (c as u8), power, toughness, add_subtypes: [zombie, 0, 0, 0, 0, 0], ..ProgCopyExcept::NONE }]
     };
     let et = routine::compile(&copies_with(1, mk(Colour::B, Some((4, 4)))), &st).unwrap();
     assert_eq!(et.copy_excepts, want(sc | sp | nc, Colour::B, (4, 4)));
@@ -97,7 +97,7 @@ fn copy_exceptions_compile_to_templates_and_op() {
     let emb = routine::compile(&copies_with(1, mk(Colour::W, None)), &st).unwrap();
     assert_eq!(emb.copy_excepts, want(sc | nc, Colour::W, (0, 0)));
     let bad = CopyExcept {
-        add_subtypes: ["Zombie", "Goblin", "Elf", "Wizard", "Warrior"].map(Into::into).to_vec(),
+        add_subtypes: ["Zombie", "Goblin", "Elf", "Wizard", "Warrior", "Cat", "Dog"].map(Into::into).to_vec(),
         ..CopyExcept::default()
     };
     assert_eq!(routine::compile(&copies_with(1, bad), &st).unwrap_err(), "engine:copy exception subtypes");
@@ -161,4 +161,26 @@ fn a_name_is_carried_beside_its_template() {
     let b = routine::compile(&copies_with(1, named(None)), &st).expect("compiles");
     assert_eq!(b.copy_names, vec![String::new()]);
     assert_eq!(a.copy_excepts, b.copy_excepts, "the name is not in the template until linked");
+}
+
+/// CR 122.6, 614.1c: what the tokens enter with is one event with them, behind each creation; the number is
+/// read once, before it.
+#[test]
+fn copies_that_enter_with_counters_are_one_batch_with_them() {
+    use gx_ir::{effect::Counter, filter::ObjSet};
+    let with = |n: i32, count: Value| {
+        let mut b = copies(n);
+        b.effects.push(Effect::AddCounters {
+            on: ObjSet::Entering(0),
+            counter: Counter::PlusOne,
+            count,
+        });
+        ops(&b)
+    };
+    let each = "CREATE_TOKEN_COPY r0, ctx.self, ctx.controller\nADD_COUNTERS r0, #257, ";
+    let batch = |body: String| text(&format!("BATCH_OPEN\n{body}\nBATCH_CLOSE\nRET"));
+    assert_eq!(with(1, Value::Fixed(2)), batch(format!("{each}#2")));
+    assert_eq!(with(2, Value::Fixed(2)), batch(format!("{each}#2\n{each}#2")));
+    let five = with(5, Value::Fixed(2));
+    assert_eq!(five.matches("CREATE_TOKEN_COPY").count(), five.matches("ADD_COUNTERS").count(), "{five}");
 }

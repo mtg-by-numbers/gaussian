@@ -32,7 +32,7 @@ fn a_native_seat_answers_and_the_table_reaches_the_person() {
         return;
     };
     for policy in ["native-fixed", "native-random"] {
-        let s = table::commander_session(r, 5, true, None).unwrap_or_else(|e| panic!("{e}"));
+        let s = table::commander_session(r, table::Seeds::named(5), true, None).unwrap_or_else(|e| panic!("{e}"));
         let mut t = Table::new(s, cfg(policy, true)).unwrap_or_else(|e| panic!("{e}"));
         assert!(
             t.halted().is_none(),
@@ -61,7 +61,7 @@ fn a_native_seat_without_autopay_is_refused_at_build() {
         println!("web_native_seat: SKIP: {}", gx_front::ogram::ABSENT);
         return;
     };
-    let s = table::commander_session(r, 5, false, None).unwrap_or_else(|e| panic!("{e}"));
+    let s = table::commander_session(r, table::Seeds::named(5), false, None).unwrap_or_else(|e| panic!("{e}"));
     let e = match Table::new(s, cfg("native-random", false)) {
         Err(e) => e,
         Ok(_) => panic!("a native-random table was built with autopay off"),

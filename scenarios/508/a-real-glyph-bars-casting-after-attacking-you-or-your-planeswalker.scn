@@ -1,0 +1,100 @@
+# Four seats. A real transformed artifact (Oracle id fcd54631-ea47-49a7-ad5f-9a9a51a815ba, back
+# face) bars each opponent who attacked you or a planeswalker you control this turn from casting
+# spells (CR 508.1, 601.3). An opponent who attacked another opponent can still cast spells; an
+# opponent who attacked you cannot cast spells; and an opponent who attacked your planeswalker
+# cannot cast spells until the permanent leaves the battlefield.
+scenario a-real-glyph-bars-casting-after-attacking-you-or-your-planeswalker
+cites 508.1
+source cr-rule 508.1
+seats 4
+format commander
+tag oracle combat cast prohibition multiplayer
+def "Stand-in Glyph" oracle fcd54631-ea47-49a7-ad5f-9a9a51a815ba
+def "Stand-in Walker" oracle b7ac6e89-941f-4ad9-a437-38ec38ec5263
+def "Field Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Quick Aid" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Blue Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Glyph" as @glyph back-face
+card p1 battlefield "Stand-in Walker" as @pw counter loyalty 4
+card p2 battlefield "Field Bear" as @b2
+card p2 hand "Quick Aid" as @s2
+card p2 battlefield "Blue Island" as @u2
+card p3 battlefield "Field Bear" as @b3
+card p3 hand "Quick Aid" as @s3
+card p3 battlefield "Blue Island" as @u3
+card p4 battlefield "Field Bear" as @b4
+card p4 hand "Quick Aid" as @s4
+card p4 battlefield "Blue Island" as @u4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+# Positive control: p2 attacks p3 (another opponent, not p1) -> p2 can still cast spells!
+p2 attack @b2 p3
+
+[expect]
+attacking @b2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p3 block done
+p2 pass-to p2 main2
+
+[expect]
+castable @s2
+
+[actions]
+# p3 attacks p1 directly -> p3 cannot cast spells in main2.
+p2 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack @b3 p1
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p1 block done
+p3 pass-to p3 main2
+
+[expect]
+not-castable @s3
+
+[actions]
+# p4 attacks p1's planeswalker -> p4 cannot cast spells in main2 while @glyph is on the battlefield.
+p3 pass-to p4 begin-combat
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 attack @b4 @pw
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 block done
+p4 pass-to p4 main2
+
+[expect]
+not-castable @s4
+
+[actions]
+# Once @glyph leaves the battlefield, p4 can cast spells again.
+p4 op DESTROY @glyph
+
+[expect]
+castable @s4

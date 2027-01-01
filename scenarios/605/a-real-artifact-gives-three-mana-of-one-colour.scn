@@ -1,0 +1,28 @@
+# Four seats. An artifact (7132b0ad) gives three mana of one colour, and as much as the greatest mana value among the
+# commanders of its player.
+scenario a-real-artifact-gives-three-mana-of-one-colour
+cites 605.1
+source cr-rule 605.1
+seats 4
+format commander
+tag trigger oracle multiplayer
+def "Card Chair" oracle 7132b0ad-7bab-4379-ad82-a9af289f835e
+def "Card Hill" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Card Chair" as @x
+card p1 hand "Card Hill" as @k
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x ability 4
+
+[expect]
+pool p1 3
+tapped @x
+not-offered activate @x 9

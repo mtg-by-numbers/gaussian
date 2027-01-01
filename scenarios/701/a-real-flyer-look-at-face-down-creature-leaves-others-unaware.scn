@@ -1,0 +1,47 @@
+# Four seats. p3 controls a real flying creature (Oracle id e7ac8c1d-d298-4d57-8e0e-c60c7e61b247)
+# with an activated ability that looks at target face-down creature. p4 controls a hidden
+# face-down creature. p3 activates targeting it during p1's turn: p3 and p4 know it,
+# p1 and p2 do not, and it stays face down (CR 701.20e, 708.5).
+scenario a-real-flyer-look-at-face-down-creature-leaves-others-unaware
+cites 701.20e
+source cr-rule 701.20e
+seats 4
+format commander
+tag effect hidden multiplayer oracle
+def "Sky Scout" oracle e7ac8c1d-d298-4d57-8e0e-c60c7e61b247
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p3 battlefield "Sky Scout" as @scout
+mana p3 {2}{W}
+card p4 battlefield "Plain Cub" as @down face-down
+hide @down
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+face-down @down
+not-known @down p1
+not-known @down p2
+not-known @down p3
+known @down p4
+
+[actions]
+p1 pass
+p2 pass
+p3 activate @scout target @down
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+face-down @down
+not-known @down p1
+not-known @down p2
+known @down p3
+known @down p4

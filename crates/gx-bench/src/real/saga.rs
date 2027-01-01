@@ -14,6 +14,8 @@
 
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::Row;
+use gx_prog::sticker::Sheet;
+use std::collections::BTreeMap;
 
 /// The chapter facts of every row, by card id - 1.
 pub struct Sagas {
@@ -27,6 +29,107 @@ pub struct Sagas {
     any_ahead: bool,
     /// The program's subtype id of `Saga`, `0` when no row has a chapter.
     subtype: u16,
+}
+
+/// The lit numbers of every row's Attraction column (CR 718.1), by card id - 1.
+pub struct Lights {
+    /// The subtype id of `Attraction` (`Program::attraction_subtype`), 0 when no row has lights.
+    pub subtype: u16,
+    lit: Vec<u8>,
+}
+
+impl Lights {
+    /// The lights of `rows` (card id = index + 1), numbering `Attraction` in `st` when a row has some.
+    pub fn of(rows: &[Row], st: &Subtypes) -> Result<Self, String> {
+        let any = rows.iter().any(|r| r.lights != 0);
+        let subtype = if any { st.id("Attraction")? } else { 0 };
+        let lit = rows.iter().map(|r| r.lights).collect();
+        Ok(Self { subtype, lit })
+    }
+
+    /// The lit numbers of card id `card` (`Program::lights`), 0 for none.
+    pub fn of_card(&self, card: u16) -> u8 {
+        let at = usize::from(card).checked_sub(1);
+        at.and_then(|k| self.lit.get(k)).copied().unwrap_or(0)
+    }
+}
+
+/// The sticker sheets of the program and the words of its names (CR 123.2, 123.6a); empty when no row is a sheet.
+#[derive(Default)]
+pub struct Sheets {
+    /// The sheet that each row is, by card id - 1.
+    by_card: Vec<Option<Sheet>>,
+    /// The words of each name by its id, ascending.
+    words: Vec<(u16, Vec<u16>)>,
+    /// Some row counts stickers (`Program::counts_stickers`).
+    pub counted: bool,
+}
+
+impl Sheets {
+    /// The sheets of `rows` (card id = index + 1) and the words of every `(name, id)` of `names`.
+    pub fn of(rows: &[Row], names: Vec<(String, u16)>) -> Self {
+        if rows.iter().all(|r| r.stickers.is_none()) {
+            return Self::default();
+        }
+        // The ids are the program's own: a word is numbered as it is first met.
+        let mut ids: BTreeMap<String, u16> = BTreeMap::new();
+        let mut id = |w: &str| {
+            let next = ids.len() as u16 + 1;
+            *ids.entry(w.to_owned()).or_insert(next)
+        };
+        let sheet = |r: &Row| {
+            let s = r.stickers.as_ref()?;
+            let words = s.names.each_ref().map(|n| {
+                let mut two = gx_prog::sticker::split(n).map(&mut id);
+                [two.next(), two.next()].map(|w| w.unwrap_or(0))
+            });
+            let letters = s.names.each_ref().map(|n| gx_prog::sticker::letters(n));
+            Some(Sheet {
+                words,
+                tickets: s.tickets,
+                letters,
+                sizes: s.sizes,
+            })
+        };
+        let by_card = rows.iter().map(sheet).collect();
+        let split =
+            |(n, at): (String, u16)| (at, gx_prog::sticker::split(&n).map(&mut id).collect());
+        let mut words: Vec<(u16, Vec<u16>)> = names.into_iter().map(split).collect();
+        words.sort_unstable();
+        let counted = rows.iter().any(Row::counts_stickers);
+        Self {
+            by_card,
+            words,
+            counted,
+        }
+    }
+
+    /// Whether some row is a sheet (`Program::has_stickers`).
+    pub fn any(&self) -> bool {
+        !self.by_card.is_empty()
+    }
+
+    /// The sheet that card id `card` is (`Program::sticker_sheet`).
+    pub fn of_card(&self, card: u16) -> Option<&Sheet> {
+        let at = usize::from(card).checked_sub(1)?;
+        self.by_card.get(at)?.as_ref()
+    }
+
+    /// The words of the name with id `name` (`Program::name_words`).
+    pub fn words(&self, name: u32) -> &[u16] {
+        let at = self.words.binary_search_by_key(&name, |x| x.0.into());
+        at.ok()
+            .and_then(|i| self.words.get(i))
+            .map_or(&[], |x| &x.1)
+    }
+
+    /// The name with exactly these words (`Program::name_of`), 0 for none.
+    pub fn name_of(&self, words: &[u16]) -> u32 {
+        self.words
+            .iter()
+            .find(|x| x.1 == words)
+            .map_or(0, |x| x.0.into())
+    }
 }
 
 impl Sagas {

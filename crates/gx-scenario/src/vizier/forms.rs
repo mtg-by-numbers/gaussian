@@ -33,8 +33,13 @@ impl Driver<'_> {
     /// Takes `a` when the suite words it unlike the engine's question;
     /// `false` leaves it to the ordinary answer.
     pub(super) fn answer_form(&mut self, a: &Act) -> Result<bool, Refusal> {
+        if let Act::ChooseMany { by, picks } | Act::ChooseOrdered { by, picks } = a
+            && self.act_with_hand(*by, picks)?
+        {
+            return Ok(true);
+        }
         match a {
-            Act::Choose { by, value } => {
+            Act::Choose { by, value, .. } => {
                 Ok(self.named_defender(*by, value)? || self.named_top_card(*by, value)?)
             }
             Act::ChooseMany {
@@ -44,8 +49,8 @@ impl Driver<'_> {
                 [one] => self.named_top_card(*by, one),
                 _ => Ok(false),
             },
-            Act::ChooseWord { by, word, .. } => match boolean(word) {
-                Some(yes) => Ok(self.pile(*by, yes)? || self.no_outside_card(*by, yes)?),
+            Act::ChooseWord { by, of, word, .. } => match boolean(word) {
+                Some(yes) => Ok(self.pile(*by, yes)? || self.no_outside_card(*by, of, yes)?),
                 None => Ok(false),
             },
             _ => Ok(false),
@@ -122,23 +127,34 @@ impl Driver<'_> {
         Ok(true)
     }
 
-    /// "You may exile it": naming the card looked at, the top of the asked
-    /// player's library, says yes (CR 608.2d).
+    /// "You may exile it" or "may put that card on the bottom" (clash, CR 701.30c):
+    /// naming the card looked at, the top of a player's library, says yes (CR 608.2d).
     fn named_top_card(&mut self, by: usize, value: &Target) -> Result<bool, Refusal> {
-        if self.pending_of(Options::TopCard)?.is_none() {
+        let top_opt = self.pending_of(Options::TopCard)?.is_some();
+        let may = self
+            .pending_choice()?
+            .is_some_and(|p| p.topic == "yesno" && p.ckind == Some(ckind::FLOW));
+        if !top_opt && !may {
             return Ok(false);
         }
         let Target::Object(o) = value else {
             return Ok(false);
         };
-        let Arg::Handle(h) = self.handle(o)? else {
+        // A name that is of no card, as the ability's own, is an answer of another form.
+        let Some(h) = self.handles.get(o).cloned() else {
             return Ok(false);
         };
         let r = self.read()?;
-        if !objects(&r, Zone::Library, by)
-            .first()
-            .is_some_and(|top| top.handles.contains(&h))
-        {
+        let matched = if top_opt {
+            (0..r.seats.len())
+                .filter_map(|s| objects(&r, Zone::Library, s).first())
+                .any(|top| top.handles.contains(&h))
+        } else {
+            objects(&r, Zone::Library, by)
+                .first()
+                .is_some_and(|top| top.handles.contains(&h))
+        };
+        if !matched {
             return Ok(false);
         }
         self.apply(by, Verb::Choose, vec![Arg::Word("yes".into())])?;
@@ -160,7 +176,7 @@ impl Driver<'_> {
     /// which the engine never offers, then the discard (CR 701.48a). A first
     /// `false` of two says nothing to an optional pick from the hand, and with
     /// an empty hand, where nothing is asked, neither boolean does.
-    fn no_outside_card(&mut self, by: usize, yes: bool) -> Result<bool, Refusal> {
+    fn no_outside_card(&mut self, by: usize, of: &str, yes: bool) -> Result<bool, Refusal> {
         let word_by = |a: Option<&Act>| match a {
             Some(Act::ChooseWord { by: b, word, .. }) if *b == by => boolean(word),
             _ => None,
@@ -170,13 +186,30 @@ impl Driver<'_> {
             .at
             .checked_sub(1)
             .and_then(|i| self.case.actions.get(i));
-        let second = word_by(last) == Some(false);
-        let first = !yes && next.is_some() && !second;
+        let before = self
+            .at
+            .checked_sub(2)
+            .and_then(|i| self.case.actions.get(i));
+        let second = word_by(last) == Some(false) && word_by(before) != Some(false);
+        let first = !yes && next.is_some() && word_by(last) != Some(false);
         if !first && !second {
             return Ok(false);
         }
+        // Only a card that says "learn" has these two answers, and only its controller's.
+        let Some(h) = self.handles.get(of).cloned() else {
+            return Ok(false);
+        };
+        let slot = self.eng.handle_slot(&h);
         let p = self.pending_choice()?;
         let r = self.read()?;
+        let theirs = r
+            .zones
+            .iter()
+            .flat_map(|z| &z.2)
+            .any(|o| Some(o.slot) == slot && usize::from(o.controller) == by);
+        if !theirs || !self.eng.learns(&h) {
+            return Ok(false);
+        }
         let hand = objects(&r, Zone::Hand, by);
         match p {
             None => Ok(hand.is_empty() && r.decision.is_some_and(|d| d.1 == "priority")),

@@ -1,0 +1,65 @@
+# CR 107.4e, 106.6: the one land of p1 with mana makes black or green only for a Goblin creature spell. The creature card with
+# one hybrid symbol would be a Goblin, so it is offered and paid with that mana. Without the enchantment it is not.
+scenario a-real-hybrid-creature-made-a-goblin-is-offered-for-goblin-mana
+cites 106.6
+source cr-rule 106.6
+seats 4
+format commander
+tag cost hybrid subtype mana oracle multiplayer
+def "Secret Craft" oracle 2188c03f-11b6-4651-914a-b4fdd59127e3
+def "Empty Claim" oracle 584b15f2-6ae9-413a-8b8d-9244dbea4878
+def "Bog Brute" oracle 0e9864e2-1bb4-4527-b2af-62433a90b669
+
+[setup]
+autopay
+card p1 hand "Secret Craft" as @craft
+mana p1 {2}{U}
+card p1 hand "Empty Claim" as @claim
+card p1 hand "Bog Brute" as @one
+card p1 hand "Bog Brute" as @two
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @craft
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose Goblin
+p1 play @claim
+p1 choose Goblin
+
+[expect]
+offered cast @one
+offered cast @two
+
+[actions]
+p1 cast @one
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @one battlefield
+subtype @one Goblin
+tapped @claim
+not-offered cast @two
+
+[actions]
+p1 op UNTAP @claim
+
+[expect]
+offered cast @two
+
+[actions]
+p1 op DESTROY @craft
+
+[expect]
+not-offered cast @two

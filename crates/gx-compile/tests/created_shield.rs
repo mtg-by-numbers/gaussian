@@ -529,6 +529,13 @@ fn prevent_next_from_chosen_source_compiles_for_all_recipient_shapes() {
     let ts = dis(&layout::compile(&sp, &st).unwrap().ops);
     assert!(ts.contains("SHIELD r0, r") && ts.contains(", #8321"));
 
+    // CR 609.7b: the row can't check again who controls the source.
+    let yours = Filter::Controller(gx_ir::filter::Relation::You);
+    assert_eq!(
+        layout::compile(&spell(vec![eff(yours, None)]), &st).unwrap_err(),
+        "engine:prevent next from chosen source filter"
+    );
+
     let mana = Card {
         types: vec![CardType::Artifact],
         abilities: vec![act(vec![

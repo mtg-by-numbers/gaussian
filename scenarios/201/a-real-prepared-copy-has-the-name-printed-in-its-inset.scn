@@ -1,0 +1,53 @@
+# The copy a prepared permanent makes has the characteristics of its inset, the name too (CR
+# 723.3c), here the name of another real card (Oracle id 64bf8929-f5f2-4d50-8667-13b1d007bcfc), of
+# which two are in graveyards (CR 201.2a). p1 casts the permanent (Oracle id
+# 1bf505a7-292e-4642-83b6-8ff41ebe5d51), which finds nothing, and then the copy: a real enchantment
+# (Oracle id ecf613a7-a3df-4da6-b3db-4626b5ae8df6) deals 4 damage. Four seats.
+scenario a-real-prepared-copy-has-the-name-printed-in-its-inset
+cites 201.2a
+source cr-rule 201.2a
+seats 4
+format commander
+tag name faces copy oracle multiplayer
+def "Ember Scholar" oracle 1bf505a7-292e-4642-83b6-8ff41ebe5d51
+def "Ember Chant" oracle 64bf8929-f5f2-4d50-8667-13b1d007bcfc
+def "Watcher" oracle ecf613a7-a3df-4da6-b3db-4626b5ae8df6
+
+[setup]
+autopay
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{G}{R}{R}{R}{R}{40}
+card p1 hand "Ember Scholar" as @s
+card p3 graveyard "Ember Chant" as @y3
+card p4 graveyard "Ember Chant" as @y4
+card p2 battlefield "Watcher" as @w
+card p1 library "Filler Card" x 14
+card p2 library "Filler Card" x 14
+card p3 library "Filler Card" x 14
+card p4 library "Filler Card" x 14
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+
+[actions]
+p1 cast @s as prepared
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 36
+decision p1 priority

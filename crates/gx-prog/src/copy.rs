@@ -3,14 +3,27 @@
 
 use crate::filter::SUBTYPE_CELLS;
 
-/// Maximum 1-based template id in `CREATE_TOKEN_COPY_EXCEPT`'s 12-bit field.
+/// Maximum 1-based template id in the 12-bit field of [`pack_op`].
 pub const MAX_TEMPLATES: u16 = 0x0FFF;
 /// The patch template that marks a single-faced token (CR 707.8a): a token
 /// copy of an object that is not double-faced, whose copiable values are a
-/// double-faced card's. It never transforms or converts, and a copy of it
-/// takes the mark with the patch chain. Past [`MAX_TEMPLATES`], so it names no
-/// exception.
+/// double-faced card's (or carry a double-faced token's mark). It never
+/// transforms or converts, and a copy of it takes the mark with the patch
+/// chain. Past [`MAX_TEMPLATES`], so it names no exception.
 pub const SINGLE_FACED: u16 = 0xFFFF;
+/// The patch template that marks a double-faced token whose front and back
+/// faces both hold the same copied values (CR 707.8a, 712.6d): a token copy of
+/// a double-faced permanent that is itself a copy, entering front face up.
+/// Which face is up lives in `status::TRANSFORMED` rather than `slot.face`,
+/// and its mana value is its copied face's (never the copied card's front
+/// face, CR 202.3b). Past [`MAX_TEMPLATES`], so it names no exception.
+pub const SAME_FACES: u16 = 0xFFFE;
+/// As [`SAME_FACES`], except the token enters with its back face up
+/// (CR 707.8a, 701.27h): `ZoneMove{Create}` sets `status::TRANSFORMED` on the
+/// new battlefield permanent.
+pub const SAME_FACES_BACK: u16 = 0xFFFD;
+/// No exception's template reaches the marks.
+const _: () = assert!(MAX_TEMPLATES < SAME_FACES_BACK);
 
 /// Bit flags on [`CopyExcept::flags`].
 pub mod flag {
@@ -72,8 +85,12 @@ pub struct CopyExcept {
     pub add_keywords: u64,
     /// The other abilities added to the face's (CR 707.9a).
     pub given: [Given; GIVEN],
+    /// The routine of "when you do", for a permanent that enters as this copy (CR 603.12, 707.9e); 0 for none.
+    pub then: u16,
     /// The name id the copy has (CR 707.9b, 201.2), `0` for the copied name.
     pub name: u32,
+    /// The copy was made by its card's own embalm ability (CR 702.128a).
+    pub embalmed: bool,
 }
 
 impl CopyExcept {
@@ -88,14 +105,19 @@ impl CopyExcept {
         add_supertypes: 0,
         add_keywords: 0,
         given: [Given::None; GIVEN],
+        then: 0,
         name: 0,
+        embalmed: false,
     };
 }
 
-/// Packs `(reg, tapped, template)` into `CREATE_TOKEN_COPY_EXCEPT`'s first operand.
+/// Packs `(reg, tapped, template)` into the first operand of `CREATE_TOKEN_COPY_EXCEPT`, and of
+/// `COPY_STACK_OBJECT_EXCEPT`, whose flag says that new targets may be chosen (CR 707.10c).
 pub const fn pack_op(reg: u8, tapped: bool, template: u16) -> u16 {
     (reg as u16 & 7) | ((tapped as u16) << 3) | ((template & MAX_TEMPLATES) << 4)
 }
+// Each part has its own bits: a later raise of the registers or of the templates breaks the build.
+const _: () = assert!(crate::op::REGS <= 8 && MAX_TEMPLATES == u16::MAX >> 4);
 pub const fn op_reg(a: u16) -> u8 {
     (a & 7) as u8
 }

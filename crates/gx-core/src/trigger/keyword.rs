@@ -15,7 +15,7 @@
 
 use self::l6_kw::{before_entry, reads_keywords};
 use self::part_filter::{on_battlefield, passes_part_filter};
-use crate::exec::pay::{PAY_UNLESS, PAY_WARD};
+use crate::exec::pay::{PAY_SCALE, PAY_UNLESS, PAY_WARD};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Ctx as OpCtx, Mode, Opcode};
 use gx_prog::spell::{Ability, GENERIC, Pips, Spell, Timing};
@@ -28,9 +28,10 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d06_layers::{CeEntry, CeRecord, ChEntry};
 use gx_state::store::d08_triggers::Pending;
+use gx_state::store::d11_copy_faces::Patch;
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, status};
-use gx_view::ce::part::{Op as CeOp, Part, Rel, copy_val, face_down, layer, static_cond};
+use gx_view::ce::part::{Op as CeOp, Part, Rel, copy_val, face_down, layer};
 use gx_view::ce::{self, NO_RECORD};
 use gx_view::chars::{self, kw};
 use gx_view::derive::{Buffer, Program, ViewId};
@@ -119,6 +120,19 @@ pub const fn is_keyword_trigger(ability: u16) -> bool {
 /// `Program::ward_costs` (bits 0..7), not packed in the code.
 const WARD_TABLE: u16 = 0x80;
 
+/// The ability code of a granted ward whose compact code is `code` (CR 702.21a, 613.1f): life in the
+/// codes from [`WARD_LIFE`](gx_view::chars::WARD_LIFE), else mana.
+pub(super) fn granted_ward(code: u16) -> u16 {
+    if code & 0xF0 != u16::from(gx_view::chars::WARD_LIFE) {
+        return WARD_BASE | code;
+    }
+    // Engine point (CR 119.4): wrong, a granted ward that costs life costs as much generic mana.
+    if gx_state::mutant::on("granted-life-ward-costs-mana") {
+        return WARD_BASE | code & 0x0F;
+    }
+    WARD_LIFE_BASE | code & 0x0F
+}
+
 /// Packs a ward mana cost into a [`WARD_BASE`] ability code, whole (CR 702.21a):
 /// the compact form when it round-trips exactly (generic at most 15, at most one
 /// other lane, with count 1), else the index of `pips` in `prog.ward_costs()`.
@@ -202,18 +216,78 @@ const WARD_OPS: [Op; 5] = [
     Op::new(Opcode::Ret, 0, 0, 0, 0),
 ];
 
+/// [`WARD_OPS`] for "ward - pay life equal to this creature's power" (CR 702.21a, 608.2h): the power is read
+/// as the ability resolves, as it last was once the permanent left, and a power below 0 is 0 (CR 107.1b).
+/// ```text
+/// 0: GET r1, ctx.source, #power
+/// 1: MAX r1, r1, #0
+/// 2: PAY_COST r0, #PAY_WARD|PAY_UNLESS|PAY_SCALE|r1, #0
+/// 3: PAY_COST r0, #PAY_WARD|PAY_SCALE|r1|16, #0
+/// 4: JUMP_IF r0, #6
+/// 5: COUNTER ctx.event_a
+/// 6: RET
+/// ```
+const WARD_POWER_OPS: [Op; 7] = {
+    let [ask, pay, _, counter, ret] = WARD_OPS;
+    let scale = PAY_SCALE | 1 << 8;
+    let imm = (Mode::Imm as u8) << 4;
+    [
+        Op::new(
+            Opcode::Get,
+            (Mode::Reg as u8) | ((Mode::Ctx as u8) << 2) | imm,
+            1,
+            OpCtx::Source as u16,
+            gx_prog::filter::prop::POWER as u16,
+        ),
+        Op::new(
+            Opcode::Max,
+            (Mode::Reg as u8) | ((Mode::Reg as u8) << 2) | imm,
+            1,
+            1,
+            0,
+        ),
+        Op {
+            b: ask.b | scale,
+            ..ask
+        },
+        Op {
+            b: pay.b | scale,
+            ..pay
+        },
+        Op::new(
+            Opcode::JumpIf,
+            (Mode::Reg as u8) | ((Mode::Imm as u8) << 2),
+            0,
+            6,
+            0,
+        ),
+        counter,
+        ret,
+    ]
+};
+
 /// Empty routine for a synthetic ward cost-only ability.
 const WARD_COST_OPS: [Op; 1] = [Op::new(Opcode::Ret, 0, 0, 0, 0)];
 
 /// The `Spell` view for a resolving Ward trigger (CR 702.21a).
-pub fn ward_spell(ability: u16) -> Spell<'static> {
+pub fn ward_spell(prog: &dyn Program, ability: u16) -> Spell<'static> {
+    let reads = |l: &gx_prog::spell::Leg| l.kind == gx_prog::spell_legs::LIFE_VALUE;
+    // Engine point (CR 702.21a): wrong, a ward that costs life equal to a power costs none.
+    let of_power = ability & (WARD_MASK | WARD_TABLE) == WARD_LIFE_BASE | WARD_TABLE
+        && ward_cost_ability(prog, ability).is_some_and(|ab| ab.costs.iter().any(reads))
+        && !gx_state::mutant::on("ward-of-power-costs-nothing");
+    let (ops, regs): (&[Op], _) = if of_power {
+        (&WARD_POWER_OPS, 2)
+    } else {
+        (&WARD_OPS, 1)
+    };
     Spell {
         cost: [0; 8],
         additional: [0; 8],
         targets: &[],
-        ops: &WARD_OPS,
+        ops,
         consts: &[],
-        regs: 1,
+        regs,
         timing: Timing::Instant,
         routine: ability,
         modes: 0,
@@ -309,41 +383,54 @@ fn pend<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
 // ([`exalted_attacks_alone`], [`pend_flanking`], CR 702.83a, 702.25a);
 // [`pend`] and the ability codes below are shared with them.
 
-/// The initial layer-0/face-down ward trigger code of `chars` entry `e` before
-/// layer 6 (CR 702.21a, 701.58a, 702.168b): cloaked and disguised face-down
-/// permanents start with ward `{2}`; otherwise returns `Some(code)` only when
-/// the entry's face has printed `kw::WARD`.
-pub(super) fn initial_ward(prog: &dyn Program, e: &ChEntry) -> Result<Option<u16>, StepError> {
+/// The ward trigger codes of `chars` entry `e` before layer 6 (CR 702.21a, 701.58a, 702.168b), put in `out`; how
+/// many: cloaked and disguised face-down permanents start with ward `{2}`, any other with that of each face with
+/// printed `kw::WARD`, of which a merged permanent has several (CR 702.140e).
+pub(super) fn initial_wards(
+    prog: &dyn Program,
+    patches: &[Patch],
+    e: &ChEntry,
+    out: &mut [u16],
+) -> Result<usize, StepError> {
     let face = copy_val::face(e.copy);
+    let mut n = 0;
+    let mut put = |code: Option<u16>| -> Result<(), StepError> {
+        let dst = out.get_mut(n).zip(code);
+        let (dst, code) = dst.ok_or_else(|| super::step_error(TrigError::Full))?;
+        (*dst, n) = (code, n + 1);
+        Ok(())
+    };
     if face & copy_val::PROFILE != 0 {
         let profile = face & !copy_val::PROFILE;
-        if profile != face_down::CLOAK && profile != face_down::DISGUISE {
-            return Ok(None);
+        if profile == face_down::CLOAK || profile == face_down::DISGUISE {
+            let mut p = [0u8; 8];
+            if let Some(g) = p.get_mut(GENERIC) {
+                *g = 2;
+            }
+            put(encode_ward(prog, p))?;
         }
-        let mut p = [0u8; 8];
-        if let Some(g) = p.get_mut(GENERIC) {
-            *g = 2;
+        return Ok(n);
+    }
+    for (card, face) in chars::value_faces(prog, patches, e.copy) {
+        if prog.face(card, face).keywords & kw::WARD == 0 {
+            continue;
         }
-        return Ok(encode_ward(prog, p));
+        // CR 702.21a, 119.4: "ward - pay N life" carries N, not a mana cost.
+        let life = prog.ward_life(card, face);
+        put(if matches!(life, 1..=15 | 0x80..) {
+            Some(WARD_LIFE_BASE | u16::from(life))
+        } else {
+            encode_ward(prog, prog.ward_cost(card, face))
+        })?;
     }
-    let card = copy_val::card(e.copy);
-    if prog.face(card, face).keywords & kw::WARD == 0 {
-        return Ok(None);
-    }
-    // CR 702.21a, 119.4: "ward - pay N life" carries N, not a mana cost.
-    let n = prog.ward_life(card, face);
-    if matches!(n, 1..=15 | 0x80..) {
-        return Ok(Some(WARD_LIFE_BASE | u16::from(n)));
-    }
-    let Some(ab) = encode_ward(prog, prog.ward_cost(card, face)) else {
-        return Err(super::step_error(TrigError::Full));
-    };
-    Ok(Some(ab))
+    Ok(n)
 }
 
 /// Borrowed store and derived views for the keyword-instance reader
 /// ([`instances`]), which replays a layer-6 entry against one object.
 pub(crate) struct WardRead<'a> {
+    /// The store's regions, whole: a static's condition may read any of them (CR 611.3a).
+    pub(crate) facts: gx_view::derive::Facts<'a>,
     /// The store's slot records.
     pub(crate) slots: &'a [Slot],
     /// The counter spill pool: keyword counters (CR 122.1b) live there.
@@ -355,9 +442,26 @@ pub(crate) struct WardRead<'a> {
     pub(crate) locked: &'a [u32],
     pub(crate) v: &'a gx_view::derive::View<'a>,
     pub(crate) prog: &'a dyn Program,
-    /// The seat records: a `CITYS_BLESSING` static's designation is read
-    /// from its controller's (CR 702.131c).
-    pub(crate) seats: &'a [gx_state::store::d01_store_identity_zones::Seat],
+}
+
+impl<'a> WardRead<'a> {
+    /// The reader over `facts` and the committed views `v` of them.
+    pub(crate) fn new(
+        facts: gx_view::derive::Facts<'a>,
+        v: &'a gx_view::derive::View<'a>,
+        prog: &'a dyn Program,
+    ) -> Self {
+        Self {
+            slots: facts.slots,
+            spill: facts.counter_spill,
+            choices: (&facts).into(),
+            ce_recs: facts.ce,
+            locked: facts.locked,
+            facts,
+            v,
+            prog,
+        }
+    }
 }
 
 /// Whether multi-part static `ce_e` already started in a layer before layer 6
@@ -375,17 +479,13 @@ enum ScopeCheck {
     Test(u8),
 }
 
-/// Whether a seat-gated static condition (`CITYS_BLESSING`, `HAS_DESIGNATION`, `MAX_SPEED`) of
-/// entry `e`, whose source is `src`, holds for its controller (CR 702.131c, 702.195b, 702.178a,
-/// 702.179e).
-fn seat_cond_ok(rd: &WardRead<'_>, src: &ChEntry, e: &CeEntry) -> bool {
-    let seat = rd.seats.get(usize::from(src.controller()));
-    if e.reserve as u8 == static_cond::MAX_SPEED {
-        return seat.is_some_and(|s| s.speed >= 4);
-    }
-    let face = (copy_val::card(src.copy), copy_val::face(src.copy));
-    let held = seat.map_or(0, |s| s.designations);
-    ce::designation_gate(rd.prog, e, face, held) != Some(false)
+/// Whether the condition of static `e` holds, asked of the one reader of a static's condition over the
+/// committed views: a static whose condition fails gives nothing and takes nothing (CR 611.3a).
+fn works(rd: &WardRead<'_>, e: &CeEntry) -> bool {
+    e.reserve == 0
+        || chars::entered::exists(&rd.facts, rd.prog, rd.v, e)
+        // Engine point (CR 611.3a, wrong): the condition is not asked.
+        || gx_state::mutant::on("keyword-count-skips-a-condition")
 }
 
 /// Evaluates the static-source side of `ce_e` against `si`: resolves the
@@ -405,7 +505,7 @@ fn static_scope(
     let Some(src_ch) = chars::get(rd.v, src) else {
         return ScopeCheck::Miss;
     };
-    if !seat_cond_ok(rd, &src_ch, ce_e) {
+    if !works(rd, ce_e) {
         return ScopeCheck::Miss;
     }
     if (stripped.contains(&(src as u16))
@@ -692,6 +792,18 @@ pub(super) fn ward_on<
         let Some(e) = chars::get(&cx.d.view(), si) else {
             continue;
         };
+        // CR 101.2, 603.2: a permanent can say that the ward abilities of others don't trigger. Engine point: they do.
+        if !gx_state::mutant::on("silenced-ward-triggers")
+            && crate::control::player_rules::names_object(
+                cx.env.derive.prog,
+                cx.g,
+                &cx.d.view(),
+                gx_prog::player_rule::kind::NO_WARD_TRIGGERS,
+                si,
+            )
+        {
+            continue;
+        }
         // The layer-6 steps of the real `chars` walk (CR 613.1f, 613.6, 613.8a):
         // the trace holds the characteristics the walk had when each entry
         // applied, so no replay of the entries is needed (#1577, #1578). One

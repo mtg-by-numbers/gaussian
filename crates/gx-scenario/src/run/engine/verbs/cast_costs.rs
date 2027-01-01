@@ -14,6 +14,7 @@ use gx_prog::spell::{Leg, leg};
 use gx_prog::spell_legs;
 use gx_state::event::{facet, verify};
 use gx_state::store::ObjRef;
+use gx_state::store::d04_control_stack::FrameChoose;
 use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_view::derive::Program;
@@ -23,8 +24,6 @@ const FLAGS: usize = core::mem::offset_of!(CastFrame, flags);
 const CURSOR: usize = core::mem::offset_of!(CastFrame, cursor);
 const ADDL_AT: usize = core::mem::offset_of!(CastFrame, plan) + 18;
 const SEAT_FLAGS: usize = core::mem::offset_of!(SeatHeader, flags);
-const CHOICE_ASKED: u16 = 1 << 14;
-const CHOICE_MANA: u16 = 1 << 15;
 /// `gx_core::control::cast::origin::RETRACE` (CR 702.81a).
 const RETRACE_CAST_AS: u8 = 21;
 /// `gx_core::control::cast::origin::JUMP_START` (CR 702.133a).
@@ -34,11 +33,33 @@ const ESCAPE_CAST_AS: u8 = 25;
 type CostPick<'a> = (&'a str, u32);
 type PendingCast = (u16, u8, u8, u8, u16);
 
+/// Whether an object that a cast names as `kind` pays a part of kind `leg`.
+fn pays(kind: &str, leg: u8) -> bool {
+    match kind {
+        "sacrifice" => matches!(leg, leg::SACRIFICE | spell_legs::BEHOLD | leg::TAP_UNTAPPED),
+        "discard" => leg == leg::DISCARD,
+        "exile" => matches!(gx_prog::part::of(leg).to, gx_prog::part::To::Exile),
+        _ => false,
+    }
+}
+
 /// The frame at `at`, or the cast or activation it pays when it is the pick list of one of its
 /// cost parts, which lies over it (CR 601.2h).
 pub(super) fn paying(frames: &[u8], used: u16, at: u16) -> Option<FrameRef> {
     let f = frame_at(frames, used, at)?;
-    several::paid_by(frames, used, f).or(Some(f))
+    let paid = several::paid_by(frames, used, f).or_else(|| cast_by_power(frames, used, f));
+    paid.or(Some(f))
+}
+
+/// The cast one part of whose cost taps the creatures picked in the list `f` for their total power
+/// (CR 702.194a).
+fn cast_by_power(frames: &[u8], used: u16, f: FrameRef) -> Option<FrameRef> {
+    let dest = usize::from(f.at) + core::mem::offset_of!(FrameChoose, dest);
+    let dest = [*frames.get(dest)?, *frames.get(dest + 1)?];
+    (f.kind == FrameKind::Choose)
+        .then(|| frame_at(frames, used, u16::from_le_bytes(dest)))
+        .flatten()
+        .filter(|c| c.kind == FrameKind::Cast && c.pc == cast::stage::COSTS)
 }
 
 /// Whether `a` carries any `sacrifice`, `discard`, `exile` or `cost-mana` arg.
@@ -54,7 +75,7 @@ pub(super) fn strip_self_costs(legs: &[Leg], source: u32, costs: &mut Vec<(&str,
         let want = match l.kind {
             leg::SACRIFICE_SELF => "sacrifice",
             spell_legs::MOVE_SELF_EXILE => "exile",
-            spell_legs::MOVE_SELF => "move",
+            spell_legs::MOVE_SELF | spell_legs::MOVE_SELF_BOTTOM => "move",
             _ => continue,
         };
         if let Some(pos) = costs.iter().position(|&(k, s)| k == want && s == source) {
@@ -201,6 +222,17 @@ impl<G: Layout> Game<G> {
         res
     }
 
+    /// What is paid comes after the targets: "one or two target creatures" is closed with one (CR 601.2c).
+    fn close_targets(&mut self, a: &Action) -> Result<u32, Refusal> {
+        let open = self.pending()?.is_some_and(|d| d.topic == Topic::Target)
+            && self.listed(code(class::DONE, 0))?;
+        if open {
+            self.answer(a, Answer::done())
+        } else {
+            Ok(0)
+        }
+    }
+
     fn drive_cast_costs(
         &mut self,
         a: &Action,
@@ -214,12 +246,10 @@ impl<G: Layout> Game<G> {
             .unwrap_or(rest.len());
         let mut n = self.answer(a, *verb)?;
         if self.cast_choice_pending()? {
-            let pick = if costs.iter().any(|(k, _)| *k == "sacrifice") {
-                Some(0)
-            } else {
-                cost_mana.then_some(1)
-            };
-            if let Some(v) = pick {
+            let named = costs.first().map(|(k, _)| *k);
+            if (named.is_some() || cost_mana)
+                && let Some(v) = self.cost_way(named)?
+            {
                 n += self.answer(a, Answer::of(Kind::Announce, code(class::CHOOSE, v)))?;
             }
         }
@@ -227,6 +257,9 @@ impl<G: Layout> Game<G> {
             n += self.answer(a, ans)?;
         }
         let mut paid = costs.is_empty();
+        if !paid {
+            n += self.close_targets(a)?;
+        }
         if !paid && self.cast_cost_leg_pending()?.is_some() {
             n += self.pay_cast_costs(a, costs)?;
             paid = true;
@@ -371,6 +404,15 @@ impl<G: Layout> Game<G> {
         pause
     }
 
+    pub(in crate::run::engine) fn autopay(&mut self) -> bool {
+        self.g
+            .regions()
+            .header
+            .seat_fields
+            .get(SEAT_FLAGS)
+            .is_some_and(|&b| b & verify::AUTOPAY != 0)
+    }
+
     pub(in crate::run::engine) fn set_autopay(&mut self, on: bool) {
         if let Some(b) = self.g.regions().header.seat_fields.get_mut(SEAT_FLAGS) {
             *b = if on {
@@ -405,14 +447,33 @@ impl<G: Layout> Game<G> {
         }))
     }
 
-    fn cast_choice_pending(&mut self) -> Result<bool, Refusal> {
+    pub(in crate::run::engine) fn cast_choice_pending(&mut self) -> Result<bool, Refusal> {
         let Some((card, face, _, fl, addl)) = self.pending_cast_info(cast::stage::ANNOUNCE)? else {
             return Ok(false);
         };
         let recs = self.prog.casting(card, face);
         let alt = fl & (cast::flag::FREE | cast::flag::ALT_ASKED) == 0
             && recs.iter().any(|c| c.alternative());
-        Ok(addl & CHOICE_ASKED == 0 && !alt && recs.iter().any(|c| c.choice()))
+        let said = cast::way_of(addl) != cast::UNSAID;
+        Ok(!said && !alt && cast::nth_way(recs, 0).is_some())
+    }
+
+    /// Of the cost choice that the cast asks for, the way that the object named as `kind` pays, or with none
+    /// named the first that takes no object.
+    pub(in crate::run::engine) fn cost_way(
+        &mut self,
+        kind: Option<&str>,
+    ) -> Result<Option<u32>, Refusal> {
+        let Some((card, face, ..)) = self.pending_cast_info(cast::stage::ANNOUNCE)? else {
+            return Ok(None);
+        };
+        let ways = self.prog.casting(card, face).iter().filter(|c| c.choice());
+        let mut legs = ways.map(|c| c.alt);
+        let way = match kind {
+            Some(k) => legs.position(|l| pays(k, l.kind)),
+            None => legs.position(|l| !l.part().picked()),
+        };
+        Ok(way.map(|w| w as u32))
     }
 
     fn cast_cost_leg_pending(&mut self) -> Result<Option<u8>, Refusal> {
@@ -434,7 +495,6 @@ impl<G: Layout> Game<G> {
                 .find(|c| c.alternative() && c.alt.kind == leg::TAP_UNTAPPED)
                 .map(|c| c.alt.kind));
         }
-        let sac = addl & (CHOICE_ASKED | CHOICE_MANA) == CHOICE_ASKED;
         let kick = recs
             .iter()
             .filter(|c| c.kicker())
@@ -443,8 +503,16 @@ impl<G: Layout> Game<G> {
             .find(|(i, c)| addl & casting::kick::bit(*i) != 0 && c.alt.kind == leg::SACRIFICE);
         let add = recs
             .iter()
-            .find(|c| (c.flags & cflag::ADDITIONAL != 0 || (sac && c.choice())) && c.alt.kind != 0);
-        Ok(kick.map(|(_, c)| c).or(add).map(|c| c.alt.kind))
+            .filter(|c| c.flags & cflag::ADDITIONAL != 0)
+            .copied()
+            .chain(cast::nth_way(recs, cast::way_of(addl)))
+            .find(|c| c.alt.kind != 0);
+        // What asks here and is no part of the card's own is an escape it was given (CR 113.10, 702.138a).
+        let given = spell_legs::EXILE_FROM_GRAVEYARD;
+        Ok(kick
+            .map(|(_, c)| *c)
+            .or(add)
+            .map_or(Some(given), |c| Some(c.alt.kind)))
     }
 
     fn pay_cast_costs(&mut self, a: &Action, costs: &[CostPick<'_>]) -> Result<u32, Refusal> {
@@ -453,18 +521,7 @@ impl<G: Layout> Game<G> {
             let Some(lk) = self.cast_cost_leg_pending()? else {
                 return Err(refused("cast has no pending cost choice"));
             };
-            let ok = match kind {
-                "sacrifice" => {
-                    matches!(lk, leg::SACRIFICE | spell_legs::BEHOLD | leg::TAP_UNTAPPED)
-                }
-                "discard" => lk == leg::DISCARD,
-                "exile" => matches!(
-                    lk,
-                    spell_legs::EXILE_FROM_GRAVEYARD | spell_legs::EXILE_GY_X
-                ),
-                _ => false,
-            };
-            if !ok {
+            if !pays(kind, lk) {
                 return Err(refused(format!(
                     "cast cost {kind} does not match pending leg"
                 )));
@@ -520,5 +577,20 @@ impl<G: Layout> Game<G> {
             (FrameKind::Cast, cast::stage::MANA) => !costs_only,
             _ => false,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exile_cost_leg_matches_any_exile_part() {
+        assert!(pays("exile", spell_legs::EXILE_FROM_GRAVEYARD));
+        assert!(pays("exile", spell_legs::EXILE_GY_X));
+        assert!(pays("exile", spell_legs::EXILE_FROM_HAND));
+        assert!(pays("exile", spell_legs::CRAFT_EXILE));
+        assert!(!pays("exile", leg::SACRIFICE));
+        assert!(!pays("exile", leg::DISCARD));
     }
 }

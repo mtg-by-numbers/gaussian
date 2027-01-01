@@ -28,14 +28,15 @@ fn compiled(effects: Vec<Effect>) -> Result<Vec<u8>, String> {
     compile(&body, &Subtypes::default()).map(|c| c.ops.iter().map(|o| o.opcode).collect())
 }
 
-/// CR 603.7a, 610.3: the exile, then a delayed record naming it.
+/// CR 603.7a, 610.3: the exile, then a delayed record of what it moved.
 #[test]
 fn the_exile_makes_one_delayed_record() {
     let ops = compiled(vec![exile(ObjRef::Target(0)), back(ObjSet::Moved(0), true)])
         .expect("the pair compiles");
     let count = |x: Opcode| ops.iter().filter(|&&o| o == x as u8).count();
     assert_eq!(count(Opcode::Exile), 1);
-    assert_eq!(count(Opcode::Link), 1);
+    // CR 713.8c: every card the exile makes is held.
+    assert_eq!(count(Opcode::CollectNext), 1);
     assert_eq!(count(Opcode::Delay), 1);
 }
 
@@ -95,7 +96,7 @@ fn a_return_of_anything_else_refuses() {
 /// expiry, held creating targets, held moved objects, and named event targets.
 #[test]
 fn generic_immediate_delayed_triggers_compile() {
-    use gx_ir::ability::{DelayedTrigger, Step, TriggerEvent};
+    use gx_ir::ability::{DelayedTrigger, Followed, Step, TriggerEvent};
     use gx_ir::effect::{Counter, Players, Target, TargetKind};
     use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Zone};
     use gx_ir::value::Value;
@@ -121,6 +122,10 @@ fn generic_immediate_delayed_triggers_compile() {
             next: true,
             hold,
             player: None,
+            number: None,
+            first: false,
+            waits: None,
+            combat: false,
         }))
     };
     let check = |targets: Vec<Target>, effects: Vec<Effect>| -> (Vec<Opcode>, u16, u8) {
@@ -152,7 +157,7 @@ fn generic_immediate_delayed_triggers_compile() {
     let (ops, key, tgts) = check(vec![tgt.clone()], vec![exile(ObjRef::Target(0)), dt(upk_you, ret_ctr, None, Some(ObjSet::Moved(0)))]);
     assert!(ops.contains(&Opcode::MoveSet) && delayed::held_of(key) == Some(0) && tgts == 1);
 
-    let (ops, key, tgts) = check(vec![tgt], vec![dt(TriggerEvent::Leaves(Filter::Any), draw, Some(0), None)]);
+    let (ops, key, tgts) = check(vec![tgt], vec![dt(TriggerEvent::Leaves(Filter::Any), draw, Some(Followed::Target(0)), None)]);
     assert!(ops.contains(&Opcode::Link) && key == delayed::key(false, true, true) && tgts == 1);
 }
 
@@ -167,7 +172,7 @@ fn source_and_zone_exiles_make_next_end_step_delayed_records() {
         .expect("source exile + next-end-step return compiles");
     let count = |ops: &[u8], x: Opcode| ops.iter().filter(|&&o| o == x as u8).count();
     assert_eq!(count(&src_ops, Opcode::Exile), 1);
-    assert_eq!(count(&src_ops, Opcode::Link), 1);
+    assert_eq!(count(&src_ops, Opcode::CollectNext), 1);
     assert_eq!(count(&src_ops, Opcode::Delay), 1);
 
     let zone = ObjSet::Zone {

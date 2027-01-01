@@ -5,7 +5,7 @@
 //! is divided: one `Choose` decision of the activator per chosen target, at
 //! least 1 each, the last taking what is left (the bounds are a spell's,
 //! [`share_bounds`]). Each share is written to the stack object's `choices` run
-//! as a spell's is, and resolution reads it back (`TARGET_SHARE`, CR 608.2b).
+//! as a spell's is (over a run word, one for each pick: `cast::divide`), and resolution reads it back (`TARGET_SHARE`, CR 608.2b).
 //!
 //! Cost: an ability whose `divide` is 0 pays one compare after its targets.
 //!
@@ -16,7 +16,7 @@ use gx_state::event::{Event, EventKind as K, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
-use super::super::cast::{announce, modes, share_of};
+use super::super::cast::{announce, divide, share_of};
 use super::{CURSOR, SEAT, stage, targets};
 use crate::control::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, arg_of, class, class_of, code};
@@ -31,7 +31,7 @@ fn next<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Option<usize> {
     let o = targets::stack_obj(cx, f);
     let prog = cx.env.derive.prog;
-    modes::divided(cx.g, prog, &ab.effect, o, false).next_from(from)
+    divide::next(cx.g, (prog, false), &ab.effect, o, from)
 }
 
 /// The stage after the targets (CR 602.2b): the first share when the ability
@@ -91,8 +91,9 @@ fn bounds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(usize, u16, u16), StepError> {
     let at = f.at as usize;
     let i = cx.read(at + CURSOR, 1) as usize;
-    let total = ab.effect.divide;
     let o = targets::stack_obj(cx, f);
+    let seat = cx.read(at + SEAT, 1) as u8;
+    let total = divide::total(cx, (&ab.effect, true), (o, seat), Some(at))?;
     let prog = cx.env.derive.prog;
     let (lo, hi) = announce::share_bounds(cx.g, prog, o, &ab.effect, (i, total));
     // Wrong engine (point `activate-share-may-be-zero`): a share of 0 is offered.
@@ -142,9 +143,11 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return Err(StepError::OutOfRange);
     }
     let o = targets::stack_obj(cx, f);
+    let prog = cx.env.derive.prog;
+    let end = divide::end(cx.g, prog, &ab.effect, o);
     // Wrong engine (point `activate-share-dropped`): the share is never written.
     if gx_state::mutant::on("activate-share-dropped") {
-        let n = next(cx, f, ab, i + 1).unwrap_or(ab.effect.targets.len().min(8));
+        let n = next(cx, f, ab, i + 1).unwrap_or(end);
         return cx.set(f.at as usize + CURSOR, 1, n as u64);
     }
     // Two shares a word: keep the other half (target i ^ 1).
@@ -155,13 +158,13 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     } else {
         v | other << 16
     };
-    let words = announce::choice_words(&ab.effect);
+    let words = divide::words(cx.g, prog, &ab.effect, o);
     let b = cx.batch()?;
     let ev = Event::new(K::StackWord, b)
         .with_a(o.to_u32())
         .with_b(word)
         .with_c(stack_word::c(stack_word::CHOICES, w as u8, words));
     cx.emit_with(&ev, &[])?;
-    let next = next(cx, f, ab, i + 1).unwrap_or(ab.effect.targets.len().min(8));
+    let next = next(cx, f, ab, i + 1).unwrap_or(end);
     cx.set(f.at as usize + CURSOR, 1, next as u64)
 }

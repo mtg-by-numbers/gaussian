@@ -1,0 +1,112 @@
+# Four seats. 883ad210-917b-40e6-8682-31d6eb3ed12a has four extra creature types in every
+# zone (CR 604.3a, 205.3m) and counts as any open role of its controller's party (CR 700.8).
+# Alone, attacking p2 drains p2 for 1 and creates 1 Treasure; with a Cleric, Rogue and
+# Warrior beside it (an opponent's Wizard ignored), attacking p3 drains p3 for 4 and
+# creates 4 Treasures.
+scenario a-real-party-boss-drains-defending-player-and-makes-treasures-for-its-party
+cites 604.3a
+source cr-rule 604.3a
+seats 4
+format commander
+tag cda subtype party combat oracle
+def "Party Boss" oracle 883ad210-917b-40e6-8682-31d6eb3ed12a
+def "Fox Healer" oracle 2281ab3f-fad7-4b42-9621-5c35fec4c0f6
+def "Shade Stalker" oracle 16616aa2-5490-4fab-9de4-f37ca8c8be08
+def "Red Raider" oracle 10bc98b0-3fdc-46d1-8d3b-6d160e9dd62f
+def "Sky Mage" oracle 105aea98-8eb9-4fb2-a0cb-7c7513317c5b
+
+[setup]
+card p1 battlefield "Party Boss" as @boss
+card p1 hand "Party Boss" as @held
+card p1 graveyard "Party Boss" as @gy
+card p1 library "Party Boss" as @lib
+card p2 battlefield "Party Boss" as @p2_boss
+card p2 battlefield "Fox Healer" as @p2_cleric
+card p2 battlefield "Shade Stalker" as @p2_rogue
+card p2 battlefield "Red Raider" as @p2_warrior
+card p3 battlefield "Sky Mage" as @p3_wiz
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[expect]
+subtype @boss Orc
+subtype @boss Cleric
+subtype @boss Rogue
+subtype @boss Warrior
+subtype @boss Wizard
+subtype @held Cleric
+subtype @gy Rogue
+subtype @lib Wizard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @boss p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 39
+life p3 40
+count p1 battlefield 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @p2_boss p3
+p2 attack done
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p3 36
+count p2 battlefield 8

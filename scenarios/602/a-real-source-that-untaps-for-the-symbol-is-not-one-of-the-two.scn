@@ -1,0 +1,28 @@
+# 59a6cb4e: the source and one other blue creature are tapped. That is one too few.
+scenario a-real-source-that-untaps-for-the-symbol-is-not-one-of-the-two
+cites 602.2b 107.6
+source cr-rule 602.2b
+seats 4
+format commander
+tag cost oracle multiplayer
+def "Card A" oracle 59a6cb4e-1646-42b5-b482-da641c0f7f6f
+def "Card B" oracle 0056e07b-416b-487e-9e6c-3697db402dd4
+def "Card C" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+def "Card D" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card A" as @c tapped
+card p1 battlefield "Card C" as @x tapped
+card p1 battlefield "Card B" as @r tapped
+card p2 battlefield "Card D" as @t
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+mana p1 {U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+[expect]
+not-offered activate @c 1

@@ -1,0 +1,59 @@
+# CR 509.1g, 509.1h, 506.4: at the end of combat the blocker and what it blocked go, also once they left combat; the attacker nobody blocked and the
+# creature that stayed home stay.
+scenario a-real-enchantment-destroys-all-that-blocked-or-were-blocked-this-turn
+cites 509.1h
+source cr-rule 509.1h
+seats 4
+format commander
+tag combat trigger oracle multiplayer
+def "Stroke" oracle a8127c04-f67f-4780-86bf-bb24480ec51a
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Wall" oracle cd4cadb4-3156-49bd-b36e-12ba5c85938b
+
+[setup]
+card p3 battlefield "Stroke" as @s
+card p1 battlefield "Bear" as @a
+card p1 battlefield "Bear" as @free
+card p2 battlefield "Wall" as @w
+card p1 battlefield "Bear" as @still
+card p2 battlefield "Wall" as @left
+card p2 battlefield "Bear" as @home
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @free p2
+p1 attack @still p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @w @a
+p2 block @left @still
+p2 block done
+p1 op REMOVE_FROM_COMBAT @a
+p1 op DESTROY @left
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+zone @w graveyard
+zone @still graveyard
+zone @left graveyard
+life p2 38
+zone @free battlefield
+zone @home battlefield

@@ -1,0 +1,35 @@
+# Four seats. An attack trigger of an Equipment asks for the player whose life total is highest
+# (CR 508.3a): p2 has 45 and p4 has 46. Another one is on the creature that attacks p4: one trigger.
+scenario a-real-attack-on-a-player-without-the-most-life-makes-no-angel
+cites 508.3a
+source cr-rule 508.3a
+seats 4
+format commander
+tag combat attack trigger oracle multiplayer
+def "Grave Blade" oracle 14a19102-00ed-4425-8837-1d05bc7ad8ba
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Field Hound" as @a
+card p1 battlefield "Grave Blade" attached @a as @blade
+card p1 battlefield "Field Hound" as @b
+card p1 battlefield "Grave Blade" attached @b as @blade2
+life p2 45
+life p4 46
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p4
+
+[expect]
+events TriggerPend 1

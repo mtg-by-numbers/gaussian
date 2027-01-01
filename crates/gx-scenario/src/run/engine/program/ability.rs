@@ -9,7 +9,7 @@
 
 use super::super::mutant::Mutation;
 use super::{Ids, ScenarioProgram, pips, regs_of, routine, words};
-use crate::dsl::{Activated, Def, LegWord, Triggered};
+use crate::dsl::{Activated, Def, FilterWords, LegWord, Triggered};
 use gx_prog::filter::Filter;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{
@@ -81,65 +81,26 @@ pub(super) mod counters {
 /// source or recipient object (`gx-core::trigger::dmgtrig::subject`).
 fn carries_group(on: On) -> bool {
     match on {
-        On::Enter
-        | On::Die
-        | On::Leave
-        | On::LeaveToExile
-        | On::LeaveToHand
-        | On::ToGraveyard
-        | On::Attacks
-        | On::Blocks
-        | On::Tapped
-        | On::Untapped
-        | On::Cast
-        | On::CopiesSpell
-        | On::Discard
-        | On::Transforms
-        | On::TurnedFaceUp
-        | On::Countered
-        | On::PhasesOut
-        | On::PhasesIn
-        | On::BecomesMonstrous
-        | On::Connives
-        | On::Explores
-        | On::Exploits
-        | On::Fights
-        | On::Exerts
-        | On::Crewed
-        | On::Sacrifice
-        | On::LeaveGraveyard
-        | On::Damage
-        | On::BecomesTarget
-        | On::Unattached
-        | On::ControlChange
-        | On::CreatesToken
-        | On::PlaysLand
-        | On::Counter(_) => true,
-        On::Step(_)
-        | On::Draw
-        | On::GainLife
-        | On::LoseLife
-        | On::ManifestDread
-        | On::RingTempts
-        | On::CommitsCrime
-        | On::Expend(_)
-        | On::Dilemma
-        | On::Scries
-        | On::Surveils
-        | On::Amasses
-        | On::GetsEnergy
-        | On::Room
-        | On::Unlock
-        | On::FullyUnlock
-        | On::ExertAttack
-        | On::Unblocked
-        | On::BlockersDeclared
-        | On::ClassLevel
-        | On::DayNightChanges
-        | On::PlayerLoses
-        | On::DamagePrevented
-        | On::State
-        | On::Chapter => false,
+        On::Enter | On::Die | On::Leave | On::LeaveAlive | On::ToExile(_) => true,
+        On::LeaveToHand | On::LeaveToCommand | On::ToHand(_) | On::ToLibrary(_) => true,
+        On::ToGraveyard | On::Attacks | On::EntersAttacking | On::Blocks => true,
+        On::Tapped | On::Untapped => true,
+        On::Cast | On::CopiesSpell | On::Discard | On::Mills | On::Transforms => true,
+        On::Mutates | On::TurnedFaceUp | On::Plotted | On::Countered | On::PhasesOut => true,
+        On::PhasesIn | On::BecomesMonstrous | On::Connives | On::Explores => true,
+        On::Exploits | On::Fights | On::Exerts | On::Crewed | On::Sacrifice => true,
+        On::LeaveGraveyard | On::Damage | On::BecomesTarget | On::PlayerBecomesTarget => true,
+        On::Activated(_) | On::Unattached | On::Attached | On::ObjectActs(_) => true,
+        On::Designated(_) | On::ControlChange | On::CreatesToken | On::PlaysLand => true,
+        On::PlaysLandFrom(_) | On::Counter(_) => true,
+        On::Step(_) | On::Draw | On::GainLife | On::LoseLife | On::ManifestDread => false,
+        On::RingTempts | On::CommitsCrime | On::Expend(_) | On::Dilemma | On::Scries => false,
+        On::Surveils | On::Proliferates | On::Acts(_) | On::CompletesDungeon => false,
+        On::Shuffles | On::WinsFlip | On::RollsDie | On::Amasses | On::GetsEnergy => false,
+        On::Room | On::OpeningHand(_) | On::Unlock | On::FullyUnlock => false,
+        On::ExertAttack | On::Unblocked | On::BlockersDeclared | On::ClassLevel => false,
+        On::DayNightChanges | On::PlayerLoses | On::DamagePrevented => false,
+        On::State | On::Chapter => false,
     }
 }
 
@@ -228,11 +189,11 @@ fn discard_filter_refused(t: &Triggered) -> Result<(), String> {
 }
 
 /// CR 702.29c: "when you cycle this card" hears only a cycled discard; CR 603.6a:
-/// "enters from a graveyard" hears only a move out of one.
+/// "enters from a graveyard" hears only a move out of the zone its filter names.
 fn cycle_bit(word: &str) -> u8 {
     match word {
         "cycle" => this::CYCLE,
-        "enters-from-graveyard" => this::FROM_GRAVEYARD,
+        "enters-from-graveyard" => this::FROM_ZONE,
         _ => 0,
     }
 }
@@ -245,6 +206,23 @@ fn copy_lost(text: &str, m: Mutation) -> String {
             .replace("COPY_STACK_OBJECT_SAME r1, r0, ctx.controller", "RET")
             .replace("COPY_STACK_OBJECT r1, r0, ctx.controller", "RET"),
         false => text.to_string(),
+    }
+}
+
+/// The filter over a row's subject (CR 109.2, 603.2), with the zone it names: the graveyard an object
+/// entered from (CR 603.6a), else the battlefield.
+fn row_filter(t: &Triggered, on: On, ids: &mut Ids, mutation: Mutation) -> Result<Filter, String> {
+    let from_yard = t.on == "enters-from-graveyard";
+    let zone = match on {
+        _ if from_yard => zone_bit::GRAVEYARD,
+        // An Oracle-lowered becomes-a-target row names no zone; the row's own battlefield test narrows it.
+        On::BecomesTarget => 0,
+        _ => zone_bit::BATTLEFIELD,
+    };
+    match &t.filter {
+        Some(fw) => words::words_filter(fw, zone, ids, mutation),
+        None if from_yard => words::words_filter(&FilterWords::default(), zone, ids, mutation),
+        None => Ok(Filter::ANY),
     }
 }
 
@@ -304,19 +282,7 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
     } else {
         words::ability_targets(&t.aim, ids, mutation)?
     };
-    let filter = match &t.filter {
-        // CR 109.2, 603.2: an Oracle-lowered becomes-a-target row names no zone
-        // in its subject filter; the row's own battlefield test narrows it.
-        Some(fw) => {
-            let zone = if on == On::BecomesTarget {
-                0
-            } else {
-                zone_bit::BATTLEFIELD
-            };
-            words::words_filter(fw, zone, ids, mutation)?
-        }
-        None => Filter::ANY,
-    };
+    let filter = row_filter(t, on, ids, mutation)?;
     Ok(TriggerRow {
         on,
         seat,

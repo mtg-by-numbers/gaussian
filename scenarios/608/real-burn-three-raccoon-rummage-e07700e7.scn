@@ -1,0 +1,73 @@
+# CR 608.2h, 120.3e: a real {1}{R} instant (Oracle id
+# e07700e7-218a-45a3-9ee4-de2cc25cdc02) deals 3 damage to a target creature or
+# planeswalker and, if its controller controls a Raccoon, lets them optionally
+# discard a card to draw a card. Tested without a Raccoon (no discard prompt),
+# with a Raccoon declining the discard, and with a Raccoon accepting the discard.
+scenario real-burn-three-raccoon-rummage-e07700e7
+cites 608.2h
+source cr-rule 608.2h
+seats 2
+format duel
+tag oracle instant damage discard draw
+def "Stand-in Burn" oracle e07700e7-218a-45a3-9ee4-de2cc25cdc02
+def "Stand-in Giant" oracle 3191c6ca-4d25-4ba3-bfe1-4aeab1295573
+def "Stand-in Raccoon" oracle 08e173e3-4c28-49d2-bb57-ccf533f20daf
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Burn" as @b1
+card p1 hand "Stand-in Burn" as @b2
+card p1 hand "Stand-in Burn" as @b3
+card p1 hand "Stand-in Raccoon" as @rac
+card p1 hand "Stand-in Bear" as @scrap
+card p2 battlefield "Stand-in Giant" as @g1
+card p2 battlefield "Stand-in Giant" as @g2
+card p2 battlefield "Stand-in Giant" as @g3
+card p1 library "Stand-in Bear" as @drawn
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+mana p1 {1}{R}{1}{R}{1}{R}{1}{G}
+turn p1 main1
+priority p1
+
+[actions]
+# 1. Without a Raccoon: deals 3 damage only, no discard prompt offered.
+p1 cast @b1 target @g1
+p1 pass
+p2 pass
+
+[expect]
+damage @g1 3
+zone @b1 graveyard
+zone @scrap hand
+zone @drawn library
+decision p1 priority
+
+[actions]
+# 2. Cast Raccoon, then cast @b2 and decline optional discard.
+p1 cast @rac
+p1 pass
+p2 pass
+p1 cast @b2 target @g2
+p1 pass
+p2 pass
+p1 choose done
+
+[expect]
+damage @g2 3
+zone @b2 graveyard
+zone @scrap hand
+zone @drawn library
+
+[actions]
+# 3. Cast @b3 with Raccoon and discard @scrap to draw @drawn.
+p1 cast @b3 target @g3
+p1 pass
+p2 pass
+p1 choose @scrap
+
+[expect]
+damage @g3 3
+zone @b3 graveyard
+zone @scrap graveyard
+zone @drawn hand

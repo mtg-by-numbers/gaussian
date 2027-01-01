@@ -1,0 +1,49 @@
+# Two creatures of p1 are equipped. An instant (Oracle id 026b7221) makes each other creature a copy
+# of one that can't be equipped (Oracle id 4abb4fb0): their Equipment is attached to an illegal
+# permanent and becomes unattached, but stays on the battlefield (CR 704.5n).
+scenario a-real-equipment-comes-off-a-creature-that-becomes-one-that-cant-be-equipped
+cites 704.5n 101.2
+source cr-rule 704.5n
+seats 4
+format commander
+tag attach prohibition oracle multiplayer
+def "Stand-in Goblin" oracle 4abb4fb0-f674-44b5-962c-c66219fb0deb
+def "Stand-in Bird" oracle 01f07ab9-3c3e-4fea-9cd6-543a5b7056b8
+def "Stand-in Soldier" oracle 03e04034-48b5-4f1f-9859-2b46dedf4d8b
+def "Stand-in Blade" oracle 91415d12-b13d-4b5c-bb60-6ec6f4fdde6e
+def "Stand-in Mimicry" oracle 026b7221-0caf-4c8b-8c1b-e7de836797b7
+
+[setup]
+card p1 battlefield "Stand-in Goblin" as @goblin
+card p1 battlefield "Stand-in Bird" as @bird
+card p1 battlefield "Stand-in Soldier" as @soldier
+card p1 battlefield "Stand-in Blade" as @one attached @bird
+card p1 battlefield "Stand-in Blade" as @two attached @soldier
+card p1 hand "Stand-in Mimicry" as @mimicry
+mana p1 {U}{U}{U}{U}{U}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+attached @one @bird
+attached @two @soldier
+
+[actions]
+p1 cast @mimicry
+p1 choose 1
+p1 choose 1
+p1 choose target @goblin
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @one battlefield
+zone @two battlefield
+unattached @one
+unattached @two

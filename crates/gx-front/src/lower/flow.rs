@@ -16,50 +16,30 @@ use crate::json::Value;
 use crate::toggle;
 use gx_ir::ability::{Step, TriggerEvent};
 use gx_ir::arith::{Expr, History};
-use gx_ir::casting::Pips;
+use gx_ir::casting::{AltCost, Pips};
 use gx_ir::effect::{Counter, Effect};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
-use gx_ir::flow::{Cond, DayNight};
+use gx_ir::filter::{
+    Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, SeatDesignation, Zone,
+};
+use gx_ir::flow::{CausedBy, Cond, DayNight};
 use gx_ir::value::{Cmp, Value as Num};
+use std::borrow::Cow;
 use std::cell::RefCell;
 
-/// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &[
-    "Instruction::If",
-    "Instruction::Optional",
-    "Instruction::ChooseOne",
-    "Operation::ChooseAction",
-    "Condition::Compare",
-    "Condition::ObjectMatches",
-    "Condition::Not",
-    "Condition::AllOf",
-    "Condition::AnyOf",
-    "Condition::GiftPromised",
-    "Condition::ItsNeitherDayNorNight",
-    "Condition::ItsNight",
-    "EventSpec::Filtered",
-    "ObjectFilter::State",
-    "ObjectState::Kicked",
-    "ObjectState::Bargained",
-    "ObjectState::CostPaid",
-    "ObjectState::TributeNotPaid",
-    "ObjectState::CastDuringOwnMainPhase",
-    "CastCost::Spectacle",
-    "CastCost::Surge",
-    "CastCost::Sneak",
-    "CastCost::WebSlinging",
-    "ObjectFilter::KickedWith",
-    "ObjectFilter::Cast",
-    // CR 702.105a, 508.1: the attacked player has the most life (`mostlife`).
-    "ObjectFilter::AttackingDefender",
-    "Expr::AmongPlayers",
-];
+/// The alternative cost a question about how a spell was cast names: one that names the record of
+/// the face it is printed on ([`super::mech::alt_cost`]), madness (CR 702.35a), or a word of its own
+/// for an escape (CR 702.138b) or a foretold card (CR 702.143c).
+fn cast_how(name: &str) -> Option<AltCost> {
+    match name {
+        "Madness" => Some(AltCost::Madness),
+        "Escaped" => Some(AltCost::Escape),
+        "Foretold" => Some(AltCost::Foretell),
+        _ => super::mech::alt_cost(name),
+    }
+}
 
-/// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "flow/25";
-
-/// A source state "kicked", "bargained" (CR 702.166a), "alternative cost paid"
-/// (CR 702.137a) or "tribute wasn't paid" (CR 702.104b).
+/// A source state "kicked", "kicked twice" (CR 702.33d), "bargained" (CR 702.166a), "alternative cost
+/// paid" (CR 702.137a), the same of this turn, or "tribute wasn't paid" (CR 702.104b).
 fn paid_state(f: &Value) -> Option<Cond> {
     if args(f).str() == Some("Bargained") && toggle::on("bargain-always-bargained") {
         return Some(Cond::All(Vec::new()));
@@ -67,11 +47,32 @@ fn paid_state(f: &Value) -> Option<Cond> {
     match args(f).str() {
         Some("Kicked" | "Bargained") => return Some(Cond::Kicked),
         Some("TributeNotPaid") => return Some(Cond::TributeNotPaid),
+        // CR 702.33d: each kicker cost is paid once, so of two costs both were.
+        Some("KickedTwice") => {
+            if toggle::on("kicked-twice-asks-one-kick") {
+                return Some(Cond::Kicked);
+            }
+            let both = || Cond::All(vec![Cond::KickedWith(0), Cond::KickedWith(1)]);
+            return KICKERS.with(|k| k.borrow().len() == 2).then(both);
+        }
+        Some(w @ ("Escaped" | "Foretold")) => return cast_how(w).map(Cond::AltCostPaid),
         _ => {}
     }
-    let paid = args(f).get("CostPaid").and_then(Value::str);
-    matches!(paid, Some("Spectacle" | "Surge" | "Sneak" | "WebSlinging"))
-        .then_some(Cond::AltCostPaid)
+    let paid = |w: &str| {
+        let name = args(f).get(w).and_then(Value::str)?;
+        cast_how(name).map(Cond::AltCostPaid)
+    };
+    // A spell resolves in the turn it was cast in, so the permanent whose cost was paid this turn
+    // entered this turn (CR 500.2, 400.7).
+    let this_turn = || {
+        let cost = paid("CostPaidThisTurn")?;
+        if toggle::on("cost-paid-this-turn-any-turn") {
+            return Some(cost);
+        }
+        let entered = Cond::Is(ObjRef::Source, Filter::EnteredThisTurn);
+        Some(Cond::All(vec![cost, entered]))
+    };
+    paid("CostPaid").or_else(this_turn)
 }
 
 std::thread_local! {
@@ -182,40 +183,24 @@ fn optional(a: &Value) -> Result<Effect, Refusal> {
     if let Some(one) = super::picks::up_to(who, &mut steps) {
         return Ok(one);
     }
+    if who.is_none() && super::lanes::copy_spell::only_new_targets(&steps) {
+        return Ok(steps.remove(0));
+    }
+    // CR 107.1, 608.2d: "you may move any number" is one choice, and 0 is the number of who does not.
+    if who.is_none() && matches!(&steps[..], [Effect::PickedCounters(x)] if x.most.is_none()) {
+        return Ok(steps.remove(0));
+    }
+    // CR 608.2d, 608.2g: "you may cast up to two of them" asks at each cast, and once is enough.
     if who.is_none()
-        && let Some(later) = asked_later(&mut steps)
+        && let [Effect::May(cast)] = &steps[..]
+        && matches!(cast[..], [Effect::PlayCards(_)])
     {
-        return Ok(later);
+        return Ok(steps.remove(0));
     }
     Ok(match who {
         None => Effect::May(steps),
         Some(who) => Effect::MayBy(who, steps),
     })
-}
-
-/// An optional step that is all delayed, such as a return at the next end step: the choice is part of what
-/// happens then, made as the delayed trigger resolves (CR 603.7, 608.2d). `steps` is all of what is optional; with
-/// another step beside the delayed one the choice is made now.
-fn asked_later(steps: &mut Vec<Effect>) -> Option<Effect> {
-    // Wrong lowering (scenario mutant): asked as the trigger is made.
-    if toggle::on("delayed-may-asked-now") {
-        return None;
-    }
-    let [Effect::DelayedTrigger(d)] = steps.as_mut_slice() else {
-        return None;
-    };
-    let may = Effect::May(core::mem::take(&mut d.body.effects));
-    // CR 608.2d: nothing is asked of a card that is not where it was kept.
-    d.body.effects = match d.hold {
-        // Wrong lowering (scenario mutant): asked although the card is gone.
-        Some(_) if !toggle::on("delayed-may-asked-of-gone") => vec![Effect::If {
-            cond: Cond::Compare(Num::Count(Box::new(ObjSet::Held)), Cmp::Ge, Num::Fixed(1)),
-            then: vec![may],
-            otherwise: Vec::new(),
-        }],
-        _ => vec![may],
-    };
-    steps.pop()
 }
 
 /// A `ChooseOne` instruction's arguments `a` (CR 608.2d): one player's choice of an instruction
@@ -247,6 +232,9 @@ pub(super) fn choose_action(a: &Value) -> Result<Effect, Refusal> {
         };
         let mut steps = Vec::new();
         for p in programs {
+            if kind(p) != Some("Program") {
+                return Err(shape("choose action option"));
+            }
             let ins = field(args(p), "instructions").arr().unwrap_or(&[]);
             steps.extend(super::ability::instructions_at(ins, steps.len())?);
         }
@@ -305,18 +293,22 @@ fn always_possible(e: &Effect) -> bool {
 
 /// An `If` instruction's arguments `a` (CR 608.2c).
 fn if_effect(a: &Value) -> Result<Effect, Refusal> {
+    let cond = condition(field(a, "condition"))?;
+    // Wrong compile: the "instead" branch is dropped for the base effect (CR 616.1a).
+    let then = effects(field(
+        a,
+        if toggle::on("instead-branch-dropped") {
+            "otherwise"
+        } else {
+            "then"
+        },
+    ))?;
+    let otherwise = effects(field(a, "otherwise"))?;
+    super::lanes::pay_by_cast::told_apart(&then, &otherwise)?;
     Ok(Effect::If {
-        cond: condition(field(a, "condition"))?,
-        // Wrong compile: the "instead" branch is dropped for the base effect (CR 616.1a).
-        then: effects(field(
-            a,
-            if toggle::on("instead-branch-dropped") {
-                "otherwise"
-            } else {
-                "then"
-            },
-        ))?,
-        otherwise: effects(field(a, "otherwise"))?,
+        cond,
+        then,
+        otherwise,
     })
 }
 
@@ -329,18 +321,204 @@ pub fn intervening(c: &Value) -> Option<Result<Effect, Refusal>> {
 
 /// A `Filtered` trigger event `ev` (`{"Filtered": {"condition", "event"}}`):
 /// the inner event and the leading effect its condition lowers to (CR
-/// 603.2), or `None` for any other event.
-pub fn filtered(ev: &Value) -> Option<Result<(&Value, Effect), Refusal>> {
-    let f = ev.get("Filtered")?;
+/// 603.2), or `None` for any other event. So is an event that a spell or ability causes ([`caused`]).
+pub fn filtered(ev: &Value) -> Option<Result<(Cow<'_, Value>, Effect), Refusal>> {
+    if let Some(c) = ev.get("Caused") {
+        return Some(caused(field(c, "cause"), Cow::Borrowed(field(c, "event"))));
+    }
+    if let Some((cause, event)) = super::discard::caused(ev) {
+        return Some(caused(cause, Cow::Owned(event)));
+    }
+    if let Some(event) = unplayed(ev) {
+        let test = Cond::Caused(CausedBy::AnythingButPlay, None);
+        return Some(Ok((
+            Cow::Owned(event),
+            Effect::Intervening(Cond::OnEvent(Box::new(test))),
+        )));
+    }
+    if let Some(x) = ev.get("ExploresCard") {
+        return Some(explores_card(x));
+    }
+    if let Some(a) = ev.get("AttacksAsGroup") {
+        return Some(super::history::attacks_as_group(a));
+    }
+    if let Some(w) = ev.get("WhileActivating") {
+        return Some(while_crafting(w));
+    }
+    let f = (ev.get("Filtered")).filter(|f| super::ability::event::own_step(f).is_none())?;
+    if let Some(draw) = super::ability::event::first_of_own_step(f) {
+        let first = Cond::OnEvent(Box::new(Cond::FirstStepDraw));
+        return Some(Ok((Cow::Borrowed(draw), Effect::Intervening(first))));
+    }
+    if let Some(cast) = opponent_casts_on_own_turn(f) {
+        let active = Cond::OnEvent(Box::new(Cond::ActivePlayerIs(PlayerRef::EventSubject)));
+        return Some(Ok((Cow::Owned(cast), Effect::Intervening(active))));
+    }
     let read = || condition(field(f, "condition"));
     Some(
         super::dmgtrig::event_condition(field(f, "event"), read).map(|c| {
             (
-                field(f, "event"),
+                Cow::Borrowed(field(f, "event")),
                 Effect::Intervening(Cond::OnEvent(Box::new(c))),
             )
         }),
     )
+}
+
+/// An opponent casting a spell on their own turn (CR 601.2, 603.2): the grammar spells it
+/// as `Filtered { condition: ExistsPlayer(OpponentsOf(AbilityController), PlayerIsActive(Bound)),
+/// event: Spell(Cast, players: One(Active)) }`. Lowers to an opponent's cast gated on
+/// `ActivePlayerIs(EventSubject)`.
+fn opponent_casts_on_own_turn(f: &Value) -> Option<Value> {
+    let cond = field(f, "condition");
+    let ex = (kind(cond) == Some("ExistsPlayer")).then(|| args(cond))?;
+    let opp = field(ex, "players");
+    let b = ex.get("binding")?.int()?;
+    let inner = field(ex, "condition");
+    let is_opp = kind(opp) == Some("OpponentsOf") && kind(args(opp)) == Some("AbilityController");
+    let is_act = kind(inner) == Some("PlayerIsActive")
+        && kind(args(inner)) == Some("Bound")
+        && args(args(inner)).int() == Some(b);
+    let spell = field(f, "event").get("Spell")?;
+    let p = field(spell, "players");
+    let active_cast = spell.get("event").and_then(Value::str) == Some("Cast")
+        && kind(p) == Some("One")
+        && kind(args(p)) == Some("Active");
+    if !(is_opp && is_act && active_cast) {
+        return None;
+    }
+    crate::fields::consume(
+        cond,
+        "CR 603.2: opponent casting during their turn is lowered to opponent cast + ActivePlayerIs(EventSubject)",
+    );
+    crate::fields::consume(
+        p,
+        "CR 603.2: active-player cast of an opponent is lowered to OpponentsOf(AbilityController)",
+    );
+    let spell = crate::lower::anyof::with(spell, "players", opp);
+    Some(Value::Obj(vec![("Spell".into(), spell)]))
+}
+
+/// The event `w` of a trigger that hears it only "while you're activating a craft ability" (CR 602.2, 603.2).
+/// Another player's activation, and an ability said to be anything else, refuse.
+fn while_crafting(w: &Value) -> Result<(Cow<'_, Value>, Effect), Refusal> {
+    let craft = Some(field(w, "abilities"))
+        .filter(|a| kind(a) == Some("OnStack"))
+        .and_then(|a| args(a).get("Keyword")?.str());
+    let yours = super::filter::player_set(field(w, "players"))? == PlayerSet::One(PlayerRef::You);
+    if craft != Some("Craft") || !yours {
+        return Err(shape("event while activating"));
+    }
+    let asked = Effect::Intervening(Cond::OnEvent(Box::new(Cond::Crafting)));
+    Ok((Cow::Borrowed(field(w, "event")), asked))
+}
+
+/// The event of a trigger on an explore that shows a land card, or another card (CR 701.44a, 701.44b): the explore, and
+/// what its event says of the revealed card. An explore with an empty library shows no card.
+fn explores_card(x: &Value) -> Result<(Cow<'_, Value>, Effect), Refusal> {
+    use gx_ir::effect::{EXPLORED_LAND, EXPLORED_NONLAND};
+    let cards = field(x, "cards");
+    let is_land = |v: &Value| kind(v) == Some("CardType") && args(v).str() == Some("Land");
+    let shown = if is_land(cards) {
+        EXPLORED_LAND
+    } else if kind(cards) == Some("Not") && is_land(args(cards)) {
+        EXPLORED_NONLAND
+    } else {
+        return Err(shape("explored card"));
+    };
+    let objects = field(x, "objects").clone();
+    let explores = vec![
+        ("event".to_owned(), Value::Str("Explores".into())),
+        ("objects".to_owned(), objects),
+    ];
+    let event = Value::Obj(vec![("Object".to_owned(), Value::Obj(explores))]);
+    let amount = Num::Expr(Box::new(Expr::EventAmount));
+    let test = Cond::Compare(amount, Cmp::Eq, Num::Fixed(shown));
+    let asked = Effect::Intervening(Cond::OnEvent(Box::new(test)));
+    Ok((Cow::Owned(event), asked))
+}
+
+/// The event of a trigger on the lands that a player gets by anything but a land play (CR 305.4, 603.2c): the entry
+/// of such permanents as one event, whatever makes it. `None` for any other event.
+pub(super) fn unplayed(ev: &Value) -> Option<Value> {
+    let p = ev.get("Player")?;
+    (p.get("event")?.str()? == "EntersUnplayed").then_some(())?;
+    let str = |s: &str| Value::Str(s.into());
+    let obj =
+        |v: Vec<(&str, Value)>| Value::Obj(v.into_iter().map(|(k, v)| (k.into(), v)).collect());
+    let node = |k: &str, v: Value| obj(vec![("kind", str(k)), ("args", v)]);
+    let theirs = node("ControlledBy", p.get("players")?.clone());
+    let objects = node("AllOf", Value::Arr(vec![p.get("objects")?.clone(), theirs]));
+    let enters = obj(vec![
+        ("from", Value::Null),
+        ("objects", objects),
+        ("to", str("Battlefield")),
+    ]);
+    let batch = vec![
+        ("count", Value::Null),
+        ("event", obj(vec![("ZoneChange", enters)])),
+        ("including", Value::Null),
+        ("per", str("Whole")),
+    ];
+    Some(obj(vec![("Batch", obj(batch))]))
+}
+
+/// Who controls the spell or ability `cause`, and what else it must be (CR 603.2, 608.2).
+pub(super) fn cause_of(cause: &Value) -> Result<(CausedBy, Vec<Filter>), Refusal> {
+    let parts = match kind(cause) {
+        Some("AllOf") => args(cause).arr().ok_or_else(|| shape("event cause"))?,
+        _ => core::slice::from_ref(cause),
+    };
+    let (mut by, mut is) = (CausedBy::Anyone, Vec::new());
+    for x in parts {
+        match kind(x) {
+            Some("Any") => {}
+            Some("ControlledBy") if by == CausedBy::Anyone => {
+                by = match super::filter::player_set(args(x))? {
+                    PlayerSet::One(PlayerRef::You) => CausedBy::You,
+                    PlayerSet::Opponents(PlayerRef::You) => CausedBy::Opponent,
+                    _ => return Err(shape("event cause controller")),
+                };
+            }
+            _ => is.push(filter(x)?),
+        }
+    }
+    Ok((by, is))
+}
+
+/// An `event` that `cause` causes (CR 603.2, 608.2): the event, and who controls the spell
+/// or ability that causes it and what that must be. "Causes its controller to shuffle" is the event of any
+/// player with that player as the controller.
+fn caused<'a>(cause: &Value, event: Cow<'a, Value>) -> Result<(Cow<'a, Value>, Effect), Refusal> {
+    let (mut by, mut is) = cause_of(cause)?;
+    // A mana ability is no object on the stack, so only a spell is described (CR 605.3b).
+    if !is.is_empty() && !is.contains(&Filter::Spell) {
+        return Err(shape("event cause"));
+    }
+    let its = |p: &Value| {
+        kind(p) == Some("One")
+            && kind(args(p)) == Some("ControllerOf")
+            && kind(args(args(p))) == Some("EventStackObject")
+    };
+    let mut event = event;
+    if let Some(p) = event.get("Player")
+        && its(field(p, "players"))
+    {
+        if by != CausedBy::Anyone {
+            return Err(shape("event cause controller"));
+        }
+        by = CausedBy::EventPlayer;
+        let all = Value::Obj(vec![("kind".into(), Value::Str("All".into()))]);
+        let p = super::anyof::with(p, "players", &all);
+        event = Cow::Owned(Value::Obj(vec![("Player".into(), p)]));
+    }
+    let is = match is.len() {
+        0 => None,
+        1 => is.pop(),
+        _ => Some(Filter::AllOf(is)),
+    };
+    let test = Cond::Caused(by, is.map(Box::new));
+    Ok((event, Effect::Intervening(Cond::OnEvent(Box::new(test)))))
 }
 
 /// A `Cast` or `Not(Cast)` member of a cast trigger's spell filter: its `Cast`
@@ -420,6 +598,9 @@ fn cast_spell_members(ev: &Value) -> Option<(&Value, &[Value])> {
 /// Whether `ev` carries a cast-zone test (`cast_zone_of_event` returns `Some(Ok((_, Some(_))))` or `Some(Err(_))`).
 pub fn has_cast_lead(ev: &Value) -> bool {
     cast_spell_members(ev).is_some_and(|(_, m)| {
+        if m.iter().any(|x| kind(x) == Some("ManaSpentFrom")) {
+            return true;
+        }
         let mut it = m.iter().filter_map(cast_member);
         it.next().is_some_and(|(a, neg)| {
             it.next().is_some() || neg || !field(a, "by").is_null() || !field(a, "from").is_null()
@@ -436,25 +617,41 @@ pub fn has_cast_lead(ev: &Value) -> bool {
 pub fn cast_zone_of_event(ev: &Value) -> Option<Result<(Value, Option<Effect>), Refusal>> {
     let (p, m) = cast_spell_members(ev)?;
     let casts: Vec<_> = m.iter().filter_map(cast_member).collect();
-    if casts.is_empty() {
+    // CR 106.3, 601.2h: "using mana produced by this" is said of the spell as it is cast, once it is paid for.
+    let subject = Value::Obj(vec![("kind".into(), Value::Str("EventSubject".into()))]);
+    let spent: Result<Vec<Cond>, Refusal> = (m.iter())
+        .filter(|x| kind(x) == Some("ManaSpentFrom"))
+        .filter_map(|x| super::arith::spent_test(&subject, x))
+        .collect();
+    let mut asked = match spent {
+        Ok(asked) => asked,
+        Err(r) => return Some(Err(r)),
+    };
+    if casts.is_empty() && asked.is_empty() {
         return None;
     }
     let mut rest: Vec<_> = m
         .iter()
-        .filter(|x| cast_member(x).is_none())
+        .filter(|x| cast_member(x).is_none() && kind(x) != Some("ManaSpentFrom"))
         .cloned()
         .collect();
-    let [(a, negated)] = casts.as_slice() else {
-        return Some(Err(shape("two cast tests")));
+    let zone = match casts.as_slice() {
+        [] => Ok(None),
+        [(a, _)] if !field(a, "by").is_null() => Err(shape("cast by in a cast trigger")),
+        [(a, negated)] => {
+            let caster = field(p, "players");
+            let you = super::cast_filter::is_you_players(caster);
+            event_cast_cond(field(a, "from"), caster, you, *negated, &mut rest)
+        }
+        _ => Err(shape("two cast tests")),
     };
-    if !matches!(field(a, "by"), Value::Null) {
-        return Some(Err(shape("cast by in a cast trigger")));
-    }
-    let caster = field(p, "players");
-    let caster_is_you = super::cast_filter::is_you_players(caster);
-    let cond = match event_cast_cond(field(a, "from"), caster, caster_is_you, *negated, &mut rest) {
-        Ok(c) => c,
+    match zone {
+        Ok(zone) => asked.extend(zone),
         Err(r) => return Some(Err(r)),
+    }
+    let cond = match asked.len() {
+        0 | 1 => asked.pop(),
+        _ => Some(Cond::All(asked)),
     };
     let left = match rest.len() {
         0 => Value::Obj(vec![("kind".into(), Value::Str("Any".into()))]),
@@ -482,25 +679,22 @@ pub fn cast_zone_of_event(ev: &Value) -> Option<Result<(Value, Option<Effect>), 
     Some(Ok((inner, lead)))
 }
 
-/// Refuses the intervening "if" that tests the source of a trigger that looks back (CR 603.10a):
-/// the row asks it of the source as it is, and the source may have left in the same event. A test
-/// the body makes reads the source as it is, or as it last existed (CR 608.2h).
+/// Refuses a reflexive trigger that tests the source of a trigger that looks back (CR 603.10a, 603.12): it is
+/// made once the source has left, and keeps no copy of it. The trigger's own "if" is asked before the event
+/// is written, while the source is there, and again of the source as it last existed (CR 603.4, 608.2h).
 pub fn check_event(event: &TriggerEvent, effects: &[Effect]) -> Result<(), Refusal> {
     let back = match event {
         TriggerEvent::ZoneChange { from, to, .. } => {
             *from == Some(Zone::Battlefield) || *to == Zone::Graveyard
         }
-        TriggerEvent::Leaves(_) => true,
+        TriggerEvent::Leaves(_) | TriggerEvent::LeavesAlive(_) => true,
         TriggerEvent::Batch(inner) => return check_event(inner, effects),
         _ => false,
     };
-    match effects.first() {
-        Some(Effect::Intervening(c)) if back && tests_source(c) => {}
-        // CR 603.12: a reflexive trigger is made once the source has left, and keeps no copy of it.
-        _ if back && effects.iter().any(reflexive_source) => {}
-        _ => return Ok(()),
+    if back && effects.iter().any(reflexive_source) {
+        return Err(shape("source test on a look-back trigger"));
     }
-    Err(shape("source test on a look-back trigger"))
+    Ok(())
 }
 
 /// Whether `e`, or a step of its "if" or "may", is a reflexive trigger that tests the source.
@@ -542,20 +736,26 @@ fn tests_source(c: &Cond) -> bool {
         Cond::Is(ObjRef::Source, _) | Cond::Kicked | Cond::KickedWith(_) => true,
         Cond::Is(..)
         | Cond::Compare(..)
+        | Cond::Prime(_)
         | Cond::GiftPromised
-        | Cond::AltCostPaid
+        | Cond::AltCostPaid(_)
         | Cond::SourceCast(_)
+        | Cond::SourceCastByYou(_)
         | Cond::SpellCastFrom(_)
-        | Cond::SpellCastFromCaster(_) => false,
+        | Cond::SpellCastFromCaster(_)
+        | Cond::Caused(..)
+        | Cond::FirstStepDraw
+        | Cond::Crafting
+        | Cond::PlayerAttackedYou { .. } => false,
         // Tested only when the event occurs, while the source exists.
         Cond::OnEvent(_) => false,
         Cond::Paid(_) => false,
         // Seam M1-IR2 (M1L-17, M1L-22): none reads the source.
         Cond::OpponentHasMore(_)
-        | Cond::Monarch(_)
-        | Cond::CitysBlessing(_)
-        | Cond::EnduringStory(_)
+        | Cond::Leads(..)
+        | Cond::Holds(..)
         | Cond::LibrarySearched
+        | Cond::Can(_)
         | Cond::Kept(_)
         | Cond::MaxSpeed(_)
         | Cond::DayNight(_)
@@ -568,14 +768,18 @@ fn tests_source(c: &Cond) -> bool {
         // Seam M1-combat (M1Z-8): the turn's step, not the source.
         Cond::DuringStep(_)
         | Cond::DuringCombat
+        | Cond::FirstTurns(_)
         | Cond::During(..)
         | Cond::ActivePlayerIs(_)
+        | Cond::SamePlayer(..)
+        | Cond::SorceryTime(_)
         | Cond::OpponentHistory(..)
         | Cond::OpponentCounters(..)
         | Cond::OpponentCount(..) => false,
         // CR 702.30a, 702.112b, 702.104b: the source's echo-due mark,
         // renowned designation or tribute mark.
         Cond::EchoDue | Cond::Renowned | Cond::TributeNotPaid => true,
+        Cond::DeclaredAttacker => false,
         Cond::AttacksEnchanted(_) => true,
         Cond::DefenderHasMostLife | Cond::DefenderCount(..) => false,
         Cond::Not(x) => tests_source(x),
@@ -614,6 +818,8 @@ pub(crate) fn controls(c: &Value) -> Option<Controls<'_>> {
         && exact(a, &["left", "test"])
         && kind(left) == Some("CountObjects")
         && kind(zone) == Some("Zone")
+        // "One of those permanents": a set an earlier instruction left (CR 608.2c), counted as such.
+        && !super::results::marked(zone)
         && exact(args(zone), &["scope", "kind", "filter"])
         && field(args(zone), "kind").str() == Some("Permanent")
         && exact(field(args(zone), "scope"), &["Players"])
@@ -639,14 +845,22 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
     let all = |v: &Value| -> Result<Vec<Cond>, Refusal> {
         v.arr().unwrap_or(&[]).iter().map(condition).collect()
     };
+    // CR 601.2i: what was so as this spell was cast, asked of the cast or of its source.
+    let source = kind(c) == Some("ObjectMatches") && kind(field(a, "object")) == Some("Source");
+    if let Some(k) = super::casting::as_cast::cond(if source { field(a, "filter") } else { c }) {
+        return Ok(k);
+    }
     // "You control N or more X" (CR 109.5): the count of permanents you
     // control passing the filter, at least `minimum`.
-    if let Some(v) = controls(c) {
-        return controls_cond(&v);
+    let held = super::keyword_act::bearer(c);
+    if let Some(cond) = held.or_else(|| controls(c).map(|v| controls_cond(&v))) {
+        return cond;
     }
     // CR 500.1, 102.1: a part of the turn, and whose.
     let period = super::period::cond(c).map(Ok);
-    if let Some(cond) = period.or_else(|| super::found_read::cond(c)) {
+    let first = || super::casting::when::first_turns(c).map(|n| n.map(Cond::FirstTurns));
+    let found = || super::found_read::cond(c).or_else(|| super::players::secret::extreme(c));
+    if let Some(cond) = period.or_else(first).or_else(found) {
         return cond;
     }
     Ok(match kind(c) {
@@ -662,6 +876,11 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
             Value::Bool(false) => Cond::Not(Box::new(Cond::GiftPromised)),
             _ => return Err(shape("gift promised")),
         },
+        // CR 702.187b: "if this spell's mayhem cost was paid".
+        Some("Outcome") if a.str() == Some("MayhemPaid") => Cond::AltCostPaid(AltCost::Mayhem),
+        Some("Outcome") if a.str() == Some("ArtSticker") => super::sticker::art(),
+        // CR 508.1f: the tap by which the declaration itself has a creature attack.
+        Some("Outcome") if a.str() == Some("TappedForAttacking") => Cond::DeclaredAttacker,
         // CR 732.1: the game's designation.
         Some("ItsNeitherDayNorNight") => Cond::DayNight(DayNight::Neither),
         Some("ItsNight") => Cond::DayNight(DayNight::Night),
@@ -683,6 +902,11 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
         Some("PlayerState") => return player_state(a),
         // Written by `super::players::took` only: a player an earlier loop kept.
         Some("KeptPlayer") => Cond::Kept(super::filter::player_ref(a)?),
+        // Written by `players::took` alone: whether the one operation can be done now (CR 121.3).
+        Some("CanDo") => match &super::ability::effects_of(a)?[..] {
+            [one] => Cond::Can(Box::new(one.clone())),
+            _ => return Err(shape("can do")),
+        },
         // CR 701.24a: "if you search your library this way".
         Some("Searched") => return super::library::zones::searched(c),
         // CR 102.1: "during your turn".
@@ -692,12 +916,65 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
             return super::history::player_did(a)
                 .unwrap_or_else(|| Err("Condition::PlayerDid".to_owned()));
         }
+        // CR 107.1: "if you control a prime number of lands".
+        Some("IsPrime") => Cond::Prime(number(a)?),
+        Some("PlayerIn") => controlled_by_you(a)?,
+        // CR 508.6: "if they aren't attacking you".
+        Some("PlayerAttacks") => attacks(a)?,
+        // CR 205.2a: whether two cards with the same card types are in the set.
+        Some("SubsetMeets") => super::arith::subset(a)?,
         // A payment or what a player did: the pay family, else today's refusal.
         other => {
             return super::pay::cond(c)
                 .unwrap_or_else(|| Err(format!("Condition::{}", other.unwrap_or("?"))));
         }
     })
+}
+
+/// `PlayerIn`: "if you controlled that creature", a player among some of whom the one asked about here is an object's
+/// controller, now or as it last existed (CR 608.2h), and the others are you. Any other refuses by name.
+fn controlled_by_you(a: &Value) -> Result<Cond, Refusal> {
+    let you = super::filter::player_set(field(a, "players")) == Ok(PlayerSet::One(PlayerRef::You));
+    match player_ref(field(a, "player")) {
+        // Wrong lowering (scenario mutant): whoever controlled it, you did.
+        Ok(PlayerRef::ControllerOf(o)) if you && toggle::on("you-controlled-it-unread") => {
+            Ok(Cond::Is(o, Filter::Type(gx_ir::filter::CardType::Creature)))
+        }
+        Ok(PlayerRef::ControllerOf(o)) if you => Ok(Cond::Is(o, Filter::Controller(Relation::You))),
+        _ => Err("Condition::PlayerIn".to_owned()),
+    }
+}
+
+/// `PlayerAttacks`: a player is attacking another when a creature the first controls attacks the second
+/// (CR 508.6), not a planeswalker or a battle of theirs (CR 508.1b).
+fn attacks(a: &Value) -> Result<Cond, Refusal> {
+    let who = |name| super::filter::relation_of_player(field(a, name));
+    let deny = || "Condition::PlayerAttacks".to_owned();
+    // CR 303.4: whom a Curse enchants, `players::attacking` reads.
+    if super::evsubj::enchanted_attacked() {
+        return Err(deny());
+    }
+    let on = who("defender").ok_or_else(deny)?;
+    // Wrong lowering (scenario mutant): whoever is attacked, it is that player.
+    let mut of = vec![if toggle::on("attacking-a-player-is-attacking-anyone") {
+        Filter::Attacking
+    } else {
+        Filter::AttackingPlayer(on)
+    }];
+    // CR 506.2: every attacking creature is the active player's.
+    if player_ref(field(a, "attacker")) != Ok(PlayerRef::ActivePlayer) {
+        of.push(Filter::Controller(who("attacker").ok_or_else(deny)?));
+    }
+    let attackers = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(of),
+    };
+    Ok(Cond::Compare(
+        Num::Count(Box::new(attackers)),
+        Cmp::Ge,
+        Num::Fixed(1),
+    ))
 }
 
 /// The condition `PlayerState` of payload `a` (CR 726.2, 702.131c, 702.179e,
@@ -713,18 +990,33 @@ fn player_state(a: &Value) -> Result<Cond, Refusal> {
         )
     };
     match (p, field(a, "state").str()) {
-        (p, Some("Monarch")) => Ok(Cond::Monarch(p)),
+        (p, Some("Monarch")) => Ok(Cond::Holds(SeatDesignation::Monarch, p)),
+        (p, Some("Initiative")) => Ok(Cond::Holds(SeatDesignation::Initiative, p)),
         (PlayerRef::You, Some("CitysBlessing")) => {
             // CR 702.131c, 702.131d: the designation, not a count of permanents.
             Ok(if toggle::on("blessing-read-as-monarch") {
-                Cond::Monarch(PlayerRef::You)
+                Cond::Holds(SeatDesignation::Monarch, PlayerRef::You)
             } else {
-                Cond::CitysBlessing(PlayerRef::You)
+                Cond::Holds(SeatDesignation::CitysBlessing, PlayerRef::You)
             })
         }
-        (p, Some("CitysBlessing")) => Ok(Cond::CitysBlessing(p)),
+        // CR 508.1b, 506.4c: a creature attacks that player, not a planeswalker or a battle of theirs. Only
+        // of the players a loop goes over: "you've been attacked" asks who declared it (CR 508.6).
+        (PlayerRef::Bound(b), Some("BeingAttacked")) => {
+            let attackers = ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter: Filter::AttackingPlayer(Relation::Bound(b)),
+            };
+            Ok(Cond::Compare(
+                Num::Count(Box::new(attackers)),
+                Cmp::Ge,
+                Num::Fixed(1),
+            ))
+        }
+        (p, Some("CitysBlessing")) => Ok(Cond::Holds(SeatDesignation::CitysBlessing, p)),
         // CR 702.195b: the designation, not a count of permanents.
-        (p, Some("EnduringStory")) => Ok(Cond::EnduringStory(p)),
+        (p, Some("EnduringStory")) => Ok(Cond::Holds(SeatDesignation::EnduringStory, p)),
         (p, Some("MaxSpeed")) => Ok(Cond::MaxSpeed(p)),
         (_, Some("CommittedCrime")) => Ok(hist(History::Crimes)),
         (_, Some("Descended")) => Ok(hist(History::Descended)),
@@ -753,7 +1045,12 @@ fn player_state(a: &Value) -> Result<Cond, Refusal> {
             Cond::ActivePlayerIs(p),
             Cond::DuringStep(Step::Upkeep),
         ])),
-        // CR 505.1: it is that player's turn and a main phase.
+        // CR 505.1: it is your main phase, one window of the turn.
+        (PlayerRef::You, Some("InTheirMainPhase")) => Ok(Cond::During(
+            gx_ir::casting::Period::Main,
+            gx_ir::casting::Turns::Yours,
+        )),
+        // The same of another player: that player's turn, and a main phase.
         (p, Some("InTheirMainPhase")) => Ok(Cond::All(vec![
             Cond::ActivePlayerIs(p),
             Cond::Any(vec![
@@ -798,6 +1095,9 @@ fn compare_cond(a: &Value) -> Result<Cond, Refusal> {
     if kind(t) != Some("Compare") {
         return Err(format!("NumberTest::{}", kind(t).unwrap_or("?")));
     }
+    if let Some(r) = super::players::who::leads(left, t) {
+        return r;
+    }
     if let Some(r) = super::history::cond(left, t)
         .or_else(|| super::lanes::paid_cast::cond(left, t))
         .or_else(|| super::dice::cond(left, t))
@@ -810,14 +1110,65 @@ fn compare_cond(a: &Value) -> Result<Cond, Refusal> {
     );
     // CR 508.1a: the tally counts attackers, the text the times their player attacked: only "none"
     // and "some" are the same of both.
-    let some = matches!(
-        (cmp, &right),
-        (Cmp::Ge | Cmp::Lt, Num::Fixed(1)) | (Cmp::Gt | Cmp::Le | Cmp::Eq, Num::Fixed(0))
-    );
-    if !some && super::lanes::m1p_raid::attack_history(left).is_some() {
+    if !none_or_some(cmp, &right) && super::lanes::m1p_raid::attack_history(left).is_some() {
         return Err(shape("attack count"));
     }
     Ok(super::mostlife::compared(number(left)?, cmp, right))
+}
+
+/// Whether the comparison with `right` asks no more than whether there is one.
+const fn none_or_some(cmp: Cmp, right: &Num) -> bool {
+    matches!(
+        (cmp, right),
+        (Cmp::Ge | Cmp::Lt, Num::Fixed(1)) | (Cmp::Gt | Cmp::Le | Cmp::Eq, Num::Fixed(0))
+    )
+}
+
+/// CR 607.2a: whether there are cards exiled with the source, as the count of that set; `None` where
+/// `f` is no such test of the source `o`. The node also stands for how many the source has exiled in
+/// the whole game, cards that left exile included, which the set does not know: a test for more than
+/// one is refused.
+fn exiled_count(o: &Value, f: &Value) -> Option<Result<Cond, Refusal>> {
+    let (p, t) = (field(args(f), "property"), field(args(f), "test"));
+    let asks = kind(o) == Some("Source")
+        && kind(f) == Some("Property")
+        && p.str() == Some("ExiledCount")
+        && kind(t) == Some("Compare");
+    asks.then(|| {
+        let set = super::filter::linked_all();
+        let cmp = comparison(field(args(t), "comparison"))?;
+        let n = number(field(args(t), "value"))?;
+        if !none_or_some(cmp, &n) {
+            return Err(shape("ExiledCount over the game"));
+        }
+        Ok(Cond::Compare(Num::Count(Box::new(set)), cmp, n))
+    })
+}
+
+/// "If no mana was spent to cast it", of the one object `o` (CR 601.2h): the comparison the filter
+/// `f` makes of the mana spent on its candidate, made of `o`; `None` for any other filter.
+fn spent_on(o: &Value, f: &Value) -> Option<Result<Cond, Refusal>> {
+    (kind(f) == Some("Condition")).then_some(())?;
+    let turned = kind(args(f)) == Some("Not");
+    let test = if turned { args(args(f)) } else { args(f) };
+    let left = field(args(test), "left");
+    let of_candidate = kind(test) == Some("Compare")
+        && kind(left) == Some("ManaSpent")
+        && kind(field(args(left), "object")) == Some("Candidate");
+    of_candidate.then(|| {
+        let spent = super::anyof::with(args(left), "object", o);
+        let left = super::anyof::with(left, "args", &spent);
+        let copy = super::anyof::with(args(test), "left", &left);
+        let since = crate::fields::mark();
+        let c = compare_cond(&copy)?;
+        crate::fields::read_rewritten(since, args(test), &copy);
+        Ok(if turned { Cond::Not(Box::new(c)) } else { c })
+    })
+}
+
+/// Whether `v` is the `State` filter `name`.
+fn is_state(v: &Value, name: &str) -> bool {
+    kind(v) == Some("State") && args(v).str() == Some(name)
 }
 
 /// Lowers an `ObjectMatches` condition `a` (kicker and counter look-back
@@ -828,6 +1179,13 @@ fn object_matches(a: &Value) -> Result<Cond, Refusal> {
     // CR 603.10a: "if it had counters on it", the subject as it left.
     if super::counter::had_any(a) {
         return Ok(Cond::SubjectHadCounters);
+    }
+    let own = || exiled_count(o, f).or_else(|| super::history::source_damaged(o, f));
+    if let Some(c) = (spent_on(o, f).or_else(|| super::arith::spent_test(o, f))).or_else(own) {
+        return c;
+    }
+    if kind(o) == Some("EventSubject") && is_state(f, "ManaSpentBelowManaValue") {
+        return Ok(underpaid());
     }
     // CR 702.105a, 508.1: the creature attacks a player whose life is the greatest.
     if kind(o) == Some("Source") && super::mostlife::is_defender_filter(f) {
@@ -848,32 +1206,14 @@ fn object_matches(a: &Value) -> Result<Cond, Refusal> {
         }
         // CR 601.2, 603.4: "if you cast it (from your hand)".
         if kind(f) == Some("Cast") {
-            return Ok(Cond::SourceCast(cast_from_with(f, true)?));
+            return cast_cond_with(f, true);
         }
         // "If you cast it during your main phase" with the cast spelled out:
         // an `AllOf` of the two source tests.
-        if kind(f) == Some("AllOf") {
-            let part = |x: &Value| match kind(x) {
-                Some("Cast") => Some(cast_from_with(x, true).map(Cond::SourceCast)),
-                Some("State") if args(x).str() == Some("CastDuringOwnMainPhase") => {
-                    Some(Ok(cast_in_own_main()))
-                }
-                _ => None,
-            };
-            let parts: Option<Vec<_>> = args(f).arr().unwrap_or(&[]).iter().map(part).collect();
-            if let Some(v) = parts.filter(|v| !v.is_empty()) {
-                let mut v = v.into_iter().collect::<Result<Vec<_>, _>>()?;
-                // The main-phase test holds the cast test already.
-                let main = cast_in_own_main();
-                if v.contains(&main) {
-                    v.retain(|c| *c != Cond::SourceCast(None));
-                }
-                return Ok(if let [one] = v.as_slice() {
-                    one.clone()
-                } else {
-                    Cond::All(v)
-                });
-            }
+        if kind(f) == Some("AllOf")
+            && let Some(c) = cast_and_main_cond(f)
+        {
+            return c;
         }
         if kind(f) == Some("Not") {
             let inner = args(f);
@@ -893,16 +1233,26 @@ fn object_matches(a: &Value) -> Result<Cond, Refusal> {
             }
         }
     }
-    let main =
-        |f: &Value| kind(f) == Some("State") && args(f).str() == Some("CastDuringOwnMainPhase");
-    if kind(f) == Some("Cast")
-        || (kind(f) == Some("Not") && kind(args(f)) == Some("Cast"))
-        || main(f)
-        || (kind(f) == Some("Not") && main(args(f)))
-    {
+    let main = |f: &Value| args(f).str() == Some("CastDuringOwnMainPhase");
+    let cast = |f: &Value| kind(f) == Some("Cast") || (kind(f) == Some("State") && main(f));
+    if cast(f) || (kind(f) == Some("Not") && cast(args(f))) {
         return Err(shape("cast test of another object"));
     }
-    Ok(Cond::Is(obj_ref(o)?, filter(f)?))
+    Ok(match obj_ref(o)? {
+        ObjRef::EventSubject => Cond::EventSubjectIs(filter(f)?),
+        o => Cond::Is(o, super::evsubj::of_object(o, || filter(f))?),
+    })
+}
+
+/// Whether less mana was spent on the spell cast than its mana value: both
+/// numbers are the cast's own and never change, so it is tested then alone (CR 601.2h, 202.3e, 603.4).
+fn underpaid() -> Cond {
+    let of = |e| Num::Expr(Box::new(e));
+    Cond::OnEvent(Box::new(Cond::Compare(
+        of(Expr::ManaSpent(ObjRef::EventSubject, 0x3F)),
+        Cmp::Lt,
+        of(Expr::Of(Prop::ManaValue, ObjRef::EventSubject)),
+    )))
 }
 
 /// CR 105.2, 608.2c: "if it had N colours" of the card an earlier move took,
@@ -955,6 +1305,36 @@ fn cast_in_own_main() -> Cond {
 }
 
 /// The zone a `Cast` object filter `f` names (CR 601.2a).
-fn cast_from_with(f: &Value, caster_is_you: bool) -> Result<Option<Zone>, Refusal> {
-    super::cast_filter::cast_from_of_with(args(f), caster_is_you)
+fn cast_and_main_cond(f: &Value) -> Option<Result<Cond, Refusal>> {
+    let part = |x: &Value| match kind(x) {
+        Some("Cast") => Some(cast_cond_with(x, true)),
+        Some("State") if args(x).str() == Some("CastDuringOwnMainPhase") => {
+            Some(Ok(cast_in_own_main()))
+        }
+        _ => None,
+    };
+    let parts: Option<Vec<_>> = args(f).arr().unwrap_or(&[]).iter().map(part).collect();
+    let v = parts.filter(|v| !v.is_empty())?;
+    let mut v = match v.into_iter().collect::<Result<Vec<_>, _>>() {
+        Ok(v) => v,
+        Err(e) => return Some(Err(e)),
+    };
+    let main = cast_in_own_main();
+    if v.contains(&main) {
+        v.retain(|c| !matches!(c, Cond::SourceCast(None) | Cond::SourceCastByYou(None)));
+    }
+    Some(Ok(if let [one] = v.as_slice() {
+        one.clone()
+    } else {
+        Cond::All(v)
+    }))
+}
+
+fn cast_cond_with(f: &Value, caster_is_you: bool) -> Result<Cond, Refusal> {
+    let (z, by_you) = super::cast_filter::cast_from_of_with(args(f), caster_is_you)?;
+    Ok(if by_you {
+        Cond::SourceCastByYou(z)
+    } else {
+        Cond::SourceCast(z)
+    })
 }

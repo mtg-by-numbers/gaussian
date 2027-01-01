@@ -1,0 +1,61 @@
+# Four seats. p1 controls a real creature (65114758-9a75-43a7-96e8-0aa68faa6b24) and attacks p2 with a creature that costs each opponent 1 life as
+# it attacks (26b077df-7a05-459a-b5ff-bf27767bb519), p3 with one whose controller gains 2 life as it becomes tapped (4b4dcdb1-0017-494f-8d83-6706b188e575). The first ability triggers twice, the
+# second once: attacking tapped it, but its event is not an attack.
+scenario a-real-creature-has-an-attack-cause-each-ability-twice
+cites 603.2d 508.3a
+source cr-rule 603.2d
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Isshin" oracle 65114758-9a75-43a7-96e8-0aa68faa6b24
+def "Card Vamp" oracle 26b077df-7a05-459a-b5ff-bf27767bb519
+def "Card Merf" oracle 4b4dcdb1-0017-494f-8d83-6706b188e575
+
+[setup]
+card p1 battlefield "Card Isshin" as @i
+card p1 battlefield "Card Vamp" as @v
+card p1 battlefield "Card Merf" as @m
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @v p2
+p1 attack @m p3
+p1 order 1
+p1 order 0
+
+[expect]
+stack 3
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+life p1 42
+life p2 38
+life p3 38
+life p4 38

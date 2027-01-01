@@ -1,0 +1,30 @@
+scenario the-last-chapter-of-a-real-tale-exiles-the-tokens-every-player-made
+cites 714.2
+source cr-rule 714.2
+seats 2
+format duel
+tag token saga exile oracle
+def "War Tale" oracle d7cfe3a3-e8e6-446d-a855-46c845f657fa
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "War Tale" as @w counter lore 3
+card p1 battlefield "Bear" as @b
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p2 end
+priority p2
+
+[actions]
+p2 pass-to p1 draw
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 choose @b
+p1 pass
+p2 pass
+
+[expect]
+zone @b exile
+stack 0

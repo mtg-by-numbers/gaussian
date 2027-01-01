@@ -12,12 +12,23 @@ gx_alloc::install!();
 mod named_faces;
 
 use gx_front::census::Schema;
-use gx_front::ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation};
+use gx_front::ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation, Zone};
 use gx_front::json::{Value, parse};
 use gx_front::lower::{self, ability};
 use gx_front::ogram;
+use gx_ir::enter::{Changed, Entering};
 use gx_ir::ability::{Ability, CounterRider, DamageClass, RedirectTo, Repl};
 use gx_ir::shield::{DamageEdit, DamageHow};
+
+/// All combat damage to this is prevented (CR 615.1, 510.2).
+fn no_combat_damage() -> Repl {
+    Repl::PreventDamage {
+        sources: Filter::Any,
+        objects: Filter::SameObject(ObjRef::Source),
+        players: None,
+        kind: DamageClass::Combat,
+    }
+}
 
 /// The `Replacement` abilities of a face, as the release writes them.
 fn replacements(card: &Value) -> Vec<Value> {
@@ -106,8 +117,11 @@ fn the_creature_doubler_lowers() {
         got,
         Repl::DamageMultiply {
             sources: Filter::AllOf(vec![
-                Filter::Type(CardType::Creature),
-                Filter::Controller(Relation::You),
+                Filter::AllOf(vec![
+                    Filter::Type(CardType::Creature),
+                    Filter::Controller(Relation::You),
+                ]),
+                Filter::Zone(Zone::Battlefield),
             ]),
             objects: Filter::Any,
             players: PlayerSet::All,
@@ -280,7 +294,7 @@ fn damage_edits_and_entering_tapped_lower_over_any_filter() {
         ("0afcc646", edit(DamageHow::Times(2), DamageClass::Combat, host)),
         (
             "f6828a87",
-            Ability::Replacement(Repl::EntersTapped(Filter::Type(CardType::Creature))),
+            Ability::Replacement(Changed::plain(Filter::Type(CardType::Creature), Entering::Tapped)),
         ),
     ];
     for (prefix, want) in cases {
@@ -342,13 +356,12 @@ fn every_other_shape_keeps_its_refusal() {
 }
 
 /// CR 615.1a, 510.2: "prevent all combat damage that would be dealt to this"
-/// from any source stays the M1 shape: this lane's hook leaves it to
-/// `lower::replace` (three census cards compile from it).
+/// from any source is one prevention, as any other set of damage is.
 #[test]
-fn combat_damage_to_this_stays_the_m1_shape() {
+fn combat_damage_to_this_is_a_prevention_like_any_other() {
     for prefix in ["7c565975", "84ee74e9", "964e065f"] {
         if lowers(prefix).is_some_and(|got| {
-            assert_eq!(got, Repl::PreventCombatDamageToSelf, "{prefix}");
+            assert_eq!(got, no_combat_damage(), "{prefix}");
             true
         }) {
             continue;
@@ -467,7 +480,7 @@ fn the_to_and_by_creatures_you_control_prevention_lowers() {
                     kind: DamageClass::Combat,
                 },
                 &Repl::PreventDamage {
-                    sources: creature_you.clone(),
+                    sources: Filter::AllOf(vec![creature_you.clone(), Filter::Zone(Zone::Battlefield)]),
                     objects: Filter::Any,
                     players: Some(PlayerSet::All),
                     kind: DamageClass::Combat,
@@ -499,25 +512,25 @@ fn the_either_red_spell_or_planeswalker_plus_two_lowers() {
             repls,
             vec![
                 &Repl::DamagePlus {
-                    sources: Filter::AllOf(vec![
+                    sources: Filter::AllOf(vec![Filter::AllOf(vec![
                         Filter::Colour(Colour::R),
                         Filter::AnyOf(vec![
                             Filter::Type(CardType::Instant),
                             Filter::Type(CardType::Sorcery),
                         ]),
                         Filter::Controller(Relation::You),
-                    ]),
+                    ]), Filter::Zone(Zone::Stack)]),
                     objects: Filter::Any,
                     players: PlayerSet::All,
                     kind: DamageClass::Any,
                     amount: 2,
                 },
                 &Repl::DamagePlus {
-                    sources: Filter::AllOf(vec![
+                    sources: Filter::AllOf(vec![Filter::AllOf(vec![
                         Filter::Type(CardType::Planeswalker),
                         Filter::Colour(Colour::R),
                         Filter::Controller(Relation::You),
-                    ]),
+                    ]), Filter::Zone(Zone::Battlefield)]),
                     objects: Filter::Any,
                     players: PlayerSet::All,
                     kind: DamageClass::Any,
@@ -607,7 +620,7 @@ fn prevention_while_it_has_a_counter_lowers_with_the_test_on_its_recipients() {
             objects: Filter::AllOf(vec![
                 Filter::SameObject(ObjRef::Source),
                 Filter::Counters {
-                    kind: 1,
+                    kind: gx_ir::effect::Counter::PlusOne,
                     cmp: gx_ir::value::Cmp::Gt,
                     value: gx_ir::value::Value::Fixed(0),
                 },

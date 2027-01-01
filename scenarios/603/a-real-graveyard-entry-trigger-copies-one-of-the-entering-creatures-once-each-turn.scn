@@ -1,0 +1,77 @@
+scenario a-real-graveyard-entry-trigger-copies-one-of-the-entering-creatures-once-each-turn
+cites 603.2h
+source cr-rule 603.2h
+# CR 603.2c, 603.4, 707.2: a creature (05d7222b) triggers once a turn as others of its controller come in from a
+# graveyard, or were cast from one, and its controller gets a token copy of one of them.
+# Two creatures enter simultaneously from p2's graveyard under p1's control; the trigger fires
+# once and lets p1 pick one of them (@giant) to copy. A second reanimation the same turn does
+# not trigger the ability again.
+seats 4
+format commander
+tag multiplayer oracle trigger copy graveyard
+def "Stand-in Seer" oracle 05d7222b-cc08-4f1f-8e35-6058599572ba
+def "Pair Rite" oracle 7e050495-bed7-43b9-abce-866c61beb1da
+def "Grave Rite" oracle bb95db4d-5017-4121-bf79-d68476602d8c
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Field Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Stand-in Seer" as @seer
+card p1 hand "Pair Rite" as @pair
+card p1 hand "Grave Rite" as @single
+card p2 graveyard "Moss Bear" as @bear
+card p2 graveyard "Field Giant" as @giant
+card p1 graveyard "Moss Bear" as @second
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {B}{B}{B}{B}{B}{B}{C}{C}{C}{C}{C}{C}
+turn p1 main1
+priority p1
+
+[actions]
+# Cast the second half of @pair targeting @bear and @giant in p2's graveyard.
+p1 cast @pair face 2 as half
+p1 choose 0
+p1 choose 0
+p1 choose target @bear
+p1 choose target @giant
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+zone @giant battlefield
+stack 1
+
+[actions]
+# Both @bear and @giant entered simultaneously from a graveyard: @seer triggers once.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+# Choose @giant among the two entering creatures to copy.
+p1 choose @giant
+
+[expect]
+zone @bear battlefield
+zone @giant battlefield
+count p1 battlefield 4
+decision p1 priority
+
+[actions]
+# A second reanimation this turn: @seer must NOT trigger a second time (once each turn).
+p1 cast @single target @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @second battlefield
+count p1 battlefield 5
+decision p1 priority

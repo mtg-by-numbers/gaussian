@@ -62,13 +62,30 @@ pub(in crate::control) fn read_count<
     (ability, effect): (bool, &gx_prog::spell::Spell<'_>),
     read: gx_prog::spell::CountRead,
 ) -> Result<usize, StepError> {
+    read_count_of(cx, (o, by), (ability, effect), read, 0)
+}
+
+/// [`read_count`] with `first` in register 0 as the ops begin: the target that a number of an
+/// activation's cost asks about (CR 601.2f), 0 for none.
+pub(in crate::control) fn read_count_of<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (o, by): (ObjRef, u8),
+    (ability, effect): (bool, &gx_prog::spell::Spell<'_>),
+    read: gx_prog::spell::CountRead,
+    first: u32,
+) -> Result<usize, StepError> {
     let si = usize::from(o.slot);
-    let (ctx, _, _) = resolve::resolve_ctx(cx.g, Some(si), o, ability, by);
+    let prog = cx.env.derive.prog;
+    let (ctx, _, _) = resolve::resolve_ctx(cx.g, prog, (Some(si), o), ability, by);
     let group = {
         let r = cx.g.regions();
         gx_state::event::emit::ability_group(r.slots, r.choices, si).map(|(at, _)| at)
     };
-    let prog = cx.env.derive.prog;
     let env = &mut *cx.env;
     let work = Work {
         staged: &mut *env.staged,
@@ -84,6 +101,9 @@ pub(in crate::control) fn read_count<
     let n = usize::from(read.to);
     let ops = effect.ops.get(..n).ok_or(StepError::Exec(0))?;
     ex.pc = read.from;
+    if let Some(r) = ex.regs.r.first_mut() {
+        *r = first;
+    }
     let rt = Routine {
         ops,
         consts: effect.consts,

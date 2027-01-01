@@ -19,13 +19,13 @@ use gx_front::ir::ability::{Ability, Limits};
 use gx_front::ir::card::Card;
 use gx_front::ir::cost::{Cost, CostPart, ManaCost};
 use gx_front::ir::effect::{Body, Effect, Mana};
-use gx_front::ir::filter::CardType;
-use gx_front::ir::mana::{ManaMore, Use};
+use gx_front::ir::filter::{CardType, Filter};
+use gx_front::ir::mana::{ManaMore, Only, Sources};
 use gx_front::lower::Lowered;
 use gx_server::json::Out;
 use gx_server::posed;
 use gx_server::session::{Dv, Scratch, St};
-use gx_server::view::{self, Defs, For};
+use gx_server::view::{self, Defs, For, Numbers};
 use gx_server::wire;
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::NoJournal;
@@ -84,14 +84,10 @@ fn book() -> RealBook {
                     targets: Vec::new(),
                     effects: vec![Effect::AddManaMore(Box::new(ManaMore {
                         mana: vec![(Mana::W, 1)],
-                        spell: Use::Any,
-                        ability: Use::None,
-                        spell_subtype: Some("Construct".into()),
-                        ability_subtype: None,
-                        ability_any_zone: false,
-                        prohibition: false,
-                        of_chosen: None,
-                        spell_prop: None,
+                        only: Some(Only {
+                            spells: Some(Filter::Subtype("Construct".into())),
+                            ..Only::default()
+                        }),
                     }))],
                     ..Default::default()
                 },
@@ -128,14 +124,13 @@ fn book() -> RealBook {
                     targets: Vec::new(),
                     effects: vec![Effect::AddManaMore(Box::new(ManaMore {
                         mana: vec![(Mana::W, 1)],
-                        spell: Use::None,
-                        ability: Use::Any,
-                        spell_subtype: None,
-                        ability_subtype: None,
-                        ability_any_zone: false,
-                        prohibition: false,
-                        of_chosen: None,
-                        spell_prop: None,
+                        only: Some(Only {
+                            abilities: Some(Sources {
+                                of: Filter::Any,
+                                any_zone: true,
+                            }),
+                            ..Only::default()
+                        }),
                     }))],
                     ..Default::default()
                 },
@@ -218,10 +213,12 @@ fn owed_of(
     let mut out = Out::new();
     out.obj();
     {
+        let nums = Numbers::of(g);
         let mut f = For {
             g,
             seat,
             defs: &mut defs,
+            nums: &nums,
         };
         view::write_ask(&mut out, &mut f, pulled.then_some(&ch), book, &p);
     }
@@ -399,7 +396,10 @@ fn cost_only_frame_owed_excludes_ability_only_restricted_mana() {
                         incarnation: inc,
                     };
                     let b = cx.batch().unwrap();
-                    let ev = Event::new(K::TurnFaceDown, b).with_a(src.to_u32());
+                    // CR 701.40b, 708.7: a manifested creature card turns up for its mana cost.
+                    let ev = Event::new(K::TurnFaceDown, b)
+                        .with_a(src.to_u32())
+                        .with_cause(gx_view::ce::part::face_down::MANIFEST);
                     cx.emit_with(&ev, &[]).unwrap();
                 }
             }

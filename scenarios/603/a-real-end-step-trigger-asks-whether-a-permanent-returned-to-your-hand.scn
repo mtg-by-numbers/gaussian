@@ -1,0 +1,50 @@
+# Two real creatures of p1 (Oracle ids 31e3f39f-8b18-4316-984f-4d57d2d480ca and
+# f98f7cb7-90ca-41e7-9f1d-8054931ecf0e) ask at the end step whether a permanent was put into p1's hand
+# from the battlefield this turn. A creature p2 owns goes to p2's hand and a card p1 draws comes from
+# the library: neither counts. In a later turn p1's own creature, controlled by p2, does.
+scenario a-real-end-step-trigger-asks-whether-a-permanent-returned-to-your-hand
+cites 603.4
+source cr-rule 603.4
+seats 2
+format duel
+tag history oracle
+def "Card A" oracle 31e3f39f-8b18-4316-984f-4d57d2d480ca
+def "Card B" oracle f98f7cb7-90ca-41e7-9f1d-8054931ecf0e
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card D" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+
+[setup]
+card p1 battlefield "Card A" as @a sick
+card p1 battlefield "Card B" as @b sick
+card p2 battlefield "Card C" as @theirs sick
+card p1 battlefield "Card C" as @lent controller p2 sick
+card p1 hand "Card D" as @s1
+card p1 hand "Card D" as @s2
+mana p1 {U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s1 target @theirs
+p1 pass
+p2 pass
+p1 pass-to p1 end
+
+[expect]
+stack 0
+zone @theirs hand
+
+[actions]
+p1 pass-to p2 main1
+p1 op ADD_MANA p1 73984
+p2 pass
+p1 cast @s2 target @lent
+p1 pass
+p2 pass
+p2 pass-to p2 end
+
+[expect]
+zone @lent hand
+stack 1

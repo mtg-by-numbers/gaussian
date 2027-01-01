@@ -1,0 +1,47 @@
+# A real creature (Oracle id edb8a6d6) gives every Sliver an ability: 2 life returns it to its owner's hand.
+# An opponent uses it on their own Sliver and pays their own life.
+scenario a-real-sliver-returns-any-sliver-for-life
+cites 118.3b 613.1f
+source cr-rule 118.3b
+seats 4
+format commander
+tag grant activate cost life zone-change multiplayer oracle
+def "Stand-in Sleeper" oracle edb8a6d6-9e25-4048-a842-e854eece42c2
+def "Stand-in Sliver" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Sleeper" as @h
+card p2 battlefield "Stand-in Sliver" as @s
+card p2 battlefield "Stand-in Bear" as @b
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+offered activate @s 0
+not-offered activate @b
+not-offered activate @h
+
+[actions]
+p2 activate @s ability 0
+
+[expect]
+life p2 38
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @s hand
+zone @h battlefield
+life p1 40

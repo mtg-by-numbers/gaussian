@@ -1,0 +1,35 @@
+# Four seats. The same real creature (439e59ab-0350-4729-9352-60e697eaa78d) is cast face up: it enters with a +1/+1
+# counter for each other creature its controller controls (CR 614.1c).
+scenario a-real-creature-that-counts-others-does-so-as-it-enters-face-up-too
+cites 614.1c
+source cr-rule 614.1c
+seats 4
+format commander
+tag faces counters oracle multiplayer
+def "Card C" oracle 439e59ab-0350-4729-9352-60e697eaa78d
+def "Card A" oracle 3db0207d-d80b-4915-b157-6a3e5b3a154e
+
+[setup]
+card p1 hand "Card C" as @c
+card p1 battlefield "Card A" as @o1
+card p1 battlefield "Card A" as @o2
+card p2 battlefield "Card A" as @o3
+mana p1 {3}{G}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-up @c
+counter @c +1/+1 2
+stats @c 6 6

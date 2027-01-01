@@ -1,0 +1,60 @@
+# Four seats. p2 flashes in a real officer (Oracle id 05c5f17e) targeting two attacking creatures: one leaves before resolution
+# (CR 608.2b), so it is skipped and the remaining target is still reselected from p3 onto p4 (CR 508.7).
+scenario a-real-officer-skips-departed-target-and-reselects-the-other
+cites 508.7
+source cr-rule 508.7
+seats 4
+format commander
+tag combat oracle multiplayer reselect
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Officer" oracle 05c5f17e-40f9-4259-9b03-03683e1c5ba6
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @a
+card p1 battlefield "Stand-in Bear" as @b
+card p2 hand "Stand-in Officer" as @o
+card p2 battlefield "Stand-in Island" as @l1
+card p2 battlefield "Stand-in Island" as @l2
+card p2 battlefield "Stand-in Island" as @l3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p3
+p1 pass
+p2 cast @o pay @l1 pay @l2 pay @l3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 choose target @a
+p2 choose target @b
+p1 op MOVE @a graveyard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose p4
+not-offered choose p1
+
+[actions]
+p2 choose p4
+p1 pass-to p1 main2
+
+[expect]
+life p2 40
+life p3 40
+life p4 38

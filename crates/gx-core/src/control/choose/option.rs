@@ -20,8 +20,12 @@
 //! A payment of one or more ([`SOME_FLAG`]) lists `CHOOSE | 1` to
 //! `CHOOSE | n - 1` and `DONE`, which pays nothing.
 //!
-//! A seat that left before answering delivers nothing and the register stays 0
-//! (CR 800.4a).
+//! A choice of a counter kind ([`KIND_FLAG`]) lists `CHOOSE | id` for each kind there and
+//! delivers the id ([`super::counter_kind`]).
+//!
+//! A seat that left before answering delivers nothing and the register stays 0 (CR 800.4a);
+//! that is the answer only of a payment, since any other choice passes to another player
+//! (CR 800.4g, [`super::player`]).
 //!
 //! Cost: cold; runs only when a routine poses an option choice.
 
@@ -48,6 +52,11 @@ const PAY_X_FLAG: u16 = 0x0200;
 /// (`exec::pay::any_amount` with `PAY_SOME`, CR 107.14, 118.12): option 0 is
 /// not listed and `DONE`, last, declines.
 const SOME_FLAG: u16 = 0x0400;
+
+/// `filter` bit 11: the options are the kinds of counter on the object or player in the
+/// register of the destination `Resolve` frame that the low byte names, not a number of
+/// options ([`super::counter_kind`], CR 122.1, 608.2d).
+const KIND_FLAG: u16 = 0x0800;
 
 /// An option index is an answer, not an object (never redacted as a slot).
 pub(super) const ANSWERS: bool = true;
@@ -78,6 +87,20 @@ pub fn is_pay_x(frames: &[u8], used: u16, at: u16) -> bool {
             .get(off + super::CKIND)
             .is_some_and(|&c| c & 0x0f == super::kind::OPTION)
         && filter_raw(frames, off).is_some_and(|raw| raw & PAY_X_FLAG != 0)
+}
+
+/// Whether the frame at `at` asks for a kind of counter ([`super::counter_kind`], CR 608.2d):
+/// its answers are counter ids, not places in a list.
+pub fn is_counter_kind(frames: &[u8], used: u16, at: u16) -> bool {
+    let Some(f) = crate::control::frame_at(frames, used, at) else {
+        return false;
+    };
+    let off = usize::from(f.at);
+    f.kind == FrameKind::Choose
+        && frames
+            .get(off + super::CKIND)
+            .is_some_and(|&c| c & 0x0f == super::kind::OPTION)
+        && filter_raw(frames, off).is_some_and(|raw| raw & KIND_FLAG != 0)
 }
 
 /// Whether slot `i` is a candidate for `seat`: never (an option names no
@@ -115,7 +138,17 @@ fn raw_filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.read(at + FILTER, 2) as u16
 }
 
-/// The option count of the `OPTION` frame at `at`.
+/// The register that holds the object or player whose counter kinds the `OPTION` frame at `at`
+/// lists; `None` for a frame of numbered options.
+fn kinds_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> Option<u8> {
+    let raw = raw_filter(cx, at);
+    (raw & KIND_FLAG != 0).then_some(raw as u8)
+}
+
+/// The option count of the `OPTION` frame at `at`, one of numbered options.
 fn count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: usize,
@@ -145,7 +178,7 @@ pub(crate) fn set_count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 pub(crate) fn bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,
-    barred: u8,
+    barred: u32,
 ) -> Result<(), StepError> {
     cx.set(usize::from(at) + SET, 4, u64::from(barred))
 }
@@ -175,6 +208,17 @@ pub(crate) fn set_some<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     cx.set(usize::from(at) + FILTER, 2, u64::from(raw))
 }
 
+/// Records that the `OPTION` frame at `at` lists the counter kinds on what register `on` of its
+/// destination frame holds ([`KIND_FLAG`]).
+pub(crate) fn set_counter_kinds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    on: u8,
+) -> Result<(), StepError> {
+    let raw = u16::from(on) | KIND_FLAG;
+    cx.set(usize::from(at) + FILTER, 2, u64::from(raw))
+}
+
 /// Records `n` options in the multi-pick `OPTION` frame at `at`.
 pub(crate) fn set_multi<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -188,12 +232,16 @@ pub(crate) fn set_multi<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     )
 }
 
-/// Whether any option remains unpicked in the `OPTION` frame at `at`.
+/// Whether any option remains unpicked in the `OPTION` frame at `at`; for a choice of a counter
+/// kind, whether a kind is there still.
 pub(super) fn any_left<G: EmitStore>(g: &mut G, at: usize) -> bool {
-    let frames = g.regions().frames;
-    let Some(raw) = filter_raw(frames, at) else {
+    let Some(raw) = filter_raw(g.regions().frames, at) else {
         return false;
     };
+    if raw & KIND_FLAG != 0 {
+        return super::counter_kind::any(g, at, raw as u8);
+    }
+    let frames = g.regions().frames;
     if raw & MULTI_FLAG == 0 {
         return true;
     }
@@ -213,6 +261,10 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     sink: &mut Sink,
 ) -> Result<(), StepError> {
     let at = usize::from(f.at);
+    if let Some(on) = kinds_in(cx, at) {
+        super::counter_kind::list(cx, at, on, sink);
+        return Ok(());
+    }
     let n = count(cx, at);
     if raw_filter(cx, at) & SOME_FLAG != 0 {
         sink.push_range(code(class::CHOOSE, 1), n.saturating_sub(1));
@@ -220,12 +272,12 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         return Ok(());
     }
     if !multi(cx, at) {
-        let open = open(cx, at)?;
-        if open == u32::MAX {
+        let left_out = left_out(cx, at)?;
+        if left_out == 0 {
             sink.push_range(code(class::CHOOSE, 0), n);
             return Ok(());
         }
-        for i in (0..n.min(32)).filter(|i| open >> i & 1 != 0) {
+        for i in (0..n).filter(|&i| !is_out(left_out, i)) {
             sink.push(code(class::CHOOSE, i));
         }
         return Ok(());
@@ -242,13 +294,19 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     Ok(())
 }
 
-/// The options the unanswered single-pick `OPTION` frame at `at` lists, a bit each.
-fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Whether [`left_out`] names option `i`. Only the first 32 can be left out: any after them is
+/// listed and may be picked (CR 107.1, 107.14).
+fn is_out(left_out: u32, i: u32) -> bool {
+    left_out.checked_shr(i).unwrap_or(0) & 1 != 0
+}
+
+/// The options the unanswered single-pick `OPTION` frame at `at` does not list, a bit each.
+fn left_out<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: usize,
 ) -> Result<u32, StepError> {
     let barred = cx.read(at + SET, 4) as u32;
-    Ok(paying(cx, at)?.unwrap_or(u32::MAX) & !barred)
+    Ok(paying(cx, at)?.map_or(0, |open| !open) | barred)
 }
 
 /// The options a mana ability's question lists while a cost is being paid, when not all
@@ -275,6 +333,11 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     action: u32,
 ) -> Result<(), StepError> {
     let at = usize::from(f.at);
+    if let Some(on) = kinds_in(cx, at) {
+        let id = super::counter_kind::answer(cx, at, on, action)?;
+        cx.set(at + SET, 4, u64::from(id))?;
+        return cx.set(at + PICKED, 1, 1);
+    }
     let n = count(cx, at);
     if raw_filter(cx, at) & SOME_FLAG != 0 {
         // `DONE` is the pick of 0 that the list does not name.
@@ -289,10 +352,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if !multi(cx, at) {
         let i = arg_of(action);
         // An answer the question does not list is refused.
-        if class_of(action) != class::CHOOSE
-            || i >= n
-            || open(cx, at)?.checked_shr(i).unwrap_or(0) & 1 == 0
-        {
+        if class_of(action) != class::CHOOSE || i >= n || is_out(left_out(cx, at)?, i) {
             return Err(StepError::OutOfRange);
         }
         cx.set(at + SET, 4, u64::from(arg_of(action)))?;
@@ -326,7 +386,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 
 /// Delivers the chosen index (single-pick) or bitmask (multi-pick) into
 /// register `reg` of the destination `Resolve` frame, or into the mana
-/// ability's `Activate` frame; any other destination is `Unbuilt`. A seat that
+/// ability's `Activate` frame, the `Cast` frame whose cost takes counters, or a `Step` frame that ends; any other destination is `Unbuilt`. A seat that
 /// left before answering delivers nothing (CR 800.4a).
 pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -337,15 +397,48 @@ pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let seat = byte(cx.g, at + SEAT);
     let reg = byte(cx.g, at + REG);
     let kind = cx.frame(dest).ok_or(StepError::BadFrame(dest))?.kind;
-    if !matches!(kind, FrameKind::Resolve | FrameKind::Activate) {
+    if !matches!(
+        kind,
+        FrameKind::Resolve | FrameKind::Activate | FrameKind::Step
+    ) && !(kind == FrameKind::Cast && kinds_in(cx, at).is_some())
+    {
         return Err(StepError::Unbuilt(kind));
     }
     if !has(cx.live_mask(), seat) || byte(cx.g, at + PICKED) == 0 {
         return Ok(());
     }
-    let val = cx.read(at + SET, 4) as u32;
-    if kind == FrameKind::Activate {
-        return crate::control::activate::answered(cx, dest, val);
+    let mut val = cx.read(at + SET, 4) as u32;
+    if kind == FrameKind::Step {
+        // CR 616.1: the type that unspent mana becomes as the step ends.
+        return crate::control::step::pool::answered(cx, dest, val);
     }
+    if matches!(kind, FrameKind::Activate | FrameKind::Cast) {
+        // CR 601.2h, 602.2b: a cost asks which kind of counter goes, for a spell nothing else is asked so.
+        return if kinds_in(cx, at).is_some() {
+            crate::control::activate::counter_kinds::answered(cx, dest, val)
+        } else {
+            crate::control::activate::answered(cx, dest, val)
+        };
+    }
+    val = known_to(cx, f.at, val, seat);
     crate::control::resolve::put_reg(cx, dest, reg, val)
+}
+
+/// The answer `val` of `seat` to the question at `at`, with who gave it when it is a secret one and a player has
+/// left: who answers may not be who was asked (CR 101.4, 800.4g).
+pub(super) fn known_to<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    val: u32,
+    seat: u8,
+) -> u32 {
+    if (cx.live_mask().count_ones() as usize) >= cx.seats() {
+        return val;
+    }
+    let (prog, r) = (cx.env.derive.prog, cx.g.regions());
+    if super::role::is_secret(prog, r.frames, r.control.used, r.slots, at) {
+        crate::exec::chosen_by(val, seat)
+    } else {
+        val
+    }
 }

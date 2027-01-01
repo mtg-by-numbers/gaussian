@@ -1,0 +1,78 @@
+# Four seats. A real artifact creature (Oracle id 61849685-b407-4ed0-aafc-ec3a003200b9) deals combat damage to a
+# player; its controller pays, sacrifices it and chooses a land they control. The search offers the basic lands
+# with that land's name and no other basic land (CR 201.2a).
+scenario a-real-search-finds-only-basic-lands-with-the-name-of-the-chosen-land
+cites 201.2a
+source cr-rule 201.2a
+seats 4
+format commander
+tag oracle multiplayer search name trigger choose
+def "Stand-in Scout" oracle 61849685-b407-4ed0-aafc-ec3a003200b9
+def "Stand-in Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+tape shuffle p1 9 8 7 6 5 4 3 2 1
+card p1 battlefield "Stand-in Scout" as @s
+card p1 battlefield "Stand-in Grove" as @g
+card p1 battlefield "Stand-in Isle" as @i
+card p1 battlefield "Stand-in Isle" as @i2
+card p1 library "Stand-in Grove" as @g1
+card p1 library "Stand-in Isle" as @i1
+card p1 library "Stand-in Grove" as @g2
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @s p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 activate @g
+p1 activate @i
+p1 activate @i2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+zone @s graveyard
+decision p1 choose
+offered choose @g
+offered choose @i
+not-offered choose @g1
+
+[actions]
+p1 choose @g
+
+[expect]
+decision p1 choose
+offered choose @g1
+offered choose @g2
+not-offered choose @i1
+
+[actions]
+p1 choose @g1 @g2
+
+[expect]
+tapped @g1
+tapped @g2
+zone @i1 library
+stack 0

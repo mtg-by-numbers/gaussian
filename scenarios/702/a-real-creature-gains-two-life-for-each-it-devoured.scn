@@ -1,0 +1,78 @@
+# CR 702.82b, 707.5: the creature devours two and p1 gains 4 life. A copy of it that devours nothing gains nothing, for what
+# the other devoured is not its own; a second copy devours one creature and p1 gains 2.
+scenario a-real-creature-gains-two-life-for-each-it-devoured
+cites 702.82b 707.5
+source cr-rule 702.82b
+seats 4
+format commander
+tag entry choose life copy keyword oracle multiplayer
+def "Bog Muncher" oracle 96313465-6a97-4c0e-ae9a-91e95f247f5b
+def "Card Mimic" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Bog Muncher" as @big
+card p1 hand "Card Mimic" as @one
+card p1 hand "Card Mimic" as @two
+card p1 battlefield "Plain Bear" as @a
+card p1 battlefield "Plain Bear" as @b
+card p1 battlefield "Plain Bear" as @c
+mana p1 {3}{B}{G}{3}{U}{3}{U}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @big
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+p1 choose @b
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 44
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @big
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 44
+stats @one 3 3
+
+[actions]
+p1 cast @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @big
+p1 choose @c
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 46
+stats @two 5 5

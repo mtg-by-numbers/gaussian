@@ -8,7 +8,7 @@
 gx_alloc::install!();
 
 use gx_bench::real::RealBook;
-use gx_front::ir::ability::{Ability, Repl};
+use gx_front::ir::ability::{Ability, DamageClass, Repl};
 use gx_front::ir::card::Card;
 use gx_front::ir::effect::Destination;
 use gx_front::ir::filter::{CardType, Filter, ObjRef, Zone};
@@ -17,6 +17,16 @@ use gx_front::ogram;
 use gx_state::event::EventKind;
 use gx_view::ce::part::Program;
 use gx_view::repl_index::{ReplDef, class, filter, flags, qual, routine};
+
+/// All combat damage to this is prevented (CR 615.1, 510.2).
+fn no_combat_damage() -> Repl {
+    Repl::PreventDamage {
+        sources: Filter::Any,
+        objects: Filter::SameObject(ObjRef::Source),
+        players: None,
+        kind: DamageClass::Combat,
+    }
+}
 
 fn card(r: Repl) -> Lowered {
     Lowered {
@@ -39,7 +49,7 @@ fn book(cards: &[Lowered]) -> RealBook {
 /// combat damage only, affected the source.
 #[test]
 fn prevent_combat_damage_to_self_is_served() {
-    let b = book(&[card(Repl::PreventCombatDamageToSelf)]);
+    let b = book(&[card(no_combat_damage())]);
     assert!(b.has_repl_defs());
     assert_eq!(
         b.repl_defs(1, 0),
@@ -107,10 +117,11 @@ fn the_release_shapes_lower_and_compile() {
     let st = gx_compile::filter::Subtypes::default();
     let (mut prevent, mut gain, mut cards) = (0, 0, 0);
     for l in &all {
+        st.next_judged();
         let mut any = false;
         for a in &l.card.abilities {
             match a {
-                Ability::Replacement(Repl::PreventCombatDamageToSelf) => {
+                Ability::Replacement(r) if *r == no_combat_damage() => {
                     prevent += 1;
                     any = true;
                 }
@@ -329,6 +340,31 @@ fn ability_and_trigger_created_shields_prevent_expire_and_rollback() {
     }
 }
 
+/// CR 121.2a: only a replacement of a whole instruction to draw makes a draw ask before its first card
+/// (`Program::has_whole_draws`); one of each single draw doesn't.
+#[test]
+fn only_a_replaced_instruction_to_draw_is_asked_about_before_the_first_card() {
+    use gx_front::ir::ability::{DrawnInstead, Replaced};
+    use gx_front::ir::effect::{Body, Effect};
+    use gx_front::ir::filter::{PlayerRef, PlayerSet};
+    let you = PlayerSet::One(PlayerRef::You);
+    let whole = Repl::TextInstead(
+        Replaced::Draws(you, 1),
+        Box::new(Body {
+            effects: vec![Effect::Draw(you, gx_front::ir::value::Value::Fixed(1))],
+            ..Default::default()
+        }),
+    );
+    let each = Repl::DrawInstead {
+        players: you,
+        later: false,
+        instead: DrawnInstead::Draw(2),
+        optional: false,
+    };
+    assert!(book(&[card(whole)]).has_whole_draws());
+    assert!(!book(&[card(each)]).has_whole_draws());
+}
+
 /// CR 614.17b, 614.1a: a card that is exiled instead of dying, and one that says what can't enter, forbid no move out of a zone, so the costs of their game ask nothing before they take an object (`Program::has_cant_move`). No card of the
 /// bench decks forbids one either.
 #[test]
@@ -345,9 +381,11 @@ fn a_program_that_only_redirects_moves_forbids_none() {
     ]);
     assert!([1, 2].iter().all(|&c| b.repl_defs(c, 0)[0].kind == EventKind::ZoneMove));
     assert!(!b.has_cant_move());
+    assert!(b.has_cant_enter());
     let Ok(real) = gx_bench::real_cmdr::load_fixed() else {
         println!("bench decks: SKIP: {}", ogram::ABSENT);
         return;
     };
-    assert!(!real.book.has_cant_move());
+    assert!(!real.book.has_cant_move() && !real.book.has_cant_enter());
+    assert!(!real.book.has_whole_draws());
 }

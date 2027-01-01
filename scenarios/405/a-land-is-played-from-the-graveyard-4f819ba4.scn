@@ -1,0 +1,26 @@
+scenario a-land-is-played-from-the-graveyard-4f819ba4
+cites 405.6d
+source cr-rule 405.6d
+seats 4
+format commander
+tag oracle
+def "Card A" oracle 4f819ba4-52ef-4fdd-8e4c-5ae3b2f44db5
+def "Card B" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 graveyard "Card B" as @l
+card p2 graveyard "Card B" as @m
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @l
+
+[expect]
+zone @l battlefield
+zone @m graveyard

@@ -1,0 +1,67 @@
+# A creature (Oracle id ebbea7a7) kicked ten times enters with ten +1/+1 counters and deals damage equal to its power to each of up to
+# ten targets: here nine creatures and p4 (CR 603.3d, 115.4).
+scenario a-real-trigger-hits-players-and-creatures-up-to-the-number-of-kicks
+cites 603.3d
+source cr-rule 603.3d
+seats 4
+format commander
+tag oracle target multiplayer damage trigger
+def "Stand-in Villain" oracle ebbea7a7-c990-43fa-8f67-a5da17fbbb10
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Villain" as @x
+mana p1 {9}{9}{3}{R}
+card p1 battlefield "Moss Bear" as @c1
+card p2 battlefield "Moss Bear" as @c2
+card p3 battlefield "Moss Bear" as @c3
+card p4 battlefield "Moss Bear" as @c4
+card p1 battlefield "Moss Bear" as @c5
+card p2 battlefield "Moss Bear" as @c6
+card p3 battlefield "Moss Bear" as @c7
+card p4 battlefield "Moss Bear" as @c8
+card p1 battlefield "Moss Bear" as @c9
+card p2 battlefield "Moss Bear" as @c10
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x kick 10
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose p4
+offered target @c1
+
+[actions]
+p1 choose target @c1
+p1 choose target @c2
+p1 choose target @c3
+p1 choose target @c4
+p1 choose target @c5
+p1 choose target @c6
+p1 choose target @c7
+p1 choose target @c8
+p1 choose target @c9
+p1 choose target p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+life p2 40
+life p3 40
+life p4 28
+zone @c1 graveyard
+zone @c9 graveyard
+zone @c10 battlefield

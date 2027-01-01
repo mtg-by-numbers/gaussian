@@ -1,0 +1,91 @@
+# Four seats. CR 603.3, 113.7a: a real {2}{U}{R} 2/4 legendary Human Artificer
+# (Oracle id 83705258-1f42-41db-a32e-de99ffd759eb) triggers whenever its
+# controller casts a noncreature spell to create a 1/1 colorless Thopter
+# artifact creature token with flying. Casting a creature spell does not
+# trigger it, and an opponent casting a noncreature spell does not trigger it.
+# When p1 casts a noncreature instant, the trigger goes on the stack above the
+# spell; even if p2 destroys the Artificer in response, the trigger still
+# resolves and creates the 1/1 flying Thopter artifact creature token.
+scenario real-std-noncreature-cast-thopter-token-83705258-a1
+cites 603.3
+source cr-rule 603.3
+seats 4
+format commander
+tag oracle standard multiplayer trigger cast-noncreature token source-gone
+def "Stand-in Maker" oracle 83705258-1f42-41db-a32e-de99ffd759eb
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Cantrip" oracle c81ca8ff-92f3-481e-82f7-0673b6c74ea0
+def "Stand-in Kill" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p1 battlefield "Stand-in Maker" as @maker
+card p1 hand "Stand-in Bear" as @crea
+card p1 hand "Stand-in Cantrip" as @noncrea
+card p2 hand "Stand-in Cantrip" as @p2_noncrea
+card p2 hand "Stand-in Kill" as @kill
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {1}{G}{U}
+mana p2 {U}{1}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @crea
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 cast @p2_noncrea
+
+[expect]
+stack 2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @crea battlefield
+tokens p1 0 artifact
+
+[actions]
+p1 cast @noncrea
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 cast @kill target @maker
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @maker graveyard
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+token @thop "1/1 Thopter"
+has-type @thop artifact
+has-type @thop creature
+has-keyword @thop flying
+stack 1

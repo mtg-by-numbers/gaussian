@@ -8,15 +8,20 @@
 //! | `KeywordAct::SkipNext { player, part }` | `SKIP_NEXT player, #part` | 500.11, 614.10 |
 //! | `KeywordAct::BecomeDayNight(d)` | `DESIGNATE ctx.controller, #DESIGNATE_DAY_NIGHT, #1` (day) or `#2` (night) | 732.1 |
 //! | `KeywordAct::PhaseOut(s)`, a set or one object | `PHASE_OUT o`, in one batch over a set | 702.26a, 702.26g |
+//! | `KeywordAct::PhaseOutUntilLeaves { .. }` | the same and one return record, unless the source has left (`until::phase_out`) | 610.4 |
 //! | `KeywordAct::Monstrosity(n)` | `GET rM, ctx.self, #MONSTROUS`; `JUMP_IF rM, #end`; `ADD_COUNTERS ctx.self, #PLUS_ONE, n`; `DESIGNATE ctx.self, #OBJ_MONSTROUS, #0` | 701.37a, 701.37b |
 //! | `KeywordAct::EndTurn`, `EndCombat` | `END_TURN`, `END_COMBAT`, the last instruction ([`end_is_last`]) | 725.1, 725.2 |
 //! | `KeywordAct::TurnFaceUp(s)`, `Unattach(s)`, `BecomeBlocked(s)` | `TURN_FACE_UP o`, `UNATTACH o`, `BECOME_BLOCKED o`, in one batch over a set | 708.8, 701.3d, 509.1h |
+//! | `KeywordAct::TimeTravel` | two pick lists, then the counters of both in one batch (`time_travel`) | 701.56a |
+//! | `KeywordAct::CastKeptCard` | `COPY_OF_CARD sN, ctx.event_n, ctx.controller`; `CAST sN, #flags, #65535`, free, one or none | 702.192a, 707.12 |
+//! | `KeywordAct::Pair(s)` | `DESIGNATE o, #DESIGNATE_PAIR, ctx.self`, `o` the one object or the pick (`chosen`) | 702.95b, 702.95c |
 //! | `KeywordAct::Airbend(o)` | `AIRBEND o, #i`, `i` the permission in `Compiled::permits` | 701.65a |
 //! | `KeywordAct::Suspect(s)`, `Unsuspect(s)` | `ADD_EFFECT` of the marked parts, `UNDESIGNATE o, OBJ_SUSPECT`, one per object | 701.60a, 701.60c |
 //! | `KeywordAct::AirbendEach(s)` | `AIRBEND o, #i`, in one batch over a set | 701.65a, 608.2f |
 //! | `KeywordAct::Manifest { who, kind, count }` | `ADD rN, count, #0`; `MAX rN, rN, #0`; per card: `JUMP_IF_NOT rN, #end`; `MANIFEST rD, who, #kind`; `SUB rN, rN, #1`; `JUMP #head` (one `MANIFEST` for a count of 1) | 701.40a, 701.40e, 701.58a, 701.62a |
 //! | `KeywordAct::CountersOnChosen { set, counter, n }` | the pick, then `ADD_COUNTERS` on it (`chosen`) | 122.1, 608.2d, 701.71a |
-//! | `KeywordAct::Clash(win)` | the opponent chosen, both reveal, each may bottom, the move, the effects of `win` when the controller's value is greater (`clash`) | 701.30a-d |
+//! | `KeywordAct::Clash { with, won, lost }` | the opponent chosen, both reveal, each may bottom, the move, the effects of `win` when the controller's value is greater (`clash`) | 701.30a-d |
+//! | `KeywordAct::KeepChosen(k)` | `DESIGNATE ctx.self, #DESIGNATE_KEEP_CHOICE + kind * 256, value` ([`chosen`]) | 607.2d |
 //! | `KeywordAct::ChosePlayer { binding, chooser, from }` | `CHOOSE_SEAT` among the set ([`pick_player`]); the instructions after it read the seat's register | 608.2d, 102.3 |
 //!
 //! The permanent's controller draws, then discards, then the permanent gets a
@@ -38,8 +43,10 @@
 //! to put the counters on (CR 701.37a, 608.2b). A monstrosity in a batch
 //! refuses by name.
 
+mod attraction;
 mod chosen;
 mod suspect;
+mod time_travel;
 
 use super::pick_player;
 use super::sacrifice::free_set;
@@ -72,23 +79,43 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
         KeywordAct::ExtraTurn(p) => extra_turn(p, t),
         KeywordAct::Monstrosity(n) => monstrosity(n, c, t),
         KeywordAct::PhaseOut(s) => phase_out(s, c, t),
-        KeywordAct::Manifest { who, kind, count } => manifest(who, *kind, count, c, t),
+        KeywordAct::PhaseOutUntilLeaves { objects, tapped } => {
+            super::until::phase_out(objects, *tapped, c, t)
+        }
+        KeywordAct::Manifest {
+            who,
+            library,
+            kind,
+            count,
+        } => manifest((who, library.as_ref()), *kind, count, c, t),
         KeywordAct::RingTempts(p) => ring_tempts(p, c, t),
         KeywordAct::BecomeDayNight(d) => become_day_night(*d, t),
         KeywordAct::Airbend(o) => airbend(*o, c, t),
         KeywordAct::AirbendEach(s) => airbend_each(s, c, t),
         KeywordAct::BecomeCrewed => become_crewed(t),
         KeywordAct::Exploit => chosen::exploit(c, t),
+        KeywordAct::Did(p, deed) => super::acts::line(p, *deed, t),
+        KeywordAct::Evolve(n) => super::acts::evolve(n, c, t),
+        KeywordAct::OpenAttraction(p) => attraction::open(p, t),
+        KeywordAct::RollToVisit(p) => attraction::roll(p, t),
         KeywordAct::Suspect(s) => suspect::suspect(s, c, t),
         KeywordAct::Unsuspect(s) => suspect::unsuspect(s, c, t),
-        KeywordAct::AttachChosen { .. } => super::attach::chosen(a, false, c, t),
-        KeywordAct::Clash(win) => super::clash::line(win, c, t),
+        KeywordAct::AttachChosen { .. } => super::attach::chosen(a, false, &[], c, t),
+        KeywordAct::Clash { with, won, lost } => super::clash::line(*with, (won, lost), c, t),
         KeywordAct::ChosePlayer {
             binding,
             chooser,
             from,
+            only,
             at_random: false,
-        } => pick_player::bind(*binding, chooser, from, t),
+            gains,
+        } => {
+            let among = (from, only.as_ref());
+            pick_player::bind(*binding, chooser, (among, gains.as_ref()), c, t)
+        }
+        KeywordAct::ChosePlayer { only: Some(_), .. } => {
+            Err("engine:player drawn from some of them".into())
+        }
         KeywordAct::ChosePlayer { binding, from, .. } => {
             pick_player::bind_random(*binding, from, t)
         }
@@ -100,9 +127,25 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
         KeywordAct::SkipThisTurn { player, part } => skip_this_turn(player, *part, t),
         KeywordAct::EndTurn => end(END_TURN, t),
         KeywordAct::EndCombat => end(END_COMBAT, t),
-        KeywordAct::TurnFaceUp(s) => on_battlefield(s, "TURN_FACE_UP", c, t),
-        KeywordAct::Unattach(s) => on_battlefield(s, "UNATTACH", c, t),
-        KeywordAct::BecomeBlocked(s) => on_battlefield(s, "BECOME_BLOCKED", c, t),
+        KeywordAct::TurnFaceUp(s) => on_battlefield(s, "TURN_FACE_UP", "", c, t),
+        // Wrong compile (scenario mutant): an unattach of the object a delayed trigger holds does nothing.
+        KeywordAct::Unattach(gx_ir::filter::ObjSet::Held)
+            if crate::toggle::on("held-unattach-dropped") =>
+        {
+            Ok(())
+        }
+        KeywordAct::Unattach(s) => on_battlefield(s, "UNATTACH", "", c, t),
+        KeywordAct::BecomeBlocked(s) => on_battlefield(s, "BECOME_BLOCKED", "", c, t),
+        // CR 702.171b: the engine clears it as the turn ends.
+        KeywordAct::BecomeSaddled(_) if crate::toggle::on("saddle-undesignated") => Ok(()),
+        KeywordAct::BecomeSaddled(s) => {
+            on_battlefield(s, "DESIGNATE", &format!(", #{OBJ_SADDLED}, #0"), c, t)
+        }
+        KeywordAct::TimeTravel => time_travel::line(c, t),
+        KeywordAct::CastKeptCard if t.batched => Err("engine:cast kept card in a batch".into()),
+        KeywordAct::CastKeptCard => crate::effects::cast_kept_card(t),
+        KeywordAct::Pair(s) => chosen::pair(s, c, t),
+        KeywordAct::KeepChosen(k) => chosen::keep(*k, c, t),
         KeywordAct::GetCitysBlessing(p) => {
             let s = super::player(p, t)?;
             t.lines
@@ -135,15 +178,21 @@ pub(super) fn end_is_last(lines: &[String]) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// `op` for each permanent of `s`. The op does nothing to a card in another zone, so a set that
+/// `op`, with the operands `rest` after the object, for each permanent of `s`. The op does nothing to a card in another zone, so a set that
 /// is not on the battlefield refuses.
-fn on_battlefield(s: &ObjSet, op: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+fn on_battlefield(
+    s: &ObjSet,
+    op: &str,
+    rest: &str,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     if matches!(s, ObjSet::Zone { zone, .. } if *zone != Zone::Battlefield)
         || super::linked::picked_mapped(s).is_some()
     {
         return Err(format!("compile:{op} outside the battlefield"));
     }
-    super::each_obj(s, t.batched, false, t, c, |o| format!("{op} {o}"))
+    super::each_obj(s, t.batched, false, t, c, |o| format!("{op} {o}{rest}"))
 }
 
 /// The player `p` skips their next occurrence of `part` (CR 500.11, 614.10).
@@ -215,6 +264,10 @@ fn become_crewed(t: &mut Text<'_>) -> Result<(), Refusal> {
 /// `DESIGNATE`'s object id of a Vehicle becoming crewed (CR 702.122e):
 /// `gx_core::control::combat::require::OBJ_CREWED`.
 pub const OBJ_CREWED: u8 = 20;
+
+/// `DESIGNATE`'s object id of the saddled designation (CR 702.171b):
+/// `gx_core::control::combat::require::OBJ_SADDLED`.
+pub const OBJ_SADDLED: u8 = 21;
 
 /// The permanent `o` is airbent (CR 701.65a): `AIRBEND` exiles it and marks
 /// it, on its new object, for its owner to cast for {2} while it stays in
@@ -315,6 +368,7 @@ fn ring_tempts(p: &PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
     t.lines.push(String::new());
     t.lines
         .push(format!("ADD_EFFECT #{part}, r{o}, #{WHILE_CONTROLLED}"));
+    super::acts::did(&seat, gx_prog::enter::acts::CHOSE_BEARER, t);
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
     if let Some(l) = t.lines.get_mut(head) {
@@ -326,11 +380,11 @@ fn ring_tempts(p: &PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
 }
 
 /// The player `who` manifests, cloaks or manifests dread from the top of their
-/// own library, `count` times, one card at a time: each is its own batch
+/// own library or of another player's, `count` times, one card at a time: each is its own batch
 /// (CR 701.40a, 701.40e, 701.58a, 701.58e, 701.62a). The count is read once
 /// (CR 608.2h) and a count under one does nothing.
 fn manifest(
-    who: &PlayerRef,
+    (who, library): (&PlayerRef, Option<&PlayerRef>),
     kind: ManifestKind,
     count: &Value,
     c: &mut Compiled,
@@ -351,6 +405,18 @@ fn manifest(
         ManifestKind::Cloak => 1,
         ManifestKind::Dread => 2,
     };
+    // Scoped wrong compile (CR 701.40a): the card comes from the manifesting player's own library.
+    let seat = match library.filter(|_| !crate::toggle::on("manifest-from-own-library")) {
+        None => seat,
+        Some(p) => {
+            let of = super::player(p, t)?;
+            let r = t.reg()?;
+            t.lines.push(format!("ADD r{r}, {of}, #1"));
+            t.lines.push(format!("MUL r{r}, r{r}, #256"));
+            t.lines.push(format!("ADD r{r}, r{r}, {seat}"));
+            format!("r{r}")
+        }
+    };
     let dst = t.reg()?;
     // CR 608.2c: a later instruction of the body reads the object this made
     // (`ObjRef::Manifested`); one that made a count of cards has no one object.
@@ -360,15 +426,28 @@ fn manifest(
         }
         t.made.push(dst);
     }
+    let add = t.collect_manifest;
     let one = format!("MANIFEST r{dst}, {seat}, #{code}");
     // Scoped wrong compile (CR 608.2h): a count is ignored; one card each time.
     if crate::toggle::on("manifest-count-ignored") || matches!(count, Value::Fixed(1)) {
         t.lines.push(one);
+        if add {
+            t.lines.push(format!("SET_ADD s0, r{dst}, #0"));
+        }
         return Ok(());
     }
     if matches!(count, Value::Fixed(n) if *n < 1) {
         return Ok(());
     }
+    // `MANIFEST` (manifest dread) uses `s0` for its choice, so accumulate into a free set
+    // register `hold` across iterations and copy into `s0` once the loop finishes (CR 701.62a).
+    let hold = if add {
+        let s = super::sacrifice::free_set(t, "manifest")?;
+        t.lines.push(format!("SET_OP s{s}, s{s}, #0"));
+        Some(s)
+    } else {
+        None
+    };
     let n = super::amount(count, c, t)?;
     let left = t.reg()?;
     t.lines.push(format!("ADD r{left}, {n}, #0"));
@@ -376,11 +455,22 @@ fn manifest(
     let head = t.pc();
     t.lines.push(String::new());
     t.lines.push(one);
+    // Scoped wrong compile (CR 608.2c): only the last manifested creature is collected into s0.
+    let last_only = crate::toggle::on("manifest-collect-last-only");
+    if let Some(s) = hold.filter(|_| !last_only) {
+        t.lines.push(format!("SET_ADD s{s}, r{dst}, #0"));
+    }
     t.lines.push(format!("SUB r{left}, r{left}, #1"));
     t.lines.push(format!("JUMP #{head}"));
     let end = t.pc();
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("JUMP_IF_NOT r{left}, #{end}");
+    }
+    if let Some(s) = hold {
+        if last_only {
+            t.lines.push(format!("SET_ADD s{s}, r{dst}, #0"));
+        }
+        t.lines.push(format!("SET_OP s0, s{s}, #1"));
     }
     Ok(())
 }
@@ -443,9 +533,13 @@ fn monstrosity(n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refu
         guard = Some((m, t.pc()));
         t.lines.push(String::new());
     }
+    // CR 701.37c: other abilities of the permanent may refer to an announced X.
+    let refers = matches!(n, Value::X) && !crate::toggle::on("monstrous-x-forgotten");
     let n = super::amount(n, c, t)?;
     t.lines.push(format!("ADD_COUNTERS {o}, #{PLUS_ONE}, {n}"));
-    t.lines.push(format!("DESIGNATE {o}, #{OBJ_MONSTROUS}, #0"));
+    let x = if refers { &n } else { "#0" };
+    t.lines
+        .push(format!("DESIGNATE {o}, #{OBJ_MONSTROUS}, {x}"));
     let end = t.pc();
     if let Some((m, at)) = guard
         && let Some(l) = t.lines.get_mut(at)
@@ -519,6 +613,7 @@ fn connive(o: ObjRef, n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     };
     let counted = filter_ref(c, &counted, t)?;
     let (w, acc, card, yes) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
+    let gate = super::about_to(&o, (gx_prog::repl::qual::CONNIVES, &n), yes, t);
     let mut gone = None;
     // Scoped wrong compile (CR 701.50c): a permanent gone from the battlefield
     // does not connive at all (the body runs for the permanent only while it
@@ -566,6 +661,7 @@ fn connive(o: ObjRef, n: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
             *l = format!("FOR_EACH_OBJ r{yes}, {live}, #{end}");
         }
     }
+    super::land_gate(gate, t);
     if let Some((r, gf, head)) = subj_loop {
         t.lines.push(format!("NEXT #{head}"));
         let end = t.pc();

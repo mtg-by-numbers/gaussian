@@ -27,6 +27,9 @@ impl<'a> ProgFilters<'a> {
             rows,
             conds: Some(conds),
             bodies: Some(bodies),
+            made: false,
+            keeps_one: false,
+            run: None,
         }
     }
 }
@@ -60,6 +63,8 @@ pub(crate) fn repl_cond(
     let c = if allow_actor {
         crate::routine::m1p::history::row(ir_cond)
             .or_else(|_| crate::routine::flow::row::cond_of_ir(ir_cond, st))?
+    } else if let Some(c) = crate::routine::flow::row::standing::row(ir_cond, st)? {
+        c
     } else {
         crate::routine::flow::row::cond_of_ir(ir_cond, st)?
     };
@@ -72,9 +77,9 @@ pub(crate) fn repl_cond(
             cond::NONE => false,
             cond::ACTIVE => allow_actor || c.value & 2 == 0,
             cond::TURN_HISTORY => c.tally_id().is_some_and(|id| {
-                let actor = id & gx_prog::spell::tally::EVENT_SEAT != 0;
-                (!actor || allow_actor)
-                    && (id & !gx_prog::spell::tally::EVENT_SEAT) < gx_prog::spell::tally::WATCH_FROM
+                use gx_prog::spell::tally::{ANY_OPPONENT, EVENT_SEAT, WATCH_FROM};
+                let actor = id & EVENT_SEAT != 0;
+                (!actor || allow_actor) && (id & !(EVENT_SEAT | ANY_OPPONENT)) < WATCH_FROM
             }),
             cond::MAX_SPEED => c.value != 1,
             _ => true,
@@ -105,11 +110,16 @@ pub(super) fn when_cond(
         let name = cond::name(c.kind);
         return Err(format!("engine:condition {name} on a replaced draw"));
     }
+    gate(c, out.get_mut(n..).unwrap_or_default(), pf)
+}
+
+/// Puts `rows` under the condition `c`: each names a row of `Program::repl_cond`, which holds what it affects.
+pub(super) fn gate(c: Cond, rows: &mut [ReplDef], pf: &mut ProgFilters<'_>) -> Result<(), Refusal> {
     let conds = pf
         .conds
         .as_deref_mut()
         .ok_or("engine:conditional replacement rows")?;
-    for d in out.get_mut(n..).unwrap_or_default() {
+    for d in rows {
         if d.affected >= COND_BASE
             || matches!(d.affected, filter::SELF_ANYWHERE | filter::GRAVEYARD_OWNER)
             || matches!(d.qualifier, qual::WON | qual::LOST)

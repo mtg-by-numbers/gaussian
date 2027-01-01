@@ -2,14 +2,15 @@
 //! settlement of a combat `DamageDealt` row whose recipient is a seat writes
 //! one per-turn link row (`gx_core::marks::link::DAMAGE_SEAT`) holding the
 //! seat mask this source dealt combat damage to, and a later turn's sweep
-//! frees it (CR 510.2, 120.3a). Every run is armed: zero allocations.
+//! frees it (CR 510.2, 120.3a). Beside it the mark of the players who put counters on an object
+//! this turn (`link::COUNTERS_PUT`, CR 122.6). Every run is armed: zero allocations.
 
 gx_alloc::install!();
 
 use gx_compile::layout::types::CREATURE;
 use gx_core::act;
 use gx_core::exec;
-use gx_core::marks::{damage_seats, link};
+use gx_core::marks::{damage_seats, link, link_value};
 use gx_core::replace::ReplError;
 use gx_state::event::emit::open_mark_logged;
 use gx_state::event::{Event, EventKind as K, rollback};
@@ -18,6 +19,7 @@ use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{Face, Part, Program, Static};
 use gx_view::derive::PullCx;
+use gx_view::sba_cand::counter;
 
 type St = n4::Store;
 type Dv = n4::Derived;
@@ -40,6 +42,9 @@ impl Program for Faces {
     }
     fn part(&self, _: u16, _: u8) -> Option<Part> {
         None
+    }
+    fn rare(&self) -> u32 {
+        gx_prog::rare::COUNTERS_PUT
     }
 }
 
@@ -299,4 +304,132 @@ fn link_clear_and_rollback_undo_the_record() {
         "the rolled back batch wrote nothing"
     );
     assert!(t.rows().is_empty());
+}
+
+/// `seat` puts one counter of `kind` on `obj`.
+fn put(obj: u32, seat: u8, kind: u8) -> Event {
+    Event::new(K::AddCounters, 0)
+        .with_a(obj)
+        .with_seat(seat)
+        .with_c(u32::from(kind) | 1 << 8)
+}
+
+/// CR 122.6: the mark holds every player who put a counter on the object, and apart from them those
+/// who put a +1/+1 counter, two rows of one batch as well; a removal leaves it, and a batch that is
+/// rolled back leaves no trace of itself.
+#[test]
+fn the_players_who_put_counters_are_marked_and_undone() {
+    let mut t = Game::new();
+    let obj = t.bf(FIGHTER, 0).to_u32();
+    t.act(&[put(obj, 1, counter::SHIELD), put(obj, 0, counter::PLUS_ONE)]);
+    assert_eq!(link_value(&mut *t.g, obj, link::COUNTERS_PUT), 0b01_0000_0011);
+    let off = Event::new(K::RemoveCounters, 0)
+        .with_a(obj)
+        .with_c(u32::from(counter::PLUS_ONE) | 1 << 8);
+    t.act(&[off]);
+    assert_eq!(link_value(&mut *t.g, obj, link::COUNTERS_PUT), 0b01_0000_0011, "it was put");
+
+    let h = open_mark_logged::<Undo, dyn FullLog, St>(&mut t.g, &mut t.log).expect("mark");
+    t.act_undo(&[put(obj, 1, counter::PLUS_ONE)]);
+    assert_eq!(link_value(&mut *t.g, obj, link::COUNTERS_PUT), 0b11_0000_0011);
+    t.rollback_to(h);
+    assert_eq!(link_value(&mut *t.g, obj, link::COUNTERS_PUT), 0b01_0000_0011);
+}
+
+/// [`Faces`], and a card that asks for the first time counters are put on a permanent.
+struct AsksFirst;
+
+impl Program for AsksFirst {
+    fn face(&self, card: u16, face: u8) -> Face {
+        Faces.face(card, face)
+    }
+    fn statics(&self, _: u16, _: u8) -> &[Static] {
+        &[]
+    }
+    fn part(&self, _: u16, _: u8) -> Option<Part> {
+        None
+    }
+    fn rare(&self) -> u32 {
+        gx_prog::rare::FIRST_COUNTER
+    }
+}
+
+/// CR 603.2: with no room in the link table for what is noted of a permanent, the action is refused and taken
+/// back whole; no first time is lost in silence.
+#[test]
+fn a_full_link_table_refuses_the_note_of_a_first_counter() {
+    use gx_core::marks::done;
+    let mut t = Game::new();
+    let obj = t.bf(FIGHTER, 0).to_u32();
+    let other = t.bf(FIGHTER, 0).to_u32();
+    let kept = (t.g.links, t.g.links_free);
+    for (i, r) in t.g.links.iter_mut().enumerate() {
+        // Rows of a live permanent: none may be taken for another's.
+        (r.owner, r.link, r.value) = (other, link::ATTACKS_TURN, i as u16);
+    }
+    t.g.links_free.fill(0);
+    let go = |t: &mut Game| {
+        let mut pcx = PullCx::new(&AsksFirst, &mut *t.x);
+        let rows = [put(obj, 0, counter::PLUS_ONE)];
+        act::act::<Undo, dyn FullLog, St>(
+            &mut t.g, &mut t.d, &mut t.log, &mut pcx, &rows, &[], &[],
+        )
+        .is_ok()
+    };
+    let h = open_mark_logged::<Undo, dyn FullLog, St>(&mut t.g, &mut t.log).expect("mark");
+    let before = t.g.slots;
+    assert!(!go(&mut t), "refused");
+    t.rollback_to(h);
+    assert!(t.g.slots == before, "nothing stays of it");
+    (t.g.links, t.g.links_free) = kept;
+    let _open = open_mark_logged::<Undo, dyn FullLog, St>(&mut t.g, &mut t.log).expect("mark");
+    assert!(go(&mut t));
+    assert!(done::has(&mut *t.g, obj, done::GOT_PLUS_ONE));
+    assert!(done::has(&mut *t.g, obj, done::GOT_COUNTER));
+    assert!(!done::has(&mut *t.g, obj, done::GOT_CHARGE));
+}
+
+/// A program none of whose filters asks who was dealt combat damage by what.
+struct NeverAsks;
+
+impl Program for NeverAsks {
+    fn face(&self, card: u16, face: u8) -> Face {
+        Faces.face(card, face)
+    }
+    fn statics(&self, _: u16, _: u8) -> &[Static] {
+        &[]
+    }
+    fn part(&self, _: u16, _: u8) -> Option<Part> {
+        None
+    }
+    fn reads_combat_seats(&self) -> bool {
+        false
+    }
+}
+
+/// CR 510.2: a hit of a player is noted only for a program that asks, so that a link table without
+/// room takes no damage away from one that does not; for one that asks it is refused whole.
+#[test]
+fn a_full_link_table_stops_combat_damage_only_where_a_card_asks() {
+    let mut t = Game::new();
+    let src = t.bf(FIGHTER, 0).to_u32();
+    let other = t.bf(FIGHTER, 0).to_u32();
+    for (i, r) in t.g.links.iter_mut().enumerate() {
+        (r.owner, r.link, r.value) = (other, link::ATTACKS_TURN, i as u16);
+    }
+    t.g.links_free.fill(0);
+    let go = |t: &mut Game, prog: &dyn Program| {
+        let mut pcx = PullCx::new(prog, &mut *t.x);
+        let rows = [exec::damage(src, 1, 2, true)];
+        act::act::<Undo, dyn FullLog, St>(&mut t.g, &mut t.d, &mut t.log, &mut pcx, &rows, &[], &[])
+            .is_ok()
+    };
+    let h = open_mark_logged::<Undo, dyn FullLog, St>(&mut t.g, &mut t.log).expect("mark");
+    assert!(!go(&mut t, &Faces), "no room for the record it asks for");
+    t.rollback_to(h);
+    let h = open_mark_logged::<Undo, dyn FullLog, St>(&mut t.g, &mut t.log).expect("mark");
+    assert!(go(&mut t, &NeverAsks));
+    assert_eq!((t.g.seats[1].life, t.rows().len()), (18, 0));
+    t.rollback_to(h);
+    assert_eq!(t.g.seats[1].life, 20, "taken back");
 }

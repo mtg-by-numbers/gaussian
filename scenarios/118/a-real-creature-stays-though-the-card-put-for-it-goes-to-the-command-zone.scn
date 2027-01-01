@@ -1,0 +1,53 @@
+# In their upkeep a player keeps a creature by putting a card from their graveyard on the bottom of their library.
+# They pick their commander and let it go to the command zone instead. They did what was asked, whatever another
+# effect made of it, so the creature stays (CR 118.11, 118.12, 903.9b).
+scenario a-real-creature-stays-though-the-card-put-for-it-goes-to-the-command-zone
+cites 118.11 118.12
+source cr-rule 118.11
+seats 4
+format commander
+tag move choice commander oracle multiplayer
+def "Tide Digger" oracle 8d4d70c4-0490-4239-ac8f-dd1d1a008f08
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Tide Digger" as @s
+commander p1 "Hill Brute" battlefield as @d
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 upkeep
+p1 op MOVE @d graveyard
+p1 choose no
+
+[expect]
+zone @d graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @d
+
+[actions]
+p1 choose @d
+
+[expect]
+zone @s battlefield
+decision p1 choose
+
+[actions]
+p1 choose @d
+
+[expect]
+zone @d command
+zone @s battlefield
+decision p1 priority

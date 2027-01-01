@@ -32,14 +32,18 @@ use gx_state::store::d04_control_stack::FrameHeader;
 use gx_state::store::d10_combat::FrameAttackers;
 use gx_state::zone::status;
 
-use super::checks::{self, Active};
+use super::checks::{self, Active, company::NOBODY};
+use super::company::{Fit, Whole};
 use super::pay::Layout as PayLayout;
+use super::with_one::WithOne;
 use super::{SlotSet, TARGET_OBJ, Unit, afford, kw, operand, split, ty};
+use crate::control::cast::origin::{exile_permit, permit::Point};
 use crate::control::step::{propose_one, stage};
 use crate::control::{
     Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError,
 };
 use crate::legal::{Sink, arg_of, class, class_of, code};
+use gx_prog::combat::attack_despite;
 use gx_prog::spell::Pips;
 
 /// The frame's stages (its header `pc`).
@@ -71,6 +75,13 @@ mod flag {
     /// The 508.1a undo mark in `mark` is currently open.
     pub const MARKED: u8 = 1 << 0;
 }
+
+/// Bits 1 and 2 of the `flags` of this frame and of `DeclareBlockers`: how often the declaration
+/// was taken back because its company could not be paid ([`give_up`]). A stopgap: the bits and the
+/// limit go out once the payment question judges the costs of several creatures as one (CR 508.1h).
+const BACK: u8 = 0b110;
+/// Taken back this often, a declaration counts no company with a cost any more.
+const MOST_BACK: u8 = 3;
 
 const H: usize = FrameHeader::SIZE;
 pub(super) const SEAT: usize = offset_of!(FrameAttackers, seat);
@@ -147,6 +158,12 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 crate::legal::keep_listed(cx.env.legal_tag, n);
                 return Ok(Flow::Decide(ask));
             }
+            if cx.read(f.at as usize + DECLARED, 2) != 0
+                && cx.env.derive.prog.has_combat_checks()
+                && owes(cx, f)
+            {
+                return give_up(cx, f, PAY_LAYOUT);
+            }
             let next = super::band::after_declare(cx, f)?;
             cx.set_pc(f.at, next)?;
         }
@@ -176,6 +193,59 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         _ => cx.pop()?,
     }
     Ok(Flow::Continue)
+}
+
+/// A declaration that nothing can make legal is taken back whole and starts again (CR 508.1, 734.1):
+/// the attackers whose company has a cost make the mana for it together or not at all.
+#[cold]
+pub(super) fn give_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    lay: PayLayout,
+) -> Result<Flow, StepError> {
+    let at = f.at as usize;
+    let fl = cx.read(at + lay.flags, 1) as u8;
+    if fl & lay.marked_bit == 0 {
+        return Err(StepError::OutOfRange);
+    }
+    let h = gx_state::journal::MarkHandle(cx.read(at + lay.mark, 4) as u32);
+    crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
+    let n = (((fl & BACK) >> 1) + 1).min(MOST_BACK);
+    let fl = cx.read(at + lay.flags, 1) as u8;
+    cx.set(at + lay.flags, 1, u64::from(fl & !BACK | n << 1))?;
+    Ok(Flow::Continue)
+}
+
+/// Whether company that has a cost still counts in the declaration being made. After the third one
+/// that was taken back only those that can be completed are offered, so it comes to an end whoever
+/// answers.
+#[cold]
+pub(super) fn counts_paid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> bool {
+    let Some(f) = cx.top() else {
+        return true;
+    };
+    let flags = match f.kind {
+        FrameKind::DeclareAttackers => FLAGS,
+        FrameKind::DeclareBlockers => super::block::PAY_LAYOUT.flags,
+        _ => return true,
+    };
+    let n = (cx.read(f.at as usize + flags, 1) as u8 & BACK) >> 1;
+    // Engine point (CR 734.1): wrong, the same declaration is offered for ever.
+    n < MOST_BACK || gx_state::mutant::on("company-taken-back-for-ever")
+}
+
+/// The next defending player starts anew ([`give_up`]).
+pub(super) fn forget_back<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> Result<(), StepError> {
+    let fl = cx.read(at, 1) as u8;
+    if fl & BACK != 0 {
+        cx.set(at, 1, u64::from(fl & !BACK))?;
+    }
+    Ok(())
 }
 
 /// CR 508.1h: locks the total attack cost into the frame's plan bytes; with no
@@ -228,9 +298,11 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 /// Shared per-listing facts for `DeclareAttackers`.
 pub(super) struct Scan {
     pub(super) seat: u8,
-    walkers: SlotSet,
+    pub(super) walkers: SlotSet,
     pub(super) active: Active,
-    base_cost: Pips,
+    pub(super) base_cost: Pips,
+    /// What the attacking player has to do with some creature of theirs (CR 508.1d).
+    pub(super) one: WithOne,
 }
 
 impl Scan {
@@ -242,7 +314,9 @@ impl Scan {
         let walkers = walkers(cx, seat, field);
         let active = checks::Active::collect(cx);
         let base_cost = checks::declared_attack_cost(cx, &active);
+        let one = WithOne::of(cx, seat);
         Self {
+            one,
             seat,
             walkers,
             active,
@@ -266,7 +340,12 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut unless = super::rule::UnlessCache::EMPTY;
     // CR 508.1d: the first candidate with a tax-free requirement stands in the
     // way of every later slot and of `DONE` until it attacks.
-    let owed = required(cx, &field, from, &scan, &mut unless);
+    let whole = Whole::of(cx, &field, &scan, &mut unless);
+    let owed = if whole.is_some() {
+        None
+    } else {
+        required(cx, &field, from, &scan, &mut unless)
+    };
     let mut offers = afford::Offers::of(&scan);
     for slot in super::members(&field, from) {
         if owed.is_some_and(|o| slot > o) {
@@ -275,14 +354,19 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(u) = super::unit(cx, slot) else {
             continue;
         };
-        if !candidate(cx, &u, seat, &mut unless) {
+        if !candidate(cx, &scan.active, &u, seat, &mut unless) {
             continue;
         }
-        if !targets(cx, (&scan, &mut offers), &u, sink)? {
+        let fit = match &whole {
+            Some(w) => Some(w.fit(cx, &scan, &u, (slot + 1, &NOBODY))?),
+            None => None,
+        };
+        if !targets(cx, (&scan, &mut offers, fit.as_ref()), &u, sink)? {
             return Ok(false);
         }
     }
-    Ok(afford::finish(cx, &mut offers, sink)? && owed.is_none())
+    let ended = whole.as_ref().is_none_or(Whole::done);
+    Ok(afford::finish(cx, &mut offers, sink)? && owed.is_none() && ended)
 }
 
 /// The first slot at or after `from` holding a candidate that attacks each
@@ -328,7 +412,7 @@ pub(super) fn owed_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     // to a creature that cannot attack.
     let forced = gx_state::mutant::on("attack-next-turn-forces-the-unable")
         && super::require::attack_object(cx, u);
-    if !forced && !candidate(cx, u, scan.seat, unless) {
+    if !forced && !candidate(cx, &scan.active, u, scan.seat, unless) {
         return false;
     }
     let must = super::require::must_attack(cx, u);
@@ -366,21 +450,34 @@ pub fn every_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let scan = Scan::build(cx, seat, &field);
     let mut unless = super::rule::UnlessCache::EMPTY;
     let req = possible(cx, seat, &scan.active);
+    let whole = Whole::of(cx, &field, &scan, &mut unless);
     let mut offers = afford::Offers::of(&scan);
     for slot in super::members(&field, from) {
         let Some(u) = super::unit(cx, slot) else {
             continue;
         };
-        if !candidate(cx, &u, seat, &mut unless) {
+        if !candidate(cx, &scan.active, &u, seat, &mut unless) {
             continue;
         }
-        if req
-            && owed_at(cx, &u, &scan, &mut unless)
-            && let Some(w) = owed.get_mut(slot / 32)
-        {
+        let must = match &whole {
+            Some(w) => {
+                let mut me = NOBODY;
+                super::set_slot(&mut me, u.obj.slot);
+                !w.goes_on(from, &me)
+            }
+            None => req && owed_at(cx, &u, &scan, &mut unless),
+        };
+        if must && let Some(w) = owed.get_mut(slot / 32) {
             *w |= 1 << (slot % 32);
         }
-        if !targets(cx, (&scan, &mut offers), &u, sink).unwrap_or(false) {
+        let fit = match &whole {
+            Some(w) => match w.fit(cx, &scan, &u, (from, &NOBODY)) {
+                Ok(fit) => Some(fit),
+                Err(_) => return false,
+            },
+            None => None,
+        };
+        if !targets(cx, (&scan, &mut offers, fit.as_ref()), &u, sink).unwrap_or(false) {
             return false;
         }
     }
@@ -414,24 +511,37 @@ fn walkers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// (302.6, 702.10b).
 pub(super) fn candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
+    active: &Active,
     u: &Unit,
     seat: u8,
     unless: &mut super::rule::UnlessCache,
 ) -> bool {
-    let sick = u.status & status::SICK != 0
-        && (!super::rule::hasty(u)
-            || (gx_state::mutant::LIVE && super::rule::taken_haste_unread(cx, u)));
     if u.controller != seat
         || u.types & ty::CREATURE == 0
-        || sick
-        || (u.any(kw::DEFENDER) && !super::rule::ignore_defender(cx, u))
+        // CR 609.4: what a check passes over keeps it from some defenders only (`Active::may_attack`).
+        || barred(cx, u) & !active.passed_over() != 0
         || u.status & (status::ATTACKING | status::BLOCKING) != 0
         || (u.status & status::TAPPED != 0 && !tapped_haste_point(u))
+        || (active.has_only_these() && active.left_out(cx, u))
     {
         return false;
     }
     // CR 508.1, 613.11: a rule that keeps it from attacking (the rule family's).
     super::rule::may_attack(cx, u, seat, unless) && super::attack_ext::extra(cx, u, seat)
+}
+
+/// What of itself keeps `u` from attacking, as [`attack_despite`] bits: that it is summoning sick with no haste (CR
+/// 302.6, 702.10b), and defender (702.3b) where no rule lets it attack anyone.
+#[inline]
+pub(super) fn barred<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    u: &Unit,
+) -> u8 {
+    let sick = u.status & status::SICK != 0
+        && (!super::rule::hasty(u)
+            || (gx_state::mutant::LIVE && super::rule::taken_haste_unread(cx, u)));
+    let defends = u.any(kw::DEFENDER) && !super::rule::ignore_defender(cx, u);
+    (u8::from(sick) * attack_despite::SICK) | (u8::from(defends) * attack_despite::DEFENDER)
 }
 
 /// Engine point (CR 702.10b): wrong, a tapped creature with haste may
@@ -445,7 +555,7 @@ fn tapped_haste_point(u: &Unit) -> bool {
 /// an opponent controls, in slot order (CR 508.1b).
 pub(super) fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (scan, offers): (&Scan, &mut Option<afford::Offers>),
+    (scan, offers, fit): (&Scan, &mut Option<afford::Offers>, Option<&Fit>),
     u: &Unit,
     sink: &mut Sink,
 ) -> Result<bool, StepError> {
@@ -455,17 +565,21 @@ pub(super) fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     // CR 508.1d, 701.15b: a required attacker goes where it obeys the most.
     let pref = (super::require::required(cx, u) || scan.active.has_attack_reqs())
         .then(|| super::require::pref(cx, u, scan.seat, &scan.walkers, &scan.active));
-    let ok = |t: u32| pref.as_ref().is_none_or(|p| p.allows(t));
+    let ok = |t: u32, on: u8| {
+        // A creature may obey fewer of its own requirements for one of its player's: `fit` judges that.
+        (scan.one.weighs() || pref.as_ref().is_none_or(|p| p.allows(t)))
+            && fit.is_none_or(|f| f.allows(pref.as_ref().map_or(0, |p| p.obeyed(t)), on))
+    };
     for s in 0..n as u8 {
         if s == scan.seat
             || super::attack_ext::wrong_range(scan.seat, s, n)
             || live & (1 << s) == 0
-            || !ok(s as u32)
+            || !ok(s as u32, scan.one.place(cx, s as u32))
             || !scan.active.may_attack(cx, u, checks::Defending::Player(s))
         {
             continue;
         }
-        let cost = scan.active.attack_cost(u, checks::Defending::Player(s));
+        let cost = (scan.active.attack_cost(cx, u, checks::Defending::Player(s))).pips;
         let way = (code(class::ATTACK, operand(slot, s as u32)), u);
         if super::solver::attack_extendable(slot, s as u32)
             && !afford::offer(cx, offers, way, (&scan.base_cost, &cost), sink)?
@@ -475,7 +589,8 @@ pub(super) fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     }
     for p in super::members(&scan.walkers, 0) {
         let t = TARGET_OBJ + p as u32;
-        if !ok(t) {
+        let on = scan.one.place(cx, t);
+        if !ok(t, on) {
             continue;
         }
         let Some(w) = super::unit(cx, p) else {
@@ -484,13 +599,13 @@ pub(super) fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         if Active::of_walker(&w).is_some_and(|d| !scan.active.may_attack(cx, u, d)) {
             continue;
         }
-        let cost = scan.active.attack_cost(
-            u,
-            checks::Defending::Permanent {
-                seat: w.controller,
-                walker: true,
-            },
-        );
+        let at = checks::Defending::Permanent {
+            seat: w.controller,
+            walker: true,
+            ctl: w.controller,
+            slot: w.obj.slot,
+        };
+        let cost = scan.active.attack_cost(cx, u, at).pips;
         // The planeswalker targets ask the solver too (CR 508.1c; F30).
         let way = (code(class::ATTACK, operand(slot, t)), u);
         if super::solver::attack_extendable(slot, t)
@@ -514,21 +629,36 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let from = cx.read(f.at as usize + CURSOR, 2) as usize;
     let live = cx.live_mask();
     let mut unless = super::rule::UnlessCache::EMPTY;
-    let Some(u) = super::unit(cx, slot as usize).filter(|u| candidate(cx, u, seat, &mut unless))
-    else {
-        return Ok(false);
-    };
     if (slot as usize) < from {
         return Ok(false);
     }
     let field = super::field(cx);
     let scan = Scan::build(cx, seat, &field);
+    let Some(u) = super::unit(cx, slot as usize)
+        .filter(|u| candidate(cx, &scan.active, u, seat, &mut unless))
+    else {
+        return Ok(false);
+    };
     // CR 508.1d, 701.15b: not past a required attacker, and only targets that
     // obey at least as many requirements as the best tax-free target.
-    if required(cx, &field, from, &scan, &mut unless).is_some_and(|o| slot as usize > o) {
+    if let Some(w) = Whole::of(cx, &field, &scan, &mut unless) {
+        let asked = super::require::required(cx, &u) || scan.active.has_attack_reqs();
+        let n = if asked {
+            super::require::pref(cx, &u, seat, &scan.walkers, &scan.active).obeyed(t)
+        } else {
+            0
+        };
+        if !w
+            .fit(cx, &scan, &u, (slot as usize + 1, &NOBODY))?
+            .allows(n, scan.one.place(cx, t))
+        {
+            return Ok(false);
+        }
+    } else if required(cx, &field, from, &scan, &mut unless).is_some_and(|o| slot as usize > o) {
         return Ok(false);
     }
-    if (super::require::required(cx, &u) || scan.active.has_attack_reqs())
+    if !scan.one.weighs()
+        && (super::require::required(cx, &u) || scan.active.has_attack_reqs())
         && !super::require::pref(cx, &u, seat, &scan.walkers, &scan.active).allows(t)
     {
         return Ok(false);
@@ -536,9 +666,9 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if t < TARGET_OBJ {
         let valid =
             t as usize != seat as usize && (t as usize) < cx.seats() && live & (1 << t) != 0;
-        let cost = scan
-            .active
-            .attack_cost(&u, checks::Defending::Player(t as u8));
+        let cost = (scan.active)
+            .attack_cost(cx, &u, checks::Defending::Player(t as u8))
+            .pips;
         return Ok(valid
             && scan
                 .active
@@ -557,8 +687,10 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let def = checks::Defending::Permanent {
         seat: d,
         walker: w.types & ty::PLANESWALKER != 0,
+        ctl: w.controller,
+        slot: w.obj.slot,
     };
-    let cost = scan.active.attack_cost(&u, def);
+    let cost = scan.active.attack_cost(cx, &u, def).pips;
     Ok(scan.active.may_attack(cx, &u, def)
         && afford::can_afford_once(cx, (seat, &u), (&scan.base_cost, &cost))?
         && super::solver::attack_extendable(slot, t))
@@ -609,7 +741,10 @@ fn owes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let field = super::field(cx);
     let scan = Scan::build(cx, seat, &field);
     let mut unless = super::rule::UnlessCache::EMPTY;
-    required(cx, &field, from, &scan, &mut unless).is_some()
+    match Whole::of(cx, &field, &scan, &mut unless) {
+        Some(w) => !w.done(),
+        None => required(cx, &field, from, &scan, &mut unless).is_some(),
+    }
 }
 
 /// Engine point (CR 508.1m, 508.2a): observe each attacker in its own batch
@@ -713,6 +848,16 @@ fn observe<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(());
     }
     let attackers = k;
+    if exile_permit::some_permission(cx) {
+        for i in 0..super::n_rows(cx.g) {
+            if let Some(c) = super::row(cx.g, i)
+                && c.flags & combat_flag::ENTERED == 0
+                && super::is(cx.g, &c, combat_role::ATTACKER)
+            {
+                exile_permit::at(cx, Point::Attack(c.obj))?;
+            }
+        }
+    }
     if cx.env.derive.prog.has_combat_checks() {
         super::exert::apply_and_pend(cx, seat, &mut k)?;
         super::enlist::pend_all(cx, seat)?;

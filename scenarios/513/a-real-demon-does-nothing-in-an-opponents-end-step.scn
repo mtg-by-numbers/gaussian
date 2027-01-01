@@ -1,0 +1,25 @@
+# c9fb22b4 of p2: nothing happens in the end step of p1.
+scenario a-real-demon-does-nothing-in-an-opponents-end-step
+cites 513.1
+source cr-rule 513.1
+seats 4
+format commander
+tag player-choice oracle multiplayer
+def "Card A" oracle c9fb22b4-dc22-4291-91f2-89c07cee7569
+
+[setup]
+card p2 battlefield "Card A" as @d
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+stack 0
+count p2 hand 0
+life p2 40

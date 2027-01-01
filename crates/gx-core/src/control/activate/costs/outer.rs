@@ -25,7 +25,13 @@ pub struct Outer {
     slot: u16,
     /// That cost taps it, or it is gone: a tap leg may not take it either.
     tapped: bool,
+    /// What that cost takes because it gave the ability (CR 113.10, 201.5a), or [`NOTHING`]: tapped or
+    /// not it can be given up, so a tap leg may take it.
+    giver: u16,
 }
+
+/// No permanent.
+const NOTHING: u16 = u16::MAX;
 
 impl Outer {
     /// It, as a source that its own cost taps: no other cost may tap it.
@@ -50,12 +56,51 @@ impl Outer {
         (ab.tap || needs_self(ab)).then(|| Self {
             slot,
             tapped: ab.tap || ab.costs.iter().any(|l| taps(l.kind)),
+            giver: NOTHING,
+        })
+    }
+
+    /// [`Self::source`] of the ability `ab` of the `Activate` frame `f`, with what its cost takes because it
+    /// gave the ability.
+    #[inline]
+    pub(in super::super) fn of_frame<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: GameStore,
+        C: ChanceSource,
+    >(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        f: FrameRef,
+        (ab, slot): (&Ability<'_>, u16),
+    ) -> Option<Self> {
+        let own = Self::source(ab, slot);
+        // Engine point (CR 118.3, 201.5a): wrong, what gave the ability can be given up for its mana.
+        if !gx_prog::spell::takes_giver(ab.costs) || gx_state::mutant::on("outer-giver-offered") {
+            return own;
+        }
+        let giver = ObjRef::from_u32(super::grant::of_frame(cx, f));
+        let there = cx.g.regions().slots.get(usize::from(giver.slot));
+        if there.is_none_or(|s| s.incarnation != giver.incarnation) {
+            return own;
+        }
+        let none = Self {
+            slot: NOTHING,
+            tapped: false,
+            giver: NOTHING,
+        };
+        Some(Self {
+            giver: giver.slot,
+            ..own.unwrap_or(none)
         })
     }
 
     /// The permanent in `slot`, for no leg at all.
     pub(in super::super) const fn gone(slot: u16) -> Self {
-        Self { slot, tapped: true }
+        Self {
+            slot,
+            tapped: true,
+            giver: NOTHING,
+        }
     }
 
     /// The permanent itself.
@@ -65,7 +110,7 @@ impl Outer {
 
     /// The source, when a leg that taps what it chooses may take it.
     pub(in super::super) fn to_tap(self) -> Option<u16> {
-        (!self.refuses(usize::from(self.slot), true)).then_some(self.slot)
+        (self.slot != NOTHING && !self.refuses(usize::from(self.slot), true)).then_some(self.slot)
     }
 
     /// This source kept from every leg, when a tap leg may take it and some leg of
@@ -73,7 +118,8 @@ impl Outer {
     pub(in super::super) fn untouched(self, met: &Met) -> Option<Self> {
         // Engine point (CR 601.2g): wrong, the walk that may tap it decides alone.
         let helper = gx_state::mutant::on("outer-source-always-a-helper");
-        (!self.tapped && met.took_slot(self.slot) && !helper).then_some(Self::gone(self.slot))
+        let looked = self.slot != NOTHING && met.took_slot(self.slot);
+        (!self.tapped && looked && !helper).then_some(self.untapped())
     }
 
     /// Whether a leg that taps what it chooses (`taps`), or gives it up another way,
@@ -83,6 +129,7 @@ impl Outer {
         // Engine point (CR 601.2h): wrong, what is to be sacrificed cannot be tapped first.
         usize::from(self.slot) == slot
             && (!taps || self.tapped || gx_state::mutant::on("outer-source-never-tapped"))
+            || !taps && usize::from(self.giver) == slot
     }
 }
 
@@ -103,7 +150,7 @@ pub(super) fn reserved<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         .filter(|p| p.kind == FrameKind::Activate)?;
     let theirs = super::super::frame_ability(cx, outer)?;
     let src = ObjRef::from_u32(cx.read(outer.at as usize + OBJ, 4) as u32);
-    Outer::source(&theirs, src.slot)
+    Outer::of_frame(cx, outer, (&theirs, src.slot))
 }
 
 /// Whether mana ability `ab` of the permanent in `slot` can be activated only by a tap of the
@@ -122,7 +169,7 @@ pub(in super::super) fn only_taps_given<
     bar: &Bar,
 ) -> bool {
     let kept = bar.outer_reserved().map(Outer::untapped);
-    bar.given().is_some() && !super::payable_without(cx, seat, slot, ab, (kept, None), 0)
+    bar.given().is_some() && !super::payable_without(cx, seat, slot, ab, (kept, None))
 }
 
 /// How many payments further out are read ([`further`]): a mana ability, the one it pays for
@@ -173,7 +220,7 @@ pub(in super::super) fn further<J: Journal, L: FullLog + ?Sized, G: GameStore, C
             let of = src(cx, p);
             // A leg of the payment around may take its own source where that cost lets it (`spent`).
             let its = leg.is_some_and(|(me, l)| me == of && theirs.costs.contains(l));
-            *o = Outer::source(&theirs, of)
+            *o = Outer::of_frame(cx, p, (&theirs, of))
                 .filter(|_| !its)
                 .map(|s| (s, theirs.tap));
         }
@@ -199,7 +246,7 @@ pub(in super::super) fn spares_outer<
     match bar.outer_reserved() {
         // Engine point (CR 118.3): the kept source counts as a candidate.
         Some(kept) if !ab.costs.is_empty() && !gx_state::mutant::on("outer-source-counted") => {
-            super::payable_without(cx, seat, slot, ab, (Some(kept), None), 0)
+            super::payable_without(cx, seat, slot, ab, (Some(kept), None))
         }
         _ => true,
     }

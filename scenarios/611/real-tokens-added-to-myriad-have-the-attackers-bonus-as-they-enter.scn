@@ -1,0 +1,65 @@
+# CR 611.3c, 614.1a, 702.116a: the 2/2 (c1b276b7) attacks p2 and its myriad makes a copy for p3 and one for p4;
+# f15b3b76 adds a 1/1 for each. All four are made by the one effect and enter attacking, so each has the +1/+0 of
+# 0b16a650 and of 99bc739e: the 1/1s enter with power 3 and the watcher of creatures that enter with power 3 or more
+# (d9a7e5a6) triggers four times. p1 then says that both 1/1s attack p4.
+scenario real-tokens-added-to-myriad-have-the-attackers-bonus-as-they-enter
+cites 611.3c 508.4 614.1a 702.116a
+source cr-rule 611.3c
+seats 4
+format commander
+tag combat attack trigger continuous oracle multiplayer
+def "Many Drone" oracle c1b276b7-f1b3-4f6f-b6a2-1315d805e0f2
+def "Battle Banner" oracle 0b16a650-68b0-44dc-a9e1-15b7966e0b18
+def "Second Banner" oracle 99bc739e-c745-47d8-8401-2f34b6becd85
+def "Size Reader" oracle d9a7e5a6-3e41-4fc6-987a-18fe1b9d67dd
+def "Litter Maker" oracle f15b3b76-d38a-48db-bb44-3296183c8641
+
+[setup]
+card p1 battlefield "Many Drone" as @drone
+card p1 battlefield "Battle Banner" as @banner
+card p1 battlefield "Second Banner" as @second
+card p1 battlefield "Size Reader" as @reader
+card p1 battlefield "Litter Maker" as @litter
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @drone p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 choose yes
+p1 choose p4
+p1 choose p4
+p1 order 0
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 1
+p1 order 2
+
+[expect]
+tokens p1 4
+stack 4
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+life p2 36
+life p3 36
+life p4 30

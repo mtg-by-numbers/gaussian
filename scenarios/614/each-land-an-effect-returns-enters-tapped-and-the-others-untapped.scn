@@ -1,0 +1,51 @@
+# A creature exiles any number of other permanents its controller has as it enters and returns them at the next end
+# step: the lands enter tapped, the others do not (CR 614.1d, 614.12).
+scenario each-land-an-effect-returns-enters-tapped-and-the-others-untapped
+cites 614.12 614.1c
+source cr-rule 614.12
+seats 2
+format duel
+tag replace entry counter oracle
+def "Grove" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Relic" oracle 02e81bb8-ba80-4483-9b9f-973dcae0fc9d
+def "Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Keeper" oracle 3ce1f550-d044-4cb1-991b-e98449f74507
+
+[setup]
+card p1 battlefield "Bear" as @bear
+card p1 battlefield "Relic" as @relic
+card p1 battlefield "Grove" as @land
+card p1 battlefield "Grove" as @kept
+card p1 hand "Keeper" as @a
+mana p1 {U}{U}{4}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p1 choose target @bear
+p1 choose target @relic
+p1 choose target @land
+p1 choose done
+p1 pass
+p2 pass
+
+[expect]
+zone @land exile
+zone @kept battlefield
+
+[actions]
+p1 pass-to p1 end
+p1 pass
+p2 pass
+
+[expect]
+zone @land battlefield
+tapped @land
+zone @relic battlefield
+untapped @relic
+untapped @bear

@@ -219,10 +219,48 @@ fn a_trigger_target_reading_x_refuses() {
     );
 }
 
-/// CR 700.2a: a modal spell is judged mode by mode, which does not mask X, so
-/// a target that reads X refuses.
+/// CR 107.3m, 603.3d: the target of the source's own enters trigger reads the X its spell was cast
+/// with, kept as the amount of its event, and not an announced X.
 #[test]
-fn a_modal_spell_target_reading_x_refuses() {
+fn an_own_enters_trigger_target_reads_the_x_it_was_cast_with() {
+    let card = Card {
+        types: vec![CardType::Artifact],
+        cost: Some(x_cost()),
+        abilities: vec![Ability::Triggered {
+            event: TriggerEvent::ZoneChange {
+                objects: Filter::SameObject(ObjRef::Source),
+                from: None,
+                to: Zone::Battlefield,
+            },
+            body: Body {
+                targets: vec![target_mv_x_or_less()],
+                effects: destroy_target(),
+                ..Default::default()
+            },
+        }],
+        ..Card::default()
+    };
+    let row = layout::compile(&card, &Subtypes::default()).expect("compiles");
+    let f = &row.triggers[0].targets[0].filter;
+    assert!(f.reads_cast_x() && f.reads_event_amount() && !f.reads_x());
+}
+
+/// CR 107.3a: "mana value X plus 1" is the announced X with the constant in the atom.
+#[test]
+fn x_plus_a_constant_is_the_announced_x_and_the_constant() {
+    use gx_ir::arith::Expr;
+    let v = Value::Expr(Box::new(Expr::Add(Value::X, Value::Fixed(1))));
+    let f = Filter::Compare(Prop::ManaValue, Cmp::Eq, v);
+    let f = compile(&f, Site::SpellTarget, &Subtypes::default()).expect("compiles");
+    let a = f.atoms[0];
+    assert_eq!((a.kind, a.cmp, a.value), (atom::MANA_VALUE, cmp::EQ | cmp::X, 1));
+    assert!(f.reads_x());
+}
+
+/// CR 700.2a, 601.2b: a target of a mode of a spell may read X, for the modes and X are judged
+/// together (`gx-core` `feasible::x::of_modes`).
+#[test]
+fn a_modal_spell_target_reads_x() {
     let card = Card {
         types: vec![CardType::Instant],
         cost: Some(x_cost()),
@@ -244,8 +282,6 @@ fn a_modal_spell_target_reading_x_refuses() {
         })],
         ..Card::default()
     };
-    assert_eq!(
-        layout::compile(&card, &Subtypes::default()).unwrap_err(),
-        NUMBER
-    );
+    let row = layout::compile(&card, &Subtypes::default()).expect("compiles");
+    assert!(row.targets[0].filter.reads_x());
 }

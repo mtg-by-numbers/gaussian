@@ -103,14 +103,14 @@ fn changeling_off_bf_ability_and_no_type() {
         1
     )));
     let mut play_ch = empty_play([0, 0, 0, 0, 1, 0, 0, 0]);
-    play_ch.admit = typed::bits([], true, false).unwrap();
+    play_ch.admit = typed::bits([], true, Some(typed::SPELL)).unwrap();
     let (b, w, rep) = run_case(&Seat::NONE, &st, &play_ch, false);
     assert_eq!(b, Answer::Yes);
     assert_eq!(w, Answer::Yes);
     assert_eq!(rep, Some(Ok(())));
 
     // (b) Off-battlefield creature ability (SPELL | ABILITY both set)
-    let off_admit = typed::bits([7], false, true).unwrap() | (1u128 << typed::SPELL);
+    let off_admit = typed::bits([7], false, Some(typed::ABILITY)).unwrap() | (1u128 << typed::SPELL);
     let mut st_any = State::default();
     assert!(st_any.add(mana::word(
         mana::key(7, W, mana::OF_TYPE_ABILITY | mana::GENERIC),

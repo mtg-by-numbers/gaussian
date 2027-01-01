@@ -1,0 +1,62 @@
+# p2 attacks p3 with a creature. p1's creature (Oracle id 4d5fd9f0-ecb3-4b91-ae55-f02336d7cf37) enters, and
+# p1 would gain control of the attacker for as long as p1 controls the first. p2 gets the first creature,
+# then p1 copies the ability (0bf299da-1854-4153-baea-3cee2eb01ee8). The copy's duration never starts, so
+# the attacker does not change hands, not even for a moment, and stays in combat (CR 611.2b, 506.4).
+scenario a-real-copy-of-a-control-ability-whose-source-another-player-has-leaves-its-target-attacking
+cites 611.2b
+source cr-rule 611.2b
+seats 4
+format commander
+tag effect stack combat copy control multiplayer oracle
+def "Ring Ranger" oracle 4d5fd9f0-ecb3-4b91-ae55-f02336d7cf37
+def "Echo Engine" oracle 0bf299da-1854-4153-baea-3cee2eb01ee8
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 hand "Ring Ranger" as @src
+card p1 battlefield "Echo Engine" as @eng
+card p1 battlefield "Plain Giant" as @mine
+card p2 battlefield "Plain Bear" as @bear
+card p2 battlefield "Plain Giant" as @swap tapped
+await-ability @theft @src
+mana p1 {2}{U}{U}{4}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @bear p3
+p2 pass
+p3 pass
+p4 pass
+p1 op MOVE @src battlefield
+p1 choose target @bear
+p1 op EXCHANGE_CONTROL @src @swap
+p1 op ADD_MANA p1 73728
+p1 op ADD_MANA p1 73728
+p1 activate @eng
+p1 choose target @theft
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @src p2
+attacking @bear
+controller @bear p2
+decision p1 choose

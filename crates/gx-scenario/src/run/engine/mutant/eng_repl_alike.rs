@@ -41,6 +41,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         "one-ability-beside-another-effect-is-still-a-choice",
         "one-ability-under-two-controllers-is-still-a-choice",
         "two-copies-of-an-effect-that-spends-its-source-are-a-choice",
+        "a-real-land-with-two-of-the-same-aura-has-its-controller-choose-the-one-to-sacrifice",
+        "a-real-land-with-two-of-the-same-aura-and-lethal-damage-has-its-controller-choose",
+        "two-of-a-real-creature-that-exile-instead-of-a-draw-are-a-choice-for-each-draw",
     ],
 ),
 (

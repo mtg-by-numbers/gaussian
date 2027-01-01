@@ -1,0 +1,36 @@
+# With priority the player says how many of three storage counters a land loses, any number from none (CR 107.3a). It adds
+# as much {G} at once (CR 605.3b), and the others stay.
+scenario a-real-land-adds-one-mana-for-each-of-the-counters-that-are-removed
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format commander
+tag mana counters oracle multiplayer
+def "Fern Store" oracle ccb2f92e-69c0-415c-81cd-52c384b3b233
+
+[setup]
+card p1 battlefield "Fern Store" as @l counter storage 3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @l ability 1
+
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 3
+not-offered mode 4
+
+[actions]
+p1 choose 2
+
+[expect]
+pool p1 2
+counter @l storage 1
+tapped @l
+count p1 stack 0

@@ -4,8 +4,8 @@
 //! 603.10a), a count of objects against the counters of one kind on the source
 //! (`cond::COUNT_VS_COUNTERS`, CR 122.1), and the source's defending player's
 //! count of a kind against the controller's (`cond::COUNT_VS_DEFENDING`, CR
-//! 506.2). A count of two or more attackers beside an intervening "if" still
-//! refuses.
+//! 506.2). A count of two or more attackers beside an intervening "if" is a
+//! row of both (`cond::ALL_OF`).
 //!
 //! The cards are invented IR: no card text.
 
@@ -116,16 +116,15 @@ fn attackers_against_the_sources_counters_is_a_counters_row() {
 }
 
 #[test]
-fn two_or_more_attackers_beside_an_intervening_if_still_refuse() {
+fn two_or_more_attackers_stand_beside_an_intervening_if() {
     let ev = TriggerEvent::AttacksWith {
         players: PlayerSet::One(PlayerRef::You),
         attackers: Filter::Any,
         min: 2,
     };
-    assert_eq!(
-        row_of(ev, Cond::Compare(attackers(), Cmp::Gt, counters())).err(),
-        Some("engine:attacks with an intervening if".to_owned())
-    );
+    let c = row_of(ev, Cond::Compare(attackers(), Cmp::Gt, counters())).expect("compiles");
+    // CR 603.4: the count of the declaration and the "if" are the two members.
+    assert_eq!(c.kind, cond::ALL_OF);
 }
 
 #[test]

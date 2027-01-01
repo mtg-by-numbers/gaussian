@@ -32,6 +32,9 @@ use gx_view::{chars, seat_view};
 use super::object::decode_counters;
 use super::{Listed, Object, Pending, Place, SeatView};
 
+/// The signature bit of a transformed permanent.
+const TURNED: u32 = chars::sig::STATUS + gx_prog::filter::status::TRANSFORMED;
+
 const _: () = assert!(chars::sig::KEYWORDS == 80);
 
 /// Maximum parent-frame hops followed from a `Choose` frame when locating the
@@ -84,7 +87,8 @@ pub struct ObjectExtra {
     pub stack_source: Option<u16>,
     /// `Slot.stack_ability` when on the stack and visible to the viewer.
     pub stack_ability: u16,
-    /// `Slot.cast_x` when on the stack and visible to the viewer.
+    /// X, or the number a cost recorded, when on the stack and visible to the viewer; one below 0 is 0
+    /// (`gx_core::control::cast::paid_cost::shown_x`).
     pub cast_x: u16,
     /// Per-slot facts word (`Store.facts[slot]`) when known, else `0`.
     pub facts_word: u64,
@@ -321,8 +325,9 @@ impl SeatView<'_> {
         ObjectExtra {
             face: if known { s.face } else { 0 },
             cast_as: if readable { s.cast_as } else { 0 },
+            // The view works out "transformed" (CR 701.27h).
             status_full: if known {
-                s.status
+                s.status | (u16::from(sig >> TURNED & 1 != 0) * status::TRANSFORMED)
             } else {
                 s.status & seat_view::PUBLIC_STATUS
             },
@@ -334,7 +339,11 @@ impl SeatView<'_> {
             stack_kind,
             stack_source,
             stack_ability: if stack_visible { s.stack_ability } else { 0 },
-            cast_x: if stack_visible { s.cast_x } else { 0 },
+            cast_x: if stack_visible {
+                gx_core::control::cast::paid_cost::shown_x(self.prog, s)
+            } else {
+                0
+            },
             facts_word: if known {
                 self.b.facts.get(si).copied().unwrap_or(0)
             } else {
