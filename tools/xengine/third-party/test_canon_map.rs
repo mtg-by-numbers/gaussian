@@ -3205,3 +3205,12 @@ fn looks_top_to_take_and_skipped_line() {
     let bare = Session::new(PolicyName::Fixed, 3, 1, 2, true);
     assert_eq!(s.finish(0, 1).1, bare.finish(0, 1).1, "Z record does not move the digest");
 }
+
+#[test]
+fn a_stack_ability_is_named_by_its_place_among_the_abilities() {
+    // Bottom first: a spell, an ability, a spell, two abilities (CR 405.2, 113).
+    let stack = [(7, false), (3, true), (9, false), (12, true), (10, true)];
+    let pos = |serial| stack_ability_pos(stack.into_iter(), serial);
+    assert_eq!((pos(3), pos(12), pos(10)), (Some(0), Some(1), Some(2)));
+    assert_eq!((pos(7), pos(99)), (None, None));
+}
