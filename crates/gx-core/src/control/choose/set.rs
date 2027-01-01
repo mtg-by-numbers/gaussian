@@ -164,9 +164,12 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let src = tail + set_tail::SETS + usize::from(reg) * len;
     let dst = usize::from(at) + SET + set_bytes(s);
     for w in (0..len).step_by(8) {
-        let v = cx.read(src + w, 8);
+        let old = cx.read(dst + w, 8);
+        // A list built again keeps the bit of a card that left the game: nobody is offered it
+        // ([`member`]), and what each seat is shown of the question does not move (CR 402.3).
+        let v = cx.read(src + w, 8) | departed(cx.g, w * 8, old);
         // Only a word that differs is written: the frame was pushed zeroed.
-        if v != cx.read(dst + w, 8) {
+        if v != old {
             cx.set(dst + w, 8, v)?;
         }
     }
@@ -241,6 +244,19 @@ fn keep_offered_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         cx.set(i + super::PICKED, 1, u64::from(p.saturating_sub(gone)))?;
     }
     Ok(())
+}
+
+/// The bits of `word`, the candidates from slot `first` on, whose object has left the game.
+fn departed<G: EmitStore>(g: &mut G, first: usize, word: u64) -> u64 {
+    if word == 0 {
+        return 0;
+    }
+    let r = g.regions();
+    (0..64).fold(0, |m, b| {
+        let gone = (r.slots.get(first + b))
+            .is_some_and(|s| matches!(zone::kind(s.zone, r.n), zone::ZoneKind::None));
+        m | word & u64::from(gone) << b
+    })
 }
 
 /// Marks the single candidate slot `slot` in the frame's candidate bitset
