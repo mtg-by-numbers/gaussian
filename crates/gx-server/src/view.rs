@@ -42,7 +42,8 @@ pub use ask::write_ask;
 pub(crate) use ask::{About, write_given_attacks, write_share};
 pub use numbers::Numbers;
 pub(crate) use numbers::{
-    OrderRows, code_of, codes_of, has_apart_attacker, told_order, told_order_with, unknown_order,
+    OrderRows, code_of, codes_of, has_apart_attacker, ids_of, told_order, told_order_with,
+    unknown_order,
 };
 
 /// Status bits every seat sees (`gx-view::seat_view`).

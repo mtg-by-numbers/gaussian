@@ -7,6 +7,7 @@
 
 gx_alloc::install!();
 
+use gx_core::control::DecisionKind;
 use gx_bench::real::RealBook;
 use gx_front::ir::ability::{Ability, Limits};
 use gx_front::ir::card::Card;
@@ -78,8 +79,11 @@ fn policy(seat: u8) -> Baseline {
     b
 }
 
+/// The chain, decisions, answers, record, waiting lines and tag of a game.
+type Seen = (u64, u64, Vec<u32>, usize, [usize; N], Option<u32>);
+
 /// Everything of the game that an onlooker or a seat could tell apart.
-fn seen(s: &Session<RealBook>) -> (u64, u64, Vec<u32>, usize, [usize; N]) {
+fn seen(s: &Session<RealBook>) -> Seen {
     let waiting = core::array::from_fn(|q| s.waiting(q as u8));
     (
         s.chain(),
@@ -87,6 +91,7 @@ fn seen(s: &Session<RealBook>) -> (u64, u64, Vec<u32>, usize, [usize; N]) {
         s.answers().to_vec(),
         s.recorded(),
         waiting,
+        s.tag(),
     )
 }
 
@@ -101,29 +106,42 @@ fn a_session_seats_two_to_n() {
 }
 
 /// Every seat is a person who takes the advice: the game ends, each seat was
-/// asked and advised, and a declaration's advice came as one answer.
+/// asked and advised, and a declaration's advice came as one answer. Each seat
+/// takes one mulligan first: a seat that knew cards which are hidden now is told
+/// drawn numbers for what it draws, so its ids are not the engine's codes.
 #[test]
 fn every_seat_can_be_advised_at_every_seat_count() {
     for seats in 2..=N {
         let mut s = table(seats, 3).unwrap_or_else(|e| panic!("{e}"));
         let mut coach: [Baseline; N] = core::array::from_fn(|q| policy(q as u8));
-        let (mut advised, mut several) = (0u8, 0u32);
+        let (mut advised, mut again, mut several, mut renamed) = (0u8, 0u8, 0u32, 0usize);
         for n in 0.. {
             assert!(n < LIMIT, "{seats} seats: no end");
-            let Some((seat, tag)) = s.posed().map(|p| (p.decision.answerer, p.decision.tag)) else {
+            let Some(p) = s.posed().cloned() else {
                 break;
             };
+            let seat = p.decision.answerer;
+            let tag = s.tag().unwrap_or(0);
             let before = seen(&s);
             for q in (0..N as u8).filter(|&q| q != seat) {
                 let none = s.advise(q, &mut coach[usize::from(q)], None);
                 assert_eq!(none, None, "seat {q} is advised on seat {seat}'s decision");
             }
-            let ids = s
+            let mut ids = s
                 .advise(seat, &mut coach[usize::from(seat)], None)
                 .unwrap_or_else(|| panic!("{seats} seats: seat {seat} gets no advice"));
             assert_eq!(seen(&s), before, "{seats} seats: advice changed the game");
             advised |= 1 << seat;
             several += u32::from(ids.len() > 1);
+            let drawn = ids.iter().filter(|&&id| p.index_of(id).is_none()).count();
+            if p.decision.kind == DecisionKind::DeclareAttackers {
+                renamed = renamed.max(drawn);
+            }
+            if p.decision.kind == DecisionKind::Mulligan && again & 1 << seat == 0 {
+                again |= 1 << seat;
+                let other = p.codes.iter().copied().find(|c| !ids.contains(c));
+                ids = other.into_iter().collect();
+            }
             if let Err(e) = s.answer(seat, &Answer { tag, ids }) {
                 panic!("{seats} seats: the advice is refused: {}", e.reason());
             }
@@ -131,6 +149,7 @@ fn every_seat_can_be_advised_at_every_seat_count() {
         assert!(matches!(s.state(), State::Over), "{seats} seats: halted");
         assert_eq!(usize::from(advised), (1 << seats) - 1, "each seat was asked");
         assert!(several > 0, "{seats} seats: no declaration of several ids");
+        assert!(renamed > 1, "{seats} seats: no attack by several renamed");
         assert_ne!(s.winners(), 0, "{seats} seats: no winner");
         assert_eq!(s.winners() >> seats, 0, "an empty seat won");
     }

@@ -870,6 +870,21 @@ pub(crate) fn code_of(g: &mut St, nums: &Numbers, seat: u8, p: &Posed, id: u32) 
         .find(|&c| told_code_with(&mut f, c, p.topic, orders.as_ref()) == id)
 }
 
+/// The ids seat `seat` is told for the options `codes` of posed decision `p`: what [`code_of`] reads back.
+pub(crate) fn ids_of(g: &mut St, nums: &Numbers, seat: u8, p: &Posed, codes: &[u32]) -> Vec<u32> {
+    let orders = OrderRows::of(g, nums, seat, &p.decision, &p.codes);
+    let mut defs = super::Defs::default();
+    let mut f = For {
+        g,
+        seat,
+        defs: &mut defs,
+        nums,
+    };
+    (codes.iter())
+        .map(|&c| told_code_with(&mut f, c, p.topic, orders.as_ref()))
+        .collect()
+}
+
 /// Resolves several wire option ids against the same posed decision `p`, scanning waiting triggers
 /// at most once for the whole batch with O(1) lookup per `TriggerOrder` id.
 pub(crate) fn codes_of(
