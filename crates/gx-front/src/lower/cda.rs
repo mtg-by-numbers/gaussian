@@ -41,7 +41,7 @@ use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
 use gx_ir::cda::{Cda, CdaChange, Mode, Types};
 use gx_ir::change::Change;
-use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
+use gx_ir::filter::{CardType, ObjRef, PlayerRef, PlayerSet};
 use gx_ir::flow::Measure;
 use gx_ir::statics::{Scope, StaticAbility};
 use gx_ir::value::Value as Num;
@@ -206,6 +206,44 @@ fn lower(c: &Value) -> Option<Result<CdaChange, Refusal>> {
         "ChosenColor" => chosen_color(a),
         _ => return edits::change(c),
     })
+}
+
+/// A static that animates its own source to a base size, replacing its creature types and
+/// keeping its other abilities (CR 205.1b), keeps the card types it had: its `SetTypes` is an
+/// `AddTypes` of the types it names, so another card type the source already has stays beside
+/// the creature type it gains.
+pub(super) fn animates_keeping_types(scope: &Scope, changes: &mut [Change]) {
+    if *scope != Scope::This {
+        return;
+    }
+    let has = |f: &dyn Fn(&CdaChange) -> bool| {
+        changes.iter().any(|c| match c {
+            Change::Cda(x) => f(&x.change),
+            _ => false,
+        })
+    };
+    let animated = has(&|c| matches!(c, CdaChange::SetBasePt(..)))
+        && has(&|c| {
+            matches!(
+                c,
+                CdaChange::CreatureTypes {
+                    mode: Mode::Set,
+                    ..
+                }
+            )
+        })
+        && !has(&|c| matches!(c, CdaChange::LoseAllAbilities));
+    if !animated {
+        return;
+    }
+    for c in changes {
+        if let Change::Cda(x) = c
+            && let CdaChange::SetTypes(types) = &x.change
+            && types.contains(&CardType::Creature)
+        {
+            x.change = CdaChange::AddTypes(types.clone());
+        }
+    }
 }
 
 /// The change a static's `Change` `c` that no other arm takes lowers to, or `None` for today's `Change::` refusal (`super::statics`, `super::effects`).

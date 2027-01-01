@@ -548,6 +548,8 @@ pub fn ability(x: &Value) -> Result<Ability, Refusal> {
     if changes.is_empty() {
         return Err(shape("static with no change"));
     }
+    let mut changes = changes;
+    super::cda::animates_keeping_types(&scope, &mut changes);
     Ok(Ability::Static(StaticAbility {
         scope,
         changes,

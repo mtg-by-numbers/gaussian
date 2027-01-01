@@ -1,0 +1,67 @@
+# Four seats, two copies of the stand-in of Oracle id fa43077b, each with a
+# loyalty counter, one under each player. Each copy's static asks about its own
+# controller's turn (CR 109.5, 614.12): on p1's turn only p1's copy is a creature
+# and a planeswalker with the static's size, creature kind and hexproof (CR
+# 205.1b), and on p2's turn only p2's copy is. Destroying one copy leaves the
+# other's turn-based type and hexproof intact.
+scenario stand-in-fa43077b-is-a-creature-planeswalker-only-on-its-controllers-turn
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag static turn oracle multiplayer
+def "Stand-in fa43077b" oracle fa43077b-5d8b-4fb1-8dda-2a9185e6715e
+
+[setup]
+card p1 battlefield "Stand-in fa43077b" as @a counter loyalty 4
+card p2 battlefield "Stand-in fa43077b" as @b counter loyalty 4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+has-type @a creature
+has-type @a planeswalker
+stats @a 3 4
+subtype @a Ninja
+has-keyword @a hexproof
+has-type @b planeswalker
+not-type @b creature
+not-keyword @b hexproof
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+
+[expect]
+not-type @a creature
+has-type @a planeswalker
+not-keyword @a hexproof
+has-type @b creature
+has-type @b planeswalker
+stats @b 3 4
+subtype @b Ninja
+has-keyword @b hexproof
+
+[actions]
+p2 op DESTROY @a
+
+[expect]
+zone @a graveyard
+has-type @b creature
+has-type @b planeswalker
+has-keyword @b hexproof
+
+[actions]
+p2 op DESTROY @b
+
+[expect]
+zone @b graveyard

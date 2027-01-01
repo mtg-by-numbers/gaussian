@@ -1,0 +1,58 @@
+# Four seats. The stand-in of Oracle id fa43077b is controlled by p2 and p1's
+# 2/2 attacks it on p1's turn, when it is only a planeswalker: it can be
+# attacked (CR 306.6), combat damage takes loyalty counters off (CR 120.3c) and
+# marks no damage on it because it is not a creature then. On p2's turn it is a
+# creature and a planeswalker again, with the size and creature kind its static
+# gives and hexproof (CR 205.1b, 614.12).
+scenario stand-in-fa43077b-is-attacked-as-a-planeswalker-on-another-turn
+cites 306.6 614.12
+source cr-rule 306.6
+seats 4
+format commander
+tag static combat turn loyalty oracle
+def "Stand-in fa43077b" oracle fa43077b-5d8b-4fb1-8dda-2a9185e6715e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in fa43077b" as @w counter loyalty 4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @w planeswalker
+not-type @w creature
+not-keyword @w hexproof
+offered attack @bear @w
+
+[actions]
+p1 attack @bear @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main2
+
+[expect]
+counter @w loyalty 2
+damage @w 0
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+has-type @w creature
+has-type @w planeswalker
+stats @w 3 4
+subtype @w Ninja
+has-keyword @w hexproof
+counter @w loyalty 2

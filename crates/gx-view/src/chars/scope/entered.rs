@@ -135,12 +135,6 @@ pub fn holds(
     {
         arg.1 -= 1;
     }
-    let ask = Ask {
-        e: &e,
-        code,
-        arg,
-        filter: prog.static_cond_filter(card, face, idx),
-    };
     let now = Now {
         f,
         prog,
@@ -148,8 +142,23 @@ pub fn holds(
         chosen: Cell::new(None),
         it: Some(it),
     };
-    let met = now.asked(&ask, it.entry.controller())?;
-    Some(met != crate::ce::cond::negated(prog, card, face, idx))
+    let ctl = it.entry.controller();
+    let negated = crate::ce::cond::negated(prog, card, face, idx);
+    if code == static_cond::COMPOUND {
+        let Some(c) = prog.static_cond_tree(card, face, idx) else {
+            return Some(negated);
+        };
+        let met = super::compound::compound_entering(&now, &e, ctl, &c)?;
+        return Some(met != negated);
+    }
+    let ask = Ask {
+        e: &e,
+        code,
+        arg,
+        filter: prog.static_cond_filter(card, face, idx),
+    };
+    let met = now.asked(&ask, ctl)?;
+    Some(met != negated)
 }
 
 /// Whether the condition of static entry `e` of a permanent on the battlefield holds now (CR
