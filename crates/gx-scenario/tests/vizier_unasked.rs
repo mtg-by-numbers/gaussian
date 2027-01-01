@@ -669,3 +669,29 @@ fn an_aura_a_search_does_not_look_for_is_a_difference() {
         &format!("{cast}\nA choose for $search choice 0 = [$aura];"),
     );
 }
+
+/// An enchantment that asks for a creature card of the hand and puts it onto the battlefield.
+const PUT_CREATURE: &str = "e7aee670-e6ac-4b3a-b3d1-7b7013db8f3d";
+
+/// CR 303.4g, 608.2d: a pick from the hand that asks for a creature card does not
+/// offer an Aura, and naming an unfit Aura is refused rather than taken for a decline.
+#[test]
+fn an_aura_is_no_answer_to_a_pick_that_asks_for_a_creature_card() {
+    if !have_release() {
+        return;
+    }
+    let state = "mana A = { red: 1 };\n".to_owned()
+        + &card("source", PUT_CREATURE, "A", "battlefield")
+        + &card("aura", LAND_AURA, "A", "hand")
+        + &card("bear", BEAR, "A", "hand");
+    let ask = "A activate $source ability printed 1;\n".to_owned();
+    legal(
+        &state,
+        &format!("{ask}A choose for $source choice 0 = [$bear];"),
+        &["$bear.zone = battlefield", "$aura.zone = A.hand"],
+    );
+    illegal(
+        &state,
+        &format!("{ask}A choose for $source choice 0 = [$aura];"),
+    );
+}

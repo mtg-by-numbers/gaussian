@@ -43,6 +43,7 @@ use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
 pub(crate) mod counter_kind;
 mod library;
 pub(crate) use library::posed_choice;
+pub(crate) use library::posed_filter;
 pub(in crate::exec) use library::posed_instr;
 mod barred;
 mod forbidden;

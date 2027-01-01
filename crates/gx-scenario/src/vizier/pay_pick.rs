@@ -38,7 +38,13 @@ impl Driver<'_> {
     /// automatic payment waits for them, as it does after a cast ([`Self::begin_pay`]; CR 601.2g).
     pub(super) fn holds_choice_payment(&mut self, at: usize, a: &Act) -> Option<usize> {
         let free = !self.begun && self.pay.is_none();
-        let by = chooser(a).filter(|&by| free && self.next_pays_or_cancels(at, by))?;
+        let chooser = chooser(a).or(match a {
+            // The amount named for an offered payment (CR 107.3, 118.12) is answered before its
+            // payment, as a choice is.
+            Act::Variables { by, .. } => Some(*by),
+            _ => None,
+        });
+        let by = chooser.filter(|&by| free && self.next_pays_or_cancels(at, by))?;
         self.eng.set_autopay(false);
         Some(by)
     }

@@ -441,7 +441,7 @@ pub(in crate::exec) fn posed_instr<
 /// The filter the instruction `op` at `last` of the `Resolve` frame `f`'s
 /// routine names, with the ability's source (a spell is its own source, an
 /// ability's is its source: CR 113.7a) and controller.
-pub(super) fn posed_filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn posed_filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     last: u16,

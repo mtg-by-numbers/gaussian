@@ -449,6 +449,11 @@ impl Driver<'_> {
             Some(p) if p.options == Some(Options::Payment) => {
                 let n = if p.done { n } else { n.saturating_add(1) };
                 self.amount_paid = true;
+                // The amount is announced before the mana is paid (CR 107.3b, 118.12): when the
+                // case pays with `payment auto` next, the payment waits for it.
+                if self.auto_follows(self.at, by) {
+                    self.pay_apart(by)?;
+                }
                 self.apply(by, Verb::Choose, vec![Arg::Int(n)])
             }
             Some(p) if matches!(numbering(&p), Numbering::Place(_)) => {

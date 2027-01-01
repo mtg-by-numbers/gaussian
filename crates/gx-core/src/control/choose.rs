@@ -84,6 +84,16 @@ pub(crate) mod set;
 pub mod several;
 
 pub use role::{NumberFor, PickRole, number_for, role};
+
+/// Whether the pending object `Choose` frame at `at` offers slot `i` by its own filter; see
+/// [`object::posed_offers`].
+pub fn posed_offers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    i: usize,
+) -> Result<Option<bool>, StepError> {
+    object::posed_offers(cx, at, i)
+}
 pub use round::apnap_done;
 
 /// The kind table: runs `$e` with `$m` naming the module of family kind
