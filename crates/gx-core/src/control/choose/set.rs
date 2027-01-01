@@ -18,7 +18,9 @@
 //!
 //! `CHOOSE_HAND` in the `AMONG` mode poses the same kind over any set register
 //! ("attach this to it" when "it" may be one of several tokens, CR 608.2d);
-//! the routine reads the pick from the register and nothing is run again.
+//! the routine reads the pick from the register. The ops that filled the register are the list's
+//! source: when a player leaves while the pick is open they run once more ([`again`], CR 610.3,
+//! 800.4a). They only read the game, and they are the ops of the one compiled text.
 //!
 //! Cost: one 8-byte copy per 64 slots when the choice is posed, and the same
 //! on delivery; nothing on a resolution that poses no choice.
@@ -163,10 +165,67 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let dst = usize::from(at) + SET + set_bytes(s);
     for w in (0..len).step_by(8) {
         let v = cx.read(src + w, 8);
-        // The frame was pushed zeroed; only a member's word is written.
-        if v != 0 {
+        // Only a word that differs is written: the frame was pushed zeroed.
+        if v != cx.read(dst + w, 8) {
             cx.set(dst + w, 8, v)?;
         }
+    }
+    Ok(())
+}
+
+/// The list of the open pick at `at` built again after a departure (CR 608.2d, 610.3, 800.4a): the
+/// ops that filled its register run once more, so an object that came back is offered and one that
+/// no longer passes is not. A pick already made stays while its object is still offered. Nothing for
+/// a register that no filter filled.
+pub(super) fn again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+) -> Result<(), StepError> {
+    let i = usize::from(at);
+    let dest = cx.read(i + DEST, 2) as u16;
+    let reg = byte(cx.g, i + REG);
+    let resolve = cx.frame(dest).filter(|f| f.kind == FrameKind::Resolve);
+    let Some((f, last)) = resolve.and_then(|f| Some((f, f.pc.checked_sub(1)?))) else {
+        return Ok(());
+    };
+    let Some((start, (min, max))) = crate::exec::choice::set_source(cx, f, last, reg) else {
+        return Ok(());
+    };
+    // Engine point (CR 800.4a, 610.3): wrong, the list of a pick within a set is left as it was.
+    if gx_state::mutant::on("set-list-not-built-again") {
+        return Ok(());
+    }
+    let filled = crate::exec::choice::set_filled(cx, f, (start, last));
+    for r in (0..32u8).filter(|r| filled >> r & 1 != 0) {
+        crate::control::resolve::put_set(cx, dest, r, None)?;
+    }
+    crate::control::resolve::run_again(cx, f, (start, last))?;
+    super::set_bounds(cx, at, min, max)?;
+    begin(cx, at, dest, reg)?;
+    let regs = crate::control::resolve::load_regs(cx, usize::from(dest));
+    crate::exec::choice::leave_out(cx, f, at, (last, f.pc), reg, &regs)?;
+    keep_offered_picks(cx, at)?;
+    super::clamp_bounds(cx, at)
+}
+
+/// Takes back each pick of the frame at `at` whose object is not offered any more.
+fn keep_offered_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+) -> Result<(), StepError> {
+    let (i, mut gone) = (usize::from(at), 0u8);
+    for slot in 0..super::slots(cx.g) {
+        if !super::picked_slot(cx.g, i, slot) || member(cx.g, i, slot) {
+            continue;
+        }
+        let off = i + SET + slot / 8;
+        let b = byte(cx.g, off);
+        cx.set(off, 1, u64::from(b & !(1 << (slot % 8))))?;
+        gone += 1;
+    }
+    if gone != 0 {
+        let p = byte(cx.g, i + super::PICKED);
+        cx.set(i + super::PICKED, 1, u64::from(p.saturating_sub(gone)))?;
     }
     Ok(())
 }

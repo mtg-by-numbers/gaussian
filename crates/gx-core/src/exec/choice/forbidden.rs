@@ -40,7 +40,7 @@ use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError};
 /// as one instruction with the pick at `last` (`choose_hand::ENTER`, `choose_objs::ENTER`, `search_look::ENTER`;
 /// CR 608.2d, 101.2, 614.17). A pick without that mark stays whole for a put: "choose ... then put" may still pick a
 /// card that can't enter (CR 608.2c).
-pub(super) fn leave_out<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn leave_out<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     frame: u16,

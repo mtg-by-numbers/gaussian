@@ -311,7 +311,7 @@ pub(crate) fn clamp_bounds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     while let Some(i) = cands::next_marked(g, at, from) {
         from = i + 1;
         let counts = if raw_set {
-            set::member(g, at, i) && !picked_slot(g, at, i)
+            set::member(g, at, i)
         } else {
             marked(g, &v, at, k, seat, i)
         };
@@ -949,7 +949,7 @@ mod tests {
             [200, last, usize::MAX, usize::MAX]
         );
         clamp_bounds(&mut cx, at as u16).unwrap();
-        assert_eq!(byte(cx.g, at + MAX), 2, "a picked candidate is not open");
+        assert_eq!(byte(cx.g, at + MAX), 4, "a picked candidate counts too");
         // Something is left while one candidate is open, were it the one in the last slot: its pick is taken
         // back, and the two in the first words are picked.
         let b = byte(cx.g, at + SET + last / 8) & !(1 << (last % 8));

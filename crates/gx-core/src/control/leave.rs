@@ -724,9 +724,12 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // departure is here before that (CR 610.3, 800.4a).
     if done && !owed(cx) && header_flags(cx) & super::GAME_OVER_FLAG == 0 {
         let back = give_back_exiled(cx)?;
-        // A choice already on the table reads its list again now that what came back is here
-        // (CR 610.3, 800.4a): picks already made stay on objects that are still there.
-        if back && let Some(t) = cx.top().filter(|t| t.kind == super::FrameKind::Choose) {
+        // A choice already on the table reads its list again: what came back is here, and control
+        // effects giving a leaver control have ended (CR 610.3, 800.4a). Picks already made stay
+        // on objects that are still there. Engine point (CR 800.4a): wrong, only an exile that
+        // ended makes it read again.
+        let read = back || !gx_state::mutant::on("open-list-waits-for-an-exile-return");
+        if read && let Some(t) = cx.top().filter(|t| t.kind == super::FrameKind::Choose) {
             super::choose::mixed::again(cx, t)?;
         }
     }
