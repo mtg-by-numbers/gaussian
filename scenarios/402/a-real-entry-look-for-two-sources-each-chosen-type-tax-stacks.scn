@@ -1,0 +1,117 @@
+# Four seats. p1 and p2 each cast a real creature (Oracle id 28d500ea), so each
+# enters with its own look at an opponent's hand before choosing a card type
+# other than creature (CR 402.3, 614.1c): p1 sees p3's hand and p2 sees p4's,
+# and only the controller doing the looking learns that hand. Both choose
+# instant: two separate sources each make spells of that type cost {1} more to
+# cast, so p1's one-red instant costs {2}{R} and is not castable with two
+# Mountains; when one source is gone it costs {1}{R} and is castable.
+scenario a-real-entry-look-for-two-sources-each-chosen-type-tax-stacks
+cites 402.3
+source cr-rule 402.3
+seats 4
+format commander
+tag entry look hand oracle multiplayer
+def "Stand-in 28d500ea" oracle 28d500ea-720f-4332-891e-404fb03acb5c
+def "Stand-in 4457ed35" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in 14c8f55d" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in bc71ebf6" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in a3fb7228" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Stand-in 28d500ea" as @a1
+card p1 hand "Stand-in 4457ed35" as @bolt
+card p1 battlefield "Stand-in bc71ebf6" as @w1
+card p1 battlefield "Stand-in bc71ebf6" as @w2
+card p1 battlefield "Stand-in bc71ebf6" as @w3
+card p1 battlefield "Stand-in a3fb7228" as @r1
+card p1 battlefield "Stand-in a3fb7228" as @r2
+card p2 hand "Stand-in 28d500ea" as @a2
+card p2 hand "Stand-in 4457ed35" as @bolt2
+card p2 battlefield "Stand-in bc71ebf6" as @pw1
+card p2 battlefield "Stand-in bc71ebf6" as @pw2
+card p2 battlefield "Stand-in bc71ebf6" as @pw3
+card p2 battlefield "Stand-in a3fb7228" as @pr1
+card p3 hand "Stand-in 14c8f55d" as @h3
+card p4 hand "Stand-in 14c8f55d" as @h4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a1 pay @w1 pay @w2 pay @w3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose p2
+offered choose p3
+offered choose p4
+not-offered choose p1
+
+[actions]
+p1 choose p3
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 6
+
+[expect]
+decision p1 priority main1
+zone @a1 battlefield
+offered cast @bolt
+known @h3 p1
+not-known @h3 p2
+not-known @h3 p4
+not-known @h4 p1
+
+[actions]
+p1 pass-to p2 main1
+p2 cast @a2 pay @pw1 pay @pw2 pay @pw3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose p1
+offered choose p3
+offered choose p4
+not-offered choose p2
+
+[actions]
+p2 choose p4
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 6
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @a2 battlefield
+controller @a2 p2
+known @h4 p2
+not-known @h4 p1
+not-known @h4 p3
+not-offered cast @bolt
+
+[actions]
+p1 op MOVE @a1 graveyard
+
+[expect]
+decision p1 priority main1
+zone @a1 graveyard
+offered cast @bolt

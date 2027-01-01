@@ -1,0 +1,104 @@
+# Four seats. p1 casts a real artifact (Oracle id b2187f45), looks at p3's hand
+# and chooses one card name; then p1 casts a real artifact (Oracle id 6c85271c)
+# that enters as a copy of the first (CR 707.5). The copy is a new object and
+# makes its own as-enters look at an opponent's hand before choosing its own
+# card name (CR 402.3, 707.6): p1 looks again, and the copy's chosen name bans
+# another source's nonmana ability while its mana ability stays. Only p1 learns
+# the looked-at hand.
+scenario a-real-entry-look-happens-when-the-permanent-enters-as-a-copy
+cites 402.3
+source cr-rule 402.3
+seats 4
+format commander
+tag entry look hand oracle multiplayer copy
+def "Stand-in b2187f45" oracle b2187f45-80ae-4ac4-9f83-5eb7a00978e2
+def "Stand-in 6c85271c" oracle 6c85271c-c711-49b0-a72e-9e576c33714d
+def "Stand-in 0e2575be" oracle 0e2575be-c596-4c8c-bf07-7941ca065721
+def "Stand-in 699fc7cf" oracle 699fc7cf-1ad3-4c32-b3e4-49f9a2da4b26
+def "Stand-in 14c8f55d" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in b2187f45" as @glass
+card p1 hand "Stand-in 6c85271c" as @steel
+card p1 battlefield "Stand-in 0e2575be" as @hedron
+card p1 battlefield "Stand-in 699fc7cf" as @tap
+mana p1 {C}{C}{C}{C}{C}
+card p3 hand "Stand-in 14c8f55d" as @h1
+card p3 hand "Stand-in 0e2575be" as @h2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @glass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose p3
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose "Stand-in 0e2575be"
+
+[expect]
+zone @glass battlefield
+not-offered activate @hedron 1
+offered activate @hedron 0
+offered activate @tap 0
+known @h1 p1
+not-known @h1 p2
+not-known @h1 p4
+
+[actions]
+p1 cast @steel
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @glass
+
+[expect]
+decision p1 choose
+offered choose p2
+offered choose p3
+offered choose p4
+
+[actions]
+p1 choose p3
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose "Stand-in 699fc7cf"
+
+[expect]
+decision p1 priority main1
+zone @steel battlefield
+controller @steel p1
+controller @glass p1
+known @h1 p1
+known @h2 p1
+not-known @h1 p2
+not-known @h1 p4
+not-known @h2 p2
+not-known @h2 p4
+not-offered activate @hedron 1
+offered activate @hedron 0
+not-offered activate @tap 0
