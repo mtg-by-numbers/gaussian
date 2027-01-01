@@ -1,0 +1,34 @@
+# Four seats. A token copy of the stand-in of Oracle id fa43077b is made on its
+# controller's turn. The copy copies the static and, being on its controller's
+# turn with its loyalty counters, enters as a creature instead of a planeswalker
+# with the static's size, creature kind and hexproof (CR 707.2, 205.1a, 205.1b,
+# 614.12).
+scenario stand-in-fa43077b-token-copy-keeps-the-turn-based-type-and-hexproof
+cites 614.12 205.1a
+source cr-rule 614.12
+seats 4
+format commander
+tag static copy turn oracle
+engine-only "the copy is made by an op: no cast takes part in what a token copy enters as"
+def "Stand-in fa43077b" oracle fa43077b-5d8b-4fb1-8dda-2a9185e6715e
+
+[setup]
+card p1 battlefield "Stand-in fa43077b" as @w counter loyalty 4
+await-copy @copy @w
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op CREATE_TOKEN_COPY @w p1
+
+[expect]
+counter @copy loyalty 4
+stats @copy 3 4
+has-type @copy creature
+not-type @copy planeswalker
+subtype @copy Ninja
+has-keyword @copy hexproof
