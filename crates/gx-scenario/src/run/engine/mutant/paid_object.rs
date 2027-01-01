@@ -66,6 +66,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-return-of-up-to-one-gives-a-counter-only-when-something-was-returned",
             "a-real-exile-of-up-to-one-card-makes-a-copy-only-when-one-was-chosen",
             "a-real-cast-trigger-grants-only-when-something-was-exiled",
+            "a-later-chapter-with-no-target-makes-no-return-trigger-aa913409",
+            "a-first-chapter-with-no-target-makes-no-return-trigger-aa913409",
         ],
     ),
     (

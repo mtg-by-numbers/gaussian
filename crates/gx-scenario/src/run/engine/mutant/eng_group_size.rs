@@ -72,6 +72,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::LoneEventObjectUnread,
         &["400.7", "603.3", "608.2h", "700.2b", "707.10", "800.4"],
         &[
+            "a-later-chapter-with-a-target-returns-it-aa913409",
             "a-copy-of-a-trigger-is-about-the-same-entering-creature",
             "a-hundred-seventy-triggers-on-the-stack-are-each-about-their-own-creature",
             "a-modal-trigger-about-an-entering-land-untaps-that-land",
