@@ -26,12 +26,12 @@ use crate::lower::lanes::Answer;
 use crate::lower::lanes::m1_thisway::{EFFECT, with};
 use crate::lower::lanes::m1p_delayed::held_kept;
 use crate::lower::lanes::m1p_look::LOOK;
-use crate::lower::lanes::pick_set::{KEPT_SET, any_of, kept_where, node, total};
+use crate::lower::lanes::pick_set::{KEPT_SET, any_of, kept_where, total};
 use crate::lower::lanes::shown_set::one_found;
 use crate::lower::library::look_read::MOVE;
 use crate::lower::players::dealt::at_least_one;
 use crate::lower::results::ARMS;
-use crate::lower::{Refusal, args, kind, null, shape};
+use crate::lower::{Refusal, args, kind, node, null, shape};
 use gx_ir::effect::{Effect, KEPT};
 use gx_ir::filter::ObjRef;
 

@@ -34,7 +34,7 @@ use crate::json::Value;
 use crate::lower::ability::{announcement, body};
 use crate::lower::modal::{shift, shift_ann};
 use crate::lower::results;
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::{Refusal, args, kind, node, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Body, Carries, Effect, TargetCount, TargetRead};
 use gx_ir::flow::Cond;
@@ -124,7 +124,7 @@ fn excess_read(since: crate::fields::Mark, v: &Value) {
 /// The two instructions of [`told_apart`] that `inst` is.
 fn on_excess(inst: &Value) -> Option<[Value; 2]> {
     let node = |k: &str, a: Vec<(&str, Value)>| {
-        total_word::node(k, Value::Obj(a.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()))
+        node(k, Value::Obj(a.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()))
     };
     let x = args(inst);
     let op = x.get("operation").filter(|o| kind(o) == Some("WithReflexive"))?;
@@ -137,9 +137,9 @@ fn on_excess(inst: &Value) -> Option<[Value; 2]> {
     let r = x.get("result")?.int()?;
     let to = match to.is_null() {
         true => Value::Obj(vec![("kind".into(), Value::Str("Any".into()))]),
-        false => total_word::node("SameObject", to.clone()),
+        false => crate::lower::node("SameObject", to.clone()),
     };
-    let zero = total_word::node("Constant", Value::Int(0));
+    let zero = crate::lower::node("Constant", Value::Int(0));
     // Wrong compile (scenario mutant `ExcessWhenUntested`): any damage sets it off.
     let more = match crate::toggle::on("excess-when-untested") {
         true => "GreaterOrEqual",
@@ -171,7 +171,7 @@ fn on_excess(inst: &Value) -> Option<[Value; 2]> {
 /// `v` with each "that amount of excess damage" the number its trigger is put with ([`CARRIED`], CR 603.12).
 fn that_much(v: &Value, r: i64) -> Value {
     if kind(v) == Some("Game") && args(v).str() == Some("ExcessDamageThisWay") {
-        return with(&total_word::node("Performed", Value::Int(r)), EFFECT, Value::Int(CARRIED));
+        return with(&node("Performed", Value::Int(r)), EFFECT, Value::Int(CARRIED));
     }
     match v {
         Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), that_much(x, r))).collect()),
@@ -314,7 +314,7 @@ fn reflexive_read_spread(ann: &Value) -> Option<(Value, usize, u8, u8)> {
     let count = total_word::field_mut(ts.get_mut(s)?, "count")?;
     *count = Value::Obj(vec![(
         "UpTo".into(),
-        total_word::node("Constant", Value::Int(room as i64)),
+        node("Constant", Value::Int(room as i64)),
     )]);
     Some((ann_copy, s, u8::try_from(before).ok()?, u8::try_from(room).ok()?))
 }
@@ -656,7 +656,7 @@ fn carrying(op: &Value, r: i64) -> Value {
         match () {
             () if of("Result") => Some(subject()),
             () if of("Transition") || kind(v) == Some("Created") && a.int() == Some(r) => {
-                Some(total_word::node("One", subject()))
+                Some(node("One", subject()))
             }
             () => None,
         }

@@ -11,7 +11,7 @@
 
 use super::dmgtrig::by_hit;
 use super::replace_then::{Much, much, times};
-use super::{args, counter, field, filter, kind, replace};
+use super::{args, counter, field, filter, kind, node, replace};
 use crate::json::Value;
 use gx_ir::ability::{Ability, Repl};
 use gx_ir::arith::Expr;
@@ -400,14 +400,6 @@ fn with_subject(v: &Value) -> Value {
         Value::Arr(all) => Value::Arr(all.iter().map(with_subject).collect()),
         other => other.clone(),
     }
-}
-
-/// The node of kind `k` with the arguments `a`.
-fn node(k: &str, a: Value) -> Value {
-    Value::Obj(vec![
-        ("kind".into(), Value::Str(k.into())),
-        ("args".into(), a),
-    ])
 }
 
 /// Whether `c` asks that some damage was prevented by the instruction of result `result`.

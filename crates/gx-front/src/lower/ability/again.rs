@@ -15,7 +15,7 @@
 use super::{Ability, Effect, Refusal, Value, args, field, kind, number, shape};
 use crate::fields;
 use crate::lower::lanes::m1_thisway::with;
-use crate::lower::total_word::node;
+use crate::lower::node;
 
 /// An ability whose body is one process, lowered from a copy whose body is the instructions of the
 /// process, each `RepeatProcess` with its number; `None` for every other ability.

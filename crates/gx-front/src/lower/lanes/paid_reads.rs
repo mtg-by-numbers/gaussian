@@ -27,7 +27,7 @@ use crate::json::Value;
 use crate::lower::filter::cost_objects;
 use crate::lower::results;
 use crate::lower::thisway_lki::BEFORE;
-use crate::lower::{args, field, kind};
+use crate::lower::{args, field, kind, node, obj};
 use gx_ir::ability::Ability;
 
 /// This lane's hooks: the rewrite.
@@ -254,19 +254,6 @@ fn made(v: &Value, r: i64, idx: Option<i64>) -> Value {
         Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), made(x, r, idx))).collect()),
         _ => v.clone(),
     }
-}
-
-fn obj(members: Vec<(&str, Value)>) -> Value {
-    Value::Obj(
-        members
-            .into_iter()
-            .map(|(k, v)| (k.to_owned(), v))
-            .collect(),
-    )
-}
-
-fn node(k: &str, a: Value) -> Value {
-    obj(vec![("kind", Value::Str(k.into())), ("args", a)])
 }
 
 /// The result id of `inst` when it is a single-object sacrifice, optional single-card

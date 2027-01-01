@@ -8,17 +8,11 @@
 use super::replace::change;
 use super::{args, field, filter, kind, replace_body};
 use crate::json::Value;
+use crate::lower::replace_body::constant;
 use gx_ir::ability::{Ability, DrawnInstead, Repl, Replaced};
 use gx_ir::effect::Body;
 use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_ir::shield::{BodyAct, BodyOn, BodyStep};
-
-/// `v` as a constant from 1.
-fn constant(v: &Value) -> Option<u8> {
-    super::constant(v)
-        .and_then(|n| u8::try_from(n).ok())
-        .filter(|n| *n > 0)
-}
 
 /// Whether `who` is the player whose draw is replaced: that player by reference,
 /// or this ability's controller when only their draws are.

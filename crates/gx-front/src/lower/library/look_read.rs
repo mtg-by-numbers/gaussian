@@ -18,16 +18,14 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::look::{
-    const_i64, effect_op, is_look_take, is_moved_ref, is_you, move_dest, selected_id,
-};
+use super::look::{const_i64, is_look_take, is_moved_ref, move_dest};
 use super::{field, plain};
 use crate::json::Value;
 use crate::lower::lanes::entered_ref::TAKEN;
 use crate::lower::lanes::m1_thisway::{EFFECT, Swap, with};
 use crate::lower::lanes::m1p_look::top_take_of;
 use crate::lower::results;
-use crate::lower::{args, empty, kind, shape};
+use crate::lower::{args, effect_op, empty, is_you, kind, selected_id, shape};
 use gx_ir::effect::Destination;
 use gx_ir::library::Dest;
 

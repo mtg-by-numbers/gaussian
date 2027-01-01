@@ -19,10 +19,10 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
-use super::took::{bind_as, has_kind, may_act, node, obj, set_field, when};
+use super::took::{bind_as, has_kind, may_act, obj, set_field, when};
 use crate::fields::{Mark, read_rewritten};
 use crate::json::Value;
-use crate::lower::{Refusal, args, field, kind};
+use crate::lower::{Refusal, args, field, kind, node};
 use gx_ir::effect::Effect;
 
 /// The release's word for a payment that several players may each make.

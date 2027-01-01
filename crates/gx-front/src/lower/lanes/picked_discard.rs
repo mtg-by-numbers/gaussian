@@ -19,7 +19,7 @@
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::filter::{filter, number, player_ref};
-use crate::lower::{Refusal, args, field, kind, shape};
+use crate::lower::{Refusal, args, field, keys, kind, shape};
 use gx_ir::ability::Ability;
 use gx_ir::discard::Discard;
 use gx_ir::effect::Effect;
@@ -36,12 +36,6 @@ pub const HOOKS: Hooks = Hooks {
 
 /// The most cards a pick of a number names (`Discard::Picked`; 255 is any number).
 const MAX_PICK: i64 = 31;
-
-fn keys(v: &Value, want: &[&str]) -> bool {
-    v.obj().is_some_and(|m| {
-        m.len() == want.len() && want.iter().all(|k| m.iter().any(|(n, _)| n == k))
-    })
-}
 
 fn effect_op(inst: &Value) -> Option<(i64, &str, &Value)> {
     let a = (kind(inst) == Some("Effect")).then(|| args(inst))?;

@@ -8,8 +8,8 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
 
-use super::total_word::{field_mut, node, raw};
-use super::{Refusal, shape};
+use super::total_word::{field_mut, raw};
+use super::{Refusal, node, shape};
 use crate::json::Value;
 
 /// Members with abilities of another object: "the source" there is that object.

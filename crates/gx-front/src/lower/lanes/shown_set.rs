@@ -48,7 +48,7 @@ use crate::json::Value;
 use crate::lower::results;
 use crate::lower::filter::{filter, number, player_ref, player_set, set as lower_set};
 use crate::lower::library::{look, look_read};
-use crate::lower::{Refusal, args, field, kind, null, shape};
+use crate::lower::{Refusal, args, field, holds, kind, node, null, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{Filter, ObjSet, Zone};
@@ -84,11 +84,6 @@ const LOOK_AT: &str = "ShownLookAt";
 const DIRECT: &str = "ShownDirect";
 /// The lane-private operation of a whole-hand reveal (CR 701.20a).
 const HAND: &str = "ShownHand";
-
-/// A node of kind `k`.
-fn node(k: &str, a: Value) -> Value {
-    obj(&[("kind", Value::Str(k.into())), ("args", a)])
-}
 
 /// An ability with a source this lane takes: lowered from a marked copy.
 fn ability(a: &Value) -> Answer<Ability> {
@@ -205,15 +200,6 @@ fn total_revealed(v: &Value, r: i64) -> Option<&Value> {
     let all = null(a.get("by")) && null(a.get("filter")) && field(a, "result").int() == Some(r);
     let ours = kind(v) == Some("Earlier") && field(a, "what").str() == Some("Revealed") && all;
     field(a, "measure").get("Total").filter(|_| ours)
-}
-
-/// Whether `v` holds an operation of kind `op` anywhere.
-fn holds(v: &Value, op: &str) -> bool {
-    match v {
-        Value::Obj(m) => kind(v) == Some(op) || m.iter().any(|(_, x)| holds(x, op)),
-        Value::Arr(xs) => xs.iter().any(|x| holds(x, op)),
-        _ => false,
-    }
 }
 
 /// Whether `v` names the result `r` anywhere.

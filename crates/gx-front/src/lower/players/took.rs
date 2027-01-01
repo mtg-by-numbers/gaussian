@@ -26,7 +26,7 @@
 use crate::json::Value;
 use crate::lower::ability::instructions;
 use crate::lower::statics::check_keys;
-use crate::lower::{Refusal, args, field, kind, shape};
+use crate::lower::{Refusal, args, field, kind, node, shape};
 use gx_ir::effect::Effect;
 
 pub(in crate::lower) fn obj(members: &[(&str, Value)]) -> Value {
@@ -36,10 +36,6 @@ pub(in crate::lower) fn obj(members: &[(&str, Value)]) -> Value {
             .map(|(k, v)| ((*k).into(), v.clone()))
             .collect(),
     )
-}
-
-pub(in crate::lower) fn node(k: &str, a: Value) -> Value {
-    obj(&[("kind", Value::Str(k.into())), ("args", a)])
 }
 
 pub(super) fn set_field(v: &Value, key: &str, val: Value) -> Option<Value> {

@@ -25,7 +25,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use crate::lower::field;
+use crate::lower::{field, holds, presented};
 use super::super::ability::{ability, object_target};
 use super::super::effects::spell_change;
 use super::super::{Refusal, args, empty, filter, flow, kind, modal, null, shape};
@@ -45,13 +45,6 @@ pub(in crate::lower) const UNREAD: i64 = u32::MAX as i64 - 0xFFFF;
 
 fn is(v: &Value, k: &str, want: &str) -> bool {
     v.get(k).and_then(Value::str) == Some(want)
-}
-
-fn presented(mut a: &Value) -> &Value {
-    while kind(a) == Some("WithPresentation") {
-        a = field(args(a), "ability");
-    }
-    a
 }
 
 /// The spell, trigger or activated ability `a` whose own modes are implied (CR 115.1).
@@ -419,16 +412,6 @@ fn same(kept: &Value, b: &Value, zones: (&str, &str)) -> bool {
         }
         _ => kept == b,
     }
-}
-
-/// Whether an operation of kind `k` stands anywhere in `v`.
-fn holds(v: &Value, k: &str) -> bool {
-    kind(v) == Some(k)
-        || match v {
-            Value::Arr(a) => a.iter().any(|x| holds(x, k)),
-            Value::Obj(m) => m.iter().any(|(_, x)| holds(x, k)),
-            _ => false,
-        }
 }
 
 /// The target of a `Union` of `specs`: an object that is one of them, each in its zone.

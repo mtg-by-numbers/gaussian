@@ -19,11 +19,11 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use super::look::{const_i64, effect_op, is_you, move_dest};
+use super::look::{const_i64, move_dest};
 use crate::fields::consume;
 use crate::json::Value;
 use crate::lower::lanes::m1p_look::top_take_of;
-use crate::lower::{args, field, kind, null};
+use crate::lower::{args, effect_op, field, is_you, kind, null};
 use gx_ir::effect::Destination;
 use gx_ir::library::Dest;
 

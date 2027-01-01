@@ -42,7 +42,8 @@
 use crate::json::Value;
 use crate::lower::lanes::Answer;
 use crate::lower::lanes::m1_t4_read::{self, in_event, names};
-use crate::lower::total_word::{self, MARK, body_mut, field_mut, inner, mark, node};
+use crate::lower::node;
+use crate::lower::total_word::{self, MARK, body_mut, field_mut, inner, mark};
 use crate::lower::total_word::{Shared, Var, total_of, variable, variable_with};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{

@@ -18,7 +18,7 @@ use super::Hooks;
 use crate::json::Value;
 use crate::lower::filter::set;
 use crate::lower::meld::into_name;
-use crate::lower::{Refusal, args, field, kind};
+use crate::lower::{Refusal, args, empty, field, kind};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, ObjSet};
 
@@ -39,11 +39,6 @@ fn effect_op(inst: &Value) -> Option<(i64, &str, &Value)> {
 fn one(count: &Value) -> bool {
     let n = field(count, "AsManyAsCan");
     kind(n) == Some("Constant") && args(n).int() == Some(1)
-}
-
-/// Whether `v` is empty: absent, `null` or `[]`.
-fn empty(v: Option<&Value>) -> bool {
-    v.is_none_or(|x| matches!(x, Value::Null) || x.arr().is_some_and(<[Value]>::is_empty))
 }
 
 /// `Union [One(Source), Selected(r)]`: the source and the pick.

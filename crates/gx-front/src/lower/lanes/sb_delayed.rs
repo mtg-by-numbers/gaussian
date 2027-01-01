@@ -29,7 +29,7 @@ use super::m1p_delayed::{FOLLOWED, HELD_PLAYER, credited, made_ref, swap_outer};
 use super::{Answer, Hooks, held_ref};
 use crate::json::Value;
 use crate::lower::modal::shift;
-use crate::lower::{Refusal, args, field as at, kind, shape};
+use crate::lower::{Refusal, args, field as at, kind, node, shape};
 use gx_ir::ability::{Ability, DelayedTrigger, Followed};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjSet, PlayerRef};
@@ -104,11 +104,6 @@ fn moved_here(v: &Value, i: u8, own: &[i64]) -> Value {
         Value::Arr(xs) => Value::Arr(xs.iter().map(|x| moved_here(x, i, own)).collect()),
         other => other.clone(),
     }
-}
-
-/// A node of kind `k` over `args`.
-fn node(k: &str, args: Value) -> Value {
-    Value::Obj(vec![("kind".to_owned(), Value::Str(k.to_owned())), ("args".to_owned(), args)])
 }
 
 /// `v` with member `k` of its object replaced by `x`.

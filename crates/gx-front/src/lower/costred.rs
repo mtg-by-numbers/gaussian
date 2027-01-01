@@ -37,7 +37,7 @@ mod abilities;
 
 use super::casting::amount::{less, mana_of};
 use super::filter::{colour, filter, player_set, set};
-use super::{Refusal, args, kind, shape};
+use super::{Refusal, args, kind, only, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
@@ -49,14 +49,6 @@ use gx_ir::effect::{Effect, SeatAbility};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::statics::{Scope, StaticAbility};
 use gx_ir::value::Value as Num;
-
-/// The key of a one-entry object, and its value.
-fn only(v: &Value) -> Option<(&str, &Value)> {
-    match v.obj()? {
-        [(k, x)] => Some((k.as_str(), x)),
-        _ => None,
-    }
-}
 
 /// The `SpellCost` rule of a change, when it has a modifier this family takes.
 fn spell_cost(c: &Value) -> Option<&Value> {
