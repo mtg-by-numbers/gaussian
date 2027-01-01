@@ -213,7 +213,7 @@ pub(in crate::control) fn gives(prog: &dyn Program, (card, face): (u16, u8), i: 
     let only = |p: ce::part::Part| match p.op {
         Op::AddKeywords => true,
         // CR 602.5: once it ends, there are abilities to activate that there were not.
-        Op::Rule => p.arg & (u64::from(spare::CANT_ACTIVATE) << RULE_SPARE_SHIFT) == 0,
+        Op::Rule => p.arg & (u64::from(spare::NO_MANA) << RULE_SPARE_SHIFT) == 0,
         Op::ModPt => !p.from_regs && p.p >= 0 && p.t >= 0,
         _ => false,
     };

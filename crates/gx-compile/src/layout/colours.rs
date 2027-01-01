@@ -354,6 +354,8 @@ fn casting_colours(c: &Casting) -> u8 {
         | Casting::WarpRider
         | Casting::SneakRider
         | Casting::FlashUntilCleanup
+        | Casting::FlashWith(_)
+        | Casting::XAtMostToughness
         | Casting::AltKeyword(_)
         | Casting::Retrace
         | Casting::JumpStart

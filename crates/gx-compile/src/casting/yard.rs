@@ -34,6 +34,7 @@ pub(super) fn flashback_cost(
             | leg::TAP_UNTAPPED
             | leg::MOVE
             | leg::MOVE_EXILE
+            | sl::BEHOLD
             | sl::EXILE_FROM_HAND
             | sl::EXILE_FROM_GRAVEYARD
             | sl::RETURN_FROM_GRAVEYARD

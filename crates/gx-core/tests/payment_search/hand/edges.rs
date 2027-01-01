@@ -670,7 +670,7 @@ fn rider_and_of_type_mana() {
         1
     )));
     let mut play_ok = empty_play([1, 0, 0, 0, 1, 0, 0, 0]);
-    play_ok.admit = typed::bits([7], false, false).unwrap();
+    play_ok.admit = typed::bits([7], false, Some(typed::SPELL)).unwrap();
     let ask_ok = Ask {
         seat: &Seat::NONE,
         state: &state,
@@ -682,7 +682,7 @@ fn rider_and_of_type_mana() {
     assert_eq!(r_ok.answer, Answer::Yes);
 
     let mut play_no = empty_play([1, 0, 0, 0, 1, 0, 0, 0]);
-    play_no.admit = typed::bits([8], false, false).unwrap();
+    play_no.admit = typed::bits([8], false, Some(typed::SPELL)).unwrap();
     let ask_no = Ask {
         seat: &Seat::NONE,
         state: &state,

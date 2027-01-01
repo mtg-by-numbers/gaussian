@@ -45,7 +45,7 @@ pub(in crate::control::activate::potential) fn is_free_leg(kind: u8) -> bool {
             && !gx_state::mutant::on("counter-mana-potential-ignored"))
         // CR 605.1a, 601.2g, 118.3: a source that returns or exiles itself as
         // the cost is paid (`removes_self`) spends itself once, as a sacrifice does.
-        || (matches!(kind, spell_legs::MOVE_SELF | spell_legs::MOVE_SELF_EXILE)
+        || (matches!(kind, spell_legs::MOVE_SELF | spell_legs::MOVE_SELF_EXILE | spell_legs::MOVE_SELF_BOTTOM)
             && !gx_state::mutant::on("move-self-mana-potential-ignored"))
         || [
             leg::SACRIFICE_SELF,

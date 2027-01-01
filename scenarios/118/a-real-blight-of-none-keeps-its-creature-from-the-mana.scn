@@ -1,0 +1,51 @@
+# X is 0, and yet a creature has to be there when the cost is paid (CR 601.2h, 701.68b): once one of the two is
+# sacrificed for the last mana, the other can't be.
+scenario a-real-blight-of-none-keeps-its-creature-from-the-mana
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost additional x counters oracle multiplayer
+def "Stand-in Blaze" oracle 338747e8-bed8-4e60-8b19-5c2b80799477
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wurm" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Stand-in Pet" oracle e05c6c80-a91a-45e0-b991-0014fd5a6472
+
+[setup]
+card p1 hand "Stand-in Blaze" as @blaze
+card p1 battlefield "Stand-in Pet" as @pet
+card p1 battlefield "Stand-in Pet" as @other
+mana p1 {2}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @blaze x 0
+p1 activate @pet ability 0
+
+[expect]
+decision p1 choose
+zone @pet graveyard
+pool p1 5
+not-offered activate @other 0
+
+[actions]
+p1 choose done
+
+[expect]
+decision p1 choose
+offered choose @other
+pool p1 0
+
+[actions]
+p1 choose @other
+
+[expect]
+decision p1 priority
+zone @blaze stack
+zone @other battlefield
+toughness @other 1

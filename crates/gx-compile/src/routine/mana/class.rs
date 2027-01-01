@@ -5,6 +5,7 @@
 //! |---|---|
 //! | spells and permanents by card type ([`code`]) | the pair of codes: spells in bits 3 to 5, sources in bits 0 to 2 |
 //! | creature spells of the type the source chose, and maybe such sources | the attribute bits ([`chosen`]) |
+//! | spells of the type the source chose under other words | the attribute bits of row `k` of `Program::typed_mana` ([`chosen`]) |
 //! | any other | `64 + k`, for row `k` of the program's table ([`row`], `Subtypes::mana_row`) |
 //!
 //! A row is a filter of the spells and one of the sources, so the engine tests whatever a filter can ask of a
@@ -17,10 +18,10 @@ use crate::filter::{Refusal, Site, Subtypes, compile_with, fills};
 use gx_ir::filter::{CardType, Filter};
 use gx_ir::mana::{Only, Purpose, Sources};
 use gx_prog::filter as pf;
-use gx_prog::mana_only::{Row, cost};
+use gx_prog::mana_only::{Row, Typed, cost};
 use gx_prog::mana_rider::gives;
 
-use super::{OF_TYPE, OF_TYPE_ABILITY};
+use super::{GENERIC, OF_TYPE, OF_TYPE_ABILITY};
 
 fn refused() -> Refusal {
     "engine:mana restriction".into()
@@ -62,22 +63,82 @@ pub(super) fn creature_and(f: &Filter) -> Option<&Filter> {
     }
 }
 
-/// The attribute bits of mana for creature spells of the type its source chose as it entered (CR 205.3m, 607.2d),
-/// and for abilities of such creatures too; `None` for any other restriction.
-pub(super) fn chosen(o: &Only) -> Option<u16> {
+/// The attribute nibble of mana for spells of the type its source chose as it entered (CR 205.3m, 607.2d);
+/// `None` for any other restriction. Creature spells, and maybe abilities of such creatures, have bits of their
+/// own, any other words a row ([`Subtypes::typed_mana_row`]).
+pub(super) fn chosen(o: &Only, st: &Subtypes) -> Result<Option<u16>, Refusal> {
     let of_type = |f: &Filter| creature_and(f) == Some(&Filter::ChosenType);
-    // Such a unit names its type, and has no place to say what it gives the spell.
-    if o.not || o.uncounterable || !o.purposes.is_empty() || !o.spells.as_ref().is_some_and(of_type)
-    {
-        return None;
+    let plain = !o.not && !o.uncounterable && o.purposes.is_empty();
+    if plain && o.spells.as_ref().is_some_and(of_type) {
+        // An ability in any zone is `OF_TYPE_ABILITY` alone; on the battlefield it goes with `OF_TYPE`.
+        let bits = match &o.abilities {
+            None => Some(OF_TYPE),
+            Some(s) if !of_type(&s.of) => None,
+            Some(s) if s.any_zone => Some(OF_TYPE_ABILITY),
+            Some(_) => Some(OF_TYPE | OF_TYPE_ABILITY),
+        };
+        if let Some(bits) = bits {
+            return Ok(Some(GENERIC | bits));
+        }
     }
-    // An ability in any zone is `OF_TYPE_ABILITY` alone; on the battlefield it goes with `OF_TYPE`.
-    match &o.abilities {
-        None => Some(OF_TYPE),
-        Some(s) if !of_type(&s.of) => None,
-        Some(s) if s.any_zone => Some(OF_TYPE_ABILITY),
-        Some(_) => Some(OF_TYPE | OF_TYPE_ABILITY),
+    let Some(only) = typed_row(o, st)? else {
+        return Ok(None);
+    };
+    let k = st.typed_mana_row(only)?;
+    Ok(Some(gx_prog::mana_only::typed_attr(k)))
+}
+
+/// What the filter `f` of objects of the type the source chose says of them besides; `None` for one of no such type.
+fn besides(f: &Filter) -> Option<Filter> {
+    match f {
+        Filter::ChosenType => Some(Filter::Any),
+        Filter::AllOf(v) if v.contains(&Filter::ChosenType) => {
+            let rest = v.iter().filter(|x| **x != Filter::ChosenType);
+            Some(Filter::AllOf(rest.cloned().collect()))
+        }
+        _ => None,
     }
+}
+
+/// The row of `Program::typed_mana` that says `o`: spells and sources of the type the source chose, and maybe
+/// other spells of any type (CR 106.6). `None` where the type is not read so.
+fn typed_row(o: &Only, st: &Subtypes) -> Result<Option<Typed>, Refusal> {
+    let Some(f) = &o.spells else {
+        return Ok(None);
+    };
+    let ways = match f {
+        Filter::AnyOf(v) => v.as_slice(),
+        f => core::slice::from_ref(f),
+    };
+    let mut of_type = ways.iter().filter_map(besides);
+    let (Some(of), None) = (of_type.next(), of_type.next()) else {
+        return Ok(None);
+    };
+    let abilities = match &o.abilities {
+        None => None,
+        Some(s) => match besides(&s.of) {
+            Some(of) => Some(Sources { of, ..s.clone() }),
+            None => return Ok(None),
+        },
+    };
+    let other: Vec<Filter> = ways
+        .iter()
+        .filter(|w| besides(w).is_none())
+        .cloned()
+        .collect();
+    let other = (!other.is_empty()).then_some(Filter::AnyOf(other));
+    let of_type = row(
+        &Only {
+            spells: Some(of),
+            abilities,
+            ..o.clone()
+        },
+        st,
+    )?;
+    Ok(Some(Typed {
+        of_type,
+        any: other.map(|f| spells(&f, st)).transpose()?,
+    }))
 }
 
 /// The class of `only`, 0 for mana that pays anything.

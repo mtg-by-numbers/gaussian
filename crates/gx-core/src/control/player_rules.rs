@@ -1119,7 +1119,7 @@ pub(crate) fn guards_target<G: EmitStore + ?Sized>(
     printed || !yard && crate::target::ban::by_effect(prog, g, v, si, &by)
 }
 
-/// Whether a [`player_rule::kind::CANT_ACTIVATE`] rule keeps `seat` from activating `ab`, no mana ability,
+/// Whether a [`player_rule::kind::CANT_ACTIVATE`] rule keeps `seat` from activating `ab`
 /// of the object in slot `si`, a card in a hand or a graveyard too (CR 101.2, 602.5). The caller has
 /// pulled `chars` and asked [`may_ban`].
 #[cold]
@@ -1132,6 +1132,10 @@ pub(in crate::control) fn unusable<G: EmitStore + ?Sized>(
     ab: &gx_prog::spell::Ability<'_>,
 ) -> bool {
     use player_rule::{kind, unusable};
+    // A ban on mana abilities is a flag of the permanent, which each payment reads.
+    if ab.mana {
+        return chars::cant_activate(v, si, true);
+    }
     if !ban_now(prog, g, v) {
         return false;
     }
@@ -1141,6 +1145,7 @@ pub(in crate::control) fn unusable<G: EmitStore + ?Sized>(
         bears(g, v, r, (slot, cx.controller == seat), seat)
             && !gx_state::mutant::on("activation-ban-unread")
             && (r.n & unusable::IN_COMBAT == 0 || in_combat(g))
+            && (r.n & unusable::YOUR_TURN == 0 || own_turn(g, cx.controller))
             && match unusable::which(r.n) {
                 unusable::NOT_MANA => !ab.mana,
                 unusable::LOYALTY => is_loyalty(ab),
@@ -1161,6 +1166,12 @@ pub(in crate::control) fn unusable<G: EmitStore + ?Sized>(
 /// Whether `ab` is a loyalty ability (CR 606.1).
 fn is_loyalty(ab: &gx_prog::spell::Ability<'_>) -> bool {
     (ab.costs.iter()).any(|l| l.part().does == gx_prog::part::Does::Loyalty)
+}
+
+/// Whether it is the turn of `seat` (CR 102.1).
+fn own_turn<G: EmitStore + ?Sized>(g: &G, seat: u8) -> bool {
+    // Engine point (CR 102.1): wrong, a ban during its controller's turn holds in every turn.
+    g.regions_ref().turn_plan.active == seat || gx_state::mutant::on("own-turn-ban-always")
 }
 
 /// Whether it is the combat phase (CR 506.1).

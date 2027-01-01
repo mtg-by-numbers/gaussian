@@ -62,7 +62,9 @@ use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_ir::rule::{Loyalty, Rule};
 use gx_ir::statics::{Scope as IrScope, StaticAbility};
 use gx_prog::filter::needs;
-use gx_prog::player_rule::{DESPITE_BY_ALL, DESPITE_PLAYERS, MAX_PER_FACE, NOR_ABILITIES};
+use gx_prog::player_rule::{
+    DESPITE_BY_ALL, DESPITE_PLAYERS, MAX_PER_FACE, NOR_ABILITIES, unusable,
+};
 use gx_prog::player_rule::{
     PlayerRule, first_draw, from_exile, gate, kind, loyalty, plots, retain, taps_as, ward, whom,
 };
@@ -366,8 +368,9 @@ fn unusable_rule(
     st: &Subtypes,
 ) -> Result<PlayerRule, Refusal> {
     use gx_ir::rule::Activated;
-    use gx_prog::player_rule::unusable;
     let which = match which {
+        // A payment asks the flag that [`whole`] makes, no rule.
+        Activated::Every => return Err("engine:activation ban of mana abilities".to_owned()),
         Activated::NotMana => unusable::NOT_MANA,
         Activated::Loyalty => unusable::LOYALTY,
         Activated::Cycling => unusable::CYCLING,
@@ -379,6 +382,50 @@ fn unusable_rule(
         n: unusable::pack(which),
         filter: crate::filter::compile_with(of, Site::Other, st, crate::filter::fills::UNUSABLE)?,
     })
+}
+
+/// "Your opponents can't activate abilities of creatures", mana abilities too (CR 602.5, 605.1a, 109.2): the mana
+/// abilities of each such permanent of an opponent can't be activated, by the one player who could, which a payment
+/// asks of every source; and the opponents can't activate the other abilities of any such permanent. The two
+/// statics that say so, or `None` for a static with another subject or other changes.
+pub(crate) fn whole(s: &StaticAbility) -> Option<[StaticAbility; 2]> {
+    use gx_ir::filter::{Filter, Relation};
+    use gx_ir::rule::Activated;
+    let IrScope::Players(PlayerSet::Opponents(PlayerRef::You)) = &s.scope else {
+        return None;
+    };
+    let [Change::Rule(r)] = s.changes.as_slice() else {
+        return None;
+    };
+    let Rule::CantActivateSome(Activated::Every, of) = &**r else {
+        return None;
+    };
+    let with = |scope: IrScope, r: Rule| StaticAbility {
+        scope,
+        changes: vec![Change::Rule(Box::new(r))],
+        ..s.clone()
+    };
+    let theirs = Filter::AllOf(vec![of.clone(), Filter::Controller(Relation::Opponent)]);
+    let all = IrScope::Objects(gx_ir::filter::ObjSet::Zone {
+        zone: gx_ir::filter::Zone::Battlefield,
+        players: None,
+        filter: theirs,
+    });
+    // Wrong compile (scenario mutant): mana abilities can be activated all the same.
+    let theirs = match crate::toggle::on("whole-ban-spares-mana-abilities") {
+        true => Rule::IgnoreDefender,
+        false => Rule::CantMakeMana,
+    };
+    Some([
+        with(all, theirs),
+        with(
+            s.scope.clone(),
+            Rule::CantActivateSome(
+                Activated::NotMana,
+                Filter::AllOf(vec![Filter::Permanent, of.clone()]),
+            ),
+        ),
+    ])
 }
 
 /// `f`, of a spell or ability on the stack, as a filter of the spell or of the ability's source (CR
@@ -678,12 +725,26 @@ fn takes_condition(c: &Change) -> bool {
     }
 }
 
-/// Compiles bans on activating abilities that hold during combat (CR 506.1, 602.5) into `face`: a bit of
-/// each ([`gx_prog::player_rule::unusable::IN_COMBAT`]). No other rule keeps that condition.
-fn in_combat(
+/// The bit of the bans on activating abilities of `s` that says when they hold ([`unusable`]; CR 102.1, 506.1).
+/// During combat no other rule can (`ban_while` refuses it).
+fn ban_bit(s: &StaticAbility) -> Option<u8> {
+    use gx_ir::statics::StaticCond;
+    let ban =
+        |c: &Change| matches!(c, Change::Rule(r) if matches!(**r, Rule::CantActivateSome(..)));
+    match &s.cond {
+        Some(StaticCond::DuringCombat) => Some(unusable::IN_COMBAT),
+        Some(StaticCond::DuringYourTurn) if s.changes.iter().all(ban) => Some(unusable::YOUR_TURN),
+        _ => None,
+    }
+}
+
+/// Compiles bans on activating abilities that hold during combat or in their controller's turn (CR 506.1,
+/// 602.5) into `face`: the bit `when` of each ([`unusable`]). No other rule keeps that condition so.
+fn ban_while(
     free: &StaticAbility,
     st: &Subtypes,
     face: &mut crate::layout::Row,
+    when: u8,
 ) -> Result<(), Refusal> {
     let from = face.player_rules.len();
     row(free, st, &mut face.player_rules)?;
@@ -691,7 +752,7 @@ fn in_combat(
         if r.what() != kind::CANT_ACTIVATE {
             return Err("engine:player rule scope".to_owned());
         }
-        r.n |= gx_prog::player_rule::unusable::IN_COMBAT;
+        r.n |= when;
     }
     Ok(())
 }
@@ -723,8 +784,8 @@ fn permit_while(
         cond: None,
         ..s.clone()
     };
-    if s.cond == Some(StaticCond::DuringCombat) {
-        return in_combat(&free, st, face);
+    if let Some(when) = ban_bit(s) {
+        return ban_while(&free, st, face, when);
     }
     let rider = |c: &Change| matches!(c, Change::CastEnters { .. } | Change::CastCost { .. });
     if !free.changes.iter().all(|c| rider(c) || takes_condition(c)) {

@@ -152,7 +152,7 @@ fn pays_some<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     gx_state::mutant::on("life-spent-on-mana-that-cannot-pay")
         || (mana::admits(admit, k)
             && (wants(usize::from(unit::ty(k)))
-                || (wants(GENERIC) && unit::attr(k) & unit::GENERIC != 0)))
+                || (wants(GENERIC) && unit::generic(unit::attr(k)))))
 }
 
 /// The card and face whose abilities the permanent in `slot` has (as

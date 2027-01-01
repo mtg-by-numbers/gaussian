@@ -73,7 +73,7 @@ fn refused<
     };
     let chosen = required_cost::nth_way(recs, way);
     let paid = recs.iter().filter(|c| !c.choice()).chain(chosen.as_ref());
-    let legs = paid.fold(Takes::default(), |t, c| t.and(&c.alt));
+    let legs = paid.fold(Takes::default(), |t, c| t.and(&super::x_leg::least(c.alt)));
     // CR 119.4, 601.2g: a cost of more life than there is yet is paid only where the search says so.
     if twice::beyond(cx.g, seat, legs.life) {
         return offered::cast(cx, seat, (slot, face, 0), offered::With::default()) != Some(true);

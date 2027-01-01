@@ -576,6 +576,9 @@ macro_rules! forward_program {
         fn chosen_type_mana(&$s) -> bool {
             $inner.chosen_type_mana()
         }
+        fn typed_mana(&$s) -> &[gx_prog::mana_only::Typed] {
+            $inner.typed_mana()
+        }
         fn is_creature_subtype(&$s, id: u16) -> bool {
             $inner.is_creature_subtype(id)
         }

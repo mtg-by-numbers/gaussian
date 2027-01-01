@@ -197,6 +197,7 @@ fn supported_flashback_part(part: &CostPart) -> bool {
             ..
         } => *count > 0,
         CostPart::Move { set, count, to } => move_additional(set, *count, *to),
+        CostPart::Behold(..) => true,
         _ => false,
     }
 }
@@ -215,7 +216,7 @@ fn flashback_cost(parts: &[Value]) -> Result<FlashCost, Refusal> {
             Some(("Mana", syms)) if mana.is_none() => {
                 mana = Some(super::ability::mana_cost(syms).map_err(|_| bad())?)
             }
-            Some(("Life" | "Sacrifice" | "Discard" | "ChangeTapState" | "Move", _))
+            Some(("Life" | "Sacrifice" | "Discard" | "ChangeTapState" | "Move" | "Behold", _))
                 if leg.is_none() =>
             {
                 let part = super::ability::cost_part(p).map_err(|_| bad())?;
@@ -565,11 +566,16 @@ fn parts_of(cost: &Value, beside: bool) -> Result<Casting, Refusal> {
 }
 
 /// `Flash { additional_cost }` (CR 601.3c, 702.8a): cast as though it had
-/// flash for a mana surcharge.
+/// flash for a mana surcharge, or for what is beheld (CR 701.4a).
 fn flash_for(v: &Value) -> Result<Casting, Refusal> {
     let cost = v
         .get("additional_cost")
         .ok_or_else(|| shape("flash cost"))?;
+    if let Some([p]) = cost.get("parts").and_then(Value::arr)
+        && matches!(only(p), Some(("Behold", _)))
+    {
+        return super::ability::cost_part(p).map(|p| Casting::FlashWith(Box::new(p)));
+    }
     match mana_cost(cost, "flash cost")? {
         Some(p) if !p.is_empty() => Ok(Casting::FlashFor(p)),
         _ => Err(shape("flash cost")),

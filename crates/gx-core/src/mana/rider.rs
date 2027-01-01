@@ -41,9 +41,12 @@ pub(crate) fn record_spent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     take: &[u16; mana::CELLS],
 ) -> Result<(), StepError> {
     // The rows of the two tables of what mana does or pays: classes `FIRST` to 125 of the riders.
-    // The class byte of mana of a chosen creature type is no row: the slow part leaves it out.
+    // The class byte of mana of a chosen creature type is no row: the slow part finds its row, if it has one.
     let any = (cells.iter().zip(take)).any(|(&c, &n)| {
-        n > 0 && (FIRST..table::PERSIST_COMBAT_CLASS).contains(&mana::class(mana::key_of(c)))
+        let key = mana::key_of(c);
+        n > 0
+            && ((FIRST..table::PERSIST_COMBAT_CLASS).contains(&mana::class(key))
+                || mana::of_type(mana::attr(key)))
     });
     if any {
         record_spent_slow(cx, o, cells, take)?;
@@ -85,6 +88,7 @@ pub(crate) fn gains_haste<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
 pub(crate) fn shields(prog: &dyn gx_view::ce::part::Program) -> bool {
     (prog.mana_riders().iter()).any(|r| r.gives == gives::CANT_BE_COUNTERED)
         || (prog.mana_only().iter()).any(|r| r.gives == gives::CANT_BE_COUNTERED)
+        || (prog.typed_mana().iter()).any(|r| r.of_type.gives == gives::CANT_BE_COUNTERED)
 }
 
 /// Whether mana that may pay for some spells alone was spent, and makes such a spell one that can't be countered
@@ -96,10 +100,12 @@ fn only_shields(
 ) -> bool {
     let rows = prog.mana_only();
     let row = |key| {
-        // The class byte of mana of a chosen creature type is that type, and no row.
-        let typed = mana::of_type(mana::attr(key));
-        let k = mana::class(key).checked_sub(FIRST).filter(|_| !typed)?;
-        rows.get(usize::from(k))
+        // The class byte of mana of a chosen creature type is that type, and its row is told apart.
+        if mana::of_type(mana::attr(key)) {
+            let k = mana::typed_row(mana::attr(key))?;
+            return prog.typed_mana().get(usize::from(k)).map(|r| &r.of_type);
+        }
+        rows.get(usize::from(mana::class(key).checked_sub(FIRST)?))
     };
     let mut spent = cells.iter().zip(take).filter(|(_, n)| **n > 0);
     spent.any(|(&c, _)| row(mana::key_of(c)).is_some_and(|r| r.gives == gives::CANT_BE_COUNTERED))

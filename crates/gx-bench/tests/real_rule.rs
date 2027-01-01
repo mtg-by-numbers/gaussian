@@ -287,6 +287,10 @@ fn the_compiles_rule_bits_are_the_views() {
         gx_compile::rule::CANT_ACTIVATE >> spare,
         u16::from(ch_flag::spare::CANT_ACTIVATE)
     );
+    assert_eq!(
+        gx_compile::rule::CANT_MAKE_MANA >> spare,
+        u16::from(ch_flag::spare::CANT_MAKE_MANA)
+    );
     assert_eq!(gx_compile::rule::LIVE_SEAT, ch_flag::RULE_LIVE_SEAT);
     assert_eq!(gx_compile::rule::LIVE_EXCLUDE, ch_flag::RULE_LIVE_EXCLUDE);
 }

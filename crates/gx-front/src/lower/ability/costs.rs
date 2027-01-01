@@ -289,7 +289,7 @@ pub(in crate::lower) fn reveal(a: &Value) -> Result<CostPart, Refusal> {
 /// What a cost shows: its source, or one card of a kind from a hand (CR 701.20a).
 fn revealed(a: &Value) -> Result<CostPart, Refusal> {
     if reveals_itself(a) {
-        return Ok(CostPart::Behold(Filter::SameObject(ObjRef::Source)));
+        return Ok(CostPart::Behold(Filter::SameObject(ObjRef::Source), 1));
     }
     match reveal(a)? {
         // CR 107.3a, 601.2b: how many are shown is the X of the text ([`one_x`]).
@@ -483,6 +483,10 @@ fn selection(a: &Value, sel: &Value) -> Result<CostPart, Refusal> {
     }
     let any = choose.str() == Some(ANY_NUMBER);
     let to = moved_to(field(a, "destination"))?;
+    // The bottom of a library is where the source alone goes: other cards are picked, and put in an order.
+    if to == Destination::LibraryBottom && !source_only(core::slice::from_ref(sel)) {
+        return Err("MovementDestination::Library".into());
+    }
     // CR 107.3a: X cards are exiled; X moved elsewhere is `moved_count`'s refusal.
     let x = to == Destination::Exile && kind(field(choose, "Exactly")) == Some("AnnouncedX");
     // CR 601.2b: "one or more" cards are exiled.
@@ -534,7 +538,7 @@ fn moved_count(c: &Value) -> Result<u8, Refusal> {
         .ok_or_else(|| shape("cost move count"))
 }
 
-/// An owner's hand or face-up exile, arriving plain.
+/// An owner's hand, the bottom of a library or face-up exile, arriving plain.
 fn moved_to(d: &Value) -> Result<Destination, Refusal> {
     let Some([(k, a)]) = d.obj() else {
         return Err(format!("MovementDestination::{}", d.str().unwrap_or("?")));
@@ -546,20 +550,29 @@ fn moved_to(d: &Value) -> Result<Destination, Refusal> {
     }
     match k.as_str() {
         "OwnersHand" => Ok(Destination::Hand),
+        "Library"
+            if field(a, "position").str() == Some("Bottom")
+                && field(a, "order").str() == Some("DestinationDefault") =>
+        {
+            Ok(Destination::LibraryBottom)
+        }
         "Exile" if field(a, "visibility").str() == Some("FaceUp") => Ok(Destination::Exile),
         other => Err(format!("MovementDestination::{other}")),
     }
 }
 
-/// `Behold { count 1, what }` to `CostPart::Behold` (CR 701.4a, 205.3m).
+/// `Behold { count, what }` to `CostPart::Behold` (CR 701.4a, 205.3m).
 fn behold(a: &Value) -> Result<CostPart, Refusal> {
     let count = a.get("count").unwrap_or(&Value::Null);
-    if kind(count) != Some("Constant") || args(count).int() != Some(1) {
-        return Err(shape("behold count"));
-    }
-    Ok(CostPart::Behold(beheld(
-        a.get("what").unwrap_or(&Value::Null),
-    )?))
+    let n = args(count)
+        .int()
+        .filter(|_| kind(count) == Some("Constant"));
+    let n = n.and_then(|n| u8::try_from(n).ok()).filter(|&n| n > 0);
+    let what = beheld(a.get("what").unwrap_or(&Value::Null))?;
+    Ok(CostPart::Behold(
+        what,
+        n.ok_or_else(|| shape("behold count"))?,
+    ))
 }
 
 /// "Behold a [quality] and exile it" (CR 701.4a, 406.2): one permanent the payer controls or one card of

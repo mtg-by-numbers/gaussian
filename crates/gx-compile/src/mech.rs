@@ -544,6 +544,7 @@ fn ward_cost(cost: &gx_ir::cost::Cost, row: &mut Row, st: &Subtypes) -> Result<(
                         | leg::DISCARD_RANDOM
                         | leg::SACRIFICE
                         | spell_legs::BLIGHT
+                        | spell_legs::GET_COUNTERS
                         | spell_legs::COLLECT_EVIDENCE
                 ) || l.n == 0
                     || l.filter.reads_x()

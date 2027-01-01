@@ -117,7 +117,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     ncd.4 = pr.into();
     let mut ota = bs(OnlyTheseAttack, "OnlyTheseAttack/0", "only these attack");
     ota.4 = pr.into();
-    let table: [Row; 91] = [
+    let table: [Row; 92] = [
         plain(CantAttack, CANT_ATTACK),
         plain(CantBlock, CANT_BLOCK),
         plain(CantBeBlocked, CANT_BE_BLOCKED),
@@ -176,6 +176,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         plain(IgnoreDefender, IGNORE_DEFENDER),
         plain(ToughnessDamage, TOUGHNESS_DAMAGE),
         plain(CantActivate, CANT_ACTIVATE),
+        plain(CantMakeMana, CANT_MAKE_MANA),
         rr(MayExert, "combat req", "MayExert/0"),
         rr(MayEnlist, "combat req", "MayEnlist/0"),
         rr(CrewBonus(2), "player rule", pr),
@@ -317,7 +318,8 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         match r {
             CantAttack | CantBlock | CantBeBlocked | MustAttack | CantUntap | Goad | MayExert => {}
             MayEnlist => {}
-            IgnoreDefender | ToughnessDamage | CantActivate | CrewBonus(_) | SaddleBonus(_)
+            IgnoreDefender | ToughnessDamage | CantActivate | CantMakeMana => {}
+            CrewBonus(_) | SaddleBonus(_)
             | Hexproof => {}
             Shroud | PlayerProtection(_) => {}
             NoMaxHandSize | ExtraLands(_) | UntapEachOtherStep | FlashSpells(_) => {}

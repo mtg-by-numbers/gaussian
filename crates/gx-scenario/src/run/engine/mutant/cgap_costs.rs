@@ -75,6 +75,18 @@ group! {
     /// bottom instead (CR 400.3, 602.2b broken). Engine point
     /// `put-from-hand-top-to-bottom`.
     PutFromHandTopToBottom,
+    /// A cost that puts its source on the bottom of its owner's library puts it
+    /// on top (CR 602.2b, 401.7 broken). Engine point `move-self-bottom-to-top`.
+    MoveSelfBottomToTop,
+    /// A cost of counters that the payer gets puts one on them, whatever the number (CR 118.3, 122.6 broken). Engine
+    /// point `counters-cost-gets-one`.
+    CountersCostGetsOne,
+    /// The X of a blight is as large as the mana lets it be, whatever the toughness of the caster's creatures (CR
+    /// 601.2b broken). Engine point `x-blight-unbounded`.
+    XBlightUnbounded,
+    /// "Your opponents can't activate abilities of creatures" leaves them those that make mana (CR 602.5, 605.1a
+    /// broken).
+    WholeBanSparesMana,
     /// A cost that puts a card from hand on top of the library discards it to
     /// the graveyard instead (CR 400.3, 602.2b broken). Engine point
     /// `put-from-hand-top-discards`.
@@ -105,6 +117,8 @@ group! {
     WholeGraveyardIsOneCard,
     /// A payment of a counter that must be made may be declined (wrong, CR 118.12).
     CounterPaymentMayBeDeclined,
+    /// A cost to behold several objects is paid with one (wrong compile, CR 701.4a).
+    BeholdSeveralIsOne,
 }
 
 /// The compile toggle a wrong compile of this group turns on.
@@ -114,6 +128,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::AnyGraveyardIsYours => Some("any-graveyard-is-yours"),
         M::WholeGraveyardIsOneCard => Some("whole-graveyard-is-one-card"),
         M::CounterPaymentMayBeDeclined => Some("counter-payment-may-be-declined"),
+        M::BeholdSeveralIsOne => Some("behold-several-is-one"),
+        M::WholeBanSparesMana => Some("whole-ban-spares-mana-abilities"),
         _ => None,
     }
 }
@@ -132,6 +148,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::UntapCostSkipsStun, "untap-cost-skips-stun"),
     (M::LifeValuePaysOne, "life-value-pays-one"),
     (M::ScaledPayerIsController, "scaled-payer-is-controller"),
+    (M::MoveSelfBottomToTop, "move-self-bottom-to-top"),
+    (M::CountersCostGetsOne, "counters-cost-gets-one"),
+    (M::XBlightUnbounded, "x-blight-unbounded"),
     (M::PutFromHandTopToBottom, "put-from-hand-top-to-bottom"),
     (M::PutFromHandTopDiscards, "put-from-hand-top-discards"),
     (
@@ -168,6 +187,30 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+        M::WholeBanSparesMana,
+        &["101.2"],
+        &[
+            "a-real-ban-in-your-turn-stops-the-mana-of-a-creature",
+            "a-real-ban-in-your-turn-stops-no-ability-of-a-card-in-hand",
+        ],
+    ),
+    (
+    M::XBlightUnbounded,
+    &["601.2b"],
+    &["a-real-blight-of-x-is-at-most-the-greatest-toughness"],
+), (
+    M::CountersCostGetsOne,
+    &["702.21a"],
+    &["a-real-ward-is-paid-with-five-poison-counters"],
+), (
+    M::BeholdSeveralIsOne,
+    &["702.34a"],
+    &["a-real-spell-is-flashed-back-for-three-beheld"],
+), (
+    M::MoveSelfBottomToTop,
+    &["602.2b"],
+    &["a-real-card-goes-from-the-graveyard-under-its-library-as-a-cost"],
+), (
     M::UntapCostTakesAnUntappedOne,
     &["602.2b", "701.26b"],
     &[
@@ -335,6 +378,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AnyGraveyardIsYours, "gx-compile::layout::parts::legs"),
     (M::WholeGraveyardIsOneCard, "gx-compile::layout::parts::legs"),
     (M::CounterPaymentMayBeDeclined, "gx-compile::routine::pay_chosen"),
+    (M::BeholdSeveralIsOne, "gx-compile::layout::parts::legs"),
     (
         M::HalfLifeRoundsDown,
         "gx-core::control::activate::costs::identity_life",
@@ -359,6 +403,13 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::LifeValuePaysOne, "gx-core::control::activate::costs::life"),
     (M::ScaledPayerIsController, "gx-core::exec::pay"),
+    (M::WholeBanSparesMana, "gx-compile::player_rule"),
+    (M::XBlightUnbounded, "gx-core::control::cast::x_leg"),
+    (M::CountersCostGetsOne, "gx-core::control::activate::costs::energy"),
+    (
+        M::MoveSelfBottomToTop,
+        "gx-core::control::activate::costs",
+    ),
     (M::PutFromHandTopToBottom, "gx-core::control::activate::costs"),
     (M::PutFromHandTopDiscards, "gx-core::control::activate::costs"),
     (

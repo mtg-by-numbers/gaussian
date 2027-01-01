@@ -611,7 +611,7 @@ fn merge_slot_tap_pay(
         activate::SlotMana::SingleFixed { key } => {
             let mana_mask = 1u8.checked_shl(u32::from(unit::ty(key))).unwrap_or(0);
             let mana_attr = unit::attr(key);
-            if tap_mask & !mana_mask != 0 || (can_generic && mana_attr & unit::GENERIC == 0) {
+            if tap_mask & !mana_mask != 0 || (can_generic && !unit::generic(mana_attr)) {
                 let mut next = supply.cells;
                 let merged_key = unit::key(0, 0, mana_attr | gen_attr);
                 if activate::unmerge_unit(&mut next, key)
@@ -626,7 +626,7 @@ fn merge_slot_tap_pay(
             mask: mana_mask,
         } => {
             let mana_attr = unit::attr(key);
-            if tap_mask & !mana_mask != 0 || (can_generic && mana_attr & unit::GENERIC == 0) {
+            if tap_mask & !mana_mask != 0 || (can_generic && !unit::generic(mana_attr)) {
                 let merged_key = unit::key(0, 0, mana_attr | gen_attr);
                 if supply.flex.remove_one(key, mana_mask)
                     && !supply.flex.push_counted(merged_key, mana_mask | tap_mask)

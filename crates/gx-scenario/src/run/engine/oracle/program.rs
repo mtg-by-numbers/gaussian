@@ -640,6 +640,7 @@ impl Program for OracleBook {
         fn creature_rank(&self, id: u16) -> u8;
         fn typed_mana_asks(&self) -> u8;
         fn chosen_type_mana(&self) -> bool;
+        fn typed_mana(&self) -> &[gx_prog::mana_only::Typed];
         fn is_creature_subtype(&self, id: u16) -> bool;
         fn ward_costs(&self) -> &[Pips];
         fn ward_cost(&self, card: u16, face: u8) -> Pips;

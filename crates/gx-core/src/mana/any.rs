@@ -50,7 +50,7 @@ fn lanes(admit: u128) -> usize {
 /// when it may pay generic mana. The judges of a payment ask unit by unit.
 #[inline]
 pub(crate) fn types(admit: u128, key: u16, mask: u8) -> u8 {
-    if any(admit) && mana::attr(key) & mana::GENERIC != 0 {
+    if any(admit) && mana::generic(mana::attr(key)) {
         mask | ((1u8 << lanes(admit)) - 1)
     } else {
         mask

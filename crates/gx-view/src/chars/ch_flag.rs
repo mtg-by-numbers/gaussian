@@ -53,11 +53,11 @@ pub mod spare {
     pub const ATTACK_PLAYER: u8 = 32;
     /// The object's activated abilities can't be activated (CR 701.35a).
     pub const CANT_ACTIVATE: u8 = 64;
+    /// The object's mana abilities can't be activated (CR 602.5, 605.1a).
+    pub const CANT_MAKE_MANA: u8 = 128;
+    /// The bits that keep an object's mana abilities from being activated.
+    pub const NO_MANA: u8 = CANT_ACTIVATE | CANT_MAKE_MANA;
     /// The bits an [`crate::chars::Op::Rule`] part may set.
-    pub const ALL: u8 = CANT_UNTAP
-        | BLOCK_REQS
-        | IGNORE_DEFENDER
-        | TOUGHNESS_DAMAGE
-        | ATTACK_PLAYER
-        | CANT_ACTIVATE;
+    pub const ALL: u8 =
+        CANT_UNTAP | BLOCK_REQS | IGNORE_DEFENDER | TOUGHNESS_DAMAGE | ATTACK_PLAYER | NO_MANA;
 }

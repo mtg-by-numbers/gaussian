@@ -13,7 +13,8 @@
 //! ([`with_source`], [`source`]).
 //!
 //! A payment's `admit` mask (`crate::control::admit`) has 128 bits for such a
-//! program: bits 64 to 86 the fixed list (at most 23 entries), bits 87 to 89 how many bits of a class byte
+//! program: bits 64 to 86 the fixed list (at most 23 entries; 17 beside rows of `Program::typed_mana`, which have
+//! the last six: whether what is paid is what row `k` says, and whether it is that whatever its type), bits 87 to 89 how many bits of a class byte
 //! are answers ([`asks`]), bits 90 to 124
 //! five ranks of 7 bits (the creature types of the spell or of the ability's
 //! source, 0 for an empty place), bit 125 "a creature spell", bit 126 "an
@@ -46,6 +47,17 @@ const ASKS: u32 = 87;
 pub const ASKS_MAX: u8 = 5;
 /// The most rows `Program::mana_only` may have beside such mana.
 pub const FIXED_MAX: usize = 23;
+
+/// The first of the mask bits of the rows of `Program::typed_mana`, two each.
+const ROWS_AT: u32 = 81;
+/// [`FIXED_MAX`] beside rows of `Program::typed_mana`.
+pub const FIXED_BESIDE_ROWS: usize = (ROWS_AT - 64) as usize;
+
+/// The mask bits of row `k` of `Program::typed_mana`: what is paid is what the row says but for its type (`with`),
+/// or is it whatever its type (`any`).
+pub const fn row_bits(k: usize, with: bool, any: bool) -> u128 {
+    (with as u128 | (any as u128) << 1) << (ROWS_AT + 2 * k as u32)
+}
 
 /// The greatest rank beside `asks` answer bits.
 #[must_use]
@@ -113,7 +125,8 @@ pub const fn source(key: u16, asks: u8) -> u8 {
 /// Whether a unit of `key` (attribute [`mana::OF_TYPE`] set) is admitted by
 /// `admit`: the payment is a creature spell, or an ability of a creature when
 /// the unit also pays abilities, and that creature has the unit's type or
-/// every creature type (CR 106.6, 205.3m, 702.73a, 602.2b).
+/// every creature type (CR 106.6, 205.3m, 702.73a, 602.2b). For a unit of a row
+/// ([`mana::typed_row`]) `admit` says whether the payment is what the row names.
 #[cold]
 #[inline(never)]
 pub fn admits(admit: u128, key: u16) -> bool {
@@ -125,6 +138,13 @@ pub fn admits(admit: u128, key: u16) -> bool {
     // paid only by the unit that pays an ability in any zone (`OF_TYPE_ABILITY`
     // alone). One bit: a spell, or an ability of a permanent.
     let creature = match (spell, ability) {
+        _ if let Some(k) = mana::typed_row(a) => {
+            let row = usize::from(k);
+            if admit & row_bits(row, false, true) != 0 {
+                return true;
+            }
+            admit & row_bits(row, true, false) != 0
+        }
         (true, true) => a & mana::OF_TYPE == 0,
         (true, false) => true,
         (false, true) => {
@@ -149,12 +169,12 @@ pub fn admits(admit: u128, key: u16) -> bool {
     (0..PLACES as u32).any(|i| admit >> (FIRST + WIDTH * i) & 0x7f == u128::from(rank))
 }
 
-/// The mask bits of a creature spell, or of the ability of a creature, whose
+/// The mask bits of a creature spell, or of the ability of a creature (neither: `None`), whose
 /// creature types are the ranks `ranks` (0 for no rank; duplicates once) or
 /// every creature type (`all`). `None` when more than [`PLACES`] distinct ranks:
 /// a capacity stall, never a guess.
-pub fn bits(ranks: impl IntoIterator<Item = u8>, all: bool, ability: bool) -> Option<u128> {
-    let mut out = 1u128 << if ability { ABILITY } else { SPELL };
+pub fn bits(ranks: impl IntoIterator<Item = u8>, all: bool, kind: Option<u32>) -> Option<u128> {
+    let mut out = kind.map_or(0, |bit| 1u128 << bit);
     if all {
         return Some(out | 1u128 << ALL);
     }
@@ -203,7 +223,7 @@ mod tests {
     use super::*;
 
     fn key(rank: u8, attr: u8) -> u16 {
-        mana::key(rank, 5, mana::OF_TYPE | attr)
+        mana::key(rank, 5, mana::OF_TYPE | mana::GENERIC | attr)
     }
 
     /// Every bit range apart: a rank in each of the five places is found, one
@@ -227,8 +247,8 @@ mod tests {
     /// the unit is the ability kind; a mask with neither bit pays nothing.
     #[test]
     fn spell_and_ability_are_apart() {
-        let spell = bits([7], false, false).unwrap();
-        let ability = bits([7], false, true).unwrap();
+        let spell = bits([7], false, Some(SPELL)).unwrap();
+        let ability = bits([7], false, Some(ABILITY)).unwrap();
         assert!(admits(spell, key(7, 0)) && admits(spell, key(7, mana::OF_TYPE_ABILITY)));
         assert!(!admits(ability, key(7, 0)));
         assert!(admits(ability, key(7, mana::OF_TYPE_ABILITY)));
@@ -241,11 +261,11 @@ mod tests {
     /// of an ability on the battlefield only (`OF_TYPE` with it) and the spell unit pay no card's.
     #[test]
     fn an_any_zone_unit_alone_pays_an_ability_off_the_battlefield() {
-        let any_zone = mana::key(7, 5, mana::OF_TYPE_ABILITY);
+        let any_zone = mana::key(7, 5, mana::OF_TYPE_ABILITY | mana::GENERIC);
         let battlefield = key(7, mana::OF_TYPE_ABILITY);
         let spell_only = key(7, 0);
-        let spell = bits([7], false, false).unwrap();
-        let ability = bits([7], false, true).unwrap();
+        let spell = bits([7], false, Some(SPELL)).unwrap();
+        let ability = bits([7], false, Some(ABILITY)).unwrap();
         let off = ability | 1u128 << SPELL;
         assert!(mana::of_type(mana::attr(any_zone)));
         for m in [spell, ability, off] {
@@ -254,7 +274,7 @@ mod tests {
         assert!(admits(spell, battlefield) && admits(ability, battlefield));
         assert!(!admits(off, battlefield) && !admits(off, spell_only));
         assert!(
-            !admits(off, mana::key(8, 5, mana::OF_TYPE_ABILITY)),
+            !admits(off, mana::key(8, 5, mana::OF_TYPE_ABILITY | mana::GENERIC)),
             "another type"
         );
     }
@@ -263,23 +283,23 @@ mod tests {
     /// place never matches rank 0.
     #[test]
     fn all_types_admits_any_rank() {
-        let m = bits([], true, false).unwrap();
+        let m = bits([], true, Some(SPELL)).unwrap();
         for r in [1, 64, 126] {
             assert!(admits(m, key(r, 0)));
         }
         assert!(!admits(m, key(no_type(0), 0)), "no type at all");
-        assert!(!admits(bits([], false, false).unwrap(), key(1, 0)));
+        assert!(!admits(bits([], false, Some(SPELL)).unwrap(), key(1, 0)));
         assert!(!admits(m, key(0, 0)));
     }
 
     /// Five distinct ranks fit, a repeat counts once, a sixth is a stall.
     #[test]
     fn five_ranks_fit_and_a_sixth_does_not() {
-        assert!(bits([1, 2, 3, 4, 5], false, false).is_some());
-        assert!(bits([1, 1, 2, 0, 3, 4, 5, 5], false, false).is_some());
-        assert!(bits([1, 2, 3, 4, 5, 6], false, false).is_none());
-        assert!(bits([1, 2, 3, 4, 5, 6], true, false).is_some());
-        let m = bits([126, 1, 2, 3, 4], false, false).unwrap();
+        assert!(bits([1, 2, 3, 4, 5], false, Some(SPELL)).is_some());
+        assert!(bits([1, 1, 2, 0, 3, 4, 5, 5], false, Some(SPELL)).is_some());
+        assert!(bits([1, 2, 3, 4, 5, 6], false, Some(SPELL)).is_none());
+        assert!(bits([1, 2, 3, 4, 5, 6], true, Some(SPELL)).is_some());
+        let m = bits([126, 1, 2, 3, 4], false, Some(SPELL)).unwrap();
         assert!(admits(m, key(126, 0)) && admits(m, key(4, 0)));
     }
 
@@ -293,7 +313,7 @@ mod tests {
                     let w = with_source(mana::word(key(rank, 0), 1), from, n).unwrap();
                     let k = mana::key_of(w);
                     assert_eq!((source(k, n), kind(k)), (from, 127));
-                    let m = |r| bits([r], false, false).unwrap() | asks(n);
+                    let m = |r| bits([r], false, Some(SPELL)).unwrap() | asks(n);
                     assert!(
                         admits(m(rank), k) && !admits(m(rank - 1), k),
                         "{n} {from} {rank}"
@@ -304,6 +324,27 @@ mod tests {
         }
         assert_eq!(with_source(mana::word(key(1, 0), 1), 1, 0), None);
         assert_eq!(with_source(mana::word(key(1, 0), 1), 4, 2), None);
+    }
+
+    /// CR 106.6: a unit of a row pays what its own row says of its type, or what the row says whatever its type,
+    /// with no kind bit, and always generic mana; the fixed list and the other rows say nothing of it.
+    #[test]
+    fn a_unit_of_a_row_reads_its_own_bits() {
+        for k in 0..gx_prog::mana_only::TYPED_ROWS {
+            let attr = gx_prog::mana_only::typed_attr(k as u8) as u8;
+            assert_eq!(mana::typed_row(attr), Some(k as u8));
+            assert!(mana::generic(attr) && mana::typed_row(attr | mana::GENERIC).is_none());
+            let unit = mana::key(7, 5, attr);
+            let of = |rank| bits([rank], false, None).unwrap();
+            assert!(admits(of(7) | row_bits(k, true, false), unit));
+            assert!(!admits(of(8) | row_bits(k, true, false), unit));
+            assert!(admits(of(8) | row_bits(k, false, true), unit));
+            assert!(!admits(of(7) | 1 << SPELL | 1 << ABILITY, unit));
+            let other = (k + 1) % gx_prog::mana_only::TYPED_ROWS;
+            assert!(!admits(of(7) | row_bits(other, true, true), unit));
+            let fixed = ((1u128 << FIXED_BESIDE_ROWS) - 1) << 64;
+            assert!(!admits(of(7) | fixed, unit));
+        }
     }
 
     /// The placeholder takes the rank; no choice pays nothing; a plain word

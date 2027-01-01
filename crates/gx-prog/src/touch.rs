@@ -249,6 +249,9 @@ impl Part {
             Does::Mark | Does::Exert => Touch::of(f::ACT_LOG),
             Does::Life => Touch::of(f::LIFE),
             Does::Energy => Touch::of(f::SEAT_COUNTERS),
+            Does::Put if matches!(self.takes, crate::part::Takes::Nobody) => {
+                Touch::of(f::SEAT_COUNTERS)
+            }
             Does::Tap | Does::Untap => Touch::of(f::TAPPED),
             Does::Unattach => Touch::of(f::ATTACH),
             Does::Loyalty | Does::Put | Does::Take => Touch::COUNTS,

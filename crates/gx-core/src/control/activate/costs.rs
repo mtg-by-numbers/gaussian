@@ -522,6 +522,7 @@ fn can_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         // CR 107.14, 118.3: every energy leg together, summed.
         Does::Energy => energy::payable(cx, seat, ab.costs),
+        Does::Put if p.takes == Takes::Nobody => energy::gets(cx, seat, l.n),
         Does::Loyalty => {
             // CR 606.4, 107.3a: `-X` may announce 0, so it needs no counter yet.
             let n = if l.kind == leg::LOYALTY_REMOVE {
@@ -687,8 +688,9 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             Takes::All => sacrifice_all::pay(cx, f, (ab, l), nx),
             // CR 701.9b: no one chooses the cards.
             Takes::Random => random::pay(cx, f, seat, (ab, l), nx),
-            // Read as the plain leg of the announced X (`xcost::at_costs`).
-            Takes::Nobody | Takes::PickX => Ok(Paid::Fail),
+            // CR 122.6: counters that the payer gets. Any other is read as the plain leg of the announced X
+            // (`xcost::at_costs`).
+            Takes::Nobody | Takes::PickX => energy::get(cx, f, (seat, l), nx),
             // CR 702.122a: any number of creatures whose total power is at least
             // `n`, one pick list. CR 701.59a: cards by their mana value.
             Takes::Sum => {

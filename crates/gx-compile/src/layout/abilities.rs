@@ -456,6 +456,10 @@ pub(super) fn abilities<'a>(
                 trig.push_triggered(event, body, st, (row, idx))?;
                 link_exert(event, row)?;
             }
+            Ability::Static(s) if let Some([theirs, any]) = crate::player_rule::whole(s) => {
+                layer_static(&theirs, st, row, granted)?;
+                crate::player_rule::seat_static(&any, st, row)?;
+            }
             Ability::Static(s)
                 if matches!(s.scope, gx_ir::statics::Scope::Players(_))
                     || crate::player_rule::of_the_seat(s) =>

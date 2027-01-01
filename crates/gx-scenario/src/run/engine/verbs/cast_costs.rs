@@ -75,7 +75,7 @@ pub(super) fn strip_self_costs(legs: &[Leg], source: u32, costs: &mut Vec<(&str,
         let want = match l.kind {
             leg::SACRIFICE_SELF => "sacrifice",
             spell_legs::MOVE_SELF_EXILE => "exile",
-            spell_legs::MOVE_SELF => "move",
+            spell_legs::MOVE_SELF | spell_legs::MOVE_SELF_BOTTOM => "move",
             _ => continue,
         };
         if let Some(pos) = costs.iter().position(|&(k, s)| k == want && s == source) {

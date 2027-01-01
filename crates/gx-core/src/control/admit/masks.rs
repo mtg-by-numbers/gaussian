@@ -9,7 +9,7 @@
 use core::mem::offset_of;
 
 use gx_prog::filter::{self, Candidate, FilterCx};
-use gx_prog::mana_only::{FIRST, ROWS, Row, cost};
+use gx_prog::mana_only::{FIRST, ROWS, Row, TYPED_ROWS, cost};
 use gx_prog::spell::ability_sort;
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
@@ -137,6 +137,23 @@ fn rows(prog: &dyn Program, pays: impl Fn(&Row) -> bool) -> u128 {
         .fold(0, |m, (k, _)| m | 1 << (usize::from(FIRST) + k))
 }
 
+/// The bits of the rows of `Program::typed_mana` that `pays` holds for, and of those whose other spells `also`
+/// passes (`crate::mana::typed::row_bits`).
+fn typed_rows(
+    prog: &dyn Program,
+    pays: impl Fn(&Row) -> bool,
+    also: impl Fn(&filter::Filter) -> bool,
+) -> u128 {
+    use gx_state::mutant;
+    let rows = prog.typed_mana().iter().take(TYPED_ROWS).enumerate();
+    rows.fold(0, |m, (k, r)| {
+        // Engine points (CR 106.6): the words beside the type are not read, or those for any type.
+        let with = pays(&r.of_type) || mutant::on("typed-mana-row-pays-its-type");
+        let any = r.any.as_ref().is_some_and(&also) && !mutant::on("typed-mana-other-spells-lost");
+        m | crate::mana::typed::row_bits(k, with, any)
+    })
+}
+
 /// Whether the row `r` names a kind of the cost of a spell or an ability in `costs`. A prohibition names none.
 fn named(r: &Row, costs: u16) -> bool {
     // Engine point: a row that names a kind of cost pays any.
@@ -216,6 +233,7 @@ pub(super) fn mask_of(prog: &dyn Program, of: &Of<'_>) -> Result<u128, StepError
     let (types, subs, every) = of.kinds(prog);
     Ok(typed_bits(prog, types, &subs, every, false)?
         | u128::from(type_classes(Some(types), None, true))
+        | typed_rows(prog, pays, |f| of.passes(prog, f))
         | rows(prog, pays))
 }
 
@@ -239,6 +257,7 @@ pub(super) fn source_mask(prog: &dyn Program, of: &Of<'_>, on_bf: bool) -> Resul
     let (types, subs, every) = of.kinds(prog);
     Ok(typed_source(prog, types, &subs, every, on_bf)?
         | u128::from(type_classes(None, Some(types), on_bf))
+        | typed_rows(prog, pays, |_| false)
         | rows(prog, pays))
 }
 

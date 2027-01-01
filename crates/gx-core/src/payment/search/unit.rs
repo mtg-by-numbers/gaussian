@@ -83,7 +83,7 @@ impl Bill {
         let fits = match g {
             EITHER => mask & self.either,
             SNOW if attr & mana::SNOW == 0 => 0,
-            GENERIC if attr & mana::GENERIC == 0 => 0,
+            GENERIC if !mana::generic(attr) => 0,
             SNOW | GENERIC => mask,
             // CR 609.4b: any mana pays for it.
             _ if any::types(self.admit, key, 0) >> g & 1 != 0 => mask,
@@ -104,7 +104,8 @@ impl Bill {
         let has = |a: u8| u16::from(mana::attr(key) & a != 0);
         let either = u16::from(mask & self.either != 0) << EITHER;
         let mask = any::types(self.admit, key, mask);
-        let all = u16::from(mask) | has(mana::SNOW) << SNOW | has(mana::GENERIC) << GENERIC;
+        let generic = u16::from(mana::generic(mana::attr(key)));
+        let all = u16::from(mask) | has(mana::SNOW) << SNOW | generic << GENERIC;
         (all | either) & self.asks
     }
 }

@@ -1,0 +1,41 @@
+# The opponents' creatures make no mana in that turn, so a cost of two mana beside a land and a creature that
+# makes mana can't be paid, and two lands pay it (CR 602.5, 601.2g). A card in a hand is no permanent.
+scenario a-real-ban-in-your-turn-stops-no-ability-of-a-card-in-hand
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag activate mana static oracle multiplayer
+def "Stand-in Ban" oracle c749f23c-40c0-4159-b84c-a70cbb062c14
+def "Stand-in Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Cycler" oracle 84a18b1f-5f9f-4e2b-87cd-c437bdf4d278
+
+[setup]
+card p1 battlefield "Stand-in Ban" as @ban
+card p2 battlefield "Stand-in Elf" as @elf
+card p2 battlefield "Stand-in Forest" as @wood
+card p2 hand "Stand-in Cycler" as @beast
+card p3 battlefield "Stand-in Forest" as @one
+card p3 battlefield "Stand-in Forest" as @two
+card p3 hand "Stand-in Cycler" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority
+not-offered activate @beast 0
+
+[actions]
+p2 pass
+
+[expect]
+decision p3 priority
+offered activate @other 0

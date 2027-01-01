@@ -1,0 +1,29 @@
+# The ban of abilities, mana abilities too, holds in the turn of its controller alone (CR 602.5, 102.1).
+scenario a-real-ban-in-your-turn-is-over-in-the-next
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag activate mana static oracle multiplayer
+def "Stand-in Ban" oracle c749f23c-40c0-4159-b84c-a70cbb062c14
+def "Stand-in Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in Crypt" oracle 1573f7f9-672c-421a-b1ac-3d0d8aea59ca
+
+[setup]
+card p1 battlefield "Stand-in Ban" as @ban
+card p2 battlefield "Stand-in Elf" as @elf
+card p2 battlefield "Stand-in Ring" as @ring
+card p2 battlefield "Stand-in Crypt" as @crypt
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[expect]
+decision p2 priority
+offered activate @elf 0
+offered activate @ring 0
+offered activate @crypt 0

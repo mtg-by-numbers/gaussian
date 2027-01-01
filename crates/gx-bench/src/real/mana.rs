@@ -24,6 +24,8 @@ pub struct RestrictedMana {
     any: bool,
     /// The rows of what restricted mana may be spent on (`Program::mana_only`): class `64 + k` is `only[k]`.
     only: Vec<gx_prog::mana_only::Row>,
+    /// What the mana of a chosen type is for (`Program::typed_mana`).
+    of_type: Vec<gx_prog::mana_only::Typed>,
     /// Whether one of them may pay for one copy of a card and not for another.
     apart: bool,
     /// The program's mana riders (`Program::mana_riders`, CR 106.6, 603.7a).
@@ -107,11 +109,18 @@ impl RestrictedMana {
                 };
             }
         }
-        let only = st.mana_only();
+        let (only, of_type) = (st.mana_only(), st.typed_mana());
+        let typed = of_type.iter().map(|r| &r.of_type);
+        let other = of_type
+            .iter()
+            .filter_map(|r| r.any)
+            .map(gx_prog::mana_only::Row::spells);
+        let apart = gx_prog::mana_only::Row::tells_copies_apart;
         let out = Self {
             any,
-            apart: only.iter().any(gx_prog::mana_only::Row::tells_copies_apart),
+            apart: only.iter().chain(typed).any(apart) || other.into_iter().any(|r| apart(&r)),
             only,
+            of_type,
             riders,
             sources: st.mana_sources(),
             ranks: Vec::new(),
@@ -217,7 +226,7 @@ impl RestrictedMana {
     /// names share the last rank (`unnamed`): a player may choose one, and then only an
     /// object of every creature type is of it (CR 702.73a). A program of more than 125 named types
     /// (the whole pool, no game's program) leaves the rest unranked, and their mana is a capacity
-    /// stall. At most 23 rows of restricted mana beside them, else
+    /// stall. At most 23 rows of restricted mana beside them (17 beside rows of their own), else
     /// `compile:chosen mana types`. `mech` names each subtype id's card types and the basic lands.
     ///
     /// The questions about where mana came from (CR 106.3) take the class byte's top bits, one each, and leave the
@@ -229,8 +238,14 @@ impl RestrictedMana {
         if !rows.iter().flat_map(row_adds).any(of_type) {
             return Ok(self);
         }
-        if self.only.len() > typed::FIXED_MAX {
-            return Err("compile:chosen mana types: more than 23 restrictions".into());
+        let most = match self.of_type.is_empty() {
+            true => typed::FIXED_MAX,
+            false => typed::FIXED_BESIDE_ROWS,
+        };
+        if self.only.len() > most {
+            return Err(format!(
+                "compile:chosen mana types: more than {most} restrictions"
+            ));
         }
         let basics = mech.basics();
         let creature = |id: u16| {
@@ -300,13 +315,18 @@ impl RestrictedMana {
         &self.only
     }
 
+    /// What the mana of a chosen type is for (`Program::typed_mana`).
+    pub fn of_type(&self) -> &[gx_prog::mana_only::Typed] {
+        &self.of_type
+    }
+
     /// Whether some row may pay for one copy of a card and not for another (`Program::mana_tells_copies_apart`).
     pub fn tells_copies_apart(&self) -> bool {
         self.apart
     }
 }
 
-/// The two `Program` methods of mana limited to the creature type its source chose (CR 106.6),
+/// The `Program` methods of mana limited to the creature type its source chose (CR 106.6),
 /// read from `$s.mana`.
 macro_rules! typed_methods {
     ($s:ident) => {
@@ -318,6 +338,9 @@ macro_rules! typed_methods {
         }
         fn chosen_type_mana(&$s) -> bool {
             $s.mana.chosen_type()
+        }
+        fn typed_mana(&$s) -> &[gx_prog::mana_only::Typed] {
+            $s.mana.of_type()
         }
     };
 }

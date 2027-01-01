@@ -163,7 +163,11 @@ fn moved<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         To::Library if mutant::on("put-from-hand-top-to-bottom") => {
             (zone::library(owner), Pos::Bottom, Cause::Cost)
         }
-        To::Library => (zone::library(owner), Pos::Top, Cause::Cost),
+        // Engine point (wrong): the source goes to the top.
+        To::Bottom if !mutant::on("move-self-bottom-to-top") => {
+            (zone::library(owner), Pos::Bottom, Cause::Cost)
+        }
+        To::Library | To::Bottom => (zone::library(owner), Pos::Top, Cause::Cost),
     };
     let ev = Event::zone_move(0, o.to_u32(), pack_dest(to, pos), cause);
     // CR 702.29c: a discard paid as a cycling cost is marked.

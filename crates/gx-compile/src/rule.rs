@@ -50,6 +50,7 @@ pub(crate) const fn kind(x: &Rule) -> Kind {
         Rule::IgnoreDefender => Kind::Flag(IGNORE_DEFENDER),
         Rule::ToughnessDamage => Kind::Flag(TOUGHNESS_DAMAGE),
         Rule::CantActivate => Kind::Flag(CANT_ACTIVATE),
+        Rule::CantMakeMana => Kind::Flag(CANT_MAKE_MANA),
         Rule::Goad => Kind::Goad,
         Rule::FlashSpells(_) | Rule::CastFromGraveyard(_) => Kind::TurnSeat,
         Rule::DeclareCost { .. } => Kind::Tax,
@@ -127,6 +128,9 @@ pub const TOUGHNESS_DAMAGE: u16 = 256;
 /// The object's activated abilities can't be activated
 /// (`ch_flag::spare::CANT_ACTIVATE << ch_flag::RULE_SPARE_SHIFT`, CR 701.35a).
 pub const CANT_ACTIVATE: u16 = 1024;
+/// The object's mana abilities can't be activated
+/// (`ch_flag::spare::CANT_MAKE_MANA << ch_flag::RULE_SPARE_SHIFT`, CR 602.5).
+pub const CANT_MAKE_MANA: u16 = 2048;
 
 /// The rule bits that live in the flags byte (`ch_flag::RULE_BITS >> 4`).
 pub const FLAG_BITS: u16 = CANT_ATTACK | CANT_BLOCK | CANT_BE_BLOCKED | MUST_ATTACK;

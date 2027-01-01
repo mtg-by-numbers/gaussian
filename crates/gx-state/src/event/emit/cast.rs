@@ -26,7 +26,8 @@ pub mod mana {
     /// Attribute bit: the unit may pay `{S}` (CR 107.4h, 106.3).
     pub const SNOW: u8 = 1;
     /// Attribute bit: the unit may pay generic pips (clear for mana that
-    /// "can't be spent to pay generic mana costs", CR 106.6).
+    /// "can't be spent to pay generic mana costs", CR 106.6). Mana of a chosen type always
+    /// may ([`generic`]): there the clear bit says the unit is of a row ([`typed_row`]).
     pub const GENERIC: u8 = 2;
     /// Attribute bit: the class byte is the rank, 1 to 126, of a creature type
     /// among the program's creature types (`Program::creature_rank`), not a
@@ -45,6 +46,19 @@ pub mod mana {
     /// it in any zone (CR 106.6, 109.2c, 602.2b).
     pub const fn of_type(attr: u8) -> bool {
         attr & (OF_TYPE | OF_TYPE_ABILITY) != 0
+    }
+    /// Whether a unit with attribute nibble `attr` may pay generic pips (CR 601.2h).
+    #[inline]
+    pub const fn generic(attr: u8) -> bool {
+        attr & (GENERIC | OF_TYPE | OF_TYPE_ABILITY) != 0
+    }
+    /// The row of `Program::typed_mana`, 0 to 2, whose words say what a unit of a chosen type is
+    /// for (CR 106.6); `None` for one that its attributes say.
+    pub const fn typed_row(attr: u8) -> Option<u8> {
+        match attr & GENERIC == 0 && of_type(attr) {
+            true => Some((attr >> 2) - 1),
+            false => None,
+        }
     }
     /// The most creature types a program with [`OF_TYPE`] mana may have.
     pub const MAX_RANK: u8 = 127;

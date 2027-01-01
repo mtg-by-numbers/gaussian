@@ -340,7 +340,7 @@ fn one_of_cost_is_an_ability_for_each_way() {
 /// (`gx-core` `activate::costs`), which forecast's reveal uses.
 #[test]
 fn behold_cost_compiles() {
-    assert_eq!(face(paid_with(CostPart::Behold(Filter::Any))), None);
+    assert_eq!(face(paid_with(CostPart::Behold(Filter::Any, 1))), None);
 }
 
 // --- lanes kw, combat: the keywords.

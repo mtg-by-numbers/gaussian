@@ -332,10 +332,10 @@ fn hexproof_passed_over_is_a_rule_of_whoever_targets() {
     }
 }
 
-/// CR 602.5, 605.1a, 606.1: a ban on activating is of all but mana abilities, of loyalty abilities or
-/// of cycling; one that stops mana abilities too, or asks for `{T}` in the cost, refuses.
+/// CR 602.5, 605.1a, 606.1: a ban on activating is of all but mana abilities, of loyalty abilities, of
+/// cycling or of every ability; one that asks for `{T}` in the cost refuses.
 #[test]
-fn a_ban_on_activating_never_stops_mana_abilities() {
+fn a_ban_on_activating_says_whether_it_stops_mana_abilities() {
     let ban = |which: &str| {
         let c = format!(r#"{{"Prohibit":{{"Activate":{which}}}}}"#);
         statics(YOU, &[&player_rule_change(&c)])
@@ -348,7 +348,8 @@ fn a_ban_on_activating_never_stops_mana_abilities() {
     let of = changes(&ban(&format!(r#"{{"All":[{lands},{{"Not":"Mana"}}]}}"#)));
     let lands_only = Rule::CantActivateSome(Activated::NotMana, IrFilter::Type(CardType::Land));
     assert_eq!(of, vec![seat_rule(lands_only)]);
-    assert_eq!(refused(&ban(lands)), "shape:activation ban of mana abilities");
+    let every = Rule::CantActivateSome(Activated::Every, IrFilter::Type(CardType::Land));
+    assert_eq!(changes(&ban(lands)), vec![seat_rule(every)]);
     assert_eq!(refused(&ban(r#"{"Not":{"Is":"Loyalty"}}"#)), "shape:activation ban");
 }
 

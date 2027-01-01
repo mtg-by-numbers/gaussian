@@ -56,6 +56,12 @@ group! {
     /// A cast that needed its card's own flash-for permission skips the
     /// surcharge (CR 601.3c). Engine point `flash-for-surcharge-unpaid`.
     FlashForSurchargeUnpaid,
+    /// A cast that needed its card's own flash permission does not pay the part of its cost that is no mana (CR
+    /// 601.3c, 601.2h). Engine point `flash-for-part-unpaid`.
+    FlashForPartUnpaid,
+    /// A card is listed by its own flash permission though the part of its cost that is no mana can't be paid (CR
+    /// 601.3c, 118.3). Engine point `flash-for-part-unasked`.
+    FlashForPartUnasked,
     /// A reduction read from the spell's target applies whatever target was
     /// chosen (CR 601.2f). Engine point `targets-match-ignored`.
     TargetsMatchIgnored,
@@ -124,6 +130,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AltListingTapIgnoresMana, "alt-listing-tap-ignores-mana"),
     (M::OtherWaysAnswerKept, "other-ways-answer-kept"),
     (M::FlashForSurchargeUnpaid, "flash-for-surcharge-unpaid"),
+    (M::FlashForPartUnpaid, "flash-for-part-unpaid"),
+    (M::FlashForPartUnasked, "flash-for-part-unasked"),
     (M::TargetsMatchIgnored, "targets-match-ignored"),
     (
         M::TargetsMatchLooksAtPermanents,
@@ -250,6 +258,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::FlashForSurchargeUnpaid,
         &["601.3c"],
         &["a-flash-permission-for-more-is-paid-only-when-used"],
+    ),
+    (
+        M::FlashForPartUnpaid,
+        &["601.3c"],
+        &["a-real-spell-has-flash-for-a-beheld-dragon"],
+    ),
+    (
+        M::FlashForPartUnasked,
+        &["601.3c"],
+        &["a-real-spell-has-no-flash-with-nothing-to-behold"],
     ),
     (
         M::TargetsMatchIgnored,
@@ -384,6 +402,8 @@ pub const HOMES: &[(M, &str)] = &[
         M::FlashForSurchargeUnpaid,
         "gx-core::control::cast::flash_for",
     ),
+    (M::FlashForPartUnpaid, "gx-core::control::cast::flash_for"),
+    (M::FlashForPartUnasked, "gx-core::control::cast::flash_for"),
     (
         M::TargetsMatchIgnored,
         "gx-core::control::cast::origin::target_match",

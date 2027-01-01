@@ -180,6 +180,8 @@ pub enum Rule {
     /// The objects' activated abilities can't be activated, mana abilities
     /// and loyalty abilities among them (CR 701.35a).
     CantActivate,
+    /// The objects' mana abilities can't be activated (CR 602.5, 605.1a).
+    CantMakeMana,
     /// Optional attack cost: the attacking player may exert this creature as
     /// it attacks (CR 701.43d, 508.1g).
     MayExert,
@@ -424,6 +426,8 @@ pub enum Attachment {
 /// The activated abilities a [`Rule::CantActivateSome`] is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Activated {
+    /// All of them, mana abilities too (CR 602.1).
+    Every,
     /// All but mana abilities (CR 605.1a).
     NotMana,
     /// Loyalty abilities (CR 606.1).
@@ -517,6 +521,7 @@ impl Rule {
             Self::IgnoreDefender => (17, 0),
             Self::ToughnessDamage => (18, 0),
             Self::CantActivate => (19, 0),
+            Self::CantMakeMana => (19, 1),
             Self::CantActivateSome(..) | Self::CantBeAttached(_) => (19, hash_of(self)),
             Self::CantBeCaused(..) | Self::DespiteHexproofByAll => (19, hash_of(self)),
             Self::MayExert => (20, 0),

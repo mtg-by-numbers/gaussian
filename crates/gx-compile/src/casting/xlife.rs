@@ -18,7 +18,7 @@ use gx_ir::effect::Destination;
 use gx_prog::casting::flag;
 use gx_prog::spell::Leg;
 use gx_prog::spell_legs::{
-    DISCARD_X, EXILE_FROM_GRAVEYARD, EXILE_GY_X, LIFE_X, REVEAL_HAND, pays_x,
+    BLIGHT_X, DISCARD_X, EXILE_FROM_GRAVEYARD, EXILE_GY_X, LIFE_X, REVEAL_HAND, pays_x,
 };
 
 use crate::filter::{Refusal, Subtypes};
@@ -59,7 +59,7 @@ pub(super) fn at_cast(part: &CostPart, st: &Subtypes, why: &str) -> Result<Leg, 
 }
 
 /// The leg of an additional cost part that pays the announced X: "pay X
-/// life", "discard X cards" or "exile X cards from your graveyard".
+/// life", "discard X cards", "exile X cards from your graveyard" or "blight X".
 pub(super) fn leg(part: &CostPart, st: &Subtypes) -> Result<Leg, Refusal> {
     let bad = || "engine:additional cost part".to_owned();
     Ok(match part {
@@ -71,6 +71,7 @@ pub(super) fn leg(part: &CostPart, st: &Subtypes) -> Result<Leg, Refusal> {
             crate::layout::parts::sole(*many)?;
             let l = crate::layout::parts::leg(part, st)?;
             let kind = match (&**part, l.kind) {
+                (CostPart::Blight(1), _) => BLIGHT_X,
                 (CostPart::Discard { random: false, .. }, _) => DISCARD_X,
                 (
                     CostPart::Move {
@@ -102,6 +103,11 @@ pub(crate) fn of_row(row: &Row) -> Result<bool, Refusal> {
         .records
         .iter()
         .any(|c| c.flags & flag::ADDITIONAL != 0 && pays_x(c.alt.kind));
+    // CR 701.68a: a blight of any X at all is not read.
+    let open = |c: &gx_prog::casting::Casting| c.alt.kind == BLIGHT_X && c.alt.n == 0;
+    if row.casting.records.iter().any(open) {
+        return Err("engine:blight X without a bound".into());
+    }
     if has && (!row.flex.is_empty() || row.targets.iter().any(|t| t.filter.reads_x())) {
         return Err("engine:additional cost X with another X".into());
     }
@@ -130,5 +136,13 @@ pub(super) fn check_alt(row: &Row) -> Result<(), Refusal> {
     {
         return Err(crate::filter::NUMBER.into());
     }
+    Ok(())
+}
+
+/// CR 601.2b, 701.68a: the bound that the text puts on X is that of a [`BLIGHT_X`] leg, whose number says that it has
+/// one; no other X has it.
+pub(super) fn at_most_toughness(rows: &mut super::Rows) -> Result<(), Refusal> {
+    let blight = rows.records.iter_mut().find(|c| c.alt.kind == BLIGHT_X);
+    blight.ok_or("engine:bound of the announced X")?.alt.n = 1;
     Ok(())
 }

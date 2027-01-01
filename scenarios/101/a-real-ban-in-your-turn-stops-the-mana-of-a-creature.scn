@@ -1,0 +1,41 @@
+# In its controller's turn the opponents can't activate abilities of artifacts, creatures or enchantments, those that
+# make mana among them (CR 602.5, 605.1a); a land that is neither still makes mana, and the player's own
+# permanents do.
+scenario a-real-ban-in-your-turn-stops-the-mana-of-a-creature
+cites 101.2
+source cr-rule 101.2
+seats 4
+format commander
+tag activate mana static oracle multiplayer
+def "Stand-in Ban" oracle c749f23c-40c0-4159-b84c-a70cbb062c14
+def "Stand-in Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Stand-in Ring" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in Crypt" oracle 1573f7f9-672c-421a-b1ac-3d0d8aea59ca
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Ban" as @ban
+card p1 battlefield "Stand-in Elf" as @mine
+card p2 battlefield "Stand-in Elf" as @elf
+card p2 battlefield "Stand-in Ring" as @ring
+card p2 battlefield "Stand-in Crypt" as @crypt
+card p2 battlefield "Stand-in Forest" as @wood
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @mine 0
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority
+not-offered activate @elf 0
+not-offered activate @ring 0
+not-offered activate @crypt 0
+offered activate @wood 0

@@ -358,7 +358,9 @@ snow pip accepts any unit with `snow`.
   rest its type's rank (`mana::typed`, `Program::typed_mana_asks`); a reader of classes asks `typed::kind`. With more
   than five questions, or more named types than the rest can number (125 beside one question, 61 beside two), the
   byte has no answers: then a card that makes such mana and passes a question as printed refuses
-  `compile:mana sources`, and one that comes to pass it in the game is a capacity stall. The mana of a source that
+  `compile:mana sources`, and one that comes to pass it in the game is a capacity stall. What such a unit is for
+  is said by its two type attributes, or, with the generic attribute clear, by a row of `Program::typed_mana`
+  (`mana::typed_row`, at most three; it pays generic mana all the same). The mana of a source that
   chose no type is in the pool and pays for nothing (ruling of 2022-02-18). Only the mana of a cast is kept: an ability that asks what activated it refuses.
   "Using mana produced by this" asks of one permanent, so its question is of the name of that face
   (`mana_rider::of_itself`), no other may ask of a name, and the permanent whose mana a player has holds
@@ -2031,6 +2033,11 @@ older answer stands. CR 601.2b, 601.2c, 601.2f, 601.2h, 107.4e, 107.4f.
   what the way takes makes no mana for it (`cast::twice`). The announcement offers the ways the search says yes to, in printed order, before targets
   and X; where there is only one it asks nothing. The frame holds the number of the way
   (`required_cost::way_of`), and all that is paid later reads that record.
+- **A cost for the time of the cast.** "As though it had flash if you behold a Dragon" is the card's flash permission
+  (`flag::FLASH_FOR`) with a part that is no mana (CR 601.3c, 701.4a). It is asked for and held back from the mana only
+  where the permission is needed (`cast::flash_for::wanted`), and paid beside the other parts (`flash_for::leg`).
+- **A blight of X.** X is at most the greatest toughness among the caster's creatures, as the text says (CR 601.2b); a
+  creature is chosen for X 0 too (CR 701.68b), so the listing asks about a blight of one (`cast::x_leg::least`).
 - **An optional cost that makes the spell cheaper.** Bargain or evidence with "costs {2} less if" is a choice of two
   ways, one that pays nothing and one with the part and what it takes off (`Casting::cheaper`). "Sacrifice any number of
   creatures. This spell costs {2} less for each" is one record for every way (`Casting::often`): the way is the number of
