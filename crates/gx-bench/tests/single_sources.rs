@@ -43,8 +43,8 @@ fn pool() -> Option<Pool> {
 
 /// Two sources whose boards take most of the sweep's time (147 s and 49 s of about 280 s, 12-26): each
 /// has parts of its own, so that no part's time depends on where the card list happens to put them.
-/// The first is played with three spells to a board: with all six the search takes 147 s, with
-/// three 18 s and 1 s.
+/// Each is played with three spells to a board: with all six the search on the first takes 147 s,
+/// with three 18 s and 1 s, and the board of all six on the second grew to 220 s (01-01).
 const SLOW: [&str; 2] = [
     "fbb0f73b-5e30-4632-99c1-e49582e41f8d",
     "ba95f24d-42da-48ce-bcf1-1b7c4b3c45b5",
@@ -109,6 +109,7 @@ fn slow(source: usize, spells: &[&'static str]) {
     let id = SLOW[source];
     assert!(sources(&pool).contains(&id), "{id} is no source");
     let h = hidden(&pool, id, spells).expect("the board links");
+    println!("single_sources: slow source {source}: spells {spells:?}");
     assert!(h.is_empty(), "{id} hides a spell it pays for: {h:?}");
 }
 
@@ -143,6 +144,11 @@ fn a_slow_source_pays_for_the_other_spells_shard_f() {
 }
 
 #[test]
-fn a_slow_source_pays_for_every_spell_shard_g() {
-    slow(1, &SPELLS);
+fn the_second_slow_source_pays_for_the_first_spells_shard_g() {
+    slow(1, &SPELLS[..3]);
+}
+
+#[test]
+fn the_second_slow_source_pays_for_the_other_spells_shard_h() {
+    slow(1, &SPELLS[3..]);
 }

@@ -384,7 +384,7 @@ gx_tests(
         "payment_truth": ["a", "b", "c", "d"],
         "proof": ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p"],
         "reloads": ["a", "b", "c"],
-        "corpus": ["a", "b", "c"],
+        "corpus": ["a", "b", "c", "d", "e", "f"],
         "leaves": ["a", "b"],
         "packed": ["a", "b"],
         "template": ["a"],
@@ -395,13 +395,16 @@ gx_tests(
     # The pull request's part of the payment check, in two targets: in one it took over 128 s.
     pr_shards = {"payment_truth": ["e"]},
     shard_cpus = {
-        # `corpus` holds one table of runs that its checks share; `corpus_a` to `corpus_c`
+        # `corpus` holds one table of runs that its checks share; `corpus_a` to `corpus_f`
         # are the hidden-card twins, a share of the scenarios each (`corpus/twins.rs`).
         # Every board and every wrong engine: 54 s of its own on 12 threads, 9 of them busy, at 17,278 boards.
         "corpus": 12,
         "corpus_a": 4,
         "corpus_b": 4,
         "corpus_c": 4,
+        "corpus_d": 4,
+        "corpus_e": 4,
+        "corpus_f": 4,
         "payment_truth": 4,
         "payment_truth_a": 4,
         "payment_truth_b": 4,

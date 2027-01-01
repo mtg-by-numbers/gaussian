@@ -54,11 +54,11 @@ fn texts(text: &str, zone: Zone) -> Option<(String, String)> {
     Some((a, b))
 }
 
-/// The scenarios are dealt to three parts (`corpus_a` to `corpus_c`) by a hash of their path, so a
+/// The scenarios are dealt to six parts (`corpus_a` to `corpus_f`) by a hash of their path, so a
 /// scenario stays in its part when others are added. Each part is its own process and needs no run
 /// of the corpus: every scenario passes (`proves.rs`, in `corpus`), so each is compared, but for
 /// those with real cards where there is no card data.
-const PARTS: u64 = 3;
+const PARTS: u64 = 6;
 
 fn part_of(path: &str) -> u64 {
     let byte = |h: u64, b: u8| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
@@ -92,6 +92,21 @@ fn no_seat_can_tell_two_games_apart_that_differ_in_hidden_cards_shard_b() {
 #[test]
 fn no_seat_can_tell_two_games_apart_that_differ_in_hidden_cards_shard_c() {
     hidden_cards(2);
+}
+
+#[test]
+fn no_seat_can_tell_two_games_apart_that_differ_in_hidden_cards_shard_d() {
+    hidden_cards(3);
+}
+
+#[test]
+fn no_seat_can_tell_two_games_apart_that_differ_in_hidden_cards_shard_e() {
+    hidden_cards(4);
+}
+
+#[test]
+fn no_seat_can_tell_two_games_apart_that_differ_in_hidden_cards_shard_f() {
+    hidden_cards(5);
 }
 
 fn hidden_cards(part: u64) {

@@ -6,7 +6,7 @@
 //!
 //! Every check that reads the runs is in this one file's process, because the runs cost
 //! far more than the checks: `runs.rs` makes each run once. The hidden-card twins read no
-//! run, so they are two targets of their own (`twins.rs`).
+//! run, so they are six targets of their own (`twins.rs`).
 
 gx_alloc::install!();
 
