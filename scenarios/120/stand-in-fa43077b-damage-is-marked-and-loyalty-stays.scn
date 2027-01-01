@@ -1,0 +1,44 @@
+# Four seats. On its controller's turn with a loyalty counter the stand-in of
+# Oracle id fa43077b has its card type set to creature, replacing the earlier
+# planeswalker type (CR 205.1a, 205.1b, 614.12), and is size 3/4 with hexproof.
+# Damage to a creature marks it and takes no loyalty counters off (CR 120.3e):
+# 3 damage leaves it alive with 3 marked and still 4 loyalty counters, and a
+# fourth point is lethal damage put into its owner's graveyard (CR 704.5g).
+scenario stand-in-fa43077b-damage-is-marked-and-loyalty-stays
+cites 120.3e 205.1a
+source cr-rule 120.3e
+seats 4
+format commander
+tag static damage loyalty oracle
+engine-only "the damage is an op from a real creature: no cast takes part in what damage does to a creature planeswalker"
+def "Stand-in fa43077b" oracle fa43077b-5d8b-4fb1-8dda-2a9185e6715e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in fa43077b" as @w counter loyalty 4
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @bear @w 3
+
+[expect]
+counter @w loyalty 4
+damage @w 3
+stats @w 3 4
+has-type @w creature
+not-type @w planeswalker
+subtype @w Ninja
+has-keyword @w hexproof
+
+[actions]
+p1 op DEAL_DAMAGE @bear @w 1
+p1 pass
+
+[expect]
+zone @w graveyard

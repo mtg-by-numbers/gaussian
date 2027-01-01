@@ -145,9 +145,7 @@ pub fn holds(
     let ctl = it.entry.controller();
     let negated = crate::ce::cond::negated(prog, card, face, idx);
     if code == static_cond::COMPOUND {
-        let Some(c) = prog.static_cond_tree(card, face, idx) else {
-            return Some(negated);
-        };
+        let c = prog.static_cond_tree(card, face, idx)?;
         let met = super::compound::compound_entering(&now, &e, ctl, &c)?;
         return Some(met != negated);
     }

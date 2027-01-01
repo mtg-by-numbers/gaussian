@@ -2,10 +2,10 @@
 # 2/2 attacks it on p1's turn, when it is only a planeswalker: it can be
 # attacked (CR 306.6), combat damage takes loyalty counters off (CR 120.3c) and
 # marks no damage on it because it is not a creature then. On p2's turn it is a
-# creature and a planeswalker again, with the size and creature kind its static
-# gives and hexproof (CR 205.1b, 614.12).
+# creature and not a planeswalker, with the size, creature kind and hexproof
+# its static gives (CR 205.1a, 205.1b, 614.12).
 scenario stand-in-fa43077b-is-attacked-as-a-planeswalker-on-another-turn
-cites 306.6 614.12
+cites 306.6 205.1a
 source cr-rule 306.6
 seats 4
 format commander
@@ -51,7 +51,7 @@ p1 pass-to p2 main1
 
 [expect]
 has-type @w creature
-has-type @w planeswalker
+not-type @w planeswalker
 stats @w 3 4
 subtype @w Ninja
 has-keyword @w hexproof

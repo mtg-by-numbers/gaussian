@@ -1,0 +1,43 @@
+# Four seats. The stand-in of Oracle id fa43077b is put onto the battlefield
+# during an opponent's turn. It is then a planeswalker with its printed number
+# of loyalty counters (CR 306.5b, 614.12), not a creature and without hexproof;
+# on its controller's next turn its static sets its card type to creature
+# instead (CR 205.1a, 205.1b).
+scenario stand-in-fa43077b-put-onto-the-battlefield-on-another-turn-is-a-planeswalker
+cites 614.12 306.5b 205.1a
+source cr-rule 614.12
+seats 4
+format commander
+tag static entry turn loyalty oracle multiplayer
+engine-only "the permanent is put onto the battlefield by an op: how it enters is the fact, and casting it adds nothing"
+def "Stand-in fa43077b" oracle fa43077b-5d8b-4fb1-8dda-2a9185e6715e
+
+[setup]
+card p1 hand "Stand-in fa43077b" as @w
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p1 op MOVE @w battlefield
+
+[expect]
+zone @w battlefield
+counter @w loyalty 4
+has-type @w planeswalker
+not-type @w creature
+not-keyword @w hexproof
+
+[actions]
+p2 pass-to p1 main1
+
+[expect]
+has-type @w creature
+not-type @w planeswalker
+stats @w 3 4
+subtype @w Ninja
+has-keyword @w hexproof
+counter @w loyalty 4

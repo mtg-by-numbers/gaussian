@@ -1,11 +1,11 @@
-# Four seats. The stand-in of Oracle id fa43077b is a planeswalker that is also
-# a creature, with the size, creature kind and hexproof its static gives while
-# it has a loyalty counter (CR 205.1b, 614.12). Removing counters down to one
-# keeps it so; removing the last counter ends the creature type and the hexproof
-# together and the planeswalker at zero loyalty is put into its owner's
-# graveyard.
+# Four seats. The stand-in of Oracle id fa43077b is a planeswalker on its
+# controller's turn that becomes a creature instead, with the size, creature
+# kind and hexproof its static gives while it has a loyalty counter (CR 205.1a,
+# 205.1b, 614.12). Removing counters down to one keeps it so; removing the last
+# counter ends the creature type and the hexproof together, and the planeswalker
+# at zero loyalty is put into its owner's graveyard (CR 704.5i).
 scenario stand-in-fa43077b-loses-creature-and-hexproof-when-its-last-loyalty-counter-is-removed
-cites 614.12
+cites 614.12 205.1a 704.5i
 source cr-rule 614.12
 seats 4
 format commander
@@ -29,7 +29,7 @@ p1 op REMOVE_COUNTERS @w loyalty 3
 counter @w loyalty 1
 stats @w 3 4
 has-type @w creature
-has-type @w planeswalker
+not-type @w planeswalker
 subtype @w Ninja
 has-keyword @w hexproof
 

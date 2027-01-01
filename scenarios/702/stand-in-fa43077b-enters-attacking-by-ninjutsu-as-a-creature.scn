@@ -1,12 +1,12 @@
 # Four seats. The stand-in of Oracle id fa43077b is in p1's hand and has
 # ninjutsu. After p1's 2/2 attacks unblocked, the ninjutsu ability puts the
 # stand-in from hand onto the battlefield tapped, in the attack (CR 702.49a,
-# 508.4): as it enters on its controller's turn it is a creature and a
-# planeswalker with the static's size, creature kind and keyword and its loyalty
-# counters (CR 205.1b, 614.12), and it deals damage equal to its power to the
-# player it attacked (CR 120.3a).
-scenario stand-in-fa43077b-enters-attacking-by-ninjutsu-as-a-creature-planeswalker
-cites 702.49a 508.4 614.12
+# 508.4): as it enters on its controller's turn it is a creature instead of a
+# planeswalker, with the static's size, creature kind and keyword and its
+# printed loyalty counters (CR 306.5b, 205.1a, 205.1b, 614.12), and it deals
+# damage equal to its power to the player it attacked (CR 120.3a).
+scenario stand-in-fa43077b-enters-attacking-by-ninjutsu-as-a-creature
+cites 702.49a 508.4 614.12 306.5b 205.1a
 source cr-rule 702.49a
 seats 4
 format commander
@@ -74,7 +74,7 @@ tapped @ninja
 attacking @ninja
 count p1 stack 0
 has-type @ninja creature
-has-type @ninja planeswalker
+not-type @ninja planeswalker
 stats @ninja 3 4
 subtype @ninja Ninja
 has-keyword @ninja hexproof

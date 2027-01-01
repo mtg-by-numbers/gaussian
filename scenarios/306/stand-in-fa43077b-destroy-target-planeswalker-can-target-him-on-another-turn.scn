@@ -1,0 +1,42 @@
+# Four seats, p2's turn. The stand-in of Oracle id fa43077b under p1 is then a
+# planeswalker, not a creature (CR 205.1a, 205.1b, 614.12): a spell that destroys
+# a noncreature permanent can target it and destroys it, while one that destroys
+# a creature has no legal target.
+scenario stand-in-fa43077b-destroy-target-planeswalker-can-target-him-on-another-turn
+cites 306.6
+source cr-rule 205.1a
+seats 4
+format commander
+tag static target destroy oracle multiplayer
+def "Stand-in fa43077b" oracle fa43077b-5d8b-4fb1-8dda-2a9185e6715e
+def "Stand-in Unmake" oracle 367282d6-956b-470d-a131-d22beff610b0
+def "Stand-in Slay" oracle 8f968470-ce00-43a3-95f5-2e3fe987be19
+
+[setup]
+card p1 battlefield "Stand-in fa43077b" as @w counter loyalty 4
+card p2 hand "Stand-in Unmake" as @pw
+card p2 hand "Stand-in Slay" as @cr
+mana p2 {G}{G}{2}{1}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[expect]
+has-type @w planeswalker
+not-type @w creature
+castable @pw
+not-castable @cr
+
+[actions]
+p2 cast @pw target @w
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @w graveyard
+zone @pw graveyard

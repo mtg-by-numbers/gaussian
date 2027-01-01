@@ -1,13 +1,13 @@
 # Four seats. On its controller's turn the stand-in of Oracle id fa43077b is a
-# creature and a planeswalker (CR 205.1b, 614.12). Its +1 loyalty ability makes
-# an emblem whose static boosts the creatures of one kind that its controller
-# controls (CR 114.1, 113.10): the stand-in becomes 4/5 and p1's other creature
-# of that kind 6/6, while p2's stays 5/5. A later enchantment makes creatures
-# lose all abilities: hexproof ends, but the layer 4 and 5 parts already begun
-# stay (CR 613.6) and the emblem still boosts to 4/5 and 6/6.
+# creature instead of a planeswalker (CR 205.1a, 205.1b, 614.12). Its +1 loyalty
+# ability makes an emblem whose static boosts the creatures of one kind that its
+# controller controls (CR 114.1, 113.10): the stand-in becomes 4/5 and p1's
+# other creature of that kind 6/6, while p2's stays 5/5. A later enchantment
+# makes creatures lose all abilities: hexproof ends, but the layer 4 and 5 parts
+# already begun stay (CR 613.6) and the emblem still boosts to 4/5 and 6/6.
 scenario stand-in-fa43077b-makes-an-emblem-that-outlasts-a-hush
-cites 614.12
-source cr-rule 205.1b
+cites 614.12 205.1a
+source cr-rule 205.1a
 seats 4
 format commander
 tag static emblem loyalty layer oracle multiplayer
@@ -42,7 +42,7 @@ emblem p1 1
 counter @w loyalty 5
 stats @w 4 5
 has-type @w creature
-has-type @w planeswalker
+not-type @w planeswalker
 subtype @w Ninja
 has-keyword @w hexproof
 stats @n 6 6
@@ -64,7 +64,7 @@ emblem p1 1
 counter @w loyalty 5
 stats @w 4 5
 has-type @w creature
-has-type @w planeswalker
+not-type @w planeswalker
 subtype @w Ninja
 not-keyword @w hexproof
 stats @n 6 6

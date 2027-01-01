@@ -1,11 +1,12 @@
 # Four seats. The stand-in of Oracle id fa43077b is a planeswalker that on its
-# controller's turn is also a creature, with the size, creature kind and keyword
-# its static gives while it has a loyalty counter (CR 205.1b, 614.12). A spell
-# sets its colour in layer 5 and a later static makes every creature lose all
-# abilities in layer 6: the layer 4 and 5 parts of its own static have already
-# begun and stay (CR 613.6), while the hexproof granted there is gone.
+# controller's turn becomes a creature instead, with the size, creature kind
+# and keyword its static gives while it has a loyalty counter (CR 205.1a,
+# 205.1b, 614.12). A spell sets its colour in layer 5 and a later static makes
+# every creature lose all abilities in layer 6: the layer 4 and 5 parts of its
+# own static have already begun and stay (CR 613.6), while the hexproof granted
+# there is gone.
 scenario stand-in-fa43077b-keeps-its-layer-four-parts-after-a-later-hush
-cites 613.6
+cites 613.6 205.1a
 source cr-rule 613.6
 seats 4
 format commander
@@ -33,7 +34,7 @@ priority p1
 [expect]
 stats @w 3 4
 has-type @w creature
-has-type @w planeswalker
+not-type @w planeswalker
 subtype @w Ninja
 has-keyword @w hexproof
 colour @w U B
@@ -49,7 +50,7 @@ p4 pass
 colour @w U
 stats @w 3 4
 has-type @w creature
-has-type @w planeswalker
+not-type @w planeswalker
 subtype @w Ninja
 has-keyword @w hexproof
 
@@ -68,6 +69,6 @@ p4 pass
 colour @w U
 stats @w 3 4
 has-type @w creature
-has-type @w planeswalker
+not-type @w planeswalker
 subtype @w Ninja
 not-keyword @w hexproof
