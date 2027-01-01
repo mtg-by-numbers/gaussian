@@ -173,6 +173,19 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     Ok(())
 }
 
+/// Whether the `Choose` frame `f` is a pick among the objects of a set.
+pub(in crate::control) fn is_open<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> bool {
+    byte(cx.g, usize::from(f.at) + CKIND) & 0x0f == super::kind::SET
+}
+
 /// The list of the open pick at `at` built again after a departure (CR 608.2d, 610.3, 800.4a): the
 /// ops that filled its register run once more, so an object that came back is offered and one that
 /// no longer passes is not. A pick already made stays while its object is still offered. Nothing for
