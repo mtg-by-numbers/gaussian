@@ -16,7 +16,7 @@ use super::m1_thisway::{Swap, body_map_with, with};
 use super::m1p_reveal::obj;
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::{args, kind};
+use crate::lower::{args, field, kind};
 use gx_ir::ability::Ability;
 
 /// This lane's hooks: none. `lower::ability` asks [`ability`] before the lanes that mark the moved
@@ -25,11 +25,6 @@ pub const HOOKS: Hooks = Hooks::NONE;
 
 /// A loop variable no body of the release uses: ids there count from 0.
 const EACH: i64 = 0xEF;
-
-/// A member of `v`, or null.
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// A node of kind `k`.
 fn node(k: &str, a: Value) -> Value {

@@ -18,7 +18,7 @@
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::filter::{filter, player_set, target_filter};
-use crate::lower::shape;
+use crate::lower::{field as at, shape};
 use gx_ir::ability::TriggerEvent;
 use gx_ir::filter::Filter;
 
@@ -27,11 +27,6 @@ pub const HOOKS: Hooks = Hooks {
     trigger_event: Some(event),
     ..Hooks::NONE
 };
-
-/// The member `k` of object `v`, null when absent.
-fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// The `Spell` cast event spec, if `v` is one.
 fn spell_cast(v: &Value) -> Option<&Value> {

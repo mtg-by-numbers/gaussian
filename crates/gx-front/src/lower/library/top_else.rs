@@ -23,14 +23,9 @@ use super::look::{const_i64, effect_op, is_you, move_dest};
 use crate::fields::consume;
 use crate::json::Value;
 use crate::lower::lanes::m1p_look::top_take_of;
-use crate::lower::{args, kind, null};
+use crate::lower::{args, field, kind, null};
 use gx_ir::effect::Destination;
 use gx_ir::library::Dest;
-
-/// A member of `v`, or null.
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// The instructions of a body.
 fn list(v: &Value) -> &[Value] {

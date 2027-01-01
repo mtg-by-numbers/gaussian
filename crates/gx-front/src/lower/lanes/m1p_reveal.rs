@@ -26,7 +26,7 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::filter::{filter, number, player_ref};
 use crate::lower::library::until;
-use crate::lower::{Refusal, args, empty, kind, null, shape};
+use crate::lower::{Refusal, args, empty, field, kind, null, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{CardType, Filter, ObjSet, Prop};
@@ -49,11 +49,6 @@ const UNTIL: &str = "M1pRevealUntilRest";
 const DISCOVER: &str = "M1pDiscover";
 /// The lane-private object set of a discover's found card.
 pub(crate) const FOUND: &str = "M1pFound";
-/// The value of a member, or null.
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
-
 /// An object from its members.
 pub(crate) fn obj(m: &[(&str, Value)]) -> Value {
     Value::Obj(

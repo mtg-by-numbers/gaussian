@@ -19,7 +19,7 @@ use super::replace::{
 };
 use super::replace_body::step;
 use super::replace_then::{Much, much};
-use super::{Refusal, args, filter, kind, shape};
+use super::{Refusal, args, field, filter, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, DrawnInstead, Repl, Replaced};
 use gx_ir::continuous::Duration;
@@ -34,10 +34,6 @@ use gx_ir::value::Value as Num;
 
 /// A result id from here up is one no instruction reads.
 const UNUSED: u64 = 0x8000_0000;
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// The operation `k` of arguments `a`, a `CreateReplacement` no older lane lowers.
 pub(super) fn effect(k: &str, a: &Value) -> Option<Result<Effect, Refusal>> {

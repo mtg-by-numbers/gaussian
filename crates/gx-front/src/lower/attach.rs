@@ -26,7 +26,7 @@
 
 use super::filter::{obj_ref, player_ref, player_set, set};
 use super::lanes::m1_thisway::with;
-use super::{Refusal, args, constant, empty, kind, shape};
+use super::{Refusal, args, constant, empty, field, kind, shape};
 use crate::json::Value;
 use gx_ir::effect::{AttachHost, Effect, KeywordAct};
 use gx_ir::filter::{ObjRef, ObjSet, PlayerSet, Zone};
@@ -96,10 +96,6 @@ fn each(a: &Value) -> Result<AttachHost, Refusal> {
         (Value::Bool(true), Some("Objects")) => set(args(hosts)).map(AttachHost::Each),
         _ => Err(shape("attach each")),
     }
-}
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
 }
 
 /// `s` when it is a set of permanents anywhere on the battlefield.

@@ -21,6 +21,7 @@
 //!
 //! A `CostObjects` read anywhere else keeps its refusal.
 
+use crate::lower::field;
 use super::super::filter::cost_objects;
 use super::super::{args, kind, shape};
 use super::m1_thisway::lowered_trigger_copy;
@@ -45,10 +46,6 @@ struct Plan<'a> {
     result: &'a Value,
     bind: u8,
     rest: Vec<Value>,
-}
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
 }
 
 fn instructions(b: &Value) -> &[Value] {

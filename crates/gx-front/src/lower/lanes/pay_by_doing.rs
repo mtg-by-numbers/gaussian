@@ -75,7 +75,7 @@ use crate::json::Value;
 use super::m1_thisway::{EFFECT, with};
 use crate::lower::results::mover;
 use crate::lower::ability::instructions;
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::{Refusal, args, field, kind, shape};
 use gx_ir::effect::Effect;
 
 /// This lane's hooks: none (`pair` is called from `ability::instructions`).
@@ -106,10 +106,6 @@ const OBJECTS: &[&str] = &["Selected", "Observed", "Recorded", "EventSubject"];
 /// Same without `EventSubject`, for effects that read the event subject safely
 /// (damage, continuous effects, token copies; CR 603.2, 608.2h).
 const OBJECTS_NO_EV: &[&str] = &["Selected", "Observed", "Recorded"];
-
-pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// Whether `v` holds a node of kind `k` anywhere.
 pub(in crate::lower) fn holds(v: &Value, k: &str) -> bool {

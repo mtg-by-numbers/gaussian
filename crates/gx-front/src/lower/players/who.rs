@@ -26,7 +26,7 @@
 
 use super::super::filter::{comparison, number, relation_of, set};
 use crate::json::Value;
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::{Refusal, args, field, kind, shape};
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
 use gx_ir::effect::Counter;
@@ -34,10 +34,6 @@ use gx_ir::filter::{Filter, ObjSet, PlayerRef, Prop, Relation, Zone};
 use gx_ir::flow::{Cond, Measure};
 use gx_ir::players::{Seats, Who};
 use gx_ir::value::{Cmp, Value as Num};
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// `v` with every player bound by loop `b` read as the ability's controller.
 pub(in crate::lower) fn unbound(v: &Value, b: i64) -> Value {

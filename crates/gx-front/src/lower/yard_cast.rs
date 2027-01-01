@@ -28,7 +28,7 @@
 
 use super::filter::player_set;
 use super::statics::check_keys;
-use super::{Refusal, args, kind, null, shape};
+use super::{Refusal, args, field, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::casting::{AltCost, Casting};
@@ -37,10 +37,6 @@ use gx_ir::enter::Entry;
 use gx_ir::filter::{PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value as Num;
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {

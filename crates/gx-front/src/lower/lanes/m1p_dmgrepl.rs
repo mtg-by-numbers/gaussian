@@ -38,7 +38,7 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::dmgtrig::by_hit;
 use crate::lower::replace::{damage_any, damage_change, prevents_all};
-use crate::lower::{args, filter, kind};
+use crate::lower::{args, field, filter, kind};
 use gx_ir::ability::{Ability, DamageClass, Repl};
 use gx_ir::filter::{Filter, ObjRef, PlayerSet};
 
@@ -48,10 +48,6 @@ pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
     ..Hooks::NONE
 };
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// Whether object `v` has exactly the members `keys`.
 fn keys(v: &Value, keys: &[&str]) -> bool {

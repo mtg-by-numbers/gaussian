@@ -14,14 +14,10 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::replace::{change, change_token, you_create};
-use super::{args, filter, kind};
+use super::{args, field, filter, kind};
 use crate::json::Value;
 use gx_ir::ability::Repl;
 use gx_ir::filter::{PlayerRef, PlayerSet};
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// The replacement a `ChooseAction` body of a `Tokens` event lowers to, or
 /// `None` for any other shape.

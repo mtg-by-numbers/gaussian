@@ -20,7 +20,7 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::triggered as shared_triggered;
 use crate::lower::filter::{filter, player_set};
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::{Refusal, args, field as at, kind, shape};
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::arith::{Expr, History};
 use gx_ir::effect::Effect;
@@ -37,11 +37,6 @@ pub const HOOKS: Hooks = Hooks {
     triggered: Some(triggered),
     ..Hooks::NONE
 };
-
-/// The member `k` of object `v`, null when absent.
-fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// The `Player` event spec of an attack, if `v` is one.
 fn player_attacks(v: &Value) -> Option<&Value> {

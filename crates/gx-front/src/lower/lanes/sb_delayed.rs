@@ -29,7 +29,7 @@ use super::m1p_delayed::{FOLLOWED, HELD_PLAYER, credited, made_ref, swap_outer};
 use super::{Answer, Hooks, held_ref};
 use crate::json::Value;
 use crate::lower::modal::shift;
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::{Refusal, args, field as at, kind, shape};
 use gx_ir::ability::{Ability, DelayedTrigger, Followed};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjSet, PlayerRef};
@@ -39,11 +39,6 @@ pub const HOOKS: Hooks = Hooks {
     effect: Some(effect),
     ..Hooks::NONE
 };
-
-/// The member `k` of object `v`, null when absent.
-fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// Whether `v` is `SameObject(Target(..))`.
 fn same_target(v: &Value) -> bool {

@@ -30,7 +30,7 @@ use crate::json::Value;
 use crate::lower::filter::{filter, number, player_ref};
 use crate::lower::library::look::restrict_to_permanent;
 use crate::lower::library::{look_read, top_else};
-use crate::lower::{Refusal, args, empty, kind, null, shape};
+use crate::lower::{Refusal, args, empty, field, kind, null, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{Filter, PlayerRef};
@@ -48,10 +48,6 @@ pub const HOOKS: Hooks = Hooks {
 pub(in crate::lower) const LOOK: &str = "GxLookArrange";
 /// The synthetic operation a matched put-on-top becomes.
 const TOP: &str = "GxPutFoundOnTop";
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 fn obj(members: Vec<(&str, Value)>) -> Value {
     Value::Obj(

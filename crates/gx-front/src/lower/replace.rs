@@ -30,7 +30,7 @@
 
 use super::dmgtrig::by_hit;
 use super::replace_then::{Much, much};
-use super::{Refusal, args, filter, kind};
+use super::{Refusal, args, field, filter, kind};
 use crate::json::Value;
 use gx_ir::ability::{Ability, Another, CounterRider, DamageClass, Deed, Repl};
 use gx_ir::change::Change;
@@ -62,10 +62,6 @@ pub(crate) fn prevents_all_but(change: &Value) -> Option<u8> {
 /// 238, `PreventSomeDamage`).
 pub(crate) fn prevents_up_to(change: &Value) -> Option<&Value> {
     change.get("PreventDamage")?.get("UpTo")
-}
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
 }
 
 /// The ability a `Replacement` ability's arguments `x` lower to, or `None`

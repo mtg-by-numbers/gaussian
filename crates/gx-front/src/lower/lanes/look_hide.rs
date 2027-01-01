@@ -22,7 +22,7 @@ use super::m1_thisway::body_map_with;
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::ability as lower_ability;
-use crate::lower::{args, empty, kind};
+use crate::lower::{args, empty, field, kind};
 use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
 use gx_ir::filter::PlayerRef;
@@ -35,10 +35,6 @@ pub const HOOKS: Hooks = Hooks {
     effect: Some(effect),
     ..Hooks::NONE
 };
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// The operation kind and arguments of an `Effect` instruction.
 fn op(inst: &Value) -> Option<(&str, &Value)> {

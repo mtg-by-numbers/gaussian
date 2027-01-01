@@ -14,7 +14,7 @@ use super::Hooks;
 use crate::json::Value;
 use crate::lower::casting::as_cast;
 use crate::lower::filter::cost_objects;
-use crate::lower::{Refusal, args, kind};
+use crate::lower::{Refusal, args, field, kind};
 use gx_ir::arith::Expr;
 use gx_ir::filter::ObjRef;
 use gx_ir::flow::Cond;
@@ -22,10 +22,6 @@ use gx_ir::value::Value as Num;
 
 /// This lane has no hook: its readers are asked by name.
 pub const HOOKS: Hooks = Hooks::NONE;
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 use std::cell::{Cell, RefCell};
 

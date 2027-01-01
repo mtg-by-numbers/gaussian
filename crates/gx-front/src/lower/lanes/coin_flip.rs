@@ -16,7 +16,7 @@
 use super::Hooks;
 use crate::json::Value;
 use crate::lower::filter::player_ref;
-use crate::lower::{Refusal, args, kind, null, shape};
+use crate::lower::{Refusal, args, field, kind, null, shape};
 use gx_ir::effect::{Effect, FlipTimes, Flips};
 use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
@@ -24,10 +24,6 @@ use gx_ir::value::{Cmp, Value as Num};
 
 /// No hook: `pair` and `run` are called from `ability::instructions`.
 pub const HOOKS: Hooks = Hooks::NONE;
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// The `(player_node, protocol, result)` of a `FlipCoin` instruction whose
 /// protocol is `Called` or `Uncalled`.
