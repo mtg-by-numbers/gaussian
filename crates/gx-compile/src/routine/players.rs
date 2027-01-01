@@ -1195,14 +1195,27 @@ pub(super) fn leads(
     let mark = t.next;
     let (mine, s, v) = (t.reg()?, t.reg()?, t.reg()?);
     let count = match m {
-        Measure::Life => None,
         Measure::Count(f) => Some((measured(f, c, t)?, t.reg()?, t.reg()?)),
+        Measure::Life | Measure::Speed => None,
     };
-    let read = |seat: u8, into: u8, t: &mut Text<'_>| match &count {
-        None => t
+    let read = |seat: u8, into: u8, t: &mut Text<'_>| match (m, &count) {
+        // Wrong compile (scenario mutant, CR 702.179f): every player's speed is read as 1.
+        (Measure::Speed, _)
+            if crate::toggle::on("speed-is-always-one")
+                || crate::toggle::on("speed-lead-reads-one") =>
+        {
+            t.lines.push(format!("LOAD r{into}, #1"));
+        }
+        (Measure::Speed, _) => t
+            .lines
+            .push(format!("GET r{into}, r{seat}, #{}", prop::SPEED)),
+        (Measure::Life, _) => t
             .lines
             .push(format!("GET r{into}, r{seat}, #{}", prop::LIFE)),
-        Some(((theirs, by), o, k)) => count_of(seat, (theirs, *by), (into, *o, *k), t),
+        (Measure::Count(_), Some(((theirs, by), o, k))) => {
+            count_of(seat, (theirs, *by), (into, *o, *k), t)
+        }
+        (Measure::Count(_), None) => unreachable!(),
     };
     // The count's own register is free once the count is in `v`.
     let same = match &count {
@@ -1215,7 +1228,9 @@ pub(super) fn leads(
     let head = open(t);
     read(s, v, t);
     // Scoped wrong compile (CR 603.4): a player who has as many as the leader is no obstacle.
-    let less = if crate::toggle::on("leads-with-a-tie") {
+    let less = if crate::toggle::on("leads-with-a-tie")
+        || (matches!(m, Measure::Speed) && crate::toggle::on("speed-lead-ties"))
+    {
         "LE"
     } else {
         "LT"
@@ -1271,6 +1286,11 @@ fn fold(
             t.lines.push(format!("GET r{v}, r{s}, #{}", prop::LIFE));
             head
         }
+        Measure::Speed => {
+            let head = open(t);
+            t.lines.push(format!("GET r{v}, r{s}, #{}", prop::SPEED));
+            head
+        }
         Measure::Count(f) => {
             let (theirs, by) = measured(f, c, t)?;
             let (o, k) = (t.reg()?, t.reg()?);
@@ -1309,6 +1329,14 @@ pub(super) fn opponent_more(
                 .push(format!("GET r{mine}, ctx.controller, #{}", prop::LIFE));
             let head = open(t);
             t.lines.push(format!("GET r{k}, r{s}, #{}", prop::LIFE));
+            t.lines.push(lt(fewer, k, mine, k));
+            head
+        }
+        Measure::Speed => {
+            t.lines
+                .push(format!("GET r{mine}, ctx.controller, #{}", prop::SPEED));
+            let head = open(t);
+            t.lines.push(format!("GET r{k}, r{s}, #{}", prop::SPEED));
             t.lines.push(lt(fewer, k, mine, k));
             head
         }

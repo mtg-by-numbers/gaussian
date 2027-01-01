@@ -8,7 +8,7 @@ use gx_ir::library::Library;
 use gx_ir::players::Seats;
 use gx_prog::filter::{prop, seats};
 
-use super::{Text, arm_hole, one_obj, patch_arm, patch_skips, player, skip_hole};
+use super::{Compiled, Text, amount, arm_hole, one_obj, patch_arm, patch_skips, player, skip_hole};
 use crate::filter::Refusal;
 
 /// The seat set a `FOR_EACH_SEAT` over `s` visits (`gx_prog::filter::seats`).
@@ -344,5 +344,53 @@ pub(super) fn is_seat_line(e: &Effect) -> bool {
             | Effect::GainLife(..)
             | Effect::LoseLife(..)
             | Effect::SetLife(..)
+            | Effect::ReduceSpeed { .. }
     )
+}
+
+/// `DESIGNATE`'s seat id of speed (`gx_state::event::designation::SPEED`, CR 702.179).
+const SPEED: u8 = 8;
+
+/// [`speed`] for the `ReduceSpeed` effect.
+pub(super) fn speed_at(
+    e: &gx_ir::effect::Effect,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let gx_ir::effect::Effect::ReduceSpeed {
+        player,
+        amount,
+        floor,
+    } = e
+    else {
+        return Err("compile:not a speed reduction".into());
+    };
+    speed(player, amount, floor, c, t)
+}
+
+/// Reduces a player's speed by an amount, never below its floor (CR 702.179f).
+pub(super) fn speed(
+    p: &PlayerRef,
+    n: &gx_ir::value::Value,
+    floor: &gx_ir::value::Value,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    // Wrong compile (scenario mutant, CR 702.179f): the reduction does nothing.
+    if crate::toggle::on("speed-reduce-ignored") {
+        return Ok(());
+    }
+    let who = player(p, t)?;
+    let cur = t.reg()?;
+    t.lines.push(format!("GET r{cur}, {who}, #{}", prop::SPEED));
+    let down = amount(n, c, t)?;
+    let low = amount(floor, c, t)?;
+    let next = t.reg()?;
+    t.lines.push(format!("SUB r{next}, r{cur}, {down}"));
+    // Wrong compile (scenario mutant, CR 702.179f): the floor is ignored.
+    if !crate::toggle::on("speed-floor-ignored") {
+        t.lines.push(format!("MAX r{next}, r{next}, {low}"));
+    }
+    t.lines.push(format!("DESIGNATE {who}, #{SPEED}, r{next}"));
+    Ok(())
 }

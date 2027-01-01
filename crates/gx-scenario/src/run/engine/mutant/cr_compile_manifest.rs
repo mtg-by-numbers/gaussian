@@ -116,6 +116,16 @@ group! {
     /// "A copy of it" copies the ability's own source instead of the chosen
     /// creature card (wrong, CR 707.2).
     PickedCopyIsSource,
+    /// Reducing speed does nothing at all (wrong, CR 702.179f).
+    SpeedReduceIgnored,
+    /// Reducing speed ignores its floor (wrong, CR 702.179f).
+    SpeedFloorIgnored,
+    /// A speed lead counts a tie as a lead (wrong, CR 608.2h).
+    SpeedLeadTies,
+    /// Every player's speed is read as 1 in the lead (wrong, CR 702.179f).
+    SpeedLeadReadsOne,
+    /// The target is read as the op runs after it moved (wrong, CR 608.2h).
+    SpeedTargetReadAfterMove,
 }
 
 const MOVED_HOST: &str = "a-real-destroyed-equipment-is-read-as-it-was-last-attached";
@@ -311,6 +321,42 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["707.2"],
         &["a-real-planeswalker-copies-one-creature-card-of-the-exile-batch-onto-a-token"],
     ),
+    (
+        M::SpeedReduceIgnored,
+        &["702.179f"],
+        &[
+            "a-real-return-henge-speed-reduces-a-leading-controller-by-one",
+            "a-real-return-henge-two-copies-reduce-twice",
+            "a-real-return-henge-last-known-controller-is-reduced",
+        ],
+    ),
+    (
+        M::SpeedFloorIgnored,
+        &["702.179f"],
+        &["a-real-return-henge-speed-floor-keeps-one"],
+    ),
+    (
+        M::SpeedLeadTies,
+        &["702.179f"],
+        &[
+            "a-real-return-henge-speed-tie-with-controller",
+            "a-real-return-henge-speed-tie-with-another-opponent",
+        ],
+    ),
+    (
+        M::SpeedLeadReadsOne,
+        &["702.179f"],
+        &[
+            "a-real-return-henge-speed-reduces-a-leading-controller-by-one",
+            "a-real-return-henge-two-copies-reduce-twice",
+            "a-real-return-henge-last-known-controller-is-reduced",
+        ],
+    ),
+    (
+        M::SpeedTargetReadAfterMove,
+        &["608.2h"],
+        &["a-real-return-henge-last-known-controller-is-reduced"],
+    ),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
@@ -349,6 +395,11 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EventGroupWhereIgnoresFilter, "gx-compile::routine::each_obj"),
     (M::OptionalPickBodyDropped, "gx-compile::routine::flow"),
     (M::PickedCopyIsSource, "gx-compile::layout::copy"),
+    (M::SpeedReduceIgnored, "gx-compile::routine::seats"),
+    (M::SpeedFloorIgnored, "gx-compile::routine::seats"),
+    (M::SpeedLeadTies, "gx-compile::routine::players"),
+    (M::SpeedLeadReadsOne, "gx-compile::routine::players"),
+    (M::SpeedTargetReadAfterMove, "gx-compile::routine::asof"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -389,5 +440,10 @@ pub const fn toggle(m: M) -> &'static str {
         M::EventGroupWhereIgnoresFilter => "event-group-where-ignores-filter",
         M::OptionalPickBodyDropped => "optional-pick-body-dropped",
         M::PickedCopyIsSource => "picked-copy-is-source",
+        M::SpeedReduceIgnored => "speed-reduce-ignored",
+        M::SpeedFloorIgnored => "speed-floor-ignored",
+        M::SpeedLeadTies => "speed-lead-ties",
+        M::SpeedLeadReadsOne => "speed-lead-reads-one",
+        M::SpeedTargetReadAfterMove => "asof-speed-target-read-now",
     }
 }

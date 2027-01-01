@@ -34,6 +34,8 @@ group! {
     SpeedUpOnOwnLifeLoss,
     /// Max speed starts at speed 3 (CR 702.179e).
     MaxSpeedAtThree,
+    /// A seat's speed designation is never written (CR 702.179f).
+    SpeedDesignateIgnored,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -52,6 +54,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::MaxSpeedBattlefieldOnly, "max-speed-battlefield-only"),
     (M::SpeedUpOnOwnLifeLoss, "speed-up-on-own-life-loss"),
     (M::MaxSpeedAtThree, "max-speed-at-three"),
+    (M::SpeedDesignateIgnored, "speed-designate-ignored"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -139,6 +142,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.179e"],
         &["a-real-start-your-engines-permanent-reaches-max-speed-for-static-and-trigger"],
     ),
+    (
+        M::SpeedDesignateIgnored,
+        &["702.179f"],
+        &["a-real-return-henge-speed-reduces-a-leading-controller-by-one"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -160,4 +168,5 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::SpeedUpOnOwnLifeLoss, "gx-core::trigger::inherent"),
     (M::MaxSpeedAtThree, "gx-view::ce::quiet"),
+    (M::SpeedDesignateIgnored, "gx-core::exec::status"),
 ];

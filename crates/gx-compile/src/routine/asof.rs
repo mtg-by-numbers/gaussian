@@ -144,7 +144,9 @@ impl Plan {
         let returned = s.info_after_return & !s.moved & told & !led;
         // Wrong compile (CR 608.2h): a target the body moves is read as the op runs, so a
         // read after the move sees the card it became.
-        let before = match crate::toggle::on("asof-moved-target-read-now") {
+        let before = match crate::toggle::on("asof-moved-target-read-now")
+            || crate::toggle::on("asof-speed-target-read-now")
+        {
             true => 0,
             false => s.info & s.moved | returned,
         };

@@ -16,7 +16,7 @@ use gx_ir::value::Value;
 
 pub(super) fn measure(m: &Measure, seen: &mut Seen) {
     match m {
-        Measure::Life => {}
+        Measure::Life | Measure::Speed => {}
         Measure::Count(f) => filter(f, seen),
     }
 }

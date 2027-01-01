@@ -254,6 +254,7 @@ pub(super) fn measure_of_both(b: i64, left: &Value, right: &Value) -> Result<Mea
 pub(in crate::lower) fn measure_of(yours: Num) -> Result<Measure, Refusal> {
     match yours {
         Num::Expr(e) if *e == Expr::Life(PlayerRef::You) => Ok(Measure::Life),
+        Num::Expr(e) if *e == Expr::Speed(PlayerRef::You) => Ok(Measure::Speed),
         Num::Count(s) => counted(&s).map(Measure::Count),
         _ => Err(shape("exists player measure")),
     }

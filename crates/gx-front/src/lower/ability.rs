@@ -491,6 +491,11 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
         Some("GainLife") => Effect::GainLife(players()?, n("amount")?),
         Some("LoseLife") => Effect::LoseLife(players()?, n("amount")?),
         Some("SetLifeTotal") => Effect::SetLife(players()?, n("amount")?),
+        Some("ReduceSpeed") => Effect::ReduceSpeed {
+            player: super::filter::player_ref(field(a, "player"))?,
+            amount: n("amount")?,
+            floor: n("floor")?,
+        },
         Some("Mill") => Effect::Mill(players()?, n("amount")?),
         Some("AddMana") => super::mana::add_mana(a)?,
         Some("CreateTokens") => super::tokens::effect(a)?,
