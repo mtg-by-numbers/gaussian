@@ -5,11 +5,14 @@
 //! limit of the program, which is not a card's fault). A melded card is in no deck
 //! (CR 712.1). Prints Oracle ids and counts only; skips, saying so, when the release is absent.
 
+gx_alloc::install!();
+
 use gx_bench::real::{Missing, compile_lowered};
 use gx_bench::real_cmdr::link;
 
 /// Cards per program: one list, inside the largest deck.
 const DECK: usize = 100;
+
 #[test]
 fn every_compiled_card_links() {
     let pool = match link::Pool::load() {
