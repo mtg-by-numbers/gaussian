@@ -656,6 +656,8 @@ static_checks() {
 	# py_compile and undefined names are hard; unused imports are a ratchet.
 	step python python3 tools/static/pycheck.py
 	step workflows python3 tools/static/workflows.py
+	# The clutter counts (rule 94a): a change that raises one fails; a full run on main (no base) prints them.
+	step one-source python3 tools/static/onesource.py --base "$BASE"
 	step no-alloc tools/static/no_alloc.sh
 	# Engine points: every on(..) site has its POINTS row, names are literals, `with` callers are pinned
 	# (docs/hld/16-scenarios.md "Engine points").
