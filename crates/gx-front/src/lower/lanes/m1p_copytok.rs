@@ -184,6 +184,8 @@ pub(crate) fn except(list: &Value) -> Result<CopyExcept, Refusal> {
                 l.iter().try_for_each(|w| add_ability(w, &mut out))?;
             }
             "AddCurrentAbility" => out.this_ability = true,
+            // CR 707.9b, 202.3a: "it has no mana cost".
+            "RemoveManaCost" if !out.no_mana_cost => out.no_mana_cost = true,
             "SetName" if out.name.is_none() => {
                 let n = args(x).str().filter(|n| !n.is_empty()).ok_or_else(no)?;
                 out.name = Some(n.to_owned());

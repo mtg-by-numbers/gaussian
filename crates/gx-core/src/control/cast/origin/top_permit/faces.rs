@@ -183,6 +183,7 @@ pub(in crate::control::cast) fn begin<
     (slot, face, mode): (u16, u8, u8),
 ) -> (u8, u8, u8, u8) {
     let prog = cx.env.derive.prog;
+    let mode = if mode == super::RIDER { TOP } else { mode };
     let r = cx.g.regions();
     let at = r.slots.get(usize::from(slot));
     let card = at.map(|s| (s.card, zone::kind(s.zone, r.n) == ZoneKind::Graveyard));
@@ -268,9 +269,10 @@ fn priced(
     Some(spell)
 }
 
-/// The operand's face nibbles of `card` cast as its option `i`, the face `face` in the mode `own`, by
-/// the permissions of kind `k`: one for those that grant a keyword (CR 611.2c), and one for the
-/// others. And whether one of the others lets it be cast as though it had flash (CR 601.3e).
+/// The operand's ways of `card` cast as its option `i`, the face `face` in the mode `own`, by the
+/// permissions of kind `k`: one for those that grant a keyword (CR 611.2c), one for those without an
+/// entering rider, one for those with one. And whether one of the others lets it be cast as though it had flash
+/// (CR 601.3e).
 fn nibbles<
     J: Journal,
     L: FullLog + ?Sized,
@@ -284,7 +286,7 @@ fn nibbles<
     seat: u8,
     (slot, card, (i, face, own)): (u16, u16, (u8, u8, u8)),
     k: u8,
-) -> ([Option<u8>; 2], bool) {
+) -> ([Option<(u8, u8)>; 3], bool) {
     let prog = cx.env.derive.prog;
     // Engine point (CR 601.3e): the permission is asked about the printed face.
     let asked = if gx_state::mutant::on("play-permit-asks-the-printed-face") {
@@ -297,7 +299,7 @@ fn nibbles<
     let left_out =
         own == cast_as::PROTOTYPE && gx_state::mutant::on("granting-permit-skips-the-prototype");
     let want_grant = k == kind::PLAY_FROM_TOP && i == GRANTED_OPTION && !left_out;
-    let (mut grants, mut covered, mut flash) = (false, false, false);
+    let (mut grants, mut plain, mut ride, mut flash) = (false, false, false, false);
     let _ = each_listed(
         cx,
         memo,
@@ -305,27 +307,27 @@ fn nibbles<
         |r| r.kind == k,
         |g, s| {
             let is_g = k == kind::PLAY_FROM_TOP && s.n & permit::GRANT_HASTE != 0;
-            let need = if is_g {
-                want_grant && !grants
-            } else {
-                !covered || !flash && each_turn::flashes(prog, s)
-            };
-            if need && passes_face(prog, g, seat, (card, asked), would, s) {
+            if (!is_g || want_grant) && passes_face(prog, g, seat, (card, asked), would, s) {
                 if is_g {
                     grants = true;
                 } else {
-                    covered = true;
+                    let r = k == kind::PLAY_FROM_TOP && super::has_rider(prog, s);
+                    ride |= r;
+                    plain |= !r;
                     flash |= each_turn::flashes(prog, s);
                 }
             }
-            if covered && flash && (!want_grant || grants) {
-                ControlFlow::Break(())
-            } else {
-                ControlFlow::Continue(())
-            }
+            ControlFlow::<()>::Continue(())
         },
     );
-    let ways = [grants.then_some(GRANTED), covered.then_some(OPTION + i)];
+    let top = k == kind::PLAY_FROM_TOP;
+    let op = if top { TOP } else { FREE_HAND };
+    let apart = top && plain && ride;
+    let ways = [
+        (grants && top).then_some((GRANTED, TOP)),
+        (plain || ride).then_some((OPTION + i, op)),
+        apart.then_some((OPTION + i, super::RIDER)),
+    ];
     (ways, flash)
 }
 
@@ -372,7 +374,7 @@ pub(super) fn push<
             continue;
         };
         let (mut ways, flash) = nibbles(cx, memo, seat, (slot, card, (i, face, own)), k);
-        if ways == [None; 2] {
+        if ways == [None; 3] {
             continue;
         }
         if !castable(cx, seat, (slot, card, face), &spell, memo, !free) {
@@ -383,8 +385,8 @@ pub(super) fn push<
             }
             ways[0] = None;
         }
-        for nibble in ways.into_iter().flatten() {
-            if !sink.push(code(class::CAST, operand(slot, nibble, mode))) {
+        for (nibble, m) in ways.into_iter().flatten() {
+            if !sink.push(code(class::CAST, operand(slot, nibble, m))) {
                 return false;
             }
         }

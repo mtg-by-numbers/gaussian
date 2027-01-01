@@ -51,6 +51,10 @@ pub const BLOCKED_BY: i16 = 4;
 /// A rule part's `p` that marks "attacks that player this turn if able" made
 /// by an effect (CR 508.1d, 702.141a): the seat sits in its record's `regs[1]`.
 pub const ATTACK_PLAYER: i16 = 5;
+/// A rules part's `p` that marks a made trigger rule (CR 603.2d, 611.2b): an
+/// ability of the record's object triggers an additional time while the maker
+/// remains the same object, tapped, on the battlefield; `Op::Rule(0)`, no rule bit.
+pub const TRIGGERS_AGAIN: i16 = 6;
 /// `UNDESIGNATE` object id that ends suspect (CR 701.60a).
 pub const OBJ_SUSPECT: u8 = 11;
 /// `DESIGNATE` seat id that grants or advances The Ring emblem (CR 701.54a, 701.54c).

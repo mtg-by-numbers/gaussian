@@ -1,0 +1,102 @@
+# CR 701.20e, 401.4, 701.23a: an opponent's spell finds up to three creature
+# cards, shuffles, then puts those three on top of their library in any order.
+# Choosing that order is not a search and is not cut by Stand-in Warden's
+# top-four search rule; the search itself also sees a known nonmatching land.
+scenario a-tutor-ordering-found-cards-on-top-offers-all-three
+cites 701.20e 401.4 701.23a
+source cr-rule 701.20e
+seats 4
+format commander
+tag decision oracle search library hidden
+def "Stand-in Warden" oracle d9517c5d-66d0-4178-96fb-a8c04f311ad8
+def "Stand-in Pack Summon" oracle b63dad39-4dd5-4340-953e-b05df1a3c776
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Watcher" oracle a382165d-d715-4836-b1ce-9e5d8dc56fb4
+def "Stand-in Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Wurm" oracle 38bdb4f8-012e-460c-ad20-e51bec1e6745
+def "Stand-in Study" oracle 49491601-e272-4603-9348-185a2953bd4b
+
+[setup]
+tape shuffle p2 1 2 3 4 5
+card p1 battlefield "Stand-in Warden" as @warden
+card p2 battlefield "Stand-in Study" as @study
+card p2 hand "Stand-in Pack Summon" as @cong
+mana p2 {2}{U}{U}{G}{G}{W}
+card p2 library "Stand-in Bear" as @s1
+card p2 library "Stand-in Brute" as @s2
+card p2 library "Stand-in Watcher" as @s3
+card p2 library "Stand-in Bear" as @s4
+card p2 library "Stand-in Brute" as @s5
+card p2 library "Stand-in Bear" as @b1
+card p2 library "Stand-in Brute" as @b2
+card p2 library "Stand-in Watcher" as @b3
+card p2 library "Stand-in Field" as @land
+card p2 library "Stand-in Wurm" as @far
+card p1 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p2
+
+[actions]
+p2 activate @study
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @s1
+offered choose @s2
+offered choose @s3
+offered choose @s4
+offered choose @s5
+known @s1 p2
+hidden-from @s1 p1
+
+[actions]
+p2 choose @s1
+
+[expect]
+decision p1 priority main1
+zone @s1 hand
+zone @s2 exile
+
+[actions]
+p1 pass
+p2 cast @cong
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @b1
+offered choose @b2
+offered choose @b3
+not-offered choose @land
+known @land p2
+hidden-from @far p2
+
+[actions]
+p2 choose @b1
+p2 choose @b2
+p2 choose @b3
+
+[expect]
+decision p2 choose
+offered choose @b1
+offered choose @b2
+offered choose @b3
+
+[actions]
+p2 choose @b1
+p2 choose @b2
+
+[expect]
+decision p1 priority main1
+count p2 library 5
+events Shuffle 1

@@ -133,9 +133,13 @@ pub(super) fn with_entry(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
 /// The two abilities of [`with_entry`].
 fn own_entry(x: &Value, terms: &Value) -> Result<Vec<Ability>, Refusal> {
     let by_it = || Cond::AltCostPaid(AltCost::OwnYard);
-    let Some((false, counters)) = super::player_rule::permit::entering(terms)? else {
+    let Some(enters) = super::player_rule::permit::entering(terms)? else {
         return Err(deny());
     };
+    if enters.tapped || enters.creature {
+        return Err(deny());
+    }
+    let counters = enters.counters;
     let way = reading(x, true).unwrap_or_else(|| Err(deny()))?;
     // CR 118.8, 118.9: a spell cast for another cost, or for more, is not known as one cast by this.
     let bare = |c: &Casting| matches!(c, Casting::OwnFrom(_, c) if c.parts.is_empty());

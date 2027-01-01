@@ -112,6 +112,35 @@ pub(crate) fn each_of<G: EmitStore + gx_view::derive::Source + ?Sized>(
     each_where(prog, g, v, seat, |k| k == kind, f);
 }
 
+/// How many cards at the top of a searched library may be looked at, when a rule says (CR 701.23, 614.1a):
+/// the smallest of the rules that bear `seat`. The program flag `has_search_top`, built once with the
+/// program, is the one test on every search; a program without such a rule walks no rules.
+pub(crate) fn search_top<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    seen: &mut Option<usize>,
+) -> Result<(), StepError> {
+    if !cx.env.derive.prog.has_search_top() {
+        return Ok(());
+    }
+    let mut take = |r: &PlayerRule| {
+        let n = usize::from(gate::plain(r.n));
+        if n > 0 {
+            *seen = Some(seen.map_or(n, |m| m.min(n)));
+        }
+    };
+    each(cx, seat, player_rule::kind::SEARCH_TOP, &mut take)?;
+    // Engine point: wrong, a rule that binds the opponents also binds its own controller.
+    if gx_state::mutant::on("search-top-own-too") {
+        for other in 0..cx.g.regions().n as u8 {
+            if other != seat {
+                each(cx, other, player_rule::kind::SEARCH_TOP, &mut take)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Whether a rule of `kind` is about `seat` now: what it can't do (CR 101.2).
 pub(crate) fn binds<G: EmitStore + gx_view::derive::Source + ?Sized>(
     prog: &dyn Program,

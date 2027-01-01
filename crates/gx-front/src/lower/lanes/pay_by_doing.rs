@@ -94,6 +94,7 @@ const ACTIONS: &[&str] = &[
     "Move",
     "Discard",
     "Attach",
+    "AttachChosen",
     "ChooseValue",
     "Keyword",
     "Reveal",

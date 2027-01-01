@@ -442,6 +442,9 @@ impl Program for RealBook {
     fn has_entry_grants(&self) -> bool {
         self.enter.any_grants()
     }
+    fn has_yard_entry_grants(&self) -> bool {
+        self.enter.any_yard_grants()
+    }
     fn entry_grants(&self, card: u16, f: u8) -> &[gx_prog::enter::Grant] {
         self.enter.grants_of_card(self.dfc.row_of(card, f))
     }
@@ -710,6 +713,8 @@ impl Program for RealBook {
     }
     #[rustfmt::skip]
     fn has_player_rules(&self) -> bool { self.players.any() || self.rare.turn_rules }
+    #[rustfmt::skip]
+    fn has_search_top(&self) -> bool { self.players.search_top() }
     // CR 702.187c: a land with mayhem is a permission to play it too.
     #[rustfmt::skip]
     fn has_play_permits(&self) -> bool { self.players.permits() || self.casting.any_mayhem_land() }

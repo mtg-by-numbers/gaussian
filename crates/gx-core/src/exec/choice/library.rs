@@ -83,39 +83,40 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     };
     let names = head & crate::exec::library::HEAD_NAMES != 0;
     let looks = cards.is_some() || within.is_some();
+    let search_top = search_limit(cx, seat, looks)?;
     let (area, none) = searchable(cx, (f, last), (seat, owner), head, looks)?;
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
     if none {
         crate::control::resolve::put_set(cx, f.at, reg, None)?;
         return Ok(Flow::Continue);
     }
-    let mut kind = kind;
-    if pair.is_some() || names {
-        kind |= lib::PAIR;
-    }
-    let spec = choose::Spec {
-        kind,
-        seat,
-        min,
-        max,
-        apnap: false,
-        dest: f.at,
-        reg,
-    };
-    let frame = choose::push(cx, &spec)?;
+    let frame = open_choice(
+        cx,
+        (f.at, reg),
+        (kind, seat, min, max),
+        pair.is_some() || names,
+    )?;
     crate::control::resolve::put_set(cx, f.at, reg, None)?;
     if let Some(n) = pair {
-        pair_marks(cx, (f, last), (frame, seat), (n, area)).map_err(|_| exec_error(e, last))?;
+        pair_marks(cx, (f, last), (frame, seat), (n, area), search_top)
+            .map_err(|_| exec_error(e, last))?;
     } else if let Some((filter, x)) = filter {
         if names {
             lib::pair_head(cx, frame, lib::NAMES)?;
         }
         let fcx = filter_cx(cx, &filter, (source, ctl, x), f);
         if let Some(a) = area {
-            zones::begin(cx, frame, &a, (&filter, &fcx))?;
+            zones::begin(cx, frame, &a, (&filter, &fcx), search_top)?;
             return Ok(Flow::Continue);
         }
-        lib::begin(cx, frame, (seat, owner), (&filter, &fcx), within)?;
+        lib::begin(
+            cx,
+            frame,
+            (seat, owner),
+            (&filter, &fcx),
+            within,
+            search_top,
+        )?;
     } else if let Some(cards) = cards {
         lib::begin_slots(cx, frame, cards.as_slice())?;
     }
@@ -124,6 +125,25 @@ pub(super) fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     }
     choose::clamp_bounds(cx, frame)?;
     Ok(Flow::Continue)
+}
+
+/// Suspends the frame and pushes the choice that asks the search's or look's cards.
+fn open_choice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (dest, reg): (u16, u8),
+    (kind, seat, min, max): (u8, u8, u8, u8),
+    pair: bool,
+) -> Result<u16, StepError> {
+    let spec = choose::Spec {
+        kind: if pair { kind | lib::PAIR } else { kind },
+        seat,
+        min,
+        max,
+        apnap: false,
+        dest,
+        reg,
+    };
+    choose::push(cx, &spec)
 }
 
 /// The zones that a search with the header `head` names (CR 701.23a), `None` for the library alone, and whether
@@ -266,11 +286,28 @@ fn pair_of(head: u32) -> Option<u8> {
 /// `frame`, `n` its filter count (and `SHARED` for a shared land type search,
 /// whose first row marks the candidates alone and must mark first,
 /// CR 205.3i, 305.6). `Err` when the routine names no such filter row.
+/// The top-cards limit of a real search (CR 701.23a), asked once here where the choice is known
+/// to be a search; a look, an order or a kept set passes `None` and never asks. Engine point
+/// `search-top-cuts-a-look`: wrong, the limit also cuts a look.
+fn search_limit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    looks: bool,
+) -> Result<Option<usize>, StepError> {
+    if looks && !gx_state::mutant::on("search-top-cuts-a-look") {
+        return Ok(None);
+    }
+    let mut top = None;
+    crate::control::player_rules::search_top(cx, seat, &mut top)?;
+    Ok(top)
+}
+
 fn pair_marks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (f, last): (FrameRef, u16),
     (frame, seat): (u16, u8),
     (n, area): (u8, Option<zones::Area>),
+    search_top: Option<usize>,
 ) -> Result<(), StepError> {
     let within = area.map_or(lib::own(seat), |a| a.zones);
     lib::pair_head(cx, frame, n)?;
@@ -283,16 +320,16 @@ fn pair_marks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     if shared {
         let (filter, fcx) = row(cx, 0)?;
-        lib::begin(cx, frame, (seat, seat), (&filter, &fcx), None)?;
+        lib::begin(cx, frame, (seat, seat), (&filter, &fcx), None, search_top)?;
     }
     for j in 0..usize::from(n & 7) {
         let (filter, fcx) = row(cx, usize::from(shared) + j)?;
-        lib::mark_filter(cx, frame, within, j, (&filter, &fcx))?;
+        lib::mark_filter(cx, frame, within, j, (&filter, &fcx), search_top)?;
     }
     if let Some(a) = area {
-        zones::look(cx, &a)?;
+        zones::look(cx, &a, search_top)?;
     } else if !shared {
-        lib::look_at_library(cx, seat, seat)?;
+        lib::look_at_library(cx, seat, seat, search_top)?;
     }
     Ok(())
 }

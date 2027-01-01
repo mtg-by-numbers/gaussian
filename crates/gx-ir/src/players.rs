@@ -17,6 +17,9 @@ pub enum Seats {
     All,
     /// Every opponent of the ability's controller (CR 102.2, 102.3).
     Opponents,
+    /// Every opponent of the ability's controller, starting with the next player in turn order after
+    /// that controller (CR 101.4).
+    OpponentsFromYou,
     /// Every player still in the game, "starting with you" (CR 701.38a).
     AllFromYou,
     /// As [`Self::AllFromYou`], and each player votes: the body is one vote, done again for each further vote

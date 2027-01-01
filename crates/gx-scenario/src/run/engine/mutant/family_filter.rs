@@ -59,6 +59,9 @@ group! {
     LandwalkWordUnread,
     /// "With islandwalk" is true of a creature with any landwalk (wrong, CR 702.14a).
     AnyLandwalkIsIslandwalk,
+    /// "Double-faced" is true of no object, so a put card that is double-faced is never offered
+    /// to transform (wrong, CR 712.1).
+    DoubleFacedUnread,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -98,6 +101,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ManaReadsNoKeywordWord, "mana-reads-no-keyword-word"),
     (M::LandwalkWordUnread, "landwalk-word-unread"),
     (M::AnyLandwalkIsIslandwalk, "any-landwalk-is-islandwalk"),
+    (M::DoubleFacedUnread, "double-faced-unread"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenario.
@@ -174,6 +178,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::LandwalkWordUnread, &["702.14a"], &["a-real-creature-lets-only-fliers-and-islandwalkers-attack", "a-real-creature-destroys-only-one-that-has-islandwalk-now"]),
     (M::AnyLandwalkIsIslandwalk, &["702.14a"], &["a-real-creature-lets-only-fliers-and-islandwalkers-attack", "a-real-creature-destroys-only-one-that-has-islandwalk-now"]),
     (M::ManaReadsNoKeywordWord, &["106.6"], &["mana-of-a-real-land-is-spent-on-a-spell-with-freerunning-or-an-assassin"]),
+    (M::DoubleFacedUnread, &["712.1"], &["a-real-spy-puts-a-double-faced-equipment-and-transforms-it"]),
 ];
 
 const DISTURB: &[&str] = &[
@@ -202,4 +207,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::GivenWordsUnread, "gx-view::chars"),
     (M::GivenCascadeUnheard, "gx-core::trigger::program"),
     (M::ManaReadsNoKeywordWord, "gx-core::control::admit"),
+    (M::DoubleFacedUnread, "gx-view::chars"),
 ];

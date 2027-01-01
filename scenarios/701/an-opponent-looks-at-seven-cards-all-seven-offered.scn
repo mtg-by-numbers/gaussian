@@ -1,0 +1,82 @@
+# CR 701.23a, 701.20e: an opponent's effect that looks at the top seven cards of
+# its controller's library is a look, not a search, so Stand-in Warden's
+# top-four search rule must not cut the offer to four cards.
+scenario an-opponent-looks-at-seven-cards-all-seven-offered
+cites 701.23a
+source cr-rule 701.23a
+seats 4
+format commander
+tag decision oracle library
+def "Stand-in Warden" oracle d9517c5d-66d0-4178-96fb-a8c04f311ad8
+def "Stand-in Seven" oracle 95a2802a-2621-40c3-84f8-51e8aad7b6f0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Watcher" oracle a382165d-d715-4836-b1ce-9e5d8dc56fb4
+def "Stand-in Angel" oracle 4b7ac066-e5c7-43e6-9e7e-2739b24a905d
+def "Stand-in Wurm" oracle 38bdb4f8-012e-460c-ad20-e51bec1e6745
+def "Stand-in Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Fetch" oracle 4acb6612-54e8-428d-acb6-c7259a5ad6a8
+
+[setup]
+tape shuffle p2 1 2
+card p1 battlefield "Stand-in Warden" as @warden
+card p2 hand "Stand-in Seven" as @seven
+card p2 hand "Stand-in Fetch" as @fetch
+mana p2 {2}{U}{U}{U}{G}{W}
+card p2 library "Stand-in Bear" as @c1
+card p2 library "Stand-in Brute" as @c2
+card p2 library "Stand-in Watcher" as @c3
+card p2 library "Stand-in Angel" as @c4
+card p2 library "Stand-in Wurm" as @c5
+card p2 library "Stand-in Field" as @c6
+card p2 library "Stand-in Bear" as @seventh
+card p2 library "Stand-in Brute" as @eighth
+card p2 library "Stand-in Field" as @land
+card p1 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @seven
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @c1
+offered choose @c2
+offered choose @c3
+offered choose @c4
+offered choose @c5
+offered choose @c6
+offered choose @seventh
+not-offered choose @eighth
+
+[actions]
+p2 choose @c1
+p2 choose @c2
+
+[expect]
+decision p2 priority main1
+zone @c1 hand
+zone @c2 hand
+zone @c3 graveyard
+zone @seventh graveyard
+zone @eighth library
+
+[actions]
+p2 cast @fetch
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @eighth
+not-offered choose @land
+known @land p2

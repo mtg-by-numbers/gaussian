@@ -205,6 +205,11 @@ struct Piles<'a> {
     face_down: bool,
 }
 
+/// Whether `a` is "Selected" with no picking player (the controller's own pick).
+fn selected_unbound(a: &Value, many: bool) -> bool {
+    !many && field(a, "what").str() == Some("Selected") && field(a, "by").is_null()
+}
+
 impl Reads<'_> {
     /// The results of every pick kept in the one set.
     fn all(&self) -> Vec<i64> {
@@ -316,6 +321,10 @@ impl Reads<'_> {
                 crate::lower::results::HOW,
                 Value::Str("picked".into()),
             )),
+            // CR 608.2c: "one of them" the optional choice just picked.
+            Some("Earlier") if selected_unbound(a, self.many) => {
+                Some(node(KEPT_ONE, Value::Int(self.id)))
+            }
             Some("Matching") => self.names(field(a, "objects")).map(|k| {
                 kept_where(whose(&k), field(a, "filter"))
             }),
@@ -334,6 +343,13 @@ impl Reads<'_> {
             Some("Sacrifice") => self.given_up(a).map(|x| node("Sacrifice", x)),
             // CR 707.2: "become a copy of that card".
             Some("CopyOf") if !self.many && self.result(field(a, "object")) => {
+                Some(with(v, "args", with(a, "object", node(KEPT_ONE, Value::Int(self.id)))))
+            }
+            Some("CopyOf")
+                if !self.many
+                    && kind(field(a, "object")) == Some("Earlier")
+                    && field(args(field(a, "object")), "what").str() == Some("Selected") =>
+            {
                 Some(with(v, "args", with(a, "object", node(KEPT_ONE, Value::Int(self.id)))))
             }
             // CR 201.2a, 701.23a: "cards with the same name as the chosen card".
@@ -481,7 +497,7 @@ pub(crate) fn run(
     at: usize,
     base: usize,
 ) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
-    if let Some(both) = may_pick(&ins[at..]) {
+    if let Some(both) = may_suspect_payment(&ins[at..]).or_else(|| may_pick(&ins[at..])) {
         let copy = [&both, &ins[at + 2..]].concat();
         let since = crate::fields::mark();
         // What this form does not read keeps the reading it had.
@@ -640,9 +656,10 @@ fn choice(ins: &[Value], at: usize, base: usize) -> Option<(usize, Result<Vec<Ef
     }
 }
 
-/// A choice of one object or none (CR 608.2d), and the condition after it, which asks whether one was picked.
+/// A choice of one object or none (CR 608.2d), and what follows it: an `If` asking whether one
+/// was paid for, or an instruction reading "one of them" (`Earlier Selected`, CR 608.2c).
 fn may_pick(ins: &[Value]) -> Option<[Value; 2]> {
-    let [may, test, ..] = ins else {
+    let [may, next, ..] = ins else {
         return None;
     };
     let a = (kind(may) == Some("Optional") && kind(field(args(may), "decider")) == Some("AbilityController"))
@@ -653,21 +670,163 @@ fn may_pick(ins: &[Value]) -> Option<[Value; 2]> {
     let choose = field(args(pick), "operation");
     let x = args(choose);
     let r = field(args(pick), "result").int()?;
-    let asked = field(args(test), "condition");
     if kind(choose) != Some("ChooseObjects")
         || kind(field(x, "player")) != Some("AbilityController")
         || field(x, "constraints").arr().is_none_or(|c| !c.is_empty())
         || many(field(x, "count"))
-        || kind(test) != Some("If")
-        || kind(asked) != Some("Outcome")
-        || args(asked).str() != Some("CostPaid")
     {
         return None;
     }
     let x = with(x, "count", one_of(false));
     let pick = with(pick, "args", with(args(pick), "operation", with(choose, "args", x)));
-    let taken = any_of(node("Selected", Value::Int(r)));
-    Some([pick, with(test, "args", with(args(test), "condition", taken))])
+    let asked = field(args(next), "condition");
+    if kind(next) == Some("If")
+        && kind(asked) == Some("Outcome")
+        && args(asked).str() == Some("CostPaid")
+    {
+        let taken = any_of(node("Selected", Value::Int(r)));
+        return Some([pick, with(next, "args", with(args(next), "condition", taken))]);
+    }
+    fn uses_selected(v: &Value) -> bool {
+        kind(v) == Some("Selected")
+            || (kind(v) == Some("Earlier") && field(args(v), "what").str() == Some("Selected"))
+    }
+    fn reads_it(v: &Value) -> bool {
+        match v {
+            Value::Obj(m) => m.iter().any(|(_, w)| uses_selected(w) || reads_it(w)),
+            Value::Arr(xs) => xs.iter().any(|w| uses_selected(w) || reads_it(w)),
+            _ => false,
+        }
+    }
+    if !reads_it(next) {
+        return None;
+    }
+    let r = GIVEN_UP;
+    let pick = with(&pick, "args", with(args(&pick), "result", Value::Int(r)));
+    let test = node(
+        "If",
+        obj(vec![
+            ("condition", any_of(node("Selected", Value::Int(r)))),
+            ("then", obj(vec![("instructions", Value::Arr(vec![next.clone()]))])),
+            ("otherwise", obj(vec![("instructions", Value::Arr(Vec::new()))])),
+        ]),
+    );
+    Some([pick, test])
+}
+
+/// An optional payment of one object action of the event's group ("you may suspect one of the other
+/// creatures", CR 701.60d): the pick over the group, then the action if one was picked.
+fn may_suspect_payment(ins: &[Value]) -> Option<[Value; 2]> {
+    let [pay, test, ..] = ins else {
+        return None;
+    };
+    let a = (kind(pay) == Some("Effect")).then(|| args(pay))?;
+    let op = field(a, "operation");
+    let x = (kind(op) == Some("PayCost")).then(|| args(op))?;
+    if field(x, "optional") != &Value::Bool(true)
+        || kind(field(x, "player")) != Some("AbilityController")
+    {
+        return None;
+    }
+    let [part] = field(field(x, "cost"), "parts").arr()? else {
+        return None;
+    };
+    let oa = part.get("ObjectAction")?;
+    if field(oa, "action").str() != Some("Suspect") {
+        return None;
+    }
+    let r = field(a, "result").int()?;
+    let ta = (kind(test) == Some("If")).then(|| args(test))?;
+    let cond = field(ta, "condition");
+    if kind(cond) != Some("PaymentChosen") || args(cond).int() != Some(r) {
+        return None;
+    }
+    let then = field(ta, "then");
+    let mut actions = vec![node(
+        "Effect",
+        obj(vec![
+            (
+                "operation",
+                node(
+                    "KeywordEach",
+                    obj(vec![
+                        ("action", Value::Str("Suspect".into())),
+                        ("actor", node("One", node("AbilityController", Value::Null))),
+                        ("objects", node("Selected", Value::Int(r))),
+                    ]),
+                ),
+            ),
+            ("result", Value::Int(GIVEN_UP)),
+        ]),
+    )];
+    actions.extend(field(then, "instructions").arr()?.iter().cloned());
+    let test = node(
+        "If",
+        obj(vec![
+            ("condition", any_of(node("Selected", Value::Int(r)))),
+            ("then", obj(vec![("instructions", Value::Arr(actions))])),
+            ("otherwise", field(ta, "otherwise").clone()),
+        ]),
+    );
+    let filter = suspect_filter(field(oa, "objects"))?;
+    let objects = node(
+        "Matching",
+        obj(vec![
+            ("filter", filter),
+            ("objects", node("EventGroup", Value::Null)),
+        ]),
+    );
+    let choose = node(
+        "ChooseObjects",
+        obj(vec![
+            ("constraints", Value::Arr(Vec::new())),
+            ("count", obj(vec![("UpTo", node("Constant", Value::Int(1)))])),
+            ("objects", objects),
+            ("player", node("AbilityController", Value::Null)),
+        ]),
+    );
+    let pick = node(
+        "Effect",
+        obj(vec![("operation", choose), ("result", Value::Int(r))]),
+    );
+    Some([pick, test])
+}
+
+/// The offered objects of "one of the other creatures" (CR 701.60d): a battlefield zone
+/// filtered to objects other than the source that are in the event group, narrowed so that
+/// an already suspected permanent is not offered.
+fn suspect_filter(objects: &Value) -> Option<Value> {
+    let z = args(objects);
+    let ok_zone = kind(objects) == Some("Zone")
+        && field(z, "kind").str() == Some("Permanent")
+        && field(field(z, "scope"), "Shared").str() == Some("Battlefield");
+    if !ok_zone {
+        return None;
+    }
+    let f = field(z, "filter");
+    let xs = (kind(f) == Some("AllOf")).then(|| args(f).arr())??;
+    let mut other = None;
+    let mut group = false;
+    for x in xs {
+        match kind(x)? {
+            "Not" => {
+                let inner = args(x);
+                if kind(inner) == Some("SameObject") && kind(args(inner)) == Some("Source") {
+                    other = Some(x.clone());
+                } else {
+                    return None;
+                }
+            }
+            "InSet" if kind(args(x)) == Some("EventGroup") => group = true,
+            _ => return None,
+        }
+    }
+    if !group {
+        return None;
+    }
+    let mut filter = vec![other?];
+    filter.push(node("Not", node("State", Value::Str("Suspected".into()))));
+    Some(node("AllOf", Value::Arr(filter)))
 }
 
 /// An optional put of a card from a hand as an attacking creature (CR 508.4) with more that the text says
@@ -1215,6 +1374,12 @@ fn together(c: &Value) -> Result<PickRule, Refusal> {
     let prop = |v: &Value| v.str().and_then(named).filter(|p| matches!(p, Prop::Power | Prop::ManaValue));
     if c.str() == Some("DifferentNames") {
         return Ok(PickRule::DifferentNames);
+    }
+    if c.str() == Some("Unpicked") {
+        if crate::toggle::on("unpicked-ignored") {
+            return Ok(PickRule::Different(Prop::Power));
+        }
+        return Ok(PickRule::Unpicked);
     }
     if let Some(p) = c.get("DifferentProperty").and_then(prop) {
         return Ok(PickRule::Different(p));

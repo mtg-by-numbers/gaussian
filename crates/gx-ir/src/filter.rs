@@ -788,6 +788,8 @@ pub enum Designation {
     /// Cast with an optional additional cost paid (CR 601.2b), kicker or another: "was kicked" is
     /// this beside [`KeywordFamily::Kicker`].
     PaidOption,
+    /// The token was made by its card's own embalm ability (CR 702.128a).
+    Embalmed,
 }
 
 /// The sort of ability a [`Filter::StackAbility`] names (CR 113.3b, 113.3c).

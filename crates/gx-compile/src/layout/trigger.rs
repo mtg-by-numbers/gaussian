@@ -520,7 +520,7 @@ fn event_bits(ev: &TriggerEvent, batch: bool, nth: Option<u8>, group: bool, st: 
                 to: gx_ir::filter::Zone::Battlefield,
                 ..
             } => this::FROM_ZONE,
-            _ if library::excepts(ev) => this::FROM_ZONE,
+            _ if library::excepts(ev) || library::entered_froms(ev) => this::FROM_ZONE,
             TriggerEvent::CastGiven { .. } => this::SPELL_SOURCE,
             TriggerEvent::Damage(x) => crate::dmgtrig::this_bits(x),
             TriggerEvent::Discarded { .. } | TriggerEvent::Mills { .. } => {

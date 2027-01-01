@@ -90,6 +90,7 @@ PoisonCapNine PoisonLossOnlyAtTen PoisonCapNine: harness caps poison at nine; Po
 PrototypeNotCopiable TokenCopyFaceDropped PrototypeNotCopiable: prototype token copy reset to face 0 afterwards; TokenCopyFaceDropped: every token copy drops its face
 RealGoadByTargetController RealGoadIsMustAttack RealGoadByTargetController: goader set to the goaded creature controller; RealGoadIsMustAttack: goad lowered to a plain must-attack
 RiotAlwaysCounter RiotEntryEmpty RiotAlwaysCounter: the counter is given without asking; RiotEntryEmpty: neither choice is offered nor given
+EventGroupWhereIgnoresFilter SuspectPickOffersSuspected EventGroupWhereIgnoresFilter: a tested event-group loop ignores its test; SuspectPickOffersSuspected: a suspect pick offers already suspected permanents
 RuleKeepsAll RuleKeepsOldest RuleKeepsAll: no world permanent ever leaves; RuleKeepsOldest: newest world permanent goes, older stay
 RuleKeepsAll SupertypeIgnored RuleKeepsAll: no world permanent ever leaves; SupertypeIgnored: world supertype is not read
 RuleKeepsOldest SupertypeIgnored RuleKeepsOldest: newest world permanent goes, older stay; SupertypeIgnored: world supertype is not read
@@ -105,6 +106,7 @@ UncounterableConditionUnasked UncounterableWhateverTheCondition UncounterableCon
 UnlessDropped UnlessThresholdOffByOne UnlessDropped: unless never lifts the restriction; UnlessThresholdOffByOne: needs one more power than printed
 UnlessFlagOff UnlessIgnoresZoneAndSelfOnly UnlessFlagOff: program reports no unless statics; UnlessIgnoresZoneAndSelfOnly: unless static gets wrong zone and scope
 UntapNextSeat UntapStepLost UntapNextSeat: active seat re-tapped, next seat untapped; UntapStepLost: untapped permanents re-tapped
+UnpickedIgnored UnpickedNotDropped UnpickedIgnored: lowering drops the not-picked-before constraint; UnpickedNotDropped: compile drops it
 UntilNextTurnEndsAnyTurn UntilNextTurnEndsAtCleanup UntilNextTurnEndsAnyTurn: ends when any turn begins; UntilNextTurnEndsAtCleanup: ends at this turn cleanup
 UntilPhaseInAtUntap UntilPhaseNeverReturns UntilPhaseInAtUntap: phases in early, at the controller untap; UntilPhaseNeverReturns: never phases back in
 WinEffectIsADraw WinsAreNotProhibited WinEffectIsADraw: a win effect ends the game with no winner; WinsAreNotProhibited: a can't-win effect does not stop the win

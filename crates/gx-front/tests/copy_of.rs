@@ -64,9 +64,10 @@ fn one_copy_change_over_a_set_lowers() {
     );
 }
 
-/// The exceptions are read where a token copy's are: one that nobody reads is refused by its name.
+/// The exceptions are read where a token copy's are: removing the mana cost is one
+/// (CR 707.9b, 202.3a).
 #[test]
-fn an_exception_nobody_reads_is_refused_by_name() {
+fn a_removed_mana_cost_lowers_over_the_shared_recipient() {
     let args = r#"{"source":{"kind":"Source"},"duration":"EndOfTurn","evaluation":"Snapshot",
         "affected":{"Objects":{"kind":"One","args":{"kind":"Target",
         "args":{"slot":0,"index":0}}}},
@@ -75,7 +76,13 @@ fn an_exception_nobody_reads_is_refused_by_name() {
         "exceptions":[{"kind":"RemoveManaCost"}]}}]}"#;
     let v = parse(format!(r#"{{"kind":"CreateContinuousEffect","args":{args}}}"#).as_bytes())
         .expect("sample JSON parses");
-    assert_eq!(effect(&v), Err("CopyException::RemoveManaCost".to_owned()));
+    let Ok(Effect::Continuous(c)) = effect(&v) else {
+        panic!("expected a continuous effect");
+    };
+    let [Change::CopyOf(_, ex)] = c.changes.as_slice() else {
+        panic!("expected one copy change");
+    };
+    assert!(ex.no_mana_cost && !ex.embalmed);
 }
 
 /// Two changes are not one copy: the shared lowering still refuses the copy.

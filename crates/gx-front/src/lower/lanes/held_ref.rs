@@ -112,6 +112,7 @@ pub(super) fn reads_own(v: &Value, own: &[i64]) -> bool {
     let id = match kind(v) {
         Some("Transition" | "Result") => args(v).get("result").and_then(Value::int),
         Some("Created") => args(v).int(),
+        Some("BoundValue") => args(v).int(),
         _ => None,
     };
     id.is_some_and(|i| own.contains(&i))

@@ -297,6 +297,26 @@ fn static_scope(x: &Value, zone: ScopeZone, inner: &Value) -> Option<Result<Abil
     }
 }
 
+/// CR 113.6b, 614.1c: a replacement of the graveyard scope that grants something to
+/// entering objects is the card's entry grant.
+fn yard_entry(zone: ScopeZone, inner: &Value) -> Option<Result<Ability, Refusal>> {
+    if zone != ScopeZone::Graveyard || kind(inner) != Some("Replacement") {
+        return None;
+    }
+    let Some(Ok(Ability::Enter(e))) = super::enter::ability(args(inner)) else {
+        return None;
+    };
+    if e.grants.is_empty() {
+        return None;
+    }
+    Some(Ok(Ability::Scoped(Box::new(Scoped {
+        zone,
+        cycling: false,
+        reinforce: false,
+        ability: Ability::Enter(e),
+    }))))
+}
+
 fn both_zones_cost(zone: ScopeZone, inner: &Value) -> Result<Ability, Refusal> {
     match super::ability::ability(inner)? {
         a @ Ability::CostMod(_) => Ok(Ability::Scoped(Box::new(Scoped {
@@ -352,6 +372,11 @@ fn scoped(x: &Value) -> Result<Ability, Refusal> {
     // CR 702.178a-b, 113.6b: a graveyard-scoped "Max speed — ..." ability.
     if zone == ScopeZone::Graveyard && super::statics::is_max_speed_conditional(inner) {
         return yard_max_speed(inner);
+    }
+    // CR 113.6b, 614.1c: a replacement that works from its owner's graveyard
+    // and changes how other objects enter is an entry grant of the card.
+    if let Some(r) = yard_entry(zone, inner) {
+        return r;
     }
     if kind(inner) != Some("Activated") {
         let yard = if zone == ScopeZone::Graveyard {

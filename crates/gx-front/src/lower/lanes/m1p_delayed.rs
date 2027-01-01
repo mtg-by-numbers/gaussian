@@ -294,6 +294,7 @@ pub(super) const OUTER: &[&str] = &[
     "Target",
     "Targets",
     "Created",
+    "BoundValue",
     "Transition",
     "Result",
     "EventSubject",
@@ -360,7 +361,7 @@ fn next_main(ev: &Value) -> Value {
 /// value") read as the number the trigger keeps, and that number (CR 603.7c, 608.2h). `None` when
 /// the body names anything else of that ability.
 fn keep_number(body: &Value) -> Option<(Value, Value)> {
-    let (new, number) = swap_number(body, &["ObjectProperty", "ManaSpent", "CountObjects", "CountCounters"])?;
+    let (new, number) = swap_number(body, &["ObjectProperty", "ManaSpent", "CountObjects", "CountCounters", "BoundValue"])?;
     (!has_outer_ref(&new, &held_ref::own_results(body))).then_some((new, number))
 }
 
@@ -913,6 +914,48 @@ fn held_exiled(before: &[Value], inst: &Value, d: &Value, lead: usize) -> Option
     Some(wrap_held(inst, d, body2, n + lead_of(lead), "created"))
 }
 
+/// The `Query` of a cost part of the payment that result `r` made, before it: the
+/// object a player paid as the ability resolved (CR 400.7j, 608.2h).
+fn paid_query(v: &Value, r: i64) -> Option<i64> {
+    if kind(v) != Some("Query") || args(v).get("index").and_then(Value::int) != Some(0) {
+        return None;
+    }
+    let (payment, k, phase, view) =
+        crate::lower::filter::cost_objects(args(v).get("objects")?)?;
+    (payment.get("Resolution").and_then(Value::int) == Some(r)
+        && k == 0
+        && phase == "Before"
+        && view == "Inputs")
+        .then_some(r)
+}
+
+/// Rewrites an immediate `CreateDelayedTrigger` whose body reads the object the
+/// payment before it made (`CostObjects Before Inputs` of the `PayCost` result
+/// `r`) into [`OP_HELD`] holding the set the action that was paid for moved
+/// (CR 603.7c, 400.7, 608.2h).
+fn held_paid(
+    outer: &[Value],
+    done: &[Value],
+    inst: &Value,
+    d: &Value,
+    lead: usize,
+) -> Option<Value> {
+    if done.is_empty() || !can_hold(d) {
+        return None;
+    }
+    let pay = outer.last()?;
+    let op = args(pay).get("operation").filter(|_| kind(pay) == Some("Effect"))?;
+    if kind(op) != Some("PayCost") {
+        return None;
+    }
+    let r = args(pay).get("result")?.int()?;
+    let mut seen = None;
+    let body = swap_outer(d.get("body")?, &mut seen, &|v| paid_query(v, r))?;
+    seen?;
+    let n = i64::try_from(results::start(outer.get(..outer.len().checked_sub(1)?)?).ok()?).ok()?;
+    Some(wrap_held(inst, d, body, n + lead_of(lead), "moved"))
+}
+
 /// The result id `v` names: the "after" `Transition` of an earlier move, bare
 /// or as `InZone { Exile, .. }` ("those cards that are still exiled"). What a
 /// delayed trigger holds is each object as the move made it, which it is only
@@ -1108,7 +1151,11 @@ fn rewrite_arm((outer, done): (&[Value], &[Value]), body: &Value, lead: usize) -
         let d = args(op);
         let before = [done, &nested[..k]].concat();
         let made = || held_created(&before, inst, d, 0);
-        if let Some(v) = follows_created(&before, inst, d, 0).or_else(made).or_else(|| held_exiled(outer, inst, d, lead)) {
+        if let Some(v) = follows_created(&before, inst, d, 0)
+            .or_else(made)
+            .or_else(|| held_exiled(outer, inst, d, lead))
+            .or_else(|| held_paid(outer, done, inst, d, lead))
+        {
             out.get_or_insert_with(|| nested.to_vec())[k] = v;
         }
     }

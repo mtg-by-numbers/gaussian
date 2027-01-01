@@ -610,10 +610,10 @@ pub(in crate::lower) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Valu
         // One object an earlier instruction acted on: `result_set::kept` names it.
         Some("Recorded") if a.int().is_none() => Ok(None),
         Some("Recorded" | "Earlier" | "MovedBy")
-            if args(n).get("by").is_some_and(|b| kind(b) == Some("Bound"))
-                && args(n).get("what").and_then(Value::str) == Some("Selected") =>
+            if args(n).get("what").and_then(Value::str) == Some("Selected") =>
         {
-            // pick_set marks the pick's own object (CR 608.2c, 101.4).
+            // pick_set marks the pick's own object (CR 608.2c, 101.4); its by is a player of
+            // the loop or none (the controller's pick).
             Ok(None)
         }
         Some("Recorded" | "Earlier" | "MovedBy") => match set_read(ins, j, n)? {

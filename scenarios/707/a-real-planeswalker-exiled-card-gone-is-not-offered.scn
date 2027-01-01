@@ -1,0 +1,55 @@
+# Ruling 2024-02-02: if a creature card exiled by Walker's first ability is no
+# longer in exile when the ability resolves, it cannot be chosen; only the card
+# still in exile is offered.
+scenario a-real-planeswalker-exiled-card-gone-is-not-offered
+cites 707.2
+source cr-rule 707.2
+seats 4
+format commander
+tag oracle trigger copy exile
+def "Stand-in Walker" oracle 0a094c5f-cefb-4ba1-90c8-dd78ae8efe95
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Ox" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Pull" oracle 2903bd66-6948-445b-a18a-12e2ce1a86c3
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @k counter loyalty 10
+card p1 graveyard "Stand-in Bear" as @a
+card p1 graveyard "Stand-in Ox" as @b
+card p1 hand "Stand-in Pull" as @pull
+card p1 battlefield "Stand-in Bear" token as @tok
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {W}
+turn p1 main1
+priority p1
+
+[actions]
+# Walker's trigger: target token chosen as it goes on the stack
+p1 op EXILE @a @b
+p1 choose target @tok
+p1 cast @pull target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b graveyard
+decision p1 choose
+offered choose @a
+not-offered choose @b
+
+[actions]
+p1 choose @a
+
+[expect]
+power @tok 2
+toughness @tok 2
+has-keyword @tok flying

@@ -320,6 +320,98 @@ fn join_alike(out: &mut Vec<Ability>) {
     }
 }
 
+/// The event inside a limit wrapper of `e`, as a mutable move.
+fn move_mut(e: &mut TriggerEvent) -> &mut TriggerEvent {
+    use TriggerEvent as T;
+    match e {
+        T::OnceEachTurn(i) | T::OnceEver(i) | T::NthEachTurn(i, _) | T::Batch(i) => move_mut(i),
+        _ => e,
+    }
+}
+
+/// The move event inside a limit wrapper of `e`.
+fn move_ref(e: &TriggerEvent) -> &TriggerEvent {
+    use TriggerEvent as T;
+    match e {
+        T::OnceEachTurn(i) | T::OnceEver(i) | T::NthEachTurn(i, _) | T::Batch(i) => move_ref(i),
+        _ => e,
+    }
+}
+
+/// Whether one alternative's move from a stated zone covers the other's, which is from any zone
+/// but requires it was cast from that zone (CR 601.2a, 603.2c): every spell cast from a zone that
+/// enters the battlefield entered from that zone.
+fn cast_from_within(a: &Ability, b: &Ability) -> bool {
+    a_covers_b(a, b) || a_covers_b(b, a)
+}
+
+fn a_covers_b(a: &Ability, b: &Ability) -> bool {
+    let (Some(x), Some(y)) = (event(a), event(b)) else {
+        return false;
+    };
+    move_covers(move_ref(x), move_ref(y)) == Some(true)
+}
+
+/// Whether `a` is a move `from: Some(z)` whose filter is `b`, a move from any zone whose filter is
+/// `b`'s plus `CastFrom(z)`.
+fn move_covers(a: &TriggerEvent, b: &TriggerEvent) -> Option<bool> {
+    use TriggerEvent as T;
+    match (a, b) {
+        (
+            T::ZoneChange {
+                from: Some(z),
+                to: ta,
+                objects: fa,
+            },
+            T::ZoneChange {
+                from: None,
+                to: tb,
+                objects: fb,
+            },
+        ) if ta == tb => Some(without_cast_from(fb, *z).is_some_and(|rest| rest == fa.clone())),
+        _ => None,
+    }
+}
+
+/// `f` without its required `CastFrom(z)` conjunct, or `None` when it does not require it.
+fn without_cast_from(f: &Filter, z: gx_ir::filter::Zone) -> Option<Filter> {
+    match f {
+        Filter::AllOf(v)
+            if v.iter()
+                .any(|x| matches!(x, Filter::CastFrom(w) if *w == z)) =>
+        {
+            Some(Filter::AllOf(
+                v.iter()
+                    .filter(|x| !matches!(x, Filter::CastFrom(w) if *w == z))
+                    .cloned()
+                    .collect(),
+            ))
+        }
+        _ => None,
+    }
+}
+
+/// Rewrite a move from a stated zone as a move from any zone whose objects filter requires it
+/// entered from that zone, so that "entered from exile or was cast from exile" has one filter
+/// shape on both alternatives and joins to one row (CR 603.2c, 611.2b).
+fn fold_from(e: &mut TriggerEvent) {
+    if let TriggerEvent::ZoneChange { from, objects, .. } = move_mut(e)
+        && let Some(z) = from.take()
+    {
+        let prev = std::mem::replace(objects, Filter::Any);
+        *objects = super::filter::and(prev, Filter::EnteredFrom(z));
+    }
+}
+
+/// Whether `f` requires that a spell was cast from a zone.
+fn has_cast_from(f: &Filter) -> bool {
+    match f {
+        Filter::CastFrom(_) => true,
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(has_cast_from),
+        _ => false,
+    }
+}
+
 /// The one ability `a` and `b` are when they overlap and differ only in the
 /// filter; `None` otherwise, or when a filter names the source itself.
 fn joined(a: &Ability, b: &Ability) -> Option<Ability> {
@@ -327,17 +419,34 @@ fn joined(a: &Ability, b: &Ability) -> Option<Ability> {
         return None;
     }
     let (mut one, mut other) = (a.clone(), b.clone());
+    // A move from a stated zone and a move from any zone cast from it have one filter shape
+    // once folded, so they join to one row (CR 603.2c).
+    if cast_from_within(a, b) {
+        if let Some(e) = event_mut(&mut one) {
+            fold_from(e);
+        }
+        if let Some(e) = event_mut(&mut other) {
+            fold_from(e);
+        }
+    }
     let take = |a: &mut Ability, with: Filter| {
         // Damage sources are told apart, never joined.
         let event = event_mut(a).filter(|e| !matches!(e, TriggerEvent::Damage(_)))?;
-        objects_mut(event).map(|f| std::mem::replace(f, with))
+        objects_mut(move_mut(event)).map(|f| std::mem::replace(f, with))
     };
     let f = take(&mut one, Filter::Any)?;
     let g = take(&mut other, Filter::Any)?;
     if one != other || is_source(&f) || is_source(&g) {
         return None;
     }
-    take(&mut one, Filter::AnyOf(vec![f, g]))?;
+    // Wrong lowering (`anyof-join-keeps-cast-from-only`, CR 603.2c): only the cast-from
+    // alternative is kept, which never hears an entry that was not cast.
+    let both = if crate::toggle::on("anyof-join-keeps-cast-from-only") {
+        if has_cast_from(&g) { g } else { f }
+    } else {
+        Filter::AnyOf(vec![f, g])
+    };
+    take(&mut one, both)?;
     Some(one)
 }
 

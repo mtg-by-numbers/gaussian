@@ -522,6 +522,7 @@ impl Program for OracleBook {
         fn turn_entry(&self, card: u16, face: u8) -> Entry;
         fn printed_defense(&self, card: u16, face: u8) -> i16;
         fn has_entry_grants(&self) -> bool;
+        fn has_yard_entry_grants(&self) -> bool;
         fn entry_grants(&self, card: u16, face: u8) -> &[Grant];
         fn identity(&self, card: u16) -> u8;
         fn has_flex_pips(&self) -> bool;
@@ -617,6 +618,7 @@ impl Program for OracleBook {
         fn has_as_unblocked(&self) -> bool;
         fn effect_block(&self, routine: u16, part: u8) -> Option<&CombatCheck>;
         fn has_player_rules(&self) -> bool;
+        fn has_search_top(&self) -> bool;
         fn gives_cast_ban(&self) -> bool;
         fn gives_wide_rule(&self) -> bool;
         fn gives_replacement(&self) -> bool;
@@ -663,6 +665,7 @@ impl Program for OracleBook {
         fn has_ascend(&self) -> bool;
         fn gives_designations(&self) -> u8;
         fn has_trigger_again(&self) -> bool;
+        fn has_made_trigger_rule(&self) -> bool;
         fn trigger_again(&self, card: u16, face: u8, k: u8) -> Option<gx_prog::again::Again>;
         fn choosable_names(&self) -> &[u32];
         fn name_count(&self) -> u32;

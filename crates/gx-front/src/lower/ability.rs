@@ -494,6 +494,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
         Some("Keyword") => super::tokens::keyword_action(a)?,
         Some("Manifest") => super::keyword_act::manifest(a)?,
         Some("CreateContinuousEffect") => super::effects::effect(a)?,
+        Some("CreateTriggerRule") => super::again::effect(a)?,
         Some("Repeat") => super::effects::repeated(a)?,
         Some("RepeatProcess") => again::effect(a)?,
         Some("ChangeSpell") => super::effects::spell_effect(a)?,

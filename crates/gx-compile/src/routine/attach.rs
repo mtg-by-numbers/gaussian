@@ -335,6 +335,7 @@ pub(super) fn pick(
 pub(super) fn chosen(
     a: &KeywordAct,
     may: bool,
+    rest: &[Effect],
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
@@ -395,6 +396,7 @@ pub(super) fn chosen(
     let k = t.reg()?;
     emit_choose_hand_word(k, &seat, min, max, choose_hand::AMONG, c, t);
     t.lines.push(format!("CHOOSE_HAND r{things}, #0, r{k}"));
+    super::results::leave(t, t.this_way.at, super::results::Place::Set(things));
     let inner = t.pc();
     t.lines.push(String::new());
     t.lines.push(format!("ATTACH_TO r{w}, r{h}"));
@@ -413,7 +415,32 @@ pub(super) fn chosen(
             *l = format!("FOR_EACH_IN r{h}, s{s}, #{end}");
         }
     }
+    after_attach(rest, things, c, t)?;
     t.next = mark;
+    Ok(())
+}
+
+/// What "if you do" says after a [`chosen`] attach (CR 608.2d): it follows the
+/// attachment only when one of the set `things` was attached.
+fn after_attach(
+    rest: &[Effect],
+    things: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    // Wrong compile (scenario mutant): what "if you do" says is dropped.
+    if rest.is_empty() || crate::toggle::on("attach-if-you-do-dropped") {
+        return Ok(());
+    }
+    let n = t.reg()?;
+    t.lines.push(format!("COUNT_SET r{n}, s{things}, #0"));
+    let skip = t.pc();
+    t.lines.push(String::new());
+    super::created::lines(rest, c, t)?;
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(skip) {
+        *l = format!("JUMP_IF_NOT r{n}, #{end}");
+    }
     Ok(())
 }
 
@@ -436,10 +463,7 @@ pub(super) fn may(
     if crate::toggle::on("attach-may-asks-yes-no") {
         return None;
     }
-    if !rest.is_empty() {
-        return Some(Err("engine:attach beside other optional steps".into()));
-    }
-    Some(chosen(a, true, c, t))
+    Some(chosen(a, true, rest, c, t))
 }
 
 /// Where a routine holds the host of [`chosen`].

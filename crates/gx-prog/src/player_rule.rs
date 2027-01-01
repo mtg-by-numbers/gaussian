@@ -269,6 +269,8 @@ pub mod kind {
     pub const ADDITIONAL_VOTE: u8 = 48;
     /// The seat can't search a library (CR 101.2, 701.23a): a search it would make finds nothing and is none.
     pub const CANT_SEARCH: u8 = 49;
+    /// A search looks only at the top `n` cards of the library (CR 701.23, 614.1a).
+    pub const SEARCH_TOP: u8 = 61;
     /// The seat can't become the monarch (CR 101.2, 726.4).
     pub const CANT_BECOME_MONARCH: u8 = 51;
 
@@ -618,6 +620,8 @@ pub mod enters {
     /// Each spell cast by the permission costs what the face's record for this rule says ([`super::names_cost`]):
     /// more, or that rather than its mana cost (CR 118.8, 118.9).
     pub const COST: u8 = 32;
+    /// A creature spell cast by the permission enters with an additional +1/+1 counter (CR 614.1c).
+    pub const CREATURE_PLUS: u8 = 64;
 }
 
 /// Whether `r` names a cost that its face gives (`gx_prog::casting::Casting::given`): the first such rule of a face

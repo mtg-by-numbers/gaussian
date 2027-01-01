@@ -976,10 +976,16 @@ where
     G::Derived: Buffer,
 {
     let (template, _) = asked.copy_extras();
-    let holds = match asked.copy_tested() {
-        Some(c) => super::when::enters_as(g, d, pcx, rows.rows(), (mi, me), &c.filter)?,
-        None => true,
+    let (holds, none_when_false) = match asked.copy_tested() {
+        Some(c) => (
+            super::when::enters_as(g, d, pcx, rows.rows(), (mi, me), &c.filter)?,
+            c.cmp == 1,
+        ),
+        None => (true, false),
     };
+    if none_when_false {
+        return Ok((template != 0 && holds).then_some(template));
+    }
     Ok((template != 0).then_some(template + u16::from(!holds)))
 }
 

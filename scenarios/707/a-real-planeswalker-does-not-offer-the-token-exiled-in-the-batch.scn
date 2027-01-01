@@ -1,0 +1,54 @@
+# CR 707.2: a token put into exile with a creature card is not a creature card,
+# so Walker's controller is not offered it; only the card is offered.
+scenario a-real-planeswalker-does-not-offer-the-token-exiled-in-the-batch
+cites 707.2
+source cr-rule 707.2
+seats 4
+format commander
+tag oracle trigger copy exile
+def "Stand-in Walker" oracle 0a094c5f-cefb-4ba1-90c8-dd78ae8efe95
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @walker counter loyalty 5
+card p1 battlefield "Stand-in Bear" as @mine
+card p1 battlefield "Stand-in Bear" token as @t1
+card p1 battlefield "Stand-in Bear" token as @t2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op EXILE @mine @t1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @t2
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @mine
+not-offered choose @t1
+
+[actions]
+p1 choose @mine
+
+[expect]
+power @t2 2
+toughness @t2 2
+has-keyword @t2 flying
+decision p1 priority

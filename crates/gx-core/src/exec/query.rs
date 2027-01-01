@@ -370,7 +370,7 @@ impl Exec<'_> {
             (si, cx.controller),
         );
         let prog = self.work.derive.prog;
-        gx_view::chars::fill_printed(&mut c, f, prog, r.slots.get(si)); // CR 702.29b
+        gx_view::chars::fill_printed(&mut c, f, prog, r.patches, r.slots.get(si)); // CR 702.29b
         gx_view::chars::fill_family(&mut c, f, (d.view().chars_spill, &*r.patches), prog, e); // CR 702.51a
         crate::trigger::suspend::fill_given(&mut c, f, &r, si); // CR 702.62a
         crate::filter_cx::shared::fill(&mut c, f, g, (&d.view(), prog), (si, &cx)); // CR 109.3

@@ -53,6 +53,16 @@ group! {
     MovedAfterCardTestedAsPermanent,
     /// Copying an exiled card to cast the copy casts the exiled card itself instead (wrong, CR 707.12).
     CopyExiledCardCastsOriginal,
+    /// The owner of a bound card reads as the controller (wrong, CR 108.3).
+    BoundOwnerIsController,
+    /// The cards a loop binds become the source itself, which is not in exile (wrong, CR 608.2c).
+    BoundPermissionIsSource,
+    /// "Until the end of their next turn" never ends (wrong, CR 611.2a).
+    OwnerNextTurnNeverEnds,
+    /// "For as long as it remains exiled" ends at end of turn (wrong, CR 611.2b).
+    WhileExiledEndsWithTurn,
+    /// A joined "entered or was cast from exile" keeps only the cast alternative (wrong, CR 603.2c).
+    JoinKeepsCastFromOnly,
 }
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -79,6 +89,11 @@ pub const fn toggle(m: M) -> &'static str {
         M::ReplacedMoveLost => "earlier-replaced-move-lost",
         M::MovedAfterCardTestedAsPermanent => "moved-after-card-tested-as-permanent",
         M::CopyExiledCardCastsOriginal => "copy-exiled-card-casts-original",
+        M::BoundOwnerIsController => "bound-owner-is-controller",
+        M::BoundPermissionIsSource => "bound-card-permission-is-source",
+        M::OwnerNextTurnNeverEnds => "owner-next-turn-never-ends",
+        M::WhileExiledEndsWithTurn => "while-exiled-ends-with-turn",
+        M::JoinKeepsCastFromOnly => "anyof-join-keeps-cast-from-only",
     }
 }
 
@@ -251,6 +266,31 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-imprint-equipment-copies-exiled-instant-on-combat-damage",
         ],
     ),
+    (
+        M::BoundOwnerIsController,
+        &["611.1"],
+        &["a-real-instant-exiles-a-target-and-the-top-for-each-owner-to-play"],
+    ),
+    (
+        M::BoundPermissionIsSource,
+        &["611.1"],
+        &["a-real-instant-exiles-a-target-and-the-top-for-each-owner-to-play"],
+    ),
+    (
+        M::OwnerNextTurnNeverEnds,
+        &["611.1"],
+        &["a-real-instant-exiles-a-target-and-the-top-for-each-owner-to-play"],
+    ),
+    (
+        M::WhileExiledEndsWithTurn,
+        &["611.1"],
+        &["a-real-enchantment-exiles-creatures-and-lets-owners-play-them-while-exiled"],
+    ),
+    (
+        M::JoinKeepsCastFromOnly,
+        &["611.1"],
+        &["a-real-enchantment-exiles-creatures-and-lets-owners-play-them-while-exiled"],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -276,4 +316,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ReplacedMoveLost, "gx-front::lower::lanes::m1_thisway"),
     (M::MovedAfterCardTestedAsPermanent, "gx-front::lower::result_set"),
     (M::CopyExiledCardCastsOriginal, "gx-front::lower::play"),
+    (M::BoundOwnerIsController, "gx-front::lower::player_rule::named"),
+    (M::BoundPermissionIsSource, "gx-front::lower::player_rule::named"),
+    (M::OwnerNextTurnNeverEnds, "gx-front::lower::player_rule::named"),
+    (M::WhileExiledEndsWithTurn, "gx-front::lower::player_rule::named"),
+    (M::JoinKeepsCastFromOnly, "gx-front::lower::anyof"),
 ];

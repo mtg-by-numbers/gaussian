@@ -1,0 +1,71 @@
+# A token copy of an embalmed token made by another effect was not made by the
+# embalm ability, so its own entry copy has no embalm exceptions: copying a green
+# creature gives a green creature with its mana cost and no Zombie type (CR 707.2,
+# 707.9b, 614.12, 702.128a).
+scenario a-copied-embalmed-token-is-not-itself-embalmed
+cites 707.2 707.9b 702.128a
+source cr-rule 702.128a
+seats 4
+format commander
+tag copy token keyword oracle
+def "Stand-in Vizier" oracle 55bceb83-bbba-477f-98ce-6e0a80b91080
+def "Stand-in Banner" oracle e3886fe8-9b76-4613-8891-4ec74657c087
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Twin" oracle 9e2adca5-f39c-4a09-bcce-8238ebac2c4a
+
+[setup]
+card p1 graveyard "Stand-in Vizier" as @emb
+card p1 battlefield "Stand-in Banner" as @banner
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 hand "Stand-in Twin" as @twin_spell
+mana p1 {3}{U}{U}{U}{U}{U}
+await-copy @tok @emb
+await-copy @twin @tok
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @emb
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @bear
+
+[actions]
+p1 choose 0
+
+[expect]
+tokens p1 1 creature
+mana-value @tok 0
+subtype @tok Zombie
+colour @tok W
+
+[actions]
+p1 cast @twin_spell target @tok
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @bear
+
+[actions]
+p1 choose @bear
+
+[expect]
+tokens p1 2 creature
+stats @twin 3 3
+colour @twin G
+subtype @twin Bear
+not-subtype @twin Zombie
+mana-value @twin 2

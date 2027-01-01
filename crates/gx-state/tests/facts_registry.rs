@@ -161,7 +161,7 @@ fn designation_ids_are_unique_and_appended() {
     assert_eq!(sorted.len(), ids.len(), "duplicate designation id");
     assert_eq!(des::SUSPECTED, 14);
     assert_eq!(sorted.first(), Some(&12));
-    assert_eq!(sorted.last(), Some(&57));
+    assert_eq!(sorted.last(), Some(&58));
     for id in &ids {
         assert!(facts::object_entry(*id).is_some() != facts::seat_entry(*id).is_some());
     }

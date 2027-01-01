@@ -30,6 +30,12 @@ group! {
     SearchMayForced,
     /// "For each card exiled from their hand this way" counts the cards of every zone (wrong, CR 608.2h).
     HandExileCountsEveryZone,
+    /// A search ignores a rule that keeps it to the top cards of the library (wrong, CR 701.23, 614.1a).
+    SearchTopIgnored,
+    /// A rule that keeps an opponent's search to the top cards keeps its own controller's too (wrong, CR 109.5).
+    SearchTopOwnToo,
+    /// The top-cards limit also cuts a look or a kept set (wrong, CR 701.23a).
+    SearchTopCutsLook,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -40,6 +46,9 @@ pub const POINTS: &[(M, &str)] = &[
         "search-looks-though-declined",
     ),
     (M::SearchOwnerLooks, "search-owner-looks"),
+    (M::SearchTopIgnored, "search-top-ignored"),
+    (M::SearchTopOwnToo, "search-top-own-too"),
+    (M::SearchTopCutsLook, "search-top-cuts-a-look"),
 ];
 
 /// No mutation here is rule-wide: each is claim-scoped to its scenarios.
@@ -111,6 +120,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::SearchOwnerLooks, &["701.23a"], &[OTHER]),
     (M::SearchMayForced, &["701.24a"], &[MAYDEC]),
     (M::HandExileCountsEveryZone, &["608.2h"], FROM_HAND),
+    (M::SearchTopIgnored, &["701.23"], &["an-opponents-search-takes-only-the-top-four-cards"]),
+    (M::SearchTopOwnToo, &["701.23"], &["an-own-search-is-not-touched-by-the-top-four-rule"]),
+    (
+        M::SearchTopCutsLook,
+        &["701.23a"],
+        &["an-opponent-looks-at-five-cards-all-five-offered"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -150,6 +166,9 @@ pub const HOMES: &[(M, &str)] = &[
         M::HandExileCountsEveryZone,
         "gx-front::lower::library::zones",
     ),
+    (M::SearchTopIgnored, "gx-core::control::choose::library"),
+    (M::SearchTopOwnToo, "gx-core::control::player_rules"),
+    (M::SearchTopCutsLook, "gx-core::exec::choice::library"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle` (`None` for an engine point).
@@ -163,6 +182,11 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::SearchGraveyardMayFail => Some("search-graveyard-may-fail"),
         M::SearchMayForced => Some("search-may-forced"),
         M::HandExileCountsEveryZone => Some("hand-exile-counts-every-zone"),
-        M::SearchShowsLibraryToAll | M::SearchLooksThoughDeclined | M::SearchOwnerLooks => None,
+        M::SearchShowsLibraryToAll
+        | M::SearchLooksThoughDeclined
+        | M::SearchOwnerLooks
+        | M::SearchTopIgnored
+        | M::SearchTopOwnToo
+        | M::SearchTopCutsLook => None,
     }
 }

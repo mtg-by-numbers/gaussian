@@ -138,7 +138,7 @@ impl Exec<'_> {
             d,
             log,
             dst,
-            (copy_val::pack(card, 0, 0), seat, tapped, size),
+            (copy_val::pack(card, 0, 0), seat, tapped, size, false),
             pc,
         )
     }
@@ -237,6 +237,7 @@ impl Exec<'_> {
             self.kill(a);
             return Ok(());
         };
+        let (template, embalmed) = embalm_template(self.work.derive.prog, template);
         let (v, mark) = if let Some(si) = self.here(g, src) {
             self.work
                 .derive
@@ -289,8 +290,24 @@ impl Exec<'_> {
         if crate::act::entering::own::entries_clash(self.work.derive.prog, g.regions().patches, v) {
             return Err(ExecError::Staging(pc));
         }
+        let v = self.layer_copy_templates(g, v, [template, mark], pc)?;
+        if !self.open {
+            self.arrival_no_abilities = self.arrival_removes_abilities(g, routine);
+        }
+        self.create_token::<J, L, G>(g, d, log, a, (v, seat, tapped, None, embalmed), pc)
+    }
+
+    /// Stages each copy-exception template over `v` in turn (CR 707.9b).
+    fn layer_copy_templates<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        v: u32,
+        templates: [u16; 2],
+        pc: u16,
+    ) -> Result<u32, ExecError> {
+        let (card, face) = (copy_val::card(v), copy_val::face(v));
         let mut v = v;
-        for template in [template, mark] {
+        for template in templates {
             if template == 0 {
                 continue;
             }
@@ -302,10 +319,7 @@ impl Exec<'_> {
             let patch = self.stage_patch(g, &body, pc)?;
             v = copy_val::pack(card, face, patch);
         }
-        if !self.open {
-            self.arrival_no_abilities = self.arrival_removes_abilities(g, routine);
-        }
-        self.create_token::<J, L, G>(g, d, log, a, (v, seat, tapped, None), pc)
+        Ok(v)
     }
 
     /// Reuses an identical staged `PatchAdd` in this batch, or (nothing staged
@@ -808,6 +822,19 @@ impl Exec<'_> {
             && !gx_state::mutant::on("spell-token-created")
     }
 
+    /// Marks the token made in slot `slot` as made by its own embalm (CR 702.128a) as
+    /// it enters, in the same batch as its creation.
+    fn stage_embalm_mark(&mut self, slot: u16, inc: u16, pc: u16) -> Result<(), ExecError> {
+        let target = ObjRef {
+            slot,
+            incarnation: zone::next_incarnation(inc),
+        };
+        let row = Event::new(K::Designate, 0)
+            .with_a(target.to_u32())
+            .with_c(u32::from(gx_state::facts::id::EMBALMED));
+        self.stage(row, pc)
+    }
+
     /// A token with copiable values `v` (its card, face and patch; 11; CR 111.1,
     /// 111.4, 707.2), owned and controlled by `seat` (111.2), onto the
     /// battlefield (tapped with no `Tap` event when `tapped` is set, CR 614.1d);
@@ -819,7 +846,7 @@ impl Exec<'_> {
         d: &mut G::Derived,
         log: &mut L,
         a: Arg,
-        (v, seat, tapped, size): (u32, u8, bool, Option<(i16, i16)>),
+        (v, seat, tapped, size, embalmed): (u32, u8, bool, Option<(i16, i16)>, bool),
         pc: u16,
     ) -> Result<(), ExecError>
     where
@@ -880,6 +907,9 @@ impl Exec<'_> {
         }
         self.kill(a);
         self.stage(ev, pc)?;
+        if embalmed {
+            self.stage_embalm_mark(slot as u16, inc, pc)?;
+        }
         if self.open {
             self.create_floor = slot + 1;
         }
@@ -898,6 +928,17 @@ impl Exec<'_> {
         // state in `aux` (`SCRY`, `SURVEIL`) starts clean.
         self.aux = 0;
         Ok(())
+    }
+}
+
+/// The template to apply and whether it is the card's own embalm (CR 702.128a): an
+/// embalm template enters its token marked as embalmed, unless the engine point drops it.
+fn embalm_template(prog: &dyn gx_view::ce::part::Program, template: u16) -> (u16, bool) {
+    let embalmed = template != 0 && prog.copy_except(template).embalmed;
+    if embalmed && gx_state::mutant::on("embalm-exceptions-dropped") {
+        (0, false)
+    } else {
+        (template, embalmed)
     }
 }
 

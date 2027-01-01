@@ -89,6 +89,8 @@ pub struct CopyExcept {
     pub then: u16,
     /// The name id the copy has (CR 707.9b, 201.2), `0` for the copied name.
     pub name: u32,
+    /// The copy was made by its card's own embalm ability (CR 702.128a).
+    pub embalmed: bool,
 }
 
 impl CopyExcept {
@@ -105,6 +107,7 @@ impl CopyExcept {
         given: [Given::None; GIVEN],
         then: 0,
         name: 0,
+        embalmed: false,
     };
 }
 

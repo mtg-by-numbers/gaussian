@@ -1,0 +1,129 @@
+# Four seats. A real sorcery (Oracle id 9c793037-6ba8-400a-b24d-6032141e8dae)
+# reveals the top ten cards of its controller's library, then the next opponent
+# in turn order and each opponent after picks a different nonland card, one
+# after the other (CR 101.4, 608.2d). The picks stay in the library until all
+# have chosen; the picked cards enter the caster's hand together and the rest
+# go to the bottom of the library in a random order.
+scenario a-real-sorcery-reveals-ten-and-opponents-pick-in-turn-order
+cites 101.4 608.2d
+source cr-rule 101.4
+seats 4
+format commander
+tag turn-order choose oracle library
+def "Stand-in Insight" oracle 9c793037-6ba8-400a-b24d-6032141e8dae
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Probe" oracle 8c9164b5-10ed-4cad-af33-7d4b5d3d6bf2
+def "Stand-in Spark" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+
+[setup]
+card p1 hand "Stand-in Insight" as @spell
+mana p1 {2}{U}{B}{B}
+card p1 hand "Stand-in Probe" as @probe
+card p1 library "Plain Cub" as @a
+card p1 library "Stand-in Island" as @l1
+card p1 library "Plain Cub" as @c
+card p1 library "Stand-in Island" as @l2
+card p1 library "Plain Cub" as @d
+card p1 library "Stand-in Island" as @l3
+card p1 library "Plain Cub" as @e
+card p1 library "Stand-in Island" as @l4
+card p1 library "Stand-in Island" as @l5
+card p1 library "Stand-in Island" as @l6
+card p1 library "Filler Card" as @under
+card p2 hand "Stand-in Spark" as @spark
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+tape pick 7 0
+tape pick 6 0
+tape pick 5 0
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose @a
+offered choose @c
+offered choose @d
+offered choose @e
+not-offered choose @l1
+zone @a library
+
+[actions]
+p2 choose @a
+
+[expect]
+decision p3 choose
+not-offered choose @a
+offered choose @c
+offered choose @d
+offered choose @e
+not-offered choose @l1
+zone @a library
+
+[actions]
+p3 choose @c
+
+[expect]
+decision p4 choose
+not-offered choose @a
+not-offered choose @c
+offered choose @d
+offered choose @e
+zone @a library
+zone @c library
+
+[actions]
+p4 choose @e
+
+[expect]
+decision p1 priority main1
+zone @a hand
+zone @c hand
+zone @e hand
+zone @d library
+zone @l1 library
+zone @l2 library
+zone @l3 library
+zone @l4 library
+zone @l5 library
+zone @l6 library
+zone @spell graveyard
+count p1 hand 4
+count p1 library 8
+library p1 @under
+events Reveal 10
+events LibraryRandomBottom 1
+
+[actions]
+p1 cast @probe target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose yes
+offered choose no
+
+[actions]
+p1 choose no
+
+[expect]
+decision p1 priority main1
+zone @spark hand
+count p1 hand 3
+count p2 hand 1
+tape-empty

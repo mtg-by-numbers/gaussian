@@ -96,13 +96,14 @@ fn zone_of(z: u8, seat: u8, seats: usize) -> Option<(u8, u8)> {
     }
 }
 
-/// What the permanents cast by the permission of `s` enter with (`gx_prog::player_rule::enters`).
-fn enters_of(prog: &dyn Program, s: &Src) -> u8 {
-    all_of(prog, s) & !(enters::FLASH | enters::COST)
+/// What the permanents cast by the permission of `s` enter with (`gx_prog::player_rule::enters`): the counter
+/// that depends on the spell's kind only for a creature spell (CR 614.1c).
+fn enters_of(prog: &dyn Program, s: &Src, creature: bool) -> u8 {
+    super::super::rider::permit_enters(all_of(prog, s), creature)
 }
 
 /// All that the rules beside the permission of `s` say goes with its spells.
-fn all_of(prog: &dyn Program, s: &Src) -> u8 {
+pub(super) fn all_of(prog: &dyn Program, s: &Src) -> u8 {
     let rules = crate::control::player_rules::rules_of(prog, s.card, s.face).iter();
     let beside = rules.filter(|r| r.kind == kind::PLAY_LIMITED_ENTERS);
     beside.fold(0, |n, r| n | r.n)
@@ -110,7 +111,7 @@ fn all_of(prog: &dyn Program, s: &Src) -> u8 {
 
 /// Whether a trigger of the permanent of `s` hears that its permission is used.
 pub(super) fn is_heard(prog: &dyn Program, s: &Src) -> bool {
-    s.kind == kind::PLAY_LIMITED && enters_of(prog, s) & enters::HEARD != 0
+    s.kind == kind::PLAY_LIMITED && all_of(prog, s) & enters::HEARD != 0
 }
 
 /// `seat` used the permission of `src` for `card`, which the permanent's trigger hears (CR 603.12); it is put on
@@ -647,7 +648,8 @@ fn uses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         |r| want_limited(r, zbits, free, mine, any),
         |g, s| {
             if let Some(row) = usable((prog, g), seat, ((obj.slot, card, f), entry), face_down, s) {
-                let enters = enters_of(prog, s);
+                let creature = prog.face(card, f).types & crate::control::combat::ty::CREATURE != 0;
+                let enters = enters_of(prog, s, creature);
                 let cost = cost::of(prog, s);
                 if mark & CONVERTED_MARK != 0 && cost.is_some_and(|c| !with_converted(prog, c)) {
                     return ControlFlow::Continue(());

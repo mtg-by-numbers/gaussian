@@ -21,6 +21,7 @@ pub struct Entries {
     any_sizes: bool,
     grants: Vec<Vec<Grant>>,
     any_grants: bool,
+    any_yard_grants: bool,
     turned: Vec<Entry>,
     any_turned: bool,
 }
@@ -47,6 +48,9 @@ impl Entries {
             made.for_each(|(routine, _)| *routine = card);
         }
         let any_grants = grants.iter().any(|g| !g.is_empty());
+        let any_yard_grants = rows.iter().any(|r| {
+            !r.enter.grants.is_empty() && r.statics.iter().any(|st| st.yard && st.parts.is_empty())
+        });
         let turned: Vec<Entry> = rows.iter().map(|r| r.enter.turned()).collect();
         let any_turned = turned.iter().any(Entry::any);
         Self {
@@ -57,6 +61,7 @@ impl Entries {
             any_sizes,
             grants,
             any_grants,
+            any_yard_grants,
         }
     }
 
@@ -107,6 +112,12 @@ impl Entries {
         self.any_grants
     }
 
+    /// Whether some card has a graveyard-scoped entry grant
+    /// (`Program::has_yard_entry_grants`; CR 113.6b, 614.1c).
+    pub fn any_yard_grants(&self) -> bool {
+        self.any_yard_grants
+    }
+
     /// The entry grants of card id `card` (`Program::entry_grants`).
     pub fn grants_of_card(&self, card: u16) -> &[Grant] {
         usize::from(card)
@@ -146,6 +157,7 @@ mod tests {
             any_sizes: false,
             grants: vec![Vec::new(); 2],
             any_grants: false,
+            any_yard_grants: false,
             turned: vec![Entry::NONE; 2],
             any_turned: false,
         };

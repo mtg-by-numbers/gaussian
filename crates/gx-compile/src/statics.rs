@@ -658,6 +658,7 @@ fn rule_part(
         | RuleKind::CantHappen
         | RuleKind::Flag(_)
         | RuleKind::Goad
+        | RuleKind::TriggersAgain
         | RuleKind::TurnSeat => {
             return crate::rule::static_part(x, s, sc, st, combat).map(Some);
         }

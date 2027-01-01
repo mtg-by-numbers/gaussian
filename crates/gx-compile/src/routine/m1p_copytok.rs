@@ -78,6 +78,7 @@ pub(crate) fn compile_except(e: &CopyExcept, st: &Subtypes) -> Result<ProgCopyEx
     if e.if_creature {
         out.flags |= copy::flag::IF_CREATURE;
     }
+    out.embalmed = e.embalmed;
     if e.add_subtypes.len() > out.add_subtypes.len() {
         return Err("engine:copy exception subtypes".into());
     }

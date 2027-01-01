@@ -109,6 +109,8 @@ pub struct Rows {
     /// The exceptions of that copy and the name it has, until the program's table gives them the number
     /// that [`copy::TEMPLATE`] holds (CR 707.9b).
     pub copy_except: Option<(gx_prog::copy::CopyExcept, String)>,
+    /// The test whose failure leaves the copy with no exceptions ([`gx_ir::enter::CopyEntry::except_if`]).
+    pub copy_test: Option<Cond>,
     /// The abilities of those exceptions, by their rows among the card's granted ones (CR 707.9a).
     pub copy_given: Vec<crate::statics::Op>,
     /// The "when you do" ability of that copy, by its row among the card's granted ones (CR 603.12).
@@ -144,7 +146,13 @@ pub fn is_echo(b: &gx_ir::effect::Body) -> bool {
 impl Rows {
     /// What it tests as it enters: each condition, count and choice of something to copy (CR 614.12).
     pub fn tests(&self) -> impl Iterator<Item = &Cond> {
-        let one = [&self.counted, &self.counted_too, &self.pair1_if, &self.copy];
+        let one = [
+            &self.counted,
+            &self.counted_too,
+            &self.pair1_if,
+            &self.copy,
+            &self.copy_test,
+        ];
         let up = self.turned_up.iter().flat_map(|r| &r.counted);
         one.into_iter()
             .flatten()
@@ -232,6 +240,9 @@ impl Rows {
             conds[0] = c;
         }
         if let Some(c) = with(0).or(self.pair0_test) {
+            conds[0] = c;
+        }
+        if let Some(c) = self.copy_test {
             conds[0] = c;
         }
         gx_prog::enter::Entry {
@@ -389,13 +400,14 @@ fn copy_row(c: &gx_ir::enter::CopyEntry, st: &Subtypes, rows: &mut Rows) -> Resu
     if rows.copy_with.len() > 2 {
         return Err("engine:enter copy counters".into());
     }
+    rows.copy_test = copy_except_test(&c.except_if, &compile, rows)?;
     rows.copy = Some(Cond {
         kind: cond::COUNT,
         filter,
         value: (copy::TAPPED * i16::from(c.tapped))
-            | (copy::WITH * i16::from(!rows.copy_with.is_empty()))
+            | (copy::WITH * i16::from(!rows.copy_with.is_empty() || rows.copy_test.is_some()))
             | (copy::UNTIL_END_OF_TURN * i16::from(c.until_end_of_turn))
-            | (copy::TESTED * i16::from(c.except.if_creature)),
+            | (copy::TESTED * i16::from(c.except.if_creature || rows.copy_test.is_some())),
         ..Cond::NONE
     });
     if c.except.this_ability {
@@ -411,6 +423,30 @@ fn copy_row(c: &gx_ir::enter::CopyEntry, st: &Subtypes, rows: &mut Rows) -> Resu
         rows.copy_except = Some((ex, c.except.name.clone().unwrap_or_default()));
     }
     Ok(())
+}
+
+/// The test of a copy entry's exceptions (CR 702.128a, 707.9b): a failure leaves no
+/// exceptions, marked by `cmp` 1 in the count row.
+fn copy_except_test(
+    except_if: &Option<Filter>,
+    compile: &impl Fn(&Filter, u16) -> Result<gx_prog::filter::Filter, Refusal>,
+    rows: &Rows,
+) -> Result<Option<Cond>, Refusal> {
+    let Some(t) = except_if else {
+        return Ok(None);
+    };
+    if !rows.copy_with.is_empty() {
+        return Err("engine:enter copy exception condition".into());
+    }
+    if crate::toggle::on("enter-copy-condition-dropped") {
+        return Ok(None);
+    }
+    Ok(Some(Cond {
+        kind: cond::COUNT,
+        filter: compile(t, 0)?,
+        cmp: 1,
+        ..Cond::NONE
+    }))
 }
 
 /// Compiles a copiable entry choice (or coin flip) into `rows` (CR 614.1c, 613.2a, 707.2, 708.11).

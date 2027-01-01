@@ -456,10 +456,13 @@ pub const SADDLED: Field = field(45, 1, false);
 /// Not carried.
 pub const HELD_WHILE_OUT: Field = field(46, 1, false);
 
+/// Made by the card's own embalm ability (CR 702.128a): a token the ability's
+/// own copy made, read as it enters and not copiable.
+pub const EMBALMED: Field = field(47, 1, false);
 /// The bits no fact has yet, by container. A new fact takes its bits from here, in the same change:
 /// [`OBJECT`], [`MARK_SRC`] and this list hold each bit of the word once. Given, with no writer yet
 /// and 0 for "not used" (`01-slot-facts.toml`): 15 to a spell cost option, 47 to the next stored designation.
-pub const FREE: &[Field] = &[field(15, 1, true), field(23, 1, true), field(47, 1, false)];
+pub const FREE: &[Field] = &[field(15, 1, true), field(23, 1, true)];
 
 /// Designation ids this registry owns, appended after `PROTECTOR = 11`
 /// (`event::designation` re-exports them). A new fact takes the id after the largest
@@ -574,6 +577,8 @@ pub mod id {
     /// This spell was cast by its own permission as though it had flash, when nothing else allowed it (stack, flag; CR
     /// 601.3, 702.8a).
     pub const OWN_FLASH: u8 = 57;
+    /// This token was made by the card's own embalm ability (battlefield, flag; CR 702.128a).
+    pub const EMBALMED: u8 = 58;
 }
 
 /// The zone an object must be in for an entry's designation.
@@ -675,6 +680,7 @@ pub const OBJECT: &[Entry] = &[
     flag(id::HELD_WHILE_OUT, HELD_WHILE_OUT, At::Battlefield),
     flag(id::INTO_EXILE, INTO_EXILE, At::Stack),
     flag(id::OWN_FLASH, OWN_FLASH, At::Stack),
+    flag(id::EMBALMED, EMBALMED, At::Battlefield),
 ];
 
 /// The object entry of designation `id`.

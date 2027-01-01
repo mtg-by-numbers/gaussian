@@ -33,9 +33,12 @@ use super::replace_then::{Much, much};
 use super::{Refusal, args, filter, kind};
 use crate::json::Value;
 use gx_ir::ability::{Ability, Another, CounterRider, DamageClass, Deed, Repl};
+use gx_ir::change::Change;
 use gx_ir::enter::{Came, Changed, Entering};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Zone};
+use gx_ir::rule::Rule;
 use gx_ir::shield::{DamageEdit, DamageHow, RedirectTo};
+use gx_ir::statics::{Scope as IrScope, StaticAbility};
 use gx_ir::value::Value as Num;
 
 /// Whether the `EventChange` `change` prevents all of the damage (CR 615.1):
@@ -75,6 +78,11 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
         return None;
     }
     let event = x.get("event")?;
+    if let Some(player) = event.get("Player")
+        && let Some(r) = search_top(player, x)
+    {
+        return Some(r);
+    }
     let r = if let Some(damage) = event.get("Damage") {
         let then = super::replace_then::prevent_then(damage, x);
         if let Some(Err(e)) = then {
@@ -650,6 +658,33 @@ fn only_change(x: &Value) -> Option<&Value> {
 }
 
 /// The `EventChange` of one `Effect` `ModifyEvent` instruction `i`.
+/// An opponent's search looks only at the top `n` cards of that library instead (CR 701.23, 614.1a):
+/// a rule of the searching players, for the search to read. Any other event, body or player set is no
+/// such replacement and keeps the refusal.
+fn search_top(player: &Value, x: &Value) -> Option<Result<Ability, Refusal>> {
+    if field(player, "event").str() != Some("SearchLibrary") {
+        return None;
+    }
+    let players = filter::player_set(field(player, "players")).ok()?;
+    let [cancel, top] = x.get("body")?.get("instructions")?.arr()? else {
+        return None;
+    };
+    if change(cancel)?.str() != Some("Cancel") {
+        return None;
+    }
+    let node = change(top)?.get("SearchTop")?;
+    if kind(node) != Some("Constant") {
+        return None;
+    }
+    let n = u8::try_from(args(node).int()?).ok().filter(|&n| n > 0)?;
+    let rule = StaticAbility {
+        scope: IrScope::Players(players),
+        changes: vec![Change::Rule(Box::new(Rule::SearchTop(n)))],
+        cond: None,
+    };
+    Some(Ok(Ability::Static(rule)))
+}
+
 pub(crate) fn change(i: &Value) -> Option<&Value> {
     if kind(i) != Some("Effect") {
         return None;

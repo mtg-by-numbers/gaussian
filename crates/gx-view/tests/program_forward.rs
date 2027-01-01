@@ -419,6 +419,8 @@ impl Program for NonDefault {
     #[rustfmt::skip]
     fn has_entry_grants(&self) -> bool { true }
     #[rustfmt::skip]
+    fn has_yard_entry_grants(&self) -> bool { true }
+    #[rustfmt::skip]
     fn entry_grants(&self, _: u16, _: u8) -> &[gx_prog::enter::Grant] { &SAMPLE_GRANTS }
     fn identity(&self, _: u16) -> u8 {
         0b10101
@@ -717,6 +719,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.attachment_subtypes(), [44, 45]);
     assert!(p.has_entries() && p.has_turn_entries() && p.turn_entry(1, 0).choose == [gx_prog::chosen::kind::COLOUR, 0]);
     assert!(p.has_entry_grants());
+    assert!(p.has_yard_entry_grants());
     assert_eq!(p.entry_grants(1, 0), &SAMPLE_GRANTS);
     assert_eq!(p.identity(1), 0b10101);
     assert!(p.has_flex_pips());

@@ -457,7 +457,9 @@ impl Exec<'_> {
     /// `SET_ADD a, b, #c`: the object `b` holds goes into the set `a` (`c = 0`), or out of it
     /// (`c = 1`). With `c = 2`, the slot of `b` goes into `a` even if `b` has left its zone or
     /// changed incarnation, so a pick among a trigger's event group keeps departed members for
-    /// last-known-information reads (CR 608.2h).
+    /// last-known-information reads (CR 608.2h). With `c = 3`, the slot goes into `a` only when
+    /// `b` is still live, or its event-group row's public-zone `new_ref` is still live in that
+    /// zone (CR 400.7e): a look-back trigger's member that is still where the event put it.
     fn set_add<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -482,6 +484,8 @@ impl Exec<'_> {
             (v >= SEAT_LIMIT)
                 .then(|| usize::from(ObjRef::from_u32(v).slot))
                 .filter(|&si| si < g.regions().slots.len())
+        } else if code == 3 {
+            self.find_for_action(g, v)
         } else {
             addable(g, v)
         }) else {
@@ -491,7 +495,7 @@ impl Exec<'_> {
         let bit = 1u64 << (si % 64);
         let w = Self::word(g, at);
         let w = match code {
-            0 | 2 => w | bit,
+            0 | 2 | 3 => w | bit,
             1 => w & !bit,
             _ => return Err(bad),
         };

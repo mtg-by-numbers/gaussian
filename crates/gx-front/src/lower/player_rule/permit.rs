@@ -406,7 +406,10 @@ fn top(p: &Value, lands: bool, beside: Beside<'_>) -> Result<Change, Refusal> {
         if !lands && t.get("cost").and_then(Value::str) != Some("Normal") {
             return Err(shape("play permission terms"));
         }
-        grant = granted(t.get("effects"))?;
+        // An entering rider is added beside the top permission by [`cast_enters`], not here.
+        if entering_with(t, true)?.is_none() {
+            grant = granted(t.get("effects"))?;
+        }
     }
     if lands && grant.is_some() {
         return Err(shape("play permission"));
@@ -457,6 +460,7 @@ fn flashed(p: &Value) -> Option<Change> {
     flash.then_some(Change::CastEnters {
         tapped: false,
         finality: false,
+        plus: false,
         exiled: false,
         heard: false,
         flash,
@@ -854,6 +858,7 @@ fn once(v: &Value) -> Result<Vec<Change>, Refusal> {
         out.push(Change::CastEnters {
             tapped: false,
             finality: false,
+            plus: false,
             exiled,
             heard: p.then,
             flash: false,
@@ -865,47 +870,114 @@ fn once(v: &Value) -> Result<Vec<Change>, Refusal> {
 /// The [`Change::CastEnters`] of a permission's `effects`: the permanent a spell cast by it becomes
 /// enters tapped, or with a finality counter (CR 614.1c, 614.1d, 122.1h), and the spell is exiled where it would
 /// be put into a graveyard (`into_exile`, CR 614.1a). None for a bare permission, and any other effect refuses.
-fn cast_enters(p: &Value) -> Result<Option<Change>, Refusal> {
+fn cast_enters(p: &Value, grants: bool) -> Result<Option<Change>, Refusal> {
     let is = |k: &str| terms(p).and_then(|t| t.get(k)) == Some(&Value::Bool(true));
     let exiled = is("into_exile");
-    let (tapped, counters) = match terms(p).map_or(Ok(None), entering)? {
+    let terms = match terms(p).map_or(Ok(None), |t| entering_with(t, grants))? {
         Some(t) => t,
-        None if exiled => (false, Vec::new()),
+        None if exiled => EnterTerms::default(),
         None => return Ok(None),
     };
-    let finality = match counters.as_slice() {
-        [] => false,
-        [Counter::Finality] => true,
+    let (finality, plus) = match (terms.creature, terms.counters.as_slice()) {
+        (false, []) => (false, false),
+        (false, [Counter::Finality]) => (true, false),
+        (true, [Counter::PlusOne]) => (false, true),
         _ => return Err(shape("play permission rider")),
     };
+    if terms.creature && !plus {
+        return Err(shape("play permission rider"));
+    }
     Ok(Some(Change::CastEnters {
-        tapped,
+        tapped: terms.tapped,
         finality,
+        plus,
         exiled,
         heard: false,
         flash: false,
     }))
 }
 
+/// What a permission's `effects` say of a spell cast by it and of the permanent it becomes.
+#[derive(Default)]
+pub(in crate::lower) struct EnterTerms {
+    /// It enters tapped (CR 614.1d).
+    pub tapped: bool,
+    /// The counters it enters with (CR 614.1c).
+    pub counters: Vec<Counter>,
+    /// The rider holds only for a creature spell (CR 614.1c).
+    pub creature: bool,
+}
+
 /// "If you do, it enters tapped" or "with a counter on it", of a permission's terms `t`: whether tapped,
-/// and one counter of each kind. `None` for terms with no such rider; any other refuses.
-pub(in crate::lower) fn entering(t: &Value) -> Result<Option<(bool, Vec<Counter>)>, Refusal> {
+/// one counter of each kind, and whether the spell's kind is tested. `None` for terms with no such rider; any other
+/// refuses.
+pub(in crate::lower) fn entering(t: &Value) -> Result<Option<EnterTerms>, Refusal> {
+    entering_with(t, false)
+}
+
+/// [`entering`], accepting a keyword grant term (`grants`) as no entering rider, for the top permission where
+/// [`granted`] owns it.
+fn entering_with(t: &Value, grants: bool) -> Result<Option<EnterTerms>, Refusal> {
+    let deny = || shape("play permission rider");
+    let Some((list, creature)) = rider_outer(t)? else {
+        return Ok(None);
+    };
+    let list = (kind(list) == Some("List"))
+        .then(|| args(list).arr())
+        .flatten()
+        .ok_or_else(deny)?;
+    if let [term] = list
+        && is_grant_term(term)
+    {
+        return if grants { Ok(None) } else { Err(deny()) };
+    }
+    let (tapped, counters) = rider_list(list)?;
+    if !tapped && counters.is_empty() {
+        return Err(deny());
+    }
+    crate::fields::read(t.get("effects").unwrap_or(&Value::Null));
+    Ok(Some(EnterTerms {
+        tapped,
+        counters,
+        creature,
+    }))
+}
+
+/// The one list `effects` of a permission terms `t` names, and whether it is tested on a creature spell.
+fn rider_outer(t: &Value) -> Result<Option<(&Value, bool)>, Refusal> {
     let deny = || shape("play permission rider");
     let outer = match t.get("effects") {
         None | Some(Value::Null) => return Ok(None),
         Some(e) => e.arr().ok_or_else(deny)?,
     };
-    let [one] = outer else {
-        return if outer.is_empty() {
-            Ok(None)
-        } else {
-            Err(deny())
-        };
-    };
-    let list = (kind(one) == Some("List"))
-        .then(|| args(one).arr())
-        .flatten()
-        .ok_or_else(deny)?;
+    match outer {
+        [] => Ok(None),
+        [one] => Ok(Some((one, false))),
+        [cond, one] => {
+            let a = args(cond);
+            if kind(cond) != Some("Filter")
+                || a.get("kind").and_then(Value::str) != Some("CardType")
+                || a.get("args").and_then(Value::str) != Some("Creature")
+            {
+                return Err(deny());
+            }
+            Ok(Some((one, true)))
+        }
+        _ => Err(deny()),
+    }
+}
+
+/// Whether `term` is the keyword grant a permission's effects carry instead of an entering rider.
+fn is_grant_term(term: &Value) -> bool {
+    let a = args(term);
+    kind(term) == Some("Term")
+        && a.get("family").and_then(Value::str) == Some("SpellEffect")
+        && a.get("form").and_then(Value::str) == Some("AddAbilityUntil")
+}
+
+/// The entering rider terms in `list`: whether tapped, and one counter of each kind.
+fn rider_list(list: &[Value]) -> Result<(bool, Vec<Counter>), Refusal> {
+    let deny = || shape("play permission rider");
     let (mut tapped, mut counters) = (false, Vec::new());
     for term in list {
         let a = (kind(term) == Some("Term"))
@@ -920,15 +992,25 @@ pub(in crate::lower) fn entering(t: &Value) -> Result<Option<(bool, Vec<Counter>
         let operands = a.get("operands").and_then(Value::arr).ok_or_else(deny)?;
         match (a.get("form").and_then(Value::str), operands) {
             (Some("EntersTapped"), []) => tapped = true,
-            (Some("EntersWithACounter"), [c]) => counters.push(super::super::enter::counter(c)?),
+            (Some("EntersWithACounter"), [c]) => counters.push(rider_counter(c)?),
             _ => return Err(deny()),
         }
     }
-    if !tapped && counters.is_empty() {
-        return Err(deny());
+    Ok((tapped, counters))
+}
+
+/// A rider's counter operand `c`, its member kind agreeing with its form.
+fn rider_counter(c: &Value) -> Result<Counter, Refusal> {
+    let form = args(c).get("form").and_then(Value::str);
+    let agrees = match form {
+        Some("PTCounter") => kind(c) == Some("Term"),
+        Some(_) => kind(c) == Some("Vocabulary"),
+        None => false,
+    };
+    if !agrees {
+        return Err(shape("play permission rider"));
     }
-    crate::fields::read(t.get("effects").unwrap_or(&Value::Null));
-    Ok(Some((tapped, counters)))
+    super::super::enter::counter(c)
 }
 
 /// Whether `d` is "during your turn": the affected player is the controller.
@@ -953,7 +1035,7 @@ fn permission(p: &Value, beside: Beside<'_>) -> Result<Vec<Change>, Refusal> {
     if origin(p) == Some("Exile") {
         let mut out = vec![exiled(p, (lands, casts))?];
         out.extend(cast_cost(p)?);
-        out.extend(cast_enters(p)?);
+        out.extend(cast_enters(p, false)?);
         return Ok(out);
     }
     let costs = cast_cost(p)?;
@@ -966,7 +1048,7 @@ fn permission(p: &Value, beside: Beside<'_>) -> Result<Vec<Change>, Refusal> {
     if let Some((t, _)) = limit.filter(|(_, l)| each_turn(l)) {
         let mut out = vec![limited(p, t)?];
         out.extend(costs);
-        out.extend(cast_enters(p)?);
+        out.extend(cast_enters(p, false)?);
         return Ok(out);
     }
     let deny = || shape("play permission");
@@ -994,7 +1076,7 @@ fn permission(p: &Value, beside: Beside<'_>) -> Result<Vec<Change>, Refusal> {
             if casts {
                 out.push(yard_spells(p)?);
                 out.extend(costs);
-                out.extend(cast_enters(p)?);
+                out.extend(cast_enters(p, false)?);
             }
         }
         Some("Library") => out.extend(from_top(p, (lands, casts), costs, beside)?),
@@ -1023,6 +1105,7 @@ fn from_top(
     } else if casts {
         out.push(top(p, false, Beside { look, ..beside })?);
         out.extend(flashed(p));
+        out.extend(cast_enters(p, true)?);
     }
     Ok(out)
 }

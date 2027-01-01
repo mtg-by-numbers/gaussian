@@ -10,10 +10,12 @@
 use super::observe::Seen;
 use super::{Match, Matches, TrigError, slot_of};
 use gx_prog::filter::{self as pf, FilterCx};
+use gx_state::event::emit::{ce_scope, dur};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d06_layers::ChEntry;
 use gx_state::store::d08_triggers::TrigEntry;
 use gx_state::zone::{self, status};
+use gx_view::ce::part::{Op, layer};
 use gx_view::chars::{self, ch_flag};
 use gx_view::derive::{Buffer, Program, Source};
 use gx_view::trig_index::{ABILITY_RECORD, flags};
@@ -87,10 +89,69 @@ pub(super) fn extra<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     {
         return 0;
     }
-    let count = rows(g, d, prog, (e, at), false);
+    let made = if prog.has_made_trigger_rule() {
+        made(g, prog, e.source)
+    } else {
+        0
+    };
+    let count = rows(g, d, prog, (e, at), false) + made;
     // Engine point (CR 603.2d): the extra triggers multiply instead of adding.
     if count > 1 && gx_state::mutant::on("extra-triggers-multiply") {
         return count * count;
+    }
+    count
+}
+
+/// How many continuous effects active on the permanent `source` make one of its triggered abilities
+/// trigger an additional time (CR 603.2d, 611.2b): a live rules-layer part `Op::Rule(0)` marked
+/// `p == gx_core::control::combat::require::TRIGGERS_AGAIN` in its record whose scope holds `source`.
+/// The record itself ends with its maker (CR 611.2b, 400.7; `gx_view::ce::durations`): it is gone
+/// once the maker untaps, leaves, or another object takes its slot. Only called when the program's
+/// `has_made_trigger_rule` fact is true.
+/// Engine point (CR 603.2d): wrong, a made extra-trigger rule is not counted.
+fn made<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, source: u32) -> usize {
+    if gx_state::mutant::on("made-extra-triggers-uncounted") {
+        return 0;
+    }
+    let r = g.regions();
+    let src_slot = gx_state::store::resolve(r.slots, gx_state::store::ObjRef::from_u32(source));
+    let mut count = 0usize;
+    for (k, rec) in r.ce.iter().enumerate() {
+        let free = r
+            .ce_free
+            .get(k / 32)
+            .is_some_and(|w| w & (1 << (k % 32)) != 0);
+        if free || dur::asleep(rec.dur_kind) {
+            continue;
+        }
+        let in_scope = match ce_scope::set(rec.scope) {
+            Some(s) => {
+                let Some(si) = src_slot else { continue };
+                let words = r.locked.len() / ce_scope::SETS as usize;
+                let si = usize::from(si);
+                si / 32 < words
+                    && r.locked
+                        .get(s * words + si / 32)
+                        .is_some_and(|w| w & (1 << (si % 32)) != 0)
+            }
+            None => rec.scope == source,
+        };
+        if !in_scope {
+            continue;
+        }
+        let Some(part) = prog.part(rec.routine, rec.part) else {
+            continue;
+        };
+        if part.layer != layer::RULES
+            || part.op != Op::Rule
+            || part.arg != 0
+            || part.p != crate::control::combat::require::TRIGGERS_AGAIN
+            || part.t != 0
+            || part.from_regs
+        {
+            continue;
+        }
+        count += 1;
     }
     count
 }

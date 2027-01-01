@@ -102,6 +102,18 @@ group! {
     /// copy taken before the move, so a read after it sees the card the
     /// target became (wrong, CR 608.2h).
     MovedTargetReadAsTheOpRuns,
+    /// "You may suspect one of the other creatures" offers creatures that are
+    /// already suspected instead of excluding them (wrong, CR 701.60d).
+    SuspectPickOffersSuspected,
+    /// A loop over the event group that is tested by a filter runs over every
+    /// member, ignoring the test (wrong, CR 603.2c, 608.2c).
+    EventGroupWhereIgnoresFilter,
+    /// "Choose one of them ..." leaves out the instruction that uses the chosen
+    /// creature card, so the token never becomes the copy (wrong, CR 608.2c).
+    OptionalPickBodyDropped,
+    /// "A copy of it" copies the ability's own source instead of the chosen
+    /// creature card (wrong, CR 707.2).
+    PickedCopyIsSource,
 }
 
 const MOVED_HOST: &str = "a-real-destroyed-equipment-is-read-as-it-was-last-attached";
@@ -272,6 +284,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::ControllerReadAfterControlChange, &["608.2h"], &[CONTROL_THEN_DRAW]),
     (M::MovedTargetReadAsTheOpRuns, &["608.2h"], &[MOVED_HOST, EXILER, LAST_POWER, LAST_CONTROLLER]),
     (M::MovedTargetReadAsTheOpRuns, &["608.2h"], BACK),
+    (
+        M::SuspectPickOffersSuspected,
+        &["608.2h"],
+        &["a-suspected-goat-does-not-offer-an-already-suspected-creature"],
+    ),
+    (
+        M::EventGroupWhereIgnoresFilter,
+        &["608.2h"],
+        &["a-suspected-goat-does-not-offer-an-already-suspected-creature"],
+    ),
+    (
+        M::OptionalPickBodyDropped,
+        &["707.2"],
+        &["a-real-planeswalker-copies-one-creature-card-of-the-exile-batch-onto-a-token"],
+    ),
+    (
+        M::PickedCopyIsSource,
+        &["707.2"],
+        &["a-real-planeswalker-copies-one-creature-card-of-the-exile-batch-onto-a-token"],
+    ),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
@@ -305,6 +337,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ExiledRestTopOfLibrary, "gx-compile::routine::mill_this_way"),
     (M::ControllerReadAfterControlChange, "gx-compile::routine::value"),
     (M::MovedTargetReadAsTheOpRuns, "gx-compile::routine::asof"),
+    (M::SuspectPickOffersSuspected, "gx-compile::routine::each_obj"),
+    (M::EventGroupWhereIgnoresFilter, "gx-compile::routine::each_obj"),
+    (M::OptionalPickBodyDropped, "gx-compile::routine::flow"),
+    (M::PickedCopyIsSource, "gx-compile::layout::copy"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -340,5 +376,9 @@ pub const fn toggle(m: M) -> &'static str {
         M::ExiledRestTopOfLibrary => "exiled-rest-top-of-library",
         M::ControllerReadAfterControlChange => "controller-read-after-control-change",
         M::MovedTargetReadAsTheOpRuns => "asof-moved-target-read-now",
+        M::SuspectPickOffersSuspected => "suspect-pick-offers-suspected",
+        M::EventGroupWhereIgnoresFilter => "event-group-where-ignores-filter",
+        M::OptionalPickBodyDropped => "optional-pick-body-dropped",
+        M::PickedCopyIsSource => "picked-copy-is-source",
     }
 }

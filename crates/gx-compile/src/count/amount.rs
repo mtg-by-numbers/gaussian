@@ -218,7 +218,7 @@ fn yards(who: &Who) -> Option<u64> {
     Some(match who.seats {
         // Who comes first is nothing to a number.
         Seats::All | Seats::AllFromYou | Seats::Voters => w,
-        Seats::Opponents => w | COUNT_OPPONENTS,
+        Seats::Opponents | Seats::OpponentsFromYou => w | COUNT_OPPONENTS,
     })
 }
 

@@ -15,6 +15,8 @@ use crate::json::Value;
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::again::TriggersAgain;
 use gx_ir::change::Change;
+use gx_ir::continuous::{Continuous, Duration};
+use gx_ir::effect::{Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation, Zone};
 use gx_ir::rule::Rule;
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
@@ -172,4 +174,43 @@ fn causes(c: &Value) -> Result<Vec<TriggerEvent>, Refusal> {
         return Err(shape("trigger rule causes that overlap"));
     }
     Ok(all)
+}
+
+/// A continuous effect that makes a triggered ability of its one target trigger an additional time
+/// while the source remains tapped (CR 603.2d, 611.2b): `CreateTriggerRule` with `rule`
+/// `TriggersAgain`, `abilities` `AbilityOf(SameObject(Target 0))`, and `duration` `WhileMatches
+/// { object: Source, filter: Tapped }`. Any other shape refuses by name.
+pub(super) fn effect(a: &Value) -> Result<Effect, Refusal> {
+    super::statics::check_keys(a, &["rule", "abilities", "duration"])?;
+    if a.get("rule").and_then(Value::str) != Some("TriggersAgain") {
+        return Err("TriggerRule::?".to_owned());
+    }
+    let d = a.get("duration").unwrap_or(&Value::Null);
+    if !super::effects::while_source_tapped(d) {
+        return Err(shape("trigger rule duration"));
+    }
+    let duration =
+        super::effects::while_duration(d).ok_or_else(|| shape("trigger rule duration"))?;
+    if duration != Duration::WhileSourceTapped {
+        return Err(shape("trigger rule duration"));
+    }
+    let ab = a
+        .get("abilities")
+        .ok_or_else(|| shape("trigger rule abilities"))?;
+    let same = sources(ab)?;
+    if same != Filter::SameObject(ObjRef::Target(0)) {
+        return Err(shape("trigger rule abilities"));
+    }
+    let x = TriggersAgain {
+        causes: Vec::new(),
+        sources: same,
+        never: false,
+        condition: None,
+        granted: false,
+    };
+    Ok(Effect::Continuous(Continuous {
+        duration,
+        changes: vec![Change::Rule(Box::new(Rule::TriggersAgain(Box::new(x))))],
+        on: Recipient::Target(0),
+    }))
 }

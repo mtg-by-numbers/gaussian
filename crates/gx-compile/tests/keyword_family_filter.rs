@@ -185,7 +185,8 @@ fn cycling_is_asked_of_what_moves_and_of_a_permitted_spell() {
 }
 
 /// The abilities an object has now are read at every site that reads its characteristics, a static's
-/// scope too; "double-faced" is not read of a permanent (CR 707.8a).
+/// scope too; "double-faced" is read of a permanent at a routine, where a token's faces are known
+/// by what made it and a melded permanent is not one (CR 707.8a, 712.1).
 #[test]
 fn abilities_now_are_read_where_the_object_is() {
     let st = Subtypes::default();
@@ -204,9 +205,14 @@ fn abilities_now_are_read_where_the_object_is() {
         assert_eq!(of(k, fills::COST).unwrap_err(), SITE);
     }
     of(KeywordFamily::DoubleFaced, fills::ROUTINE).expect("a card looked at");
+    let dfc = Filter::AllOf(vec![
+        Filter::HasFamily(KeywordFamily::DoubleFaced),
+        Filter::Zone(Zone::Battlefield),
+    ]);
+    compile_with(&dfc, Site::Other, &st, fills::ROUTINE).expect("a double-faced permanent");
     for fills in [fills::TARGET, fills::TRIGGER, fills::SCOPE] {
         let e = of(KeywordFamily::DoubleFaced, fills).unwrap_err();
-        assert_eq!(e, "engine:double-faced permanent");
+        assert_eq!(e, SITE);
     }
 }
 

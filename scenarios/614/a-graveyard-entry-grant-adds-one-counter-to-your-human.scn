@@ -1,0 +1,83 @@
+# A creature in its owner's graveyard gives each Human its owner controls one
+# more +1/+1 counter as it enters (CR 614.1c, 614.12, 113.6b). Its own card is
+# no Human, a non-Human gets none, a Human entering under another player gets
+# none, two copies give two, and the grant stops when the card leaves.
+scenario a-graveyard-entry-grant-adds-one-counter-to-your-human
+cites 614.1c 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag counters entry oracle multiplayer
+def "Stand-in Source" oracle 539be0f3-0863-4d44-87ee-5912dd003475
+def "Stand-in Soldier" oracle 17969b71-9612-45ff-b789-1c033f832154
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Mimic" oracle 42226b87-0746-4ebf-9fd0-108d508462af
+
+[setup]
+card p1 graveyard "Stand-in Source" as @s1
+card p1 graveyard "Stand-in Source" as @s2
+card p1 hand "Stand-in Soldier" as @h1
+card p1 hand "Stand-in Soldier" as @h2
+card p1 hand "Stand-in Bear" as @b
+card p1 hand "Stand-in Mimic" as @m
+card p1 hand "Stand-in Soldier" as @own
+card p2 hand "Stand-in Soldier" as @other
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @h1 p1 0
+
+[expect]
+counter @h1 +1/+1 2
+
+# A non-Human gets none.
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @b p1 0
+
+[expect]
+counter @b +1/+1 0
+
+# The grant works for who controls the entering Human, not who owns it.
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @other p2 0
+
+[expect]
+counter @other +1/+1 0
+
+# A creature entering as a Human copy is read as it would exist on the battlefield.
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @m p1 0
+p1 choose @h1
+
+[expect]
+subtype @m Human
+counter @m +1/+1 2
+
+# One copy left gives one counter.
+[actions]
+p1 op EXILE @s1
+p1 op PUT_ONTO_BATTLEFIELD @h2 p1 0
+
+[expect]
+counter @h2 +1/+1 1
+
+# Both sources are gone from p1's graveyard.
+[actions]
+p1 op EXILE @s2
+p1 op PUT_ONTO_BATTLEFIELD @own p1 0
+
+[expect]
+counter @own +1/+1 0
+
+# The source itself is no Human and gets no counter when it enters.
+[actions]
+p1 op MOVE @s1 battlefield
+
+[expect]
+zone @s1 battlefield
+counter @s1 +1/+1 0
