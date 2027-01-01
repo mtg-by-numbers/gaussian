@@ -9,7 +9,6 @@ source cr-rule 614.12
 seats 4
 format commander
 tag static entry turn loyalty oracle multiplayer
-engine-only "the permanent is put onto the battlefield by an op: how it enters is the fact, and casting it adds nothing"
 def "Stand-in fa43077b" oracle fa43077b-5d8b-4fb1-8dda-2a9185e6715e
 
 [setup]
