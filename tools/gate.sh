@@ -214,6 +214,22 @@ toolchain() {
 	rustc --version
 }
 
+# The report-only red-first run, capped at 60 s: it builds the tree with the production change taken out,
+# which alone could take minutes of a pull request's job. Cut short, it says so and passes; any other failure
+# stays one. It is stopped with TERM,
+# on which redfirst.py removes its scratch worktree.
+red_first_capped() {
+	local rc=0
+	timeout --signal=TERM --kill-after=10 60 "$@" || rc=$?
+	case $rc in
+	124 | 137)
+		echo "red-first: CUT SHORT after 60 s (report only): its notes on this change are incomplete"
+		return 0
+		;;
+	esac
+	return "$rc"
+}
+
 # [TIER=ratchet] [FG=1] step NAME CMD...: runs CMD, prints its tier and time. A timeout (exit 124,
 # or 137 or 143: killed) is recorded in TIMEOUTS (CMD may record the tests itself, one per line in
 # $TMO_FILE) and in the job summary, and the gate goes on; any other failure prints the verdict and
@@ -621,15 +637,15 @@ static_ci() {
 	# The queue's scope, intersection, shard and verdict logic (tools/ci), and the group script's deadline.
 	[ "$PR" != 1 ] || step pins python3 tools/ci/pins.py --base "$BASE"
 	# --strict only for the explicit hard tier: any other value, "report" included, never blocks.
-	local rf_strict=()
-	[ "${GX_RED_FIRST_TIER:-}" != hard ] || rf_strict=(--strict)
-	[ "$PR" != 1 ] || TIER=${GX_RED_FIRST_TIER:-report} step red-first python3 -I tools/ci/redfirst.py --base "$BASE" "${rf_strict[@]}"
+	local rf_strict=() rf_cap=(red_first_capped)
+	[ "${GX_RED_FIRST_TIER:-}" != hard ] || { rf_strict=(--strict) rf_cap=(); }
+	[ "$PR" != 1 ] || TIER=${GX_RED_FIRST_TIER:-report} step red-first "${rf_cap[@]}" python3 -I tools/ci/redfirst.py --base "$BASE" "${rf_strict[@]}"
 	step pins-tests python3 -m unittest tools/ci/test_pins.py tools/ci/test_pins_open.py
 	# The workflow files' structure (pins.yml, pages.yml, the plan job of gate.yml).
 	step workflows-tests python3 -m unittest tools/ci/test_workflows.py
 	# The auto-rebase script is retired (D29) and its workflows are gone: its test stays until the script goes.
 	step autorebase-tests python3 -m unittest tools/ci/test_autorebase.py
-	step ci-tests python3 -m unittest tools/ci/test_scope.py tools/ci/test_intersect.py tools/ci/test_shard.py tools/ci/test_verdict.py tools/ci/test_passed.py
+	step ci-tests python3 -m unittest tools/ci/test_scope.py tools/ci/test_intersect.py tools/ci/test_shard.py tools/ci/test_verdict.py tools/ci/test_passed.py tools/ci/test_gate.py
 }
 
 static_ci_more() {

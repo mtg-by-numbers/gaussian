@@ -35,6 +35,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 
@@ -589,6 +590,11 @@ def write_json(path, record, append=False):
             fh.write(json.dumps(record, indent=2, sort_keys=True) + "\n")
 
 
+def stop_on_term():
+    """TERM (the gate's 60 s cap) unwinds, so that the scratch worktree is removed."""
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--base", help="base commit SHA or ref to revert production files to")
@@ -628,4 +634,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    stop_on_term()
     sys.exit(main())
