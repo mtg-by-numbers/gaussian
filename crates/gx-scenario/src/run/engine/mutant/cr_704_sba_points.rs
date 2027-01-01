@@ -36,6 +36,8 @@ group! {
     LegendPendsThoughSpared,
     /// +1/+1 and -1/-1 counters stay side by side (CR 704.5q).
     OpposedCountersStay,
+    /// A legend that came back after a departure is not offered at the open choice (wrong, CR 704.5j, 800.4a).
+    LegendReturnedNotOffered,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -56,6 +58,7 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::LegendPendsThoughSpared, "legend-pends-though-spared"),
     (M::OpposedCountersStay, "opposed-counters-stay"),
+    (M::LegendReturnedNotOffered, "legend-returned-not-offered"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -140,4 +143,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-legend-rule-stops-applying-when-the-player-who-took-its-ban-leaves"],
     ),
     (M::OpposedCountersStay, &["704.5q"], &["counters-annihilate"]),
+    (
+        M::LegendReturnedNotOffered,
+        &["704.5j"],
+        &["a-legend-that-comes-back-is-offered-at-the-open-choice"],
+    ),
 ];
