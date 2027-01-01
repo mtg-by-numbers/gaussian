@@ -424,6 +424,14 @@ fn bottom_line(game: u32, k: u32, seat: u8, cards: &[u16]) -> Option<String> {
 // ---------------------------------------------------------------------------------------------
 // Options.
 
+/// The `x` of a `TARGET` that names the ability `serial` on the stack (CR 113, #7878): its place from the
+/// bottom over the abilities among `items`, each `(serial, is an ability)`, bottom first. `None` when no ability
+/// there has that serial.
+pub fn stack_ability_pos(items: impl Iterator<Item = (u32, bool)>, serial: u32) -> Option<u16> {
+    let pos = items.filter(|&(_, ability)| ability).position(|(s, _)| s == serial)?;
+    u16::try_from(pos).ok()
+}
+
 /// One option as a plain record. `kind` is a `canon::act` byte; `owner` is the owner seat of the object
 /// the flags describe (`target` for `TARGET` and `ATTACK`, else `source`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

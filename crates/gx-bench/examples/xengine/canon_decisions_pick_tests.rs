@@ -579,3 +579,43 @@ fn target_without_ref_outside_stack_stops_as_unencodable() {
     assert!(sess.encode_targets(&[tgt(ab.slot)]).is_none());
     assert!(sess.stopped);
 }
+
+/// `#7878` (CR 113.8): an ability has no owner, so the flags of a `TARGET` that
+/// names one carry its controller, the seat that put it on the stack.
+#[test]
+fn stack_ability_target_carries_its_controller() {
+    use gx_oracle::canon::target_ability_action;
+    use gx_state::event::{Event, EventKind as K, emit::emit};
+    use gx_state::journal::NoJournal;
+    use gx_state::store::ObjRef;
+
+    let (mut g, mut d, mut x) = (
+        Box::new(St::EMPTY),
+        Box::new(Dv::ZERO),
+        Box::new(Scratch::ZERO),
+    );
+    let setup = Event::new(K::GameSetup, 0).with_seat(0).with_c(4);
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &setup, &[]).expect("setup");
+    let slots: Vec<u16> = [1u8, 0]
+        .iter()
+        .enumerate()
+        .map(|(i, &seat)| {
+            let free = ObjRef {
+                slot: 100 + i as u16,
+                incarnation: 0,
+            };
+            let mut ev = Event::new(K::PushAbility, i as u16 + 1).with_seat(seat);
+            ev.a = free.to_u32();
+            let obj = emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]);
+            obj.expect("push").slot
+        })
+        .collect();
+
+    let book = StandInBook::new();
+    let mut sess = empty_session(&mut g, &mut d, &mut x, &book);
+    let tgt = |sl: u16| code(class::CHOOSE, OBJECT_BASE + u32::from(sl));
+    sess.encode_targets(&[tgt(slots[0]), tgt(slots[1])])
+        .expect("encodable");
+    assert_eq!(sess.cands[0].code, target_ability_action(0, Some(1)));
+    assert_eq!(sess.cands[1].code, target_ability_action(1, Some(0)));
+}

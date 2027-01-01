@@ -528,7 +528,11 @@ impl<P: Program> CanonSession<'_, P> {
                             );
                             return None;
                         };
-                        target_ability_action(pos, self.owner_of(sl))
+                        // An ability has no owner (CR 113.8): the flags
+                        // carry its controller.
+                        let slots = EmitStore::regions(self.g).slots;
+                        let by = slots.get(usize::from(sl)).map(|s| s.controller());
+                        target_ability_action(pos, by)
                     }
                 },
             };
