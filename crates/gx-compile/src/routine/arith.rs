@@ -510,6 +510,7 @@ pub(super) fn prop_code(p: Prop) -> u16 {
         Prop::Toughness => prop::TOUGHNESS,
         Prop::ManaValue => prop::MANA_VALUE,
         Prop::ColorCount => prop::COLOR_COUNT,
+        Prop::StationPower => prop::STATION_POWER,
     })
 }
 
@@ -1402,6 +1403,12 @@ fn performed(i: u8, t: &Text<'_>) -> Result<String, Refusal> {
 /// `JUMP_IF_NOT rT, #rec`; `GET rD, ctx.event_a, #p`; `JUMP #end`;
 /// `rec: LOAD rD, ctx.x` (CR 608.2h, 400.7j).
 fn paid_live(p: Prop, z: Zone, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    if p == Prop::StationPower && crate::toggle::on("station-paid-number-only") {
+        c.x = true;
+        let d = t.reg()?;
+        t.lines.push(format!("LOAD r{d}, ctx.x"));
+        return Ok(format!("r{d}"));
+    }
     let f = filter_ref(c, &Filter::Zone(z), t)?;
     let (live, d) = (t.reg()?, t.reg()?);
     c.x = true;

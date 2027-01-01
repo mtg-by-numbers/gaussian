@@ -82,6 +82,9 @@ pub(in crate::control) fn number<J: Journal, L: FullLog + ?Sized, G: GameStore, 
         pf::prop::MANA_VALUE => chars::get(&v, si).map_or(0, |e| {
             i16::try_from(u32::from(e.mana_value)).unwrap_or(i16::MAX)
         }),
+        pf::prop::STATION_POWER => {
+            crate::control::player_rules::station_power(cx.env.derive.prog, &*cx.g, &v, si)
+        }
         _ => chars::power(&v, si).unwrap_or(0),
     };
     // Engine point (CR 107.1b): wrong, a number below 0 is recorded as 0.

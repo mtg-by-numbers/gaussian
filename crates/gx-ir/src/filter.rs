@@ -314,6 +314,10 @@ pub enum Prop {
     /// How many colours the object is (CR 105.2, 202.2): 0 for a colourless
     /// one (CR 105.2c).
     ColorCount,
+    /// The number of counters a station cost puts on its permanent (CR 702.184a,
+    /// 702.184c): its toughness where a static rule makes it station by toughness,
+    /// else its power.
+    StationPower,
 }
 
 /// A quality chosen as a permanent enters that an object may have ([`Filter::ChosenQuality`]).

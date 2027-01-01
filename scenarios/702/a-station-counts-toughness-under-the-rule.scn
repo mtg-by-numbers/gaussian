@@ -1,0 +1,177 @@
+# A static rule makes each creature with toughness greater than its power
+# station permanents using its toughness rather than its power (CR 702.184a,
+# 702.184c). The number is the tapped creature's toughness where the rule holds
+# and its power where it does not; a creature that has left counts as it last
+# existed (CR 608.2h).
+scenario a-station-counts-toughness-under-the-rule
+cites 702.184a 702.184c 608.2h
+source cr-rule 702.184c
+seats 4
+format commander
+tag real rule station
+def "Stand-in A" oracle 981138d0-bf61-406a-85be-68cc5e58796c
+def "Stand-in B" oracle dfe8f77a-cc26-438b-92ae-2ca7a91f813b
+def "Stand-in C" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in D" oracle 8cadf9c0-9a63-4cde-a6be-0ae86890c831
+def "Stand-in E" oracle d96506b1-845d-4a9b-8414-456bb457d80f
+def "Stand-in H" oracle f8c2d9c5-6fe6-4698-9972-83cdd625d94b
+def "Stand-in F" oracle 59e7f2ae-4535-4191-98be-3e65b6b2befa
+
+[setup]
+card p1 battlefield "Stand-in A" as @w
+card p1 battlefield "Stand-in A" as @w2
+card p1 battlefield "Stand-in B" as @s
+card p1 battlefield "Stand-in D" as @g1
+card p1 battlefield "Stand-in C" as @g2
+card p1 battlefield "Stand-in C" as @g3
+card p1 battlefield "Stand-in D" as @g4
+card p1 battlefield "Stand-in D" as @g5
+card p1 battlefield "Stand-in D" as @g6
+card p1 battlefield "Stand-in D" as @g7
+card p2 battlefield "Stand-in C" as @ph
+card p1 hand "Stand-in E" as @e
+card p1 hand "Stand-in E" as @e2
+card p1 hand "Stand-in H" as @h
+card p1 hand "Stand-in F" as @f
+mana p1 {R}{R}{R}{R}{R}{R}{R}{W}{W}{W}{W}{W}{W}{W}{U}{U}{U}{U}{U}{U}{U}{B}{B}{B}{B}{B}{B}{B}{G}{G}{G}{G}{G}{G}{G}{10}{10}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+# Plain case: 2/3 taps for the station cost; toughness greater than power is three.
+[actions]
+p1 activate @s
+p1 choose @g1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+counter @s charge 3
+tapped @g1
+
+# Power equal to toughness when tapped, then toughness rises in response: at
+# resolution 3/8 is greater, so its toughness, eight, counts.
+[actions]
+p1 activate @s
+p1 choose @g2
+p1 cast @e target @g2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+counter @s charge 11
+tapped @g2
+power @g2 3
+toughness @g2 8
+
+# A creature that changes in response from 3/3 to 4/3: toughness is no longer
+# greater, so its power, four, counts.
+[actions]
+p1 activate @s
+p1 choose @g3
+p1 cast @h target @g3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+counter @s charge 15
+tapped @g3
+power @g3 4
+toughness @g3 3
+
+# The tapped creature is gone before the ability resolves: its last-known
+# 2/8 still has toughness greater than power, so its toughness, eight, counts.
+[actions]
+p1 activate @s
+p1 choose @g4
+p1 cast @e2 target @g4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @f target @g4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+counter @s charge 23
+zone @g4 graveyard
+
+# The tapped creature changes controller in response: it is no longer a
+# creature you control for the rule, so its power, three, counts.
+[actions]
+p1 op ADD_COUNTERS @g5 +1/+1 1
+p1 activate @s
+p1 choose @g5
+p1 op EXCHANGE_CONTROL @g5 @ph
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+counter @s charge 26
+controller @g5 p2
+tapped @g5
+
+# Two copies of the source: the rule changes the number once, four.
+[actions]
+p1 op ADD_COUNTERS @g6 +1/+1 1
+p1 activate @s
+p1 choose @g6
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+counter @s charge 30
+tapped @g6
+
+# The source leaves in response: at resolution the rule is not there, so the
+# tapped creature's power, three, counts.
+[actions]
+p1 op ADD_COUNTERS @g7 +1/+1 1
+p1 activate @s
+p1 choose @g7
+p1 op MOVE @w graveyard
+p1 op MOVE @w2 graveyard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+counter @s charge 33
+zone @w graveyard
+zone @w2 graveyard

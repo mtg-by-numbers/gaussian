@@ -1001,6 +1001,7 @@ pub(super) fn fold_where(
         Prop::Toughness => prop::TOUGHNESS,
         Prop::ManaValue => prop::MANA_VALUE,
         Prop::ColorCount => prop::COLOR_COUNT,
+        Prop::StationPower => prop::STATION_POWER,
     };
     let (seat, f) = &of_loops_player(f, t);
     let found = filter_ref(c, f, t)?;

@@ -646,6 +646,7 @@ pub(crate) fn eval_guards(
                     Prop::Toughness => prop::TOUGHNESS,
                     Prop::ManaValue => prop::MANA_VALUE,
                     Prop::ColorCount => prop::COLOR_COUNT,
+                    Prop::StationPower => prop::STATION_POWER,
                 },
                 cmp: *cmp,
                 rhs: super::arith::compared(*p, rhs, c, t)?,

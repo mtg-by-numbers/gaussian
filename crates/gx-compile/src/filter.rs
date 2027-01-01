@@ -266,6 +266,7 @@ fn prop_atom(p: Prop) -> Result<u8, Refusal> {
         Prop::ManaValue => atom::MANA_VALUE,
         // No filter atom reads a colour count (CR 105.2): a routine `GET` does.
         Prop::ColorCount => return Err("engine:colour count filter".into()),
+        Prop::StationPower => return Err("engine:station power filter".into()),
     })
 }
 
