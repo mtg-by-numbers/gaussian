@@ -882,12 +882,47 @@ fn body(ins: &[Value], e: &mut Entry) -> Result<(), Refusal> {
         match kind(op) {
             Some("ModifyEvent") => change(args(op).get("change"), e)?,
             Some("PayCost") => return Err(shape("enter payment")),
+            Some("LookAt") => look(args(op), e)?,
             Some("ChooseValue") => choice(args(op), e)?,
             Some("ChooseObjects") => return Err(shape("enter choice")),
             Some("Keyword") => day::action(args(op), e)?,
             other => return Err(format!("Operation::{}", other.unwrap_or("?"))),
         }
     }
+    Ok(())
+}
+
+/// The entry look of a `LookAt` operation's arguments `a` into `e` (CR 701.20e, 402.3, 614.1c):
+/// its controller looks at an opponent's hand, then chooses what the later `ChooseValue` asks.
+/// `a` names the controller as the looker and one card of one opponent's hand, all cards.
+fn look(a: &Value, e: &mut Entry) -> Result<(), Refusal> {
+    let refuse = || shape("enter look");
+    if a.get("player").and_then(kind) != Some("AbilityController") || e.choose.is_some() {
+        return Err(refuse());
+    }
+    let objs = a.get("objects").unwrap_or(&Value::Null);
+    let o = args(objs);
+    if kind(objs) != Some("Zone")
+        || !matches!(o.get("kind").and_then(Value::str), Some("Card" | "Any"))
+        || kind(o.get("filter").unwrap_or(&Value::Null)) != Some("Any")
+    {
+        return Err(refuse());
+    }
+    let scope = o.get("scope").unwrap_or(&Value::Null).get("Players");
+    let Some(p) = scope else { return Err(refuse()) };
+    if p.get("zone").and_then(Value::str) != Some("Hand") {
+        return Err(refuse());
+    }
+    let players = p.get("players").unwrap_or(&Value::Null);
+    if kind(players) != Some("One") || kind(args(players)) != Some("OneOf") {
+        return Err(refuse());
+    }
+    match super::filter::player_set(args(args(players))).map_err(|_| refuse())? {
+        gx_ir::filter::PlayerSet::Opponents(gx_ir::filter::PlayerRef::You) => {}
+        _ => return Err(refuse()),
+    }
+    e.choose = Some(gx_ir::enter::Choose::Opponent);
+    e.look_at_hand = true;
     Ok(())
 }
 

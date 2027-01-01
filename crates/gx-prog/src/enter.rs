@@ -376,6 +376,9 @@ pub mod flags {
     /// 702.30a): entering and a control change write the "echo due" mark
     /// (`gx_core::act::echo`) that `cond::ECHO` reads.
     pub const ECHO: u8 = 64;
+    /// As it enters, after choosing an opponent, its controller looks at that
+    /// opponent's hand before its other entry choice (CR 701.20e, 402.3, 614.1c).
+    pub const LOOK_AT_HAND: u8 = 128;
 }
 
 /// What a permanent has besides as it enters: an effect on it, for as long as it is there (CR 614.1c, 611.2a).

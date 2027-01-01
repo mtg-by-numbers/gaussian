@@ -368,6 +368,9 @@ pub struct Entry {
     pub either: Option<CounterChoice>,
     /// What its [`Choose::Devour`] sacrifices when that isn't creatures (devour [quality], CR 702.82c).
     pub devours: Option<Filter>,
+    /// As it enters, its controller first looks at an opponent's hand, then makes its entry choice
+    /// (CR 701.20e, 402.3, 614.1c).
+    pub look_at_hand: bool,
     /// These counters are put on it as it is turned face up (CR 708.11): not as it enters.
     pub turned_up: Vec<(Counter, Value)>,
     /// Copiable entry choice (or coin flip) setting base P/T and optional types/keywords

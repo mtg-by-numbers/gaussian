@@ -674,6 +674,20 @@ pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     }
     if link != READ_AHEAD_LINK {
         cx.set(at, 4, u64::from(link) | u64::from(value) << 16)?;
+        if link == crate::chosen::CHOSEN_PLAYER_LINK
+            && copy::entering_entry(cx, f, row)
+                .is_some_and(|e| e.flags & gx_prog::enter::flags::LOOK_AT_HAND != 0)
+            && let Some(viewer) = mark_seat(cx, f, row)
+            && usize::from(value) < cx.seats()
+        {
+            let owner = value as u8;
+            choose::library::look_at_zone(
+                cx,
+                viewer,
+                (owner, gx_state::zone::hand(usize::from(owner))),
+                usize::MAX,
+            )?;
+        }
         if matches!(
             link,
             crate::chosen::CHOSEN_TYPE_LINK | crate::chosen::CHOSEN_PLAYER_LINK
