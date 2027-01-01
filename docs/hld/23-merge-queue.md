@@ -325,7 +325,8 @@ ceiling in seconds, why).
 
 **Timeouts and retry.** A timeout is not a red test: when every failed step or test only timed
 out (exit 124, 137 or 143, or Bazel's `TIMEOUT`), the group goes on and ends
-`gate: TIMEOUT <what>`; any other failure ends `gate: FAIL`. Each job runs its group under
+`gate: TIMEOUT <what>`; any other failure ends `gate: FAIL`. A deadline in the test step names the
+tests then running and their age (`tools/ci/running.py`). Each job runs its group under
 `timeout --signal=TERM --kill-after=20 540`. `retry.yml` re-runs a gate run's failed jobs once
 when no failed job's log holds `gate: FAIL`, in the backstop run and the `pr` check alike (a
 second timeout fails it); never a `gate: FAIL`, a second attempt or a run a newer push replaced

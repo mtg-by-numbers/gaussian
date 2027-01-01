@@ -67,7 +67,7 @@ TMO_FILE=$PWD/.spike/gate-timeouts.$$
 SKIP_FILE=$PWD/.spike/gate-skip.$$
 : >"$TMO_FILE"
 : >"$SKIP_FILE"
-trap 'rm -f "$TMO_FILE" "$SKIP_FILE"' EXIT
+trap 'rm -f "$TMO_FILE" "$SKIP_FILE" "${RUNNING:-}" "${RUNNING:+$RUNNING.tmp}"' EXIT
 
 # The tracked files as the gate found them: one line for each that differs from HEAD, its content's hash
 # and its name, then git's own status. A step that writes a tracked file is a second definition of it,
@@ -113,6 +113,9 @@ fail() {
 }
 
 on_term() {
+	# Read before the step is stopped, which ends the tests.
+	local running=""
+	[ "$CUR_STEP" != bazel-test ] || running=$(cat "${RUNNING:-}" 2>/dev/null)
 	if [ -n "$CUR_PID" ]; then
 		pkill -TERM -P "$CUR_PID" 2>/dev/null
 		kill -TERM "$CUR_PID" 2>/dev/null
@@ -120,6 +123,12 @@ on_term() {
 	fi
 	[ ${#LANE_PIDS[@]} -eq 0 ] || lanes_stop
 	local what="${GROUP:-pull request set} deadline (in step ${CUR_STEP:-none})"
+	if [ -n "$running" ]; then
+		what="${GROUP:-pull request set} deadline (in step $CUR_STEP; running: $running)"
+		[ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "- timed out; still running: $running" >>"$GITHUB_STEP_SUMMARY"
+	elif [ "$CUR_STEP" = bazel-test ]; then
+		what="${GROUP:-pull request set} deadline (in step bazel-test; no test running: still building)"
+	fi
 	echo
 	echo "gate: total $((SECONDS - t_start))s"
 	echo "gate: TIMEOUT $what"
@@ -493,6 +502,8 @@ orch_tests() {
 # tests go into the timeout list and the step is a timeout, not a failure. TARGETS are the
 # patterns of this shard; GX_JOBS is the runner's core budget.
 BEP=$PWD/.spike/bazel-test.bep.json
+# The tests running now, kept by tools/ci/running.py while Bazel runs: on_term names them.
+RUNNING=$PWD/.spike/bazel-running.$$
 TARGETS=()
 bazel_test() {
 	local dir args=(test "--build_event_json_file=$BEP") rc t
@@ -506,8 +517,13 @@ bazel_test() {
 	fi
 	[ -z "${GX_JOBS:-}" ] || args+=("--jobs=$GX_JOBS" "--local_test_jobs=$GX_JOBS")
 	args+=(-- "${TARGETS[@]}")
+	python3 -I tools/ci/running.py watch "$RUNNING" "$PWD" >/dev/null 2>&1 &
+	local watcher=$!
 	.bin/bazelisk "${args[@]}"
 	rc=$?
+	kill "$watcher" 2>/dev/null
+	wait "$watcher" 2>/dev/null
+	rm -f "$RUNNING" "$RUNNING.tmp"
 	if [ "$rc" -eq 3 ] && t=$(python3 tools/static/test_times.py --timed-out "$BEP"); then
 		read -ra t <<<"$t"
 		printf '%s\n' "${t[@]}" >>"$TMO_FILE"
@@ -645,7 +661,7 @@ static_ci() {
 	step workflows-tests python3 -m unittest tools/ci/test_workflows.py
 	# The auto-rebase script is retired (D29) and its workflows are gone: its test stays until the script goes.
 	step autorebase-tests python3 -m unittest tools/ci/test_autorebase.py
-	step ci-tests python3 -m unittest tools/ci/test_scope.py tools/ci/test_intersect.py tools/ci/test_shard.py tools/ci/test_verdict.py tools/ci/test_passed.py tools/ci/test_gate.py
+	step ci-tests python3 -m unittest tools/ci/test_scope.py tools/ci/test_intersect.py tools/ci/test_shard.py tools/ci/test_verdict.py tools/ci/test_passed.py tools/ci/test_gate.py tools/ci/test_running.py
 }
 
 static_ci_more() {
