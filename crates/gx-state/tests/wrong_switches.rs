@@ -3,6 +3,8 @@
 //!
 //! Design: [16-scenarios.md](../../../docs/hld/16-scenarios.md).
 
+gx_alloc::install!();
+
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
