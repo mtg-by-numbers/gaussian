@@ -12,7 +12,7 @@
 //! These records share kicker's bits (`cast_flags` 0 to 9, CR 702.33d), but a
 //! spell that paid one is not a kicked spell: a face that prints one of them
 //! beside kicker, multikicker, entwine, buyback or the other one is refused
-//! ([`check_face`]), so the bits never mean two things on one face. Only a
+//! ([`kick_bits`](crate::lower::mech::kw3::kick_bits)), so the bits never mean two things on one face. Only a
 //! mana cost lowers; any other cost, an amount or a filter refuses
 //! `engine:mechanic <name>`.
 
@@ -25,37 +25,6 @@ use gx_ir::filter::{Filter, ObjRef, PlayerRef, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::tokens::{CopyExcept, CopyTokens};
 use gx_ir::value::Value as Num;
-
-/// The printed keyword at the head of the ability `a` (through its
-/// presentation wrapper): a mechanic's name, or a cost branch's keyword.
-fn name(a: &Value) -> Option<&str> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
-    let x = args(a);
-    match kind(a)? {
-        "Mechanic" => x.get("mechanic").and_then(Value::str),
-        "CostBranch" => x.get("keyword").and_then(Value::str),
-        _ => None,
-    }
-}
-
-/// CR 702.175a, 702.157a, 702.33d: refuses a face that prints offspring or
-/// squad beside any other keyword that holds kick bits, or both of them.
-pub fn check_face(abs: &[Value]) -> Result<(), Refusal> {
-    let names: Vec<&str> = abs.iter().filter_map(name).collect();
-    let own = |n: &str| matches!(n, "Offspring" | "Squad");
-    let Some(&first) = names.iter().find(|n| own(n)) else {
-        return Ok(());
-    };
-    let holds_kicks = |n: &str| matches!(n, "Kicker" | "Multikicker" | "Entwine" | "Buyback");
-    let owns = names.iter().filter(|n| own(n)).count();
-    if owns > 1 || names.iter().any(|n| holds_kicks(n)) {
-        return Err(format!("engine:mechanic {first}"));
-    }
-    Ok(())
-}
 
 /// The abilities of the printed mechanic `a` named `keyword`: the casting
 /// record of its cost (`multi` for squad's repeatable one) and the enters
@@ -125,6 +94,7 @@ fn enters(count: Num, except: CopyExcept) -> Ability {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lower::mech::kw3::kick_bits as check_face;
 
     fn mech(name: &str) -> String {
         format!(

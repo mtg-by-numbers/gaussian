@@ -13,52 +13,11 @@
 use crate::json::Value;
 use crate::lower::{Refusal, args, kind, null};
 use crate::toggle;
-use gx_ir::ability::{Ability, TriggerEvent};
+use gx_ir::ability::Ability;
 use gx_ir::casting::Casting;
-use gx_ir::effect::{Body, CopySpell, Effect};
-use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
-use gx_ir::flow::Cond;
 use gx_ir::value::Value as Num;
 
 const REFUSED: &str = "engine:mechanic Replicate";
-
-/// The printed keyword at the head of the ability `a`.
-fn name(a: &Value) -> Option<&str> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
-    let x = args(a);
-    match kind(a)? {
-        "Mechanic" => x.get("mechanic").and_then(Value::str),
-        "CostBranch" => x.get("keyword").and_then(Value::str),
-        _ => None,
-    }
-}
-
-/// Refuses a face that prints replicate twice or beside another keyword that
-/// holds kick bits.
-pub fn check_face(abs: &[Value]) -> Result<(), Refusal> {
-    let names: Vec<&str> = abs.iter().filter_map(name).collect();
-    let own = names.iter().filter(|n| **n == "Replicate").count();
-    let holds = |n: &&str| {
-        matches!(
-            *n,
-            "Kicker"
-                | "Multikicker"
-                | "Entwine"
-                | "Buyback"
-                | "Squad"
-                | "Offspring"
-                | "Casualty"
-                | "Bargain"
-        )
-    };
-    if own > 1 || (own == 1 && names.iter().any(holds)) {
-        return Err(REFUSED.to_owned());
-    }
-    Ok(())
-}
 
 /// The abilities a printed replicate ability `a` lowers to, or `None` when `a`
 /// is not one.
@@ -90,25 +49,5 @@ fn trigger() -> Ability {
     } else {
         Num::Kicks
     };
-    let mut effects = vec![Effect::Intervening(Cond::Kicked)];
-    if !toggle::on("replicate-never-copies") {
-        effects.push(Effect::CopySpell(Box::new(CopySpell {
-            spell: ObjRef::Source,
-            controller: PlayerRef::You,
-            times,
-            retarget: true,
-            except: gx_ir::tokens::CopyExcept::default(),
-        })));
-    }
-    Ability::Triggered {
-        event: TriggerEvent::Cast {
-            players: PlayerSet::One(PlayerRef::You),
-            spells: Filter::SameObject(ObjRef::Source),
-        },
-        body: Body {
-            targets: Vec::new(),
-            effects,
-            ..Default::default()
-        },
-    }
+    super::copy_on_cast(times, !toggle::on("replicate-never-copies"))
 }
