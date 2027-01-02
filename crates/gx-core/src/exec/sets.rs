@@ -870,6 +870,8 @@ impl Exec<'_> {
     /// For `Cause::Destroy`, only permanents on the battlefield that are not
     /// indestructible are staged (CR 701.8a, 702.12b); a phased-out member is
     /// staged for no cause at all (CR 702.26b).
+    /// Cards exiled in library order may be more than the staged rows hold: the set then keeps those that
+    /// don't fit and [`Self::move_rest`] moves them as more of the same event.
     pub(super) fn move_set<
         J: Journal,
         L: FullLog + ?Sized,
@@ -914,6 +916,7 @@ impl Exec<'_> {
         let n = g.regions().n;
         let destroy = cause == Cause::Destroy;
         let (mut si, mut k) = (0, 0u8);
+        let (mut left, mut more) = (self.room(down), false);
         while let Some(o) = if by_library {
             Self::library_member(g, reg, &mut si)
         } else {
@@ -936,6 +939,11 @@ impl Exec<'_> {
                                 || super::obj_ops::ceased(&at, s),
                         )
                     });
+            if left == 0 && by_library && zop as u8 == zone_code::EXILE {
+                more = true;
+                break;
+            }
+            left = left.saturating_sub(1);
             // CR 701.8a, 702.12b: only a non-indestructible permanent is destroyed.
             if destroy
                 && (zn != zone::battlefield(n) || self.indestructible(g, d, r.slot as usize, pc)?)
@@ -963,8 +971,8 @@ impl Exec<'_> {
                 self.flush_via::<J, L, G, C>(g, d, log, chance, pc)?;
             }
         }
-        // The register is cleared and collects the batch (02 algorithm).
-        for w in (0..t.len).step_by(8) {
+        // The register is cleared and collects the batch (02 algorithm); what has still to move stays in it.
+        for w in (0..if more { 0 } else { t.len }).step_by(8) {
             Self::put_word::<J, L, G>(g, d, log, reg + w, 0, pc)?;
         }
         // The batch `act` takes next is the header's `batch_next` (peeked).
@@ -983,7 +991,77 @@ impl Exec<'_> {
         // replacement that shuffles its object in draws from `chance`
         // (CR 614.6, 701.24a), as the one-object moves do.
         self.flush_via::<J, L, G, C>(g, d, log, chance, pc)?;
-        self.end_collect::<J, L, G>(g, d, log, zop, Self::imm(c), pc)
+        self.move_rest::<J, L, G, C>(g, d, log, chance, ins, pc)
+    }
+
+    /// The cards one batch of a `MOVE_SET` has room for: a card exiled face down takes three rows.
+    fn room(&self, down: bool) -> usize {
+        self.work.staged.len() / if down { 3 } else { 1 }
+    }
+
+    /// Ends the `MOVE_SET` `ins`, whose first batch is done: the members an exile had no room for are
+    /// still in their libraries, and go in further batches that keep the first one's id. They are one event
+    /// (CR 101.4, 608.2e): an ability that hears "one or more" of them is pending for that id already, and
+    /// the set tail collects by it. A suspension comes back here.
+    pub(super) fn move_rest<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: EmitStore + Source,
+        C: gx_state::rng::ChanceSource,
+    >(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        chance: &mut C,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let [a, b, c] = ins.args;
+        let (zop, cause) = (Self::imm(b), Self::imm(c));
+        // Only the exile of cards taken in library order splits.
+        if zop as u8 == zone_code::EXILE && (zop >> 8) as u8 & position::IN_LIBRARY_ORDER != 0 {
+            let (t, reg) = self.set_reg(g, a, pc, ins.op)?;
+            let (pos, _, down) = self.set_position(zop, pc, ins.op)?;
+            let room = self.room(down);
+            let n = g.regions().n;
+            let to = pack_dest(zone::exile(n), pos);
+            let why = Cause::from_u8(cause as u8).ok_or(ExecError::Operand { pc, op: ins.op })?;
+            // A card keeps its slot and its bit as it moves, so the set says how many there were at first: none is
+            // taken twice, whatever became of it on its way.
+            let all = Self::members(g, (t, reg), false);
+            while usize::from(self.iter) * room < all as usize {
+                let mut k = 0;
+                while self.staged < room * if down { 3 } else { 1 }
+                    && let Some(o) = Self::library_member(g, reg, &mut k)
+                {
+                    let r = ObjRef::from_u32(o);
+                    let owner =
+                        (g.regions().slots.get(usize::from(r.slot))).map_or(0, |s| s.owner());
+                    let ev = Event::zone_move(0, o, to, why);
+                    self.stage(
+                        ev.with_b(super::zone_move::shown(cause, zone::exile(n), n)),
+                        pc,
+                    )?;
+                    if down {
+                        self.stage_unseen(r, owner, pc)?;
+                    }
+                }
+                if self.staged == 0 {
+                    break;
+                }
+                let first = Self::word(g, t.at) >> (8 * set_tail::BATCH);
+                // Engine point (CR 101.4): wrong, the cards that had no room are exiled after the others.
+                if !gx_state::mutant::on("large-exile-is-many-events") {
+                    self.goes_on = Some(first as u16);
+                }
+                self.flush_via::<J, L, G, C>(g, d, log, chance, pc)?;
+            }
+        }
+        self.end_collect::<J, L, G>(g, d, log, zop, cause, pc)
     }
 
     /// Ends a `MOVE_SET`'s collect: `collect` back to none. For `Cause::Destroy`,

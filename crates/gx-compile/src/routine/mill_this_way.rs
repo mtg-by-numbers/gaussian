@@ -250,53 +250,30 @@ fn each_mill(
     Ok(())
 }
 
-/// One `MOVE_SET` batch of top-card exiles across all looped seats, or one per seat above `cap`.
-/// Face-down exile stages three events per card (`ZoneMove`, `TurnFaceDown`, `Conceal`).
+/// One `MOVE_SET` of top-card exiles across all looped seats, however many cards they are: the op itself
+/// carries one event over as many batches as its rows take (`gx-core::exec::sets`).
 fn each_exile_top(
     own: (u8, u16, Option<&Cond>, &Value),
     to: u16,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let cap = if to & super::library::EXILE_FACE_DOWN != 0 {
-        AT_ONCE / 3
-    } else {
-        AT_ONCE
-    };
     let all = sacrifice::free_set(t, "exile top")?;
     t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
     let tmp = sacrifice::free_set(t, "exile top")?;
     let exile = super::library::EXILE;
-    let act = |split: bool, c: &mut Compiled, t: &mut Text<'_>| {
-        own_loop(own, true, c, t, |s, n, _| {
-            let mut v = vec![format!("TAKE_TOP s{tmp}, r{s}, {n}")];
-            if split {
-                v.push(format!("MOVE_SET s{tmp}, #{to}, #{exile}"));
-            }
-            v.push(format!("SET_OP s{all}, s{tmp}, #2"));
-            Ok(v)
-        })?;
-        if !split {
-            t.lines.push(format!("MOVE_SET s{all}, #{to}, #{exile}"));
+    // Test-only wrong compile (CR 101.4): an event for each player.
+    let split = crate::toggle::on("each-player-exiles-in-turn");
+    own_loop(own, true, c, t, |s, n, _| {
+        let mut v = vec![format!("TAKE_TOP s{tmp}, r{s}, {n}")];
+        if split {
+            v.push(format!("MOVE_SET s{tmp}, #{to}, #{exile}"));
         }
-        Ok(())
-    };
-    let force = crate::toggle::on("each-player-exiles-in-turn");
-    if let Value::Fixed(k) = own.3 {
-        act(i64::from(*k) > cap || force, c, t)?;
-    } else {
-        let mark = t.next;
-        let few = t.reg()?;
-        t.lines.push(format!("LOAD r{few}, #1"));
-        own_loop(own, true, c, t, |_, n, t| {
-            let r = t.reg()?;
-            Ok(vec![
-                format!("LE r{r}, {n}, #{cap}"),
-                format!("MUL r{few}, r{few}, r{r}"),
-            ])
-        })?;
-        at_once_if_by(few, force, c, t, act)?;
-        t.release(mark, c);
+        v.push(format!("SET_OP s{all}, s{tmp}, #2"));
+        Ok(v)
+    })?;
+    if !split {
+        t.lines.push(format!("MOVE_SET s{all}, #{to}, #{exile}"));
     }
     results::leave(t, t.this_way.at, Place::Set(all));
     results::capture(all, true, t)?;
@@ -304,7 +281,7 @@ fn each_exile_top(
 }
 
 /// Scans every looped seat's library from the top (without moving cards) into one set, then moves
-/// all collected cards in one `MOVE_SET` batch (or one per seat above [`AT_ONCE`]).
+/// all collected cards in one `MOVE_SET` (cards put into graveyards: one per seat above [`AT_ONCE`]).
 fn each_until(
     (binding, code, only): (u8, u16, Option<&Cond>),
     stop: Result<&gx_ir::library::ExileStop, &Filter>,
@@ -369,21 +346,24 @@ fn each_until(
     let scanned = t.pc();
     fill(t, head, format!("FOR_EACH_SEAT r{s}, #{code}, #{scanned}"));
     t.release(mark, c);
-    let few = t.reg()?;
-    t.lines.push(format!("COUNT_SET r{few}, s{all}, #0"));
-    t.lines.push(format!("LE r{few}, r{few}, #{AT_ONCE}"));
     let force = crate::toggle::on("each-player-exiles-in-turn");
-    at_once_if_by(few, force, c, t, |split, c, t| {
-        if !split {
+    let act = |split: bool, c: &mut Compiled, t: &mut Text<'_>| {
+        if split {
+            split_move_by_owner((all, top), code, (to, cause), c, t)
+        } else {
             t.lines.push(format!("MOVE_SET s{all}, #{to}, #{cause}"));
-            return if exile {
-                super::linked::moved(all, to, t)
-            } else {
-                Ok(())
-            };
+            Ok(())
         }
-        split_move_by_owner((all, top), code, (to, cause, exile), c, t)
-    })?;
+    };
+    if exile {
+        act(force, c, t)?;
+        super::linked::moved(all, to, t)?;
+    } else {
+        let few = t.reg()?;
+        t.lines.push(format!("COUNT_SET r{few}, s{all}, #0"));
+        t.lines.push(format!("LE r{few}, r{few}, #{AT_ONCE}"));
+        at_once_if_by(few, force, c, t, act)?;
+    }
     t.release(mark, c);
     if exile && t.this_way.read() {
         results::leave(t, t.this_way.at, Place::Set(all));
@@ -396,19 +376,11 @@ fn each_until(
 fn split_move_by_owner(
     (all, tmp): (u8, u8),
     code: u16,
-    (to, cause, exile): (u16, u8, bool),
+    (to, cause): (u16, u8),
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let mark = t.next;
-    // A later instruction reads the cards as the objects they became (CR 400.7).
-    let gone = match exile && t.this_way.read() {
-        true => Some(sacrifice::free_set(t, "each player")?),
-        false => None,
-    };
-    if let Some(g) = gone {
-        t.lines.push(format!("SET_OP s{g}, s{g}, #0"));
-    }
     let (s, o, own) = (t.reg()?, t.reg()?, t.reg()?);
     let head = hole(t);
     t.lines.push(format!("SET_OP s{tmp}, s{tmp}, #0"));
@@ -423,19 +395,9 @@ fn split_move_by_owner(
     let move_at = t.pc();
     fill(t, in_head, format!("FOR_EACH_IN r{o}, s{all}, #{move_at}"));
     t.lines.push(format!("MOVE_SET s{tmp}, #{to}, #{cause}"));
-    if exile {
-        super::linked::moved(tmp, to, t)?;
-    }
-    if let Some(g) = gone {
-        t.lines.push(format!("SET_OP s{g}, s{tmp}, #2"));
-    }
     t.lines.push(format!("NEXT #{head}"));
     let out = t.pc();
     fill(t, head, format!("FOR_EACH_SEAT r{s}, #{code}, #{out}"));
-    if let Some(g) = gone {
-        t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
-        t.lines.push(format!("SET_OP s{all}, s{g}, #2"));
-    }
     t.release(mark, c);
     Ok(())
 }

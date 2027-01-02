@@ -1,14 +1,8 @@
 # CR 101.4, 406.1, 406.3 (#7901). A creature with Oracle id ad0db433 enters after being cast and
 # has each player exile all but the bottom six cards of their library face down.
-# Each of the 4 libraries has 33 cards (27 exiled per player, 108 cards exiled together — above
-# the 80-card combined cap and the 26-card per-player face-down cap, and below the 88-card library
-# size noted in #7901 as filling the undo store).
-# TODAY on d02952da1a, `each_exile_top` in `gx-compile::routine::mill_this_way` sees 27 > 26 and
-# falls back to one `MOVE_SET` batch per player (4 separate batches) instead of one event.
-# `gx-scenario` has `same-move-batch` but no `not same-move-batch` / `different-move-batch`
-# assertion today, so this board checks the cards exiled face down, final library counts, and
-# total move events that pass today; replace with `same-move-batch @f1 @f2 @f3 @f4` once #7901 is
-# fixed.
+# Each of the 4 libraries has 33 cards: 27 exiled per player, 108 together, more than the rows of
+# one staged batch hold (three for a card exiled face down). They are exiled at the same time, so the
+# first and the last card of every library share one event.
 scenario a-real-exile-more-than-80-cards-face-down-from-libraries
 cites 406.1
 source cr-rule 406.1
@@ -25,10 +19,18 @@ card p1 library "Card B" as @f1
 card p2 library "Card B" as @f2
 card p3 library "Card B" as @f3
 card p4 library "Card B" as @f4
-card p1 library "Filler Card" x 32
-card p2 library "Filler Card" x 32
-card p3 library "Filler Card" x 32
-card p4 library "Filler Card" x 32
+card p1 library "Filler Card" x 25
+card p1 library "Card B" as @l1
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 25
+card p2 library "Card B" as @l2
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 25
+card p3 library "Card B" as @l3
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 25
+card p4 library "Card B" as @l4
+card p4 library "Filler Card" x 6
 turn p1 main1
 priority p1
 
@@ -62,3 +64,4 @@ count p3 exile 27
 count p4 exile 27
 events ZoneMove 109
 events TurnFaceDown 108
+same-move-batch @f1 @l1 @f2 @l2 @f3 @l3 @f4 @l4

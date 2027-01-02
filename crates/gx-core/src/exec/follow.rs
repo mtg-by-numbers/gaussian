@@ -171,6 +171,7 @@ impl Exec<'_> {
             self.mark_arrivals(g);
         }
         let no_abilities = core::mem::take(&mut self.arrival_no_abilities);
+        let goes_on = self.goes_on.take();
         if self.staged == 0 {
             return Ok(());
         }
@@ -201,7 +202,7 @@ impl Exec<'_> {
             d,
             log,
             pcx,
-            (p, shuf, no_abilities),
+            (p, shuf, no_abilities, goes_on),
             obs,
         ) {
             Ok(crate::act::Acted::Done { result, .. }) => self.result = result,
