@@ -302,6 +302,17 @@ fn simple_event(v: &Value) -> Option<(Event, Option<Filt>)> {
     ok.then(|| Some((Event::Enters, Some(text::filt(p.get("objects")?)?))))?
 }
 
+/// A trigger on nothing but the card's own entering or death.
+pub(super) fn own_death(a: &Ab) -> bool {
+    a.kind == "Triggered"
+        && a.value.get("event").is_some_and(|v| {
+            let all = v.get("AnyOf").and_then(Value::arr);
+            let all = all.unwrap_or(std::slice::from_ref(v));
+            all.iter()
+                .all(|v| own_entry(v) || matches!(event(v), Some((Event::Dies, _))))
+        })
+}
+
 fn silent(e: Event, text: &Value, other: &Value) -> bool {
     let all = other
         .get("AnyOf")

@@ -68,6 +68,13 @@ fn process() -> (usize, usize) {
     (at, of)
 }
 
+/// The release for a full run's test, which is asked for by name: without it the test fails, since a
+/// skip would read as a pass.
+fn release() -> Corpus {
+    let there = Corpus::open().expect("release opens");
+    there.expect("a full proof run needs the card-data release (tools/cards/fetch.sh)")
+}
+
 fn check(
     p: &Proof,
     known: &[(&str, &str)],
@@ -112,10 +119,7 @@ fn prove(k: usize) {
     let (at, of) = process();
     let (p, (wname, floor, known)) = (&PROOFS[k], WANT[k]);
     assert_eq!((PROOFS.len(), p.name), (WANT.len(), wname));
-    let Some(corpus) = Corpus::open().expect("release opens") else {
-        say(&format!("{}: no .cards/oracle-grammar; skipped (no card played)", p.name));
-        return;
-    };
+    let corpus = release();
     let stock = Stock::new(&corpus).expect("the board's cards are in the release");
     let made = proof::cases_slice(p, &corpus, &stock, (at, of));
     for s in made.skips() {
@@ -177,10 +181,7 @@ fn still_shown(k: usize) {
     let (at, of) = process();
     let p = &PROOFS[k];
     let write = std::env::var_os("GX_SHOWN_WRITE");
-    let Some(corpus) = Corpus::open().expect("release opens") else {
-        say(&format!("{}: no .cards/oracle-grammar; skipped (no card played)", p.name));
-        return;
-    };
+    let corpus = release();
     let stock = Stock::new(&corpus).expect("the board's cards are in the release");
     let mut listed: BTreeMap<&str, u64> = SHOWN[k]
         .lines()
