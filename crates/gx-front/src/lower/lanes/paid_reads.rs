@@ -27,7 +27,7 @@ use crate::json::Value;
 use crate::lower::filter::cost_objects;
 use crate::lower::results;
 use crate::lower::thisway_lki::BEFORE;
-use crate::lower::{args, field, kind, node, obj, replace_nodes};
+use crate::lower::{any_node, args, field, kind, node, obj, replace_nodes};
 use gx_ir::ability::Ability;
 
 /// This lane's hooks: the rewrite.
@@ -98,15 +98,9 @@ fn all_taken(v: &Value) -> bool {
 
 /// Whether `v` holds a read of what a payment made as the ability resolves took.
 fn reads(v: &Value) -> bool {
-    match v {
-        Value::Arr(xs) => xs.iter().any(reads),
-        Value::Obj(m) => {
-            (kind(v) == Some("CostObjects")
-                && !field(field(args(v), "payment"), "Resolution").is_null())
-                || m.iter().any(|(_, x)| reads(x))
-        }
-        _ => false,
-    }
+    any_node(v, &|v| {
+        kind(v) == Some("CostObjects") && !field(field(args(v), "payment"), "Resolution").is_null()
+    })
 }
 
 /// Whether `v` holds a `Recorded { by: null, result: r }` for an optional single-object
@@ -139,16 +133,11 @@ fn has_move_part(inst: &Value) -> bool {
 }
 
 fn has_recorded(v: &Value, r: i64) -> bool {
-    match v {
-        Value::Arr(xs) => xs.iter().any(|x| has_recorded(x, r)),
-        Value::Obj(m) => {
-            (kind(v) == Some("Recorded")
-                && field(args(v), "result").int() == Some(r)
-                && field(args(v), "by").is_null())
-                || m.iter().any(|(_, x)| has_recorded(x, r))
-        }
-        _ => false,
-    }
+    any_node(v, &|v| {
+        kind(v) == Some("Recorded")
+            && field(args(v), "result").int() == Some(r)
+            && field(args(v), "by").is_null()
+    })
 }
 
 /// How the copy names what payment `r` took.

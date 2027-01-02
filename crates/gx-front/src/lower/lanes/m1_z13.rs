@@ -13,7 +13,7 @@
 //! outside a trigger`, as does a body that also tests the source by filter
 //! (the two would be confused).
 
-use super::super::{args, evsubj, flow, kind, shape};
+use super::super::{any_node, args, evsubj, flow, kind, shape};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::triggered as shared_triggered;
@@ -93,11 +93,7 @@ pub(super) fn map_members(v: &Value, f: impl Fn(&str, &Value) -> Value) -> Value
 
 /// Whether `v` contains a `Counters` filter node (read by `counter`).
 fn has_counters(v: &Value) -> bool {
-    match v {
-        Value::Arr(xs) => xs.iter().any(has_counters),
-        Value::Obj(m) => kind(v) == Some("Counters") || m.iter().any(|(_, x)| has_counters(x)),
-        _ => false,
-    }
+    any_node(v, &|v| kind(v) == Some("Counters"))
 }
 
 /// The `sources` filter of a combat damage event whose subject is its source

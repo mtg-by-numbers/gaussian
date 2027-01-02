@@ -46,7 +46,7 @@ use super::m1_thisway::{body_map_with, lowered_copy, with};
 use super::{Answer, Hooks, held_ref};
 use crate::json::Value;
 use crate::lower::results;
-use crate::lower::{Refusal, args, evsubj, kind, null, shape};
+use crate::lower::{Refusal, any_node, args, evsubj, kind, null, shape};
 use gx_ir::ability::{Ability, DelayedTrigger, Followed, Waits};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef};
@@ -512,22 +512,16 @@ fn made(c: &Value, ev: &Value, subject: Option<Followed>, next: bool, kept: Kept
 /// Whether the body `v` names a target of the creating ability and nothing else of it.
 fn only_targets(v: &Value) -> bool {
     fn other(v: &Value) -> bool {
-        match v {
-            Value::Arr(xs) => xs.iter().any(other),
-            Value::Obj(kv) => kind(v).is_some_and(|k| k != "Target" && OUTER.contains(&k)) || kv.iter().any(|(_, x)| other(x)),
-            _ => false,
-        }
+        any_node(v, &|v| {
+            kind(v).is_some_and(|k| k != "Target" && OUTER.contains(&k))
+        })
     }
     has_target(v) && !other(v)
 }
 
 /// Whether `v` names a target.
 fn has_target(v: &Value) -> bool {
-    match v {
-        Value::Arr(xs) => xs.iter().any(has_target),
-        Value::Obj(kv) => kind(v) == Some("Target") || kv.iter().any(|(_, x)| has_target(x)),
-        _ => false,
-    }
+    any_node(v, &|v| kind(v) == Some("Target"))
 }
 
 /// [`lower_immediate`] of `d`, whose `body` names something of the creating

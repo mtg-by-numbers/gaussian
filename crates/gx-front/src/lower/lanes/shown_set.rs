@@ -49,7 +49,8 @@ use crate::lower::results;
 use crate::lower::filter::{filter, number, player_ref, player_set, set as lower_set};
 use crate::lower::library::{look, look_read};
 use crate::lower::{
-    Refusal, args, field, holds, kind, node, null, replace_nodes, shape, try_replace_members,
+    Refusal, any_node, args, field, holds, kind, node, null, replace_nodes, shape,
+    try_replace_members,
 };
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Destination, Effect};
@@ -206,11 +207,7 @@ fn total_revealed(v: &Value, r: i64) -> Option<&Value> {
 
 /// Whether `v` names the result `r` anywhere.
 fn reads(v: &Value, r: i64) -> bool {
-    match v {
-        Value::Obj(m) => names(v, r) || m.iter().any(|(_, x)| reads(x, r)),
-        Value::Arr(xs) => xs.iter().any(|x| reads(x, r)),
-        _ => false,
-    }
+    any_node(v, &|v| names(v, r))
 }
 
 /// Whether `v` has a `ChooseObjects` among whose objects is the hand of `who`; `picking`:
@@ -231,18 +228,14 @@ fn picks_from(v: &Value, who: &Value, picking: bool) -> bool {
 
 /// Whether `v` has a union of the hand of `who` with another zone.
 fn beside_a_zone(v: &Value, who: &Value) -> bool {
-    let union = kind(v) == Some("Union")
-        && args(v).arr().is_some_and(|xs| {
-            let hand = |x: &Value| picks_from(x, who, true);
-            let other = |x: &Value| kind(x) == Some("Zone") && !hand(x);
-            xs.iter().any(hand) && xs.iter().any(other)
-        });
-    union
-        || match v {
-            Value::Obj(m) => m.iter().any(|(_, x)| beside_a_zone(x, who)),
-            Value::Arr(xs) => xs.iter().any(|x| beside_a_zone(x, who)),
-            _ => false,
-        }
+    any_node(v, &|v| {
+        kind(v) == Some("Union")
+            && args(v).arr().is_some_and(|xs| {
+                let hand = |x: &Value| picks_from(x, who, true);
+                let other = |x: &Value| kind(x) == Some("Zone") && !hand(x);
+                xs.iter().any(hand) && xs.iter().any(other)
+            })
+    })
 }
 
 /// Whether `v` has a `ChooseOne` one of whose ways picks from the hand of `who`.
@@ -450,20 +443,16 @@ fn look_source(ins: &[Value], j: usize, result: i64, a: &Value) -> Option<Source
 /// Whether `v` holds a choice by a player other than `looker` among the cards of result `r`, or
 /// their cut of the cards into piles.
 fn others_choose(v: &Value, r: i64, looker: &Value) -> bool {
-    let same = |k: &str| field(args(v), k) == looker;
-    let by_looker = match kind(v) {
-        Some("ChooseObjects") => same("player"),
-        Some("SeparatePiles") => same("separator"),
-        Some("Piles") => one(field(args(v), "actor")).as_ref() == Some(looker),
-        _ => true,
-    };
-    let theirs = !by_looker && reads(v, r);
-    theirs
-        || match v {
-            Value::Obj(m) => m.iter().any(|(_, x)| others_choose(x, r, looker)),
-            Value::Arr(xs) => xs.iter().any(|x| others_choose(x, r, looker)),
-            _ => false,
-        }
+    any_node(v, &|v| {
+        let same = |k: &str| field(args(v), k) == looker;
+        let by_looker = match kind(v) {
+            Some("ChooseObjects") => same("player"),
+            Some("SeparatePiles") => same("separator"),
+            Some("Piles") => one(field(args(v), "actor")).as_ref() == Some(looker),
+            _ => true,
+        };
+        !by_looker && reads(v, r)
+    })
 }
 
 /// Unpacks `Effect(InOrder([op0, op1, ...]))` when `op0` is `RevealFromHand` into separate
@@ -808,13 +797,10 @@ fn without(v: &Value, r: i64, arranged: &[(i64, i64)]) -> Option<(Value, i64)> {
 
 /// Whether `v` holds what the operation of result `t` moved, as it was before.
 fn excludes(v: &Value, t: i64) -> bool {
-    let before = kind(v) == Some("Transition") && crate::lower::before(args(v)) == Some(true);
-    (before && field(args(v), "result").int() == Some(t))
-        || match v {
-            Value::Obj(m) => m.iter().any(|(_, x)| excludes(x, t)),
-            Value::Arr(xs) => xs.iter().any(|x| excludes(x, t)),
-            _ => false,
-        }
+    any_node(v, &|v| {
+        let before = kind(v) == Some("Transition") && crate::lower::before(args(v)) == Some(true);
+        before && field(args(v), "result").int() == Some(t)
+    })
 }
 
 /// The copy of `v` with each outermost node that `new` answers for changed; `None` for no change.
@@ -1206,11 +1192,7 @@ fn is_earlier_revealed_set(v: &Value) -> bool {
 
 /// Whether `v` holds `Earlier { what: "Revealed", by: null }` anywhere.
 fn has_earlier_revealed(v: &Value) -> bool {
-    match v {
-        Value::Obj(m) => is_earlier_revealed_set(v) || m.iter().any(|(_, x)| has_earlier_revealed(x)),
-        Value::Arr(xs) => xs.iter().any(has_earlier_revealed),
-        _ => false,
-    }
+    any_node(v, &is_earlier_revealed_set)
 }
 
 /// `v` is `One(Query(0, Observed(r)))` after a single-card reveal.

@@ -18,7 +18,7 @@
 
 use super::filter::and;
 use super::lanes::m1_thisway::with;
-use super::{Refusal, args, field, kind, null, replace_nodes, shape};
+use super::{Refusal, any_node, args, field, kind, null, replace_nodes, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Effect, GrantPrice, KEPT, Pick, Share};
@@ -537,16 +537,6 @@ fn exile_joined(ins: &[Value], j: usize) -> Option<Vec<Value>> {
     );
     *cast = with(cast, "args", with(step, "operation", op));
     Some(out)
-}
-
-/// Whether `is` holds for `v` or a node in it.
-fn any_node(v: &Value, is: &dyn Fn(&Value) -> bool) -> bool {
-    is(v)
-        || match v {
-            Value::Obj(m) => m.iter().any(|(_, x)| any_node(x, is)),
-            Value::Arr(xs) => xs.iter().any(|x| any_node(x, is)),
-            _ => false,
-        }
 }
 
 /// `v` with each cast of the copies of result `n` made a cast over the cards of the `CopyCards`

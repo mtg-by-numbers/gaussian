@@ -34,7 +34,7 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::filter::{filter, number, player_ref, set as lower_set};
 use crate::lower::results;
-use crate::lower::{Refusal, args, field, is_you, kind, shape, try_replace_members};
+use crate::lower::{Refusal, any_node, args, field, is_you, kind, shape, try_replace_members};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
@@ -243,33 +243,19 @@ fn left(c: &Value) -> bool {
 }
 
 fn holds(v: &Value, k: &str) -> bool {
-    match v {
-        Value::Obj(m) => {
-            let hit = match kind(v) {
-                Some("Observed") if k == "Observed" => v.get(REVEALED).is_none(),
-                Some("Reveal") if k == "Reveal" => {
-                    let o = field(args(v), "objects");
-                    o.get(REVEALED).is_none() && !whole_hand(o)
-                }
-                Some(x) => x == k,
-                None => false,
-            };
-            hit || m.iter().any(|(_, x)| holds(x, k))
+    any_node(v, &|v| match kind(v) {
+        Some("Observed") if k == "Observed" => v.get(REVEALED).is_none(),
+        Some("Reveal") if k == "Reveal" => {
+            let o = field(args(v), "objects");
+            o.get(REVEALED).is_none() && !whole_hand(o)
         }
-        Value::Arr(xs) => xs.iter().any(|x| holds(x, k)),
-        _ => false,
-    }
+        Some(x) => x == k,
+        None => false,
+    })
 }
 
 fn mentions_obs(v: &Value, id: i64) -> bool {
-    match v {
-        Value::Obj(m) => {
-            (is_observed(v, id) && v.get(REVEALED).is_none())
-                || m.iter().any(|(_, x)| mentions_obs(x, id))
-        }
-        Value::Arr(xs) => xs.iter().any(|x| mentions_obs(x, id)),
-        _ => false,
-    }
+    any_node(v, &|v| is_observed(v, id) && v.get(REVEALED).is_none())
 }
 
 /// The effect index a marked node carries.
@@ -712,14 +698,9 @@ fn opt_wrap(op: Value, mut rest: Vec<Value>) -> Value {
 }
 
 fn has_earlier_revealed(v: &Value) -> bool {
-    match v {
-        Value::Obj(m) => {
-            (kind(v) == Some("Earlier") && field(args(v), "what").str() == Some("Revealed"))
-                || m.iter().any(|(_, x)| has_earlier_revealed(x))
-        }
-        Value::Arr(xs) => xs.iter().any(has_earlier_revealed),
-        _ => false,
-    }
+    any_node(v, &|v| {
+        kind(v) == Some("Earlier") && field(args(v), "what").str() == Some("Revealed")
+    })
 }
 
 fn top_card(inst: &Value, allow_unused: bool) -> Option<(&Value, &Value, i64)> {

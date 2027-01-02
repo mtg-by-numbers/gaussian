@@ -56,7 +56,7 @@ use super::m1_thisway::{Swap, body_map_with, modal_map, own_ins, with};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::ability as lower_ability;
-use crate::lower::{args, kind, shape, try_replace_members};
+use crate::lower::{any_node, args, kind, shape, try_replace_members};
 use gx_ir::ability::Ability;
 use gx_ir::filter::{ObjRef, ObjSet};
 
@@ -266,9 +266,9 @@ fn aura(a: &Value) -> Result<ObjRef, crate::lower::Refusal> {
 /// Whether `v` holds a `Result` after a move that no `became` member resolves,
 /// or (`to`, the zone the source left to) an event destination no mark names.
 fn refers(v: &Value, to: Leaves) -> bool {
-    match v {
-        Value::Obj(m) => {
-            (kind(v) == Some("Result")
+    any_node(v, &|v| {
+        matches!(v, Value::Obj(_))
+            && ((kind(v) == Some("Result")
                 && match args(v).get("phase").and_then(Value::str) {
                     Some("After") => {
                         v.get(BECAME).is_none()
@@ -281,12 +281,8 @@ fn refers(v: &Value, to: Leaves) -> bool {
                     }
                     _ => v.get(BEFORE).is_none(),
                 })
-                || to.is_some_and(|z| of_source(v, z.zone).is_some_and(|x| !marked(x)))
-                || m.iter().any(|(_, x)| refers(x, to))
-        }
-        Value::Arr(xs) => xs.iter().any(|x| refers(x, to)),
-        _ => false,
-    }
+                || to.is_some_and(|z| of_source(v, z.zone).is_some_and(|x| !marked(x))))
+    })
 }
 
 /// The zone the trigger's event moved an object to, and whether that object is

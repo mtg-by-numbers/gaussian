@@ -31,8 +31,8 @@ use crate::lower::filter::{filter, number, player_ref};
 use crate::lower::library::look::restrict_to_permanent;
 use crate::lower::library::{look_read, top_else};
 use crate::lower::{
-    Refusal, args, effect_op, empty, field, is_you, kind, null, obj, one_you, replace_members,
-    selected_id, shape,
+    Refusal, any_node, args, effect_op, empty, field, is_you, kind, null, obj, one_you,
+    replace_members, selected_id, shape,
 };
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Destination, Effect};
@@ -587,15 +587,11 @@ fn folded(ins: &[Value], at: usize) -> Option<usize> {
 /// Whether an instruction after the chain `ins[at..at + used]` reads what a move in it moved.
 fn read_later(ins: &[Value], at: usize, used: usize) -> bool {
     fn reads(v: &Value, moves: &[i64]) -> bool {
-        match v {
-            Value::Obj(m) => {
-                let of = matches!(kind(v), Some("Transition" | "TransitionWhere" | "Result"));
-                let r = args(v).get("result").and_then(Value::int).filter(|_| of);
-                r.is_some_and(|r| moves.contains(&r)) || m.iter().any(|(_, x)| reads(x, moves))
-            }
-            Value::Arr(xs) => xs.iter().any(|x| reads(x, moves)),
-            _ => false,
-        }
+        any_node(v, &|v| {
+            let of = matches!(kind(v), Some("Transition" | "TransitionWhere" | "Result"));
+            let r = args(v).get("result").and_then(Value::int).filter(|_| of);
+            r.is_some_and(|r| moves.contains(&r))
+        })
     }
     let (chain, later) = ins[at..].split_at(used);
     let moves: Vec<i64> = chain.iter().filter_map(|x| effect_op(x)?.0).collect();

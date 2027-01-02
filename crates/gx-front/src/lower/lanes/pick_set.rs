@@ -50,7 +50,7 @@ use crate::lower::players::vote::OBJECT;
 use crate::lower::result_set::kept::KEPT_ONE;
 use crate::lower::result_set::{CARDS, kept, player_cards};
 use crate::lower::{
-    Refusal, args, constant, field, kind, node, null, obj, replace_members, shape,
+    Refusal, any_node, args, constant, field, kind, node, null, obj, replace_members, shape,
 };
 use gx_ir::effect::{ChoosePile, Effect, KEPT, Pick, PickRule, Share};
 use gx_ir::filter::{Filter, ObjSet, PlayerSet, Prop, Zone};
@@ -909,12 +909,7 @@ fn known_place(rest: &[Value], there: &Value) -> bool {
 
 /// Whether an instruction in `v` moves something to the very place `there`.
 fn goes_to(v: &Value, there: &Value) -> bool {
-    (kind(v) == Some("Move") && field(args(v), "destination") == there)
-        || match v {
-            Value::Obj(m) => m.iter().any(|(_, x)| goes_to(x, there)),
-            Value::Arr(xs) => xs.iter().any(|x| goes_to(x, there)),
-            _ => false,
-        }
+    any_node(v, &|v| kind(v) == Some("Move") && field(args(v), "destination") == there)
 }
 
 /// The move in the second loop `v` over the players `each` who picked `r`, when each moves what they
@@ -1031,12 +1026,7 @@ fn permission(op: &Value) -> bool {
 
 /// Whether `v` names the player a loop is at.
 fn binds(v: &Value) -> bool {
-    kind(v) == Some("Bound")
-        || match v {
-            Value::Obj(m) => m.iter().any(|(_, x)| binds(x)),
-            Value::Arr(xs) => xs.iter().any(binds),
-            _ => false,
-        }
+    any_node(v, &|v| kind(v) == Some("Bound"))
 }
 
 /// A pick whose result the parser left unset is read only as "what this player chose"
@@ -1369,14 +1359,9 @@ fn constraint(c: &Value) -> Refusal {
 /// would get one counter in place of two (CR 101.4).
 /// Whether `v` contains a 2-object `pair_diff_prop` read of result `r`.
 fn has_pair_diff(v: &Value, r: i64) -> bool {
-    if kind(v) == Some("Maximum") && pair_diff_prop(args(v), r).is_some() {
-        return true;
-    }
-    match v {
-        Value::Obj(m) => m.iter().any(|(_, x)| has_pair_diff(x, r)),
-        Value::Arr(xs) => xs.iter().any(|x| has_pair_diff(x, r)),
-        _ => false,
-    }
+    any_node(v, &|v| {
+        kind(v) == Some("Maximum") && pair_diff_prop(args(v), r).is_some()
+    })
 }
 
 /// `Max(P(res[0]) - P(res[1]), P(res[1]) - P(res[0]))` over a 2-object pick: rewritten to
@@ -1434,14 +1419,9 @@ impl Reads<'_> {
 
 /// Whether `v` reads `Selected(r)` anywhere.
 fn reads_selected(v: &Value, r: i64) -> bool {
-    if kind(v) == Some("Selected") && args(v).int() == Some(r) {
-        return true;
-    }
-    match v {
-        Value::Obj(m) => m.iter().any(|(_, x)| reads_selected(x, r)),
-        Value::Arr(xs) => xs.iter().any(|x| reads_selected(x, r)),
-        _ => false,
-    }
+    any_node(v, &|v| {
+        kind(v) == Some("Selected") && args(v).int() == Some(r)
+    })
 }
 
 fn picked_counters(
@@ -1979,12 +1959,7 @@ fn by_number(v: &Value) -> bool {
 
 /// Whether the set `v` tests a card name.
 fn by_name(v: &Value) -> bool {
-    kind(v) == Some("Name")
-        || match v {
-            Value::Obj(m) => m.iter().any(|(_, x)| by_name(x)),
-            Value::Arr(xs) => xs.iter().any(by_name),
-            _ => false,
-        }
+    any_node(v, &|v| kind(v) == Some("Name"))
 }
 
 /// Whether `by` can see every object of `s` to pick among them: no library, and

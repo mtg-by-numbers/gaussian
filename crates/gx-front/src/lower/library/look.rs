@@ -18,7 +18,7 @@ use super::super::token_entry::defender_or_walker;
 use super::super::{Refusal, args, empty, kind, null, shape};
 use super::{bf_tapped, field, plain};
 use crate::json::Value;
-use crate::lower::{effect_op, is_you, selected_id};
+use crate::lower::{any_node, effect_op, is_you, selected_id};
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef};
 use gx_ir::library::{Chosen, Dest, Library};
@@ -240,20 +240,15 @@ pub(super) fn is_look_take(ins: &[Value], at: usize) -> bool {
 /// Whether `v` holds `Transition { Before, result: r }` anywhere, or, of a card `put` onto the
 /// battlefield, a read of the permanent it became.
 fn reads_take(v: &Value, r: i64, put: bool) -> bool {
-    match v {
-        Value::Obj(m) => {
-            let phase = field(args(v), "phase").str();
-            let read = match kind(v) {
-                Some("Transition") => phase == Some("Before") || put,
-                Some("Result") => put,
-                _ => false,
-            };
-            (read && field(args(v), "result").int() == Some(r))
-                || m.iter().any(|(_, x)| reads_take(x, r, put))
-        }
-        Value::Arr(xs) => xs.iter().any(|x| reads_take(x, r, put)),
-        _ => false,
-    }
+    any_node(v, &|v| {
+        let phase = field(args(v), "phase").str();
+        let read = match kind(v) {
+            Some("Transition") => phase == Some("Before") || put,
+            Some("Result") => put,
+            _ => false,
+        };
+        read && field(args(v), "result").int() == Some(r)
+    })
 }
 
 fn match_look_take<'a>(ins: &'a [Value], at: usize) -> Option<Match<'a>> {

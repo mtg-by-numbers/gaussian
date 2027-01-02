@@ -26,7 +26,7 @@
 use super::lanes::Answer;
 use super::lanes::m1_thisway::{exiles, lowered_copy};
 use super::thisway_lki::{moves_permanents, with_targets};
-use super::{args, kind};
+use super::{any_node, args, kind};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::filter::{Filter, Zone};
@@ -44,11 +44,7 @@ pub(super) fn ability(a: &Value) -> Answer<Ability> {
 
 /// Whether `v` holds a `TransitionWhere` anywhere.
 fn holds(v: &Value) -> bool {
-    match v {
-        Value::Obj(m) => kind(v) == Some("TransitionWhere") || m.iter().any(|(_, x)| holds(x)),
-        Value::Arr(xs) => xs.iter().any(holds),
-        _ => false,
-    }
+    any_node(v, &|v| kind(v) == Some("TransitionWhere"))
 }
 
 /// `v` with each arrival read in the plain form. `before` holds the

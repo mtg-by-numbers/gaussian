@@ -181,13 +181,20 @@ pub(crate) fn mechanic_named<'a>(a: &'a Value, name: &str) -> Option<&'a Value> 
     named.then_some(x)
 }
 
+/// Whether `is` holds of `v` or of a node anywhere in it: asked of a node before what it holds,
+/// members and elements in their order, ending at the first yes.
+pub(crate) fn any_node(v: &Value, is: &dyn Fn(&Value) -> bool) -> bool {
+    is(v)
+        || match v {
+            Value::Obj(m) => m.iter().any(|(_, x)| any_node(x, is)),
+            Value::Arr(xs) => xs.iter().any(|x| any_node(x, is)),
+            _ => false,
+        }
+}
+
 /// Whether a node of kind `k` is anywhere in `v`.
 pub(crate) fn holds(v: &Value, k: &str) -> bool {
-    match v {
-        Value::Arr(xs) => xs.iter().any(|x| holds(x, k)),
-        Value::Obj(m) => kind(v) == Some(k) || m.iter().any(|(_, x)| holds(x, k)),
-        _ => false,
-    }
+    any_node(v, &|v| kind(v) == Some(k))
 }
 
 /// The key of a one-entry object, and its value.

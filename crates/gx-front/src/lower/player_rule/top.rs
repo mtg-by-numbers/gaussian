@@ -41,7 +41,7 @@ use super::{named, only};
 use crate::json::Value;
 use crate::lower::lanes::m1_thisway::body_map_with;
 use crate::lower::lanes::{Answer, fold_credit, m1p_delayed};
-use crate::lower::{Refusal, args, kind, shape, try_replace_members};
+use crate::lower::{Refusal, any_node, args, kind, shape, try_replace_members};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Effect, GrantCount, GrantUntil, PlayTerms};
 use gx_ir::filter::PlayerRef;
@@ -480,15 +480,10 @@ fn plain(arrival: &Value) -> bool {
 
 /// Whether `v` holds a `Result` or `Transition` node of result `r`.
 pub(in crate::lower) fn mentions(v: &Value, r: i64) -> bool {
-    match v {
-        Value::Obj(m) => {
-            (matches!(kind(v), Some("Result" | "Transition"))
-                && args(v).get("result").and_then(Value::int) == Some(r))
-                || m.iter().any(|(_, x)| mentions(x, r))
-        }
-        Value::Arr(xs) => xs.iter().any(|x| mentions(x, r)),
-        _ => false,
-    }
+    any_node(v, &|v| {
+        matches!(kind(v), Some("Result" | "Transition"))
+            && args(v).get("result").and_then(Value::int) == Some(r)
+    })
 }
 
 /// The one instruction of [`OP`] for `top` and the effect `of` that gives the permission, `Null` for
