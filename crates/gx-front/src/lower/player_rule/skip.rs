@@ -18,7 +18,7 @@
 
 use super::subject;
 use crate::json::Value;
-use crate::lower::{args, kind};
+use crate::lower::{args, kind, only};
 use gx_ir::ability::{Repl, Step};
 use gx_ir::arith::Expr;
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, SeatDesignation};
@@ -34,14 +34,6 @@ fn unwrap_presentation(mut a: &Value) -> &Value {
         a = inner;
     }
     a
-}
-
-/// The one key of `v` and its value.
-fn only(v: &Value) -> Option<(&str, &Value)> {
-    match v.obj()? {
-        [(k, x)] => Some((k.as_str(), x)),
-        _ => None,
-    }
 }
 
 /// The beginning-phase step a `TurnSection` string names (CR 501-504).

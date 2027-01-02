@@ -25,7 +25,7 @@ use crate::json::Value;
 use crate::lower::effect_on::in_exile;
 use crate::lower::lanes::m1_thisway::with;
 use crate::lower::library::look_read::exiled_as;
-use crate::lower::{args, kind};
+use crate::lower::{args, kind, replace_nodes};
 
 /// A player who may look at the cards that the instruction with that result exiles.
 type Look<'a> = (&'a Value, &'a Value);
@@ -146,32 +146,27 @@ fn without<'a>(v: &'a Value, found: &mut Found<'a>) -> Value {
 /// `v` with the term `may_look` in each permission of a player over cards they may look at; `taken` are
 /// the looks that some permission has.
 fn granted(v: &Value, looks: &[Look<'_>], taken: &mut [bool]) -> Value {
-    if kind(v) == Some("CreateContinuousEffect")
-        && let Some(p) = permission(args(v))
-        && let Some(r) = p.get("cards").and_then(cards_of)
-        && let who = player(args(v))
-        && let Some(i) = looks.iter().position(|l| l.0 == r && Some(l.1) == who)
-    {
-        taken[i] = true;
-        let terms = match p.get("terms") {
-            Some(t @ Value::Obj(_)) => t.clone(),
-            _ => Value::Obj(Vec::new()),
-        };
-        let p = with(p, "terms", with(&terms, "may_look", Value::Bool(true)));
-        let rule = Value::Obj(vec![("PlayPermission".into(), p)]);
-        let change = args(v).get("changes").and_then(Value::arr);
-        let change = change.and_then(<[_]>::first).unwrap_or(&Value::Null);
-        let changes = Value::Arr(vec![with(change, "args", rule)]);
-        return with(v, "args", with(args(v), "changes", changes));
-    }
-    match v {
-        Value::Obj(m) => {
-            let new = m.iter().map(|(k, x)| (k.clone(), granted(x, looks, taken)));
-            Value::Obj(new.collect())
+    replace_nodes(v, &mut |v| {
+        if kind(v) == Some("CreateContinuousEffect")
+            && let Some(p) = permission(args(v))
+            && let Some(r) = p.get("cards").and_then(cards_of)
+            && let who = player(args(v))
+            && let Some(i) = looks.iter().position(|l| l.0 == r && Some(l.1) == who)
+        {
+            taken[i] = true;
+            let terms = match p.get("terms") {
+                Some(t @ Value::Obj(_)) => t.clone(),
+                _ => Value::Obj(Vec::new()),
+            };
+            let p = with(p, "terms", with(&terms, "may_look", Value::Bool(true)));
+            let rule = Value::Obj(vec![("PlayPermission".into(), p)]);
+            let change = args(v).get("changes").and_then(Value::arr);
+            let change = change.and_then(<[_]>::first).unwrap_or(&Value::Null);
+            let changes = Value::Arr(vec![with(change, "args", rule)]);
+            return Some(with(v, "args", with(args(v), "changes", changes)));
         }
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| granted(x, looks, taken)).collect()),
-        _ => v.clone(),
-    }
+        None
+    })
 }
 
 /// The ability `a` with each look as a term of the permission; `None` when it says none here, or one that no

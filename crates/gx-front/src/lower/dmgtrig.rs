@@ -18,7 +18,7 @@
 
 use super::filter::{filter, player_set};
 use super::flow::condition;
-use super::{Refusal, args, field, kind, shape};
+use super::{Refusal, args, field, kind, replace_nodes, shape};
 use crate::json::Value;
 use core::cell::Cell;
 use gx_ir::ability::{PlayerDeed, TriggerEvent};
@@ -398,21 +398,16 @@ fn to_any_player(
 
 /// `v` with the loop player numbered `n` read as the event's player.
 fn rebound(v: &Value, n: i64) -> Value {
-    match v {
-        Value::Obj(_)
-            if kind(v) == Some("Bound") && v.get("args").and_then(Value::int) == Some(n) =>
-        {
+    replace_nodes(v, &mut |v| {
+        (kind(v) == Some("Bound") && v.get("args").and_then(Value::int) == Some(n)).then(|| {
             // Wrong reading (scenario mutant): what the event's player is, is asked of you.
             let who = match crate::toggle::on("matched-player-is-you") {
                 true => "AbilityController",
                 false => "EventSubject",
             };
             Value::Obj(vec![("kind".into(), Value::Str(who.into()))])
-        }
-        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), rebound(x, n))).collect()),
-        Value::Arr(a) => Value::Arr(a.iter().map(|x| rebound(x, n)).collect()),
-        _ => v.clone(),
-    }
+        })
+    })
 }
 
 /// What one event of the damage `d` is when several sources deal damage, or several

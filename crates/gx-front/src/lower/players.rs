@@ -49,7 +49,7 @@ pub(in crate::lower) mod word;
 use super::filter::{and, filter, player_ref};
 use super::lanes::m1_thisway::with;
 use super::total_word::raw;
-use super::{Refusal, args, is_false, kind, shape};
+use super::{Refusal, args, is_false, kind, replace_nodes, shape};
 use crate::json::Value;
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Counter, Effect};
@@ -469,16 +469,7 @@ fn attacking(m: &Value, a: &Value) -> Option<Cond> {
 
 /// `v` with every member equal to `from` replaced by `to`.
 fn swap(v: &Value, from: &Value, to: &Value) -> Value {
-    match v {
-        _ if v == from => to.clone(),
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| swap(x, from, to)).collect()),
-        Value::Obj(kv) => Value::Obj(
-            kv.iter()
-                .map(|(k, x)| (k.clone(), swap(x, from, to)))
-                .collect(),
-        ),
-        _ => v.clone(),
-    }
+    replace_nodes(v, &mut |v| (v == from).then(|| to.clone()))
 }
 
 /// The operations [`by_each`] takes: each is done by one player to that player alone, so its

@@ -17,7 +17,7 @@
 use super::{Per, field};
 use crate::json::Value;
 use crate::lower::filter::filter;
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::{Refusal, args, kind, replace_nodes, shape};
 use gx_ir::filter::{Filter, ObjRef};
 
 /// A node `{kind: k, args: a}`, without `args` when there is none.
@@ -53,21 +53,12 @@ fn names(v: &Value, test: &dyn Fn(&Value) -> bool) -> bool {
 
 /// `v` with each node `map` answers for replaced.
 pub(in crate::lower) fn replaced(v: &Value, map: &dyn Fn(&Value) -> Option<Value>) -> Value {
-    if own_scope(v) {
-        return v.clone();
-    }
-    if let Some(x) = map(v) {
-        return x;
-    }
-    match v {
-        Value::Obj(m) => Value::Obj(
-            m.iter()
-                .map(|(k, x)| (k.clone(), replaced(x, map)))
-                .collect(),
-        ),
-        Value::Arr(a) => Value::Arr(a.iter().map(|x| replaced(x, map)).collect()),
-        _ => v.clone(),
-    }
+    replace_nodes(v, &mut |v| {
+        if own_scope(v) {
+            return Some(v.clone());
+        }
+        map(v)
+    })
 }
 
 /// `v` with its member `k` set to `x`.

@@ -23,7 +23,7 @@
 use super::super::filter::{comparison, player_ref, target_index};
 use super::{dealt, who};
 use crate::json::Value;
-use crate::lower::{Refusal, args, field as at, flow, kind, mostlife, shape};
+use crate::lower::{Refusal, args, field as at, flow, kind, mostlife, replace_nodes, shape};
 use gx_ir::arith::{DistinctProp, Expr, History};
 use gx_ir::effect::Players;
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
@@ -316,21 +316,14 @@ fn against(cond: &Value) -> Result<(PlayerRef, Value), Refusal> {
 
 /// `v` with the attacking player as the one bound by 0.
 pub(in crate::lower) fn with_attacker_bound(v: &Value) -> Value {
-    if kind(v) == Some("AttackingPlayer") {
-        return Value::Obj(vec![
-            ("args".to_owned(), Value::Int(0)),
-            ("kind".to_owned(), Value::Str("Bound".into())),
-        ]);
-    }
-    match v {
-        Value::Arr(a) => Value::Arr(a.iter().map(with_attacker_bound).collect()),
-        Value::Obj(m) => Value::Obj(
-            m.iter()
-                .map(|(k, x)| (k.clone(), with_attacker_bound(x)))
-                .collect(),
-        ),
-        other => other.clone(),
-    }
+    replace_nodes(v, &mut |v| {
+        (kind(v) == Some("AttackingPlayer")).then(|| {
+            Value::Obj(vec![
+                ("args".to_owned(), Value::Int(0)),
+                ("kind".to_owned(), Value::Str("Bound".into())),
+            ])
+        })
+    })
 }
 
 /// `v` with the controller in place of the event's player.

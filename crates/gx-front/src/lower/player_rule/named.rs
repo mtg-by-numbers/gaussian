@@ -49,7 +49,7 @@ use crate::lower::lanes::m1_thisway::with;
 use crate::lower::lanes::pick_set::{KEPT_SET, KEPT_WHERE};
 use crate::lower::library::look_read::exiled_as;
 use crate::lower::statics::check_keys;
-use crate::lower::{Refusal, args, kind, null, shape};
+use crate::lower::{Refusal, args, kind, null, replace_nodes, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Effect, GrantCount, GrantPrice, GrantUntil, PlayGrant, PlayTerms};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Relation};
@@ -283,16 +283,14 @@ fn shows_others(v: &Value) -> bool {
 
 /// `v` with each effect of cards exiled face down after a look without its leave to look.
 fn unlooked(v: &Value) -> Value {
-    if kind(v) == Some("CreateContinuousEffect")
-        && let Some(a) = without_look(args(v))
-    {
-        return with(v, "args", a);
-    }
-    match v {
-        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), unlooked(x))).collect()),
-        Value::Arr(xs) => Value::Arr(xs.iter().map(unlooked).collect()),
-        _ => v.clone(),
-    }
+    replace_nodes(v, &mut |v| {
+        if kind(v) == Some("CreateContinuousEffect")
+            && let Some(a) = without_look(args(v))
+        {
+            return Some(with(v, "args", a));
+        }
+        None
+    })
 }
 
 /// Whether `v` names a library, or the top cards of one.
@@ -412,27 +410,29 @@ pub(super) fn cards_of(cards: &Value) -> Option<&Value> {
 
 /// `v` with the cards of each permission over moved cards in the one form.
 fn one_form(v: &Value) -> Value {
-    if kind(v) == Some("PlayerRule")
-        && let Some(("PlayPermission", p)) = only(args(v))
-        && let Some(cards) = p.get("cards")
-        && let Some(set) = match moved(cards).filter(|_| either_zone(p)) {
-            Some(r) => args(&in_exile(r)).get("objects").cloned(),
-            None => cards_of(cards).map(in_exile),
+    replace_nodes(v, &mut |v| {
+        if kind(v) == Some("PlayerRule")
+            && let Some(("PlayPermission", p)) = only(args(v))
+            && let Some(cards) = p.get("cards")
+            && let Some(set) = match moved(cards).filter(|_| either_zone(p)) {
+                Some(r) => args(&in_exile(r)).get("objects").cloned(),
+                None => cards_of(cards).map(in_exile),
+            }
+            .or_else(|| (among_exiled(cards) || bound_card(cards)).then(|| cards.clone()))
+            .map(|set| match kind(&set) {
+                Some("InZone") => set,
+                _ => with(&set, AS_IT_IS, Value::Bool(true)),
+            })
+        {
+            let p = with(p, "cards", set);
+            return Some(with(
+                v,
+                "args",
+                Value::Obj(vec![("PlayPermission".into(), p)]),
+            ));
         }
-        .or_else(|| (among_exiled(cards) || bound_card(cards)).then(|| cards.clone()))
-        .map(|set| match kind(&set) {
-            Some("InZone") => set,
-            _ => with(&set, AS_IT_IS, Value::Bool(true)),
-        })
-    {
-        let p = with(p, "cards", set);
-        return with(v, "args", Value::Obj(vec![("PlayPermission".into(), p)]));
-    }
-    match v {
-        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), one_form(x))).collect()),
-        Value::Arr(xs) => Value::Arr(xs.iter().map(one_form).collect()),
-        _ => v.clone(),
-    }
+        None
+    })
 }
 
 /// Credits the cards of each permission of `v`, which the one form names another way.
@@ -1187,16 +1187,14 @@ fn as_permission(a: &Value) -> Option<Value> {
 
 /// `v` with each effect of [`as_permission`] as that permission.
 fn permissions(v: &Value) -> Value {
-    if kind(v) == Some("CreateContinuousEffect")
-        && let Some(a) = as_permission(args(v))
-    {
-        return with(v, "args", a);
-    }
-    match v {
-        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), permissions(x))).collect()),
-        Value::Arr(xs) => Value::Arr(xs.iter().map(permissions).collect()),
-        _ => v.clone(),
-    }
+    replace_nodes(v, &mut |v| {
+        if kind(v) == Some("CreateContinuousEffect")
+            && let Some(a) = as_permission(args(v))
+        {
+            return Some(with(v, "args", a));
+        }
+        None
+    })
 }
 /// The effect `a` whose permission [`from_source`] read as `p`: for the turn, and for what its source
 /// exiles while it lasts, so the set is not one locked as it begins (CR 611.2c).

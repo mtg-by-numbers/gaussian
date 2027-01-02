@@ -14,10 +14,10 @@
 //!
 //! Design: [601-602 casting and activating](../../../../../docs/rules/603-triggered-abilities.md).
 
-use crate::lower::total_word::{Allow, MAX_TARGETS, body_mut, field_mut, fixed_places, inner, node, raw};
+use crate::lower::total_word::{Allow, MAX_TARGETS, body_mut, field_mut, fixed_places, inner, raw};
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::shape;
+use crate::lower::{node, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::TargetRead;
 

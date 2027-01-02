@@ -17,9 +17,9 @@
 
 use super::ability::nest::if_still_there;
 use super::filter::{filter, number, player_set};
-use super::players::took::{node, obj};
+use super::players::took::obj;
 use super::total_word::field_mut;
-use super::{Refusal, field, shape};
+use super::{Refusal, field, node, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::discard::Discard;

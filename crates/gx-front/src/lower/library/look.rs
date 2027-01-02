@@ -18,6 +18,7 @@ use super::super::token_entry::defender_or_walker;
 use super::super::{Refusal, args, empty, kind, null, shape};
 use super::{bf_tapped, field, plain};
 use crate::json::Value;
+use crate::lower::{effect_op, is_you, selected_id};
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef};
 use gx_ir::library::{Chosen, Dest, Library};
@@ -56,20 +57,6 @@ enum Match<'a> {
     },
 }
 
-pub(super) fn effect_op(inst: &Value) -> Option<(Option<i64>, &str, &Value)> {
-    if kind(inst) != Some("Effect") {
-        return None;
-    }
-    let a = args(inst);
-    let res = a.get("result").and_then(Value::int);
-    let op = field(a, "operation");
-    Some((res, kind(op)?, args(op)))
-}
-
-pub(super) fn is_you(v: &Value) -> bool {
-    kind(v) == Some("AbilityController")
-}
-
 pub(super) fn const_i64(v: &Value) -> Option<i64> {
     (kind(v) == Some("Constant"))
         .then(|| args(v).int())
@@ -87,12 +74,6 @@ fn unwrap_in_library(v: &Value) -> &Value {
 fn is_observed(v: &Value, id: i64) -> bool {
     let inner = unwrap_in_library(v);
     kind(inner) == Some("Observed") && args(inner).int() == Some(id)
-}
-
-pub(super) fn selected_id(v: &Value) -> Option<i64> {
-    (kind(v) == Some("Selected"))
-        .then(|| args(v).int())
-        .flatten()
 }
 
 fn is_your_library(v: &Value) -> bool {

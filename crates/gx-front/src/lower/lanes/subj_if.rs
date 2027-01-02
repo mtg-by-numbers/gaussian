@@ -11,6 +11,7 @@
 //!
 //! [`super::m1_z13`] asks [`split`] from its hook and lowers the ability it returns.
 
+use crate::lower::node;
 use super::super::{args, kind};
 use super::Hooks;
 use super::m1_z13::map_members;
@@ -18,10 +19,6 @@ use crate::json::Value;
 
 /// No hook of its own: [`super::m1_z13`] calls [`split`].
 pub const HOOKS: Hooks = Hooks::NONE;
-
-fn node(k: &str, a: Value) -> Value {
-    Value::Obj(vec![("kind".into(), Value::Str(k.into())), ("args".into(), a)])
-}
 
 /// `f` and `g` as one filter.
 fn both(f: &Value, g: &Value) -> Value {

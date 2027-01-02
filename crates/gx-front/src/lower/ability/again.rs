@@ -15,7 +15,7 @@
 use super::{Ability, Effect, Refusal, Value, args, field, kind, number, shape};
 use crate::fields;
 use crate::lower::lanes::m1_thisway::with;
-use crate::lower::total_word::node;
+use crate::lower::{node, replace_nodes};
 
 /// An ability whose body is one process, lowered from a copy whose body is the instructions of the
 /// process, each `RepeatProcess` with its number; `None` for every other ability.
@@ -67,19 +67,14 @@ pub(super) fn effect(a: &Value) -> Result<Effect, Refusal> {
 }
 
 fn counted(v: &Value, times: &Value) -> Value {
-    match v {
-        _ if kind(v) == Some("RepeatProcess") => node(
-            "RepeatProcess",
-            with(&Value::Obj(Vec::new()), "times", times.clone()),
-        ),
-        Value::Obj(m) => Value::Obj(
-            m.iter()
-                .map(|(k, x)| (k.clone(), counted(x, times)))
-                .collect(),
-        ),
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| counted(x, times)).collect()),
-        _ => v.clone(),
-    }
+    replace_nodes(v, &mut |v| {
+        (kind(v) == Some("RepeatProcess")).then(|| {
+            node(
+                "RepeatProcess",
+                with(&Value::Obj(Vec::new()), "times", times.clone()),
+            )
+        })
+    })
 }
 
 /// Whether some part of `v`, or `v` itself, passes `test`.

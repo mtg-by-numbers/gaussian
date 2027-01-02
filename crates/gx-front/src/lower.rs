@@ -158,6 +158,101 @@ pub(crate) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
 
+/// The result number a `Selected` read names.
+pub(crate) fn selected_id(v: &Value) -> Option<i64> {
+    (kind(v) == Some("Selected"))
+        .then(|| args(v).int())
+        .flatten()
+}
+
+/// The ability `a` without the presentations around it.
+pub(crate) fn presented(mut a: &Value) -> &Value {
+    while kind(a) == Some("WithPresentation") {
+        a = field(args(a), "ability");
+    }
+    a
+}
+
+/// Whether a node of kind `k` is anywhere in `v`.
+pub(crate) fn holds(v: &Value, k: &str) -> bool {
+    match v {
+        Value::Arr(xs) => xs.iter().any(|x| holds(x, k)),
+        Value::Obj(m) => kind(v) == Some(k) || m.iter().any(|(_, x)| holds(x, k)),
+        _ => false,
+    }
+}
+
+/// The key of a one-entry object, and its value.
+pub(crate) fn only(v: &Value) -> Option<(&str, &Value)> {
+    match v.obj()? {
+        [(k, x)] => Some((k.as_str(), x)),
+        _ => None,
+    }
+}
+
+/// Whether the object `v` has exactly the members `want`, so that an unknown member refuses.
+pub(crate) fn keys(v: &Value, want: &[&str]) -> bool {
+    v.obj().is_some_and(|m| {
+        m.len() == want.len() && want.iter().all(|k| m.iter().any(|(n, _)| n == k))
+    })
+}
+
+/// Whether `v` is the one player who is the ability's controller.
+pub(crate) fn one_you(v: &Value) -> bool {
+    kind(v) == Some("One") && is_you(args(v))
+}
+
+/// Whether `v` is the ability's controller.
+pub(crate) fn is_you(v: &Value) -> bool {
+    kind(v) == Some("AbilityController")
+}
+
+/// An `Effect` instruction's `(result, operation kind, operation arguments)`.
+pub(crate) fn effect_op(inst: &Value) -> Option<(Option<i64>, &str, &Value)> {
+    if kind(inst) != Some("Effect") {
+        return None;
+    }
+    let a = args(inst);
+    let op = field(a, "operation");
+    Some((a.get("result").and_then(Value::int), kind(op)?, args(op)))
+}
+
+/// An object of raw card data with the members `members`, in that order.
+pub(crate) fn obj(members: Vec<(&str, Value)>) -> Value {
+    Value::Obj(
+        members
+            .into_iter()
+            .map(|(k, v)| (k.to_owned(), v))
+            .collect(),
+    )
+}
+
+/// `v` with every node `f` answers for replaced by its answer, the outermost first: what `f`
+/// puts in is not walked again, and a node it leaves is copied with its members walked. It
+/// records no read of its own.
+pub(crate) fn replace_nodes(v: &Value, f: &mut dyn FnMut(&Value) -> Option<Value>) -> Value {
+    if let Some(new) = f(v) {
+        return new;
+    }
+    match v {
+        Value::Obj(m) => Value::Obj(
+            m.iter()
+                .map(|(k, x)| (k.clone(), replace_nodes(x, f)))
+                .collect(),
+        ),
+        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| replace_nodes(x, f)).collect()),
+        _ => v.clone(),
+    }
+}
+
+/// A `{"kind": k, "args": a}` node of raw card data, in that order.
+pub(crate) fn node(k: &str, a: Value) -> Value {
+    Value::Obj(vec![
+        ("kind".into(), Value::Str(k.into())),
+        ("args".into(), a),
+    ])
+}
+
 /// The number `v` is, when it is a plain one (`Constant`, CR 107.1).
 pub(crate) fn constant(v: &Value) -> Option<i64> {
     (kind(v) == Some("Constant")).then(|| args(v).int())?

@@ -28,7 +28,7 @@
 
 use super::filter::player_set;
 use super::statics::check_keys;
-use super::{Refusal, args, field, kind, null, shape};
+use super::{Refusal, args, field, kind, null, only, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::casting::{AltCost, Casting};
@@ -37,14 +37,6 @@ use gx_ir::enter::Entry;
 use gx_ir::filter::{PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value as Num;
-
-/// The key of a one-entry object, and its value.
-fn only(v: &Value) -> Option<(&str, &Value)> {
-    match v.obj()? {
-        [(k, x)] => Some((k.as_str(), x)),
-        _ => None,
-    }
-}
 
 /// This family's one refusal: the permission is not the shape CR 601.3 gives
 /// a graveyard cast.
