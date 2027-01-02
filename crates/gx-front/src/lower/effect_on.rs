@@ -31,7 +31,7 @@ pub(super) mod resolves;
 
 use super::ability::ability as lower;
 use super::lanes::m1_thisway::{exiles, with};
-use super::{Refusal, args, kind, null, shape};
+use super::{Refusal, args, field, kind, null, shape};
 use crate::fields;
 use crate::json::Value;
 use gx_ir::ability::Ability;
@@ -40,10 +40,6 @@ use gx_ir::continuous::Duration;
 use gx_ir::effect::{Effect, ExiledGain};
 use gx_ir::filter::{ObjRef, ObjSet};
 use gx_ir::rule::Rule;
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 fn node(k: &str, a: Value) -> Value {
     Value::Obj(vec![

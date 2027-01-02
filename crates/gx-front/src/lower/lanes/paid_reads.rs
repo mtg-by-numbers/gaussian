@@ -22,13 +22,12 @@
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use super::m1_thisway::{EFFECT, Swap, body_map_with, lowered_copy, modal_map, with};
-use super::pay_by_doing::field;
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::filter::cost_objects;
 use crate::lower::results;
 use crate::lower::thisway_lki::BEFORE;
-use crate::lower::{args, kind};
+use crate::lower::{args, field, kind};
 use gx_ir::ability::Ability;
 
 /// This lane's hooks: the rewrite.

@@ -18,16 +18,12 @@ use super::Hooks;
 use crate::json::Value;
 use crate::lower::filter::set;
 use crate::lower::meld::into_name;
-use crate::lower::{Refusal, args, kind};
+use crate::lower::{Refusal, args, field, kind};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, ObjSet};
 
 /// No hook: `triple` is called from `ability::lane_pair`.
 pub const HOOKS: Hooks = Hooks::NONE;
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// An `Effect` instruction's `(result, operation kind, operation arguments)`.
 fn effect_op(inst: &Value) -> Option<(i64, &str, &Value)> {

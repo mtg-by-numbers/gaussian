@@ -5,6 +5,7 @@
 //! the action, not `TriggerEvent::OnceEachTurn`. Any other `PlayersDo` is for
 //! its reader to refuse.
 
+use crate::lower::field;
 use super::super::{args, kind, shape};
 use super::{Answer, Hooks};
 use crate::json::Value;
@@ -17,10 +18,6 @@ pub const HOOKS: Hooks = Hooks {
     triggered: Some(triggered),
     ..Hooks::NONE
 };
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 fn is_true(v: &Value) -> bool {
     matches!(v, Value::Bool(true))

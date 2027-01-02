@@ -12,7 +12,7 @@
 
 use crate::json::Value;
 use crate::lower::filter::{filter, set};
-use crate::lower::{Refusal, empty, kind, shape};
+use crate::lower::{Refusal, empty, field, kind, shape};
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::Destination;
 use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Zone};
@@ -27,10 +27,6 @@ pub(super) fn cost(c: &Value) -> Result<Cost, Refusal> {
             .map(|p| part(p).unwrap_or_else(|| crate::lower::ability::cost_part(p)))
             .collect::<Result<_, _>>()?,
     })
-}
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
 }
 
 fn is_x(c: &Value) -> bool {

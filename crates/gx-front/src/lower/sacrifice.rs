@@ -21,7 +21,7 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::filter::{number, player_set, set};
-use super::{Refusal, args, kind, shape};
+use super::{Refusal, args, field, kind, shape};
 use crate::json::Value;
 use gx_ir::effect::{Effect, KEPT, Pick};
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
@@ -39,10 +39,6 @@ const SAC_BINDING: u8 = 7;
 /// in the high byte of `CHOOSE_OBJ`'s seat operand, as an `i16` immediate.
 fn count_ok(n: Option<i64>) -> bool {
     n.is_some_and(|n| (1..=127).contains(&n))
-}
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
 }
 
 /// The effect an operation of kind `op_kind` with arguments `a` lowers to, or

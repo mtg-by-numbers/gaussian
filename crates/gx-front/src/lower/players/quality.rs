@@ -23,17 +23,13 @@
 use super::super::filter::{comparison, player_ref, target_index};
 use super::{dealt, who};
 use crate::json::Value;
-use crate::lower::{Refusal, args, flow, kind, mostlife, shape};
+use crate::lower::{Refusal, args, field as at, flow, kind, mostlife, shape};
 use gx_ir::arith::{DistinctProp, Expr, History};
 use gx_ir::effect::Players;
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::players::{Quality, Than};
 use gx_ir::value::{Cmp, Value as Num};
-
-fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// `ControlledBy(Matching(b, cond))` on a permanent filter: a controller who is a possible
 /// defending player (CR 506.2, 508.1b) or who controls at least/at most N battlefield permanents

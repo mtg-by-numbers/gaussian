@@ -144,7 +144,7 @@ use super::m1_thisway::with;
 use crate::json::Value;
 use crate::lower::ability::destination;
 use crate::lower::filter::{filter, number, player_ref, set};
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::{Refusal, args, field, kind, shape};
 use gx_ir::effect::{
     ChooseAct, ChooseActKind, ChooseKinds, ChooseRest, Effect, KindsChooser, RestChooser,
 };
@@ -155,10 +155,6 @@ pub const HOOKS: Hooks = Hooks::NONE;
 /// The result of an instruction nobody reads.
 const UNUSED: i64 = 4_294_967_295;
 const MAX_N: i64 = 127;
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 fn empty(v: Option<&Value>) -> bool {
     v.is_none_or(|x| matches!(x, Value::Null) || x.arr().is_some_and(<[Value]>::is_empty))

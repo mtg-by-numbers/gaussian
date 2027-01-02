@@ -13,18 +13,13 @@ mod skip;
 mod time_travel;
 
 use super::filter::{filter, number, obj_ref, player_ref, player_set, set, set_list};
-use super::{Refusal, args, kind, shape};
+use super::{Refusal, args, field, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::{DelayedTrigger, Followed, TriggerEvent};
 use gx_ir::effect::{Effect, KeywordAct, ManifestKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::flow::{Cond, DayNight};
 use gx_ir::library::{Chosen, Dest, FaceDown, Library, Turned};
-
-/// The member `k` of an object, or null.
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// Lowers `KeywordAction::Connive` (CR 701.50a): the one permanent named
 /// connives, and the actor is that object's controller. A count is a number

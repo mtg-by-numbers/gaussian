@@ -14,14 +14,10 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Refusal, args, counter, filter, kind, shape};
+use super::{Refusal, args, counter, field, filter, kind, shape};
 use crate::json::Value;
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
 use gx_ir::put_counters::{CounterChange, PutCounters, Putter};
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// The replacement of event `ev` (a `Counters`) by the body of `x`.
 pub(super) fn repl(ev: &Value, x: &Value) -> Result<PutCounters, Refusal> {

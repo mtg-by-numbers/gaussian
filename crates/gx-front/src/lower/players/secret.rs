@@ -22,7 +22,7 @@
 use super::raw;
 use crate::json::Value;
 use crate::lower::filter::{player_ref, player_set};
-use crate::lower::{Refusal, args, kind, shape, statics::is_inert};
+use crate::lower::{Refusal, args, field as at, kind, shape, statics::is_inert};
 use gx_ir::arith::Expr;
 use gx_ir::effect::Effect;
 use gx_ir::filter::PlayerSet;
@@ -41,10 +41,6 @@ pub(super) const FOR_PLAYER: &str = "TimesChosenFor";
 
 /// The largest number a question offers: `gx_prog::op::ANY_MOST`, which this crate can't name.
 const MOST: u8 = 250;
-
-fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// The step the operation `k` with arguments `a` is; `None` for no secret choice.
 pub(in crate::lower) fn effect(k: &str, a: &Value) -> Option<Result<Effect, Refusal>> {

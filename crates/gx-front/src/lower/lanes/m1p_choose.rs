@@ -30,7 +30,7 @@ use crate::json::Value;
 use crate::lower::ability::{destination, trigger_has_lead};
 use crate::lower::results;
 use crate::lower::filter::set;
-use crate::lower::{Refusal, args, kind, null, shape};
+use crate::lower::{Refusal, args, field, kind, null, shape};
 use gx_ir::ability::Ability;
 use gx_ir::discard::Discard;
 use gx_ir::effect::Effect;
@@ -51,10 +51,6 @@ const CHOOSE_ACT: &str = "M1pChooseAct";
 const EFFECT: &str = "effect";
 /// Highest finite "up to" count `CHOOSE_OBJS` takes (`255` is `AnyNumber`).
 const MAX_UPTO: i64 = 254;
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 fn empty(v: Option<&Value>) -> bool {
     v.is_none_or(|x| matches!(x, Value::Null) || x.arr().is_some_and(<[Value]>::is_empty))

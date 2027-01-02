@@ -26,12 +26,8 @@
 use crate::json::Value;
 use crate::lower::ability::instructions;
 use crate::lower::statics::check_keys;
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::{Refusal, args, field, kind, shape};
 use gx_ir::effect::Effect;
-
-pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 pub(in crate::lower) fn obj(members: &[(&str, Value)]) -> Value {
     Value::Obj(

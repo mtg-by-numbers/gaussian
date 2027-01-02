@@ -17,7 +17,7 @@
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::ability as lower_ability;
-use crate::lower::{args, empty, kind};
+use crate::lower::{args, empty, field, kind};
 use gx_ir::ability::Ability;
 
 /// This lane's hooks.
@@ -25,10 +25,6 @@ pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
     ..Hooks::NONE
 };
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 fn obj(members: Vec<(&str, Value)>) -> Value {
     Value::Obj(members.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())

@@ -21,15 +21,11 @@ use super::Hooks;
 use crate::json::Value;
 use crate::lower::ability::effects_of;
 use crate::lower::filter::set;
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::{Refusal, args, field as at, kind, shape};
 use gx_ir::effect::Effect;
 
 /// This lane's hooks: none.
 pub const HOOKS: Hooks = Hooks::NONE;
-
-fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// Which second instruction reads the set again.
 #[derive(Clone, Copy, PartialEq)]

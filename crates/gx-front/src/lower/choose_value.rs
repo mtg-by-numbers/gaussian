@@ -23,15 +23,11 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
 
 use super::players::chosen::keep;
-use super::{Refusal, args, kind, shape};
+use super::{Refusal, args, field as at, kind, shape};
 use crate::json::Value;
 use gx_ir::effect::{Effect, KeptChoice};
 use gx_ir::enter::{CardNames, Choose};
 use gx_ir::filter::{CardType, PlayerRef, Supertype};
-
-fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// The value the `ChooseValue` arguments `a` have the controller choose (module docs).
 pub(super) fn one(a: &Value) -> Result<Choose, Refusal> {

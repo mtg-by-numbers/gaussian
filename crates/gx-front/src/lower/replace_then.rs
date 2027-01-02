@@ -14,14 +14,10 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::dmgtrig::by_hit;
-use super::{Refusal, args, filter, kind, replace, shape};
+use super::{Refusal, args, field, filter, kind, replace, shape};
 use crate::json::Value;
 use gx_ir::ability::{DamageClass, DamageThen, Repl};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
-
-pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// Which damage an instruction after a prevention counts (CR 615.5, 615.12).
 #[derive(Clone, Copy, PartialEq, Eq)]

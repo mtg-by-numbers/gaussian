@@ -39,10 +39,10 @@
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
 use super::chosen::UNUSED;
-use super::took::{bind_as, field, has_kind, node, obj, set_field};
+use super::took::{bind_as, has_kind, node, obj, set_field};
 use crate::json::Value;
 use crate::lower::lanes::m1_thisway::lowered_copy;
-use crate::lower::{Refusal, args, kind};
+use crate::lower::{Refusal, args, field, kind};
 use gx_ir::ability::Ability;
 
 /// The first word's bound number; the release counts its own from 0.

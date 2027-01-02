@@ -38,11 +38,7 @@ use crate::json::Value;
 use crate::lower::filter::cost_objects;
 use crate::lower::lanes::m1_thisway::with;
 use crate::lower::lanes::m1p_delayed;
-use crate::lower::{args, kind};
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
+use crate::lower::{args, field, kind};
 
 fn obj(members: Vec<(&str, Value)>) -> Value {
     let own = |(k, v): (&str, Value)| (k.to_owned(), v);

@@ -153,6 +153,11 @@ pub(crate) fn args(v: &Value) -> &Value {
     v.get("args").unwrap_or(&Value::Null)
 }
 
+/// The member `k` of the object `v`, null when it is absent.
+pub(crate) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
+    v.get(k).unwrap_or(&Value::Null)
+}
+
 /// The number `v` is, when it is a plain one (`Constant`, CR 107.1).
 pub(crate) fn constant(v: &Value) -> Option<i64> {
     (kind(v) == Some("Constant")).then(|| args(v).int())?
