@@ -1,0 +1,80 @@
+# A craft "with four or more" is not offered with three such cards in the graveyard, and with five four or
+# five are announced (CR 601.2b, 702.167a). The back face takes one of the exiled cards at random and its
+# controller may cast it for nothing (CR 702.167c, 118.9): the card that did not pay is none of them.
+scenario a-real-artifact-casts-one-of-the-spells-exiled-to-craft-it-at-random
+cites 702.167a 702.167c
+source cr-rule 702.167a
+seats 4
+format commander
+tag keyword cost zone x random cast oracle multiplayer
+def "Stand-in Engine" oracle e17d8c0e-16e7-477b-830d-0818cedcb354
+def "Two Bulls" oracle 0c8ab7bf-7b6a-4a34-b988-9f3f4d84a9ea
+def "Hot Rain" oracle 041e2a01-3652-46c1-a9d1-d38ae7ee0551
+def "Hot Sand" oracle 230bf3a4-68a8-4553-b8d7-ad340cbd7371
+def "Small Quake" oracle 10c0f705-4c23-4761-afa9-4a29cf90e8ae
+def "Plain Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Stand-in Engine" as @engine
+card p1 graveyard "Two Bulls" as @bulls
+card p1 graveyard "Hot Rain" as @rain
+card p1 graveyard "Hot Sand" as @sand
+card p1 graveyard "Small Quake" as @quake
+card p1 graveyard "Hot Rain" as @spare
+card p1 graveyard "Plain Giant" as @giant
+card p2 battlefield "Stand-in Engine" as @few
+card p2 graveyard "Hot Rain" x 3
+tape pick 4 0
+mana p1 {3}{R}{R}{1}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @engine ability 1
+
+[expect]
+not-offered mode 3
+offered mode 4
+offered mode 5
+not-offered mode 6
+
+[actions]
+p1 choose 4
+
+[expect]
+not-offered choose @giant
+
+[actions]
+p1 choose @bulls
+p1 choose @rain
+p1 choose @sand
+p1 choose @quake
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+back-face-up @engine
+zone @spare graveyard
+
+[actions]
+p1 activate @engine ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bulls graveyard
+count p1 battlefield 3
+tape-empty

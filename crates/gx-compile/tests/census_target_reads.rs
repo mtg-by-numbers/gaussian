@@ -862,7 +862,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             gx_ir::effect::KeywordAct::Suspect(s)
             | gx_ir::effect::KeywordAct::TurnFaceUp(s)
             | gx_ir::effect::KeywordAct::Unattach(s)
-            | gx_ir::effect::KeywordAct::BecomeSaddled(s)
+            | gx_ir::effect::KeywordAct::Become(_, s)
             | gx_ir::effect::KeywordAct::BecomeBlocked(s)
             | gx_ir::effect::KeywordAct::Unsuspect(s)
             | gx_ir::effect::KeywordAct::PhaseOut(s)

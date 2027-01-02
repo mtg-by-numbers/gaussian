@@ -1,0 +1,33 @@
+# CR 601.2f: a flashback cost of {3}{U} is {1}{U} for p1 with the bear. A spell for {2}{U} in the hand costs as much as ever.
+scenario a-real-bear-takes-two-off-a-spell-from-the-graveyard-and-none-from-the-hand
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag costs keyword flashback graveyard oracle multiplayer
+def "Sly Bear" oracle 3ca32660-bf5f-4398-bef6-a0ec8bc767cf
+def "Mirror Rite" oracle 5c68853e-4fb8-465e-b262-e6dbaf972533
+def "Lock Picker" oracle e6e4ad3c-079d-429b-9f29-b9e42a1a236f
+
+[setup]
+card p1 battlefield "Sly Bear" as @d
+card p1 graveyard "Mirror Rite" as @a
+card p1 hand "Lock Picker" as @g
+mana p1 {1}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @a as flashback
+not-offered cast @g
+
+[actions]
+p1 cast @a as flashback target @d
+
+[expect]
+zone @a stack
+pool p1 0

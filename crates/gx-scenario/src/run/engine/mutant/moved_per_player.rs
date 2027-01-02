@@ -56,6 +56,8 @@ group! {
     KeptPlayersAreAll,
     /// An amount over several target players is the last one's alone (wrong, CR 608.2h).
     WordSumIsTheLastPlayers,
+    /// A count of the target players who pass a test takes them all, tested or not (wrong, CR 608.2h).
+    WordCountsAnyPlayerOfIt,
     /// Adding a departed player's seat bit poisons the kept-players mask (wrong, CR 800.4a).
     KeptDeadSeatPoisonsMask,
     /// "The greatest number of cards a player discarded this way" counts the hands once they are
@@ -345,6 +347,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "tokens-count-the-creatures-there-as-the-word-is-followed",
         ],
     ),
+    (
+        M::WordCountsAnyPlayerOfIt,
+        &["608.2h"],
+        &[
+            "a-discard-replaced-by-exile-is-still-a-discard",
+            "an-empty-hand-is-counted-as-not-having-discarded",
+            "the-threshold-is-read-for-a-land-and-a-split-card",
+        ],
+    ),
     (M::KeptPlayersAreAll, &["601.2c"], &["a-real-priest-has-the-target-players-lose-life-and-sacrifice"]),
     (
         M::UnlessPaidAtPick,
@@ -427,6 +438,7 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::KeptPlayersAreAll, "gx-compile::routine::players::kept"),
     (M::WordSumIsTheLastPlayers, "gx-front::lower::players::word"),
+    (M::WordCountsAnyPlayerOfIt, "gx-front::lower::players::word"),
     (
         M::KeptDeadSeatPoisonsMask,
         "gx-compile::routine::players::kept",
@@ -471,6 +483,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::SomePlayerIsTheLastOne => "some-player-is-the-last-one",
         M::KeptPlayersAreAll => "kept-players-are-all",
         M::WordSumIsTheLastPlayers => "word-sum-is-the-last-players",
+        M::WordCountsAnyPlayerOfIt => "word-counts-any-player-of-it",
         M::KeptDeadSeatPoisonsMask => "kept-dead-seat-poisons-mask",
         M::TokensForAllButYou => "tokens-for-all-but-you",
         M::HandsCountedAfterTheDiscards => "counts-the-hands-after-the-discards",

@@ -109,6 +109,7 @@ fn of_x(l: &Leg, kind: u8, x: u8) -> Leg {
         leg::SACRIFICE => gx_state::mutant::on("x-sacrifice-takes-one"),
         leg::REMOVE_COUNTERS_SELF => gx_state::mutant::on("x-counters-takes-one"),
         spell_legs::EXILE_FROM_GRAVEYARD => gx_state::mutant::on("x-exile-takes-one"),
+        k if spell_legs::crafts(k) => gx_state::mutant::on("x-craft-takes-one"),
         part::REVEAL => gx_state::mutant::on("x-reveal-shows-one"),
         part::PAY_ENERGY => gx_state::mutant::on("x-energy-pays-one"),
         leg::LIFE => gx_state::mutant::on("x-life-of-an-ability-pays-one"),
@@ -293,8 +294,16 @@ pub(super) fn pays_least<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     af: &mut Afford,
 ) -> Result<bool, StepError> {
     let offered = super::super::question::offered::activation;
-    Ok(pays_at(cx, (seat, slot), ab, from, af)?
-        || at > 0 && offered(cx, seat, (slot, at - 1)) == Some(true))
+    if !pays_at(cx, (seat, slot), ab, from, af)? {
+        return Ok(at > 0 && offered(cx, seat, (slot, at - 1)) == Some(true));
+    }
+    // CR 118.3, 601.2h: what the count makes mana of may be one of the X objects too.
+    // Engine point: wrong, the count of the mana is believed.
+    let sure = !tap_x(ab) || gx_state::mutant::on("least-x-counted-twice");
+    Ok(sure
+        || resolved(ab, from, |r| {
+            !super::afford::counted_twice(cx, (seat, slot, at), r, af)
+        }))
 }
 
 /// The largest X a `-X` loyalty cost allows: `n` X loyalty counters removed

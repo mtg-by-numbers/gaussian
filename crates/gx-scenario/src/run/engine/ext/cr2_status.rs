@@ -84,6 +84,23 @@ fn is_suspected<G: Layout>(g: &mut Game<G>, si: usize) -> bool {
     })
 }
 
+/// Whether the object that is there now (CR 400.7) has the designation that `word` names, or has it not.
+fn marked<G: Layout>(g: &mut Game<G>, word: &str, h: &str) -> Observed {
+    let Some(si) = g.live_slot(h).or_else(|| g.follow(h)) else {
+        return Observed::Differs("no live object".into());
+    };
+    let w = g.g.regions().facts.get(si).copied().unwrap_or(0);
+    let name = word.trim_start_matches("not-");
+    let field = match name {
+        "monstrous" => facts::MONSTROUS,
+        "prepared" => facts::PREPARED,
+        "harnessed" => facts::HARNESSED,
+        _ => facts::RENOWNED,
+    };
+    let has = facts::get(w, field) != 0;
+    check(has != word.starts_with("not-"), format!("{name} {has}"))
+}
+
 /// `status`'s expectation `f`, read from the game.
 pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -> Observed {
     match (f.word, f.args.as_slice()) {
@@ -106,29 +123,11 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
                 check(has == (f.word == "suspected"), format!("suspected {has}"))
             }
         },
-        // The monstrous bit of the object that is there now (CR 400.7), as
-        // `tapped` reads its new one.
         (
-            "monstrous" | "not-monstrous" | "renowned" | "not-renowned" | "prepared" | "not-prepared",
+            "monstrous" | "not-monstrous" | "renowned" | "not-renowned" | "prepared" | "not-prepared" | "harnessed"
+            | "not-harnessed",
             [Arg::Handle(h)],
-        ) => {
-            match g.live_slot(h).or_else(|| g.follow(h)) {
-                None => Observed::Differs("no live object".into()),
-                Some(si) => {
-                    let w = g.g.regions().facts.get(si).copied().unwrap_or(0);
-                    let field = match f.word.trim_start_matches("not-") {
-                        "monstrous" => facts::MONSTROUS,
-                        "prepared" => facts::PREPARED,
-                        _ => facts::RENOWNED,
-                    };
-                    let has = facts::get(w, field) != 0;
-                    check(
-                        has == !f.word.starts_with("not-"),
-                        format!("{} {has}", f.word.trim_start_matches("not-")),
-                    )
-                }
-            }
-        },
+        ) => marked(g, f.word, h),
         ("ring-bearer" | "not-ring-bearer", [Arg::Handle(h)]) => match g.live_slot(h) {
             None => Observed::Differs("no live object".into()),
             Some(si) => {

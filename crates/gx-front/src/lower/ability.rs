@@ -676,7 +676,7 @@ fn one_at(
             {
                 Ok(Vec::new())
             }
-            Some(r) => r.map(super::players::flipped_first),
+            Some(r) => super::result_set::kept::wrap(args(inst), super::players::flipped_first(r?)),
             None => Err(format!("Instruction::{}", kind(inst).unwrap_or("?"))),
         };
     }

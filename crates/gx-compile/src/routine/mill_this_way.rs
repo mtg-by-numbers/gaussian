@@ -10,7 +10,7 @@
 //! | `ChooseCards { set: MovedWhere(i, f), to }` after it | `CHOOSE_HAND sN, #f, rK` with the set bit of the count word (candidates: the milled cards in a graveyard or in exile that pass `f`; the picks replace `sN`); `MOVE_SET sN, #zone, #cause` (`put_from_hand::cards`) | 608.2c, 608.2d, 701.17a |
 //!
 //! | `Count`, `Sum` or `Most` of `MovedBefore(i, f)` | `LOAD rA, #0`; `FOR_EACH_IN rO, sN, #end`; per test of `f`, `GET rV, rO, #(code \| MOVED_LKI)`; `EQ rV, rV, want` (the controller, or a card type bit `LKI_TYPE + t` equal to 1 or 0), or `TEST rV, #nontoken, rO` on the member now; `JUMP_IF_NOT` past it for each but a count's last; then the fold | 608.2h, 111.7 |
-//! | `ForEach` whose body is the bound player's `Mill` alone, or that under `Kept` ([`each_own`]) | one batch over the seats, each with its own number; a number that is no constant is first tested for every seat (`LE`, `MUL`), and one over 80 leaves a batch to each player | 101.4, 701.17a |
+//! | `ForEach` whose body is the bound player's `Mill` alone, or that under `Kept` ([`each_own`]) | one event over the seats, each with its own number ([`together`]) | 101.4, 701.17a |
 //!
 //! A move over a discard's set skips a card a replacement put into a library: a later part finds a card only in a public zone (CR 400.7j), while a count or a test still reads it (CR 701.9c).
 //!
@@ -23,14 +23,14 @@
 use super::flow::{self, fill, hole};
 use super::m1p::look;
 use super::results::{self, Place, fact};
-use super::{Compiled, Text, amount, dest, filter_ref, player, players, sacrifice};
+use super::{Compiled, Text, amount, dest, each_seat, filter_ref, player, players, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::effect::{Destination, Effect, KEPT};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::players::ForEach;
 use gx_ir::value::Value;
-use gx_prog::filter::{prop, seats};
+use gx_prog::filter::prop;
 
 /// `MOVE_SET`'s zone operand: the graveyard (3), cards moved in library order
 /// (`gx-core::exec::position::IN_LIBRARY_ORDER`, bit 4 of the position byte).
@@ -38,70 +38,42 @@ const GRAVEYARD_IN_ORDER: u16 = 0x10 << 8 | 3;
 /// `MOVE_SET`'s cause operand: `Cause::Mill` (`gx-state::zone`).
 const MILL: u8 = 5;
 
-/// The most cards each of several players mills in one batch. A batch stages half a row for each object of
-/// the game (`gx-state::scratch`), 80 for each seat in every layout.
-const AT_ONCE: i64 = 80;
-
-/// The mill of `n` cards by each of several players, whose text `each` writes: one batch, for they mill at
-/// the same time (CR 101.4, 701.17a), or one for each player (its argument true) where `n` is over
-/// [`AT_ONCE`]. An `n` the game gives is tested as the routine runs.
-pub(super) fn at_once(
-    n: &str,
-    c: &mut Compiled,
+/// The cards that several players put from the top of their libraries at the same time, as the move `(to, cause)`:
+/// `loops` writes a loop over the players around the lines it is given for a player's register and number. One set
+/// takes them all and one `MOVE_SET` moves it, one event however many cards they are (CR 101.4; `gx-core::exec::sets`).
+/// Returns the register of that set.
+pub(super) fn together(
+    (to, cause): (u16, u8),
     t: &mut Text<'_>,
-    each: impl Fn(bool, &mut Text<'_>) -> Result<(), Refusal>,
-) -> Result<(), Refusal> {
-    // Test-only wrong compile (CR 101.4): a batch for each player.
-    if crate::toggle::on("each-player-mills-in-turn") {
-        return each(true, t);
+    loops: impl FnOnce(&mut Text<'_>, &dyn Fn(&str, &str) -> String) -> Result<(), Refusal>,
+) -> Result<u8, Refusal> {
+    let all = sacrifice::free_set(t, "cards of each library")?;
+    t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
+    // Not `s1`, which a later scry or look takes.
+    let one = sacrifice::free_set_past_library(t, "cards of each library")?;
+    // Test-only wrong compiles (CR 101.4): an event for each player.
+    let split = crate::toggle::on(if cause == MILL {
+        "each-player-mills-in-turn"
+    } else {
+        "each-player-exiles-in-turn"
+    });
+    let go = |s: u8| format!("MOVE_SET s{s}, #{to}, #{cause}");
+    loops(t, &|seat, n| {
+        let own = if split { go(one) + "\n" } else { String::new() };
+        format!("TAKE_TOP s{one}, {seat}, {n}\n{own}SET_OP s{all}, s{one}, #2")
+    })?;
+    if !split {
+        t.lines.push(go(all));
     }
-    if let Some(k) = n.strip_prefix('#').and_then(|k| k.parse::<i64>().ok()) {
-        return each(k > AT_ONCE, t);
-    }
-    let few = t.reg()?;
-    t.lines.push(format!("LE r{few}, {n}, #{AT_ONCE}"));
-    at_once_if(few, c, t, |split, _, t| each(split, t))
+    Ok(all)
 }
 
-/// `each` in one batch where the register `few` is 1, else for each player on its own (its argument true).
-fn at_once_if(
-    few: u8,
-    c: &mut Compiled,
+/// [`together`] of a mill (CR 701.17a).
+pub(super) fn mill_together(
     t: &mut Text<'_>,
-    each: impl Fn(bool, &mut Compiled, &mut Text<'_>) -> Result<(), Refusal>,
-) -> Result<(), Refusal> {
-    at_once_if_by(
-        few,
-        crate::toggle::on("each-player-mills-in-turn"),
-        c,
-        t,
-        each,
-    )
-}
-
-/// [`at_once_if`], forcing the split loop when `force` is true (a test-only wrong compile).
-fn at_once_if_by(
-    few: u8,
-    force: bool,
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-    each: impl Fn(bool, &mut Compiled, &mut Text<'_>) -> Result<(), Refusal>,
-) -> Result<(), Refusal> {
-    if force {
-        return each(true, c, t);
-    }
-    let many = hole(t);
-    let mark = t.next;
-    each(false, c, t)?;
-    t.release(mark, c);
-    let done = hole(t);
-    let at = t.pc();
-    fill(t, many, format!("JUMP_IF_NOT r{few}, #{at}"));
-    each(true, c, t)?;
-    t.release(mark, c);
-    let end = t.pc();
-    fill(t, done, format!("JUMP #{end}"));
-    Ok(())
+    loops: impl FnOnce(&mut Text<'_>, &dyn Fn(&str, &str) -> String) -> Result<(), Refusal>,
+) -> Result<u8, Refusal> {
+    together((GRAVEYARD_IN_ORDER, MILL), t, loops)
 }
 
 /// The single per-player action of a loop that [`each_own`] combines into one event batch.
@@ -188,7 +160,9 @@ pub(super) fn each_own(
     match kind {
         Sole::Mill(n) => {
             c.library = true;
-            each_mill((x.binding, code, only, n), c, t)?;
+            mill_together(t, |t, take| {
+                own_loop((x.binding, code, only, n), c, t, take)
+            })?;
         }
         Sole::ExileTop { n, to } => {
             if c.in_mana_ability() {
@@ -222,66 +196,22 @@ pub(super) fn each_own(
     Ok(true)
 }
 
-/// One batch of mills across all looped seats, or one per seat above [`AT_ONCE`].
-fn each_mill(
-    own: (u8, u16, Option<&Cond>, &Value),
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-) -> Result<(), Refusal> {
-    let mill = |s: u8, n: &str| format!("MILL r{s}, {n}");
-    if let Value::Fixed(k) = own.3 {
-        let split = i64::from(*k) > AT_ONCE || crate::toggle::on("each-player-mills-in-turn");
-        return own_loop(own, split, c, t, |s, n, _| Ok(vec![mill(s, n)]));
-    }
-    let mark = t.next;
-    let few = t.reg()?;
-    t.lines.push(format!("LOAD r{few}, #1"));
-    own_loop(own, true, c, t, |_, n, t| {
-        let r = t.reg()?;
-        Ok(vec![
-            format!("LE r{r}, {n}, #{AT_ONCE}"),
-            format!("MUL r{few}, r{few}, r{r}"),
-        ])
-    })?;
-    at_once_if(few, c, t, |split, c, t| {
-        own_loop(own, split, c, t, |s, n, _| Ok(vec![mill(s, n)]))
-    })?;
-    t.release(mark, c);
-    Ok(())
-}
-
-/// One `MOVE_SET` of top-card exiles across all looped seats, however many cards they are: the op itself
-/// carries one event over as many batches as its rows take (`gx-core::exec::sets`).
+/// One `MOVE_SET` of top-card exiles across all looped seats.
 fn each_exile_top(
     own: (u8, u16, Option<&Cond>, &Value),
     to: u16,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let all = sacrifice::free_set(t, "exile top")?;
-    t.lines.push(format!("SET_OP s{all}, s{all}, #0"));
-    let tmp = sacrifice::free_set(t, "exile top")?;
     let exile = super::library::EXILE;
-    // Test-only wrong compile (CR 101.4): an event for each player.
-    let split = crate::toggle::on("each-player-exiles-in-turn");
-    own_loop(own, true, c, t, |s, n, _| {
-        let mut v = vec![format!("TAKE_TOP s{tmp}, r{s}, {n}")];
-        if split {
-            v.push(format!("MOVE_SET s{tmp}, #{to}, #{exile}"));
-        }
-        v.push(format!("SET_OP s{all}, s{tmp}, #2"));
-        Ok(v)
-    })?;
-    if !split {
-        t.lines.push(format!("MOVE_SET s{all}, #{to}, #{exile}"));
-    }
+    let all = together((to, exile), t, |t, take| own_loop(own, c, t, take))?;
     results::leave(t, t.this_way.at, Place::Set(all));
     results::capture(all, true, t)?;
     super::linked::moved(all, to, t)
 }
 
 /// Scans every looped seat's library from the top (without moving cards) into one set, then moves
-/// all collected cards in one `MOVE_SET` (cards put into graveyards: one per seat above [`AT_ONCE`]).
+/// all collected cards in one `MOVE_SET`.
 fn each_until(
     (binding, code, only): (u8, u16, Option<&Cond>),
     stop: Result<&gx_ir::library::ExileStop, &Filter>,
@@ -338,6 +268,11 @@ fn each_until(
     t.lines.push(format!("SET_ADD s{all}, r{o}, #0"));
     t.lines.push(format!("JUMP_IF_NOT r{yes}, #{again}"));
     let next = t.pc();
+    let go = format!("MOVE_SET s{all}, #{to}, #{cause}");
+    // Test-only wrong compile (CR 101.4): an event for each player.
+    if crate::toggle::on("each-player-exiles-in-turn") {
+        t.lines.push(go.clone());
+    }
     fill(t, in_head, format!("FOR_EACH_IN r{o}, s{top}, #{next}"));
     if let Some((d, at)) = past {
         fill(t, at, format!("JUMP_IF_NOT {d}, #{next}"));
@@ -346,58 +281,14 @@ fn each_until(
     let scanned = t.pc();
     fill(t, head, format!("FOR_EACH_SEAT r{s}, #{code}, #{scanned}"));
     t.release(mark, c);
-    let force = crate::toggle::on("each-player-exiles-in-turn");
-    let act = |split: bool, c: &mut Compiled, t: &mut Text<'_>| {
-        if split {
-            return split_move_by_owner((all, top), code, (to, cause), c, t);
-        }
-        t.lines.push(format!("MOVE_SET s{all}, #{to}, #{cause}"));
-        Ok(())
-    };
+    t.lines.push(go);
     if exile {
-        act(force, c, t)?;
         super::linked::moved(all, to, t)?;
-    } else {
-        let few = t.reg()?;
-        t.lines.push(format!("COUNT_SET r{few}, s{all}, #0"));
-        t.lines.push(format!("LE r{few}, r{few}, #{AT_ONCE}"));
-        at_once_if_by(few, force, c, t, act)?;
     }
-    t.release(mark, c);
     if exile && t.this_way.read() {
         results::leave(t, t.this_way.at, Place::Set(all));
         results::capture(all, true, t)?;
     }
-    Ok(())
-}
-
-/// Moves the cards collected in `s{all}` one seat batch at a time (CR 101.4 fallback when total > [`AT_ONCE`]).
-fn split_move_by_owner(
-    (all, tmp): (u8, u8),
-    code: u16,
-    (to, cause): (u16, u8),
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-) -> Result<(), Refusal> {
-    let mark = t.next;
-    let (s, o, own) = (t.reg()?, t.reg()?, t.reg()?);
-    let head = hole(t);
-    t.lines.push(format!("SET_OP s{tmp}, s{tmp}, #0"));
-    let in_head = hole(t);
-    t.lines.push(format!("GET r{own}, r{o}, #{}", prop::OWNER));
-    t.lines.push(format!("EQ r{own}, r{own}, r{s}"));
-    let skip = hole(t);
-    t.lines.push(format!("SET_ADD s{tmp}, r{o}, #0"));
-    let in_next = t.pc();
-    fill(t, skip, format!("JUMP_IF_NOT r{own}, #{in_next}"));
-    t.lines.push(format!("NEXT #{in_head}"));
-    let move_at = t.pc();
-    fill(t, in_head, format!("FOR_EACH_IN r{o}, s{all}, #{move_at}"));
-    t.lines.push(format!("MOVE_SET s{tmp}, #{to}, #{cause}"));
-    t.lines.push(format!("NEXT #{head}"));
-    let out = t.pc();
-    fill(t, head, format!("FOR_EACH_SEAT r{s}, #{code}, #{out}"));
-    t.release(mark, c);
     Ok(())
 }
 
@@ -419,24 +310,20 @@ fn kept_jump(
 }
 
 /// The lines of `act` for each player of the loop `(binding, seats, only, n)`, given the player's register
-/// and number: one batch unless `split`.
+/// and number.
 fn own_loop(
     (binding, code, only, n): (u8, u16, Option<&Cond>, &Value),
-    split: bool,
     c: &mut Compiled,
     t: &mut Text<'_>,
-    act: impl Fn(u8, &str, &mut Text<'_>) -> Result<Vec<String>, Refusal>,
+    act: &dyn Fn(&str, &str) -> String,
 ) -> Result<(), Refusal> {
     let mark = t.next;
     let s = t.reg()?;
-    if !split {
-        t.lines.push("BATCH_OPEN".into());
-    }
     let head = hole(t);
     let past = kept_jump(only, binding, s, c, t)?;
     let n = amount(&players::number(n, binding, s), c, t)?;
-    let lines = act(s, &n, t)?;
-    t.lines.extend(lines);
+    let lines = act(&format!("r{s}"), &n);
+    t.lines.extend(lines.lines().map(String::from));
     let next = t.pc();
     if let Some((d, at)) = past {
         fill(t, at, format!("JUMP_IF_NOT {d}, #{next}"));
@@ -444,9 +331,6 @@ fn own_loop(
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
     fill(t, head, format!("FOR_EACH_SEAT r{s}, #{code}, #{end}"));
-    if !split {
-        t.lines.push("BATCH_CLOSE".into());
-    }
     t.release(mark, c);
     Ok(())
 }
@@ -500,35 +384,8 @@ pub(super) fn emit(
         }
         PlayerSet::All | PlayerSet::Opponents(PlayerRef::You) => {
             c.library = true;
-            let reg = sacrifice::free_set(t, "mill")?;
-            t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
-            let tmp = sacrifice::free_set(t, "mill")?;
             let n = amount(n, c, t)?;
-            let scope = if matches!(p, PlayerSet::All) {
-                seats::ALL
-            } else {
-                seats::OPPONENTS
-            };
-            let seat = t.reg()?;
-            at_once(&n, c, t, |split, t| {
-                let mill = |s: u8| format!("MOVE_SET s{s}, #{GRAVEYARD_IN_ORDER}, #{MILL}");
-                let head = t.pc();
-                t.lines.push(String::new());
-                t.lines.push(format!("TAKE_TOP s{tmp}, r{seat}, {n}"));
-                if split {
-                    t.lines.push(mill(tmp));
-                }
-                t.lines.push(format!("SET_OP s{reg}, s{tmp}, #2"));
-                t.lines.push(format!("NEXT #{head}"));
-                let end = t.pc();
-                if let Some(l) = t.lines.get_mut(head) {
-                    *l = format!("FOR_EACH_SEAT r{seat}, #{scope}, #{end}");
-                }
-                if !split {
-                    t.lines.push(mill(reg));
-                }
-                Ok(())
-            })?;
+            let reg = mill_together(t, |t, take| each_seat(p, true, t, |s| take(s, &n)))?;
             results::leave(t, t.this_way.at, Place::Set(reg));
             results::note(t, fact::MILLED);
             Ok(())

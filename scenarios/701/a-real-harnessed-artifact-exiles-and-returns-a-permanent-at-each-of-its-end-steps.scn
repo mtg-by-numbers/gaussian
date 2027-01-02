@@ -1,0 +1,134 @@
+# Four seats. A real artifact (Oracle id b175e826-09e8-4fae-9f2e-b902f95b282d) is harnessed by its own ability,
+# and then it has an ability of its controller's end step. The target is one other nonland permanent that its controller
+# controls. A borrowed card comes back under its owner's control, a token does not come back (CR 111.7). In the
+# next turn of p1 it is harnessed still, and harnessing it again gives it nothing: there is one trigger. The same card
+# of p3, never harnessed, has no such ability.
+scenario a-real-harnessed-artifact-exiles-and-returns-a-permanent-at-each-of-its-end-steps
+cites 701.64a 701.64b 702.186b
+source cr-rule 701.64a
+seats 4
+format commander
+tag oracle multiplayer keyword activated trigger designation token exile
+def "Stand-in Mind" oracle b175e826-09e8-4fae-9f2e-b902f95b282d
+def "Stand-in Tome" oracle 83133f51-bfbd-4db5-9be0-f660e3b66435
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Mind" as @s
+card p3 battlefield "Stand-in Mind" as @s3
+card p1 battlefield "Stand-in Tome" as @own
+card p2 battlefield "Stand-in Tome" as @lent controller p1
+card p1 battlefield "Stand-in Tome" as @t token
+card p2 battlefield "Stand-in Tome" as @foe
+card p3 battlefield "Stand-in Tome" as @third
+card p1 battlefield "Pale Field" as @l
+card p1 battlefield "Pale Field"
+card p1 battlefield "Pale Field"
+card p1 battlefield "Pale Field"
+card p1 battlefield "Pale Field"
+card p1 battlefield "Pale Field"
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[expect]
+not-harnessed @s
+
+[actions]
+p1 activate @s ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+harnessed @s
+not-harnessed @s3
+tapped @s
+stack 0
+
+[actions]
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered target @own
+offered target @lent
+offered target @t
+not-offered target @s
+not-offered target @l
+not-offered target @foe
+not-offered target @s3
+
+[actions]
+p1 choose target @lent
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+zone @lent battlefield
+controller @lent p2
+
+[actions]
+p1 pass-to p3 end
+
+[expect]
+decision p3 priority end
+stack 0
+
+[actions]
+p3 pass-to p1 main1
+
+[expect]
+harnessed @s
+
+[actions]
+p1 activate @s ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+harnessed @s
+
+[actions]
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @t
+
+[expect]
+decision p1 priority end
+stack 1
+tokens p1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+tokens p1 0
+zone @own battlefield
+harnessed @s

@@ -1,0 +1,56 @@
+# CR 101.4, 603.2c, 701.17a (#8187). Each of four players mills 85 cards, 340 together and more than one staged batch holds.
+# They mill at the same time: the first and the last card of every library share one event. Two of each player's cards are
+# creatures, so the ability of the creature with Oracle id 4dde484a triggers once for each player, those of the last one too.
+scenario a-real-mill-of-more-cards-than-a-batch-holds-is-one-event
+cites 701.17a
+source cr-rule 701.17a
+seats 4
+format commander
+tag trigger mill oracle multiplayer
+def "Card A" oracle 4dde484a-8d5b-4eb6-ab4a-e30cc370431c
+def "Card C" oracle 28f0765a-de09-4be3-b952-aee75b9ede03
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Card A" as @a
+card p1 hand "Card C" as @c
+mana p1 {U}{U}{85}
+card p1 library "Stand-in Bear" as @f1
+card p1 library "Stand-in Forest" x 83
+card p1 library "Stand-in Bear" as @l1
+card p1 library "Stand-in Forest" x 2
+card p2 library "Stand-in Bear" as @f2
+card p2 library "Stand-in Forest" x 83
+card p2 library "Stand-in Bear" as @l2
+card p2 library "Stand-in Forest" x 2
+card p3 library "Stand-in Bear" as @f3
+card p3 library "Stand-in Forest" x 83
+card p3 library "Stand-in Bear" as @l3
+card p3 library "Stand-in Forest" x 2
+card p4 library "Stand-in Bear" as @f4
+card p4 library "Stand-in Forest" x 83
+card p4 library "Stand-in Bear" as @l4
+card p4 library "Stand-in Forest" x 2
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c x 85 mode 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+same-move-batch @f1 @l1 @f2 @l2 @f3 @l3 @f4 @l4
+events TriggerPend 4
+decision p1 trigger-order
+count p1 graveyard 86
+count p2 graveyard 85
+count p3 graveyard 85
+count p4 graveyard 85
+count p1 library 2
+count p2 library 2
+count p3 library 2
+count p4 library 2

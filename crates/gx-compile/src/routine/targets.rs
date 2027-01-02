@@ -1269,7 +1269,7 @@ fn keyword_act(a: &gx_ir::effect::KeywordAct, seen: &mut Seen) {
         | KeywordAct::Pair(s)
         | KeywordAct::TurnFaceUp(s)
         | KeywordAct::Unattach(s)
-        | KeywordAct::BecomeSaddled(s)
+        | KeywordAct::Become(_, s)
         | KeywordAct::BecomeBlocked(s)
         | KeywordAct::Suspect(s)
         | KeywordAct::Unsuspect(s) => obj_set(s, seen),

@@ -25,7 +25,7 @@ use crate::chars::pairs::Cells;
 use crate::chars::printed_face;
 use crate::derive::Facts;
 use crate::repl_index::unearth::{has_live_links, live_links};
-use gx_prog::enter::CREATED_WITH_LINK;
+use gx_prog::enter::{CRAFTED_WITH_LINK, CREATED_WITH_LINK};
 use gx_prog::spell::{LINK_ORIGIN, MADE_UNLINKED};
 use gx_prog::subtype_kinds::ty::{CREATURE, KINDRED};
 use gx_state::event::emit::link_tag as tag;
@@ -140,9 +140,15 @@ pub fn card_of(cells: Cells<'_>, by: Asker, rec: &LinkedAbilityRecord) -> Option
         }
         owner_in_place(cells, rec)?
     };
+    // CR 702.167c: what it was crafted with stays so as it becomes a copy. Engine point: wrong, a copied ability
+    // finds none of it.
+    let crafted =
+        rec.link == u16::from(CRAFTED_WITH_LINK) && !mutant::on("copy-forgets-its-materials");
     // Engine point (CR 607.5): wrong, a gained ability shares what is linked to the source's own.
-    (origin_of(cells, card.to_u32()) == by.origin || mutant::on("gained-link-shared-with-own"))
-        .then_some(card)
+    (crafted
+        || origin_of(cells, card.to_u32()) == by.origin
+        || mutant::on("gained-link-shared-with-own"))
+    .then_some(card)
 }
 
 /// The cards in exile that `by` or an ability linked to it exiled, one for each row.

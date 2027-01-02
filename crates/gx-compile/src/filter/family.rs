@@ -154,6 +154,7 @@ pub(super) const fn fact(f: &Filter) -> i16 {
         Filter::Designated(Designation::Saddled) => fact::SADDLED,
         Filter::Designated(Designation::PaidOption) => fact::PAID_OPTION,
         Filter::Designated(Designation::Embalmed) => fact::EMBALMED,
+        Filter::Designated(Designation::Harnessed) => fact::HARNESSED,
         Filter::Alone => fact::ALONE,
         _ => fact::ENTERED,
     }

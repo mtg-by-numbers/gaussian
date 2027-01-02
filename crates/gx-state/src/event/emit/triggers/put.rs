@@ -9,6 +9,8 @@ use crate::event::push_ability::{ACTIVATED, LKI_MASK};
 pub const PUT: u8 = 0;
 /// Removed unplaced (CR 603.3d, 725.1a, 800.4d).
 pub const DROP: u8 = 1;
+/// Still waiting: `b` more objects of its event, which came in several batches, are in row `c`'s amount (CR 603.2c).
+pub const MORE: u8 = 2;
 
 /// The bit of [`Pending::reserve`] (`flags2`, `08-pending.toml`) that says that the last entry of the
 /// run at `group_at` is the event's other object, not a member of the group.
@@ -131,11 +133,29 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok(si)
     }
 
-    /// `TriggerPut` (CR 603.3, 603.3d).
-    pub(in crate::event::emit) fn fold_trigger_put(
+    /// `TriggerPut` (CR 603.3, 603.3d). With [`MORE`] the row waits on, and its amount grows.
+    pub(in crate::event::emit) fn fold_trigger_waits(
         &mut self,
         ev: &Event,
     ) -> Result<(ObjRef, Touched), EmitError> {
+        if ev.cause != MORE {
+            return self.fold_trigger_put(ev);
+        }
+        let bad = EmitError::BadOperand(K::TriggerPut);
+        let row = ev.c() as usize;
+        let used = !is_free(self.pending_free, row);
+        let p = self.pending.get(row).copied().filter(|_| used).ok_or(bad)?;
+        let (at, old) = (Pending::SIZE * row, pending_to_bytes(&p));
+        self.save_row::<{ region::PENDING }, _>(target::PENDING, at, &old, ev.batch)?;
+        if let Some(x) = self.pending.get_mut(row) {
+            let more = u16::try_from(ev.b).unwrap_or(u16::MAX);
+            x.amount = p.amount.saturating_add(more);
+        }
+        Ok((ObjRef::NONE, Touched::default()))
+    }
+
+    /// `TriggerPut` with [`PUT`] or [`DROP`]: the row goes.
+    fn fold_trigger_put(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let bad = EmitError::BadOperand(K::TriggerPut);
         let row = ev.c() as usize;
         if row >= self.pending.len() || is_free(self.pending_free, row) || ev.cause > DROP {

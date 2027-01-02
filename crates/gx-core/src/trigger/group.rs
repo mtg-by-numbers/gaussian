@@ -11,8 +11,9 @@ use crate::act::lki::{BeforeRow, LeftRows};
 use gx_prog::spell::{Cond, cond};
 use gx_state::event::emit::{
     TRIG_LKI_WORDS, TRIG_RECORD_WORDS, act_kind, bytes_to_words, pend as pbit, pending_to_bytes,
+    trig_put,
 };
-use gx_state::event::{EmitError, EmitStore, Event, EventKind as K, stack_word};
+use gx_state::event::{EmitError, EmitStore, Event, EventKind as K, emit, stack_word};
 use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::store::d08_triggers::{Pending, TrigEntry};
@@ -757,6 +758,105 @@ pub(super) fn batch_in_pending<G: EmitStore + ?Sized>(
     held.nth(instance(e)).is_some()
 }
 
+/// Whether the trigger of routine `ability` counts all the cards of its event in the pending row's amount, beside the
+/// group: a mill is one event however many batches write it, and the group has room for the first one (CR 603.2c,
+/// 701.17a). Nothing else gives such a row an amount.
+pub(crate) fn counts_all(prog: &dyn Program, ability: u16) -> bool {
+    let row = prog.trigger_by_routine(ability & !ABILITY_RECORD);
+    row.is_some_and(|t| t.on == gx_prog::spell::On::Mills)
+}
+
+/// Adds a card to the amount of its trigger by entry `entry` when the group that `m` has is full
+/// ([`counts_all`]): a replacement can make a batch of mills larger than any group.
+#[inline]
+pub(super) fn counted_past(
+    prog: &dyn Program,
+    idx: &TrigIndex<'_>,
+    m: &mut Matches,
+    entry: usize,
+) -> bool {
+    m.as_slice().len() >= stack_word::MAX_GROUP && past_group(prog, idx, m, entry as u16)
+}
+
+#[cold]
+#[inline(never)]
+fn past_group(prog: &dyn Program, idx: &TrigIndex<'_>, m: &mut Matches, entry: u16) -> bool {
+    let of = |x: &Match| same_key(idx, x.entry, entry);
+    let leads = |x: &Match| x.ctl & BATCH_CONT == 0 && of(x);
+    if count_in(idx, m, entry, 0).0 < stack_word::MAX_GROUP
+        || !counts_all(prog, idx.entry(usize::from(entry)).ability)
+        || !m.as_slice().iter().any(leads)
+    {
+        return false;
+    }
+    for x in m.as_mut_slice().iter_mut().filter(|x| leads(x)) {
+        x.amount = x.amount.saturating_add(1);
+    }
+    true
+}
+
+/// The verdict on a card of a later batch of an event whose trigger by `e` waits already.
+#[cold]
+#[inline(never)]
+pub(super) fn later_card(prog: &dyn Program, e: &TrigEntry, ctl: u8) -> EntryMatch {
+    // Engine point (CR 603.2c, 701.17a): wrong, the trigger knows the cards of the first batch alone.
+    if e.flags & flags::GROUP == 0
+        || !counts_all(prog, e.ability)
+        || gx_state::mutant::on("later-milled-cards-uncounted")
+    {
+        return EntryMatch::None;
+    }
+    EntryMatch::GroupMember(ctl, 0)
+}
+
+/// Adds the cards in `m` of a later batch ([`later_card`]) to the triggers of their event that wait, before this batch's own do.
+#[cold]
+#[inline(never)]
+pub(super) fn add_later<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    prog: &dyn Program,
+    (m, batch): (&Matches, u16),
+) -> Result<(), TrigError>
+where
+    G::Derived: Buffer,
+{
+    for row in 0..g.regions().pending.len() {
+        let more = {
+            let r = g.regions();
+            let Some(p) = r.pending.get(row).filter(|p| p.batch == batch) else {
+                continue;
+            };
+            if is_free(r.pending_free, row) || !counts_all(prog, p.ability) {
+                continue;
+            }
+            let idx = trig_index::read(&*d).map_err(TrigError::Derive)?;
+            let own = per_player(prog, p.ability);
+            let of = |o: u32| {
+                let s = r.slots.get(usize::from(ObjRef::from_u32(o).slot));
+                s.filter(|_| own).map(|s| s.owner())
+            };
+            let later = m.as_slice().iter().filter(|x| {
+                let e = idx.entry(usize::from(x.entry));
+                x.ctl & BATCH_CONT != 0
+                    && (e.source, e.ability) == (p.source, p.ability)
+                    && instance(&e) == 0
+                    && of(x.subject) == of(p.subject)
+            });
+            later.count()
+        };
+        if more != 0 {
+            let ev = Event::new(K::TriggerPut, batch)
+                .with_cause(trig_put::MORE)
+                .with_b(more as u32)
+                .with_c(row as u32);
+            emit::<J, L, G>(g, d, log, &ev, &[])?;
+        }
+    }
+    Ok(())
+}
+
 /// The routines of the printed ability whose once-each-turn limit routine
 /// `ability` has (CR 603.2h): the rows an "or" trigger split into, one after
 /// another, each but the first saying it shares the limit of the one before
@@ -817,7 +917,7 @@ pub(super) fn batch_in_matches(idx: &TrigIndex<'_>, e: &TrigEntry, m: &Matches) 
 
 /// Whether the card `card` of a "a player discards (or mills) one or more cards" row
 /// ([`this::PER_PLAYER`](gx_prog::spell::this::PER_PLAYER) on an `On::Discard` or `On::Mills` row) is of a player no
-/// earlier match of the same ability is about (CR 603.2c): that player's discards trigger it too. A
+/// earlier match of the same ability, or its trigger pending for `batch`, is about (CR 603.2c): that player's discards trigger it too. A
 /// card is discarded or milled by its owner (CR 701.9a, 701.17a, 400.3).
 #[cold]
 #[inline(never)]
@@ -825,23 +925,35 @@ pub(super) fn opens_new_discarder<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     (idx, e): (&TrigIndex<'_>, &TrigEntry),
-    (card, m): (u32, &Matches),
+    (card, batch, m): (u32, u16, &Matches),
 ) -> bool {
-    use gx_prog::spell::{On, this};
-    let row = prog.trigger_by_routine(e.ability & !gx_view::trig_index::ABILITY_RECORD);
-    let discards = |on| matches!(on, On::Discard | On::Mills);
-    if !row.is_some_and(|t| discards(t.on) && t.this & this::PER_PLAYER != 0) {
+    if !per_player(prog, e.ability) {
         return false;
     }
-    let slots = g.regions().slots;
+    let r = g.regions();
     let of = |o: u32| {
-        slots
+        r.slots
             .get(usize::from(ObjRef::from_u32(o).slot))
             .map(|s| s.owner())
     };
     let who = of(card);
-    !(m.as_slice().iter())
-        .any(|x| same_ability(&idx.entry(usize::from(x.entry)), e) && of(x.subject) == who)
+    let pends = r.pending.iter().enumerate().any(|(i, p)| {
+        !is_free(r.pending_free, i)
+            && (p.source, p.ability, p.batch) == (e.source, e.ability, batch)
+            // Engine point (CR 603.2c): wrong, the trigger of one player is that of every player.
+            && (of(p.subject) == who || gx_state::mutant::on("one-miller-pends-for-all"))
+    });
+    !pends
+        && !(m.as_slice().iter())
+            .any(|x| same_ability(&idx.entry(usize::from(x.entry)), e) && of(x.subject) == who)
+}
+
+/// Whether routine `ability` is that of a "a player discards (or mills) one or more cards" row.
+fn per_player(prog: &dyn Program, ability: u16) -> bool {
+    use gx_prog::spell::{On, this};
+    let row = prog.trigger_by_routine(ability & !ABILITY_RECORD);
+    let discards = |on| matches!(on, On::Discard | On::Mills);
+    row.is_some_and(|t| discards(t.on) && t.this & this::PER_PLAYER != 0)
 }
 
 /// One entry's verdict in a matching phase.

@@ -17,7 +17,7 @@ use super::{Refusal, args, field, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::{DelayedTrigger, Followed, TriggerEvent};
 use gx_ir::effect::{Effect, KeywordAct, ManifestKind};
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
+use gx_ir::filter::{CardType, Designation, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::flow::{Cond, DayNight};
 use gx_ir::library::{Chosen, Dest, FaceDown, Library, Turned};
 
@@ -135,7 +135,10 @@ pub(super) fn turn_phase(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, R
         return Some(monstrosity(actor, x));
     }
     if let Some(x) = act.get("Saddle") {
-        return Some(saddle(actor, x));
+        return Some(become_designated(actor, x, Designation::Saddled));
+    }
+    if let Some(x) = act.get("Harness") {
+        return Some(become_designated(actor, x, Designation::Harnessed));
     }
     if let Some(x) = act.get("Detain") {
         return Some(detain(actor, x));
@@ -144,11 +147,15 @@ pub(super) fn turn_phase(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, R
     Some(phase_out(actor, x))
 }
 
-/// "[Object] becomes saddled" (CR 702.171b), by the ability's controller.
-fn saddle(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
-    super::statics::check_keys(x, &["object"]).map_err(|_| shape("saddle"))?;
+/// "[Object] becomes saddled" or "harness [object]" (CR 702.171b, 701.64a), by the ability's controller.
+fn become_designated(
+    actor: &Value,
+    x: &Value,
+    as_what: Designation,
+) -> Result<Vec<Effect>, Refusal> {
+    super::statics::check_keys(x, &["object"]).map_err(|_| shape("designation"))?;
     if !is_you(actor) {
-        return Err(shape("saddle actor"));
+        return Err(shape("designation actor"));
     }
     let object = field(x, "object");
     // CR 603.2: the object the trigger fired for is its one-member group.
@@ -156,9 +163,9 @@ fn saddle(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
         Some("EventSubject") => ObjSet::EventGroup,
         _ => super::filter::one(obj_ref(object)?),
     };
-    Ok(vec![Effect::KeywordAct(Box::new(
-        KeywordAct::BecomeSaddled(set),
-    ))])
+    Ok(vec![Effect::KeywordAct(Box::new(KeywordAct::Become(
+        as_what, set,
+    )))])
 }
 
 /// "Detain [object]" (CR 701.35a): until the next turn of the ability's controller, the

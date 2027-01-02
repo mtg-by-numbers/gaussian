@@ -71,6 +71,12 @@ group! {
     CrewBonusSaddles,
     /// Any cost that taps a total power is crew's (wrong, CR 702.122a, 702.122b).
     PowerTapIsCrew,
+    /// An ability that harnesses its source marks nothing (wrong, CR 701.64a).
+    HarnessMarksNothing,
+    /// A permanent has the ability that it has only while it is harnessed all the time (wrong, CR 702.186b).
+    HarnessedAbilityAlways,
+    /// A harnessed permanent is harnessed no more when the turn ends (wrong, CR 701.64b).
+    HarnessedForATurn,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -250,6 +256,37 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.122b"],
         &["a-real-cost-of-total-power-that-is-not-crew-takes-no-crewing-bonus"],
     ),
+    (
+        M::HarnessMarksNothing,
+        &["701.64a"],
+        &[
+            "a-real-harnessed-artifact-exiles-and-returns-a-permanent-at-each-of-its-end-steps",
+            "a-real-artifact-harnessed-in-the-upkeep-itself-returns-a-creature-from-the-next-one",
+        ],
+    ),
+    (
+        M::HarnessMarksNothing,
+        &["702.186b"],
+        &["a-real-harnessed-artifact-under-another-players-control-works-in-that-players-end-step"],
+    ),
+    (
+        M::HarnessedAbilityAlways,
+        &["702.186b"],
+        &[
+            "a-real-harnessed-artifact-exiles-and-returns-a-permanent-at-each-of-its-end-steps",
+            "a-real-artifact-harnessed-in-the-upkeep-itself-returns-a-creature-from-the-next-one",
+            "a-real-harnessed-designation-is-not-copied-and-ends-as-the-artifact-leaves",
+            "a-real-artifact-that-left-before-its-harness-ability-resolves-is-not-harnessed",
+        ],
+    ),
+    (
+        M::HarnessedForATurn,
+        &["701.64b"],
+        &[
+            "a-real-harnessed-artifact-exiles-and-returns-a-permanent-at-each-of-its-end-steps",
+            "a-real-harnessed-artifact-that-loses-all-abilities-for-a-turn-is-harnessed-still",
+        ],
+    ),
 ];
 
 /// The module each wrong compile or engine point breaks.
@@ -296,11 +333,15 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SaddledAtAnyTime, "gx-front::lower::ability::tapcost"),
     (M::CrewBonusSaddles, "gx-compile::layout::parts::legs"),
     (M::PowerTapIsCrew, "gx-compile::layout::parts::legs"),
+    (M::HarnessMarksNothing, "gx-compile::routine::keyword_act"),
+    (M::HarnessedAbilityAlways, "gx-front::lower::statics"),
+    (M::HarnessedForATurn, "gx-core::facts"),
 ];
 
 /// The `gx_state::mutant::on` names the engine points turn on.
 pub const POINTS: &[(M, &str)] = &[
     (M::BecomesMonstrousDropped, "becomes-monstrous-dropped"),
+    (M::HarnessedForATurn, "harnessed-ends-with-the-turn"),
     (
         M::ConniveTriggerNeedsLivePermanent,
         "connive-trigger-needs-live-permanent",
@@ -319,7 +360,10 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::NightReadsAsDay => Some("night-reads-as-day"),
         M::ConniveNoEvent => Some("connive-no-event"),
         M::ConniveZeroConnives => Some("connive-zero-connives"),
-        M::BecomesMonstrousDropped | M::ConniveTriggerNeedsLivePermanent | M::FightNotAnAct => None,
+        M::BecomesMonstrousDropped
+        | M::ConniveTriggerNeedsLivePermanent
+        | M::FightNotAnAct
+        | M::HarnessedForATurn => None,
         M::AirbendOnlyExiles => Some("airbend-only-exiles"),
         M::AirbendFirstTargetOnly => Some("airbend-first-target-only"),
         M::UpToOneOfTwoKindsIsOne => Some("up-to-one-of-two-kinds-is-one"),
@@ -336,5 +380,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::SaddledAtAnyTime => Some("saddle-any-time"),
         M::CrewBonusSaddles => Some("saddle-takes-crew-bonus"),
         M::PowerTapIsCrew => Some("power-tap-is-crew"),
+        M::HarnessMarksNothing => Some("harness-undesignated"),
+        M::HarnessedAbilityAlways => Some("source-test-of-a-trigger-dropped"),
     }
 }

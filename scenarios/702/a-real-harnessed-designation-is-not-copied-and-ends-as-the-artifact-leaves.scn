@@ -1,0 +1,118 @@
+# Four seats. A real artifact (Oracle id b175e826-09e8-4fae-9f2e-b902f95b282d) is harnessed. A token that p2
+# makes as a copy of it is not harnessed (CR 707.2), and nothing triggers at p2's end step. Then p3 returns the
+# artifact to its owner's hand. Cast again it is a new object (CR 400.7), not harnessed, and its controller's end
+# step comes with no trigger.
+scenario a-real-harnessed-designation-is-not-copied-and-ends-as-the-artifact-leaves
+cites 702.186b
+source cr-rule 702.186b
+seats 4
+format commander
+tag oracle multiplayer keyword activated trigger designation copy token
+def "Stand-in Mind" oracle b175e826-09e8-4fae-9f2e-b902f95b282d
+def "Stand-in Tome" oracle 83133f51-bfbd-4db5-9be0-f660e3b66435
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Blue Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Echo Rite" oracle dd6601c6-810d-4883-89d2-5d31419fb1cc
+def "Thin Wind" oracle 06df923f-916e-49f4-960a-7b3fb108c704
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Mind" as @s
+card p1 battlefield "Stand-in Tome" as @own
+card p2 battlefield "Stand-in Tome" as @foe
+card p2 hand "Echo Rite" as @echo
+card p3 hand "Thin Wind" as @wind
+await-copy @twin @s
+card p1 battlefield "Pale Field"
+card p1 battlefield "Pale Field"
+card p1 battlefield "Pale Field"
+card p1 battlefield "Pale Field"
+card p1 battlefield "Pale Field"
+card p1 battlefield "Pale Field"
+card p2 battlefield "Blue Shore"
+card p2 battlefield "Blue Shore"
+card p2 battlefield "Blue Shore"
+card p2 battlefield "Blue Shore"
+card p3 battlefield "Blue Shore"
+card p3 battlefield "Blue Shore"
+card p3 battlefield "Blue Shore"
+card p3 battlefield "Blue Shore"
+card p3 battlefield "Blue Shore"
+card p3 battlefield "Blue Shore"
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 activate @s ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+harnessed @s
+
+[actions]
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @own
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+p2 cast @echo target @s
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @twin battlefield
+controller @twin p2
+not-harnessed @twin
+harnessed @s
+
+[actions]
+p2 pass-to p2 end
+
+[expect]
+decision p2 priority end
+stack 0
+
+[actions]
+p2 pass-to p3 main1
+p3 cast @wind target @s
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @s hand
+
+[actions]
+p3 pass-to p1 main1
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s battlefield
+not-harnessed @s
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+decision p1 priority end
+stack 0

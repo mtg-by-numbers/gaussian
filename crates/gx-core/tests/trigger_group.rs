@@ -16,7 +16,7 @@ use gx_prog::filter::{Filter, MAX_WORDS, sig};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op as Instr;
 use gx_prog::spell::{On, Spell, Trigger, seat, this};
-use gx_state::event::emit::{CREATE_TOKEN, ability_group, ability_group_word_offset, pflag};
+use gx_state::event::emit::{CREATE_TOKEN, ability_group, ability_group_word_offset, pflag, trig_put};
 use gx_state::event::{
     EmitStore, Event, EventKind as K, emit, next_batch, open_mark, rollback, stack_word,
 };
@@ -847,4 +847,42 @@ fn grouped_trigger_rollback_and_full_replay_are_byte_equal() {
     let mut rd = Box::new(Dv::ZERO);
     verify_into(&w2.log, &*w2.g, &mut *replayed, &mut *rd)
         .expect("full replay matches live store byte-for-byte");
+}
+
+/// CR 603.2c, 701.17a: the cards of a later batch of one event are added to the amount of the trigger that
+/// waits, which stays where it is. Undo and the replay of the log restore each byte.
+#[test]
+fn more_of_an_event_is_added_to_a_waiting_trigger_undone_and_replayed() {
+    let book = Book::new();
+    let bf = zone::battlefield(n4::N);
+    let mut base = Box::new(St::EMPTY);
+    base.set_rng(&Xoshiro256::from_seed(9));
+    let mut w = World::<Full, Rec>::new(9, &book, Rec::new(*base));
+    let (s0, s1) = w.main1();
+    w.spawn(s0, WATCH_COUNT_SUM, bf, false);
+    let a = w.spawn(s1, VOLE, bf, false);
+    w.destroy_all(&[a]).expect("a creature dies");
+    let (row, before) = w.first_pending();
+    let more = Event::new(K::TriggerPut, before.batch)
+        .with_cause(trig_put::MORE)
+        .with_b(81)
+        .with_c(row as u32);
+
+    let snap = *w.g;
+    let mark = open_mark::<Full, Rec, St>(&mut *w.g, &w.log).unwrap();
+    emit::<Full, Rec, St>(&mut *w.g, &mut *w.d, &mut w.log, &more, &[]).expect("more");
+    let (at, after) = w.first_pending();
+    assert_eq!((at, w.pending_count()), (row, 1), "the trigger waits on");
+    assert_eq!(after.amount, before.amount + 81);
+    let mut keeps = [Event::ZERO; 16];
+    rollback::<Full, Rec, St>(&mut *w.g, &mut *w.d, &mut w.log, mark, &mut keeps, &[]).unwrap();
+    assert!(*w.g == snap, "undo of the cards added");
+
+    emit::<Full, Rec, St>(&mut *w.g, &mut *w.d, &mut w.log, &more, &[]).expect("more again");
+    assert_eq!(w.first_pending().1.amount, before.amount + 81);
+    let dec = w.put_pending_on_stack();
+    let _ = w.drain_stack(dec);
+    let mut replayed = Box::new(St::EMPTY);
+    let mut rd = Box::new(Dv::ZERO);
+    verify_into(&w.log, &*w.g, &mut *replayed, &mut *rd).expect("replay of the cards added");
 }

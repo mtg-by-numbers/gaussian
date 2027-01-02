@@ -344,6 +344,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2f"],
         &[
             "a-real-first-creature-spell-each-turn-costs-less-and-the-second-does-not",
+            "a-real-first-flying-creature-spell-of-its-controllers-turn-costs-less",
+            "a-real-first-flying-spell-is-used-up-without-generic-mana",
+            "a-real-flying-spell-cast-before-the-source-is-the-first",
             "a-real-second-spell-each-turn-counts-the-one-cast-before-the-source",
         ],
     ),

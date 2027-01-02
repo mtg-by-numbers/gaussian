@@ -1,0 +1,66 @@
+# Four seats. Three opponents discard a land (value 0), a split card (both halves, value 4)
+# and a low card: only the land and the low card let the caster draw (CR 608.2c, 709.4b).
+scenario the-threshold-is-read-for-a-land-and-a-split-card
+cites 115.1d 608.2h
+source cr-rule 608.2c
+seats 4
+format commander
+tag spell oracle multiplayer players target discard draw faces
+def "Stand-in 1a4075f3" oracle 1a4075f3-6c18-4cbe-99e0-f403dd78a7b0
+def "Stand-in 14c8f55d" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Land" oracle 02418479-9455-417f-a6a1-004356faff37
+def "Stand-in Split" oracle 86790a10-c564-44b7-a177-1e66ab9afe77
+
+[setup]
+card p1 hand "Stand-in 1a4075f3" as @x
+card p1 hand "Stand-in 14c8f55d" as @keep
+card p2 hand "Stand-in Land" as @a2
+card p3 hand "Stand-in Split" as @a3
+card p4 hand "Stand-in 14c8f55d" as @a4
+mana p1 {6}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose p2
+p1 choose p3
+p1 choose p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @a2
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose @a3
+
+[expect]
+decision p4 choose
+
+[actions]
+p4 choose @a4
+
+[expect]
+stack 0
+decision p1 priority main1
+zone @a2 graveyard
+zone @a3 graveyard
+zone @a4 graveyard
+count p1 hand 3

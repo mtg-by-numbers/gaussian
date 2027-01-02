@@ -80,6 +80,8 @@ pub const OBJ_CONNIVED: u8 = 19;
 pub const OBJ_CREWED: u8 = 20;
 /// `DESIGNATE obj, OBJ_SADDLED`: the saddled designation (CR 702.171b).
 pub const OBJ_SADDLED: u8 = 21;
+/// `DESIGNATE obj, OBJ_HARNESSED`: the harnessed designation (CR 701.64a).
+pub const OBJ_HARNESSED: u8 = 40;
 /// `DESIGNATE obj, OBJ_SKIP_YOUR_UNTAP, seat`: `obj` does not untap during
 /// `seat`'s next untap step, whoever controls it then (CR 109.5, 502.3); not an exert.
 pub const OBJ_SKIP_YOUR_UNTAP: u8 = 24;

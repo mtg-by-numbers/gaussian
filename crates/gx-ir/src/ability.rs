@@ -356,6 +356,8 @@ pub enum AbilitySort {
     Equip,
     /// Ninjutsu, commander ninjutsu among it (CR 702.49a, 702.49d).
     Ninjutsu,
+    /// Plotting a card from a hand, a special action and no ability (CR 116.2k, 702.170a): named by a cost change alone.
+    Plot,
 }
 
 /// What a player would do that [`Repl::Deed`] replaces.

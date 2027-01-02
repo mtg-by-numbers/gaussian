@@ -135,7 +135,7 @@ impl FullLog for Reach {
         } else if k == K::TriggerPut as u8 {
             if ev.cause == put::DROP {
                 self.drops += 1;
-            } else {
+            } else if ev.cause == put::PUT {
                 self.puts += 1;
             }
         }

@@ -96,11 +96,9 @@ pub(crate) fn with_kickers<R>(kickers: Vec<Pips>, f: impl FnOnce() -> R) -> R {
     f()
 }
 
-/// The index of the face's kicker whose cost the `KickedWith` filter `f`
-/// names (CR 702.33b, 702.33f: 0 for the first kicker cost, 1 for the
-/// second); a cost no single kicker of the first two has, or a symbol that
-/// is not a fixed W, U, B, R, G, C or generic pip, refuses by its kind.
-fn kicked_with(f: &Value) -> Result<u8, Refusal> {
+/// The W, U, B, R, G, C symbols and the generic mana of a list of `ManaSymbol` terms (CR 107.4); `None` for any
+/// other symbol.
+pub(super) fn symbols(list: &Value) -> Option<([u8; 6], u8)> {
     const FORMS: [&str; 6] = [
         "ManaCostW",
         "ManaCostU",
@@ -109,27 +107,33 @@ fn kicked_with(f: &Value) -> Result<u8, Refusal> {
         "ManaCostG",
         "ManaCostC",
     ];
-    let refuse = || "ObjectFilter::KickedWith".to_owned();
     let (mut pips, mut generic) = ([0u8; 6], 0u8);
-    for t in args(f).arr().ok_or_else(refuse)? {
+    for t in list.arr()? {
         let a = args(t);
         if kind(t) != Some("Term") || field(a, "family").str() != Some("ManaSymbol") {
-            return Err(refuse());
+            return None;
         }
-        let ops = field(a, "operands").arr().unwrap_or(&[]);
-        let form = field(a, "form").str().ok_or_else(refuse)?;
-        match (form, ops) {
-            ("ManaCostGeneric", [n]) if kind(n) == Some("Integer") => {
-                let n = args(n).int().and_then(|n| u8::try_from(n).ok());
-                generic = generic.saturating_add(n.ok_or_else(refuse)?);
+        match (field(a, "form").str()?, field(a, "operands").arr()) {
+            ("ManaCostGeneric", Some([n])) if kind(n) == Some("Integer") => {
+                generic = generic.checked_add(u8::try_from(args(n).int()?).ok()?)?;
             }
-            (_, []) => {
-                let i = FORMS.iter().position(|x| *x == form).ok_or_else(refuse)?;
-                pips[i] = pips[i].saturating_add(1);
+            (form, None | Some([])) => {
+                let p = pips.get_mut(FORMS.iter().position(|x| *x == form)?)?;
+                *p = p.checked_add(1)?;
             }
-            _ => return Err(refuse()),
+            _ => return None,
         }
     }
+    Some((pips, generic))
+}
+
+/// The index of the face's kicker whose cost the `KickedWith` filter `f`
+/// names (CR 702.33b, 702.33f: 0 for the first kicker cost, 1 for the
+/// second); a cost no single kicker of the first two has, or a symbol that
+/// is not a fixed W, U, B, R, G, C or generic pip ([`symbols`]), refuses by its kind.
+fn kicked_with(f: &Value) -> Result<u8, Refusal> {
+    let refuse = || "ObjectFilter::KickedWith".to_owned();
+    let (pips, generic) = symbols(args(f)).ok_or_else(refuse)?;
     let want = super::mech::pips(&pips, generic);
     KICKERS.with(|k| {
         let k = k.borrow();

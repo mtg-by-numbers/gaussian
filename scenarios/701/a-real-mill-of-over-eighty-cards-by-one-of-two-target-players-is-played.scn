@@ -1,6 +1,6 @@
-# CR 701.17a. p2 mills 90 cards, as many as are in their graveyard, and p3 one. Known limit: over 80 for one of the
-# players the engine plays an event for each of them; the rules have one (CR 101.4). No number of cards is refused, and
-# none is milled twice.
+# CR 101.4, 603.2c, 701.17a. p2 mills 90 cards, as many as are in their graveyard, and p3 one, at the same time. One or more
+# nonland cards were milled once, so the ability of the creature with Oracle id 7656f93b triggers once. No number of cards is
+# refused, and none is milled twice.
 scenario a-real-mill-of-over-eighty-cards-by-one-of-two-target-players-is-played
 cites 701.17a
 source cr-rule 701.17a
@@ -34,9 +34,9 @@ p2 pass
 p3 pass
 p4 pass
 [expect]
-events TriggerPend 2
+events TriggerPend 1
 count p2 graveyard 180
 count p2 library 12
 count p3 graveyard 2
 count p4 graveyard 0
-decision p1 trigger-order
+decision p1 choose

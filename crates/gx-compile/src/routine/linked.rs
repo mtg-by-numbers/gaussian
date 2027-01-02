@@ -169,9 +169,10 @@ pub(crate) fn remap_static(r: &mut crate::statics::StaticRow) {
 }
 
 /// The link id `n` as the ability being compiled sees it: its paragraph's
-/// when it has one (CR 603.11), else `n`.
+/// when it has one (CR 603.11), that of the materials on a crafted face (CR 702.167c), else `n`.
 pub(super) fn mapped(n: u8) -> u8 {
     match PARA.get() {
+        _ if is_crafted() => gx_prog::enter::CRAFTED_WITH_LINK,
         0 => n,
         p => p,
     }

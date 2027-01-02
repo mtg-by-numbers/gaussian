@@ -533,7 +533,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::ShieldEnd => self.fold_shield_end(ev),
             K::SbaChecked => self.fold_sba_checked(ev),
             K::TriggerPend => self.fold_trigger_pend(ev, payload),
-            K::TriggerPut => self.fold_trigger_put(ev),
+            K::TriggerPut => self.fold_trigger_waits(ev),
             K::PendingLki => self.fold_pending_lki(ev, payload),
             K::TargetLki => self.fold_target_lki(ev, payload),
             K::GroupLki | K::SetLki => self.fold_group_lki(ev, payload),

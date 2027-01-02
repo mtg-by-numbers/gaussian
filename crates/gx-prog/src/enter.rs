@@ -263,6 +263,10 @@ pub const HAS_DEALT_LINK: u16 = 0x7FC3;
 /// (`gx-core::marks::link::CREATED_WITH`; CR 607.2c): that object's tag.
 pub const CREATED_WITH_LINK: u16 = 0x7FC4;
 
+/// The link id of a card exiled to craft a permanent (CR 702.167c): what the permanent was crafted with, whichever
+/// ability asks and wherever it has it from. The highest card link, which no text is given.
+pub const CRAFTED_WITH_LINK: u8 = 0xFF;
+
 /// The bits of a [`HAS_DEALT_LINK`] row.
 pub mod has_dealt {
     /// It has dealt damage.

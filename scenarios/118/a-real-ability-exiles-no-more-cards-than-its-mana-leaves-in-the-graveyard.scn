@@ -1,0 +1,54 @@
+# The black mana comes only from the creature, which exiles a card from the graveyard for it. Of three creature
+# cards two can be announced for the ability's own cost and three can't (CR 118.3, 602.2b). The token has
+# twice the number exiled as its power and toughness, the one that made the mana not among them (CR 608.2h).
+scenario a-real-ability-exiles-no-more-cards-than-its-mana-leaves-in-the-graveyard
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cost activate mana x token oracle multiplayer
+def "Stand-in Grave" oracle 9ffb5615-124e-4848-9e0d-120851bd50e5
+def "Plain Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Mill Druid" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+
+[setup]
+card p1 battlefield "Stand-in Grave" as @grave
+card p1 battlefield "Mill Druid" as @druid
+card p1 graveyard "Plain Giant" as @a
+card p1 graveyard "Plain Giant" as @b
+card p1 graveyard "Plain Giant" as @c
+mana p1 {1}
+await @horror "Horror"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @grave ability 0
+
+[expect]
+not-offered mode 0
+offered mode 1
+offered mode 2
+not-offered mode 3
+
+[actions]
+p1 choose 2
+p1 activate @druid ability 3
+p1 choose @a
+p1 choose @b
+p1 choose @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 3
+count p1 graveyard 0
+power @horror 4
+toughness @horror 4
+tapped @horror

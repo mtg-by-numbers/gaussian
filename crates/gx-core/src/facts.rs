@@ -620,7 +620,13 @@ pub fn clear_saddled<
 >(
     cx: &mut crate::control::Ctx<'_, '_, J, L, G, C>,
 ) -> Result<(), crate::control::StepError> {
-    let mask = gx_state::facts::SADDLED.mask();
+    use gx_state::facts::{self, id};
+    // Engine point (CR 701.64b): wrong, it is a harnessed permanent that stops being one.
+    let (mask, ends) = if gx_state::mutant::on("harnessed-ends-with-the-turn") {
+        (facts::HARNESSED.mask(), id::HARNESSED)
+    } else {
+        (facts::SADDLED.mask(), id::SADDLED)
+    };
     let any = {
         let r = cx.g.regions();
         let bf = gx_state::zone::battlefield(r.n);
@@ -629,7 +635,7 @@ pub fn clear_saddled<
             .any(|&si| r.facts.get(usize::from(si)).is_some_and(|&x| x & mask != 0))
     };
     if any {
-        clear_saddled_slow(cx, mask)?;
+        clear_saddled_slow(cx, mask, ends)?;
     }
     Ok(())
 }
@@ -644,6 +650,7 @@ fn clear_saddled_slow<
 >(
     cx: &mut crate::control::Ctx<'_, '_, J, L, G, C>,
     mask: u64,
+    ends: u8,
 ) -> Result<(), crate::control::StepError> {
     let len = {
         let r = cx.g.regions();
@@ -681,7 +688,7 @@ fn clear_saddled_slow<
         };
         let ev = gx_state::event::Event::new(gx_state::event::EventKind::Undesignate, b)
             .with_a(obj.to_u32())
-            .with_c(u32::from(gx_state::facts::id::SADDLED));
+            .with_c(u32::from(ends));
         cx.emit_with(&ev, &[])?;
     }
     Ok(())

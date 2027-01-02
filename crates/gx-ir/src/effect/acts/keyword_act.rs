@@ -2,7 +2,7 @@
 //! (CR 701): keyword actions the engine performs as one action. Later actions
 //! append a variant here.
 
-use crate::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet};
+use crate::filter::{Designation, ObjRef, ObjSet, PlayerRef, PlayerSet};
 use crate::flow::Cond;
 use crate::value::Value;
 
@@ -218,9 +218,9 @@ pub enum KeywordAct {
     /// The ability's source is paired with a creature of the set (CR 702.95a, 702.95b): with the one
     /// object it names, or with one its controller picks from a set of permanents, or none.
     Pair(ObjSet),
-    /// Each permanent of the set becomes saddled until the end of the turn (CR 702.171a,
-    /// 702.171b).
-    BecomeSaddled(ObjSet),
+    /// Each permanent of the set gets the designation: saddled until the end of the turn (CR 702.171a,
+    /// 702.171b), or harnessed while it stays on the battlefield (CR 701.64a).
+    Become(Designation, ObjSet),
     /// The player did this act (CR 603.2): what a trigger on the act hears, and nothing else happens.
     Did(PlayerRef, crate::ability::PlayerDeed),
     /// `n` +1/+1 counters are put on the ability's source, which evolves when one or more are (CR 702.100a,

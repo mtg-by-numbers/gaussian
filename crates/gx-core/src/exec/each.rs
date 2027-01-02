@@ -19,6 +19,7 @@
 use gx_prog::filter::{self as pf, FilterCx, prop, seats as seat_set};
 use gx_prog::op::{Arg, Ctx, Instr, Opcode};
 use gx_state::event::EmitStore;
+use gx_state::event::push_ability::PROGRAM;
 use gx_state::store::ObjRef;
 use gx_state::zone::status;
 use gx_view::chars;
@@ -476,6 +477,16 @@ impl Exec<'_> {
         by_slot
     }
 
+    /// The cards of the trigger's event that its group had no room for ([`counts_all`](crate::trigger::counts_all)).
+    fn counted_apart<G: EmitStore + ?Sized>(&self, g: &mut G) -> u32 {
+        let r = g.regions();
+        gx_state::store::resolve(r.slots, ObjRef::from_u32(self.stack_obj))
+            .and_then(|si| r.slots.get(usize::from(si)))
+            .filter(|s| s.cast_flags & PROGRAM != 0)
+            .filter(|s| crate::trigger::counts_all(self.work.derive.prog, s.stack_ability))
+            .map_or(0, |s| s.counters_1 & 0xFFFF)
+    }
+
     /// Count of event-group members passing `f` (departed members and those that phased out still count, by
     /// what was last known of them; CR 608.2h, 702.26b).
     fn count_group<G: EmitStore + Source + ?Sized>(
@@ -508,7 +519,7 @@ impl Exec<'_> {
                     n += 1;
                 }
             }
-            return Ok(n);
+            return Ok(n + self.counted_apart(g));
         }
         self.work
             .derive

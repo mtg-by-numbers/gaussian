@@ -688,9 +688,36 @@ fn max_speed_non_static(one: &Value) -> Option<Result<Ability, Refusal>> {
     }
 }
 
+/// "As long as this permanent is harnessed, it has [a triggered ability]" (CR 702.186b), of any test `c` of the
+/// source: the permanent has the ability or not as the event happens (CR 603.2), and what has triggered resolves
+/// whatever the source is by then (CR 113.7a). So it is that trigger with the condition on its event. `None` for
+/// another ability than a trigger, or where `c` asks of anything but the source.
+fn while_source_is(c: &Value, one: &Value) -> Option<Result<Ability, Refusal>> {
+    let of_source = |c: &Value| {
+        kind(c) == Some("ObjectMatches") && args(c).get("object").and_then(kind) == Some("Source")
+    };
+    let all = match kind(c) {
+        Some("AllOf") => args(c).arr()?.iter().all(of_source),
+        _ => of_source(c),
+    };
+    if kind(one) != Some("Triggered") || !all {
+        return None;
+    }
+    // Wrong lowering (CR 702.186b): it has the ability whatever it is.
+    if crate::toggle::on("source-test-of-a-trigger-dropped") {
+        return Some(super::ability::ability(one));
+    }
+    use super::players::took::obj;
+    let x = args(one);
+    let asked = obj(&[("condition", c.clone()), ("event", x.get("event")?.clone())]);
+    let event = obj(&[("Filtered", asked)]);
+    let asked = super::anyof::with(one, "args", &super::anyof::with(x, "event", &event));
+    Some(super::ability::ability(&asked))
+}
+
 /// The arguments of one `Ability::Conditional` (CR 611.3a, 702.178a): its
 /// `then` holds one `Static` (or, for max speed, one `Activated` or
-/// `Triggered` ability), which carries the condition it names. A `then` of two
+/// `Triggered` ability; for a test of the source, one `Triggered`), which carries the condition it names. A `then` of two
 /// or more statics is the card path's [`conditional_list`]; what reaches here
 /// is one item, or an empty list, which keeps `shape:conditional list`.
 pub fn conditional(x: &Value) -> Result<Ability, Refusal> {
@@ -714,6 +741,9 @@ pub fn conditional(x: &Value) -> Result<Ability, Refusal> {
     if is_max_speed(c)
         && let Some(r) = max_speed_non_static(one)
     {
+        return r;
+    }
+    if let Some(r) = while_source_is(c, one) {
         return r;
     }
     // CR 603.2d, 611.3a: the conditional form of an extra trigger gates the

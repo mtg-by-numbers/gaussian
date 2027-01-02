@@ -29,6 +29,9 @@ use crate::trigger::link::tag;
 /// The link id the face's own exile reads (`gx-front`'s `filter::linked_set`).
 const FACE_LINK: u32 = 0;
 
+/// The link id of the materials of a craft ability (CR 702.167c).
+const CRAFTED_WITH: u32 = gx_prog::enter::CRAFTED_WITH_LINK as u32;
+
 /// Whether spell `o`'s face has a routine that reads the cards exiled with it
 /// (`LINKED_SET`, CR 607.2q).
 fn reads<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -58,7 +61,7 @@ pub(super) fn write<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if gx_state::mutant::on("cost-exile-unlinked") || !reads(cx, o) {
         return Ok(());
     }
-    link(cx, o, si)
+    link(cx, (o, FACE_LINK), si)
 }
 
 /// The object in slot `si` while it is in exile.
@@ -71,14 +74,14 @@ fn in_exile<G: GameStore>(g: &mut G, si: usize) -> Option<ObjRef> {
     })
 }
 
-/// Links the card now in exile slot `si` to `o`, and with it the others of the merged or melded permanent that went
+/// Links the card now in exile slot `si` to `o` under `id`, and with it the others of the merged or melded permanent that went
 /// there as one: who refers to what was exiled refers to each of its cards (CR 607.3, 713.8c, 731.3c).
 fn link<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    o: ObjRef,
+    (o, id): (ObjRef, u32),
     si: usize,
 ) -> Result<(), StepError> {
-    let to = FACE_LINK | u32::from(tag(o.to_u32())) << 16;
+    let to = id | u32::from(tag(o.to_u32())) << 16;
     let r = cx.g.regions();
     let exile = zone::exile(r.n);
     let first = r.slots.get(si).map(|s| ObjRef {
@@ -143,7 +146,7 @@ pub(in crate::control) fn crafted<
         Some(i) if i != was.incarnation => i,
         _ => zone::next_incarnation(was.incarnation),
     };
-    link(cx, ObjRef { incarnation, ..was }, si)
+    link(cx, (ObjRef { incarnation, ..was }, CRAFTED_WITH), si)
 }
 
 /// The rows that link the cards exiled to pay for the spell `orig` to its copy `now` as well: a copy refers to what
@@ -340,7 +343,7 @@ pub(crate) fn carried<'a>(
     let value = u32::from(tag(me.to_u32())) << 16;
     let rows = move || used_rows(free, links.len()).filter_map(|i| links.get(i));
     rows()
-        .filter(move |l| u32::from(l.link) == FACE_LINK && l.value == old)
+        .filter(move |l| matches!(u32::from(l.link), FACE_LINK | CRAFTED_WITH) && l.value == old)
         .map(move |l| {
             // The card is linked to a copy of the spell too (`copied`): this row alone moves on. The spell's own
             // ends at the next check (`control::links`).
@@ -348,7 +351,7 @@ pub(crate) fn carried<'a>(
             let shared = rows().filter(of_it).count() > 1;
             Event::new(K::LinkSet, 0)
                 .with_a(l.owner)
-                .with_b(FACE_LINK | value)
+                .with_b(u32::from(l.link) | value)
                 .with_cause(if shared { LINK_BY_VALUE } else { 0 })
         })
 }

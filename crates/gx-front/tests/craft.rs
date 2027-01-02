@@ -8,7 +8,7 @@ use gx_front::lower::ability::ability;
 use gx_front::lower::index::Index;
 use gx_front::ogram::{self, Release};
 use gx_ir::ability::Ability;
-use gx_ir::cost::{CostPart, ManaCost};
+use gx_ir::cost::{CostPart, ManaCost, Many};
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::library::{Chosen, Dest, Library};
@@ -114,12 +114,29 @@ fn craft_one_artifact_lowers_to_exile_self_and_material_then_return_transformed(
     );
 }
 
-/// "Craft with one or more" refuses by shape (a later slice).
+/// CR 601.2b, 702.167a: "craft with four or more" announces how many, four at least; any other comparison
+/// refuses by shape.
 #[test]
-fn craft_one_or_more_refuses_by_shape() {
-    let count = r#"["GreaterOrEqual",{"args":1,"kind":"Constant"}]"#;
-    let v = craft(&[generic(3)], count, "IsCardtype", "CardType", "Artifact");
-    assert_eq!(ability(&v).expect_err("must refuse"), "shape:craft count");
+fn craft_with_four_or_more_announces_its_materials() {
+    let of = |op: &str| {
+        let count = format!(r#"["{op}",{{"args":4,"kind":"Constant"}}]"#);
+        craft(&[generic(3)], &count, "IsCardtype", "CardType", "Artifact")
+    };
+    let Ability::Activated { cost, .. } = lowered(&of("GreaterOrEqual")) else {
+        panic!("expected an activated ability");
+    };
+    let one = CostPart::Move {
+        set: materials(Filter::Type(CardType::Artifact)),
+        count: 1,
+        to: Destination::Exile,
+    };
+    let many = CostPart::Announced {
+        many: Many::Least(4),
+        part: Box::new(one),
+    };
+    assert_eq!(cost.parts.last(), Some(&many));
+    let less = ability(&of("LessOrEqual"));
+    assert_eq!(less.expect_err("must refuse"), "shape:craft count");
 }
 
 /// CR 702.167a: the real craft cards of the release lower.

@@ -1,0 +1,99 @@
+# Four real sorceries (Oracle ids 10991b1a-7dd3-4fbf-a4c8-200dc62fc605, dc1c0e8c-d0c1-445c-968f-7dec91e5d5fc,
+# c90e2db7-6973-4243-9645-265fd3bc8546 for two exiled cards, and the right half of
+# ae93854b-c808-44cb-b0be-7d1035c597d7) and a fifth from the graveyard (2a6abd59-e448-46f1-9af8-bb9040645971)
+# resolve in the end of combat step, where each names a main phase the turn is not in. No phase is added:
+# one main phase and the ending phase follow.
+scenario four-real-sorceries-and-a-flashback-in-the-end-of-combat-step-add-no-phase
+cites 505.1
+source cr-rule 505.1
+seats 2
+format duel
+tag combat turn oracle
+def "Stand-in Wave" oracle 10991b1a-7dd3-4fbf-a4c8-200dc62fc605
+def "Stand-in Charge" oracle dc1c0e8c-d0c1-445c-968f-7dec91e5d5fc
+def "Stand-in Horde" oracle c90e2db7-6973-4243-9645-265fd3bc8546
+def "Stand-in Halves" oracle ae93854b-c808-44cb-b0be-7d1035c597d7
+def "Stand-in Rally" oracle 2a6abd59-e448-46f1-9af8-bb9040645971
+def "Stand-in Orrery" oracle 60d640a4-032b-4279-ac75-8f200ca776fb
+def "Stand-in Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Orrery" as @f
+card p1 battlefield "Stand-in Hound" as @h1 tapped
+card p1 hand "Stand-in Wave" as @wave
+card p1 hand "Stand-in Charge" as @charge
+card p1 hand "Stand-in Horde" as @horde
+card p1 hand "Stand-in Charge" as @r1
+card p1 hand "Stand-in Charge" as @r2
+card p1 hand "Stand-in Halves" as @half
+card p1 graveyard "Stand-in Rally" as @rally
+turn p1 end-combat number 3
+priority p1
+mana p1 {R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{R}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+
+[actions]
+p1 cast @half face 2 as half
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority end-combat
+zone @half graveyard
+
+[actions]
+p1 cast @charge
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority end-combat
+zone @charge graveyard
+
+[actions]
+p1 cast @rally as flashback target @h1
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority end-combat
+untapped @h1
+zone @rally exile
+
+[actions]
+p1 cast @wave
+p1 choose 0
+p1 choose 0
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority end-combat
+zone @wave graveyard
+
+[actions]
+p1 cast @horde
+p1 choose @r1
+p1 choose @r2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority end-combat
+zone @horde graveyard
+zone @r1 exile
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority end

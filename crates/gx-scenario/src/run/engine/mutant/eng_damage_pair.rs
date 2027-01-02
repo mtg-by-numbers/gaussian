@@ -113,6 +113,9 @@ const HIT_MANY: &str = "a-real-spell-gains-the-damage-it-dealt-to-each-creature-
 const HIT_ALL: &str = "a-real-upkeep-damage-with-lifelink-gains-both-amounts";
 const NOT_DEALT: &str = "counters-put-after-damage-add-nothing-to-the-damage-dealt";
 const SADDLED: &str = "a-real-attack-puts-a-counter-only-on-a-creature-that-saddled-this-mount";
+const SACRIFICED: &str = "a-real-mount-sacrifices-a-creature-that-saddled-it-for-its-power";
+const LAST_TURN: &str = "a-real-mount-finds-no-creature-that-saddled-it-this-turn";
+const MOUNT_DIED: &str = "a-real-mount-that-died-still-knows-what-saddled-it";
 const PILOT: &str = "a-real-creature-pays-for-a-combat-only-when-a-vehicle-it-crewed-attacks";
 const BOTH: &str = "a-real-copy-is-crewed-then-saddled-and-tells-the-two-apart";
 
@@ -131,8 +134,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::PutAnyIsPlusOne, &["122.6"], &[PUT_FLIES]),
     (M::PutKeepsTheLast, &["122.6"], &[PUT_EACH]),
     (M::PutStaticNotRewalked, &["611.3a"], &[PUT_ENDS]),
-    (M::CrewNeverNoted, &["702.171c"], &[SADDLED]),
-    (M::CrewIgnoresTheVehicle, &["702.171c"], &[SADDLED]),
+    (M::CrewNeverNoted, &["702.171c"], &[SADDLED, SACRIFICED, LAST_TURN, MOUNT_DIED]),
+    (M::CrewIgnoresTheVehicle, &["702.171c"], &[SADDLED, SACRIFICED]),
     (M::CrewReversed, &["702.122c"], &[PILOT]),
     (M::CrewIsSaddle, &["702.171c"], &[BOTH]),
     (M::DamagedSetTakesTheSource, &["120.6"], &[HURT]),

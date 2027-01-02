@@ -1,0 +1,58 @@
+# An artifact creature crafted with a card of power 3 becomes a copy of another one, crafted with a card of power 6.
+# What was exiled to craft it is still what was exiled to craft it (CR 702.167c, 707.2): 3 is its power.
+scenario a-real-dinosaur-that-becomes-a-copy-of-another-keeps-what-it-was-crafted-with
+cites 702.167c
+source cr-rule 702.167c
+seats 4
+format commander
+tag keyword copy oracle multiplayer
+def "Stand-in Fossil" oracle ef8df503-6160-4e40-a689-49e97fd56cd0
+def "Small Saurian" oracle 20e65887-c68c-4dc0-b74b-9ce093f40b06
+def "Great Saurian" oracle 08c7db90-c0cf-4482-b7ee-bb033e5996d2
+def "Shape Change" oracle 8d24e181-74c1-4913-a18a-59378ec7d9e7
+
+[setup]
+card p1 battlefield "Stand-in Fossil" as @one
+card p1 battlefield "Stand-in Fossil" as @two
+card p1 battlefield "Small Saurian" as @small
+card p1 graveyard "Great Saurian" as @great
+card p1 hand "Shape Change" as @change
+mana p1 {14}{R}{R}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @one ability 0
+p1 choose 1
+p1 choose @small
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @two ability 0
+p1 choose 1
+p1 choose @great
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @one 3
+power @two 6
+
+[actions]
+p1 cast @change target @one target @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+back-face-up @two
+power @two 6
+power @one 3

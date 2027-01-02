@@ -39,6 +39,8 @@ const NONE: u8 = 0;
 const DAMAGE: u8 = 1;
 /// [`IN_BODY`]: the body of damage of one source, about its recipient ([`dealer`]).
 const BY_ONE: u8 = 11;
+/// [`IN_BODY`]: a damage trigger's body, of damage the ability's source alone deals ([`dealer`]).
+const BY_SOURCE: u8 = 12;
 /// [`IN_BODY`]: the body of damage grouped by recipient about the source, whose
 /// "those creatures" is the batch's sources that hit the recipient ([`members`]).
 const MEMBERS: u8 = 2;
@@ -86,15 +88,21 @@ fn about_source(d: &DamageEvent) -> u8 {
         (true, true) => MEMBERS_TO_YOU,
         (true, false) => MEMBERS,
         (false, true) => TO_YOU,
+        (false, false) if super::evsubj::is_self_source(&d.sources) => BY_SOURCE,
         (false, false) => DAMAGE,
     }
 }
 
 /// The source of the damage, in the body of damage about its recipient: the event's other object
-/// (CR 603.2, 608.2h). `None` where the damage may have several sources.
+/// (CR 603.2, 608.2h), or the ability's own source, which dealt it. `None` where the damage may have
+/// several sources.
 pub(super) fn dealer(side: &Value) -> Option<ObjRef> {
-    (IN_BODY.with(Cell::get) == BY_ONE && side.str() == Some("Source"))
-        .then_some(ObjRef::EventOther)
+    match IN_BODY.with(Cell::get) {
+        _ if side.str() != Some("Source") => None,
+        BY_ONE => Some(ObjRef::EventOther),
+        BY_SOURCE => Some(ObjRef::Source),
+        _ => None,
+    }
 }
 
 /// Whether `ev` is damage dealt to players.

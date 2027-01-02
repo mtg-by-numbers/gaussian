@@ -166,7 +166,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::CastIgnored, &["601.3"], &["a-real-spell-after-an-opponents-upkeep-waits-for-the-draw-step"]),
     (M::ActIgnored, &["506.8b"], &["a-real-ability-before-blockers-closes-when-the-block-is-made"]),
     (M::TrigWindowIgnored, &["505.1"], &["a-real-trigger-of-a-spell-cast-in-your-main-phase-is-silent-in-combat"]),
-    (M::AddedPairAfterAnyPhase, &["505.1"], &["a-real-pair-of-phases-after-this-main-phase-is-not-added-in-combat"]),
+    (M::AddedPairAfterAnyPhase, &["505.1"], &[
+        "a-real-pair-of-phases-after-this-main-phase-is-not-added-in-combat",
+        "four-real-sorceries-and-a-flashback-in-the-end-of-combat-step-add-no-phase",
+    ]),
     (M::AddedCombatWaitsForOlderMain, &["500.8"], &[
         "a-real-combat-added-after-a-pair-in-a-second-main-phase-comes-before-it",
     ]),

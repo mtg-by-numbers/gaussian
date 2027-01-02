@@ -460,13 +460,16 @@ pub const HELD_WHILE_OUT: Field = field(46, 1, false);
 /// Made by the card's own embalm ability (CR 702.128a): a token the ability's
 /// own copy made, read as it enters and not copiable.
 pub const EMBALMED: Field = field(47, 1, false);
+/// Harnessed (bit 15; CR 701.64b): a designation until the permanent leaves the battlefield, not copiable. The bit
+/// lies among a spell's option flags and is carried with them, but `Designate` writes it on a permanent alone
+/// ([`At::Battlefield`]), so no spell has one to carry and a zone move clears it (CR 400.7).
+pub const HARNESSED: Field = field(15, 1, true);
 /// The fields with no designation id: emit writes them itself, as a move is made.
 pub const NO_ID: &[Field] = &[CAST_BY_OTHER, MARK_SRC];
 
 /// The bits no fact has yet, by container. A new fact takes its bits from here, in the same change:
-/// [`OBJECT`], [`NO_ID`] and this list hold each bit of the word once. Given, with no writer yet
-/// and 0 for "not used" (`01-slot-facts.toml`): 15 to a spell cost option, 47 to the next stored designation.
-pub const FREE: &[Field] = &[field(15, 1, true)];
+/// [`OBJECT`], [`NO_ID`] and this list hold each bit of the word once. None is left.
+pub const FREE: &[Field] = &[];
 
 /// Designation ids this registry owns, appended after `PROTECTOR = 11`
 /// (`event::designation` re-exports them). A new fact takes the id after the largest
@@ -583,6 +586,8 @@ pub mod id {
     pub const OWN_FLASH: u8 = 57;
     /// This token was made by the card's own embalm ability (battlefield, flag; CR 702.128a).
     pub const EMBALMED: u8 = 58;
+    /// This permanent is harnessed (battlefield, flag; CR 701.64b).
+    pub const HARNESSED: u8 = 59;
 }
 
 /// The zone an object must be in for an entry's designation.
@@ -685,6 +690,7 @@ pub const OBJECT: &[Entry] = &[
     flag(id::INTO_EXILE, INTO_EXILE, At::Stack),
     flag(id::OWN_FLASH, OWN_FLASH, At::Stack),
     flag(id::EMBALMED, EMBALMED, At::Battlefield),
+    flag(id::HARNESSED, HARNESSED, At::Battlefield),
 ];
 
 /// The object entry of designation `id`.

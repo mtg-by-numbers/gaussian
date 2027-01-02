@@ -643,6 +643,8 @@ class Projector:
         self.emit("Pend", d, g, s=ctl, k="oneshot" if oneshot else "")
 
     def on_TriggerPut(self, d, g):
+        if d.get("ca", 0) == 2:  # MORE: the row waits on, and only its amount grows
+            return
         ctl, oneshot = self.st.pend.pop(d.get("c", 0), (NO_SEAT, False))
         put = d.get("ca", 0) != 1
         if ctl == NO_SEAT:

@@ -40,7 +40,7 @@ const KEEP: &str = "keep";
 /// The object reference this module makes of a `Result` that names the one object of a kept set.
 pub(in crate::lower) const KEPT_ONE: &str = "KeptOne";
 /// The result ids a kept set may have (`pick_set`'s own ids are above them).
-const IDS: std::ops::Range<i64> = 0..48;
+pub(in crate::lower) const IDS: std::ops::Range<i64> = 0..48;
 
 /// Lowers `ins[at]` and all after it when a later instruction reads what a mover in `ins[at]`
 /// moved and no other reader took the read.
@@ -234,6 +234,11 @@ fn movers<'a>(x: &'a Value, out: &mut Vec<(i64, &'a Value)>) {
         }
         _ => {}
     }
+}
+
+/// The loop `x` over players with `id` on the whole of it: what all its passes moved at once.
+pub(in crate::lower) fn keep_all(x: &Value, id: i64) -> Value {
+    with(x, "args", with(args(x), KEEP, Value::Int(id)))
 }
 
 /// `x` with the id on the mover of result `r`.

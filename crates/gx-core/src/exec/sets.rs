@@ -14,7 +14,7 @@
 
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_state::event::emit::{COLLECT_NONE, NO_REGEN, frame_set, set_tail};
-use gx_state::event::{EmitStore, Event, EventKind as K, emit};
+use gx_state::event::{EmitStore, Event, EventKind as K, emit, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
@@ -207,6 +207,15 @@ pub(crate) fn face_value(prog: &dyn gx_view::derive::Program, card: u16, face: u
 /// register value, as `LOAD r, #256` then `MUL r, r, #256` makes it).
 pub const TAKE_ONE: u32 = 0x1_0000;
 
+/// The most cards of more than one library that one batch puts into graveyards: a replacement can make them
+/// several times as many, and the undo records of all have to fit the mark buffer (03 "Savepoints").
+const TOGETHER: usize = 80;
+/// A batch that ends inside a library is a full one ([`crate::replace::rider::FULL`]).
+const _: () = assert!(
+    crate::replace::rider::FULL <= stack_word::MAX_GROUP
+        && crate::replace::rider::FULL <= gx_state::store::n2::S / 2
+);
+
 /// The geometry of the frame's set tail.
 #[derive(Clone, Copy)]
 pub(super) struct Tail {
@@ -380,6 +389,20 @@ impl Exec<'_> {
         *k = at + 1;
         let incarnation = r.slots.get(usize::from(slot))?.incarnation;
         Some(ObjRef { slot, incarnation }.to_u32())
+    }
+
+    /// The next member of the register at `reg` a `MOVE_SET` moves, in library or in slot order; `at` is where it goes on.
+    fn next_member<G: EmitStore + ?Sized>(
+        g: &mut G,
+        (t, reg, by_library): (Tail, usize, bool),
+        at: &mut usize,
+    ) -> Option<u32> {
+        if by_library {
+            return Self::library_member(g, reg, at);
+        }
+        let o = Self::member_from(g, t, reg, *at)?;
+        *at = usize::from(ObjRef::from_u32(o).slot) + 1;
+        Some(o)
     }
 
     /// The first member at or after slot `from`, as its current ObjRef.
@@ -870,7 +893,7 @@ impl Exec<'_> {
     /// For `Cause::Destroy`, only permanents on the battlefield that are not
     /// indestructible are staged (CR 701.8a, 702.12b); a phased-out member is
     /// staged for no cause at all (CR 702.26b).
-    /// Cards exiled in library order may be more than the staged rows hold: the set then keeps those that
+    /// Cards put from libraries into exile or graveyards may be more than the staged rows hold: the set then keeps those that
     /// don't fit and [`Self::move_rest`] moves them as more of the same event.
     pub(super) fn move_set<
         J: Journal,
@@ -915,17 +938,12 @@ impl Exec<'_> {
         let (pos, by_library, down) = self.set_position(zop, pc, op)?;
         let n = g.regions().n;
         let destroy = cause == Cause::Destroy;
-        let (mut si, mut k, (rows, _)) = (0, 0u8, self.rows(zop));
-        while self.staged < rows
-            && let Some(o) = if by_library {
-                Self::library_member(g, reg, &mut si)
-            } else {
-                Self::member_from(g, t, reg, si)
-            }
-        {
+        let (mut si, mut k, mut split, mut lib) = (0, 0u8, false, zone::NONE);
+        while let Some(o) = Self::next_member(g, (t, reg, by_library), &mut si) {
             let r = ObjRef::from_u32(o);
-            if !by_library {
-                si = r.slot as usize + 1;
+            if !self.has_room(g, (reg, zop), r, &mut lib) {
+                split = true;
+                break;
             }
             let at = g.regions();
             let (zn, owner, exit, gone) =
@@ -968,12 +986,10 @@ impl Exec<'_> {
             }
         }
         // The register is cleared and collects the batch (02 algorithm); what has still to move stays in it.
-        let split = self.staged >= rows;
         self.aux = u32::from(split) * Self::members(g, (t, reg), false);
         self.take_staged::<J, L, G>(g, d, log, (t, reg, !split), pc)?;
         // The batch `act` takes next is the header's `batch_next` (peeked).
         let batch = u64::from(g.regions().header.batch_next);
-        let i = Self::imm(a) as u64;
         // Only `collect`, `batch` and `capture` change: the head's `k` and
         // `lki_n` stay as the first entry wrote them
         // (04-frame-resolve-sets.toml; CR 400.7, 608.2h).
@@ -981,7 +997,10 @@ impl Exec<'_> {
         let bb = 8 * set_tail::BATCH;
         let cb = 8 * set_tail::CAPTURE;
         let keep = !((0xffu64 << sh) | (0xffff_ffffu64 << bb) | (0xffu64 << cb));
-        let head = (Self::word(g, t.at) & keep) | i << sh | batch << bb | capture << cb;
+        let head = (Self::word(g, t.at) & keep)
+            | u64::from(Self::imm(a)) << sh
+            | batch << bb
+            | capture << cb;
         Self::put_word::<J, L, G>(g, d, log, t.at, head, pc)?;
         // A suspension leaves the collect set; the restart ends it. A
         // replacement that shuffles its object in draws from `chance`
@@ -990,20 +1009,65 @@ impl Exec<'_> {
         self.move_rest::<J, L, G, C>(g, d, log, chance, ins, pc)
     }
 
-    /// The rows after which a `MOVE_SET` to `zop` goes on in a further batch, and the cards they are: as many
-    /// whole cards as the staged rows hold, three rows for one exiled face down. Only an exile in library order splits, for no
+    /// The staged rows of one card of a `MOVE_SET` to `zop` that goes on in a further batch when they are full, three
+    /// for one exiled face down. Only a move from libraries, in their order, into exile or graveyards does, for no
     /// ability of a card in a library hears the others go; any other move has no such end.
-    fn rows(&self, zop: u16) -> (usize, usize) {
+    fn splits(zop: u16) -> Option<usize> {
         let how = (zop >> 8) as u8;
-        if zop as u8 != zone_code::EXILE || how & position::IN_LIBRARY_ORDER == 0 {
-            return (usize::MAX, usize::MAX);
-        }
-        let each = if how & position::FACE_DOWN != 0 { 3 } else { 1 };
-        let cards = self.work.staged.len() / each;
-        (cards * each, cards)
+        let to = matches!(zop as u8, zone_code::EXILE | zone_code::GRAVEYARD);
+        let down = how & position::FACE_DOWN != 0;
+        (to && how & position::IN_LIBRARY_ORDER != 0).then_some(if down { 3 } else { 1 })
     }
 
-    /// Ends the `MOVE_SET` `ins`, whose first batch is done: the members an exile had no room for are
+    /// Whether the card `r` goes in the batch being staged, always where the move to `zop` has no end ([`Self::splits`]). The members of the register at `reg` in
+    /// one library go together when one batch holds them, for what is about one player's cards asks or hears
+    /// of them once: "if a player would mill" (CR 614.5), "whenever a player mills" (CR 603.2c). `lib` is the library of
+    /// the card before. No batch is larger than the event group of a trigger, which also leaves the rows a
+    /// replacement needs for a mill of twice as many. A batch is undone whole, so into graveyards it takes the cards of
+    /// several libraries only while they are few ([`TOGETHER`]).
+    fn has_room<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        (reg, zop): (usize, u16),
+        r: ObjRef,
+        lib: &mut u8,
+    ) -> bool {
+        let Some(each) = Self::splits(zop) else {
+            return true;
+        };
+        let most = (self.work.staged.len()).min(stack_word::MAX_GROUP);
+        let z = (g.regions().slots.get(usize::from(r.slot))).map_or(zone::NONE, |s| s.zone);
+        let first = core::mem::replace(lib, z) != z;
+        // Engine point (CR 614.5): wrong, a library's cards go in two batches though one holds them.
+        let cut = gx_state::mutant::on("large-mill-cuts-a-library");
+        let whole = first && !cut;
+        let cards = if whole && self.staged > 0 {
+            let at = g.regions();
+            let own = zone::cards(at.order, at.zones, at.index, at.slots, (z, at.n));
+            let bit = |s: u16| {
+                at.frames
+                    .get(reg + usize::from(s) / 8)
+                    .map(|b| b >> (s % 8) & 1)
+            };
+            own.filter(|&s| bit(s) == Some(1)).count()
+        } else {
+            1
+        };
+        let milled = zop as u8 == zone_code::GRAVEYARD;
+        let most = if milled && self.staged > 0 && (first || cut) {
+            TOGETHER
+        } else {
+            most
+        };
+        let room = self.staged + cards * each <= most;
+        if !room && milled {
+            let rows = self.work.staged.get_mut(..self.staged).unwrap_or(&mut []);
+            crate::replace::milled::cut(g, rows, z, reg);
+        }
+        room
+    }
+
+    /// Ends the `MOVE_SET` `ins`, whose first batch is done: the members it had no room for are
     /// still in their libraries, and go in further batches that keep the first one's id. They are one event
     /// (CR 101.4, 608.2e): an ability that hears "one or more" of them is pending for that id already, and
     /// the set tail collects by it. A suspension comes back here.
@@ -1026,28 +1090,26 @@ impl Exec<'_> {
     {
         let [a, b, c] = ins.args;
         let (zop, cause) = (Self::imm(b), Self::imm(c));
-        let (rows, room) = self.rows(zop);
-        if rows != usize::MAX {
+        if Self::splits(zop).is_some() {
             let (t, reg) = self.set_reg(g, a, pc, ins.op)?;
             let (pos, _, down) = self.set_position(zop, pc, ins.op)?;
             let n = g.regions().n;
-            let to = pack_dest(zone::exile(n), pos);
-            let why = Cause::from_u8(cause as u8).ok_or(ExecError::Operand { pc, op: ins.op })?;
+            let bad = ExecError::Operand { pc, op: ins.op };
+            let why = Cause::from_u8(cause as u8).ok_or(bad)?;
             // `aux` is how many there were at first, kept over a suspension; 0 when one batch held them. It bounds
             // the batches, whatever a replacement does with a card on its way.
-            while self.aux != 0 && usize::from(self.iter) <= self.aux as usize / room {
-                let mut k = 0;
-                while self.staged < rows
-                    && let Some(o) = Self::library_member(g, reg, &mut k)
-                {
+            while self.aux != 0 && u32::from(self.iter) <= self.aux {
+                let (mut k, mut lib) = (0, zone::NONE);
+                while let Some(o) = Self::library_member(g, reg, &mut k) {
                     let r = ObjRef::from_u32(o);
+                    if !self.has_room(g, (reg, zop), r, &mut lib) {
+                        break;
+                    }
                     let owner =
                         (g.regions().slots.get(usize::from(r.slot))).map_or(0, |s| s.owner());
-                    let ev = Event::zone_move(0, o, to, why);
-                    self.stage(
-                        ev.with_b(super::zone_move::shown(cause, zone::exile(n), n)),
-                        pc,
-                    )?;
+                    let to = zone_of(zop as u8, usize::from(owner), n).ok_or(bad)?;
+                    let ev = Event::zone_move(0, o, pack_dest(to, pos), why);
+                    self.stage(ev.with_b(super::zone_move::shown(cause, to, n)), pc)?;
                     if down {
                         self.stage_unseen(r, owner, pc)?;
                     }
@@ -1057,7 +1119,7 @@ impl Exec<'_> {
                 }
                 self.take_staged::<J, L, G>(g, d, log, (t, reg, false), pc)?;
                 let first = Self::word(g, t.at) >> (8 * set_tail::BATCH);
-                // Engine point (CR 101.4): wrong, the cards that had no room are exiled after the others.
+                // Engine point (CR 101.4): wrong, the cards that had no room go after the others.
                 if !gx_state::mutant::on("large-exile-is-many-events") {
                     self.goes_on = Some(first as u16);
                 }

@@ -250,7 +250,7 @@ fn seats_disjoint(a: PlayerRef, b: PlayerRef, t: &Text<'_>) -> bool {
     other == you && aimed.map_or(t.rivals.contains(&i), |x| x.players == Players::Opponents)
 }
 
-/// Emits `op` for one seat (deduplicating within a union batch) or a `FOR_EACH_SEAT` loop.
+/// Emits `op`, one line or several, for one seat (deduplicating within a union batch) or a `FOR_EACH_SEAT` loop.
 pub(super) fn each_seat(
     p: &PlayerSet,
     alone: bool,
@@ -285,7 +285,8 @@ pub(super) fn each_seat(
     }
     let head = t.pc();
     t.lines.push(String::new());
-    t.lines.push(op(&format!("r{r}")));
+    t.lines
+        .extend(op(&format!("r{r}")).lines().map(String::from));
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
     if let Some(l) = t.lines.get_mut(head) {
@@ -320,7 +321,8 @@ fn except_seat(
         t.lines.push(format!("EQ r{k}, r{r}, {skip}"));
     }
     let hole = skip_hole(&mut t.lines, k, true);
-    t.lines.push(op(&format!("r{r}")));
+    t.lines
+        .extend(op(&format!("r{r}")).lines().map(String::from));
     let next = t.pc();
     patch_skips(&mut t.lines, &[hole], next);
     t.lines.push(format!("NEXT #{head}"));

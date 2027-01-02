@@ -234,6 +234,20 @@ pub(super) fn rewrite<G: EmitStore + ?Sized>(
     }
 }
 
+/// The move `ev`, which goes to `library` instead. A card put from there into a graveyard was never gone: the set that
+/// collects the move doesn't take it, so the rest of a large mill doesn't move it again (CR 614.5).
+fn back_in<G: EmitStore + ?Sized>(g: &mut G, n: usize, ev: &Event, library: u8) -> Event {
+    let from = slot_of(g, ev.a).and_then(|si| g.regions().slots.get(si).map(|s| s.zone));
+    let put = ev.cause == Cause::Mill as u8 || ev.cause == Cause::Effect as u8;
+    // Engine point (CR 614.5): wrong, the card is one of those that moved, till it is the last one left.
+    let again = n > 1 && gx_state::mutant::on("card-put-back-is-collected");
+    if from == Some(library) && put && !again {
+        ev.with_flags(ev.flags() | gx_state::event::emit::NO_COLLECT)
+    } else {
+        *ev
+    }
+}
+
 /// Shuffles what the move `ev` at row `at` moves into its owner's library (CR 401.3, 701.24a).
 fn shuffled_in<G: EmitStore + ?Sized>(
     g: &mut G,
@@ -245,7 +259,7 @@ fn shuffled_in<G: EmitStore + ?Sized>(
     let library = gx_state::zone::library(usize::from(owner));
     let all = (1u32 << g.regions().n) - 1;
     if let Some(r) = rows.ev.get_mut(at) {
-        *r = ev.with_c(pack_dest(library, Pos::Top));
+        *r = back_in(g, rows.n, ev, library).with_c(pack_dest(library, Pos::Top));
     }
     crate::act::entering::changed::drop_after(rows, at + 1);
     // CR 800.4a: a seat that has left has no library to shuffle (phase 3 skips it).
@@ -280,7 +294,7 @@ fn to_an_end<G: EmitStore + ?Sized>(
         matches!(arg, LIBRARY_TOP | REVEALED_TOP) || gx_state::mutant::on("replaced-bottom-is-top");
     let end = if top { Pos::Top } else { Pos::Bottom };
     if let Some(r) = rows.ev.get_mut(at) {
-        *r = ev.with_c(pack_dest(library, end));
+        *r = back_in(g, rows.n, ev, library).with_c(pack_dest(library, end));
     }
     crate::act::entering::changed::drop_after(rows, at + 1);
     let is_token = slot_of(g, ev.a).and_then(|si| {
@@ -345,11 +359,11 @@ fn dredge_ok<G: EmitStore + ?Sized>(
     lib.saturating_sub(milled) >= n || gx_state::mutant::on("dredge-ignores-library-size")
 }
 
-/// Next top card of `seat`'s library not yet staged to move in `rows`.
+/// Next top card of `seat`'s library not yet staged to move in `rows`, past `wait` that go in a further batch.
 pub(super) fn next_mill_card<G: EmitStore + ?Sized>(
     g: &mut G,
     rows: &Rows<'_>,
-    seat: u8,
+    (seat, mut wait): (u8, u32),
 ) -> Option<u32> {
     let r = g.regions();
     let lib = (zone::library(usize::from(seat)), r.n);
@@ -360,7 +374,10 @@ pub(super) fn next_mill_card<G: EmitStore + ?Sized>(
         }
         .to_u32();
         if !super::then::moves(rows, obj) {
-            return Some(obj);
+            if wait == 0 {
+                return Some(obj);
+            }
+            wait -= 1;
         }
     }
     None
@@ -381,7 +398,7 @@ pub(super) fn apply_dredge<G: EmitStore + ?Sized>(
     let hand = pack_dest(zone::hand(usize::from(owner)), Pos::Top);
     let (mut wrote, mut last) = (0usize, at);
     while wrote < n
-        && let Some(obj) = next_mill_card(g, rows, seat)
+        && let Some(obj) = next_mill_card(g, rows, (seat, 0))
     {
         let mill = Event::zone_move(ev.batch, obj, gy, Cause::Mill);
         if wrote == 0 {

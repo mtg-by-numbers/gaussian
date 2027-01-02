@@ -370,6 +370,11 @@ subject passed; a count reads every slot once.
 | `TriggerPut` carries them, beside the LKI rows | the event group only (below): the ability object holds no copy of `subject` | the facts word's `REF_SEAT`, seat + 1 | `counters[1]` bits 0 to 15 |
 | the `Resolve` entry reads them | `ex.group`; its first member is `ctx.event_a` when the group is `named` | `ctx.event_b` | `ctx.event_n` |
 
+A mill of more cards than one batch holds is one event of several batches with one id (701.17a, 603.2c).
+The trigger pends with the first batch's cards as its event group. For each later batch a `TriggerPut` with the cause
+`MORE` adds the number of its cards that the trigger is about (`b`) to `amount` of the row (`c`), which goes on
+waiting, and a count of the group adds that amount. An ability that looks at each card knows the group alone.
+
 No byte is added to the pending row or the store. `counters[1]` of an ability is
 no counter (CR 122.1): an ability holds none, so `COUNT_COUNTERS` and
 `MOVE_COUNTERS` do not read it (`gx-core::exec::counters`).

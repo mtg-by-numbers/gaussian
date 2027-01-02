@@ -39,7 +39,7 @@ mod daynight;
 pub(crate) use again::times;
 pub use attack::observe_batch;
 pub use group::other_object;
-pub(crate) use group::{BESIDE, beside, named_giver};
+pub(crate) use group::{BESIDE, beside, counts_all, named_giver};
 mod carry;
 mod subject;
 use subject::event_object;
@@ -291,6 +291,9 @@ where
     }
     m.n = 0;
     observe::collect_new(g, &*d, pcx.prog, rows, batch, m)?;
+    if (m.as_slice().iter()).any(|x| x.ctl & group::BATCH_CONT != 0) {
+        group::add_later::<J, L, G>(g, d, log, pcx.prog, (m, batch))?;
+    }
     pend::<J, L, G>(g, d, log, (rows, left), batch, m)
 }
 

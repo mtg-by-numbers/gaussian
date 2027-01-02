@@ -1,0 +1,114 @@
+# Four seats. With a real creature (Oracle id a3c56e71) the first creature spell with flying that its
+# controller casts in each of their turns costs {1} less (CR 601.2f, 601.2i). A bear without flying
+# costs its whole {1}{G} and is not that spell, so the first flyer costs {G}; the second one costs
+# its whole {1}{G}. Only the flyer that enters, not the bear, makes the source larger. In another
+# player's turn a flyer with flash costs its whole {2}{U}, and a flyer of that player does nothing
+# for the source; in the controller's next turn the first one is cheaper again.
+scenario a-real-first-flying-creature-spell-of-its-controllers-turn-costs-less
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cost cast history turn keyword oracle multiplayer
+def "Cheerful Glider" oracle a3c56e71-0de6-447a-a9b4-0971f56c2362
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Glade Flyer" oracle 1e41136b-afa7-45ee-8d04-d0c7514b5387
+def "Pool Flyer" oracle 11f77158-0240-4882-94a4-6bd6b3d94bcc
+def "Sudden Gull" oracle 1a36d2a8-6117-4828-bbe2-bc63212d29d8
+def "Blue Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Cheerful Glider" as @m
+card p1 battlefield "Blue Shore" as @i
+card p1 battlefield "Blue Shore" as @j
+card p1 hand "Plain Bear" as @bear
+card p1 hand "Glade Flyer" as @a
+card p1 hand "Glade Flyer" as @b
+card p1 hand "Sudden Gull" as @gull
+card p2 battlefield "Blue Shore" as @i2
+card p2 hand "Pool Flyer" as @z
+mana p1 {G}{G}{G}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+power @m 1
+pool p1 1
+offered cast @a
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+stack 1
+power @m 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @m 2
+toughness @m 2
+pool p1 0
+untapped @i
+untapped @j
+not-offered cast @b
+not-offered cast @gull
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 cast @z pay @i2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @z battlefield
+stack 0
+power @m 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered cast @gull
+
+[actions]
+p1 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+
+[expect]
+offered cast @gull

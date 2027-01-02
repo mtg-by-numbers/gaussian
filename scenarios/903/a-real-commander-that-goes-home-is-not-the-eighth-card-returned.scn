@@ -1,0 +1,62 @@
+# CR 614.6, 903.9b: a sorcery (fc8df5c8) returns eight target cards to the hand and resets its caster's life when eight or
+# more came there. One of the eight is the commander, and its owner puts it into the command zone instead: seven came, so
+# the life total stays 11.
+scenario a-real-commander-that-goes-home-is-not-the-eighth-card-returned
+cites 903.9b
+source cr-rule 903.9b
+seats 4
+format commander
+tag replacement life commander oracle multiplayer
+def "Deep Rest" oracle fc8df5c8-fda6-454c-a1ac-21c6e3d75b9c
+def "Chief of Four" oracle a8e707ec-ce77-4bc5-8c76-5ea3e81e8c7f
+def "Blank None" oracle 61023b48-0433-4993-9534-308c08cef07e
+def "Blank One" oracle 08e6c786-d553-4c23-9137-cfad84146739
+def "Blank Two" oracle 0056e07b-416b-487e-9e6c-3697db402dd4
+def "Blank Three" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+def "Blank Five" oracle 05425f2f-7228-4bf5-8fe1-6fe99107e8e0
+def "Blank Six" oracle 017568ea-613f-4057-9a8d-61b087d6dc92
+def "Blank Seven" oracle 50fa6a63-e031-47cb-8fd5-a6c235203722
+
+[setup]
+life p1 11
+card p1 hand "Deep Rest" as @spell
+mana p1 {8}{G}{G}{G}
+commander p1 "Chief of Four" graveyard as @c
+card p1 graveyard "Blank None" as @0
+card p1 graveyard "Blank One" as @1
+card p1 graveyard "Blank Two" as @2
+card p1 graveyard "Blank Three" as @3
+card p1 graveyard "Blank Five" as @5
+card p1 graveyard "Blank Six" as @6
+card p1 graveyard "Blank Seven" as @7
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 choose 8
+p1 choose target @c
+p1 choose target @0
+p1 choose target @1
+p1 choose target @2
+p1 choose target @3
+p1 choose target @5
+p1 choose target @6
+p1 choose target @7
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+zone @0 hand
+zone @7 hand
+zone @spell exile
+zone @c command
+life p1 11
+stack 0

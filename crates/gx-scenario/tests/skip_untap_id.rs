@@ -44,6 +44,15 @@ fn monstrous_id_is_the_engine_one() {
     );
 }
 
+/// The compile writes the harnessed designation (CR 701.64a) with the engine's id.
+#[test]
+fn harnessed_id_is_the_engine_one() {
+    assert_eq!(
+        gx_compile::routine::keyword_act::OBJ_HARNESSED,
+        gx_core::control::combat::require::OBJ_HARNESSED
+    );
+}
+
 /// The compile writes the Ring's two designations (CR 701.54a, 701.54d) with
 /// the engine's ids.
 #[test]
@@ -82,6 +91,7 @@ fn object_designation_ids_are_distinct() {
         r::OBJ_CONNIVED,
         r::OBJ_CREWED,
         r::OBJ_SADDLED,
+        r::OBJ_HARNESSED,
         r::OBJ_SKIP_YOUR_UNTAP,
         gx_prog::enter::DESIGNATE_EXPLORED,
         gx_prog::enter::DESIGNATE_AMASSED,

@@ -1,0 +1,99 @@
+# Four seats. A real Mount (Oracle id 7739311a) saddled by one bear: its controller sacrifices none, and
+# nothing is drawn. In the controller's next turn nobody saddled it, so that bear can't be sacrificed
+# (CR 702.171c) and nothing is drawn or put onto the battlefield.
+scenario a-real-mount-finds-no-creature-that-saddled-it-this-turn
+cites 702.171c
+source cr-rule 702.171c
+seats 4
+format commander
+tag multiplayer oracle trigger combat draw
+def "Toad Mount" oracle 7739311a-682b-48a6-8db2-c07f44141751
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Toad Mount" as @x
+card p1 battlefield "Plain Bear" as @w
+card p1 hand "Green Wood" as @l
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x
+p1 choose @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @w
+
+[actions]
+p1 choose done
+
+[expect]
+zone @w battlefield
+zone @l hand
+count p1 hand 1
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 28
+decision p1 priority
+stack 0
+zone @w battlefield
+zone @l hand
+count p1 hand 2

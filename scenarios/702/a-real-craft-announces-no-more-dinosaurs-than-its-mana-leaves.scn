@@ -1,0 +1,44 @@
+# Two cards could be materials, and the last of the five mana exiles one of them (CR 107.3a, 118.3, 601.2g):
+# one material can be announced and two can't. The card that is not the material makes the mana.
+scenario a-real-craft-announces-no-more-dinosaurs-than-its-mana-leaves
+cites 702.167a 118.3
+source cr-rule 702.167a
+seats 2
+format duel
+tag keyword cost activate mana x oracle
+def "Stand-in Fossil" oracle ef8df503-6160-4e40-a689-49e97fd56cd0
+def "Green Saurian" oracle 2da32ec3-f42f-4edc-b5b3-e5f39fcf370c
+def "Great Saurian" oracle 08c7db90-c0cf-4482-b7ee-bb033e5996d2
+def "Mill Druid" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+
+[setup]
+card p1 battlefield "Stand-in Fossil" as @fossil
+card p1 battlefield "Mill Druid" as @druid
+card p1 graveyard "Great Saurian" as @great
+card p1 graveyard "Green Saurian" as @green
+mana p1 {3}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @fossil ability 0
+
+[expect]
+not-offered mode 0
+offered mode 1
+not-offered mode 2
+
+[actions]
+p1 choose 1
+p1 activate @druid ability 1
+p1 choose @green
+p1 choose @great
+p1 pass
+p2 pass
+
+[expect]
+back-face-up @fossil
+power @fossil 6
+toughness @fossil 4

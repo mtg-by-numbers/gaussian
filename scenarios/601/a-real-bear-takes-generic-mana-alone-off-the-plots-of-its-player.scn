@@ -1,0 +1,44 @@
+# CR 601.2f, 118.7a: with {B}{U} p1 plots a card for {3}{U}, which costs {1}{U}. One for {1}{B}{B} costs {B}{B}: no black mana comes
+# off. Once the bear of p1 is gone, the one of p2 takes nothing off.
+scenario a-real-bear-takes-generic-mana-alone-off-the-plots-of-its-player
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag costs keyword plot oracle multiplayer
+def "Sly Bear" oracle 3ca32660-bf5f-4398-bef6-a0ec8bc767cf
+def "Dune Wisp" oracle 7dbb540f-ee96-4115-b6ef-28ffc73da8b7
+def "Grey Banquet" oracle 186bfdac-ce9c-476f-89b6-ef467487fca5
+
+[setup]
+card p1 battlefield "Sly Bear" as @d
+card p2 battlefield "Sly Bear" as @d2
+card p1 hand "Dune Wisp" as @w
+card p1 hand "Dune Wisp" as @w2
+card p1 hand "Grey Banquet" as @f
+mana p1 {B}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+playable @w plot
+not-playable @f plot
+
+[actions]
+p1 op MOVE @d graveyard
+
+[expect]
+not-playable @w plot
+
+[actions]
+p1 op MOVE @d battlefield
+p1 play @w plot
+
+[expect]
+zone @w exile
+pool p1 0
+not-playable @w2 plot
