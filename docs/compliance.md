@@ -321,8 +321,8 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
 - a cast or a non-mana activation without `hold` resolves the whole stack, what an earlier `hold` left there
   too (or until a non-priority decision stops it, and what was held then stays; a `choose` that follows with the stack not empty and no
   decision open, whether it names objects, a word, a number or a division, keeps it passing until
-  the stack object that poses the choice resolves; the same where the case's own passes left the stack so, for an
-  answer or a `payment` at a priority decision, CR 117.4, 608.2d), and settles remaining `hold`-pinned stack items only when
+  the stack object that poses the choice resolves; the same for an
+  answer or a `payment` at a priority decision after a pass or an activation without `hold`, CR 117.4, 608.2d), and settles remaining `hold`-pinned stack items only when
   the next action cannot be made at the present decision (never when a legal response, choice or
   payment follows); a mana ability (CR 605.3b) and an action an explicit payment interrupts preserve
   previously `hold`-pinned stack items, answering a pausing choice resumes settling only when the
