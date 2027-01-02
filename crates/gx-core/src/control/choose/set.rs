@@ -216,14 +216,14 @@ pub(super) fn again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let Some((f, last)) = resolve.and_then(|f| Some((f, f.pc.checked_sub(1)?))) else {
         return Ok(());
     };
-    let Some((start, (min, max))) = crate::exec::choice::set_source(cx, f, last, reg) else {
+    let Some((start, (min, max), kept)) = crate::exec::choice::set_source(cx, f, last, reg) else {
         return Ok(());
     };
     // Engine point (CR 800.4a, 610.3): wrong, the list of a pick within a set is left as it was.
     if gx_state::mutant::on("set-list-not-built-again") {
         return Ok(());
     }
-    let filled = crate::exec::choice::set_filled(cx, f, (start, last));
+    let filled = crate::exec::choice::set_filled(cx, f, (start, last)) & !kept;
     for r in (0..32u8).filter(|r| filled >> r & 1 != 0) {
         crate::control::resolve::put_set(cx, dest, r, None)?;
     }

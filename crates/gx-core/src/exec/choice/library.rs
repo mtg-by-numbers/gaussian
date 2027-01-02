@@ -7,7 +7,7 @@
 //! Cost: none when absent; the routing runs only on a run's error path.
 
 use gx_prog::filter::{self as pf, FilterCx};
-use gx_prog::op::{Arg, Instr, Opcode};
+use gx_prog::op::{Arg, Instr, Opcode, Slot};
 use gx_state::event::emit::act_kind;
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
@@ -624,14 +624,15 @@ pub(super) fn set_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
 /// (`CHOOSE_HAND` in the `AMONG` mode, CR 608.2d): where the ops that filled register `reg` begin,
 /// and the bounds the pick asks for. The run from there to `last` only reads the game and writes
 /// registers, so running it once more finds the objects that are there now (CR 610.3, 800.4a).
-/// `None` for another op, for a register no filter filled in that run, and for one that held
-/// something before it.
+/// With them, the registers that held something before that run: they are not emptied for it.
+/// `None` for another op, for a register no filter filled in that run, for one that held something
+/// before it, and for a run that does not stand alone in the text ([`sealed`]).
 pub(crate) fn set_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     last: u16,
     reg: u8,
-) -> Option<(u16, (u8, u8))> {
+) -> Option<(u16, (u8, u8), u32)> {
     let ins = posed_instr(cx, f, last).filter(|i| i.op == Opcode::ChooseHand)?;
     let raw = match ins.args[2] {
         Arg::Imm(v) => u32::from(v),
@@ -660,7 +661,49 @@ pub(crate) fn set_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
                 && crate::exec::Exec::imm(i.args[2]) != crate::exec::sets::set_op::CLEAR
         })
     });
-    (!held).then_some((start, (min, max)))
+    if held
+        || !sealed(
+            (0..=u16::MAX).map_while(|at| posed_instr(cx, f, at)),
+            start,
+            last,
+        )
+    {
+        return None;
+    }
+    let kept = (first..start)
+        .filter_map(|at| posed_instr(cx, f, at))
+        .filter(|i| match i.op {
+            Opcode::SetAdd => true,
+            Opcode::SetOp => crate::exec::Exec::imm(i.args[2]) != crate::exec::sets::set_op::CLEAR,
+            _ => false,
+        })
+        .fold(0, |m, i| m | bit(i.args[0]));
+    Some((start, (min, max), kept))
+}
+
+/// Whether the ops of `text` from `start` to `last` can be run once more by themselves: no jump,
+/// `NEXT` or loop exit among them goes back past `start`, which would run writing ops twice, and
+/// none from outside them lands after `start` and up to `last`, which would run a branch that was
+/// not taken.
+fn sealed(text: impl Iterator<Item = Instr>, start: u16, last: u16) -> bool {
+    text.zip(0u16..).all(|(ins, at)| {
+        let inside = (start..last).contains(&at);
+        ins.op.info().slots.iter().zip(ins.args).all(|(slot, arg)| {
+            let to = crate::exec::Exec::imm(arg);
+            *slot != Slot::Pc
+                || if inside {
+                    to >= start
+                } else {
+                    to <= start || to > last
+                }
+        })
+    })
+}
+
+/// The bit of set register `reg` in a mask of registers.
+fn bit(reg: Arg) -> u32 {
+    1u32.checked_shl(u32::from(crate::exec::Exec::imm(reg)))
+        .unwrap_or(0)
 }
 
 /// Whether the op at `at` is a loop over the objects that pass a filter that adds them to `reg`.
@@ -681,7 +724,7 @@ fn fills<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Whether `op` only reads the game and writes registers.
-fn only_reads(op: Opcode) -> bool {
+const fn only_reads(op: Opcode) -> bool {
     use Opcode as O;
     matches!(
         op,
@@ -706,6 +749,15 @@ fn only_reads(op: Opcode) -> bool {
     )
 }
 
+// The op table says what each op may emit: an op that only reads emits nothing but register writes.
+const _: () = {
+    let mut rest: &[gx_prog::op::OpInfo] = &gx_prog::op::ROWS;
+    while let [row, tail @ ..] = rest {
+        assert!(!only_reads(row.code) || row.emits & !K::FrameSet.mask() == 0);
+        rest = tail;
+    }
+};
+
 /// The set registers the ops from `start` to `last` add to: they are emptied before the ops run once
 /// more, so that an object that no longer passes is gone from them.
 pub(crate) fn set_filled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -721,11 +773,7 @@ pub(crate) fn set_filled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
                     && crate::exec::Exec::imm(i.args[2]) == crate::exec::sets::set_op::UNION
                     && i.args[0] != i.args[1]
         })
-        .fold(0u32, |m, i| {
-            m | 1u32
-                .checked_shl(u32::from(crate::exec::Exec::imm(i.args[0])))
-                .unwrap_or(0)
-        })
+        .fold(0, |m, i| m | bit(i.args[0]))
 }
 
 /// The rule the `CHOOSE_HAND` at `last` has for its picks (CR 608.2d, `choose::rule`), with the limit
@@ -817,4 +865,53 @@ pub(super) fn library_activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
 ) -> Result<Flow, StepError> {
     let _ = (cx, f);
     Err(exec_error(e, pc))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Arg, Instr, Opcode, sealed};
+
+    fn op(op: Opcode, slot: usize, to: u16) -> Instr {
+        let mut args = [Arg::None; 3];
+        args[slot] = Arg::Imm(to);
+        Instr { op, args }
+    }
+
+    /// A text of `len` ops with `jumps` among them, each at its place.
+    fn text(len: u16, jumps: &[(u16, Instr)]) -> impl Iterator<Item = Instr> {
+        (0..len).map(move |at| {
+            let plain = Instr {
+                op: Opcode::Load,
+                args: [Arg::Reg(0), Arg::Imm(0), Arg::None],
+            };
+            jumps.iter().find(|j| j.0 == at).map_or(plain, |j| j.1)
+        })
+    }
+
+    /// The run is ops 4 to 8; 8 is the choice.
+    #[test]
+    fn a_run_that_leaves_backward_is_not_run_again() {
+        for (jump, slot) in [(Opcode::Next, 0), (Opcode::Jump, 0), (Opcode::JumpIf, 1)] {
+            assert!(!sealed(text(12, &[(6, op(jump, slot, 2))]), 4, 8));
+            assert!(sealed(text(12, &[(6, op(jump, slot, 4))]), 4, 8));
+            assert!(sealed(text(12, &[(6, op(jump, slot, 10))]), 4, 8));
+        }
+        assert!(!sealed(
+            text(12, &[(4, op(Opcode::ForEachObj, 2, 3))]),
+            4,
+            8
+        ));
+    }
+
+    #[test]
+    fn a_run_entered_past_its_start_is_not_run_again() {
+        for at in [1, 10] {
+            for to in [5, 8] {
+                assert!(!sealed(text(12, &[(at, op(Opcode::Jump, 0, to))]), 4, 8));
+            }
+            for to in [4, 9] {
+                assert!(sealed(text(12, &[(at, op(Opcode::Jump, 0, to))]), 4, 8));
+            }
+        }
+    }
 }
