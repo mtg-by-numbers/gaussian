@@ -1182,6 +1182,14 @@ pub(super) fn among(
     fold(greatest, m, (who, code), c, t)
 }
 
+/// The `GET` property of a seat that a measure other than a count reads.
+fn seat_word(m: &Measure) -> u8 {
+    match m {
+        Measure::Speed => prop::SPEED,
+        Measure::Life | Measure::Count(_) => prop::LIFE,
+    }
+}
+
 /// The register that is 1 when player `p` has more of `m` than each other player still in the game,
 /// else 0 (CR 102.1, 603.4, 608.2h, 800.4a): a tie is nobody's.
 pub(super) fn leads(
@@ -1198,21 +1206,15 @@ pub(super) fn leads(
         Measure::Count(f) => Some((measured(f, c, t)?, t.reg()?, t.reg()?)),
         Measure::Life | Measure::Speed => None,
     };
-    let read = |seat: u8, into: u8, t: &mut Text<'_>| match (m, &count) {
+    let read = |seat: u8, into: u8, t: &mut Text<'_>| match &count {
         // Wrong compile (scenario mutant, CR 702.179f): every player's speed is read as 1.
-        (Measure::Speed, _) if crate::toggle::on("speed-is-always-one") => {
+        None if *m == Measure::Speed && crate::toggle::on("speed-is-always-one") => {
             t.lines.push(format!("LOAD r{into}, #1"));
         }
-        (Measure::Speed, _) => t
+        None => t
             .lines
-            .push(format!("GET r{into}, r{seat}, #{}", prop::SPEED)),
-        (Measure::Life, _) => t
-            .lines
-            .push(format!("GET r{into}, r{seat}, #{}", prop::LIFE)),
-        (Measure::Count(_), Some(((theirs, by), o, k))) => {
-            count_of(seat, (theirs, *by), (into, *o, *k), t)
-        }
-        (Measure::Count(_), None) => unreachable!(),
+            .push(format!("GET r{into}, r{seat}, #{}", seat_word(m))),
+        Some(((theirs, by), o, k)) => count_of(seat, (theirs, *by), (into, *o, *k), t),
     };
     // The count's own register is free once the count is in `v`.
     let same = match &count {
@@ -1276,14 +1278,9 @@ fn fold(
         _ => format!("LOAD r{acc}, #{}", i16::MAX),
     });
     let head = match m {
-        Measure::Life => {
+        Measure::Life | Measure::Speed => {
             let head = open(t);
-            t.lines.push(format!("GET r{v}, r{s}, #{}", prop::LIFE));
-            head
-        }
-        Measure::Speed => {
-            let head = open(t);
-            t.lines.push(format!("GET r{v}, r{s}, #{}", prop::SPEED));
+            t.lines.push(format!("GET r{v}, r{s}, #{}", seat_word(m)));
             head
         }
         Measure::Count(f) => {
@@ -1319,19 +1316,12 @@ pub(super) fn opponent_more(
     t.lines.push(format!("LOAD r{acc}, #0"));
     let fold = if sum { "ADD" } else { "MAX" };
     let head = match m {
-        Measure::Life => {
+        Measure::Life | Measure::Speed => {
+            let word = seat_word(m);
             t.lines
-                .push(format!("GET r{mine}, ctx.controller, #{}", prop::LIFE));
+                .push(format!("GET r{mine}, ctx.controller, #{word}"));
             let head = open(t);
-            t.lines.push(format!("GET r{k}, r{s}, #{}", prop::LIFE));
-            t.lines.push(lt(fewer, k, mine, k));
-            head
-        }
-        Measure::Speed => {
-            t.lines
-                .push(format!("GET r{mine}, ctx.controller, #{}", prop::SPEED));
-            let head = open(t);
-            t.lines.push(format!("GET r{k}, r{s}, #{}", prop::SPEED));
+            t.lines.push(format!("GET r{k}, r{s}, #{word}"));
             t.lines.push(lt(fewer, k, mine, k));
             head
         }

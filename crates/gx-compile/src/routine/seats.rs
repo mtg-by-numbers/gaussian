@@ -351,25 +351,8 @@ pub(super) fn is_seat_line(e: &Effect) -> bool {
 /// `DESIGNATE`'s seat id of speed (`gx_state::event::designation::SPEED`, CR 702.179).
 const SPEED: u8 = 8;
 
-/// [`speed`] for the `ReduceSpeed` effect.
-pub(super) fn speed_at(
-    e: &gx_ir::effect::Effect,
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-) -> Result<(), Refusal> {
-    let gx_ir::effect::Effect::ReduceSpeed {
-        player,
-        amount,
-        floor,
-    } = e
-    else {
-        return Err("compile:not a speed reduction".into());
-    };
-    speed(player, amount, floor, c, t)
-}
-
 /// Reduces a player's speed by an amount, never below its floor (CR 702.179f).
-pub(super) fn speed(
+pub(super) fn reduce_speed(
     p: &PlayerRef,
     n: &gx_ir::value::Value,
     floor: &gx_ir::value::Value,

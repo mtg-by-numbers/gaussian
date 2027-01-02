@@ -697,8 +697,13 @@ fn m1p_line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
 /// one before it left, so several players' draws are a batch each; "each player mills" is one event
 /// (CR 101.4, 701.17a), a trigger on "one or more cards milled" hears it once.
 fn seat_line(e: &Effect, alone: bool, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if matches!(e, Effect::ReduceSpeed { .. }) {
-        return seats::speed_at(e, c, t);
+    if let Effect::ReduceSpeed {
+        player,
+        amount,
+        floor,
+    } = e
+    {
+        return seats::reduce_speed(player, amount, floor, c, t);
     }
     let (name, p, n, alone) = match e {
         Effect::Draw(p, n) => ("DRAW", p, n, true),

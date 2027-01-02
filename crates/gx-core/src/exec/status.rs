@@ -609,31 +609,24 @@ impl Exec<'_> {
         Ok(())
     }
 
-    /// A seat's speed is a designation whose value is the speed (CR 702.179f).
+    /// Sets a seat's speed to `value` (CR 702.179b); a speed it already is emits nothing.
     fn designate_speed<G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,
         seat: u8,
-        id: u8,
         value: u32,
-        on: bool,
         pc: u16,
     ) -> Result<(), ExecError> {
         // Wrong engine (scenario mutant, CR 702.179f): the speed is never written.
         if gx_state::mutant::on("speed-designate-ignored") {
             return Ok(());
         }
-        if g.regions()
-            .seats
-            .get(usize::from(seat))
-            .is_none_or(|x| on && u32::from(x.speed) == value)
-        {
+        let now = g.regions().seats.get(usize::from(seat)).map(|x| x.speed);
+        if now.is_none_or(|x| u32::from(x) == value) {
             return Ok(());
         }
-        let kind = if on { K::Designate } else { K::Undesignate };
-        let word = u32::from(id) | value << 8;
-        let ev = Event::new(kind, 0).with_seat(seat).with_c(word);
-        self.stage(ev, pc)
+        let word = u32::from(designation::SPEED) | value << 8;
+        self.stage(Event::new(K::Designate, 0).with_seat(seat).with_c(word), pc)
     }
 
     /// `DESIGNATE`/`UNDESIGNATE` of `id` on `seat` (CR 726.3, 727.3, 702.131c).
@@ -646,10 +639,10 @@ impl Exec<'_> {
         on: bool,
         pc: u16,
     ) -> Result<(), ExecError> {
-        if id == designation::SPEED {
-            return self.designate_speed(g, seat, id, value, on, pc);
-        }
         if id >= 8 {
+            if on && id == designation::SPEED {
+                return self.designate_speed(g, seat, value, pc);
+            }
             return Err(ExecError::Unsupported(if on {
                 Opcode::Designate
             } else {
