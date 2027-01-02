@@ -16,7 +16,8 @@ group! {
     OwnTurnUnreadAsItEnters,
     /// What others give an entering permanent is read without the counters it enters with (wrong, CR 614.12).
     EntryGrantOwnCountersUnread,
-    /// The counters an object enters with by itself always come before what others give it (wrong, CR 614.12).
+    /// The counters an object enters with by itself always come first, so that a grant which could be taken before
+    /// them is never applied (wrong, CR 614.12, 616.1e).
     EntryOwnCountersAlwaysFirst,
     /// The permanent that enters counts itself, or its own entry, for its condition (wrong, CR 614.12).
     EnteringOwnConditionCountsItself,
