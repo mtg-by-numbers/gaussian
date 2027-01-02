@@ -325,37 +325,37 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::SpeedReduceIgnored,
         &["702.179f"],
         &[
-            "a-real-return-henge-speed-reduces-a-leading-controller-by-one",
-            "a-real-return-henge-two-copies-reduce-twice",
-            "a-real-return-henge-last-known-controller-is-reduced",
+            "a-real-speed-reduces-a-leading-controller-by-one",
+            "a-real-speed-two-copies-reduce-twice",
+            "a-real-speed-last-known-controller-is-reduced",
         ],
     ),
     (
         M::SpeedFloorIgnored,
         &["702.179f"],
-        &["a-real-return-henge-speed-floor-keeps-one"],
+        &["a-real-speed-floor-keeps-one"],
     ),
     (
         M::SpeedLeadTies,
         &["702.179f"],
         &[
-            "a-real-return-henge-speed-tie-with-controller",
-            "a-real-return-henge-speed-tie-with-another-opponent",
+            "a-real-speed-tie-with-controller",
+            "a-real-speed-tie-with-another-opponent",
         ],
     ),
     (
         M::SpeedLeadReadsOne,
         &["702.179f"],
         &[
-            "a-real-return-henge-speed-reduces-a-leading-controller-by-one",
-            "a-real-return-henge-two-copies-reduce-twice",
-            "a-real-return-henge-last-known-controller-is-reduced",
+            "a-real-speed-reduces-a-leading-controller-by-one",
+            "a-real-speed-two-copies-reduce-twice",
+            "a-real-speed-last-known-controller-is-reduced",
         ],
     ),
     (
         M::SpeedTargetReadAfterMove,
         &["608.2h"],
-        &["a-real-return-henge-last-known-controller-is-reduced"],
+        &["a-real-speed-last-known-controller-is-reduced"],
     ),
 ];
 
@@ -442,8 +442,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::PickedCopyIsSource => "picked-copy-is-source",
         M::SpeedReduceIgnored => "speed-reduce-ignored",
         M::SpeedFloorIgnored => "speed-floor-ignored",
-        M::SpeedLeadTies => "speed-lead-ties",
-        M::SpeedLeadReadsOne => "speed-lead-reads-one",
-        M::SpeedTargetReadAfterMove => "asof-speed-target-read-now",
+        M::SpeedLeadTies => "leads-with-a-tie",
+        M::SpeedLeadReadsOne => "speed-is-always-one",
+        M::SpeedTargetReadAfterMove => "asof-moved-target-read-now",
     }
 }

@@ -1200,10 +1200,7 @@ pub(super) fn leads(
     };
     let read = |seat: u8, into: u8, t: &mut Text<'_>| match (m, &count) {
         // Wrong compile (scenario mutant, CR 702.179f): every player's speed is read as 1.
-        (Measure::Speed, _)
-            if crate::toggle::on("speed-is-always-one")
-                || crate::toggle::on("speed-lead-reads-one") =>
-        {
+        (Measure::Speed, _) if crate::toggle::on("speed-is-always-one") => {
             t.lines.push(format!("LOAD r{into}, #1"));
         }
         (Measure::Speed, _) => t
@@ -1228,9 +1225,7 @@ pub(super) fn leads(
     let head = open(t);
     read(s, v, t);
     // Scoped wrong compile (CR 603.4): a player who has as many as the leader is no obstacle.
-    let less = if crate::toggle::on("leads-with-a-tie")
-        || (matches!(m, Measure::Speed) && crate::toggle::on("speed-lead-ties"))
-    {
+    let less = if crate::toggle::on("leads-with-a-tie") {
         "LE"
     } else {
         "LT"

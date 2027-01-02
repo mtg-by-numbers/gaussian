@@ -145,7 +145,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::SpeedDesignateIgnored,
         &["702.179f"],
-        &["a-real-return-henge-speed-reduces-a-leading-controller-by-one"],
+        &["a-real-speed-reduces-a-leading-controller-by-one"],
     ),
 ];
 

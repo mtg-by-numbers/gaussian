@@ -1,5 +1,5 @@
 # The target's controller is tied with a third seat, so is not greater than each other player.
-scenario a-real-return-henge-speed-tie-with-another-opponent
+scenario a-real-speed-tie-with-another-opponent
 cites 702.179f
 source cr-rule 702.179f
 seats 4
@@ -11,8 +11,8 @@ def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 
 
 [setup]
-card p1 hand "Stand-in 23102d8a" as @harrier
-card p2 battlefield "Stand-in ee89c719" as @samut
+card p1 hand "Stand-in 23102d8a" as @src
+card p2 battlefield "Stand-in ee89c719" as @booster
 card p2 battlefield "Stand-in Bear" as @victim
 card p2 battlefield "Stand-in Bear" as @watch
 card p3 battlefield "Stand-in ee89c719" as @other
@@ -35,7 +35,7 @@ p1 op DESIGNATE p3 8 2
 power @watch 4
 
 [actions]
-p1 cast @harrier
+p1 cast @src
 p1 pass
 p2 pass
 p3 pass
