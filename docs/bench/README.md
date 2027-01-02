@@ -1,10 +1,10 @@
 # How fast is gaussian
 
-What gaussian costs to run, counted so anyone can re-make it: machine instructions per unit of work, heap allocations, search, and whole games, where fewer is faster. gaussian's counts are the bench baseline the pins bot measured at `42d22051f3` on 2027-01-02 02:14 UTC, release profile (fat link-time optimisation, 1 codegen unit), and re-measures as main moves; wall time and the other engines are older hand-run measurements, each marked with its commit, its date and stale. How a number is taken: [methods and data](methods.md).
+What gaussian costs to run, counted so anyone can re-make it: machine instructions per unit of work, heap allocations, search, and whole games, where fewer is faster. gaussian's counts are the bench baseline the pins bot measured at `3dbe90d5e2` on 2027-01-02 03:15 UTC, measured profile (thin link-time optimisation, 16 codegen units), and re-measures as main moves; wall time and the other engines are older hand-run measurements, each marked with its commit, its date and stale. How a number is taken: [methods and data](methods.md).
 
-<div class="stats"><a class="stat" href="#what-does-a-four-seat-commander-game-cost"><span class="stat-q">One Commander decision</span><span class="stat-v">15,693</span><span class="stat-u">instructions, four seats</span><span class="stat-c">37x fewer than dirac (not like for like: other decks, counter and unit)</span></a><a class="stat" href="#what-does-a-four-seat-commander-game-cost"><span class="stat-q">Commander search sim, depth 8</span><span class="stat-v">274k</span><span class="stat-u">instructions, four-seat roots</span><span class="stat-c"></span></a><a class="stat" href="#what-does-a-whole-game-cost"><span class="stat-q">One whole game</span><span class="stat-v">12.7M</span><span class="stat-u">instructions, same real decks</span><span class="stat-c">2% more than dirac, 11x fewer than gorge</span></a><a class="stat" href="#what-does-trying-a-move-cost"><span class="stat-q">Try a move, take it back</span><span class="stat-v">15,723</span><span class="stat-u">instructions, by undo</span><span class="stat-c">51x fewer than dirac, 118x fewer than gorge</span></a><a class="stat" href="#what-does-a-four-seat-commander-game-cost"><span class="stat-q">One whole Commander game</span><span class="stat-v">102.5M</span><span class="stat-u">instructions, four seats</span><span class="stat-c"></span></a></div>
+<div class="stats"><a class="stat" href="#what-does-a-four-seat-commander-game-cost"><span class="stat-q">One Commander decision</span><span class="stat-v">17,048</span><span class="stat-u">instructions, four seats</span><span class="stat-c">34x fewer than dirac (not like for like: other decks, counter and unit)</span></a><a class="stat" href="#what-does-a-four-seat-commander-game-cost"><span class="stat-q">Commander search sim, depth 8</span><span class="stat-v">300k</span><span class="stat-u">instructions, four-seat roots</span><span class="stat-c"></span></a><a class="stat" href="#what-does-a-whole-game-cost"><span class="stat-q">One whole game</span><span class="stat-v">13.9M</span><span class="stat-u">instructions, same real decks</span><span class="stat-c">1.1x more than dirac, 9.9x fewer than gorge</span></a><a class="stat" href="#what-does-trying-a-move-cost"><span class="stat-q">Try a move, take it back</span><span class="stat-v">17,593</span><span class="stat-u">instructions, by undo</span><span class="stat-c">46x fewer than dirac, 105x fewer than gorge</span></a><a class="stat" href="#what-does-a-four-seat-commander-game-cost"><span class="stat-q">One whole Commander game</span><span class="stat-v">110.9M</span><span class="stat-u">instructions, four seats</span><span class="stat-c"></span></a></div>
 
-Per decision gaussian sits below both reference engines, trying a move is the cheapest of the three (51x below the next) because gaussian undoes instead of copying, and its copy costs 11x dirac's under Callgrind (7x on the hardware counter) because its state is 5.5x larger, though it stays below gorge's pointer-graph copy; the real-game and search-sim rows put the engines on the identical game of real cards, while the pass-only rows still run stub cards on gaussian. Every dirac and gorge figure was taken at gorge `28d54c578e` on 2026-11-30, is stale against today's gaussian and is not reproducible from this repository ([why](methods.md#method-and-sources)).
+Per decision gaussian sits below both reference engines, trying a move is the cheapest of the three (46x below the next) because gaussian undoes instead of copying, and its copy costs 11x dirac's under Callgrind (7x on the hardware counter) because its state is 5.5x larger, though it stays below gorge's pointer-graph copy; the real-game and search-sim rows put the engines on the identical game of real cards, while the pass-only rows still run stub cards on gaussian. Every dirac and gorge figure was taken at gorge `28d54c578e` on 2026-11-30, is stale against today's gaussian and is not reproducible from this repository ([why](methods.md#method-and-sources)).
 
 ## What we measure
 
@@ -12,19 +12,19 @@ Five kinds of number, each with the commit it was taken at. The pins bot re-take
 
 | Measure | Now | Taken | Re-make |
 |---|---|---|---|
-| Instructions per unit of work, Callgrind | 31 rows gated (a row more than 2% over the baseline fails the gate); 15,693 per Commander decision (`real_cmdr_game@4`), 102.5M per whole Commander game ([how they moved](#how-has-it-moved)) | `42d22051f3`, 2027-01-02 02:14 UTC, by the pins bot | `python3 tools/bench/regress.py` |
-| Heap allocations per unit | none on 85 of the 85 rows measured | `42d22051f3`, 2027-01-02 02:14 UTC, by the pins bot | `python3 tools/bench/run.py` (each row's `allocs`) |
-| Search, instructions | 33.4M per searched Commander decision at 100 simulations (`search_tree_cmdr_s100@4`); 274k per simulation at depth 8 from a Commander root | `42d22051f3`, 2027-01-02 02:14 UTC, by the pins bot | `python3 tools/bench/run.py --only search_tree_cmdr_s100@4,search_sim_cmdr_d8_mark@4` |
+| Instructions per unit of work, Callgrind | 31 rows gated (a row more than 2% over the baseline fails the gate); 17,048 per Commander decision (`real_cmdr_game@4`), 110.9M per whole Commander game ([how they moved](#how-has-it-moved)) | `3dbe90d5e2`, 2027-01-02 03:15 UTC, by the pins bot | `python3 tools/bench/regress.py` |
+| Heap allocations per unit | none on 85 of the 85 rows measured | `3dbe90d5e2`, 2027-01-02 03:15 UTC, by the pins bot | `python3 tools/bench/run.py` (each row's `allocs`) |
+| Search, instructions | 35.5M per searched Commander decision at 100 simulations (`search_tree_cmdr_s100@4`); 300k per simulation at depth 8 from a Commander root | `3dbe90d5e2`, 2027-01-02 03:15 UTC, by the pins bot | `python3 tools/bench/run.py --only search_tree_cmdr_s100@4,search_sim_cmdr_d8_mark@4` |
 | Wall time per game | 140.5 four-seat Commander games a second on one worker, measured at `51f894bb35` (2026-12-04, [scaling to 32 cores](../reports/scaling-32.md)); a two-seat game in 698 us on one core, measured at `bc2e185226`, against cantrip's 9,432 us, measured at `bf480c7c26` | by hand on a quiet box; **stale** | to measure on a quiet box: `cargo run --release -p gx-bench --bin play -- runs/m1-soak.toml` at two seed ranges, timed; the two-seat run is `perf-compare.sh run` as the [runbook](../../tools/xengine/runbook.md) sets it up |
 | Other engines | dirac and gorge at gorge `28d54c578e`, 2026-11-30, **stale**; cantrip at `9163f83f1a` and mtg-kernel at `30572d5f13`, 2026-12-19, instructions only; [every engine-to-engine number](#every-engine-to-engine-number) | by hand | dirac and gorge: not reproducible from this repository; cantrip: `tools/xengine/third-party/headtohead.sh`; mtg-kernel: [how it was run](#how-does-gaussian-compare-with-cantrip-and-mtg-kernel) |
 
 ## What does a four-seat Commander game cost?
 
-**gaussian plays one Commander decision, four seats, in 15,693 instructions: 37x fewer than dirac (not like for like: other decks, counter and unit).**
+**gaussian plays one Commander decision, four seats, in 17,048 instructions: 34x fewer than dirac (not like for like: other decks, counter and unit).**
 
-![One Commander decision, four seats: gaussian 15,693; dirac (own pod) 584,002](img/one-commander-decision-four-seats.svg)
+![One Commander decision, four seats: gaussian 17,048; dirac (own pod) 584,002](img/one-commander-decision-four-seats.svg)
 
-![One whole Commander game: gaussian 102,486,750](img/one-whole-commander-game.svg)
+![One whole Commander game: gaussian 110,923,107](img/one-whole-commander-game.svg)
 
 <details>
 <summary>How it is measured: the Commander game, four seats</summary>
@@ -35,20 +35,20 @@ Four seats play a Commander game of real cards from a fixed Commander deck list,
 
 ## What does a search cost on four seats?
 
-**gaussian's depth-8 mark sim costs 273,633 instructions on Commander roots against 141,830 on plain roots: 1.9x more than plain roots.**
+**gaussian's depth-8 mark sim costs 299,792 instructions on Commander roots against 158,243 on plain roots: 1.9x more than plain roots.**
 
 A search explores moves without playing them. One search sim makes a child of the root, applies one action, plays D decisions on, reads the leaf and throws the child away.
 
 ![One search sim: from the root decision make a child (mark, or fork), apply the action, roll out D decisions, read the leaf, roll back or discard, then the next sim](img/flow-search-sim.svg)
 
-![One search sim by rollout depth: gaussian mark at D = 32 456,851; gaussian fork at D = 32 417,614; gaussian mark, Commander at D = 32 840,020; gaussian fork, Commander at D = 32 764,304; dirac fork at D = 32 403,154](img/one-search-sim-by-rollout-depth.svg)
+![One search sim by rollout depth: gaussian mark at D = 32 550,029; gaussian fork at D = 32 455,274; gaussian mark, Commander at D = 32 952,347; gaussian fork, Commander at D = 32 813,459; dirac fork at D = 32 403,154](img/one-search-sim-by-rollout-depth.svg)
 
-![One searched decision at a budget, depth 8: 100 sims gaussian 14,182,980, gaussian, Commander 27,363,330, dirac 10,826,700; 1,000 sims gaussian 141,829,800, gaussian, Commander 273,633,300, dirac 108,267,000](img/one-searched-decision-at-a-budget-depth-8.svg)
+![One searched decision at a budget, depth 8: 100 sims gaussian 15,824,290, gaussian, Commander 29,979,170, dirac 10,826,700; 1,000 sims gaussian 158,242,900, gaussian, Commander 299,791,700, dirac 108,267,000](img/one-searched-decision-at-a-budget-depth-8.svg)
 
 <details>
 <summary>How it is measured: roots, depth, payment</summary>
 
-![Explicit payment against automatic, mark child: D = 0 explicit 48,341, automatic 39,714; D = 8 explicit 141,830, automatic 132,906; D = 32 explicit 456,851, automatic 432,615](img/explicit-payment-against-automatic-mark-child.svg)
+![Explicit payment against automatic, mark child: D = 0 explicit 46,303, automatic 41,979; D = 8 explicit 158,243, automatic 153,776; D = 32 explicit 550,029, automatic 537,044](img/explicit-payment-against-automatic-mark-child.svg)
 
 Plain roots are the two-deck real game; Commander roots are the four-seat Commander game. Explicit payment poses one decision per mana ability; automatic payment lets the engine pay itself.
 
@@ -56,16 +56,16 @@ Plain roots are the two-deck real game; Commander roots are the four-seat Comman
 
 ## What does one decision cost?
 
-**gaussian answers a pass in 5,282 instructions: 3.4x fewer than dirac, 28x fewer than gorge.**
+**gaussian answers a pass in 6,322 instructions: 2.8x fewer than dirac, 24x fewer than gorge.**
 
-![One pass-only decision: gaussian 5,282; dirac 17,823; gorge 149,243](img/one-pass-only-decision.svg)
+![One pass-only decision: gaussian 6,322; dirac 17,823; gorge 149,243](img/one-pass-only-decision.svg)
 
 <details>
 <summary>How it is measured: the pass-only game, per turn, allocations</summary>
 
 One posed decision of a four-seat game where every seat passes: same pass-only workload, but stub cards against compiled cards; Callgrind `Ir`. A pass-only turn is that times decisions per turn (32.9 / 32.9 / 32.8). Allocations are allocation calls per posed decision of the same pass-only game.
 
-![One pass-only turn: gaussian 173,768; dirac 586,377; gorge 4,895,170](img/one-pass-only-turn.svg)
+![One pass-only turn: gaussian 207,994; dirac 586,377; gorge 4,895,170](img/one-pass-only-turn.svg)
 
 ![Allocations per pass-only decision: gaussian 0; dirac 0; gorge 12](img/allocations-per-pass-only-decision.svg)
 
@@ -73,26 +73,26 @@ One posed decision of a four-seat game where every seat passes: same pass-only w
 
 ## What does trying a move cost?
 
-**Undo makes a search step cheap: 15,723 instructions to try one move and take it back, 51x fewer than dirac's copy-and-drop.** Copying is where gaussian pays: its state is larger, so a whole search sim still costs more than dirac's.
+**Undo makes a search step cheap: 17,593 instructions to try one move and take it back, 46x fewer than dirac's copy-and-drop.** Copying is where gaussian pays: its state is larger, so a whole search sim still costs more than dirac's.
 
-![Per action tried, Callgrind Ir: dirac fork 804,365; gaussian mark 15,723; gaussian fork 60,286; gorge fork 1,849,108](img/per-action-tried-callgrind-ir.svg)
+![Per action tried, Callgrind Ir: dirac fork 804,365; gaussian mark 17,593; gaussian fork 60,275; gorge fork 1,849,108](img/per-action-tried-callgrind-ir.svg)
 
 <details>
 <summary>How it is measured: copy cost, state size, the search sim at depth 8</summary>
 
 One action tried at a main-phase priority, four seats: gaussian undoes, the references copy then drop; dirac with every decision posed (`NoElide`). Copying one state: same operation on states of different sizes; Callgrind counts every copied word (hardware counter: 7,254 / 1,031 / 309,199). Bytes: gaussian is store + `derived` (`Scratch` is per thread), dirac its fixed state; gorge has no fixed size, so this is what one full clone allocates, event log included. Search sim: the same roots, actions and rollouts on the real game ([search sim](methods.md#search-sim)); gaussian by mark and rollback with explicit payment (`search_sim_d8_mark`, this baseline), dirac by fork, every decision posed; gorge not run.
 
-![Copy one mid-game state: gaussian 50,932; dirac 4,590; gorge 390,470](img/copy-one-mid-game-state.svg)
+![Copy one mid-game state: gaussian 50,973; dirac 4,590; gorge 390,470](img/copy-one-mid-game-state.svg)
 
-![Bytes of one game: gaussian 236,088; dirac 42,576; gorge 758,768](img/bytes-of-one-game.svg)
+![Bytes of one game: gaussian 234,744; dirac 42,576; gorge 758,768](img/bytes-of-one-game.svg)
 
 </details>
 
 ## What does a whole game cost?
 
-**On the identical 23-turn game of real cards, gaussian spends 12.7M instructions: 2% more than dirac, 11x fewer than gorge.**
+**On the identical 23-turn game of real cards, gaussian spends 13.9M instructions: 1.1x more than dirac, 9.9x fewer than gorge.**
 
-![One real game on the same decks: gaussian 12,739,615; dirac 12,461,146; gorge 137,729,548](img/one-real-game-on-the-same-decks.svg)
+![One real game on the same decks: gaussian 13,931,716; dirac 12,461,146; gorge 137,729,548](img/one-real-game-on-the-same-decks.svg)
 
 <details>
 <summary>How it is measured: the same game on three engines</summary>
@@ -103,15 +103,15 @@ All three play the identical 23-turn game (the same lands, casts, attackers, com
 
 ## How has it moved?
 
-**Since `cc0b55d` (2026-11-29), 30 of the 31 gated rows cost fewer instructions and 1 cost more; `replace_choice@4` fell most, to 15.9% of its first count.**
+**Since `cc0b55d` (2026-11-29), 29 of the 31 gated rows cost fewer instructions and 2 cost more; `replace_choice@4` fell most, to 22.6% of its first count.**
 
 The pins bot re-measures the whole suite on main once a day (07:00 UTC) and publishes the result as the next baseline; each baseline keeps the rows it measured. The rows charted are the gated ones every baseline measured: one more than 2% over the baseline keeps its old pin and turns the run red, and the merge that raised it gets an issue. Each line is a share of the first release-profile baseline; a dash in the fold is a row that baseline did not measure.
 
-![Gated rows over the bot's baselines, first release baseline = 100: transition@4 100 to 45.4; legal@4 100 to 22.8; cast_resolve@4 100 to 64.7; derive_dirty1@4 100 to 30.9; undo_1@4 100 to 63.8; search_mark@4 100 to 45.6; trigger_wipe@4 100 to 76.2; replace_choice@4 100 to 15.9; fork@4 100 to 68.8; blob@4 100 to 75.2; transition@8 100 to 43.2; legal@8 100 to 22.4; search_mark@8 100 to 38.9; derive_dirty1@8 100 to 23.0](img/gated-rows-over-the-bot-s-baselines-first-release-baseline-1.svg)
+![Gated rows over the bot's baselines, first release baseline = 100: transition@4 100 to 54.4; legal@4 100 to 26.2; cast_resolve@4 100 to 67.4; derive_dirty1@4 100 to 34.0; undo_1@4 100 to 71.3; search_mark@4 100 to 51.0; trigger_wipe@4 100 to 85.5; replace_choice@4 100 to 22.6; fork@4 100 to 68.9; blob@4 100 to 82.5; transition@8 100 to 53.3; legal@8 100 to 26.4; search_mark@8 100 to 43.1; derive_dirty1@8 100 to 25.6](img/gated-rows-over-the-bot-s-baselines-first-release-baseline-1.svg)
 
-Change against the previous baseline, `3dbe90d`, on each gated row more than 2% away from it: Callgrind `Ir`, so a positive change is more instructions, which is worse.
+Change against the previous baseline, `42d2205`, on each gated row more than 2% away from it: Callgrind `Ir`, so a positive change is more instructions, which is worse.
 
-![Moved since the previous baseline (`3dbe90d`): transition@8 -9.9%, replace_choice@4 -9.3%, legal@8 -5.9%, transition@4 -5.4%, search_sim_cmdr_d32_mark@4 -4.0%, search_sim_cmdr_d48_mark@4 -4.0%, undo_1@4 -3.6%, blob@4 -2.5%, derive_dirty1@8 -2.1%](img/moved-since-the-previous-baseline.svg)
+![Moved since the previous baseline (`42d2205`): search_redeal_cmdr@4 +3.1%, cast_resolve@4 +4.2%, search_sim_cmdr_d8_fork@4 +4.6%, search_tree_cmdr_s100_held8@4 +5.0%, search_tree_cmdr_s100@4 +6.2%, search_sim_cmdr_d48_fork@4 +6.4%, search_sim_cmdr_d32_fork@4 +6.4%, cmdr_mix@4 +6.6%, search_tree_cmdr_s100_skip@4 +6.6%, search_tree_cmdr_s100_opp0@4 +6.6%, search_tree_cmdr_s64@4 +6.6%, real_cmdr_whole@4 +8.2%, real_cmdr_game@4 +8.6%, search_tree_cmdr_s400@4 +8.9%, search_sim_cmdr_d8_mark@4 +9.6%, blob@4 +9.7%, cmdr_tokens@4 +9.9%, derive_dirty1@4 +10.0%, search_mark@8 +10.9%, derive_dirty1@8 +11.1%, undo_1@4 +11.8%, search_mark@4 +11.9%, trigger_wipe@4 +12.1%, search_sim_cmdr_d48_mark@4 +13.2%, search_sim_cmdr_d32_mark@4 +13.4%, legal@4 +14.9%, legal@8 +17.8%, transition@4 +19.7%, transition@8 +23.4%, replace_choice@4 +42.0%](img/moved-since-the-previous-baseline.svg)
 
 <details>
 <summary>Full numbers: every baseline</summary>
@@ -194,6 +194,7 @@ Change against the previous baseline, `3dbe90d`, on each gated row more than 2% 
 | `66187f0d9a` | 2026-12-22 07:24 UTC | 5,553.5 | 709.0 | 200,912.2 | 1,031.5 | 940.0 | 15,486.1 | 629,680.2 | 8,661.0 | 50,869.0 | 2,282,630.0 | 4,148.4 | 730.0 | 16,750.0 | 1,049.5 | 15,483.1 | 102,129,433.8 | 195,059,610.0 | 194,285,988.0 | 20,143,010.2 | 33,097,109.4 | 28,022,330.3 | 149,361,252.8 | 199,263.1 | 43,671,001.9 | 87,641,655.4 | 277,166.5 | 272,899.7 | 874,414.7 | 748,549.8 | 1,286,986.5 | 1,083,841.5 |
 | `3dbe90d5e2` | 2026-12-24 08:18 UTC | 5,584.8 | 719.0 | 202,134.2 | 1,033.5 | 940.0 | 15,722.8 | 634,984.2 | 8,788.0 | 50,869.0 | 2,282,630.0 | 4,181.5 | 740.0 | 16,967.4 | 1,051.5 | 15,692.7 | 102,486,749.8 | 196,187,286.0 | 197,676,196.0 | 20,322,047.2 | 33,385,471.6 | 28,295,494.3 | 151,269,764.8 | 199,234.5 | 44,067,042.6 | 88,396,239.1 | 277,542.8 | 274,005.6 | 875,304.0 | 751,355.8 | 1,290,099.7 | 1,087,678.6 |
 | `42d22051f3` | 2027-01-02 02:14 UTC | 5,281.7 | 713.0 | 202,134.2 | 1,018.5 | 906.0 | 15,722.8 | 632,173.2 | 7,975.0 | 50,932.0 | 2,226,111.0 | 3,766.8 | 696.0 | 16,967.4 | 1,029.5 | 15,692.7 | 102,486,749.8 | 196,187,286.0 | 197,676,196.0 | 20,278,429.2 | 33,436,966.6 | 28,404,071.1 | 148,459,659.8 | 203,072.9 | 43,930,851.9 | 88,396,239.1 | 273,633.3 | 278,597.5 | 840,019.9 | 764,303.7 | 1,238,426.9 | 1,108,604.6 |
+| `3dbe90d5e2` | 2027-01-02 03:15 UTC | 6,322.0 | 819.0 | 210,631.2 | 1,120.5 | 1,013.0 | 17,593.0 | 708,799.8 | 11,325.1 | 50,973.1 | 2,442,538.0 | 4,646.9 | 820.0 | 18,811.0 | 1,143.5 | 17,048.2 | 110,923,106.8 | 209,067,661.0 | 217,333,342.0 | 21,626,638.7 | 35,506,069.8 | 29,830,676.1 | 161,715,106.2 | 209,315.0 | 46,820,272.8 | 94,218,492.6 | 299,791.7 | 291,368.4 | 952,346.9 | 813,458.9 | 1,402,122.2 | 1,179,151.0 |
 
 </details>
 
@@ -201,37 +202,37 @@ Change against the previous baseline, `3dbe90d`, on each gated row more than 2% 
 
 Self instructions per unit by symbol, differenced like the totals (`callgrind_annotate` over both runs): a bar is that symbol's share of the row's instructions, and the fold lists every symbol the baseline keeps.
 
-![Where transition spends its instructions, 4 seats: run_step 9.9%; dispatch 7.9%; try_enumerate 7.6%; list_with 6.2%; emit_control_body 5.8%; apply 3.5%; set 3.3%; refresh_closure 3.3%; answer_atomic 2.7%; refresh 2.6%](img/where-transition-spends-its-instructions-4-seats.svg)
+![Where transition spends its instructions, 4 seats: run_step 7.9%; emit_control_body 5.7%; list_with 5.5%; deliver_all 5.3%; set 3.7%; facts 3.6%; choose::enumerate 2.9%; decision 2.8%; answer_decision 2.8%; priority::enumerate 2.8%](img/where-transition-spends-its-instructions-4-seats.svg)
 
-![Where search_mark spends its instructions, 4 seats: refresh_closure 8.6%; refresh 7.1%; list_with 6.1%; restore_seg 4.5%; owed_within 3.7%; run 3.4%; run_step 2.9%; emit_control_body 2.4%; seed_walk 2.4%; rollback_words 2.3%](img/where-search-mark-spends-its-instructions-4-seats.svg)
+![Where search_mark spends its instructions, 4 seats: list_with 5.3%; refresh 4.8%; owed_within 3.6%; refresh_closure 2.9%; rollback_kept 2.8%; facts 2.7%; emit_control_body 2.7%; restore 2.6%; run_step 2.5%; seed_walk 2.2%](img/where-search-mark-spends-its-instructions-4-seats.svg)
 
-**`run_step` is the largest symbol of one `transition@4`, at 9.9% of the row; `refresh_closure` is the largest symbol of one `search_mark@4`, at 8.6% of the row.**
+**`run_step` is the largest symbol of one `transition@4`, at 7.9% of the row; `list_with` is the largest symbol of one `search_mark@4`, at 5.3% of the row.**
 
 <details>
 <summary>Full numbers: every listed symbol</summary>
 
 | Row | Symbol | Instructions per unit | Share |
 |---|---|---:|---:|
-| `transition@4` | `gx_core::control::run_step` | 523.1 | 9.9% |
-| `transition@4` | `gx_core::control::dispatch` | 415.7 | 7.9% |
-| `transition@4` | `gx_core::legal::try_enumerate` | 401.4 | 7.6% |
-| `transition@4` | `gx_core::control::cast::list_help::list_with` | 327.7 | 6.2% |
-| `transition@4` | `gx_state::event::emit::control::emit_fast::emit_control_body` | 306.0 | 5.8% |
-| `transition@4` | `gx_core::control::apply` | 183.4 | 3.5% |
-| `transition@4` | `Ctx::set` | 174.9 | 3.3% |
-| `transition@4` | `gx_view::derive::refresh_closure` | 171.8 | 3.3% |
-| `transition@4` | `gx_core::control::answer::answer_atomic` | 144.8 | 2.7% |
-| `transition@4` | `gx_view::sba_cand::refresh` | 138.3 | 2.6% |
-| `search_mark@4` | `gx_view::derive::refresh_closure` | 1,354.5 | 8.6% |
-| `search_mark@4` | `gx_view::sba_cand::refresh` | 1,112.1 | 7.1% |
-| `search_mark@4` | `gx_core::control::cast::list_help::list_with` | 957.9 | 6.1% |
-| `search_mark@4` | `MarkBuffer::restore_seg` | 702.9 | 4.5% |
-| `search_mark@4` | `gx_view::derive::quiet::owed_within` | 578.4 | 3.7% |
-| `search_mark@4` | `gx_core::control::cast::run` | 537.2 | 3.4% |
-| `search_mark@4` | `gx_core::control::run_step` | 463.5 | 2.9% |
-| `search_mark@4` | `gx_state::event::emit::control::emit_fast::emit_control_body` | 372.6 | 2.4% |
-| `search_mark@4` | `gx_view::chars::members::seed_walk` | 371.0 | 2.4% |
-| `search_mark@4` | `gx_state::event::emit::marks::rollback_words` | 368.0 | 2.3% |
+| `transition@4` | `gx_core::control::run_step` | 498.0 | 7.9% |
+| `transition@4` | `gx_state::event::emit::control::emit_fast::emit_control_body` | 361.6 | 5.7% |
+| `transition@4` | `gx_core::control::cast::list_help::list_with` | 344.9 | 5.5% |
+| `transition@4` | `gx_core::control::choose::delivery::deliver_all` | 333.8 | 5.3% |
+| `transition@4` | `Ctx::set` | 232.3 | 3.7% |
+| `transition@4` | `Store::facts` | 228.7 | 3.6% |
+| `transition@4` | `gx_core::control::choose::enumerate` | 184.6 | 2.9% |
+| `transition@4` | `Ctx::decision` | 179.6 | 2.8% |
+| `transition@4` | `gx_core::control::answer::answer_decision` | 179.3 | 2.8% |
+| `transition@4` | `gx_core::control::priority::enumerate` | 177.6 | 2.8% |
+| `search_mark@4` | `gx_core::control::cast::list_help::list_with` | 929.6 | 5.3% |
+| `search_mark@4` | `gx_view::sba_cand::refresh` | 852.2 | 4.8% |
+| `search_mark@4` | `gx_view::derive::quiet::owed_within` | 632.6 | 3.6% |
+| `search_mark@4` | `gx_view::derive::refresh_closure` | 518.9 | 2.9% |
+| `search_mark@4` | `MarkBuffer::rollback_kept` | 494.9 | 2.8% |
+| `search_mark@4` | `Store::facts` | 471.8 | 2.7% |
+| `search_mark@4` | `gx_state::event::emit::control::emit_fast::emit_control_body` | 468.4 | 2.7% |
+| `search_mark@4` | `Restore::restore` | 458.9 | 2.6% |
+| `search_mark@4` | `gx_core::control::run_step` | 448.5 | 2.5% |
+| `search_mark@4` | `gx_view::chars::members::seed_walk` | 378.9 | 2.2% |
 
 </details>
 
@@ -257,14 +258,14 @@ Eight questions, each number with its ratio to the best of the three. gaussian's
 
 | Question | gaussian | dirac | gorge | Comparable? |
 |---|---:|---:|---:|---|
-| One pass-only decision | 5,282&nbsp;(best) | 17,823&nbsp;(3.4x) | 149,243&nbsp;(28.3x) | partly [1] |
-| One pass-only turn | 173,768&nbsp;(best) | 586,377&nbsp;(3.4x) | 4,895,170&nbsp;(28.2x) | partly [2] |
-| Copy one mid-game state | 50,932&nbsp;(11.1x) | 4,590&nbsp;(best) | 390,470&nbsp;(85.1x) | partly [3] |
-| Try one move, take it back | 15,723&nbsp;(best) | 804,365&nbsp;(51.2x) | 1,849,108&nbsp;(117.6x) | partly [4] |
-| Bytes of one game | 236,088&nbsp;(5.5x) | 42,576&nbsp;(best) | 758,768&nbsp;(17.8x) | partly [5] |
+| One pass-only decision | 6,322&nbsp;(best) | 17,823&nbsp;(2.8x) | 149,243&nbsp;(23.6x) | partly [1] |
+| One pass-only turn | 207,994&nbsp;(best) | 586,377&nbsp;(2.8x) | 4,895,170&nbsp;(23.5x) | partly [2] |
+| Copy one mid-game state | 50,973&nbsp;(11.1x) | 4,590&nbsp;(best) | 390,470&nbsp;(85.1x) | partly [3] |
+| Try one move, take it back | 17,593&nbsp;(best) | 804,365&nbsp;(45.7x) | 1,849,108&nbsp;(105.1x) | partly [4] |
+| Bytes of one game | 234,744&nbsp;(5.5x) | 42,576&nbsp;(best) | 758,768&nbsp;(17.8x) | partly [5] |
 | Allocations per decision | 0&nbsp;(best) | 0&nbsp;(best) | 11.5&nbsp;(best is 0) | yes [6] |
-| One real game, same decks | 12,739,615&nbsp;(1.0x) | 12,461,146&nbsp;(best) | 137,729,548&nbsp;(11.1x) | partly [7] |
-| One search sim, depth 8 | 141,830&nbsp;(1.3x) | 108,267&nbsp;(best) | to be measured | yes [8] |
+| One real game, same decks | 13,931,716&nbsp;(1.1x) | 12,461,146&nbsp;(best) | 137,729,548&nbsp;(11.1x) | partly [7] |
+| One search sim, depth 8 | 158,243&nbsp;(1.5x) | 108,267&nbsp;(best) | to be measured | yes [8] |
 
 Why each row is or is not like for like:
 
@@ -329,4 +330,4 @@ python3 tools/site/build.py .spike/site
 
 ---
 
-*Provenance.* Measured at `42d22051f3` on 2027-01-02 02:14 UTC, release profile (fat link-time optimisation, 1 codegen unit), binary SHA-256 `93462e521ad0f4b5`. Counters and tools: Callgrind from valgrind-3.26.0; the hardware counter from perf version 7.0.14; rustc 1.98.0 (88d9e12ae 2026-08-18); C library glibc 2.43; hardware-counter host x86_64 cpu family 26, model 68, stepping 0, kernel 7.0.0-44-generic, 1-minute load 18.9 to 18.2 on 32 cores. Reference engines: gorge and dirac at gorge `28d54c578e`; their numbers are not reproducible from this repository unless a row says so. Every number on this page with its source file, row and counter: [`bench-manifest.json`](../hld/spec/bench-manifest.json). Re-make it: `python3 tools/bench/refresh.py`.
+*Provenance.* Measured at `3dbe90d5e2` on 2027-01-02 03:15 UTC, measured profile (thin link-time optimisation, 16 codegen units), binary SHA-256 `9dd6dbe70b2010c6`. Counters and tools: Callgrind from valgrind-3.26.0; the hardware counter from perf version 7.0.14; rustc 1.98.0 (88d9e12ae 2026-08-18); C library glibc 2.43; hardware-counter host x86_64 cpu family 26, model 68, stepping 0, kernel 7.0.0-44-generic, 1-minute load 18.9 to 18.2 on 32 cores. Reference engines: gorge and dirac at gorge `28d54c578e`; their numbers are not reproducible from this repository unless a row says so. Every number on this page with its source file, row and counter: [`bench-manifest.json`](../hld/spec/bench-manifest.json). Re-make it: `python3 tools/bench/refresh.py`.
