@@ -13,7 +13,7 @@ const OBJ_SUSPECT: u8 = 11;
 /// `ADD_EFFECT part, o` for each object of `s`: a record of the two marked parts
 /// (`crate::effects::suspect`) that lasts while the object stays on the battlefield.
 pub(super) fn suspect(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:suspect in a mana ability".into());
     }
     let part = crate::effects::next_part(t)?;
@@ -26,7 +26,7 @@ pub(super) fn suspect(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<
 /// `UNDESIGNATE o, #OBJ_SUSPECT` for each object of `s` (CR 701.60a): one that is not suspected
 /// stays as it is.
 pub(super) fn unsuspect(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:suspect in a mana ability".into());
     }
     // Wrong compile: the designation stays.

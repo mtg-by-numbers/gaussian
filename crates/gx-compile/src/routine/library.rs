@@ -77,7 +77,7 @@ fn guards(
     if t.found_live {
         return Err("engine:two searches".into());
     }
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:search in a mana ability".into());
     }
     Ok(())
@@ -540,7 +540,7 @@ fn put_attacking(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
         return Err("engine:put attacking shape".into());
     };
     let tapped = *tapped;
-    if !c.adds.is_empty() || t.batched {
+    if c.in_mana_ability() || t.batched {
         return Err("engine:put attacking in a mana ability or batch".into());
     }
     let set_reg = if t.lines.last().map(String::as_str) == Some("COLLECT_NEXT s0") {
@@ -605,7 +605,7 @@ fn exile_top(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:exile top in a mana ability".into());
     }
     if t.batched {
@@ -947,7 +947,7 @@ fn look(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let name = op.to_lowercase();
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err(format!("engine:{name} in a mana ability"));
     }
     if searched(t) {

@@ -495,7 +495,7 @@ fn is_loop_bound(p: &PlayerRef, t: &super::Text<'_>) -> bool {
 }
 
 /// Whether `s` reads cards from a library.
-fn set_reads_library(s: &ObjSet) -> bool {
+pub(super) fn set_reads_library(s: &ObjSet) -> bool {
     match s {
         ObjSet::Zone {
             zone: Zone::Library,

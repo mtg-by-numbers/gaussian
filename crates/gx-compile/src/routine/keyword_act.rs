@@ -343,7 +343,7 @@ const WHILE_CONTROLLED: u16 = 4;
 /// emblem's face is the routine's next one (`CREATE_EMBLEM`'s numbering),
 /// linked into operand 2 of the first `DESIGNATE`.
 fn ring_tempts(p: &PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:ring tempts in a mana ability".into());
     }
     if t.batched {

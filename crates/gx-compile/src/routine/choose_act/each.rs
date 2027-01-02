@@ -25,7 +25,7 @@ const OPPONENTS: u8 = 7;
 
 /// Compiles `Effect::ChooseEach(x)` into `t`.
 pub(super) fn line(x: &ChooseEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:choose each in a mana ability".into());
     }
     if t.batched {

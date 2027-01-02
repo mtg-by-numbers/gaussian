@@ -1,0 +1,74 @@
+# CR 303.4f, 614.1a: a doubler (84dc94b2) and a rider (188da0ad) meet one
+# creation 3a646245 makes of the Aura 9d2d6479. The doubled creation's second
+# Aura token gets its own host question; the added Food token beside them is
+# not an Aura and is not attached.
+scenario a-real-doubler-with-a-real-aura-token-and-a-real-food-token
+cites 303.4f
+source cr-rule 303.4f
+seats 4
+format commander
+tag oracle trigger token aura replacement multiplayer
+def "Stand-in 84dc94b2" oracle 84dc94b2-95fb-4d53-aaa2-191cb645639f
+def "Stand-in 188da0ad" oracle 188da0ad-8524-4fb2-915e-1876dc9df89f
+def "Stand-in 3a646245" oracle 3a646245-b8b7-4f91-a312-d5eea9a9e49a
+def "Stand-in 9d2d6479" oracle 9d2d6479-531c-4ce1-b52b-00e36fa63b64
+def "Stand-in 14c8f55d" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in 84dc94b2" as @dbl
+card p1 battlefield "Stand-in 188da0ad" as @rider
+card p1 battlefield "Stand-in 3a646245"
+card p1 battlefield "Stand-in 14c8f55d" as @one
+card p1 battlefield "Stand-in 14c8f55d" as @two
+card p1 battlefield "Stand-in 9d2d6479" as @a attached @one
+await-copy @t1 @a
+await-copy @t2 @a
+await @food "Food"
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @dbl
+
+[expect]
+decision p1 choose
+offered choose @one
+offered choose @two
+
+[actions]
+p1 choose @one
+
+[expect]
+decision p1 choose
+offered choose @one
+offered choose @two
+
+[actions]
+p1 choose @two
+
+[expect]
+tokens p1 2 enchantment
+tokens p1 1 artifact
+unattached @food
+zone @food battlefield
+stats @one 6 2
+stats @two 4 2
+decision p1 priority upkeep

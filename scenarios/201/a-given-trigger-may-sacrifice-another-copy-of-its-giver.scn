@@ -1,0 +1,66 @@
+# Four seats. Two copies of the same back-face Equipment (oracle id
+# 5a043512-fa56-4361-bb92-0a0f229f34d3) are on p1's battlefield: one attached to
+# the Bear, one unattached. The given trigger names the giver that gave it
+# (CR 201.5a, 113.10), so only that giver is excluded; the other copy is another
+# object and may be sacrificed (CR 603.12).
+scenario a-given-trigger-may-sacrifice-another-copy-of-its-giver
+cites 201.5a
+source cr-rule 201.5a
+seats 4
+format commander
+tag oracle equipment trigger reflexive sacrifice damage
+def "Stand-in 5a043512" oracle 5a043512-fa56-4361-bb92-0a0f229f34d3
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in 5a043512" as @giver back-face attached @bear
+card p1 battlefield "Stand-in 5a043512" as @other back-face
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @other
+not-offered choose @giver
+offered choose done
+
+[actions]
+p1 choose @other
+
+[expect]
+zone @other graveyard
+zone @giver battlefield
+count p1 stack 1
+
+[actions]
+p1 choose target @foe
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @foe graveyard
+count p1 stack 0

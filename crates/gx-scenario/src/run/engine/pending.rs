@@ -3,7 +3,7 @@
 //! fixture's answer to the engine's own numbering (CR 700.2a, 105.1, 702.136a).
 
 use super::snapshot::{resolve_dest, resolve_obj, source_slot};
-use super::{CoreEngine, Either, Game, Layout};
+use super::{CoreEngine, Counts, Either, Game, Layout, ScenarioTape};
 use crate::run::Refusal;
 use gx_core::control::{self as ctl, FrameKind};
 use gx_core::legal::class;
@@ -576,8 +576,27 @@ impl<G: Layout> Game<G> {
             return false;
         }
         let mut pcx = gx_view::derive::PullCx::new(&self.prog, &mut *self.walk);
-        gx_core::exec::aura_stays_unattached(&mut *self.g, &mut *self.d, &mut pcx, (si, seat))
+        if !gx_core::exec::aura_stays_unattached(&mut *self.g, &mut *self.d, &mut pcx, (si, seat))
             .unwrap_or(false)
+        {
+            return false;
+        }
+        // A pick that asks for another kind of card does not ask for this Aura at all; naming it
+        // is no answer to that pick.
+        let asked = self.control(|g, d, log, env| {
+            let mut cx =
+                gx_core::control::Ctx::<gx_state::journal::Full, Counts, G, ScenarioTape>::new(
+                    g, d, log, env,
+                );
+            let Some(dec) = cx.decision()? else {
+                return Ok(None);
+            };
+            if dec.kind != ctl::DecisionKind::Choose {
+                return Ok(None);
+            }
+            gx_core::control::choose::posed_offers(&mut cx, dec.frame, si)
+        });
+        !matches!(asked, Ok(Some(false)))
     }
 
     fn forages(&mut self, handle: &str) -> bool {

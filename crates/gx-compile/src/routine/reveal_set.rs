@@ -67,7 +67,7 @@ fn room(c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, Refusal> {
     if t.batched {
         return Err(sacrifice::THIS_WAY.into());
     }
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:look in a mana ability".into());
     }
     c.library = true;

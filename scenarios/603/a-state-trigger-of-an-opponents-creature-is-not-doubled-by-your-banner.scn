@@ -1,0 +1,48 @@
+# An ability that doubles triggered abilities of a creature you control does
+# not apply to a state trigger of an opponent's creature (CR 603.2d): when
+# that opponent reaches 30 life, the flip trigger is pended once (CR 603.8).
+scenario a-state-trigger-of-an-opponents-creature-is-not-doubled-by-your-banner
+cites 603.2d 603.8
+source cr-rule 603.2d
+seats 4
+format commander
+tag trigger state oracle multiplayer
+engine-only "the life change is an op (GAIN_LIFE): the state the trigger waits for is the fact"
+
+def "Echo Scout" oracle 245d0ccf-87b6-460a-8b99-9e2079f2d375
+def "Old Fox" oracle 710f1f8a-e5f7-4889-9f12-2611f42d5c73
+
+[setup]
+life p2 29
+card p1 battlefield "Echo Scout" as @scout
+card p2 battlefield "Old Fox" as @fox
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op GAIN_LIFE p2 1
+
+[expect]
+events TriggerPend 1
+decision p1 priority main1
+count p1 stack 0
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority main1
+count p2 stack 1
+events TriggerPend 1
+
+[actions]
+p2 pass
+
+[expect]
+decision p3 priority main1
+count p2 stack 1
+events TriggerPend 1

@@ -97,7 +97,7 @@ pub(in crate::routine) fn guard(
     if *player != PlayerRef::You {
         return Err("engine:look another library".into());
     }
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:look in a mana ability".into());
     }
     if t.look_used {

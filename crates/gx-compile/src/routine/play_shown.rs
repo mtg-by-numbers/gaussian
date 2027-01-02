@@ -110,7 +110,7 @@ fn cast_object(
 ) -> Result<(), Refusal> {
     // More than one of them only as copies of the card (CR 707.12).
     let any = x.count == u8::MAX && x.copies.is_some();
-    if (!x.free && (!may || any)) || !(x.count == 1 || any) || t.batched || !c.adds.is_empty() {
+    if (!x.free && (!may || any)) || !(x.count == 1 || any) || t.batched || c.in_mana_ability() {
         return Err("engine:play cards set".into());
     }
     // CR 400.7e: the source's own card after its move in this body, found by FOLLOW.
@@ -166,7 +166,7 @@ pub(super) fn cast(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let any = x.count == u8::MAX;
-    if (!x.free && (!may || any)) || t.batched || !c.adds.is_empty() {
+    if (!x.free && (!may || any)) || t.batched || c.in_mana_ability() {
         return Err("engine:play cards set".into());
     }
     if x.count != 1 {

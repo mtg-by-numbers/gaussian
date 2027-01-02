@@ -1,0 +1,90 @@
+# CR 303.4f, 702.5d: two doublers (84dc94b2, 7246d45b) make four tokens of one Curse copy. Each is asked which player
+# it enchants.
+scenario four-real-curse-tokens-of-one-doubled-creation-each-take-a-player
+cites 303.4f
+source cr-rule 303.4f
+seats 4
+format commander
+tag oracle trigger token replacement multiplayer
+def "Stand-in 84dc94b2" oracle 84dc94b2-95fb-4d53-aaa2-191cb645639f
+def "Stand-in 7246d45b" oracle 7246d45b-2185-4cdd-981b-5419b7d52bce
+def "Stand-in ffe3ad06" oracle ffe3ad06-50d8-4ca3-a1f7-aa31dc2c486e
+def "Stand-in 3a646245" oracle 3a646245-b8b7-4f91-a312-d5eea9a9e49a
+
+[setup]
+card p1 battlefield "Stand-in 84dc94b2" as @d1
+card p1 battlefield "Stand-in 7246d45b" as @d2
+card p1 hand "Stand-in ffe3ad06" as @a
+mana p1 {4}{B}
+card p1 battlefield "Stand-in 3a646245"
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a battlefield
+decision p1 priority main1
+
+[actions]
+p1 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p1 choose target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @d1
+
+[expect]
+decision p1 choose
+offered choose p1
+offered choose p2
+offered choose p3
+offered choose p4
+
+[actions]
+p1 choose p3
+
+[expect]
+decision p1 choose
+offered choose p1
+offered choose p2
+offered choose p3
+offered choose p4
+
+[actions]
+p1 choose p4
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose p1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose p3
+
+[expect]
+tokens p1 4 enchantment
+decision p1 priority upkeep

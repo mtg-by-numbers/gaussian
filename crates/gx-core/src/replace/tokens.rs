@@ -104,7 +104,7 @@ pub(super) fn repeat<G: EmitStore + ?Sized>(
 }
 
 /// One more of the tokens of creation row `at`, made by `copy`, enters attached and with the counters as that
-/// token does: the effect makes twice that many of those tokens (CR 614.1a, 303.4f, 301.5e, 122.6). The
+/// token does, or with its own question of what it enchants: the effect makes twice that many of those tokens (CR 614.1a, 303.4f, 301.5e, 122.6). The
 /// counters behind the creation are the effect's: what else changes how a token enters comes when no effect
 /// on the creation is left (CR 616.1g), but in a batch staged with every entry ([`Rows::ALL`],
 /// or a token an older engine staged so).
@@ -126,10 +126,11 @@ fn enters_too<G: EmitStore + ?Sized>(
     let (it, own) = (made(g, copy), !whole);
     let same = |r: &Event| match r.event_kind() {
         _ if r.a != me => false,
-        Some(K::Attach) => {
-            !crate::act::entering::aura::host_pending(r)
-                && !gx_state::mutant::on("doubled-token-not-attached")
+        // A host still to be chosen is a question of its own for each Aura (CR 303.4f).
+        Some(K::Attach) if crate::act::entering::aura::host_pending(r) => {
+            !gx_state::mutant::on("doubled-aura-token-asks-no-host")
         }
+        Some(K::Attach) => !gx_state::mutant::on("doubled-token-not-attached"),
         Some(K::AddCounters) => own && !gx_state::mutant::on("doubled-token-without-counters"),
         _ => false,
     };

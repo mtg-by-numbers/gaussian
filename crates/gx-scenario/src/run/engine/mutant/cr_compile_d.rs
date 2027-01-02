@@ -80,6 +80,9 @@ group! {
     DiesToHandExiled,
     /// Tokens created under any player's control are multiplied for one player only (wrong, CR 614.1a).
     AnyTokensTimesIsYours,
+    /// A token creation's rider is left out of the compiled routine: the
+    /// creation repeats once and adds no token (wrong, CR 614.1a, 111.1).
+    InsteadTokenRiderOmitted,
     /// "You gain twice that much life instead" gains that much plus two
     /// (wrong, CR 614.1a, 119.3).
     GainLifeTimesAdds,
@@ -312,6 +315,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-enchantment-doubles-the-tokens-and-counters-of-every-player"],
     ),
     (
+        M::InsteadTokenRiderOmitted,
+        &["614.1a"],
+        &["a-real-rider-chosen-before-a-doubler-makes-two-auras-and-two-foods"],
+    ),
+    (
         M::DiesToHandExiled,
         &["614.6"],
         &["a-real-enchanted-creature-that-would-die-returns-to-its-owners-hand"],
@@ -542,6 +550,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DiesInsteadAnyObject, "gx-compile::routine::m1p_zonerepl"),
     (M::DiesToHandExiled, "gx-compile::routine::m1p_zonerepl"),
     (M::AnyTokensTimesIsYours, "gx-compile::replace"),
+    // The row of 614.1a names the compiled "instead" routine; this wrong
+    // compile leaves the rider's mode out of that routine in gx-compile::routine.
+    (M::InsteadTokenRiderOmitted, "gx-compile::routine"),
     (M::GainLifeTimesAdds, "gx-front::lower::replace"),
     (M::DrawnOpOmitted, "gx-compile::routine"),
     (
@@ -623,6 +634,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::DiesInsteadAnyObject => "dies-instead-any-object",
         M::DiesToHandExiled => "dies-to-hand-exiled",
         M::AnyTokensTimesIsYours => "any-tokens-times-is-yours",
+        M::InsteadTokenRiderOmitted => "instead-token-rider-omitted",
         M::GainLifeTimesAdds => "gain-life-times-adds",
         M::DrawnOpOmitted => "drawn-op-omitted",
         M::PutAttackingNotAttacking => "put-attacking-not-attacking",

@@ -332,6 +332,7 @@ pub(crate) const fn is_guard(c: &Change) -> bool {
             | Rule::CantCrew
             | Rule::CrewsByToughness
             | Rule::SaddlesByToughness
+            | Rule::StationsByToughness
             | Rule::CrewBonus(_)
             | Rule::SaddleBonus(_)
             | Rule::CantBeAttached(_)))
@@ -463,6 +464,7 @@ fn tapped_as(
         Rule::CantCrew => (kind::CANT_CREW, 0),
         Rule::CrewsByToughness => (kind::TAPS_AS, taps_as::CREW),
         Rule::SaddlesByToughness => (kind::TAPS_AS, taps_as::SADDLE),
+        Rule::StationsByToughness => (kind::TAPS_AS, taps_as::STATION),
         Rule::CrewBonus(2) => (kind::TAPS_AS, taps_as::CREW | taps_as::GREATER),
         Rule::SaddleBonus(2) => (kind::TAPS_AS, taps_as::SADDLE | taps_as::GREATER),
         Rule::CrewBonus(_) | Rule::SaddleBonus(_) => {
@@ -470,7 +472,7 @@ fn tapped_as(
         }
         _ => return Ok(None),
     };
-    if kind != kind::TAPS_AS {
+    if kind != kind::TAPS_AS || n & (taps_as::CREW | taps_as::SADDLE) == taps_as::STATION {
         return Ok(Some((kind, n)));
     }
     let at = u8::try_from(rows.len())

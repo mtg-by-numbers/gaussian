@@ -295,6 +295,8 @@ pub enum Rule {
     CrewsByToughness,
     /// [`Self::CrewsByToughness`] of a saddle cost.
     SaddlesByToughness,
+    /// The objects station permanents using their toughness rather than their power (CR 702.184c).
+    StationsByToughness,
     /// It can't be enchanted by other Auras, or can't be equipped; what is on it already is illegal
     /// too (CR 101.2, 704.5m, 704.5n).
     CantBeAttached(Attachment),
@@ -581,6 +583,7 @@ impl Rule {
             Self::MustBeBlockedByExactlyOne | Self::BlockedOnlyByAll => (49, hash_of(self)),
             Self::CrewsByToughness => (50, 0),
             Self::SaddlesByToughness => (51, 0),
+            Self::StationsByToughness => (66, 0),
             Self::KeepsAtZeroLife => (52, 0),
             Self::NextSpellFlash(_) | Self::NextSpell { .. } => (53, hash_of(self)),
             Self::ManaBecomes(c) => (54, hash_of(c)),

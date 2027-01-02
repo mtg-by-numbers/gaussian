@@ -144,10 +144,8 @@ pub(crate) fn ability_row(
     if c.reads_group {
         return Err("engine:event group outside batch trigger".into());
     }
-    let library = c.library || crate::toggle::on("mana-ability-on-stack");
-    // CR 605.1a: a loyalty ability is never a mana ability, whatever it adds.
-    let loyalty = parts::loyalty(cost);
-    let mana = spell::mana_bit(!targets.is_empty(), !c.adds.is_empty(), loyalty, library);
+    // CR 605.1a: the routine compiler asked once whether this body is a mana ability.
+    let mana = c.in_mana_ability() && !crate::toggle::on("mana-ability-on-stack");
     let c = paid::object_read(c, !mana && paid, (&mut legs, cost, body, st))?;
     count_uses(&c.ops, &mut legs)?;
     legs.extend(parts::mana_changes(cost, &c.numbers)?);

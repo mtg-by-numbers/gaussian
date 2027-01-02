@@ -38,17 +38,30 @@ fn every_compiled_card_links() {
         })
         .map(|l| l.oracle_id.as_str())
         .collect();
-    let mut refused = Vec::new();
-    for cards in compiled.chunks(DECK) {
+    let (mut refused, mut too_full) = (Vec::new(), Vec::new());
+    let mut decks: Vec<&[&str]> = compiled.chunks(DECK).collect();
+    while let Some(cards) = decks.pop() {
         let list = link::List {
             main: cards.iter().map(|id| ((*id).to_owned(), 1)).collect(),
             commanders: Vec::new(),
         };
-        if let Err(r) = link::link(&pool, &[list]) {
-            // A program's own refusal names no card: its deck's first card says which it was.
-            let first = cards.first().copied().unwrap_or_default();
-            refused.extend(r.cards.into_iter().map(|c| (first.to_owned(), c)));
+        let Err(r) = link::link(&pool, &[list]) else {
+            continue;
+        };
+        // A program's own refusal names no card: its halves say whether a card of it is to blame, or only how
+        // many of a kind stood together. A card alone has no such excuse.
+        let named = |c: &(String, _)| cards.contains(&c.0.as_str());
+        if cards.len() > 1 && !r.cards.iter().any(named) {
+            too_full.push((cards[0], r.cards));
+            let (front, back) = cards.split_at(cards.len() / 2);
+            decks.extend([front, back]);
+            continue;
         }
+        let whole = r.cards.is_empty().then(|| (format!("{:?}", r.by_reason), Vec::new()));
+        refused.extend(r.cards.into_iter().chain(whole).map(|c| (cards[0].to_owned(), c)));
+    }
+    if !too_full.is_empty() {
+        println!("every_card_links: decks past a limit of the program, linked in halves: {too_full:?}");
     }
     println!(
         "every_card_links: {} compiled cards, {} refusals",

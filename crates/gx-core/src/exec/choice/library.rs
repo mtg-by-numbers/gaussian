@@ -441,7 +441,7 @@ pub(in crate::exec) fn posed_instr<
 /// The filter the instruction `op` at `last` of the `Resolve` frame `f`'s
 /// routine names, with the ability's source (a spell is its own source, an
 /// ability's is its source: CR 113.7a) and controller.
-pub(super) fn posed_filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn posed_filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     last: u16,
@@ -450,16 +450,33 @@ pub(super) fn posed_filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     posed_filter_nth(cx, f, last, op, (0, &mut 0))
 }
 
-/// [`posed_filter`] of the choice of a source of damage (`CHOOSE_OBJS`, CR 609.7a) that the `Resolve`
-/// frame at `dest` waits for: it stopped just after the instruction.
-pub(crate) fn posed_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// The choice instruction and its filter that the `Resolve` frame at `dest` waits for, with its
+/// last operand's value (the count word for an object choice, the packed mode for `CHOOSE_OBJS`).
+pub(crate) fn posed_choice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     dest: u16,
-) -> Option<(pf::Filter, u32, u8, i16)> {
+) -> Option<(Opcode, pf::Filter, u32, u8, i16, u32)> {
     let f = cx
         .frame(dest)
         .filter(|f| f.kind == crate::control::FrameKind::Resolve)?;
-    posed_filter(cx, f, f.pc.checked_sub(1)?, Opcode::ChooseObjs)
+    let last = f.pc.checked_sub(1)?;
+    let ins = posed_instr(cx, f, last)?;
+    if !matches!(
+        ins.op,
+        Opcode::ChooseObjs | Opcode::ChooseObj | Opcode::ChooseHand
+    ) {
+        return None;
+    }
+    let (filter, source, ctl, x) = posed_filter(cx, f, last, ins.op)?;
+    let raw = match ins.args[2] {
+        Arg::Imm(v) => u32::from(v),
+        Arg::Reg(r) => {
+            let regs = crate::control::resolve::load_regs(cx, usize::from(f.at));
+            regs.r.get(usize::from(r)).copied().unwrap_or(0)
+        }
+        _ => return None,
+    };
+    Some((ins.op, filter, source, ctl, x, raw))
 }
 
 /// [`posed_filter`] of the `nth` of the consecutive filter rows from the one

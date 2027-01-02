@@ -1024,14 +1024,6 @@ pub(super) fn own_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<bool
     Ok(r.x)
 }
 
-/// Whether `cost` is a loyalty ability's (CR 605.1a: never a mana ability).
-pub(super) fn loyalty(cost: &gx_ir::cost::Cost) -> bool {
-    use gx_ir::cost::CostPart;
-    cost.parts
-        .iter()
-        .any(|p| matches!(p, CostPart::Loyalty(_) | CostPart::LoyaltyX))
-}
-
 /// The delirium leg: `n` card types (`CardTypes`, CR 205.2a) or permanent types
 /// (`PermanentTypes`, CR 110.4) among every card of the activator's graveyard.
 fn yard_types(prop: gx_ir::arith::DistinctProp, n: u8) -> Result<spell::Leg, Refusal> {
