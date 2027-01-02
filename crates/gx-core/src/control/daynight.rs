@@ -322,6 +322,10 @@ fn hook_cold<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 None => (s.face, keyword_of(prog, &v, s, usize::from(si))),
             };
             seen |= k;
+            // Most permanents have neither keyword, and such a one shows no wrong face ([`in_wrong_face`]).
+            if k == kw::NONE {
+                continue;
+            }
             let is = (now, k, skip_night, skip_day);
             let Some(ev) = (match pile {
                 Some(p) => turn_parts_event(prog, p, (si, s), (up, is)),
