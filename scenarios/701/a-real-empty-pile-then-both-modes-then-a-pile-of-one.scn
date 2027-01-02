@@ -3,7 +3,7 @@
 # move, and none has an ability face down (CR 701.58a). After one is turned face up for its disguise cost (CR 708.8),
 # a pile of it alone draws nothing.
 scenario a-real-empty-pile-then-both-modes-then-a-pile-of-one
-cites 701.24a 701.58a 708.8 608.2c
+cites 701.24a 701.58a 708.8
 source cr-rule 701.24a
 seats 4
 format commander

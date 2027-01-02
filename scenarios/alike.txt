@@ -26,7 +26,6 @@ CastSpellNotANewSource OwnCastStackRowUnlisted CastSpellNotANewSource: new spell
 CastTargetsDropped CastTargetsNegated CastTargetsDropped: cast trigger drops its target test; CastTargetsNegated: cast trigger target test inverted
 ClashCasterDecides ClashControllerFirst ClashCasterDecides: caster chooses for every seat; ClashControllerFirst: each seat chooses, caster first
 ClashEveryone ClashOpponentNotChosen ClashEveryone: every player clashes, none chosen; ClashOpponentNotChosen: the clash is with the first other seat, not the caster's pick
-CloakHasNoWard CloakNoWard CloakHasNoWard: core cloaks with the manifest profile; CloakNoWard: test program maps cloak profile to a plain face
 CommandCardListsNothing TriggerListedFromYards CommandCardListsNothing: command-zone triggers never listed; TriggerListedFromYards: triggers also listed from graveyards
 CommanderKindIgnored CommanderNeedsNoLegendary CommanderKindIgnored: every card reads as a legendary creature; CommanderNeedsNoLegendary: a creature that is not legendary reads as legendary
 CommanderRangeOfInfluenceOne FfaAttacksLeftOnly CommanderRangeOfInfluenceOne: both neighbours attackable, none further; FfaAttacksLeftOnly: only the left neighbour attackable
