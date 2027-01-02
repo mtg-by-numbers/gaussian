@@ -58,6 +58,8 @@ struct FitCtx {
     barred: u16,
     /// A permanent pays only for the player who controls it ([`yard::controlled`]).
     mine: bool,
+    /// What an object that lacks it fails the leg's filter for, before a candidate is made of it.
+    subtype: Option<pf::Atom>,
 }
 
 fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -68,11 +70,8 @@ fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (n, src) = {
         let r = cx.g.regions();
         let src = r.slots.get(usize::from(me)).map_or(0, |s| {
-            ObjRef {
-                slot: me,
-                incarnation: s.incarnation,
-            }
-            .to_u32()
+            let (slot, incarnation) = (me, s.incarnation);
+            ObjRef { slot, incarnation }.to_u32()
         });
         (r.n, src)
     };
@@ -135,6 +134,7 @@ fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     FitCtx {
         barred: barred(p, taps),
         mine: yard::controlled(p, zone::battlefield(n), n),
+        subtype: l.filter.asks_subtype().copied(),
         fx,
         n,
         spent,
@@ -362,11 +362,12 @@ fn window<M>(
     if l.kind == spell_legs::FORAGE && s.zone != zone::battlefield(fcx.n) {
         return !0;
     }
-    let obj = ObjRef {
-        slot: si as u16,
-        incarnation: s.incarnation,
+    let lacks = |a| gx_view::chars::lacks_subtype(prog, &e, &l.filter, a);
+    if fcx.subtype.as_ref().is_some_and(lacks) {
+        return 0;
     }
-    .to_u32();
+    let (slot, incarnation) = (si as u16, s.incarnation);
+    let obj = ObjRef { slot, incarnation }.to_u32();
     let mut c = gx_view::chars::candidate(prog, &e, obj, &l.filter, Some(s));
     if l.filter.reads_counters() {
         // CR 122.1: "activate only if this has N counters". Engine point: none are seen.

@@ -1,0 +1,64 @@
+# A token copy of a nonlegendary Aura entered other than as a spell chooses
+# what it enchants; it is not a Saga, so no lore counters are chosen or put
+# on it (CR 707.2, 715.2b).
+scenario a-real-token-copy-of-an-aura-enters-attached
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag oracle token copy attach
+def "Stand-in 54ca5904" oracle 54ca5904-9099-497a-9684-101656025487
+def "Stand-in Aura" oracle 3d8ac41c-0566-48b2-a744-39db2f72272c
+def "Stand-in Land" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 battlefield "Stand-in 54ca5904" as @c back-face counter lore 0
+card p1 battlefield "Stand-in Land" as @land
+card p1 battlefield "Stand-in Aura" attached @land as @t
+await-copy @tok @t
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+[expect]
+zone @t battlefield
+attached @t @land
+
+[actions]
+p1 op ADD_COUNTERS @c lore 1
+
+[expect]
+decision p1 choose
+offered target @t
+
+[actions]
+p1 choose target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @land
+
+[actions]
+p1 choose @land
+
+[expect]
+decision p1 priority
+count p1 stack 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 enchantment
+attached @tok @land
+count p1 stack 0

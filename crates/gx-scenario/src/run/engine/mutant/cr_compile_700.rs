@@ -65,6 +65,12 @@ group! {
     /// A discarded card cast from the graveyard skips the graveyard check, so a
     /// card replaced to exile is still offered (wrong, CR 701.9c).
     DiscardCastIgnoresGraveyard,
+    /// One instruction before the modes does not act on the chosen modes' targets,
+    /// so the spell's shared effect is left out (wrong, CR 700.2, 608.2c).
+    SharedTextDropped,
+    /// The shared instruction before the modes acts on the first target place only,
+    /// not on every target chosen (wrong, CR 700.2c).
+    SharedTextFirstTargetOnly,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -168,6 +174,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.9c"],
         &["a-real-wizard-cannot-cast-a-discarded-card-replaced-to-exile"],
     ),
+    (
+        M::SharedTextDropped,
+        &["700.2"],
+        &["a-shared-instruction-before-modes-returns-each-chosen-mode-target"],
+    ),
+    (
+        M::SharedTextFirstTargetOnly,
+        &["700.2c"],
+        &["a-shared-instruction-before-modes-returns-each-chosen-mode-target"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -191,6 +207,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ActivatedMarkForgotten, "gx-compile::layout"),
     (M::ModeToldByAnotherTarget, "gx-compile::routine::modal"),
     (M::DiscardCastIgnoresGraveyard, "gx-compile::effects::play"),
+    (M::SharedTextDropped, "gx-front::lower::modal"),
+    (M::SharedTextFirstTargetOnly, "gx-front::lower::modal"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -215,5 +233,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::ActivatedMarkForgotten => "activated-mark-forgotten",
         M::ModeToldByAnotherTarget => "mode-told-by-another-target",
         M::DiscardCastIgnoresGraveyard => "discard-cast-ignores-graveyard",
+        M::SharedTextDropped => "shared-text-dropped",
+        M::SharedTextFirstTargetOnly => "shared-text-first-target-only",
     }
 }

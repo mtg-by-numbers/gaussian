@@ -42,19 +42,18 @@ pub fn trigger_row_at(
     trigger_row_with(ev, body, st, (false, Some(once)))
 }
 
-/// Whether the body is "you may do it, but only once each turn": the whole
-/// body of the trigger, with no other step (CR 603.2h) but its condition.
+/// Whether the body ends with "you may do it, but only once each turn" (CR 603.2h): one such
+/// step, with no other after it.
 fn once_body(body: &Body) -> Result<bool, Refusal> {
     use gx_ir::effect::Effect;
-    let any = crate::walk::all(&body.effects)
-        .iter()
-        .any(|e| matches!(e, Effect::MayOnceEachTurn(_)));
-    match (any, body.effects.as_slice()) {
-        (false, _) => Ok(false),
-        (
-            true,
-            [Effect::MayOnceEachTurn(_)] | [Effect::Intervening(_), Effect::MayOnceEachTurn(_)],
-        ) => Ok(true),
+    let once = |e: &Effect| matches!(e, Effect::MayOnceEachTurn(_));
+    let all = crate::walk::all(&body.effects)
+        .into_iter()
+        .filter(|e| once(e))
+        .count();
+    match (all, body.effects.last()) {
+        (0, _) => Ok(false),
+        (1, Some(e)) if once(e) => Ok(true),
         _ => Err("engine:once each turn beside other steps".into()),
     }
 }
@@ -72,8 +71,8 @@ fn opening_body(ev: &TriggerEvent, body: &Body) -> Result<(), Refusal> {
     }
 }
 
-/// The trigger's routine: a held delayed trigger's, one whose whole body is
-/// limited to once each turn under mark `once_ix` (CR 603.2h), or a plain one.
+/// The trigger's routine: a held delayed trigger's, one whose body, or the
+/// cast that ends it, is limited to once each turn under mark `once_ix` (CR 603.2h), or a plain one.
 fn routine_of(
     ev: &TriggerEvent,
     body: &Body,

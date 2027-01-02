@@ -980,8 +980,8 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     if let Some(r) = permit::top_has_plot(x) {
         return Some(r);
     }
-    if let Some(warp) = permit::warp_in_hand(x, changes) {
-        return Some(warp);
+    if let Some(given) = permit::keyword_in_zone(x, changes) {
+        return Some(given);
     }
     // Ours only when some change is a player rule this family lowers: any
     // other static keeps today's refusal.

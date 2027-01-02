@@ -301,6 +301,12 @@ pub mod alt {
     /// Madness (CR 702.35a), the last value the field holds.
     pub const MADNESS: u8 = 31;
 
+    /// Whether the cost `k` is paid only in its caster's own declare blockers step, whatever the spell's own timing (CR
+    /// 702.190a).
+    pub const fn in_blockers(k: u8) -> bool {
+        k == SNEAK
+    }
+
     /// The cost the rider `r` ([`super::rider`]) stands on, 0 for a rider of no alternative cost.
     pub const fn of_rider(r: u8) -> u8 {
         match r {

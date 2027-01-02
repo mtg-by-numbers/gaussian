@@ -52,7 +52,7 @@ pub(super) fn any_reads(list: &[Effect]) -> bool {
 fn of_created(s: &ObjSet) -> bool {
     match s {
         ObjSet::Without(_, those) => matches!(**those, ObjSet::Created(_)),
-        s => matches!(s, ObjSet::Created(_)),
+        s => matches!(s, ObjSet::Created(_) | ObjSet::CreatedWhere(..)),
     }
 }
 
@@ -77,7 +77,7 @@ fn reads(e: &Effect) -> bool {
             matches!(d.hold, Some(ObjSet::Created(_)))
                 || matches!(d.subject, Some(gx_ir::ability::Followed::Created(_)))
         }
-        Effect::ForEachObject(x) => matches!(x.set, ObjSet::Created(_)),
+        Effect::ForEachObject(x) => of_created(&x.set),
         Effect::AttachToChosen { set, .. } => matches!(set, ObjSet::Created(_)),
         // CR 608.2c: an instruction made only under a condition reads them too
         // ("if this spell was cast from a graveyard, put a +1/+1 counter on it").

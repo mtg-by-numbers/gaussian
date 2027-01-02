@@ -91,6 +91,19 @@ fn subtype_in_eq_and_ne() {
     assert!(gx_prog::filter::test(&ne, &has(&[1, 2]), &cx));
 }
 
+/// Only an atom of every clause that asks for a subtype rules out an object by its subtypes alone (CR 205.3).
+#[test]
+fn a_subtype_that_every_clause_asks_for() {
+    let mut f = subs_filter(&[9, 3], cmp::EQ);
+    let a = *f.asks_subtype().expect("no clause: every atom applies");
+    assert!(f.has_subtype(&a, &has(&[1, 9]).subtypes) && !f.has_subtype(&a, &has(&[1]).subtypes));
+    f.n = 2;
+    assert!(f.asks_subtype().is_some());
+    f.atoms[0].clauses = 0b01;
+    assert!(f.asks_subtype().is_none(), "the second clause asks for none");
+    assert!(subs_filter(&[9], cmp::NE).asks_subtype().is_none());
+}
+
 #[test]
 fn equal_runs_share_and_overflow_refuses() {
     let mut f = Filter::ANY;

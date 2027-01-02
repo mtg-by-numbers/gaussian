@@ -325,11 +325,16 @@ pub(crate) fn record_of(
             flags: flag::GIVEN,
             ..alternative(c, st)?
         },
-        // CR 702.185a: the record says which keyword it is, for the riders.
-        GivenCost::Warp(c) => prog::Casting {
+        // CR 702.185a, 702.190a: the record says which keyword it is, for the riders and the time.
+        GivenCost::Keyword(k, c) => prog::Casting {
             flags: flag::GIVEN,
-            beyond: prog::alt::WARP,
+            beyond: alt_code(*k),
             ..alternative(c, st)?
+        },
+        GivenCost::Using(k) => prog::Casting {
+            flags: flag::GIVEN,
+            beyond: alt_code(*k),
+            ..Default::default()
         },
         GivenCost::LifeOfManaValue => of_value(leg::LIFE),
         GivenCost::EnergyOfManaValue => of_value(gx_prog::spell_legs::PAY_ENERGY),

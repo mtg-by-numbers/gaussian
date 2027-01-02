@@ -32,10 +32,10 @@ use gx_state::store::d06_layers::ChEntry;
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_view::derive::{Buffer, Program, Source, View, ViewId};
 
-use super::exile_permit;
 use super::top_permit::each_turn::{bit, write_row};
 use super::top_permit::faces::at_own_cost;
 use super::top_permit::{Src, each_bound, entry_as, passes_from, spent_of};
+use super::{alt_cast, exile_permit};
 use crate::control::cast::{FROM, PLAN, header_byte};
 use crate::control::player_rules::{GRANTED_FACE, rules_of};
 use crate::control::{Ctx, FrameRef, GameStore, StepError};
@@ -186,6 +186,10 @@ fn each_way<G: EmitStore + Source + ?Sized, B>(
         |g, s| match unspent(g, s) {
             Some(row) if passes_from(prog, g, seat, (id, from), entry, s) => {
                 let at = RecAt::named_by(prog, (s.card, s.face), usize::from(s.idx));
+                let keyword = at.of(prog).map_or(0, Casting::given_keyword);
+                if alt_cast::timed(g, seat, keyword) == Some(false) {
+                    return ControlFlow::Continue(());
+                }
                 each(at, s.obj, row)
             }
             _ => ControlFlow::Continue(()),
@@ -297,7 +301,34 @@ fn asked_for<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Option<RecAt> {
     let (_, at) = cx.env.cost_for.filter(|c| c.0 == slot)?;
     let rec = at.of(cx.env.derive.prog)?;
-    (rec.added() == added).then_some(at)
+    (rec.added() == added && rec.given_keyword() == 0).then_some(at)
+}
+
+/// The keyword whose cost the permission that the card in `slot` is asked about for now has it cast for (CR 118.9b),
+/// 0 for none.
+pub(super) fn using<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> u8 {
+    let at = cx.env.cost_for.filter(|c| c.0 == slot);
+    let rec = at.and_then(|(_, at)| at.of(cx.env.derive.prog));
+    rec.map_or(0, Casting::given_keyword)
+}
+
+/// [`using`] of the cast in frame `f`, before its cost is asked about; the frame keeps it no longer.
+pub(super) fn take_using<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<u8, StepError> {
+    let Some(at) = of_frame(cx, f) else {
+        return Ok(0);
+    };
+    put(cx, f, None)?;
+    // Engine point (CR 118.9b): wrong, the spell is cast for any cost it has.
+    if gx_state::mutant::on("permit-keyword-unread") {
+        return Ok(0);
+    }
+    Ok(at.of(cx.env.derive.prog).map_or(0, Casting::given_keyword))
 }
 
 /// The part of the cost beside the card's own while a cast is asked about: what a permission asks for (CR 118.8), or the

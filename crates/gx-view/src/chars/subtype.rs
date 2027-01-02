@@ -174,6 +174,13 @@ pub fn has_subtype(prog: &dyn Program, e: &ChEntry, id: u16) -> bool {
             || (e.flags & ch_flag::ALL_CREATURE_TYPES != 0 && prog.is_creature_subtype(id)))
 }
 
+/// Whether entry `e` has no subtype that the atom `a` of `f` names ([`pf::Filter::asks_subtype`]), read without a
+/// candidate (CR 205.3, 702.73a).
+#[inline]
+pub fn lacks_subtype(prog: &dyn Program, e: &ChEntry, f: &pf::Filter, a: &pf::Atom) -> bool {
+    e.flags & ch_flag::ALL_CREATURE_TYPES == 0 && !f.has_subtype(a, &of(prog, e))
+}
+
 /// Expands `base` subtypes against filter `f`'s subtype atoms when `all_creature`
 /// (changeling, CR 702.73a) is active; returns `base` unchanged otherwise.
 pub fn filter_subtypes(

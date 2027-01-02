@@ -1,0 +1,44 @@
+# Four seats. The caster names nobody though mana for a second target is there: no creature is counted, nothing
+# is made, and only the printed cost was paid (CR 115.1a, 601.2f, 608.2c).
+scenario no-opponent-of-the-word-makes-no-token
+cites 115.1a
+source cr-rule 608.2c
+seats 4
+format commander
+tag spell oracle multiplayer players target token 
+def "Stand-in 73d8c33d" oracle 73d8c33d-916a-4220-96ae-9622aad36210
+def "Stand-in Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in 73d8c33d" as @x
+card p1 battlefield "Stand-in Cub"
+card p2 battlefield "Stand-in Cub"
+card p2 battlefield "Stand-in Cub"
+card p3 battlefield "Stand-in Cub"
+card p3 battlefield "Stand-in Cub"
+card p3 battlefield "Stand-in Cub"
+card p4 battlefield "Stand-in Cub"
+mana p1 {3}{W}{W}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+zone @x graveyard
+count p1 battlefield 1
+count p2 battlefield 2
+count p3 battlefield 3
+pool p1 2
+decision p1 priority main1

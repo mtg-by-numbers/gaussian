@@ -11,9 +11,9 @@
 //! Its changes are power and toughness by fixed numbers or X (layer 7c,
 //! CR 613.4c, 611.2d), grants of the keywords `gx-ir` has (layer 6,
 //! CR 613.1f) and "the ability's controller gains control" (layer 2,
-//! CR 613.1b). A pump whose two amounts are the affected object's own power
-//! and toughness, a multiple of them or 0, doubles or triples it (`Change::Times`,
-//! CR 613.4c, 701.10a, 701.11a): the walk
+//! CR 613.1b). "Double" its power or toughness, and a pump whose two amounts are
+//! a multiple of the affected object's own or 0, is `Change::Times`
+//! (CR 613.4c, 701.10a, 701.11a): the walk
 //! reads each object's value, so no single number carries it. Everything else
 //! refuses by its kind name: another duration
 //! (`Duration::*`), a live evaluation of any other set
@@ -77,12 +77,9 @@ fn mentions_affected(v: &Value) -> bool {
 }
 
 /// How many times its `property` the affected object has once a pump by `v` is added: 1 for a
-/// pump by 0, 2 by that property itself (CR 701.10a), `n` + 1 by `n` times it (CR 701.11a).
+/// pump by 0, `n` + 1 by `n` times it (CR 701.11a).
 fn times(v: &Value, property: Prop) -> Option<u8> {
     let own = |v: &Value| super::arith::own_property(v) == Some(property);
-    if own(v) {
-        return Some(2);
-    }
     let fixed = |v: &Value| {
         (kind(v) == Some("Constant"))
             .then(|| args(v).int())
@@ -98,11 +95,11 @@ fn times(v: &Value, property: Prop) -> Option<u8> {
     (kind(v) == Some("Multiply") && own(of)).then(|| n.checked_add(1))?
 }
 
-/// A `Pump` of the affected object by its own power and toughness (CR 613.4c,
-/// 701.10a, 701.11a): `Change::Times` when each side is its own amount or 0, a
+/// A `Pump` of the affected object by a multiple of its own power and toughness (CR 613.4c,
+/// 701.11a): `Change::Times` when each side is a multiple of its own amount or 0, a
 /// shape refusal when either side names `Affected` some other way, and `None`
-/// when neither does. "Gets +X/+0, where X is its power" names the object another way: X
-/// is 0 for a negative power (CR 107.1b), which "double its power" doubles.
+/// when neither does. Its amount itself is not [`doubled`]'s: that X is 0 for a negative
+/// power (CR 107.1b).
 ///
 /// `filter::obj_ref` still refuses `Affected` and must keep refusing it: the
 /// reference means "the object this effect affects" only here, where the walk
@@ -123,10 +120,27 @@ pub(super) fn pump_of_affected(
     )
 }
 
+/// "Double its power", its toughness or both, once (CR 701.10a to 701.10c): what is below zero goes
+/// further down.
+fn doubled(a: &Value) -> Result<Change, Refusal> {
+    let times = a.get("times").unwrap_or(&Value::Null);
+    if kind(times) != Some("Constant") || args(times).int() != Some(1) {
+        return Err(shape("a size doubled a number of times"));
+    }
+    let (power, toughness) = match a.get("stats").and_then(Value::str) {
+        Some("Power") => (2, 1),
+        Some("Toughness") => (1, 2),
+        Some("PowerAndToughness") => (2, 2),
+        other => return Err(format!("DoubledStats::{}", other.unwrap_or("?"))),
+    };
+    Ok(Change::Times { power, toughness })
+}
+
 /// One `Change`.
 fn change(c: &Value) -> Result<Change, Refusal> {
     let a = args(c);
     match kind(c) {
+        Some("DoubleStats") => doubled(a),
         Some("Pump") => {
             let p = a.get("power").unwrap_or(&Value::Null);
             let t = a.get("toughness").unwrap_or(&Value::Null);

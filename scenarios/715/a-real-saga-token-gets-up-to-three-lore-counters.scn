@@ -1,0 +1,83 @@
+# A real double-faced permanent's back face makes a token copy of a target
+# nonlegendary enchantment and puts from zero to three lore counters on that
+# token if it is a Saga; each chapter it crosses triggers once (CR 715.2b).
+scenario a-real-saga-token-gets-up-to-three-lore-counters
+cites 715.2b
+source cr-rule 715.2b
+seats 4
+format commander
+tag oracle saga
+def "Stand-in 54ca5904" oracle 54ca5904-9099-497a-9684-101656025487
+def "Stand-in Target" oracle 83f426db-3b25-4407-afd0-0465e3900c24
+
+[setup]
+card p1 battlefield "Stand-in 54ca5904" as @c back-face counter lore 0
+card p1 battlefield "Stand-in Target" as @t counter lore 1
+await-copy @tok @t
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @c lore 1
+
+[expect]
+decision p1 choose
+offered target @t
+
+[actions]
+p1 choose target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered amount 0..3
+tokens p1 1 enchantment
+counter @tok lore 1
+
+[actions]
+p1 choose 2
+
+[expect]
+counter @tok lore 3
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 order 1
+
+[expect]
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+tokens p1 0
+life p1 34
+life p2 34
+life p3 34
+life p4 34
+zone @t battlefield

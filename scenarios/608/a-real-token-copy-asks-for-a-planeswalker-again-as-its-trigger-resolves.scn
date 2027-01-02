@@ -1,0 +1,70 @@
+# Four seats. p1 controls no planeswalker as the end step begins, so the token's ability triggers. In answer p1
+# casts one: the ability does nothing as it resolves, and the token stays.
+scenario a-real-token-copy-asks-for-a-planeswalker-again-as-its-trigger-resolves
+cites 608.2a
+source cr-rule 608.2a
+seats 4
+format commander
+tag token trigger oracle multiplayer
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Orrery" oracle 60d640a4-032b-4279-ac75-8f200ca776fb
+def "Stand-in Face" oracle 3c0fe71c-bee1-41d3-aeb5-1723028eedde
+def "Stand-in Walker" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+card p1 hand "Stand-in Face" as @f
+card p2 battlefield "Stand-in Bear" as @x
+mana p1 {5}{R}{R}
+card p1 battlefield "Stand-in Orrery"
+card p1 hand "Stand-in Walker" as @w
+card p1 battlefield "Stand-in Island"
+card p1 battlefield "Stand-in Island"
+card p1 battlefield "Stand-in Island"
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @f
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+stack 1
+tokens p1 1 creature
+
+[actions]
+p1 cast @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w battlefield
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+tokens p1 1 creature

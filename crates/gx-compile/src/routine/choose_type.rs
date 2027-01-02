@@ -89,6 +89,10 @@ pub(super) fn number(lo: u8, hi: u8, t: &mut Text<'_>) -> Result<String, Refusal
     let imm = gx_prog::op::CHOICE_NUMBER;
     t.lines
         .push(format!("CHOOSE_VALUE r{d}, #{imm}, ctx.controller"));
+    // Wrong compile (CR 608.2d): the number is the greatest of the range, whatever was chosen.
+    let most = || format!("LOAD r{d}, #{hi}");
+    t.lines
+        .extend(crate::toggle::on("number-range-always-most").then(most));
     Ok(format!("r{d}"))
 }
 

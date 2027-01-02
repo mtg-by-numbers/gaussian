@@ -157,7 +157,7 @@ fn operation(inst: &Value) -> Option<(&str, &Value)> {
     Some((kind(op)?, args(op)))
 }
 
-/// Whether `change` is a keyword grant, a fixed pump, or doubling power.
+/// Whether `change` is a keyword grant, a fixed pump, or a doubling.
 fn change_ok(c: &Value) -> bool {
     match kind(c) {
         Some("GrantKeyword") => args(c).obj().is_some(),
@@ -165,15 +165,9 @@ fn change_ok(c: &Value) -> bool {
             let a = args(c);
             let p = at(a, "power");
             let t = at(a, "toughness");
-            let fixed = is_kind(p, "Constant") && is_kind(t, "Constant");
-            let double_power = is_kind(p, "ObjectProperty")
-                && at(args(p), "information").str() == Some("CurrentOrLastKnown")
-                && at(args(p), "property").str() == Some("Power")
-                && is_kind(at(args(p), "object"), "Affected")
-                && is_kind(t, "Constant")
-                && args(t).int() == Some(0);
-            fixed || double_power
+            is_kind(p, "Constant") && is_kind(t, "Constant")
         }
+        Some("DoubleStats") => is_kind(at(args(c), "times"), "Constant"),
         _ => false,
     }
 }

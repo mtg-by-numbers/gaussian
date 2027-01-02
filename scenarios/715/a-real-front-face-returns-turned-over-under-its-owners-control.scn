@@ -1,0 +1,40 @@
+# The front face is exiled and comes back with its other face up under its owner's control, not that of
+# the player who used the ability: a new object, untapped, with the one lore counter it enters with
+# (CR 715.3a).
+scenario a-real-front-face-returns-turned-over-under-its-owners-control
+cites 715.3a
+source cr-rule 715.3a
+seats 4
+format commander
+tag oracle saga multiplayer
+def "Stand-in 54ca5904" oracle 54ca5904-9099-497a-9684-101656025487
+
+[setup]
+card p1 battlefield "Stand-in 54ca5904" as @c controller p2 counter +1/+1 2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p2 {4}{R}{G}
+turn p2 main1
+priority p2
+
+[expect]
+controller @c p2
+
+[actions]
+p2 activate @c
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @c battlefield
+back-face-up @c
+controller @c p1
+untapped @c
+counter @c lore 1
+counter @c +1/+1 0
+power @c 6
+has-keyword @c flying

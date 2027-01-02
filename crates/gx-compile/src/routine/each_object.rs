@@ -18,10 +18,12 @@
 
 use super::{Compiled, Text, filter_ref, flow, mill_this_way, results, sacrifice};
 use crate::filter::Refusal;
+use gx_ir::arith::Expr;
 use gx_ir::each::ForEachObj;
 use gx_ir::effect::{Effect, KeywordAct, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet};
 use gx_ir::library::Library;
+use gx_ir::value::Value;
 use gx_prog::filter::prop;
 
 /// The object a loop in scope is at.
@@ -78,6 +80,11 @@ pub(super) fn draws_if(e: &Effect) -> bool {
         if !then.is_empty() && otherwise.is_empty() && then.iter().all(|e| matches!(e, Effect::Draw(..))))
 }
 
+/// Whether `e` asks for a number (CR 608.2d): no question is put within a batch, so such passes are in turn.
+fn asks_number(e: &Effect) -> bool {
+    matches!(e, Effect::BindValue(_, Value::Expr(x)) if matches!(**x, Expr::PickNumber(..)))
+}
+
 /// Whether the passes' instances of `e` are one simultaneous step: it makes, moves or changes
 /// objects, puts counters on one, deals damage or makes a prevention. Cards are drawn one at a time (CR 121.2) and life is one player's.
 fn at_once(e: &Effect) -> Result<bool, Refusal> {
@@ -99,6 +106,7 @@ fn at_once(e: &Effect) -> Result<bool, Refusal> {
         {
             true
         }
+        _ if asks_number(e) => true,
         // CR 611.2c: each card's permission is of the one instruction, so at one time.
         Effect::PlayGrant(_) => true,
         Effect::Draw(..) | Effect::GainLife(..) | Effect::LoseLife(..) => false,
@@ -249,7 +257,7 @@ fn line(x: &ForEachObj, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusa
         return in_turn(x, c, t);
     }
     let kinds = (x.body.iter().map(at_once)).collect::<Result<Vec<_>, _>>()?;
-    let once = kinds.iter().any(|k| *k);
+    let once = kinds.iter().any(|k| *k) && !x.body.iter().any(asks_number);
     if once && kinds.iter().any(|k| !*k) {
         return Err("engine:each object body".into());
     }
@@ -400,6 +408,7 @@ fn members<'a>(
             super::created::ready(t)?;
             Ok((0, None, false))
         }
+        ObjSet::CreatedWhere(_, f) => Ok((super::created::passing(f, c, t)?, None, false)),
         // The picks of an "X target" word, or the targets of one: `routine::word` gathers them and loops.
         ObjSet::RunWord | ObjSet::Union(_) => Err("compile:one object as a set".into()),
         _ => Err("engine:each object set".into()),

@@ -272,6 +272,54 @@ pub(super) fn change(c: &Value) -> Result<Change, Refusal> {
     }
 }
 
+/// The face `card` with each "gains this card's other abilities" of an ability written out as one
+/// `GrantAbility` for every other printed ability of the face, so that they are read as any given
+/// ability is: the one that has them is their source (CR 113.10, 113.10b). `None` for a face that says
+/// nothing of the kind, or has no other ability; [`gain_of`] then refuses the change.
+///
+/// They are the printed ones, which is right only while the ability that says so is one of a card that was
+/// exiled as its cost: a permanent could have lost or gained abilities (CR 613.1f).
+pub(super) fn other_abilities(card: &Value) -> Option<Value> {
+    let says = |c: &Value| {
+        let of = |k| super::field(args(c), k);
+        // Asked of every node of every face, so without a read on the field ledger (`Value::obj` is one).
+        let gains = |(k, v): &(String, Value)| k == "kind" && v.str() == Some("GainAbilitiesOf");
+        matches!(c, Value::Obj(m) if m.iter().any(gains))
+            && single_form(of("kinds")) == Some("OtherThanThisAbility")
+            && kind(of("objects")) == Some("One")
+            && kind(args(of("objects"))) == Some("Source")
+            && super::is_false(args(c).get("once_each_turn"))
+            && super::empty(args(c).get("spend_as"))
+    };
+    let printed = card.get("abilities")?;
+    let written = super::replace_members(printed, &mut |_, a| {
+        if !super::any_node(a, &says) {
+            return None;
+        }
+        let mut given: Vec<Value> = (printed.arr()?.iter())
+            .filter(|x| !core::ptr::eq(*x, a))
+            .map(|x| super::node("GrantAbility", x.clone()))
+            .collect();
+        if given.is_empty() {
+            return None;
+        }
+        // Wrong lowering (scenario mutant, CR 113.10): vigilance is given in their place.
+        if crate::toggle::on("given-other-abilities-dropped") {
+            given = vec![super::node(
+                "GrantKeyword",
+                super::node("Vigilance", Value::Null),
+            )];
+        }
+        Some(super::replace_nodes(a, &mut |v| {
+            let (before, after) = v.arr()?.split_at(v.arr()?.iter().position(says)?);
+            Some(Value::Arr([before, &given, &after[1..]].concat()))
+        }))
+    })?;
+    super::replace_members(card, &mut |k, _| {
+        (k == "abilities").then(|| written.clone())
+    })
+}
+
 /// "Has all activated / loyalty abilities of" a set of cards or permanents (CR 113.10, 606.2,
 /// 613.1f), or each keyword of a list that an object of a set has. Abilities of other kinds, a limit
 /// of the whole ("each of them only once each turn") and other sets are refused.

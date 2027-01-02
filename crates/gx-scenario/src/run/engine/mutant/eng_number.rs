@@ -317,6 +317,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::CreatedTestIgnored,
+        &["608.2h"],
+        &[
+            "a-real-token-copy-of-an-aura-enters-attached",
+            "a-real-token-copy-of-an-enchantment-creature-keeps-printed-values",
+            "a-real-token-copy-of-a-double-faced-enchantment-is-double-faced",
+            "a-real-token-copy-of-a-double-faced-back-face-stays-on-that-face",
+        ],
+    ),
+    (
         M::HeldHostEmpty,
         &["603.7c"],
         &["a-real-equipment-sacrificed-as-a-cost-takes-its-bearer-at-the-end-step"],

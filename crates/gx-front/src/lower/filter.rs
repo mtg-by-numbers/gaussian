@@ -1379,6 +1379,25 @@ fn commander_filter(f: &Filter, has: &mut (bool, bool)) -> bool {
     }
 }
 
+/// The permanents an earlier instruction made that pass the rest of the filter of the `Zone` `v`, an
+/// `AllOf` with one `InSet(Created(k))`, whoever's they are (CR 111.1, 608.2c). `None` for any other.
+pub(super) fn created_where(v: &Value) -> Option<Result<ObjSet, Refusal>> {
+    let a = (kind(v) == Some("Zone")).then(|| args(v))?;
+    let f = a.get("filter").filter(|f| kind(f) == Some("AllOf"))?;
+    let made = |x: &&Value| kind(x) == Some("InSet") && kind(args(x)) == Some("Created");
+    let (those, rest): (Vec<&Value>, Vec<&Value>) = args(f).arr()?.iter().partition(made);
+    let n = u8::try_from(args(args(those.first()?)).int()?).ok()?;
+    Some((|| {
+        let of = scope(a.get("scope").unwrap_or(&Value::Null))?;
+        if of != (Zone::Battlefield, None) || those.len() > 1 {
+            return Err(shape("created objects set"));
+        }
+        let rest = Filter::AllOf(rest.into_iter().map(filter).collect::<Result<_, _>>()?);
+        let k = object_kind(a.get("kind").unwrap_or(&Value::Null))?;
+        Ok(ObjSet::CreatedWhere(n, Box::new(and(k, rest))))
+    })())
+}
+
 /// The filter `f` of a set that leaves out what an earlier instruction made or moved ("other than
 /// those", CR 608.2c), without that test, and the objects it leaves out.
 fn beside(f: &Value) -> Option<Result<(Filter, ObjSet), Refusal>> {

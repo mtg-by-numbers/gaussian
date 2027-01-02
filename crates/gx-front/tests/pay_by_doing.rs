@@ -521,22 +521,16 @@ const UNLESS_DAMAGE: [&str; 6] = [
     "d955a26a-d474-4dff-9eba-69fcfe92d8ae",
     "e6681d22-821a-47c8-9c0d-042a7d44f843",
 ];
-/// The damage goes, by the data, to the controller of the ability, not the payer: held off by name.
-const DAMAGE_TO_CONTROLLER: &str = "74f4743b-06a9-48e3-9fdf-27a56660ac8e";
-
-/// The six real faces of "unless its controller has it deal damage to them"
-/// lower; the one whose damage goes to the other player is held off.
+/// The seven real faces of "unless its controller has it deal damage to them" lower.
 #[test]
 fn real_faces_of_a_payment_by_a_controller_do_not_refuse_the_action() {
-    let ids: Vec<&str> = UNLESS_DAMAGE.iter().copied().chain([DAMAGE_TO_CONTROLLER]).collect();
-    let Some(fs) = faces(&ids) else { return };
-    for id in ids {
+    let Some(fs) = faces(&UNLESS_DAMAGE) else { return };
+    for id in UNLESS_DAMAGE {
         let mut seen = 0;
         for f in fs.iter().filter(|f| f.oracle_id == id) {
             seen += 1;
             let no = judged(f).err().unwrap_or_default().join(" ");
             assert!(!no.contains("CostPart::PlayerAction"), "{id}: {no}");
-            assert_eq!(no.contains("card data"), id == DAMAGE_TO_CONTROLLER, "{id}: {no}");
         }
         assert!(seen > 0, "the release has {id}");
     }

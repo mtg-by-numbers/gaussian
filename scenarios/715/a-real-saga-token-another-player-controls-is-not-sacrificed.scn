@@ -1,0 +1,101 @@
+# The delayed trigger of a real double-faced permanent's back face sacrifices
+# the Saga token it made only when its controller still controls it; another
+# player who took it keeps it when that delayed trigger resolves (CR 715.2b,
+# 603.7).
+scenario a-real-saga-token-another-player-controls-is-not-sacrificed
+cites 715.2b
+source cr-rule 715.2b
+seats 4
+format commander
+tag oracle saga delayed multiplayer
+def "Stand-in 54ca5904" oracle 54ca5904-9099-497a-9684-101656025487
+def "Stand-in Target" oracle 0990e57f-279e-4348-a049-e06187cc38d4
+def "Stand-in Theft" oracle 634d6357-af76-4e25-8c63-81522bc726f5
+
+[setup]
+card p1 battlefield "Stand-in 54ca5904" as @c back-face counter lore 0
+card p1 battlefield "Stand-in Target" as @t
+card p2 hand "Stand-in Theft" as @steal
+mana p2 {4}{R}
+await-copy @tok @t
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @c lore 1
+
+[expect]
+decision p1 choose
+offered target @t
+
+[actions]
+p1 choose target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered amount 0..3
+
+[actions]
+p1 choose 0
+
+[expect]
+counter @tok lore 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @tok battlefield
+counter @tok lore 1
+life p1 39
+life p2 40
+life p3 40
+life p4 40
+
+[actions]
+p1 pass
+p2 cast @steal target @tok
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @tok p2
+zone @tok battlefield
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+
+[expect]
+count p1 stack 1
+controller @tok p2
+zone @tok battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @tok p2
+zone @tok battlefield
+life p1 39

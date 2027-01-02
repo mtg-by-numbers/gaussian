@@ -740,6 +740,14 @@ pub fn body(b: Option<&Value>, targets: Vec<Target>) -> Result<Body, Refusal> {
     if ins.is_empty() {
         return Err(shape("empty body"));
     }
+    // CR 608.2c: the compiler tests what was made last, so the first instruction makes it, and no other.
+    let id = args(&ins[0]).get("result").and_then(Value::int);
+    let any = |is: &dyn Fn(&Value) -> bool| ins[1..].iter().any(|x| super::any_node(x, is));
+    let other = any(&|v| kind(v) == Some("Created") && args(v).int() != id);
+    let alone = super::holds(&ins[0], "CreateTokens") && !any(&|v| kind(v) == Some("CreateTokens"));
+    if any(&|v| super::filter::created_where(v).is_some()) && (other || !alone) {
+        return Err(shape("created by another instruction"));
+    }
     let counted = super::library::zones::body(ins, targets.len());
     let whole = counted.or_else(|| super::players::took::body(ins));
     let mut effects = match whole.or_else(|| super::choose_value::kept(ins)) {
@@ -753,6 +761,7 @@ pub fn body(b: Option<&Value>, targets: Vec<Target>) -> Result<Body, Refusal> {
         }
     };
     super::pay::that_player(&mut effects);
+    super::flow::limit_of_added(&mut effects)?;
     Ok(Body {
         targets,
         effects,

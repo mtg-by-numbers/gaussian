@@ -54,6 +54,8 @@ group! {
     SomePlayerIsTheLastOne,
     /// The set of players an earlier loop kept holds every player (wrong, CR 608.2c).
     KeptPlayersAreAll,
+    /// An amount over several target players is the last one's alone (wrong, CR 608.2h).
+    WordSumIsTheLastPlayers,
     /// Adding a departed player's seat bit poisons the kept-players mask (wrong, CR 800.4a).
     KeptDeadSeatPoisonsMask,
     /// "The greatest number of cards a player discarded this way" counts the hands once they are
@@ -333,6 +335,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-sorcerys-damage-to-every-player-is-one-gain-of-life",
         ],
     ),
+    (
+        M::WordSumIsTheLastPlayers,
+        &["608.2h"],
+        &[
+            "a-word-of-three-players-sums-what-the-two-still-legal-control",
+            "a-number-of-tokens-is-what-the-opponents-of-the-word-control-together",
+            "a-copy-of-a-word-counts-the-opponents-of-the-player-who-copied-it",
+            "tokens-count-the-creatures-there-as-the-word-is-followed",
+        ],
+    ),
     (M::KeptPlayersAreAll, &["601.2c"], &["a-real-priest-has-the-target-players-lose-life-and-sacrifice"]),
     (
         M::UnlessPaidAtPick,
@@ -414,6 +426,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-compile::routine::players",
     ),
     (M::KeptPlayersAreAll, "gx-compile::routine::players::kept"),
+    (M::WordSumIsTheLastPlayers, "gx-front::lower::players::word"),
     (
         M::KeptDeadSeatPoisonsMask,
         "gx-compile::routine::players::kept",
@@ -457,6 +470,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::OfferOfNothingAsked => "offer-of-nothing-asked",
         M::SomePlayerIsTheLastOne => "some-player-is-the-last-one",
         M::KeptPlayersAreAll => "kept-players-are-all",
+        M::WordSumIsTheLastPlayers => "word-sum-is-the-last-players",
         M::KeptDeadSeatPoisonsMask => "kept-dead-seat-poisons-mask",
         M::TokensForAllButYou => "tokens-for-all-but-you",
         M::HandsCountedAfterTheDiscards => "counts-the-hands-after-the-discards",

@@ -1,0 +1,63 @@
+# A token copy of a nonlegendary Saga enters with the one lore counter a Saga
+# enters with, not with the lore counters or tapped status of what it copies;
+# the controller may put no more on it, and its chapter I triggers (CR 715.2b,
+# 707.2).
+scenario a-real-token-copy-of-a-saga-enters-with-its-own-lore-counter
+cites 715.2b
+source cr-rule 715.2b
+seats 4
+format commander
+tag oracle saga token copy
+def "Stand-in 54ca5904" oracle 54ca5904-9099-497a-9684-101656025487
+def "Stand-in Target" oracle 83f426db-3b25-4407-afd0-0465e3900c24
+
+[setup]
+card p1 battlefield "Stand-in 54ca5904" as @c back-face counter lore 0
+card p1 battlefield "Stand-in Target" as @t tapped counter lore 2
+await-copy @tok @t
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @c lore 1
+
+[expect]
+decision p1 choose
+offered target @t
+
+[actions]
+p1 choose target @t
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered amount 0..3
+counter @tok lore 1
+untapped @tok
+
+[actions]
+p1 choose 0
+
+[expect]
+counter @tok lore 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @tok lore 1
+life p1 38
+life p2 38
+life p3 38
+life p4 38
+decision p1 priority

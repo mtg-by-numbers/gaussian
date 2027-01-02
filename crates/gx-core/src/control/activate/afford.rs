@@ -440,9 +440,8 @@ fn pays_non_zero<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 }
 
 /// Whether the listing's cached full potential already rules `ab` out: a
-/// non-mana ability with a non-zero mana cost, in a program with no
-/// restricted mana, that the cached, exact potential cannot pay.
-/// No potential is computed here: `false` when none is cached yet.
+/// non-mana ability with a non-zero mana cost that the cached, exact potential cannot pay, its
+/// restricted mana included. None is computed here: `false` when none is cached yet.
 ///
 /// An ability whose total is not its own cost (CR 601.2f, [`costs::reduce::moves`]) is
 /// never ruled out here: the cached potential could not pay the unreduced
@@ -455,8 +454,8 @@ fn pays_non_zero<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 /// on every path without it, so the prefilter costs an ability nothing it
 /// would have been listed for. Either one of the tests before [`pays`] is
 /// false (they return `bool`, no error: `targets::ready` maps a candidate
-/// error to "no candidate"), or [`pays`] runs, takes `admit = 0` (no
-/// restricted mana, [`crate::control::admit::listing`]), finds that the
+/// error to "no candidate"), or [`pays`] runs, takes an `admit`
+/// ([`crate::control::admit::listing`]) that lets no more mana pay, finds that the
 /// pool does not pay (the cached potential starts from the pool's cells and
 /// only adds units, so a pool that paid would make the potential pay:
 /// CR 601.2g, 605.3a; `exact` rules out a potential that dropped a unit),
@@ -473,15 +472,20 @@ pub(super) fn ruled_out_cached<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     ab: &Ability<'_>,
     af: &mut Afford,
 ) -> bool {
+    // Mana that may pay for anything stands for all restricted mana (CR 106.6), but for mana of a chosen type.
+    let admit = match cx.env.restricted_mana {
+        true => mana::any::BARE,
+        false => 0,
+    };
     ab.cost != [0; 8]
         && !ab.mana
-        && !cx.env.restricted_mana
         && af.exact
         && !costs::reduce::moves(ab)
         && super::stages::helps(ab).is_none()
+        && !(admit != 0 && cx.env.derive.prog.chosen_type_mana())
         && af.pot.as_mut().is_some_and(|(pot, met)| {
             !met.taps_again()
-                && mana::lacks(pot, &ab.cost, 0)
+                && mana::lacks(pot, &ab.cost, admit)
                 && !(ask::worth(met) && reach::within(cx, (pot, met, 0), &ab.cost))
                 // As [`judged`] has it, so that no answer depends on which ability filled the cache.
                 && !(feeds(pot, &ab.cost)
@@ -497,9 +501,9 @@ pub(super) fn ruled_out_cached<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
 ///
 /// It only ever fills `af.pot` with what [`pays_with_admit`] would put there,
 /// and moves nothing else. It tries once per [`Afford`], for a non-mana
-/// ability with a mana cost the pool does not pay, in a program with no
-/// restricted mana, and none whose total a reduction lowers (those are the
-/// abilities `pays_with_admit` would walk the potential for, with admit 0),
+/// ability with a mana cost the pool does not pay (restricted mana aside), and
+/// none whose total a reduction lowers (the abilities `pays_with_admit` would
+/// walk the potential for, whatever mana they admit),
 /// and only while `SbaCand`, with its closure `ce` and `chars`, is fresh:
 /// then the walk's pulls do nothing (it pulls `TrigIndex` only in a program
 /// with mana triggers, for which it returns at once). When
@@ -520,10 +524,6 @@ pub(super) fn ruled_out_first<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     af: &mut Afford,
 ) -> bool {
     if af.tried || af.pot.is_some() || ab.cost == [0; 8] || ab.mana {
-        return false;
-    }
-    if cx.env.restricted_mana {
-        af.tried = true;
         return false;
     }
     if costs::reduce::moves(ab)

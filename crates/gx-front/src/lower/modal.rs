@@ -49,6 +49,7 @@
 //! Design: [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md) "Modes and their targets"; module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::ability::{announcement, body, mana_cost};
+use super::each_object::OF_MODES;
 use super::filter::number;
 use super::lanes;
 use super::{Refusal, args, constant, empty, kind, null, shape};
@@ -56,7 +57,10 @@ use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
 use gx_ir::cost::ManaCost;
-use gx_ir::effect::{Body, Effect, TargetCount, TargetForm, TargetRead, TargetTotal};
+use gx_ir::effect::{
+    Body, Effect, Target, TargetCount, TargetForm, TargetKind, TargetRead, TargetTotal,
+};
+use gx_ir::filter::{ObjRef, ObjSet};
 use gx_ir::flow::Cond;
 use gx_ir::modal::{MAX_MODES, MAX_TARGETS, Modal, ModalPick, ModalWeighted, PickBy, PickWhen};
 use gx_ir::value::Value as Num;
@@ -179,14 +183,14 @@ fn surcharge(v: Option<&Value>) -> Result<Option<ManaCost>, Refusal> {
 }
 
 /// Whether the ability has instructions or targets beside its modes, which
-/// are the modes' alone.
-fn has_outer(x: &Value) -> bool {
+/// are the modes' alone; a `shared` instruction said before them must be there.
+fn has_outer(x: &Value, shared: bool) -> bool {
     let some = |a: &str, b: &str| {
         x.get(a)
             .and_then(|a| a.get(b))
             .is_some_and(|i| !empty(Some(i)))
     };
-    some("body", "instructions") || some("announcement", "targets")
+    some("body", "instructions") != shared || some("announcement", "targets")
 }
 
 /// What a modal announcement says beside its counts and its modes.
@@ -198,12 +202,16 @@ struct Ruled {
     memory: Option<Effect>,
     /// Each mode must target a different player.
     distinct: bool,
+    /// The modes are targets alone: the one instruction said before them acts on those chosen.
+    shared: bool,
 }
 
 /// Reads who decides the modes and by what rules (CR 700.2), `count` of them; `allow_pick` for a
 /// spell.
 fn ruled(modes: &Value, allow_pick: bool, (min, max): (u8, u8)) -> Result<Ruled, Refusal> {
-    let announced = modes.get("mechanism").and_then(|m| m.get("Announced"));
+    let mechanism = modes.get("mechanism");
+    let shared = mechanism.and_then(|m| m.get("AnnouncedShared").filter(|_| allow_pick));
+    let announced = shared.or_else(|| mechanism.and_then(|m| m.get("Announced")));
     let other = announced.is_some_and(|a| allow_pick && opponent_chooser(a.get("chooser")));
     let rules = modes.get("rules");
     let rule = |k: &str, want: &str| rules.is_some_and(|r| is(r, k, want));
@@ -231,7 +239,38 @@ fn ruled(modes: &Value, allow_pick: bool, (min, max): (u8, u8)) -> Result<Ruled,
         other,
         memory,
         distinct,
+        shared: shared.is_some(),
     })
+}
+
+/// The one instruction that spell `x` says before its modes, whose `targets` it acts on and which say
+/// nothing of their own (CR 700.2, 700.2c). It is done once, for the targets of all the modes chosen together
+/// (CR 608.2c); the place of a mode not chosen holds nothing. A second instruction would name what the first
+/// did by its place, which the pick before it moves: `shape:modes outer`.
+fn said_before(x: &Value, options: &[Value], targets: &[Target]) -> Result<Vec<Effect>, Refusal> {
+    let bare = |o: &Value| empty(o.get("body").and_then(|b| b.get("instructions")));
+    let object = |t: &Target| matches!(t.kind, TargetKind::Object(_));
+    let names = |v: &Value| super::kind(v) == Some("ChosenModeTargets");
+    if !(x.get("body")).is_some_and(|b| super::any_node(b, &names)) {
+        return Err(shape("modes outer"));
+    }
+    if !options.iter().all(bare) || !targets.iter().all(object) || targets.len() < 2 {
+        return Err(shape("modes outer"));
+    }
+    // Scoped wrong lowering (CR 700.2c): the first target stands for those of the other modes.
+    let other = u8::from(!crate::toggle::on("shared-text-first-target-only"));
+    let arms = (0u8..)
+        .zip(targets)
+        .map(|(i, _)| ObjSet::One(ObjRef::Target(i * other)));
+    let outside = OF_MODES.replace(Some(ObjSet::Union(arms.collect())));
+    let read = body(x.get("body"), Vec::new());
+    OF_MODES.set(outside);
+    match read?.effects {
+        // Scoped wrong lowering (CR 700.2): what is said before the modes is left out.
+        _ if crate::toggle::on("shared-text-dropped") => Ok(Vec::new()),
+        one if one.len() == 1 => Ok(one),
+        _ => Err(shape("modes outer")),
+    }
 }
 
 /// One modal spell (`allow_pick: true`) or modal triggered or activated ability
@@ -252,6 +291,7 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
         other,
         memory,
         distinct,
+        shared,
     } = ruled(modes, allow_pick, (min, max))?;
     let rules = modes.get("rules");
     let repeat = rules.is_some_and(|r| is(r, "repetition", "MayRepeat"));
@@ -265,7 +305,7 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
     if surcharge.is_some() && (!allow_pick || min != 1 || max == 1 || budget > 0 || repeat) {
         return Err(shape("modes surcharge"));
     }
-    if has_outer(x) {
+    if has_outer(x, shared) {
         return Err(shape("modes outer"));
     }
     if options.len() > MAX_MODES {
@@ -278,6 +318,7 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
         room: None,
         any_only: !allow_pick,
         run: false,
+        shared,
     };
     let mut f = shape_of.fill_flat(options)?;
     if f.list.len() < 2 || usize::from(max) > f.list.len() || (most.is_some() && f.read.is_some()) {
@@ -289,6 +330,8 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
     if distinct {
         apart(&mut f.targets, &f.list)?;
     }
+    // The modes do nothing, so the pick may lead: `gx-compile::layout::parts` looks for a spell's modes there.
+    let said = (shared.then(|| said_before(x, options, &f.targets))).transpose()?;
     let effect = modal_effect(
         Modal { modes: f.list },
         (min, max, by),
@@ -296,9 +339,10 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
         (surcharge, when),
         (f.weights, f.same),
     );
+    let effects = memory.into_iter().chain([effect]);
     Ok(Body {
         targets: f.targets,
-        effects: memory.into_iter().chain([effect]).collect(),
+        effects: effects.chain(said.unwrap_or_default()).collect(),
         counts: f.counts,
         totals: f.totals,
         divided: f.divided,
@@ -584,6 +628,8 @@ struct Copies {
     any_only: bool,
     /// Whether the spell's one variable word is tried as a run word ([`Copies::fill`]).
     run: bool,
+    /// Whether the modes are targets alone ([`Ruled::shared`]).
+    shared: bool,
 }
 
 /// How a mode's variable word lowers ([`one_mode_in`]).
@@ -728,7 +774,9 @@ impl Copies {
                     read: &mut *read,
                     run: true,
                 };
-                one_mode_in(parts, targets, Some(word), None).ok().flatten()
+                one_mode_in(parts, targets, Some(word), None, self.shared)
+                    .ok()
+                    .flatten()
             });
             let mode = match run {
                 Some(mode) => mode,
@@ -742,7 +790,8 @@ impl Copies {
                         run: false,
                     });
                     let div = (!self.repeat && self.budget == 0).then_some(&mut *divided);
-                    one_mode_in(parts, targets, word, div)?.ok_or_else(|| shape("mode word"))?
+                    one_mode_in(parts, targets, word, div, self.shared)?
+                        .ok_or_else(|| shape("mode word"))?
                 }
             };
             list.push(mode);
@@ -763,7 +812,7 @@ pub(super) fn one_mode(
     mode_body: Option<&Value>,
     targets: &mut Vec<gx_ir::effect::Target>,
 ) -> Result<(u8, Vec<Effect>), Refusal> {
-    one_mode_in((ann, mode_body), targets, None, None)?.ok_or_else(|| shape("mode word"))
+    one_mode_in((ann, mode_body), targets, None, None, false)?.ok_or_else(|| shape("mode word"))
 }
 
 /// [`one_mode`] of a spell of which one mode is chosen (CR 702.183a), one of whose modes may carry a
@@ -787,7 +836,7 @@ pub(super) fn one_mode_any(
         read: &mut no_read,
         run: false,
     });
-    one_mode_in((ann, mode_body), targets, word, None)?.ok_or_else(|| shape("mode word"))
+    one_mode_in((ann, mode_body), targets, word, None, false)?.ok_or_else(|| shape("mode word"))
 }
 
 /// A single divided mode of a modal spell (`lanes::m1_t5::part_at`, CR 700.2c, 601.2d).
@@ -819,12 +868,13 @@ fn divided_mode(
 }
 
 /// [`one_mode`] with a variable word ([`Word`]). `None`, with nothing written: the word
-/// was to be a run word and the mode is not that shape (`xrun::gathers`).
+/// was to be a run word and the mode is not that shape (`xrun::gathers`). A `bare` mode is targets alone.
 fn one_mode_in(
     (ann, mode_body): (Option<&Value>, Option<&Value>),
     targets: &mut Vec<gx_ir::effect::Target>,
     word: Option<Word<'_>>,
     divided: Option<&mut Option<TargetForm>>,
+    bare: bool,
 ) -> Result<Option<(u8, Vec<Effect>)>, Refusal> {
     let run = word.as_ref().is_some_and(|w| w.run);
     if !run && let Some(mode) = divided_mode((ann, mode_body), targets, divided)? {
@@ -876,7 +926,10 @@ fn one_mode_in(
     }
     let shifted = mode_body.map(|b| shift(b, i64::from(first)));
     let since = crate::fields::mark();
-    let effects = body(shifted.as_ref(), Vec::new())?.effects;
+    let effects = match bare {
+        true => Vec::new(),
+        false => body(shifted.as_ref(), Vec::new())?.effects,
+    };
     if let (Some(o), Some(c)) = (mode_body, &shifted) {
         crate::fields::read_rewritten(since, o, c);
     }

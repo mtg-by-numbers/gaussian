@@ -1,0 +1,52 @@
+# Four seats. The mimic copies an artifact creature on the battlefield and is a creature, no artifact and no Golem;
+# it attacks with the copied size.
+scenario a-real-mimic-that-copies-an-artifact-creature-is-no-artifact
+cites 707.9b
+source cr-rule 707.9b
+seats 4
+format commander
+tag copy trigger oracle multiplayer
+def "Stand-in Mimic" oracle dcd97730-b793-4c0c-b158-625ac3656b4a
+def "Stand-in Golem" oracle 00c0543c-2a1f-4425-8283-4062d74a1637
+
+[setup]
+card p1 battlefield "Stand-in Mimic" as @m
+card p2 battlefield "Stand-in Golem" as @c
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 pass-to p1 draw
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @m 2 2
+has-type @m creature
+not-type @m artifact
+subtype @m Mercenary
+not-subtype @m Golem
+has-type @c artifact
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @m p3
+p1 pass-to p1 end
+
+[expect]
+life p3 38

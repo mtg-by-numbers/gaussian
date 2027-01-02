@@ -1,0 +1,94 @@
+# Four seats, two copies of the Class (2c5044ff-a303-4276-8e23-7caac30a275b) at level 3:
+# both give the same sneak cost, so the creature card in the graveyard is offered once for it;
+# one copy gone still offers it; both gone offer nothing (CR 702.190a, 113.10).
+scenario a-real-class-sneak-is-one-offer-with-two-copies-and-none-when-gone
+cites 702.190a
+source cr-rule 702.190a
+seats 4
+format commander
+tag keyword combat cost class oracle multiplayer
+def "Stand-in Class" oracle 2c5044ff-a303-4276-8e23-7caac30a275b
+def "Stand-in Scout" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Land" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Class" as @class1
+card p1 battlefield "Stand-in Class" as @class2
+card p1 battlefield "Stand-in Scout" as @scout
+card p1 graveyard "Stand-in Scout" as @yard
+card p1 battlefield "Stand-in Land" as @l1
+card p1 battlefield "Stand-in Land" as @l2
+card p1 battlefield "Stand-in Land" as @l3
+card p1 battlefield "Stand-in Land" as @l4
+card p1 battlefield "Stand-in Land" as @l5
+card p1 battlefield "Stand-in Land" as @l6
+card p1 battlefield "Stand-in Land" as @l7
+card p1 battlefield "Stand-in Land" as @l8
+card p1 battlefield "Stand-in Land" as @l9
+card p1 battlefield "Stand-in Land" as @l10
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @l1 ability 0
+p1 activate @l2 ability 0
+p1 activate @l3 ability 0
+p1 activate @l4 ability 0
+p1 activate @l5 ability 0
+p1 activate @l6 ability 0
+p1 activate @class1 ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @class1 ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @class2 ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @class2 ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+not-offered cast @yard face 8 cast-as 15
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @scout p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority blockers
+offered cast @yard face 8 cast-as 15
+
+[actions]
+p1 op MOVE @class2 graveyard
+
+[expect]
+offered cast @yard face 8 cast-as 15
+
+[actions]
+p1 op MOVE @class1 graveyard
+
+[expect]
+not-offered cast @yard face 8 cast-as 15

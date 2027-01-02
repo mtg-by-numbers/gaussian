@@ -1369,3 +1369,35 @@ fn cast_cond_with(f: &Value, caster_is_you: bool) -> Result<Cond, Refusal> {
         Cond::SourceCast(z)
     })
 }
+
+/// A limit on the attackers of "that combat phase" is made only where the instruction before it adds one: it
+/// joins the condition under which that one does (CR 500.8, 608.2c). Else it would hold in a combat phase that
+/// another card added. A limit that follows anything else refuses.
+pub(super) fn limit_of_added(effects: &mut Vec<Effect>) -> Result<(), Refusal> {
+    fn adds(e: &Effect) -> bool {
+        match e {
+            Effect::AddCombat { .. } => true,
+            Effect::AddPart { what, .. } => matches!(what, gx_ir::effect::AddedPart::Combat),
+            Effect::Repeat(_, v) => v.last().is_some_and(adds),
+            Effect::If {
+                then, otherwise, ..
+            } => otherwise.is_empty() && then.last().is_some_and(adds),
+            _ => false,
+        }
+    }
+    let limits = |e: &Effect| matches!(e, Effect::Continuous(c) if c.duration == gx_ir::continuous::Duration::DuringAddedCombat);
+    let Some(i) = effects.iter().position(limits) else {
+        return Ok(());
+    };
+    let before = i.checked_sub(1).and_then(|b| effects.get(b));
+    if !before.is_some_and(adds) {
+        return Err(shape("only attackers of a phase not added before"));
+    }
+    if matches!(before, Some(Effect::If { .. })) {
+        let limit = effects.remove(i);
+        if let Some(Effect::If { then, .. }) = effects.get_mut(i - 1) {
+            then.push(limit);
+        }
+    }
+    Ok(())
+}

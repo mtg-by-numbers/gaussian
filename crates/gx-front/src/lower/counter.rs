@@ -22,6 +22,7 @@
 //! | the same with `amount: All` on a set | `Effect::CountersWhole(on, kind, true)` | 122.1 |
 //! | the same with `amount: All` and `kind: null` | `Effect::CountersWhole(on, EachKind, true)` | 122.1, 122.8 |
 //! | `PutCountersEach { objects, kind, up_to: false, amount: ObjectProperty { CurrentOrLastKnown, Affected, P } }` with `P` power, toughness, mana value or colour count | `Effect::AddCountersEach { on, counter, count: P }` | 122.1, 608.2f, 105.2, 202.2 |
+//! | the same with `up_to: true` and a constant `n` | over each object, `BindValue(CHOSEN_NUMBER, PickNumber(0, n))` and `AddCounters` of `ChosenNumber` | 608.2d |
 //!
 //! | the same with `amount: All` from players | `Effect::LosePlayerCounters(players, kind)`, `EachKind` with `kind: null` | 122.1 |
 //! | the same with a `selection` | `lanes::pick_set`: the pick, then the removal from what was picked | 608.2d |
@@ -495,20 +496,35 @@ fn own_number(v: &Value) -> Option<OwnNumber> {
 }
 
 /// `PutCountersEach`: counters on each of some objects, as many as that
-/// object's own number (CR 122.1, 608.2c, 608.2f).
+/// object's own number (CR 122.1, 608.2c, 608.2f), or "up to" a constant (CR 608.2d).
 fn each(a: &Value) -> Result<Effect, Refusal> {
-    let count = own_number(a.get("amount").unwrap_or(&Value::Null));
-    let (Some(count), false) = (count, matches!(a.get("up_to"), Some(Value::Bool(true)))) else {
-        return Err(shape("counters each amount"));
-    };
     if null(a.get("objects")) {
         return Err(shape("counters each objects"));
     }
-    Ok(Effect::AddCountersEach {
-        on: set(a.get("objects").unwrap_or(&Value::Null))?,
-        counter: object_kind(a.get("kind").unwrap_or(&Value::Null))?,
-        count,
-    })
+    let objects = a.get("objects").unwrap_or(&Value::Null);
+    let counter = object_kind(a.get("kind").unwrap_or(&Value::Null))?;
+    if matches!(a.get("up_to"), Some(Value::Bool(true))) {
+        let most = a.get("amount").and_then(super::constant);
+        let most = most.and_then(|n| u8::try_from(n).ok()).filter(|&n| n > 0);
+        let most = most.ok_or_else(|| shape("counters each amount"))?;
+        let pick = Num::Expr(Box::new(Expr::PickNumber(0, most)));
+        let k = super::each_object::fresh_binding()?;
+        return super::each_object::for_each_set(k, objects, true, |o| {
+            Ok(vec![
+                Effect::BindValue(gx_ir::arith::CHOSEN_NUMBER, pick.clone()),
+                Effect::AddCounters {
+                    on: ObjSet::One(o),
+                    counter,
+                    count: Num::Expr(Box::new(Expr::ChosenNumber)),
+                },
+            ])
+        });
+    }
+    let on = set(objects)?;
+    let Some(count) = own_number(a.get("amount").unwrap_or(&Value::Null)) else {
+        return Err(shape("counters each amount"));
+    };
+    Ok(Effect::AddCountersEach { on, counter, count })
 }
 
 /// The kind named (CR 122.1). None is named by "its counters", which are `every` one of each

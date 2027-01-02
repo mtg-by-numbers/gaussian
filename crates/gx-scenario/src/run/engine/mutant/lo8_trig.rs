@@ -59,6 +59,9 @@ group! {
     /// Two effects that each give an object one "only once each turn" ability
     /// give it one use, not one for each instance (wrong, CR 113.2c).
     LikeInstancesShareALimit,
+    /// An effect that gives an object every other printed ability of its source
+    /// gives it none of them, but vigilance (wrong, CR 113.10).
+    GivenOtherAbilitiesDropped,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -184,6 +187,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "an-ability-with-a-limit-given-again-later-that-turn-has-a-use-of-its-own",
         ],
     ),
+    (
+        M::GivenOtherAbilitiesDropped,
+        &["113.7"],
+        &["a-given-other-abilities-of-an-exiled-card-are-a-lasting-grant"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -211,6 +219,7 @@ pub const HOMES: &[(M, &str)] = &[
         M::ArrivalNoAbilitiesKeepsEnterModifiers,
         "gx-core::exec::effect",
     ),
+    (M::GivenOtherAbilitiesDropped, "gx-front::lower::statics"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is
@@ -222,6 +231,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::GivenOrTriggerFirstEventOnly => Some("given-or-trigger-first-event-only"),
         M::OrTriggerDropsTheCondition => Some("or-trigger-drops-the-condition"),
         M::GrantedSelfRuleDropped => Some("granted-self-rule-dropped"),
+        M::GivenOtherAbilitiesDropped => Some("given-other-abilities-dropped"),
         _ => None,
     }
 }
