@@ -1,5 +1,5 @@
 //! `gx-core::act::tally::moved`: the watches of what moved a card or a permanent (CR 400.7):
-//! `gx_prog::spell::tally::edge::DISCARDED`, `SACRIFICED` and `LEFT_BATTLEFIELD`, an object put
+//! `gx_prog::spell::tally::edge::DISCARDED`, `SACRIFICED`, `LEFT_BATTLEFIELD` and `DESTROYED_BY_OPPONENT`, an object put
 //! from one zone into another (`edge::moved`), and `PUT_INTO_GRAVEYARD`, read once the batch is written ([`to_graveyard`]). One look at each
 //! `ZoneMove` row of a batch. The caller asks first whether the program has any watch: one with none
 //! never gets here.
@@ -7,7 +7,7 @@
 use gx_state::event::{EmitStore, Event};
 use gx_state::zone::{self, Cause, ZoneKind};
 use gx_view::chars;
-use gx_view::derive::{Buffer, PullCx, Source, ViewId};
+use gx_view::derive::{Buffer, PullCx, Source, View, ViewId};
 
 use super::{ActError, Pre, ReplError, edge, watch_hits};
 
@@ -73,6 +73,7 @@ where
     let by_cause = match Cause::from_u8(ev.cause) {
         Some(Cause::Discard) => Some(edge::DISCARDED),
         Some(Cause::Sacrifice) => Some(edge::SACRIFICED),
+        Some(Cause::Destroy) => Some(edge::DESTROYED_BY_OPPONENT),
         _ => None,
     };
     let [exact, into] = between(g, si, (from, to), leaves);
@@ -97,13 +98,14 @@ where
         *pulled = true;
     }
     let active = g.regions().turn_plan.active;
-    let Some(slot) = g.regions().slots.get(si) else {
-        return Ok(());
-    };
     let Some(e) = chars::get(&d.view(), si) else {
         return Ok(());
     };
-    for what in crossed.into_iter().flatten() {
+    let not = by_cause.filter(|&what| !by_opponent(g, &d.view(), what, e.controller()));
+    let Some(slot) = g.regions().slots.get(si) else {
+        return Ok(());
+    };
+    for what in (crossed.into_iter().flatten()).filter(|&what| Some(what) != not) {
         // CR 701.9a, 701.21a, 608.2h: a player discards a card of their own hand and sacrifices a
         // permanent they control; one that left was its last controller's.
         let by = if gx_state::mutant::on("move-watch-counts-for-the-active-player") {
@@ -130,6 +132,15 @@ where
         }
     }
     Ok(())
+}
+
+/// Whether the edge `what` is crossed by a permanent of `seat`: a destruction only when a spell or ability that an
+/// opponent of `seat` controls causes it now (CR 608.2, 102.2), never a state-based action (CR 701.8b).
+fn by_opponent<G: EmitStore>(g: &mut G, v: &View<'_>, what: u8, seat: u8) -> bool {
+    what != edge::DESTROYED_BY_OPPONENT
+        // Engine point (CR 701.8a): wrong, whoever controls the spell or ability is an opponent.
+        || crate::control::cause::now(g, v)
+            .is_some_and(|c| c.seat != seat || gx_state::mutant::on("destroyed-by-anyone"))
 }
 
 /// Counts the land in slot `si` that `ev` is the play of, from zone `from`, for whoever played it, of any

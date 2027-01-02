@@ -1,0 +1,92 @@
+# The others have no speed and count as 0 (CR 702.179f), so a speed of 1 leads; the card's own floor
+# then holds it at 1 (CR 608.2c). A speed wrongly left at 0 has no inherent speed-up trigger on its
+# controller's next turn, while a speed kept at 1 rises to 2 when an opponent loses life, and the
+# other card then shows the difference.
+scenario a-real-speed-floor-keeps-one
+cites 702.179f
+source cr-rule 702.179f
+seats 4
+format commander
+tag oracle trigger speed multiplayer
+def "Stand-in 23102d8a" oracle 23102d8a-3a93-4e83-af5b-401c85ba9dbc
+def "Stand-in ee89c719" oracle ee89c719-5ae8-4316-bfd0-cfe3684b5859
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 hand "Stand-in 23102d8a" as @src
+card p2 battlefield "Stand-in Bear" as @victim
+card p2 battlefield "Stand-in Bear" as @watch
+card p2 hand "Stand-in ee89c719" as @booster
+card p2 battlefield "Stand-in Forest" as @l1
+card p2 battlefield "Stand-in Forest" as @l2
+card p2 battlefield "Stand-in Forest" as @l3
+card p2 battlefield "Stand-in Forest" as @l4
+card p2 battlefield "Stand-in Mountain" as @l5
+card p2 battlefield "Stand-in Plains" as @l6
+mana p1 {4}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 priority main1
+
+[actions]
+p1 op DESIGNATE p2 8 1
+p1 cast @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered target @victim
+
+[actions]
+p1 choose target @victim
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @victim hand
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+decision p2 priority main1
+
+[actions]
+p2 op LOSE_LIFE p1 1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 priority main1
+
+[actions]
+p2 activate @l1
+p2 activate @l2
+p2 activate @l3
+p2 activate @l4
+p2 activate @l5
+p2 activate @l6
+p2 cast @booster
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+power @watch 4

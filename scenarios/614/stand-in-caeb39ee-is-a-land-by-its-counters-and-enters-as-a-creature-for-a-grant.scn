@@ -1,0 +1,38 @@
+# The stand-in of Oracle id caeb39ee is a land and no creature by the counters it enters with. Its controller may
+# put those first, and then the grant of Oracle id cf612cbe no longer applies, or take the grant first, which then
+# reads it as a creature (CR 616.1e, 616.1f, 614.12). The engine takes the grant without asking: this board
+# holds that allowed order, which reading its own counters first would shut out.
+scenario stand-in-caeb39ee-is-a-land-by-its-counters-and-enters-as-a-creature-for-a-grant
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag static entry counters oracle multiplayer
+def "Stand-in cf612cbe" oracle cf612cbe-7af8-48fd-875e-a669e05cfb49
+def "Stand-in caeb39ee" oracle caeb39ee-f0bb-4305-9e8b-b30ba0a74c78
+
+[setup]
+card p1 battlefield "Stand-in cf612cbe" as @g
+card p1 hand "Stand-in caeb39ee" as @w
+mana p1 {2}{G}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w battlefield
+tapped @w
+counter @w slumber 5
+counter @w +1/+1 1
+has-type @w land
+not-type @w creature

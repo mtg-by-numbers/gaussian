@@ -287,4 +287,6 @@ pub enum Measure {
     /// The number of objects passing the filter the player controls, or for
     /// a hidden zone in the filter, the player owns.
     Count(Filter),
+    /// The player's speed, 0 for a player who has none (CR 702.179b, 702.179f).
+    Speed,
 }

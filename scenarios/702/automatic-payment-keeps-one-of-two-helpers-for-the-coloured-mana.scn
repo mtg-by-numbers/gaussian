@@ -1,0 +1,42 @@
+# The total is {5}{W}, with convoke. Two artifacts add {C}{C} each. Two green creatures can each help for
+# {1}, or add {W} for a card of the graveyard, where one lies. One has to do each: with both as helpers
+# {W} is missing (CR 601.2g, 601.2h, 702.51a). Automatic payment finds that way (#6746).
+scenario automatic-payment-keeps-one-of-two-helpers-for-the-coloured-mana
+cites 702.51a 601.2g
+source cr-rule 702.51a
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle 32263baa-d3f0-463f-92b3-4e9938476add
+def "Card B" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+def "Card C" oracle 0068f8c1-d1a2-4f7b-b39f-963acb2c023b
+def "Card D" oracle 422a76e1-97a2-4a90-b07d-f487a2d8c236
+
+[setup]
+autopay
+card p1 battlefield "Card A" as @b0
+card p1 battlefield "Card A" as @b1
+card p1 battlefield "Card B" as @b2
+card p1 battlefield "Card B" as @b3
+card p1 hand "Card C" as @h0
+card p1 graveyard "Card D" as @g0
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @h0
+
+[actions]
+p1 cast @h0
+
+[expect]
+zone @h0 stack
+zone @g0 exile
+tapped @b0
+tapped @b1
+tapped @b2
+tapped @b3
+pool p1 0
+decision p1 priority

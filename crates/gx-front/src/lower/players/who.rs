@@ -254,6 +254,7 @@ pub(super) fn measure_of_both(b: i64, left: &Value, right: &Value) -> Result<Mea
 pub(in crate::lower) fn measure_of(yours: Num) -> Result<Measure, Refusal> {
     match yours {
         Num::Expr(e) if *e == Expr::Life(PlayerRef::You) => Ok(Measure::Life),
+        Num::Expr(e) if *e == Expr::Speed(PlayerRef::You) => Ok(Measure::Speed),
         Num::Count(s) => counted(&s).map(Measure::Count),
         _ => Err(shape("exists player measure")),
     }
@@ -399,7 +400,14 @@ fn leads_of(left: &Value, t: &Value, (most, who): (&Value, &Value)) -> Result<Co
     if !same_measure(&by, &measure_named(field(most, "number"))?) {
         return Err(refused());
     }
-    Ok(Cond::Leads(super::super::filter::player_ref(who)?, by))
+    let who = super::super::filter::player_ref(who)?;
+    // The player whose number it is must be the one the others are told from.
+    if let Some(own) = args(left).get("player")
+        && super::super::filter::player_ref(own)? != who
+    {
+        return Err(refused());
+    }
+    Ok(Cond::Leads(who, by))
 }
 
 /// Whether two measures count the same objects, whatever order their filters are written in. What is

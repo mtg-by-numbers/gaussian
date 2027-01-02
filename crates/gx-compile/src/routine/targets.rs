@@ -1214,6 +1214,13 @@ fn effect(e: &Effect, seen: &mut Seen) {
     }
 }
 
+/// The player and numbers a speed reduction reads.
+fn reduce_speed(p: PlayerRef, n: &Value, floor: &Value, seen: &mut Seen) {
+    player_ref(p, seen);
+    value(n, seen);
+    value(floor, seen);
+}
+
 /// The targets a conditional counter reads.
 fn counter_when(on: &ObjSet, when: &Filter, seen: &mut Seen) {
     note_moved(on, seen);
@@ -1351,6 +1358,7 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
             effects(v, seen);
         }
         Effect::Again(n) => n.iter().for_each(|n| value(n, seen)),
+        Effect::ReduceSpeed(p, n, floor) => reduce_speed(*p, n, floor, seen),
         Effect::ForEachObject(x) => for_each_object(x, seen),
         Effect::Discard(d) => discard(d, seen),
         Effect::Unpreventable(e) => effects(std::slice::from_ref(&**e), seen),

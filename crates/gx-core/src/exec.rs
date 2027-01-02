@@ -160,6 +160,8 @@ pub struct Exec<'w> {
     pub(crate) caster: Option<u8>,
     /// The next flushed batch's entering objects lose all abilities as they enter (CR 614.12).
     arrival_no_abilities: bool,
+    /// The batch the next flushed rows are more of (`move_rest`), `None` for a batch of their own.
+    goes_on: Option<u16>,
     /// The staged rows hold a removal of counters that goes only with another event ([`counters::TIED`]).
     tied: bool,
     /// What the objects the next batches bring onto the battlefield attack as they enter (CR 508.4): a
@@ -214,6 +216,7 @@ impl<'w> Exec<'w> {
             caster: None,
             result: 0,
             arrival_no_abilities: false,
+            goes_on: None,
             tied: false,
             arriving: Event::ZERO,
         }
@@ -262,9 +265,8 @@ impl<'w> Exec<'w> {
             let r = if self.iter == 0 || route::resumes_itself(ins.op) {
                 self.step::<J, L, G, C>(g, d, log, chance, routine, &ins, pc)
             } else if ins.op == Opcode::MoveSet {
-                // The suspended batch is done; its collect ends (02).
-                let zop = Self::imm(ins.args[1]);
-                self.end_collect::<J, L, G>(g, d, log, zop, Self::imm(ins.args[2]), pc)
+                // The suspended batch is done; what is left of its event moves and its collect ends (02).
+                self.move_rest::<J, L, G, C>(g, d, log, chance, &ins, pc)
                     .map(|()| None)
             } else {
                 self.restart(g, chance, routine, &ins, pc)

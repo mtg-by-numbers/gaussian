@@ -208,25 +208,26 @@ where
     G::Derived: Buffer,
     O: observe::Observe + ?Sized,
 {
-    act_shuffled_with::<J, L, G, O>(g, d, log, pcx, (p, shuf, false), obs)
+    act_shuffled_with::<J, L, G, O>(g, d, log, pcx, (p, shuf, false, None), obs)
 }
 
 /// [`act_shuffled`] with `no_abilities`: when true, entering permanents in this
 /// batch lose all abilities as they enter (CR 614.12, 613.1f, 611.2e), so their
-/// own entry modifiers are suppressed.
+/// own entry modifiers are suppressed. `goes_on` is the id of an earlier batch these rows are more of (one
+/// event too large for the staged rows, CR 608.2e), `None` for an event of its own.
 pub(crate) fn act_shuffled_with<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
     pcx: &mut PullCx<'_>,
-    (p, shuf, no_abilities): (Proposal<'_>, Option<&dyn ShuffleSource>, bool),
+    (p, shuf, no_abilities, goes_on): (Proposal<'_>, Option<&dyn ShuffleSource>, bool, Option<u16>),
     obs: &mut O,
 ) -> Result<Acted, ActError>
 where
     G::Derived: Buffer,
     O: observe::Observe + ?Sized,
 {
-    let batch = g.regions().header.batch_next;
+    let batch = goes_on.unwrap_or(g.regions().header.batch_next);
     let mut order = false;
     let mut scan = if p.events.iter().any(|e| {
         e.kind == K::ZoneMove as u8

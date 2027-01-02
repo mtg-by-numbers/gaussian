@@ -14,8 +14,19 @@ group! {
     EnteringOwnSourceFilterIgnored,
     /// Its own static "during your turn" applies on any player's turn as it enters (wrong, CR 614.12).
     OwnTurnUnreadAsItEnters,
+    /// What others give an entering permanent is read without the counters it enters with (wrong, CR 614.12).
+    EntryGrantOwnCountersUnread,
+    /// The counters an object enters with by itself always come first, so that a grant which could be taken before
+    /// them is never applied (wrong, CR 614.12, 616.1e).
+    EntryOwnCountersAlwaysFirst,
     /// The permanent that enters counts itself, or its own entry, for its condition (wrong, CR 614.12).
     EnteringOwnConditionCountsItself,
+    /// Its own effects on its types apply after those of all others, also of those that depend on
+    /// them (wrong, CR 613.8a, 614.12).
+    EnteringOwnTypesComeLast,
+    /// A static of its own applies as it enters though an effect of another took the ability (wrong,
+    /// CR 305.7, 614.12).
+    EnteringOwnStaticOutlivesItsAbility,
     /// A static of a permanent already there is read without its condition as another enters
     /// (wrong, CR 614.12, 611.3a).
     EnteringMeetsAStaticWithoutItsCondition,
@@ -35,8 +46,21 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::OwnTurnUnreadAsItEnters, "entering-own-turn-unread"),
     (
+        M::EntryGrantOwnCountersUnread,
+        "entry-grant-own-counters-unread",
+    ),
+    (
+        M::EntryOwnCountersAlwaysFirst,
+        "entry-own-counters-always-first",
+    ),
+    (
         M::EnteringOwnConditionCountsItself,
         "entering-own-condition-counts-itself",
+    ),
+    (M::EnteringOwnTypesComeLast, "entering-own-types-come-last"),
+    (
+        M::EnteringOwnStaticOutlivesItsAbility,
+        "entering-own-static-outlives-its-ability",
     ),
     (
         M::EnteringMeetsAStaticWithoutItsCondition,
@@ -76,6 +100,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-copy-of-a-planeswalker-that-is-a-creature-on-your-turn-has-no-counter-on-another-turn"],
     ),
     (
+        M::EntryGrantOwnCountersUnread,
+        &["614.12"],
+        &[
+            "stand-in-fa43077b-creature-by-its-loyalty-counters-meets-a-grant",
+            "stand-in-fa43077b-is-of-its-type-by-its-counters-as-a-grant-for-that-type-reads-it",
+            "stand-in-fa43077b-whose-counters-wait-for-the-order-still-meets-a-grant",
+            "stand-in-fa43077b-enters-tapped-by-an-opponents-permanent-and-still-meets-a-grant",
+        ],
+    ),
+    (
+        M::EntryOwnCountersAlwaysFirst,
+        &["614.12"],
+        &["stand-in-caeb39ee-is-a-land-by-its-counters-and-enters-as-a-creature-for-a-grant"],
+    ),
+    (
         M::EnteringOwnConditionCountsItself,
         &["614.12"],
         &[
@@ -84,6 +123,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-god-enters-untapped-with-its-own-symbol-as-the-fifth",
             "a-real-god-with-its-own-symbol-as-the-fifth-gets-no-entry-counter",
             "a-real-god-cast-with-its-own-symbol-as-the-fifth-gets-no-entry-counter",
+        ],
+    ),
+    (
+        M::EnteringOwnStaticOutlivesItsAbility,
+        &["614.12"],
+        &["stand-in-db6174d7-is-no-swamp-under-an-effect-that-takes-its-ability-and-enters-untapped"],
+    ),
+    (
+        M::EnteringOwnTypesComeLast,
+        &["614.12"],
+        &[
+            "stand-in-fa43077b-gets-a-type-others-give-creatures-before-a-grant-for-that-type",
+            "stand-in-813c19f5-gets-a-type-others-give-creatures-before-a-grant-for-that-type",
+            "stand-in-4fdbbec2-is-no-creature-and-so-no-artifact-by-what-others-make-of-creatures",
         ],
     ),
     (
@@ -114,12 +167,28 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-view::chars::scope::entered",
     ),
     (
+        M::EnteringOwnStaticOutlivesItsAbility,
+        "gx-core::act::entering::remove_all",
+    ),
+    (
+        M::EnteringOwnTypesComeLast,
+        "gx-core::act::entering::remove_all",
+    ),
+    (
         M::EnteringMeetsAStaticWithoutItsCondition,
         "gx-core::act::entering::remove_all",
     ),
     (
         M::OwnTurnUnreadAsItEnters,
         "gx-core::act::entering::remove_all",
+    ),
+    (
+        M::EntryGrantOwnCountersUnread,
+        "gx-core::act::entering::grant",
+    ),
+    (
+        M::EntryOwnCountersAlwaysFirst,
+        "gx-core::act::entering::grant",
     ),
     (
         M::KeywordCountSkipsACondition,

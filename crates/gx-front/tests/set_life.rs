@@ -71,7 +71,7 @@ fn unbuilt_life_rules_and_other_among_players_are_refused() {
     // A total, a number that is no measure and one player are not read.
     for bad in [
         r#"{"aggregation":"Sum","number":"Life","players":{"kind":"All"}}"#,
-        r#"{"aggregation":"Maximum","number":"Speed","players":{"kind":"All"}}"#,
+        r#"{"aggregation":"Maximum","number":"UnspentMana","players":{"kind":"All"}}"#,
         r#"{"aggregation":"Maximum","number":"Life","players":{"kind":"One","args":{"kind":"AbilityController"}}}"#,
     ] {
         let op = json(&format!(

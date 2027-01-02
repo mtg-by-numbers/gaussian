@@ -1,0 +1,150 @@
+# Four seats. A real sorcery (Oracle id e1d294e8-67b1-4a4a-86b8-f98f28a327d9):
+# each player, the active one first, picks a creature of their own for a
+# counter, and all others are sacrificed together (CR 101.4). Each pick is kept
+# from the caster and the caster's planeswalkers while such a counter is on it
+# (CR 508.1c, 611.2b).
+# - p1, the caster, picks one too; p2 then controls it, and it can't be sent at
+#   p1 or p1's planeswalker, but at p3, p4 or p1's battle. p2's own pick, now
+#   p1's, is free to go at p3, and a creature p2 gets later at anyone.
+# - p3's pick can't have counters. It is kept all the same, and never barred.
+# - p4's pick loses its counter and gets a new one: nothing comes back.
+# - Stand-in CC (6f2f4c31-74dc-4a52-96ad-94c3d51398d1): can't have counters.
+scenario each-player-keeps-a-creature-that-cant-attack-the-caster-while-its-counter-is-there
+cites 611.2b
+source cr-rule 611.2b
+seats 4
+format commander
+tag effect counter combat multiplayer oracle
+def "Stand-in e1d294e8" oracle e1d294e8-67b1-4a4a-86b8-f98f28a327d9
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in CC" oracle 6f2f4c31-74dc-4a52-96ad-94c3d51398d1
+def "Stand-in AC" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+def "Frontline Hold" oracle fd9b8889-a78a-4cda-9a6b-39f5536c3a0b
+
+[setup]
+card p1 battlefield "Plain Cub" as @a1
+card p1 battlefield "Plain Cub" as @a2
+card p1 battlefield "Stand-in AC" as @walker counter loyalty 3
+card p1 battlefield "Frontline Hold" as @hold counter defense 3
+protector @hold p3
+card p2 battlefield "Plain Cub" as @b1
+card p2 battlefield "Plain Cub" as @b2
+card p2 hand "Plain Cub" as @late
+card p3 battlefield "Stand-in CC" as @d1
+card p4 battlefield "Plain Cub" as @e1
+card p4 battlefield "Plain Cub" as @e2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+card p1 hand "Stand-in e1d294e8" as @spell
+mana p1 {4}{W}
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a1
+offered choose @a2
+not-offered choose @b1
+
+[actions]
+p1 choose @a1
+
+[expect]
+decision p2 choose
+zone @a2 battlefield
+counter @a1 vow 0
+
+[actions]
+p2 choose @b1
+p3 choose @d1
+
+[expect]
+decision p4 choose
+
+[actions]
+p4 choose @e1
+
+[expect]
+zone @a1 battlefield
+zone @a2 graveyard
+zone @b1 battlefield
+zone @b2 graveyard
+zone @d1 battlefield
+zone @e1 battlefield
+zone @e2 graveyard
+zone @walker battlefield
+zone @hold battlefield
+counter @a1 vow 1
+counter @b1 vow 1
+counter @d1 vow 0
+counter @e1 vow 1
+
+[actions]
+p1 op EXCHANGE_CONTROL @a1 @b1
+p1 op MOVE @late battlefield
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 attackers attackers
+not-offered attack @a1 p1
+not-offered attack @a1 @walker
+offered attack @a1 @hold
+offered attack @a1 p3
+offered attack @a1 p4
+offered attack @late p1
+
+[actions]
+p2 attack done
+p2 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 attackers attackers
+offered attack @d1 p1
+offered attack @d1 @walker
+
+[actions]
+p3 attack done
+p3 pass-to p4 main1
+p4 op REMOVE_COUNTERS @e1 vow 1
+p4 pass-to p4 begin-combat
+p4 op ADD_COUNTERS @e1 vow 1
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+counter @e1 vow 1
+decision p4 attackers attackers
+offered attack @e1 p1
+offered attack @e1 @walker
+
+[actions]
+p4 attack done
+p4 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @b1 p2
+offered attack @b1 p3

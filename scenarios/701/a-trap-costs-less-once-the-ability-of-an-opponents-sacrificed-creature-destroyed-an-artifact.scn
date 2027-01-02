@@ -1,0 +1,58 @@
+# A real {4}{G}{G} instant (Oracle id f3953f48-01c0-4647-9e4a-d70708d01e33) costs {G} once an ability an opponent controlled
+# destroyed a noncreature permanent of its caster (CR 118.9, 701.8b), though the source of that ability was sacrificed
+# for it and is gone as it resolves; an ability that the caster controls does not do, though an opponent owns its
+# source.
+scenario a-trap-costs-less-once-the-ability-of-an-opponents-sacrificed-creature-destroyed-an-artifact
+cites 701.8b
+source cr-rule 701.8b
+seats 4
+format commander
+tag cast cost destroy oracle multiplayer
+def "Card A" oracle f3953f48-01c0-4647-9e4a-d70708d01e33
+def "Forest Stand-in" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Gem" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Breaker" oracle 81b2242b-40c9-475a-a198-28dd348235ec
+
+[setup]
+card p1 hand "Card A" as @spell
+card p1 battlefield "Forest Stand-in" as @land
+card p1 battlefield "Gem" as @g1 tapped
+card p1 battlefield "Gem" as @g2 tapped
+card p2 battlefield "Breaker" as @lent controller p1
+card p3 battlefield "Breaker" as @breaker
+mana p1 {G}
+mana p3 {G}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p3 main1
+priority p3
+
+[actions]
+p3 pass
+p4 pass
+p1 activate @lent ability 0 target @g1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p3 activate @breaker ability 0 target @g2
+p3 pass
+p4 pass
+
+[expect]
+zone @lent graveyard
+zone @g1 graveyard
+zone @breaker graveyard
+not-castable @spell
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @g2 graveyard
+castable @spell

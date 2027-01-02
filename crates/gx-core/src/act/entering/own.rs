@@ -386,6 +386,15 @@ where
     Ok(all)
 }
 
+/// The counters [`apply_own`] stages, those it reads for [`granted`] (the object's own, staged now or left
+/// to the order of CR 616.1e), the batch's answer whether they wait, and whether the entry is `late`.
+pub(super) type OwnMods<'a> = (
+    &'a mut grant::Counters,
+    &'a mut grant::Counters,
+    &'a mut Option<bool>,
+    bool,
+);
+
 /// Applies an entering permanent's own `Entry` `e` (tapped, choice marks,
 /// own counters) at move index `i`, inserting rows starting at `at`. `late`: the entry is a created
 /// token's, staged when phase 1 reaches it ([`super::late`]).
@@ -394,7 +403,7 @@ pub(super) fn apply_own<G: EmitStore + Source>(
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
     rows: &mut Rows<'_>,
-    (acc, defer, late): &mut (&mut grant::Counters, &mut Option<bool>, bool),
+    (acc, with, defer, late): &mut OwnMods<'_>,
     (i, mut at, si, me, ev, e): (usize, usize, usize, u32, &Event, &Entry),
 ) -> Result<(usize, bool), ReplError>
 where
@@ -463,7 +472,7 @@ where
     stage_own_mods(
         (g, d, pcx),
         rows,
-        (acc, defer, can_wait),
+        (acc, with, defer, can_wait),
         (i, si, ev, e, tap),
     )?;
     Ok((at, chose))
@@ -518,7 +527,7 @@ pub(super) fn with_row<G: EmitStore + ?Sized>(
 fn stage_own_mods<G: EmitStore + Source>(
     (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'_>),
     rows: &mut Rows<'_>,
-    (acc, defer, can_wait): (&mut grant::Counters, &mut Option<bool>, bool),
+    (acc, with, defer, can_wait): OwnMods<'_>,
     (i, si, ev, e, tap): (usize, usize, &Event, &Entry, bool),
 ) -> Result<(), ReplError>
 where
@@ -528,6 +537,9 @@ where
     collect_own_counters((g, d, pcx), rows.rows(), (si, ev, e), &mut own_acc)?;
     if !tap && own_acc[0].1 == 0 {
         return Ok(());
+    }
+    for (id, n) in own_acc.into_iter().take_while(|p| p.1 != 0) {
+        grant::add_counter(with, id, n)?;
     }
     if can_wait && asks::own_waits((g, d, pcx), rows, defer, i)? {
         rows.result |= crate::replace::result::OWN_DEFERRED;
@@ -786,8 +798,15 @@ fn merge_own_counters<G: EmitStore + ?Sized>(
 }
 
 /// Where the entering object is: its slot, ref, the next mark row,
-/// the face it enters down as, and whether its own entry has unleash.
-type Where = (usize, u32, usize, Option<u8>, Option<Entry>);
+/// the face it enters down as, its own entry, and the counters that gives it.
+type Where = (
+    usize,
+    u32,
+    usize,
+    Option<u8>,
+    Option<Entry>,
+    grant::Counters,
+);
 
 /// Whether the move `ev` has the "may enter as a copy" of `entry` to ask (CR 614.1c, 707.2): its
 /// grants are read once the copy is answered, for the card it enters as (CR 616.1c;
@@ -823,7 +842,7 @@ pub(super) fn granted<G: EmitStore + Source>(
         &mut grant::Granters<'_>,
         &mut grant::Counters,
     ),
-    (si, me, mut at, down, own): Where,
+    (si, me, mut at, down, own, with): Where,
     ev: &Event,
 ) -> Result<(usize, bool), ReplError>
 where
@@ -836,6 +855,7 @@ where
     let Some(mut ent) = grant::entering_info(g, pcx.prog, rows.rows(), si, ev, down) else {
         return Ok((at, false));
     };
+    ent.enters_with(with);
     super::retype::project(g, d, pcx, &mut ent, si, (ev, rows.rows()))?;
     if gs.make_something() {
         at = grant::become_so((g, d, pcx), rows, gs, (&mut ent, si, at), ev)?;

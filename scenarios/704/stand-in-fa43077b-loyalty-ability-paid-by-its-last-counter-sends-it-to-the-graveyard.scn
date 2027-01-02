@@ -1,0 +1,35 @@
+# Four seats. On its controller's turn the stand-in of Oracle id fa43077b is a
+# creature instead of a planeswalker while it has loyalty counters (CR 205.1a,
+# 205.1b, 614.12), and its loyalty abilities can still be activated. Paying the
+# minus ability's cost takes its last two counters off; it is then a planeswalker
+# with zero loyalty and is put into its owner's graveyard (CR 704.5i, 606.3).
+scenario stand-in-fa43077b-loyalty-ability-paid-by-its-last-counter-sends-it-to-the-graveyard
+cites 704.5i 205.1a
+source cr-rule 704.5i
+seats 4
+format commander
+tag static loyalty oracle
+def "Stand-in fa43077b" oracle fa43077b-5d8b-4fb1-8dda-2a9185e6715e
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in fa43077b" as @w counter loyalty 2
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+counter @w loyalty 2
+has-type @w creature
+not-type @w planeswalker
+offered activate @w 3
+
+[actions]
+p1 activate @w ability 3 target @bear
+
+[expect]
+zone @w graveyard

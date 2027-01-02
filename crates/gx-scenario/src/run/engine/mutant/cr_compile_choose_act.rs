@@ -76,6 +76,9 @@ group! {
     /// "The rest" is what each player had when asked, not what they have after every choice (wrong,
     /// CR 608.2h, 610.3c).
     EachPickRestBeforeTheChoices,
+    /// The counter of a player who left goes on what they picked, which its owner has again and keeps (wrong,
+    /// CR 608.2h, 800.4a).
+    LeaversPickIsKept,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -245,6 +248,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::LeaversPickIsKept,
+        &["608.2h"],
+        &["a-creature-kept-by-a-player-who-left-goes-with-its-owners-rest"],
+    ),
+    (
         M::EachPickRestBeforeTheChoices,
         &["608.2h"],
         &[
@@ -282,6 +290,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ExiledCardCopiedPlainly, "gx-front::lower::lanes::m1p_copytok"),
     (M::RestOfTheKindsAlone, "gx-compile::routine::pick"),
     (M::EachPickRestBeforeTheChoices, "gx-compile::routine::pick"),
+    (M::LeaversPickIsKept, "gx-compile::routine::pick"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -313,5 +322,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::ExiledCardCopiedPlainly => "exiled-card-copied-plainly",
         M::RestOfTheKindsAlone => "rest-of-the-kinds-alone",
         M::EachPickRestBeforeTheChoices => "each-pick-rest-before-the-choices",
+        M::LeaversPickIsKept => "leavers-pick-is-kept",
     }
 }

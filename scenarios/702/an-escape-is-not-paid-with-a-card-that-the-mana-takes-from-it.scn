@@ -1,0 +1,36 @@
+# Escape costs {3}{B} and five other cards of the graveyard, where five lie. Two artifacts add three mana.
+# The fourth costs one of the five cards, and a card pays once (CR 118.3, 601.2h, 702.138a; #6746).
+scenario an-escape-is-not-paid-with-a-card-that-the-mana-takes-from-it
+cites 702.138a 118.3
+source cr-rule 702.138a
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle d2ce3832-a12d-4c7a-9bc2-51dc92764994
+def "Card B" oracle 32263baa-d3f0-463f-92b3-4e9938476add
+def "Card C" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+def "Card D" oracle 9c44e556-4c7a-48bf-a108-c584f69c2cfa
+def "Card E" oracle 422a76e1-97a2-4a90-b07d-f487a2d8c236
+def "Card F" oracle 304c194f-fa0b-42e5-93ca-8c587181d33c
+def "Card G" oracle 24aaadda-ef1c-44eb-9b01-4847bf454cd5
+def "Card H" oracle b4d970ed-f332-440c-8c2f-8a8a0191410b
+def "Card I" oracle 0334a2f8-a74a-44c9-ba64-d9b7fabe160c
+
+[setup]
+autopay
+card p1 battlefield "Card A" as @b0
+card p1 battlefield "Card B" as @b1
+card p1 battlefield "Card C" as @b2
+card p1 graveyard "Card D" as @g0
+card p1 graveyard "Card E" as @g1
+card p1 graveyard "Card F" as @g2
+card p1 graveyard "Card G" as @g3
+card p1 graveyard "Card H" as @g4
+card p1 graveyard "Card I" as @g5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @g0 escape

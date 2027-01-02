@@ -37,6 +37,7 @@ use gx_ir::filter::{Filter, ObjSet, PlayerRef, Prop, Relation};
 use gx_ir::library::{Chosen, Dest, Library, Turned};
 use gx_ir::players::Seats;
 use gx_ir::value::Value;
+use gx_prog::filter::prop;
 use gx_prog::op::choose_hand::{self, rule};
 
 /// `SET_OP`'s codes of the union and of the difference of two sets.
@@ -396,6 +397,9 @@ fn by_each(
     } else {
         (empty(t)?, None)
     };
+    // CR 101.4, 800.4a: who left while others chose puts no counter on a pick that is its owner's again.
+    let lent = super::counter::put_by_each(&ObjSet::Moved(x.keep), t);
+    let lent = lent.map(|_| empty(t)).transpose()?;
     let mark = t.next;
     let who = seats::kept(seats::code(loops), t)?;
     let s = t.reg()?;
@@ -444,7 +448,14 @@ fn by_each(
         }
         t.lines.push(format!("SET_OP s{all}, s{set}, #{UNION}"));
     }
+    if let Some(lent) = lent {
+        by_owner(set, ("JUMP_IF", lent, 0), c, t)?;
+    }
     players::close(head, |end| format!("FOR_EACH_SEAT r{s}, {who}, #{end}"), t);
+    // Wrong compile (scenario mutant `LeaversPickIsKept`): who is there puts the counter of who left.
+    if let Some(lent) = lent.filter(|_| !on("leavers-pick-is-kept")) {
+        by_owner(lent, ("JUMP_IF_NOT", all, 1), c, t)?;
+    }
     if let Some(r) = rest.filter(|_| !early) {
         rest_after((who, s, k), (whole, r), c, t)?;
     }
@@ -456,6 +467,27 @@ fn by_each(
         apart(x, r, all, t);
     }
     Ok((all, rest))
+}
+
+/// Adds to the set register `to` (`how` 0), or takes out of it (1), the objects of `of` on which `skip` does not jump:
+/// it is told whether the owner controls the object.
+fn by_owner(
+    of: u8,
+    (skip, to, how): (&str, u8, u8),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let mark = t.next;
+    let (own, ctl) = (t.reg()?, t.reg()?);
+    mill_this_way::each_in(of, None, false, c, t, |o, lines| {
+        lines.push(format!("GET r{own}, {o}, #{}", prop::OWNER));
+        lines.push(format!("GET r{ctl}, {o}, #{}", prop::CONTROLLER));
+        lines.push(format!("EQ r{own}, r{own}, r{ctl}"));
+        lines.push(format!("{skip} r{own}, #{}", lines.len() + 2));
+        lines.push(format!("SET_ADD s{to}, {o}, #{how}"));
+    })?;
+    t.release(mark, c);
+    Ok(())
 }
 
 /// A second loop over the seats of `who`, binding `k` to the register `s`, that adds to `r` what

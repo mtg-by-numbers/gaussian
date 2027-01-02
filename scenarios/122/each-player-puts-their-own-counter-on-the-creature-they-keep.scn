@@ -1,0 +1,91 @@
+# Four seats. A real sorcery (Oracle id e1d294e8-67b1-4a4a-86b8-f98f28a327d9):
+# each player puts a counter on a creature of their own, and it is that player
+# who puts it (CR 101.4, 122.6). p2's creature, a real one (Oracle id
+# 5a3fdf5a-bff8-4896-b288-3f43f9a72d9b), doubles what p2 puts and halves, rounded
+# down, what others put: p2's pick gets two, the other picks none. They are
+# kept all the same, and only p2's is kept from p1, who cast it. p3 has no creature.
+# The time of a ban that is over as it would begin never starts: a counter p4's pick
+# gets later does not bar it (CR 611.2b).
+scenario each-player-puts-their-own-counter-on-the-creature-they-keep
+cites 122.6
+source cr-rule 122.6
+seats 4
+format commander
+tag effect counter multiplayer oracle
+def "Stand-in e1d294e8" oracle e1d294e8-67b1-4a4a-86b8-f98f28a327d9
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in 5a3fdf5a" oracle 5a3fdf5a-bff8-4896-b288-3f43f9a72d9b
+
+[setup]
+card p1 battlefield "Plain Cub" as @a1
+card p1 battlefield "Plain Cub" as @a2
+card p2 battlefield "Stand-in 5a3fdf5a" as @b1
+card p4 battlefield "Plain Cub" as @e1
+card p4 battlefield "Plain Cub" as @e2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+card p1 hand "Stand-in e1d294e8" as @spell
+mana p1 {4}{W}
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a2
+p2 choose @b1
+
+[expect]
+decision p4 choose
+
+[actions]
+p4 choose @e1
+
+[expect]
+zone @a1 graveyard
+zone @a2 battlefield
+zone @b1 battlefield
+zone @e1 battlefield
+zone @e2 graveyard
+counter @a2 vow 0
+counter @b1 vow 2
+counter @e1 vow 0
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 attackers attackers
+not-offered attack @b1 p1
+offered attack @b1 p3
+offered attack @b1 p4
+
+[actions]
+p2 attack done
+p2 pass-to p4 main1
+p4 op ADD_COUNTERS @e1 vow 2
+p4 pass-to p4 begin-combat
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+counter @e1 vow 1
+decision p4 attackers attackers
+offered attack @e1 p1

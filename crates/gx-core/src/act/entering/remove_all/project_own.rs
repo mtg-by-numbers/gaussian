@@ -11,61 +11,96 @@ use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d01_store_identity_zones::{CounterCell, Slot};
 use gx_state::store::d06_layers::ChEntry;
 use gx_view::ce;
-use gx_view::ce::part::{Program, Rel, copy_val, layer, static_cond, zone_bit};
+use gx_view::ce::part::{Part, Program, Rel, Static, copy_val, layer, static_cond, zone_bit};
 use gx_view::chars::{self, ch_flag, entered};
 use gx_view::derive::{Source, View};
 
-use super::{Prospective, apply_part};
+use super::{Cx, Made, Met, Prospective, apply_met, apply_part};
 
-/// Projects the entering permanent's own Layer 2..=5 static abilities onto
-/// `ent` (CR 614.12: its own continuous effects count), the one in slot `si`.
-/// They are the newest in their layer, so they apply after the existing entries
-/// of each layer and before Layer 6, where `RemoveAll` is tested. Parts filtered
-/// by a program filter, by `attached`, or part of a multi-part effect are not
-/// projected; a static with a condition applies when the condition holds
-/// ([`holds`]).
+/// How far the permanent's own statics have applied, and of each (a bit by its index) whether it was
+/// asked and whether it applies: one answer for all its parts, taken as the first applies (CR 613.6).
+#[derive(Clone, Copy)]
+pub(super) struct Own {
+    pub(super) upto: u8,
+    pub(super) asked: u64,
+    met: u64,
+}
+
+impl Own {
+    pub(super) const NONE: Self = Self {
+        upto: 0,
+        asked: 0,
+        met: 0,
+    };
+
+    /// The bit of static `idx`.
+    pub(super) const fn bit(idx: u8) -> u64 {
+        if idx < 64 { 1 << idx } else { 0 }
+    }
+}
+
+/// The entering permanent's own statics that function on the battlefield, by index (CR 614.12: its own
+/// continuous effects count); none while it is face down (CR 708.2a).
+pub(super) fn statics<'a>(
+    prog: &'a dyn Program,
+    ent: &Prospective,
+) -> impl Iterator<Item = (u8, &'a Static)> + use<'a> {
+    let up = ent.face & copy_val::PROFILE == 0;
+    let all = if up {
+        prog.statics(ent.card, ent.face)
+    } else {
+        &[]
+    };
+    all.iter()
+        .enumerate()
+        .filter(|(_, st)| st.zones == 0 || st.zones & zone_bit::BATTLEFIELD != 0)
+        .map(|(idx, st)| (idx as u8, st))
+}
+
+/// Part `i` of own static `st` if it is projected: not one filtered by a program filter or by `attached`.
+pub(super) fn own_part(prog: &dyn Program, st: &Static, i: u8) -> Option<Part> {
+    ce::part_of(prog, st.routine, i)
+        .filter(|p| !p.filter.attached && prog.part_filter(st.routine, i).is_none())
+}
+
+/// How `part` of own static `idx` meets its permanent; a static with a condition applies when the
+/// condition holds ([`holds`]), and none that an effect of another took with its ability.
+pub(super) fn meets_own<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    cx: &Cx<'_>,
+    to: &mut Made,
+    (idx, part): (u8, &Part),
+) -> Option<Met> {
+    let bit = Own::bit(idx);
+    if to.own.asked & bit == 0 {
+        let hits = part.filter.self_only
+            || ((part.filter.types_any == 0 || to.ent.types & part.filter.types_any != 0)
+                && part.filter.ctl != Rel::Opponent);
+        // CR 305.7, 613.6: one that has not begun to apply is gone with its ability. Engine point: it applies.
+        let gone = to.lost && !gx_state::mutant::on("entering-own-static-outlives-its-ability");
+        let met = !gone && hits && holds(g, cx.prog, (cx.ch, cx.si), &to.ent, idx, cx.staged);
+        to.own.asked |= bit;
+        to.own.met = to.own.met & !bit | if met { bit } else { 0 };
+    }
+    let r = &g.regions();
+    let part = chars::chosen::part_of_in(&crate::chosen::choices(r), to.ent.obj, part)?;
+    Some((part, to.own.met & bit != 0, to.ent.ctl, None))
+}
+
+/// Projects the entering permanent's own static abilities of `layers`, within 2..=5. They are the newest
+/// in their layer, so they apply after the existing entries of each layer, but where layer 4 is
+/// [`super::ordered`], and before Layer 6, where `RemoveAll` is tested.
 fn project_own<G: EmitStore + Source + ?Sized>(
     g: &mut G,
-    prog: &dyn Program,
-    (ch, si): (&View<'_>, usize),
-    ent: &mut Prospective,
-    left: u8,
-    staged: &[Event],
+    cx: &Cx<'_>,
+    to: &mut Made,
     layers: core::ops::RangeInclusive<u8>,
 ) {
-    if ent.face & copy_val::PROFILE != 0 {
-        return; // CR 708.2a: a face-down permanent has no static of its own.
-    }
-    for (idx, st) in prog.statics(ent.card, ent.face).iter().enumerate() {
-        if st.zones != 0 && st.zones & zone_bit::BATTLEFIELD == 0 {
-            continue;
-        }
-        let mut asked = false;
+    for (idx, st) in statics(cx.prog, &to.ent) {
         for i in 0..st.parts {
-            let Some(part) = ce::part_of(prog, st.routine, i) else {
-                continue;
-            };
-            if !layers.contains(&part.layer)
-                || part.filter.attached
-                || prog.part_filter(st.routine, i).is_some()
-            {
-                continue;
-            }
-            // One answer for all its parts in `layers`, taken as the first applies (CR 613.6). Beside
-            // effects of the same batch `flush_own` comes a layer at a time and asks at each.
-            if !asked && !holds(g, prog, (ch, si), ent, idx as u8, staged) {
-                break;
-            }
-            asked = true;
-            let you = ent.ctl;
-            let hits = part.filter.self_only
-                || ((part.filter.types_any == 0 || ent.types & part.filter.types_any != 0)
-                    && part.filter.ctl != Rel::Opponent);
-            if hits
-                && let Some(part) =
-                    chars::chosen::part_of_in(&crate::chosen::choices(&g.regions()), ent.obj, &part)
-            {
-                apply_part(prog, ent, &part, (you, left), None);
+            if let Some(part) = own_part(cx.prog, st, i).filter(|p| layers.contains(&p.layer)) {
+                let met = meets_own(g, cx, to, (idx, &part));
+                apply_met(cx, to, met);
             }
         }
     }
@@ -104,7 +139,7 @@ fn holds<G: EmitStore + Source + ?Sized>(
 }
 
 /// `ent` as a `chars` entry.
-fn entry(prog: &dyn Program, ent: &Prospective) -> ChEntry {
+pub(super) fn entry(prog: &dyn Program, ent: &Prospective) -> ChEntry {
     let mut e = chars::value_entry(prog, ent.copy);
     e.signature = ent.sig.to_le_bytes();
     (e.power, e.toughness, e.mana_value) = (ent.power, ent.toughness, ent.mana_value);
@@ -116,7 +151,8 @@ fn entry(prog: &dyn Program, ent: &Prospective) -> ChEntry {
 }
 
 /// Counters of `kind` (`ANY_COUNTER` for any) on `ent` as it enters: existing
-/// counters when transforming in place plus staged `AddCounters` rows (CR 614.12, 616.1f).
+/// counters when transforming in place plus those it enters with by itself and staged `AddCounters` rows
+/// (CR 614.12, 616.1f).
 pub(super) fn entering_counters(
     (slots, spill): (&[Slot], &[CounterCell]),
     si: usize,
@@ -124,10 +160,17 @@ pub(super) fn entering_counters(
     kind: u8,
     staged: &[Event],
 ) -> i16 {
+    ent.counted.set(true);
     let any = kind == ANY_COUNTER;
     let mut total = ent.on_bf.then(|| slots.get(si)).flatten().map_or(0, |s| {
         gx_view::sba_cand::filter_count(spill, s, kind) as u32
     });
+    // Used cells come first ([`super::super::grant::Counters`]).
+    for (id, n) in ent.with.into_iter().take_while(|p| p.1 != 0) {
+        if any || id == kind {
+            total = total.saturating_add(u32::from(n));
+        }
+    }
     for ev in staged
         .iter()
         .filter(|e| e.kind == K::AddCounters as u8 && e.a == ent.obj)
@@ -142,35 +185,31 @@ pub(super) fn entering_counters(
 /// Whether [`flush_own`] has something to apply up to `to_layer`: without effects of the batch
 /// (`plain`) the own statics apply at once, else layer by layer.
 pub(super) const fn due(plain: bool, upto: u8, to_layer: u8) -> bool {
-    to_layer > upto && (!plain || upto == 0 && to_layer >= layer::L5)
+    to_layer > upto && (!plain || to_layer >= layer::L5)
 }
 
 /// Applies the permanent's own statics and any entering-batch effects up to `to_layer` in CR 613.1
 /// layer order, own statics first (CR 613.7n, 611.2e).
 pub(super) fn flush_own<G: EmitStore + Source + ?Sized>(
     g: &mut G,
-    prog: &dyn Program,
-    at: (&View<'_>, usize),
-    ent: &mut Prospective,
-    (added, staged): (&[Event], &[Event]),
-    (left, upto, to_layer): (u8, &mut u8, u8),
+    cx: &Cx<'_>,
+    to: &mut Made,
+    to_layer: u8,
 ) {
-    if !due(added.is_empty(), *upto, to_layer) {
+    let from = to.own.upto.saturating_add(1).max(layer::L2);
+    if from > to_layer {
         return;
     }
-    if added.is_empty() {
-        *upto = layer::L5;
-        project_own(g, prog, at, ent, left, staged, layer::L2..=layer::L5);
+    to.own.upto = to_layer;
+    if cx.added.is_empty() {
+        project_own(g, cx, to, from..=to_layer);
         return;
     }
-    for l in [layer::L2, layer::L4, layer::L5] {
-        if l > *upto && l <= to_layer {
-            project_own(g, prog, at, ent, left, staged, l..=l);
-            for p in super::super::changed::parts_in(prog, added).filter(|p| p.layer == l) {
-                let you = ent.ctl;
-                apply_part(prog, ent, &p, (you, left), None);
-            }
-            *upto = l;
+    for l in from..=to_layer {
+        project_own(g, cx, to, l..=l);
+        for p in super::super::changed::parts_in(cx.prog, cx.added).filter(|p| p.layer == l) {
+            let you = to.ent.ctl;
+            apply_part(cx.prog, &mut to.ent, &p, (you, cx.left), None);
         }
     }
 }

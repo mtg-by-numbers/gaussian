@@ -1,0 +1,46 @@
+# Four seats. A real sorcery (Oracle id c96ed5b2-6286-4f54-becb-c07f54335e63) is cast from a graveyard
+# with the flashback a real creature gave it. Only one library has a card, a land, so no creature
+# card is revealed and it would go back to its owner's hand: it is exiled in place of that (CR 702.34a).
+scenario a-real-spell-cast-with-flashback-that-would-return-to-hand-is-exiled
+cites 701.20b
+source cr-rule 701.20b
+seats 4
+format commander
+tag multiplayer oracle reveal library flashback return
+def "Stand-in Echo" oracle c96ed5b2-6286-4f54-becb-c07f54335e63
+def "Stand-in Caster" oracle 2bb2eda7-3b38-4c56-870f-c3218a1056f5
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 graveyard "Stand-in Echo" as @x
+card p1 hand "Stand-in Caster" as @s
+card p2 library "Stand-in Wood" as @b
+mana p1 {1}{U}{2}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @x as given-flashback
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+events Reveal 1
+zone @b library
+known @b p3
+zone @x exile
+count p1 hand 0
+tokens p1 0

@@ -1182,6 +1182,15 @@ pub(super) fn among(
     fold(greatest, m, (who, code), c, t)
 }
 
+/// The `GET` property of a seat that `m` reads, or the filter of what it counts.
+fn seat_word(m: &Measure) -> Result<u8, &Filter> {
+    match m {
+        Measure::Life => Ok(prop::LIFE),
+        Measure::Speed => Ok(prop::SPEED),
+        Measure::Count(f) => Err(f),
+    }
+}
+
 /// The register that is 1 when player `p` has more of `m` than each other player still in the game,
 /// else 0 (CR 102.1, 603.4, 608.2h, 800.4a): a tie is nobody's.
 pub(super) fn leads(
@@ -1194,20 +1203,18 @@ pub(super) fn leads(
     let acc = t.reg()?;
     let mark = t.next;
     let (mine, s, v) = (t.reg()?, t.reg()?, t.reg()?);
-    let count = match m {
-        Measure::Life => None,
-        Measure::Count(f) => Some((measured(f, c, t)?, t.reg()?, t.reg()?)),
+    let what = match seat_word(m) {
+        Ok(word) => Ok(word),
+        Err(f) => Err((measured(f, c, t)?, t.reg()?, t.reg()?)),
     };
-    let read = |seat: u8, into: u8, t: &mut Text<'_>| match &count {
-        None => t
-            .lines
-            .push(format!("GET r{into}, r{seat}, #{}", prop::LIFE)),
-        Some(((theirs, by), o, k)) => count_of(seat, (theirs, *by), (into, *o, *k), t),
+    let read = |seat: u8, into: u8, t: &mut Text<'_>| match &what {
+        Ok(word) => t.lines.push(format!("GET r{into}, r{seat}, #{word}")),
+        Err(((theirs, by), o, k)) => count_of(seat, (theirs, *by), (into, *o, *k), t),
     };
     // The count's own register is free once the count is in `v`.
-    let same = match &count {
-        Some((_, _, k)) => *k,
-        None => t.reg()?,
+    let same = match &what {
+        Err((_, _, k)) => *k,
+        Ok(_) => t.reg()?,
     };
     t.lines.push(format!("LOAD r{s}, {who}"));
     read(s, mine, t);
@@ -1265,13 +1272,13 @@ fn fold(
         _ if greatest => format!("LOAD r{acc}, #0"),
         _ => format!("LOAD r{acc}, #{}", i16::MAX),
     });
-    let head = match m {
-        Measure::Life => {
+    let head = match seat_word(m) {
+        Ok(word) => {
             let head = open(t);
-            t.lines.push(format!("GET r{v}, r{s}, #{}", prop::LIFE));
+            t.lines.push(format!("GET r{v}, r{s}, #{word}"));
             head
         }
-        Measure::Count(f) => {
+        Err(f) => {
             let (theirs, by) = measured(f, c, t)?;
             let (o, k) = (t.reg()?, t.reg()?);
             let head = open(t);
@@ -1303,16 +1310,16 @@ pub(super) fn opponent_more(
     let (mine, s, k) = (t.reg()?, t.reg()?, t.reg()?);
     t.lines.push(format!("LOAD r{acc}, #0"));
     let fold = if sum { "ADD" } else { "MAX" };
-    let head = match m {
-        Measure::Life => {
+    let head = match seat_word(m) {
+        Ok(word) => {
             t.lines
-                .push(format!("GET r{mine}, ctx.controller, #{}", prop::LIFE));
+                .push(format!("GET r{mine}, ctx.controller, #{word}"));
             let head = open(t);
-            t.lines.push(format!("GET r{k}, r{s}, #{}", prop::LIFE));
+            t.lines.push(format!("GET r{k}, r{s}, #{word}"));
             t.lines.push(lt(fewer, k, mine, k));
             head
         }
-        Measure::Count(f) => {
+        Err(f) => {
             let mut by = None;
             let theirs = strip(f, &mut by).unwrap_or(Filter::Any);
             let by = by.ok_or_else(|| Refusal::from("compile:measure count of whom"))?;

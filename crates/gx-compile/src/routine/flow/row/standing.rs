@@ -71,6 +71,7 @@ fn of(m: &Measure, form: i16, st: &Subtypes) -> Result<Cond, Refusal> {
             cmp: 0,
             value: form,
         },
+        Measure::Speed => return Err("compile:speed is not a trigger row measure".into()),
     })
 }
 

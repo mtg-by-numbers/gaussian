@@ -342,8 +342,43 @@ fn group_rw(
     (yw, xr, sub_out)
 }
 
-/// Whether effect group `x_mask` depends on a change to slot `si` from `before`
-/// to `after`, either by membership change or card-type-gated subtype output.
+/// Whether an effect of the layer-4 parts `parts` depends on a change of one object from `before` to
+/// `after` (CR 613.8a): what it applies to differs, unless that is `fixed` (CR 613.6), or what it does
+/// to the object. Each part comes with whether it applies to the object before and after.
+pub fn depends(
+    prog: &dyn Program,
+    (before, after): (&ChEntry, &ChEntry),
+    (fixed, output_check): (bool, bool),
+    parts: impl Iterator<Item = (Part, (bool, bool))>,
+) -> bool {
+    let mut t_before = types(before);
+    let mut t_after = types(after);
+    let mut sub_before = SubState::of(prog, before);
+    let mut sub_after = SubState::of(prog, after);
+    for (px, (was, now)) in parts {
+        if (!fixed && was != now)
+            || (output_check
+                && subtype_output_reads_types(px.op)
+                && was
+                && now
+                && output_differs(prog, &px, (&sub_before, t_before), (&sub_after, t_after)))
+        {
+            return true;
+        }
+        // CR 613.8a: only a side the part applies to is changed by it.
+        if was {
+            sub_before.step(prog, &px, t_before);
+            t_before = step_types(px.op, px.arg, t_before);
+        }
+        if now {
+            sub_after.step(prog, &px, t_after);
+            t_after = step_types(px.op, px.arg, t_after);
+        }
+    }
+    false
+}
+
+/// [`depends`] for effect group `x_mask` and a change to slot `si`, as the walk stands.
 fn slot_depends(
     w: &Walk<'_, '_>,
     buf: &[Entry],
@@ -352,59 +387,28 @@ fn slot_depends(
     pair: (&ChEntry, &ChEntry),
     si: usize,
 ) -> bool {
-    let (fixed, output_check) = flags;
-    let (before, after) = pair;
-    let mut t_before = types(before);
-    let mut t_after = types(after);
-    let mut sub_before = SubState::of(w.prog, before);
-    let mut sub_after = SubState::of(w.prog, after);
     let mut multi_mem: Option<(bool, bool)> = None;
     let mut xm = x_mask;
-    while xm != 0 {
+    let set_bits = core::iter::from_fn(|| {
         let xi = xm.trailing_zeros() as usize;
-        xm &= xm - 1;
-        let Some(ex) = buf.get(xi) else {
-            continue;
-        };
-        let Some(px) = ex.part else {
-            continue;
-        };
-        if !w.present(&ex.ce) {
-            continue;
+        xm &= xm.checked_sub(1)?;
+        Some(xi)
+    });
+    let parts = set_bits.filter_map(|xi| {
+        let ex = buf.get(xi)?;
+        let px = ex.part.filter(|_| w.present(&ex.ce))?;
+        let member = multi_mem.unwrap_or_else(|| {
+            (
+                trial::member_in(w, ex, pair.0, si),
+                trial::member_in(w, ex, pair.1, si),
+            )
+        });
+        if ex.ce.flags & ce::flag::MULTI != 0 {
+            multi_mem = Some(member);
         }
-        let (was, now) = match multi_mem {
-            Some(pair) => pair,
-            None => {
-                let pair = (
-                    trial::member_in(w, ex, before, si),
-                    trial::member_in(w, ex, after, si),
-                );
-                if ex.ce.flags & ce::flag::MULTI != 0 {
-                    multi_mem = Some(pair);
-                }
-                pair
-            }
-        };
-        if (!fixed && was != now)
-            || (output_check
-                && subtype_output_reads_types(px.op)
-                && was
-                && now
-                && output_differs(w.prog, &px, (&sub_before, t_before), (&sub_after, t_after)))
-        {
-            return true;
-        }
-        // CR 613.8a: only a side the part applies to is changed by it.
-        if was {
-            sub_before.step(w.prog, &px, t_before);
-            t_before = step_types(px.op, px.arg, t_before);
-        }
-        if now {
-            sub_after.step(w.prog, &px, t_after);
-            t_after = step_types(px.op, px.arg, t_after);
-        }
-    }
-    false
+        Some((px, member))
+    });
+    depends(w.prog, pair, flags, parts)
 }
 
 /// Whether layer-4 effect group `y_mask` removes the abilities of static `x0`'s

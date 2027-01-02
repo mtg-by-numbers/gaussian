@@ -16,6 +16,7 @@
 //! | a spell cast (CR 601.2i), a permanent sacrificed (CR 701.21a), a card discarded (CR 701.9a) | the players', any kind of object the shared filter reads |
 //! | a token created (CR 111.2) | your own: any token, or one of four predefined kinds (CR 111.10) |
 //! | a permanent entering, dying (CR 700.4), leaving (CR 603.6c) or attacking (CR 508.1a) | its controller's ([`crossing`]) |
+//! | a permanent destroyed by an opponent's spell or ability (CR 701.8a) | your own ([`destroyed`]) |
 //! | a card put into a graveyard (CR 404.1) or leaving one, an object put from one zone into another (CR 400.7) | its owner's |
 //! | counters put on an object (CR 122.6) | the player's who puts them |
 //! | a scry or a surveil (CR 701.22d, 701.25d) | the player's |
@@ -44,7 +45,7 @@ use crate::json::Value;
 use gx_ir::arith::{Expr, History, Together, Turns, WatchEdge};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
-use gx_ir::flow::Cond;
+use gx_ir::flow::{CausedBy, Cond};
 use gx_ir::value::{Cmp, Value as Num};
 
 const YOU: PlayerSet = PlayerSet::One(PlayerRef::You);
@@ -399,7 +400,8 @@ fn event(ev: &Value) -> Answer<(Expr, bool)> {
         (at(t, "point").str() == Some("ExtraTurnBegins")).then_some(())?;
         (false, by(WatchEdge::ExtraTurnBegan, t, "objects"))
     } else {
-        (false, zone_change(ev.get("ZoneChange")?))
+        let moved = || ev.get("ZoneChange").map(zone_change);
+        (false, destroyed(ev).or_else(moved)?)
     };
     Some(read.map(|e| (e, points)))
 }
@@ -1053,6 +1055,23 @@ fn left_battlefield(o: &Value) -> Result<Expr, Refusal> {
         (e @ Expr::TurnHistory(YOU, _), Some(_)) | (e, None) => Ok(e),
         _ => Err(shape("history left filter")),
     }
+}
+
+/// The permanents you controlled that a spell or ability an opponent controlled destroyed (CR 701.8a), for such an
+/// event `ev`. The watch has the opponents of the permanent's controller, so no other player's are read.
+fn destroyed(ev: &Value) -> Answer<Expr> {
+    let c = ev.get("Caused")?;
+    let of = at(c, "event").get("Object")?;
+    (at(of, "event").str() == Some("Destroyed")).then_some(())?;
+    let read = || {
+        let (by, is) = super::flow::cause_of(at(c, "cause"))?;
+        let all = crossing(WatchEdge::DestroyedByOpponent, at(of, "objects"))?;
+        let yours = matches!(all, Expr::Watched { .. });
+        (yours && by == CausedBy::Opponent && is.is_empty())
+            .then_some(all)
+            .ok_or_else(|| shape("history cause"))
+    };
+    Some(read())
 }
 
 /// The cards that left your graveyard (CR 404.1, 603.10a): any card you own, or any in that zone.

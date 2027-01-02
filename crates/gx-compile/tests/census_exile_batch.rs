@@ -1,10 +1,11 @@
 //! Guard for #7901 (CR 101.4, 608.2e): exiling cards from each player's library simultaneously is
-//! one event up to a fixed cap in `gx-compile::routine::mill_this_way` (80 cards together, or 26
-//! face down per player). Above that cap it splits into one event per player.
+//! one event however many cards they are (`gx-core::exec::sets`, `move_rest`): the cards one batch has
+//! no room for go in further batches with its id.
 //!
-//! No compiled card counts such simultaneous exile events today. As soon as either watched Oracle
-//! id below compiles, "whenever one or more" cards are exiled would trigger once per player
-//! instead of once when above the cap. Fix #7901 before enabling either card.
+//! No compiled card counts such events today, so no board shows that a "whenever one or more" ability
+//! triggers once for an exile of several batches. Either watched Oracle id below is the first that
+//! could. Before it is turned on it needs two boards: it triggers once, and what it counts is all the
+//! cards, not those of the first batch. Then drop the id here.
 //!
 //! `d97553bf-6763-4a7b-8d82-1b438a22aa62` is in the pinned release's `faces.jsonl.gz` (this test
 //! checks that it is seen so the guard cannot silently stop matching).
@@ -18,7 +19,7 @@ use gx_compile::filter::Subtypes;
 use gx_compile::layout;
 use gx_front::{lower, ogram};
 
-/// Oracle ids tracked by #7901 that would trigger per player instead of once above the batch cap.
+/// Oracle ids tracked by #7901 whose trigger counts an exile from several libraries as one event.
 const WATCHED: &[&str] = &[
     "d97553bf-6763-4a7b-8d82-1b438a22aa62",
     "4e7d4fdb-ff80-4192-a78c-78c8bce8c955",
@@ -37,9 +38,10 @@ fn refusal_message(compiled: &[String]) -> Option<String> {
         return None;
     }
     Some(format!(
-        "#7901 (CR 101.4, 608.2e): watched card(s) compiled while library exile above 80 cards \
-         (or 26 face down per player) still splits into one event per player: {compiled:?}; \
-         fix #7901 before enabling these cards"
+        "#7901 (CR 101.4, 608.2e): watched card(s) compiled: {compiled:?}; before such a card \
+         is turned on, add two boards where more cards are exiled from libraries than one batch holds: one that \
+         shows it triggers once, and one that shows it counts all the cards, not those of the first batch. Then \
+         drop the id here"
     ))
 }
 

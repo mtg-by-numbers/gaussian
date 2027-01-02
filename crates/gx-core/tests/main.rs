@@ -307,6 +307,7 @@ files! {
     monitor_clauses = "monitor_clauses.rs",
     move_set_destroy = "move_set_destroy.rs",
     move_set_destroy_replace = "move_set_destroy_replace.rs",
+    move_set_split = "move_set_split.rs",
     moved_source_exec = "moved_source_exec.rs",
     multi_seats = "multi_seats.rs",
     myriad_prims = "myriad_prims.rs",

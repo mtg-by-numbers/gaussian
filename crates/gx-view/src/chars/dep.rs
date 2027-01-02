@@ -34,6 +34,7 @@ pub(crate) use keywords::{reads as reads_keywords, writes as writes_keywords};
 pub(crate) use pt::{reads as reads_pt, writes as writes_pt};
 #[cfg(debug_assertions)]
 pub use trial::count as trial_count;
+pub use types::depends;
 pub(crate) use types::{reads as reads_types, writes as writes_types};
 
 /// Most entries one hot-path layer run orders by dependency, and most scratch
@@ -851,7 +852,12 @@ fn in_sink_scc(reach: &[u64; MAX_GROUPS], i: usize) -> bool {
 /// The earliest ready unapplied entry: either independent (`waits[i] & open == 0`
 /// and no unapplied keyword counter wait) or a member of a sink dependency loop
 /// whose members wait on no unapplied counter (CR 613.8a, 613.8b, 613.7).
-fn pick(waits: &[u64; MAX_GROUPS], counter_waits: u64, applied: u64, n: usize) -> Option<usize> {
+pub fn pick(
+    waits: &[u64; MAX_GROUPS],
+    counter_waits: u64,
+    applied: u64,
+    n: usize,
+) -> Option<usize> {
     let open = group_mask(n) & !applied;
     if open == 0 {
         return None;

@@ -117,6 +117,9 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     ncd.4 = pr.into();
     let mut ota = bs(OnlyTheseAttack, "OnlyTheseAttack/0", "only these attack");
     ota.4 = pr.into();
+    // An effect may keep one named creature from attacking its controller (CR 508.1c, 611.2c).
+    let mut one_ban = rr(you, "attack where", "CantAttackYou/0");
+    one_ban.1 = "CantAttackYou/0".into();
     let table: [Row; 94] = [
         plain(CantAttack, CANT_ATTACK),
         plain(CantBlock, CANT_BLOCK),
@@ -150,7 +153,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             "combat req",
             "AttackHostController/0",
         ),
-        rr(you, "attack where", "CantAttackYou/0"),
+        one_ban,
         rr(
             CantAttackIf(l.clone()),
             "attack where",

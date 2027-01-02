@@ -39,6 +39,8 @@ group! {
     OneOfTheExiledTopsIsOneOfEach,
     /// Hand cards revealed by a multi-card or chosen reveal are dropped from the kept set (wrong, CR 701.20a).
     ShownHandRevealDropped,
+    /// Of the cards in the libraries, every one revealed is taken for one that passes the test (wrong, CR 608.2c).
+    ShownLibraryTestLost,
 }
 
 /// The compile toggle each wrong compile turns on.
@@ -60,6 +62,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::ExiledTopsOfEveryPlayer => "exiled-tops-of-every-player",
         M::OneOfTheExiledTopsIsOneOfEach => "one-of-the-exiled-tops-is-one-of-each",
         M::ShownHandRevealDropped => "shown-hand-reveal-dropped",
+        M::ShownLibraryTestLost => "shown-library-test-lost",
     }
 }
 
@@ -99,6 +102,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-elf-reveals-a-creature-from-hand-and-puts-it-onto-the-battlefield",
         ],
     ),
+    (
+        M::ShownLibraryTestLost,
+        &["701.20b"],
+        &[
+            "a-real-top-card-of-each-library-is-copied-as-a-small-flier-for-each-creature",
+            "a-real-copying-of-revealed-creatures-is-doubled-and-leaves-out-who-left",
+            "a-real-reveal-without-a-creature-card-returns-the-spell-but-not-its-copy",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -119,4 +131,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ExiledTopsOfEveryPlayer, "gx-front::lower::lanes::exiled_tops"),
     (M::OneOfTheExiledTopsIsOneOfEach, "gx-front::lower::player_rule::top"),
     (M::ShownHandRevealDropped, "gx-compile::routine::reveal_set"),
+    (M::ShownLibraryTestLost, "gx-front::lower::lanes::shown_set"),
 ];

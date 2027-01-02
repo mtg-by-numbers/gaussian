@@ -88,6 +88,7 @@ fn asked(x: &Quality) -> Result<(u8, i16), Refusal> {
             let what = match by {
                 Measure::Life => q::LIFE,
                 Measure::Count(_) => q::COUNT,
+                Measure::Speed => return Err("compile:player target speed".into()),
             };
             // Mutant (CR 508.1c): as many are more.
             let c = match cmp {
@@ -110,6 +111,7 @@ fn asked(x: &Quality) -> Result<(u8, i16), Refusal> {
         Quality::MostLife => (cmp::EQ, q::MOST_LIFE),
         Quality::PossibleDefender => (cmp::EQ, q::POSSIBLE_DEFENDER),
         Quality::AtLeast(Measure::Life, _) => return Err("compile:player target life".into()),
+        Quality::AtLeast(Measure::Speed, _) => return Err("compile:player target speed".into()),
         Quality::Active => (cmp::EQ, q::ACTIVE),
         Quality::Attacked => (cmp::EQ, q::ATTACKED),
         Quality::AttackedBySource => (cmp::EQ, q::ATTACKED_BY_SOURCE),

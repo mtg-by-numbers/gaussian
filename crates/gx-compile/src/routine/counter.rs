@@ -282,6 +282,34 @@ fn putter_of(
     }
 }
 
+/// The kept set `on` names when each player of a loop picked among what they control: that player puts
+/// the counters on it, so its controller is who does (CR 101.4, 122.6).
+pub(super) fn put_by_each(on: &gx_ir::filter::ObjSet, t: &super::Text<'_>) -> Option<u8> {
+    use gx_ir::effect::Effect;
+    use gx_ir::filter::{Filter, ObjSet, PlayerRef, Relation};
+    fn of(f: &Filter, b: u8) -> bool {
+        match f {
+            Filter::AllOf(v) => v.iter().any(|f| of(f, b)),
+            f => *f == Filter::Controller(Relation::Bound(b)),
+        }
+    }
+    let ObjSet::Moved(k) = on else { return None };
+    let all = crate::walk::all(t.effects);
+    let mut picks = all.iter().filter_map(|e| match e {
+        Effect::Pick(x) if x.keep == *k => Some(x),
+        _ => None,
+    });
+    // Two picks kept by one number name no one set: the caller refuses the loop's player.
+    let (Some(x), None) = (picks.next(), picks.next()) else {
+        return None;
+    };
+    let (_, b) = x.each?;
+    let puts = |e: &&Effect| matches!(e, Effect::AddCounters { on: o, .. } if o == on);
+    let theirs = matches!(&x.from, ObjSet::Zone { filter, .. } if of(filter, b));
+    (theirs && all.iter().any(puts) && x.also.is_empty() && x.by == PlayerRef::Bound(b))
+        .then_some(*k)
+}
+
 /// Counters of kind `k` onto each object of `on` (CR 122.1, 122.6).
 pub(super) fn add_counters(
     on: &gx_ir::filter::ObjSet,
@@ -299,6 +327,27 @@ pub(super) fn add_counters(
     };
     let n = super::amount(count, c, t)?;
     let mark = t.next;
+    if let Some(k) = put_by_each(on, t) {
+        let seat = t.reg()?;
+        let id = with_putter(id, Some(seat));
+        c.regs = c.regs.max(seat + 1);
+        super::mill_this_way::each_moved_ops(
+            k,
+            &gx_ir::filter::Filter::Any,
+            !alone,
+            c,
+            t,
+            |o, lines| {
+                lines.push(format!(
+                    "GET r{seat}, {o}, #{}",
+                    gx_prog::filter::prop::CONTROLLER
+                ));
+                lines.push(format!("ADD_COUNTERS {o}, #{id}, {n}"));
+            },
+        )?;
+        t.release(mark, c);
+        return Ok(());
+    }
     let putter = putter_of(on, t)?;
     let id = with_putter(id, putter.map(|(r, _)| r));
     // CR 400.7, 122.1, 702.62a: counters placed on the card(s) an earlier move
