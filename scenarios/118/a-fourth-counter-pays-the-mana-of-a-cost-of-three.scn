@@ -1,6 +1,6 @@
 # The cost takes {1} and three counters from among creatures. The fourth counter makes the mana.
 scenario a-fourth-counter-pays-the-mana-of-a-cost-of-three
-cites 118.3 602.2b
+cites 118.3
 source cr-rule 118.3
 seats 2
 format duel

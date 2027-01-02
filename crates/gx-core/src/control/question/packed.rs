@@ -765,6 +765,22 @@ fn held<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
         }
     }
+    amounts(cx, (&t, part), (rows, b), &mut sum)?;
+    b.sum = Some(sum);
+    if part.uncounts() && stays_short(cx, &sum, b) {
+        return never(b);
+    }
+    Ok(())
+}
+
+/// Puts into `sum`, the part `t` of entry `part`, what each object of the table adds to it: of counters that a row can
+/// spend the cell, and only the others as a number.
+fn amounts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (t, part): (&Total, gx_prog::part::Part),
+    (rows, b): (&Built, &Board),
+    sum: &mut Sum,
+) -> Result<(), Left> {
     // Engine point (CR 118.3): wrong, the counters are read once, whatever the mana takes of them.
     let spent = part.uncounts() && !gx_state::mutant::on("counters-sum-read-once");
     let to = sum.of.iter_mut().zip(&mut sum.cell);
@@ -781,10 +797,6 @@ fn held<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
         }
         *n = adds.clamp(0, u8::MAX.into()) as u8;
-    }
-    b.sum = Some(sum);
-    if spent && !sum.met(&b.state) && !puts(cx, &b.seat) {
-        return never(b);
     }
     Ok(())
 }
@@ -879,7 +891,7 @@ fn own_counters<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return if mine { Err(Left::Counters) } else { Ok(()) };
     };
     let Some(left) = activate::costs::have(cx, slot, kind).checked_sub(n.into()) else {
-        return if puts(cx, &b.seat) {
+        return if any_row(cx, &b.seat, activate::question::puts_any) {
             Err(Left::Counters)
         } else {
             never(b)
@@ -892,17 +904,30 @@ fn own_counters<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
-/// Whether an ability with a row of `t` puts counters on anything: what is there of them can grow then.
-fn puts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Whether `is` holds for an ability with a row of `t`, or could for one that `t` has no room for.
+fn any_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     t: &Seat,
+    is: impl Fn(&Ability<'_>) -> bool,
 ) -> bool {
     let prog = cx.env.derive.prog;
-    t.rows().iter().any(|r| {
-        let at = t.slots.get(usize::from(r.obj)).copied().unwrap_or(0);
-        let ab = activate::ability_of(cx.g, &*cx.d, prog, at, r.ability);
-        ab.is_some_and(|ab| activate::question::puts_any(&ab))
-    })
+    t.full != 0
+        || t.rows().iter().any(|r| {
+            let at = t.slots.get(usize::from(r.obj)).copied().unwrap_or(0);
+            let ab = activate::ability_of(cx.g, &*cx.d, prog, at, r.ability);
+            ab.is_some_and(|ab| is(&ab))
+        })
+}
+
+/// Whether the counters that `sum` takes are not there and stay too few: all that the mana does is told, none of it puts
+/// any, and no leaving moves what fits.
+fn stays_short<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    sum: &Sum,
+    b: &Board,
+) -> bool {
+    let moves = |ab: &Ability<'_>| !fixed(ab) || activate::question::puts_any(ab);
+    !sum.met(&b.state) && b.seat.go_open == 0 && !any_row(cx, &b.seat, moves)
 }
 
 /// Gives the play a part that nothing pays: counters that are not there and that no mana ability brings (CR 118.3).

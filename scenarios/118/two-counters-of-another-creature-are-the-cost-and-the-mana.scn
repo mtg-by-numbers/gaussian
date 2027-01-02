@@ -1,7 +1,7 @@
 # The second ability takes {1} and a counter of another creature. That creature has one for the mana and one for
 # the cost.
 scenario two-counters-of-another-creature-are-the-cost-and-the-mana
-cites 118.3 602.2b
+cites 118.3
 source cr-rule 118.3
 seats 2
 format duel

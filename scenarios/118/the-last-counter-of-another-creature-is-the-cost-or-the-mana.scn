@@ -1,7 +1,7 @@
 # The first ability takes {1} and a counter of its own source, the second {1} and a counter of another creature.
 # The only mana takes the one counter of the other creature, so only the first can be paid.
 scenario the-last-counter-of-another-creature-is-the-cost-or-the-mana
-cites 118.3 602.2b
+cites 118.3
 source cr-rule 118.3
 seats 2
 format duel

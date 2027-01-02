@@ -1,7 +1,7 @@
 # The cost takes {1} and three counters from among creatures. An enchantment makes a creature of an artifact that
 # makes a mana for a charge counter of its own. One of the four goes for the mana, and three are left.
 scenario a-fourth-charge-counter-makes-the-mana-of-a-cost-of-three
-cites 118.3 602.2b
+cites 118.3
 source cr-rule 118.3
 seats 2
 format duel

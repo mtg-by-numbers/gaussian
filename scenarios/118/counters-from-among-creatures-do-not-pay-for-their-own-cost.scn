@@ -1,7 +1,7 @@
 # The cost takes {1} and three counters from among creatures. The only mana takes one of the three
 # counters there are, so two are left for the cost.
 scenario counters-from-among-creatures-do-not-pay-for-their-own-cost
-cites 118.3 602.2b
+cites 118.3
 source cr-rule 118.3
 seats 2
 format duel
