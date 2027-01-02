@@ -9,7 +9,7 @@
 use super::Hooks;
 use crate::json::Value;
 use crate::lower::result_set::kept;
-use crate::lower::{Refusal, args, filter, kind};
+use crate::lower::{Refusal, args, field, filter, keys, kind};
 use gx_ir::discard::Discard;
 use gx_ir::effect::{ChooseCards, Destination, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
@@ -21,16 +21,6 @@ pub const HOOKS: Hooks = Hooks::NONE;
 
 pub(super) const UNUSED: u64 = 0x8000_0000;
 const MAX_COUNT: i64 = 127;
-
-pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
-
-pub(super) fn keys(v: &Value, want: &[&str]) -> bool {
-    v.obj().is_some_and(|m| {
-        m.len() == want.len() && want.iter().all(|k| m.iter().any(|(n, _)| n == k))
-    })
-}
 
 fn result_id(v: &Value) -> Option<u64> {
     v.uint()

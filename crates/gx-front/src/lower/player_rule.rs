@@ -64,22 +64,13 @@ pub mod turn;
 pub(super) use ban::activated;
 
 use super::filter::{filter, player_set};
-use super::mana::field;
-use super::{Refusal, args, kind, shape};
+use super::{Refusal, args, field, kind, only, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::change::Change;
 use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Relation};
 use gx_ir::rule::{Loyalty, Rule};
 use gx_ir::statics::{Scope, StaticAbility};
-
-/// The key of a one-entry object, and its value.
-fn only(v: &Value) -> Option<(&str, &Value)> {
-    match v.obj()? {
-        [(k, x)] => Some((k.as_str(), x)),
-        _ => None,
-    }
-}
 
 /// The player rules this family owns, by the name of a `PlayerRule` change.
 const OWNED: [&str; 18] = [

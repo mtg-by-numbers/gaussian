@@ -28,7 +28,7 @@
 //!
 //! Design: [06-layers.md](../../../../docs/hld/06-layers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Refusal, args, kind, null, shape};
+use super::{Refusal, args, field, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, ActCond, Limits, Repl};
 use gx_ir::cda::{Cda, CdaChange};
@@ -38,10 +38,6 @@ use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet};
 use gx_ir::flow::Cond;
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 use gx_ir::value::{Cmp, Value as Num};
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// The statics a `CounterStages` ability `a` (through any presentation
 /// wrapper) lowers to; `None` when `a` is another ability.

@@ -48,6 +48,8 @@ fn base_in_filter(f: &Filter) -> bool {
 pub(crate) fn in_filter(f: &Filter) -> bool {
     match f {
         Filter::Counters { .. } => true,
+        // Wrong compile (scenario mutant): the parity of one that left is tested on it, and reads no.
+        Filter::CounterParity(_) => !crate::toggle::on("gone-source-parity-reads-no"),
         Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(in_filter),
         Filter::Not(x) => in_filter(x),
         _ => false,
@@ -161,10 +163,41 @@ pub(super) fn source_read(
     f: &Filter,
     t: &mut Text<'_>,
 ) -> Result<Option<String>, Refusal> {
-    match (o, lone(f, false)) {
-        (ObjRef::Source, Some(atom)) => Ok(Some(format!("r{}", counted("ctx.self", atom, t)?))),
-        _ => Ok(None),
+    if o != ObjRef::Source {
+        return Ok(None);
     }
+    let d = match (lone(f, false), parity(f)) {
+        (Some(atom), _) => counted("ctx.self", atom, t)?,
+        (_, Some(odd)) if in_filter(f) => halved("ctx.self", odd, t)?,
+        _ => return Ok(None),
+    };
+    Ok(Some(format!("r{d}")))
+}
+
+/// Whether `f` asks for an odd (true) or even number of counters and nothing else, under any
+/// number of `Not`s.
+fn parity(f: &Filter) -> Option<bool> {
+    match f {
+        Filter::CounterParity(odd) => Some(*odd),
+        Filter::Not(x) => parity(x).map(|odd| !odd),
+        _ => None,
+    }
+}
+
+/// The register that says whether the counters of every kind on `o` together are an odd (`odd`)
+/// or an even number (CR 122.1, 107.1): `n - 2 * (n / 2)` of `COUNT_COUNTERS`, zero being even.
+fn halved(o: &str, odd: bool, t: &mut Text<'_>) -> Result<u8, Refusal> {
+    let (d, h, k) = (t.reg()?, t.reg()?, t.reg()?);
+    t.lines.push(format!("COUNT_COUNTERS r{d}, {o}, #0"));
+    t.lines.push(format!("LOAD r{k}, #2"));
+    t.lines.push(format!("DIV r{h}, r{d}, r{k}"));
+    t.lines.push(format!("MUL r{h}, r{h}, r{k}"));
+    t.lines.push(format!("SUB r{d}, r{d}, r{h}"));
+    if !odd {
+        t.lines.push(format!("LOAD r{k}, #0"));
+        t.lines.push(format!("EQ r{d}, r{d}, r{k}"));
+    }
+    Ok(d)
 }
 
 /// Whether [`of_event`] reads what `f` asks, for it asks about counters.
@@ -188,6 +221,9 @@ pub(super) fn of_event(
     }
     if let Some(atom) = lone(f, false) {
         return counted(m, atom, t);
+    }
+    if let Some(odd) = parity(f) {
+        return halved(m, odd, t);
     }
     let Filter::AllOf(all) = f else {
         return Err(GONE.into());

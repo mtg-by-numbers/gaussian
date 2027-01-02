@@ -25,16 +25,12 @@
 use super::Hooks;
 use super::m1_thisway::with;
 use crate::json::Value;
-use crate::lower::{Refusal, args, effects, kind};
+use crate::lower::{Refusal, args, effects, field as at, kind, replace_nodes};
 use gx_ir::continuous::Duration;
 use gx_ir::effect::Effect;
 
 /// This lane's hooks: none ([`run`] is asked from `lower::ability::instructions`).
 pub const HOOKS: Hooks = Hooks::NONE;
-
-fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 fn is_kind(v: &Value, k: &str) -> bool {
     kind(v) == Some(k)
@@ -351,12 +347,10 @@ fn used(u: &Value, r: i64, set: &Value) -> Value {
 
 /// `v` with each `Selected(r)` replaced by `set`.
 fn subst(v: &Value, r: i64, set: &Value) -> Value {
-    match v {
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| subst(x, r, set)).collect()),
-        Value::Obj(_) if selected(v, r) => set.clone(),
-        Value::Obj(kv) => Value::Obj(kv.iter().map(|(n, x)| (n.clone(), subst(x, r, set))).collect()),
-        _ => v.clone(),
-    }
+    replace_nodes(v, &mut |v| match v {
+        Value::Obj(_) if selected(v, r) => Some(set.clone()),
+        _ => None,
+    })
 }
 
 /// The effects of the chain at `ins[i]` and the instructions it uses, or

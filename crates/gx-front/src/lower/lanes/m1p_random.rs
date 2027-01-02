@@ -12,7 +12,7 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::ability as lower_ability;
 use crate::lower::filter::player_ref;
-use crate::lower::{args, empty, kind, shape};
+use crate::lower::{args, empty, field, kind, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
 
@@ -24,10 +24,6 @@ pub const HOOKS: Hooks = Hooks {
 };
 
 const OP: &str = "GxLookRandomInHand";
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 fn obj(ms: &[(&str, Value)]) -> Value {
     Value::Obj(

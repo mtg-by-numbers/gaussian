@@ -16,15 +16,11 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::replace::change;
-use super::{args, filter, kind};
+use super::{args, field, filter, kind};
 use crate::json::Value;
 use gx_ir::ability::Repl;
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, Relation, Zone};
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// An opponent's nontoken creature that would die is exiled and a token is
 /// created instead (CR 614.1a, 614.6, 111.1): the battlefield-to-graveyard

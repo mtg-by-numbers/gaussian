@@ -17,7 +17,7 @@
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::ability as lower_ability;
-use crate::lower::{args, empty, kind};
+use crate::lower::{args, effect_op, empty, field, kind, node, obj};
 use gx_ir::ability::Ability;
 
 /// This lane's hooks.
@@ -25,28 +25,6 @@ pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
     ..Hooks::NONE
 };
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
-
-fn obj(members: Vec<(&str, Value)>) -> Value {
-    Value::Obj(members.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
-}
-
-fn node(k: &str, a: Value) -> Value {
-    obj(vec![("kind", Value::Str(k.into())), ("args", a)])
-}
-
-/// `(result, operation kind, operation arguments)` of an `Effect` instruction.
-fn effect_op(inst: &Value) -> Option<(Option<i64>, &str, &Value)> {
-    if kind(inst) != Some("Effect") {
-        return None;
-    }
-    let a = args(inst);
-    let op = field(a, "operation");
-    Some((a.get("result").and_then(Value::int), kind(op)?, args(op)))
-}
 
 /// The result a `Search` of up to one card writes, if `inst` is one.
 fn search_of_one(inst: &Value) -> Option<i64> {

@@ -38,7 +38,7 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::dmgtrig::by_hit;
 use crate::lower::replace::{damage_any, damage_change, prevents_all};
-use crate::lower::{args, filter, kind};
+use crate::lower::{args, field, filter, keys, kind, presented};
 use gx_ir::ability::{Ability, DamageClass, Repl};
 use gx_ir::filter::{Filter, ObjRef, PlayerSet};
 
@@ -48,25 +48,6 @@ pub const HOOKS: Hooks = Hooks {
     ability: Some(ability),
     ..Hooks::NONE
 };
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
-
-/// Whether object `v` has exactly the members `keys`.
-fn keys(v: &Value, keys: &[&str]) -> bool {
-    v.obj().is_some_and(|m| {
-        m.len() == keys.len() && keys.iter().all(|k| m.iter().any(|(n, _)| n == k))
-    })
-}
-
-/// The ability under any presentation wrapper (CR 207.2c).
-fn presented(mut a: &Value) -> &Value {
-    while kind(a) == Some("WithPresentation") {
-        a = field(args(a), "ability");
-    }
-    a
-}
 
 /// One `Replacement` ability of the shapes above, else `None`.
 fn ability(a: &Value) -> Answer<Ability> {

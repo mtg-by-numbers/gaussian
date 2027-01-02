@@ -62,6 +62,9 @@ group! {
     /// "If that creature has a counter on it" finds none on the creature of the event once it left or phased out
     /// (wrong, CR 608.2h).
     GoneMemberHasNoCounters,
+    /// "If it has an odd number of counters on it" answers no once the source has left (wrong,
+    /// CR 608.2h).
+    GoneSourceParityReadsNo,
     /// "If it was dealt damage this turn" of an exiled target is tested after
     /// the move, where its history is gone (wrong, CR 608.2h, 400.7).
     HistoryTestAfterMove,
@@ -286,6 +289,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-creature-that-died-is-known-with-the-counter-it-had-when-it-dealt-damage",
             "a-real-creature-that-phased-out-is-known-with-the-counter-it-had-when-it-dealt-damage",
+        ],
+    ),
+    (
+        M::GoneSourceParityReadsNo,
+        &["608.2h"],
+        &[
+            "a-departed-god-with-one-counter-still-draws-two-07e15387",
+            "a-departed-god-counts-both-kinds-together-07e15387",
         ],
     ),
     (
@@ -530,6 +541,10 @@ pub const HOMES: &[(M, &str)] = &[
         M::GoneMemberHasNoCounters,
         "gx-compile::routine::counter_test",
     ),
+    (
+        M::GoneSourceParityReadsNo,
+        "gx-compile::routine::counter_test",
+    ),
     (M::HistoryTestAfterMove, "gx-compile::routine::counters_on"),
     (M::RemoveCountersAdds, "gx-compile::routine::counter"),
     (M::DiesInsteadAnyObject, "gx-compile::routine::m1p_zonerepl"),
@@ -613,6 +628,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::CountersDoubledByOne => "counters-doubled-by-one",
         M::CountersOnReadsOtherKind => "counters-on-reads-other-kind",
         M::GoneMemberHasNoCounters => "gone-member-has-no-counters",
+        M::GoneSourceParityReadsNo => "gone-source-parity-reads-no",
         M::HistoryTestAfterMove => "history-test-after-move",
         M::RemoveCountersAdds => "remove-counters-adds",
         M::DiesInsteadAnyObject => "dies-instead-any-object",

@@ -32,7 +32,7 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md).
 
 use super::lanes::Answer;
-use super::{constant, shape};
+use super::{constant, node, obj, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Body, Effect, TargetCount, TargetKind, TargetTotal, TotalCap, TotalProp};
@@ -1283,15 +1283,6 @@ fn also(t: &mut Value, more: impl IntoIterator<Item = Value>) {
             Value::Arr(core::iter::once(own).chain(more).collect()),
         );
     }
-}
-
-fn obj(kv: Vec<(&str, Value)>) -> Value {
-    Value::Obj(kv.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
-}
-
-/// A `{"kind": k, "args": a}` node.
-pub(in crate::lower) fn node(k: &str, a: Value) -> Value {
-    obj(vec![("kind", Value::Str(k.into())), ("args", a)])
 }
 
 /// Target `index` of the word at slot `slot`.

@@ -96,6 +96,25 @@ pub struct SearchJob {
     cards: u16,
 }
 
+/// The position of a posed decision, copied out of the session for a bot that
+/// searches outside this crate ([`Session::position`]).
+///
+/// It is the whole game, hidden cards included: a bot must read it as its seat
+/// sees it (`gx_encode::SeatView`) and deal the hidden cards anew before it
+/// plays anything out.
+pub struct Position {
+    /// The store.
+    pub g: Box<St>,
+    /// Its derived views, the characteristics pulled.
+    pub d: Box<Dv>,
+    /// The posed decision.
+    pub decision: Decision,
+    /// Its legal list, in the engine's order.
+    pub codes: Vec<u32>,
+    /// The tag an [`Answer`] to it carries.
+    pub tag: u32,
+}
+
 impl SearchJob {
     /// Runs the seat's strategy over the copied position with `prog`, adds the
     /// simulations to the seat's game budget, and answers the posed decision.
@@ -285,14 +304,7 @@ impl<P: Program> Session<P> {
             return None;
         }
         let ordinal = self.ordinals.get(usize::from(seat) % N).copied()?;
-        // The derived view is pulled before the copy, as `native_choose`
-        // pulls it for the base: the search reads the same view the seat's
-        // policy would.
-        self.pull_chars();
-        let mut g = Box::new(St::EMPTY);
-        *g = *self.g;
-        let mut d = Box::new(Dv::ZERO);
-        *d = *self.d;
+        let (g, d) = self.copied();
         Some(SearchJob {
             g,
             d,
@@ -303,6 +315,42 @@ impl<P: Program> Session<P> {
             seat,
             tag: self.tag()?,
             cards: self.cards(),
+        })
+    }
+
+    /// The store and its derived view by value. The view is pulled before the
+    /// copy, as `native_choose` pulls it for the base: a search reads the same
+    /// view the seat's policy would.
+    fn copied(&mut self) -> (Box<St>, Box<Dv>) {
+        self.pull_chars();
+        let mut g = Box::new(St::EMPTY);
+        *g = *self.g;
+        let mut d = Box::new(Dv::ZERO);
+        *d = *self.d;
+        (g, d)
+    }
+
+    /// The position of the posed decision, for a bot outside this crate to
+    /// search without this session: `None` when the decision is not seat
+    /// `seat`'s, or is a declaration whose first attackers the session holds
+    /// back (`session::attack`), which the position would not show. The answer,
+    /// an option of [`Position::codes`], goes to [`Session::answer_bot`].
+    pub fn position(&mut self, seat: u8) -> Option<Position> {
+        let (decision, codes) = match &self.state {
+            State::Posed(p) if p.decision.answerer == seat => (p.decision, p.codes.clone()),
+            _ => return None,
+        };
+        if !self.attacks.is_empty() {
+            return None;
+        }
+        let tag = self.tag()?;
+        let (g, d) = self.copied();
+        Some(Position {
+            g,
+            d,
+            decision,
+            codes,
+            tag,
         })
     }
 }

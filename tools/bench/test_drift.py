@@ -99,7 +99,12 @@ class Chain(unittest.TestCase):
             cost = {r.root: 1000, c1: 1100, c2: 1100, c3: 1100 * 0.95}
             built, played = [], []
 
+            # A runner's folder can be a link to another disk; the lane list of older commits breaks under one.
+            os.mkdir(os.path.join(cache, "disk"))
+            os.symlink("disk", os.path.join(cache, "src"))
+
             def fake_build(src, sha, jobs, root=None):
+                self.assertEqual(src, os.path.realpath(os.path.join(cache, "disk")))
                 built.append(sha)
                 path = os.path.join(cache, f"built-{sha}")
                 with open(path, "w") as f:

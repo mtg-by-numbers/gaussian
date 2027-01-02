@@ -6,7 +6,7 @@
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use crate::json::Value;
-use crate::lower::{Refusal, args, filter, kind, shape};
+use crate::lower::{Refusal, args, filter, kind, only, shape};
 use gx_ir::ability::Repl;
 use gx_ir::arith::{Expr, History};
 use gx_ir::filter::{
@@ -19,13 +19,6 @@ use gx_ir::value::{Cmp, Value as IrVal};
 
 fn tagged<'a>(v: &'a Value, n: usize, k: &str) -> Option<&'a Value> {
     (v.obj()?.len() == n && kind(v) == Some(k)).then(|| args(v))
-}
-
-fn only(v: &Value) -> Option<(&str, &Value)> {
-    match v.obj()? {
-        [(k, x)] => Some((k, x)),
-        _ => None,
-    }
 }
 
 fn when(cond: Cond, repl: Repl) -> Repl {

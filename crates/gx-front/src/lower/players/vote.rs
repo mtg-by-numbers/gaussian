@@ -39,10 +39,10 @@
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
 use super::chosen::UNUSED;
-use super::took::{bind_as, field, has_kind, node, obj, set_field};
+use super::took::{bind_as, has_kind, obj, set_field};
 use crate::json::Value;
 use crate::lower::lanes::m1_thisway::lowered_copy;
-use crate::lower::{Refusal, args, kind};
+use crate::lower::{Refusal, args, field, kind, node, replace_nodes};
 use gx_ir::ability::Ability;
 
 /// The first word's bound number; the release counts its own from 0.
@@ -162,19 +162,16 @@ fn candidates_zone(x: &Value) -> bool {
 
 /// `v` with the objects that have the most votes as what the choice [`CHOICE`] chose.
 fn winners(v: &Value) -> Value {
-    let most = |v: &Value| {
-        let f = field(args(v), "filter");
-        kind(v) == Some("Zone")
-            && kind(f) == Some("State")
-            && args(f).str() == Some("MostVotes")
-            && candidates_zone(args(v))
-    };
-    match v {
-        _ if most(v) => node("Selected", Value::Int(CHOICE)),
-        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), winners(x))).collect()),
-        Value::Arr(xs) => Value::Arr(xs.iter().map(winners).collect()),
-        _ => v.clone(),
-    }
+    replace_nodes(v, &mut |v| {
+        let most = |v: &Value| {
+            let f = field(args(v), "filter");
+            kind(v) == Some("Zone")
+                && kind(f) == Some("State")
+                && args(f).str() == Some("MostVotes")
+                && candidates_zone(args(v))
+        };
+        most(v).then(|| node("Selected", Value::Int(CHOICE)))
+    })
 }
 
 /// The instructions `ins` whose players vote for objects, each vote as a choice of one that `pick_set`
@@ -283,20 +280,12 @@ fn most(v: &Value, words: &[&str]) -> Option<Value> {
 
 /// `v` with each read of the vote as a read of the numbers.
 fn told(v: &Value, words: &[&str]) -> Value {
-    let read = match kind(v) {
+    replace_nodes(v, &mut |v| match kind(v) {
         Some("Votes") => word(args(v), words).map(number),
         Some("Voted") => word(args(v), words).map(|k| compare(k, "Greater", constant(0))),
         Some("MostVotes") => most(args(v), words),
         _ => None,
-    };
-    if let Some(r) = read {
-        return r;
-    }
-    match v {
-        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), told(x, words))).collect()),
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| told(x, words)).collect()),
-        _ => v.clone(),
-    }
+    })
 }
 
 /// `x`, or when it gives protection from each colour with the most votes, `x` for one colour after the other,
@@ -512,66 +501,56 @@ fn number_is(left: Value, cmp: &str, n: i64) -> Value {
 
 /// `v` with each read of what the players of `x` chose as a read of the answers kept.
 fn read_apart(v: &Value, x: &Asked) -> Value {
-    let word = |v: &Value| {
-        let w = v.get("Word")?.str()?;
-        let k = x.words.iter().position(|y| y == w)?;
-        i64::try_from(k + 1).ok()
-    };
-    let answers = |how: &str| {
-        let own = Value::Str("ChosenNumber".into());
-        let all = obj(&[("kind", Value::Str("All".into()))]);
-        let how = Value::Str(how.into());
-        node(
-            "AmongPlayers",
-            obj(&[("aggregation", how), ("number", own), ("players", all)]),
-        )
-    };
-    let for_player = |p: &Value| node(super::secret::FOR_PLAYER, p.clone());
-    let a = args(v);
-    let read = match kind(v) {
-        Some("RevealChoices") if matches!(field(a, "kind").str(), Some("Word" | "Player")) => {
-            let number = Value::Str("Number".into());
-            Some(node("RevealChoices", obj(&[("kind", number)])))
+    replace_nodes(v, &mut |v| {
+        let word = |v: &Value| {
+            let w = v.get("Word")?.str()?;
+            let k = x.words.iter().position(|y| y == w)?;
+            i64::try_from(k + 1).ok()
+        };
+        let answers = |how: &str| {
+            let own = Value::Str("ChosenNumber".into());
+            let all = obj(&[("kind", Value::Str("All".into()))]);
+            let how = Value::Str(how.into());
+            node(
+                "AmongPlayers",
+                obj(&[("aggregation", how), ("number", own), ("players", all)]),
+            )
+        };
+        let for_player = |p: &Value| node(super::secret::FOR_PLAYER, p.clone());
+        let a = args(v);
+        match kind(v) {
+            Some("RevealChoices") if matches!(field(a, "kind").str(), Some("Word" | "Player")) => {
+                let number = Value::Str("Number".into());
+                Some(node("RevealChoices", obj(&[("kind", number)])))
+            }
+            Some("Votes") => match a.get("Player") {
+                Some(p) if x.words.is_empty() => Some(for_player(p)),
+                _ => word(a).map(|k| node(super::secret::TIMES, Value::Int(k))),
+            },
+            // A player with more than one vote has more than one answer (CR 701.38d).
+            Some("VotedFor") if !x.votes => word(field(a, "option")).map(|k| {
+                let own = obj(&[
+                    ("number", Value::Str("ChosenNumber".into())),
+                    ("player", field(a, "player").clone()),
+                ]);
+                number_is(node("PlayerNumber", own), "Equal", k)
+            }),
+            Some("AllVotedFor") => word(a).map(|k| {
+                let of = |how| number_is(answers(how), "Equal", k);
+                node("AllOf", Value::Arr(vec![of("Maximum"), of("Minimum")]))
+            }),
+            Some("PlayerState")
+                if x.words.is_empty() && field(a, "state").str() == Some("ReceivedAVote") =>
+            {
+                Some(number_is(
+                    for_player(field(a, "player")),
+                    "GreaterOrEqual",
+                    1,
+                ))
+            }
+            _ => None,
         }
-        Some("Votes") => match a.get("Player") {
-            Some(p) if x.words.is_empty() => Some(for_player(p)),
-            _ => word(a).map(|k| node(super::secret::TIMES, Value::Int(k))),
-        },
-        // A player with more than one vote has more than one answer (CR 701.38d).
-        Some("VotedFor") if !x.votes => word(field(a, "option")).map(|k| {
-            let own = obj(&[
-                ("number", Value::Str("ChosenNumber".into())),
-                ("player", field(a, "player").clone()),
-            ]);
-            number_is(node("PlayerNumber", own), "Equal", k)
-        }),
-        Some("AllVotedFor") => word(a).map(|k| {
-            let of = |how| number_is(answers(how), "Equal", k);
-            node("AllOf", Value::Arr(vec![of("Maximum"), of("Minimum")]))
-        }),
-        Some("PlayerState")
-            if x.words.is_empty() && field(a, "state").str() == Some("ReceivedAVote") =>
-        {
-            Some(number_is(
-                for_player(field(a, "player")),
-                "GreaterOrEqual",
-                1,
-            ))
-        }
-        _ => None,
-    };
-    if let Some(r) = read {
-        return r;
-    }
-    match v {
-        Value::Obj(m) => Value::Obj(
-            m.iter()
-                .map(|(k, y)| (k.clone(), read_apart(y, x)))
-                .collect(),
-        ),
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|y| read_apart(y, x)).collect()),
-        _ => v.clone(),
-    }
+    })
 }
 
 /// The instructions `ins` with what each player chose kept for that player (module docs).

@@ -17,16 +17,11 @@
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use crate::json::Value;
-use crate::lower::{Refusal, args, filter, flow, kind, period, shape};
+use crate::lower::{Refusal, args, field, filter, flow, kind, period, shape};
 use gx_ir::ability::Ability;
 use gx_ir::casting::Casting;
 use gx_ir::filter::{CardType, Filter, Relation};
 use gx_ir::flow::Cond;
-
-/// The value of a field, or null.
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// Whether `c` is "during the declare attackers step and you've been attacked
 /// this step", nothing more and nothing less (CR 601.3, 508.1).

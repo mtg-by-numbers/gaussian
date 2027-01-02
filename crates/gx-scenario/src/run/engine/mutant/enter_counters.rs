@@ -32,6 +32,9 @@ group! {
     /// Vanishing sacrifices nothing when the last time counter goes (wrong,
     /// CR 702.63a).
     VanishingNoSacrifice,
+    /// A choice of counters that an escaped creature enters with is made however it entered (wrong, CR 614.1c,
+    /// 702.138c).
+    CounterChoiceAlways,
 }
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -46,6 +49,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::VanishingEntersOne => "vanishing-enters-one",
         M::VanishingNoRemoval => "vanishing-no-removal",
         M::VanishingNoSacrifice => "vanishing-no-sacrifice",
+        M::CounterChoiceAlways => "enter-counter-choice-always",
     }
 }
 
@@ -55,6 +59,11 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped: CR ids and the scenario stems each must kill on an `[expect]`
 /// fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::CounterChoiceAlways,
+        &["702.138c"],
+        &["an-escaped-creature-enters-with-the-counter-chosen-and-a-cast-one-with-none"],
+    ),
     (
         M::EntersWithOneFadeCounter,
         &["702.32", "702.32a"],
@@ -108,6 +117,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each wrong lowering breaks.
 pub const HOMES: &[(M, &str)] = &[
+    (M::CounterChoiceAlways, "gx-compile::enter"),
     (M::EntersWithOneFadeCounter, "gx-front::lower::mech::kw3::ent_counters"),
     (M::FadingSacrificesAtLast, "gx-front::lower::mech::kw3::ent_counters"),
     (M::FadingNoSacrifice, "gx-front::lower::mech::kw3::ent_counters"),

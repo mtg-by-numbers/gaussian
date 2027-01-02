@@ -17,18 +17,14 @@
 
 use super::ability::nest::if_still_there;
 use super::filter::{filter, number, player_set};
-use super::players::took::{node, obj};
+use super::players::took::obj;
 use super::total_word::field_mut;
-use super::{Refusal, shape};
+use super::{Refusal, field, node, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::discard::Discard;
 use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// The effect an operation of kind `kind` with arguments `a` lowers to, or `None` for today's arm and refusal (`super::ability::effect` asks for every op).
 pub fn effect(kind: &str, a: &Value) -> Option<Result<Effect, Refusal>> {

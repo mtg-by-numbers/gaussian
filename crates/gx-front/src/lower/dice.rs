@@ -27,7 +27,7 @@
 
 use super::filter::{comparison, number as lower_number};
 use super::lanes::Answer;
-use super::{Refusal, args, kind, null, shape};
+use super::{Refusal, args, field, kind, null, shape};
 use crate::json::Value;
 use crate::toggle;
 use gx_ir::arith::Expr;
@@ -39,10 +39,6 @@ use gx_ir::value::{Cmp, Value as Num};
 /// The first bound-value id of a die's result: result ids and payment ordinals
 /// count up from 0, the lowering's own ids down from 255.
 const FIRST: i64 = 128;
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// The bound-value id of the die rolled by the instruction with result `r`.
 pub(super) fn id(r: Option<i64>) -> Result<u8, Refusal> {

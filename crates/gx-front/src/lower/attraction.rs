@@ -14,7 +14,7 @@
 use std::cell::RefCell;
 
 use super::filter::{number, player_set};
-use super::{Refusal, args, kind, null, shape};
+use super::{Refusal, args, field, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, PlayerDeed, TriggerEvent};
 use gx_ir::effect::{Effect, KeywordAct};
@@ -35,10 +35,6 @@ impl Drop for Held {
     fn drop(&mut self) {
         PRIZE.set(self.0.take());
     }
-}
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
 }
 
 /// `Ability::Visit` (CR 702.159a): the triggered ability on the visit of its source.

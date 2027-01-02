@@ -6,21 +6,11 @@
 //! Design: [07-replacement.md](../../../../docs/hld/07-replacement.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::replace::{DamageChange, change, is_event_amount, times_constant};
-use super::{args, filter, kind};
+use super::{args, field, filter, kind};
 use crate::json::Value;
+use crate::lower::replace_body::constant;
 use gx_ir::ability::Repl;
 use gx_ir::filter::{PlayerRef, PlayerSet};
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
-
-/// `v` as a constant from 1.
-fn constant(v: &Value) -> Option<u8> {
-    super::constant(v)
-        .and_then(|n| u8::try_from(n).ok())
-        .filter(|n| *n > 0)
-}
 
 /// The change of a `SetAmount` of the event's amount minus a constant, or of half
 /// of it rounded down (CR 107.1a, 614.1a).

@@ -10,8 +10,8 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::dmgtrig::by_hit;
-use super::replace_then::{Much, field, much, times};
-use super::{args, counter, filter, kind, replace};
+use super::replace_then::{Much, much, times};
+use super::{args, counter, field, filter, kind, node, replace, replace_nodes};
 use crate::json::Value;
 use gx_ir::ability::{Ability, Repl};
 use gx_ir::arith::Expr;
@@ -388,26 +388,10 @@ fn reflexive(
 
 /// `v` with the source of the damage named as the object of the event.
 fn with_subject(v: &Value) -> Value {
-    match v {
-        Value::Obj(_) if kind(v) == Some("Damage") => {
-            Value::Obj(vec![("kind".into(), Value::Str("EventSubject".into()))])
-        }
-        Value::Obj(all) => Value::Obj(
-            all.iter()
-                .map(|(k, v)| (k.clone(), with_subject(v)))
-                .collect(),
-        ),
-        Value::Arr(all) => Value::Arr(all.iter().map(with_subject).collect()),
-        other => other.clone(),
-    }
-}
-
-/// The node of kind `k` with the arguments `a`.
-fn node(k: &str, a: Value) -> Value {
-    Value::Obj(vec![
-        ("kind".into(), Value::Str(k.into())),
-        ("args".into(), a),
-    ])
+    replace_nodes(v, &mut |v| {
+        (kind(v) == Some("Damage"))
+            .then(|| Value::Obj(vec![("kind".into(), Value::Str("EventSubject".into()))]))
+    })
 }
 
 /// Whether `c` asks that some damage was prevented by the instruction of result `result`.

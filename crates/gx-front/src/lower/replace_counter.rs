@@ -13,7 +13,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Refusal, args, kind, replace, shape};
+use super::{Refusal, args, field, kind, replace, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, Repl};
 use gx_ir::arith::{DistinctProp, Expr, History};
@@ -21,10 +21,6 @@ use gx_ir::effect::Counter;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, SeatDesignation};
 use gx_ir::flow::Cond as FlowCond;
 use gx_ir::value::{Cmp, Value as Num};
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// Whether `c` is "this permanent has a +1/+1 counter on it".
 fn has_counter(c: &Value) -> bool {
