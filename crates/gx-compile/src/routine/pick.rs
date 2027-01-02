@@ -445,15 +445,8 @@ fn by_each(
         t.lines.push(format!("SET_OP s{all}, s{set}, #{UNION}"));
     }
     players::close(head, |end| format!("FOR_EACH_SEAT r{s}, {who}, #{end}"), t);
-    // CR 608.2e, 608.2h, 610.3c: the rest is what is there when it is acted on, after every
-    // choice: a player may leave while the choices are made, and a permanent come back.
     if let Some(r) = rest.filter(|_| !early) {
-        let head = players::open(t);
-        t.bound.push((k, s));
-        let done = add_theirs(whole, r, c, t);
-        t.bound.pop();
-        done?;
-        players::close(head, |end| format!("FOR_EACH_SEAT r{s}, {who}, #{end}"), t);
+        rest_after((who, s, k), (whole, r), c, t)?;
     }
     t.release(mark, c);
     if let Some(votes) = &votes {
@@ -463,6 +456,24 @@ fn by_each(
         apart(x, r, all, t);
     }
     Ok((all, rest))
+}
+
+/// A second loop over the seats of `who`, binding `k` to the register `s`, that adds to `r` what
+/// `whole` names for each: "the rest" is what is there when it is acted on, after every choice, for
+/// a player may leave while the choices are made and a permanent come back (CR 608.2e, 608.2h,
+/// 610.3c).
+fn rest_after(
+    (who, s, k): (String, u8, u8),
+    (whole, r): (&ObjSet, u8),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let head = players::open(t);
+    t.bound.push((k, s));
+    let done = add_theirs(whole, r, c, t);
+    t.bound.pop();
+    players::close(head, |end| format!("FOR_EACH_SEAT r{s}, {who}, #{end}"), t);
+    done
 }
 
 /// Adds to the set register `r` what `of` names for the seat of a loop over seats.
