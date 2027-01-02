@@ -1058,6 +1058,11 @@ fn each_of_picked(
     if !rules || block::needs_reg(x) {
         return Err("engine:counter duration on a set".to_owned());
     }
+    // Wrong compile (scenario mutant `CounterOfEachUnasked`, CR 611.2b): the end is never asked.
+    let dur = match crate::toggle::on("counter-of-each-unasked") {
+        true => INDEFINITE,
+        false => dur,
+    };
     crate::routine::mill_this_way::each_moved(k, &gx_ir::filter::Filter::Any, false, c, t, |o| {
         format!("ADD_EFFECT #{part}, {o}, #{dur}")
     })

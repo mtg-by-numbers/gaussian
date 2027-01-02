@@ -39,6 +39,11 @@ group! {
     AffectedTappedNeverEnds,
     /// `ClearLandSubtypes` clears all subtypes instead of only land subtypes (wrong, CR 205.3i).
     ClearLandSubtypesClearsAll,
+    /// An effect on each picked object "for as long as it has a counter" begins without one and never
+    /// ends (wrong, CR 611.2b).
+    CounterOfEachUnasked,
+    /// What bars the picked creatures from attacking a player bars every creature (wrong, CR 611.2c).
+    NamedBanOnEveryone,
 }
 
 const CONTROL: &str = "a-real-control-effect-for-as-long-as-its-source-stays-ends-when-it-dies";
@@ -56,6 +61,9 @@ const COPIED_UNTAPPED: &str =
     "a-real-copy-made-while-its-source-is-untapped-never-begins-its-effect";
 
 const COUNTER: &str = "a-real-effect-for-as-long-as-it-has-a-counter-ends-with-the-last-counter";
+
+const EACH_PICK: &str =
+    "each-player-keeps-a-creature-that-cant-attack-the-caster-while-its-counter-is-there";
 
 const MID_CONTROLLED: &str =
     "a-real-control-effect-ends-between-the-two-sentences-of-the-spell-that-destroys-its-source";
@@ -103,6 +111,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::BothForAnyPlayer, &["611.2b"], &[BOTH_TAKEN]),
     (M::NextEndStepIsThisTurn, &["611.2a"], &[END_STEP, NEXT_END_STEP]),
     (M::StepTriggersFirst, &["611.2a"], &[COPIED_TRIGGER]),
+    (M::CounterOfEachUnasked, &["611.2b"], &[EACH_PICK]),
+    (M::NamedBanOnEveryone, &["611.2b"], &[EACH_PICK]),
     (
         M::AffectedTappedNeverEnds,
         &["611.1"],
@@ -130,6 +140,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::StepTriggersFirst, "gx-core::act::commit"),
     (M::AffectedTappedNeverEnds, "gx-view::ce::durations"),
     (M::ClearLandSubtypesClearsAll, "gx-view::chars::subtype"),
+    (M::CounterOfEachUnasked, "gx-compile::effects"),
+    (M::NamedBanOnEveryone, "gx-compile::effects::block"),
 ];
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -141,6 +153,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::TappedEndsWithTurn => Some("while-tapped-ends-with-turn"),
         M::CounterEndsWithTurn => Some("while-counter-ends-with-turn"),
         M::NextEndStepIsThisTurn => Some("until-next-end-step-is-this-turn"),
+        M::CounterOfEachUnasked => Some("counter-of-each-unasked"),
+        M::NamedBanOnEveryone => Some("named-ban-on-everyone"),
         M::TappedNeverEnds
         | M::TappedBeginsUntapped
         | M::CounterNeverEnds

@@ -307,7 +307,11 @@ pub(super) fn rule_part(x: &Continuous, r: &Rule, st: &Subtypes) -> Result<Effec
         }
         // CR 508.1c, 611.2c: a creature that is named, whoever controls it as attackers are declared.
         Rule::CantAttackYou { owner: false, .. } if one => Check {
-            scope: CheckScope::SelfOnly,
+            // Wrong compile (scenario mutant `NamedBanOnEveryone`, CR 611.2c): all creatures are barred.
+            scope: match crate::toggle::on("named-ban-on-everyone") {
+                true => CheckScope::AllCreatures,
+                false => CheckScope::SelfOnly,
+            },
             ..crate::combat::attack_where_effect(r, st)?
         },
         Rule::NoCombatDamage => crate::combat::no_combat_damage(),

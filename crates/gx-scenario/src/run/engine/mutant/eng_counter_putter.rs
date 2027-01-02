@@ -85,6 +85,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-opponent-who-puts-a-counter-by-another-players-ability-is-credited",
             "a-real-opponent-who-amasses-by-another-players-ability-is-credited",
             "a-real-upkeep-player-who-puts-a-flood-counter-is-credited",
+            "each-player-puts-their-own-counter-on-the-creature-they-keep",
         ],
     ),
     (
