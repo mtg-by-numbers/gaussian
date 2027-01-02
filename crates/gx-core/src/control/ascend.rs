@@ -27,9 +27,9 @@ use gx_state::store::d04_control_stack::FramePriority;
 use gx_state::store::d06_layers::ChEntry;
 use gx_state::store::d11_copy_faces::Patch;
 use gx_state::zone::{self, status};
-use gx_view::ce::part::{Program, static_cond};
+use gx_view::ce::part::{CardMasks, Program, static_cond};
 use gx_view::chars::{self, ch_flag};
-use gx_view::derive::{Buffer, PullCx, Source, View, ViewId};
+use gx_view::derive::{Buffer, Facts, PullCx, Source, View, ViewId};
 use gx_view::sba_cand;
 
 use super::priority::flag as prio_flag;
@@ -66,11 +66,31 @@ struct Board {
     story: u16,
 }
 
+/// The phased-in permanents, each with its slot and its controller: the one byte of its characteristics
+/// that every one of them is asked for.
+fn permanents<'a>(
+    f: &'a Facts<'a>,
+    v: &'a View<'a>,
+) -> impl Iterator<Item = (usize, &'a Slot, usize)> + 'a {
+    zone::segment(f.order, f.zones, f.index, zone::battlefield(f.n))
+        .iter()
+        .filter_map(move |&si| {
+            let si = usize::from(si);
+            let slot = f.slots.get(si)?;
+            if slot.status & status::PHASED_OUT != 0 {
+                return None;
+            }
+            let ctl = chars::controller_at(v, si).unwrap_or_else(|| slot.controller());
+            Some((si, slot, usize::from(ctl)))
+        })
+}
+
 /// The designation bits each live seat gets now: those it does not have, that an ability of a
 /// permanent it controls gives, for what it controls among the phased-in permanents (CR 702.131b,
 /// 702.195a, 702.26b, 708.2a, 613.1b, 613.1f).
 ///
-/// The permanents are counted first: their abilities are read only for a seat that has enough.
+/// What the permanents give is asked first ([`given_by`]): in nearly every check nothing gives
+/// anything, and then nobody's permanents are counted.
 ///
 /// Requires `ViewId::Chars` to be current in `d`.
 fn gains<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &D, prog: &dyn Program) -> [u8; 8] {
@@ -88,27 +108,19 @@ fn gains<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &D, prog: &dyn Progra
         return need;
     }
     let v = d.view();
+    let gives = given_by(prog, &f, &v, &need);
+    for (need, gives) in need.iter_mut().zip(&gives) {
+        *need &= gives;
+    }
+    if need == [0; 8] {
+        return need;
+    }
     let outlasts = |rec: &_| super::step::outlasts_phasing(prog, rec);
     if gx_view::ce::watch(g, &v, gx_view::ce::Point::Check, &outlasts, &mut []).total != 0 {
         return [0; 8];
     }
-    // The phased-in permanents, each with its slot and its controller: the one byte of its
-    // characteristics that every one of them is asked for. The rest is read only where it is needed.
-    let permanents = || {
-        zone::segment(f.order, f.zones, f.index, zone::battlefield(f.n))
-            .iter()
-            .filter_map(|&si| {
-                let si = usize::from(si);
-                let slot = f.slots.get(si)?;
-                if slot.status & status::PHASED_OUT != 0 {
-                    return None;
-                }
-                let ctl = chars::controller_at(&v, si).unwrap_or_else(|| slot.controller());
-                Some((si, slot, usize::from(ctl)))
-            })
-    };
     let mut boards = [Board::default(); 8];
-    for (si, _, ctl) in permanents() {
+    for (si, _, ctl) in permanents(&f, &v) {
         let Some(b) = boards.get_mut(ctl) else {
             continue;
         };
@@ -121,17 +133,43 @@ fn gains<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &D, prog: &dyn Progra
     for (need, b) in need.iter_mut().zip(&boards) {
         *need &= earned(b);
     }
-    if need == [0; 8] {
-        return need;
-    }
+    need
+}
+
+/// What the abilities of each seat's phased-in, face-up permanents give of what the seat needs
+/// (`need`, a byte for each seat), the components of a merged permanent included.
+///
+/// While nothing copies, a permanent's abilities are its own card's, and the program's table of the
+/// cards with a static ability on any face ([`CardMasks::statics`], which the statics pass of
+/// `gx_view::ce` goes by) says of most that they give nothing: one bit test. With a copy on the
+/// battlefield, or a program without the table, every permanent's abilities are read.
+fn given_by(prog: &dyn Program, f: &Facts<'_>, v: &View<'_>, need: &[u8; 8]) -> [u8; 8] {
     let copies = chars::copies(v.ce_orders);
+    let table = (!copies)
+        .then(|| prog.card_masks().map(|m| m.statics))
+        .flatten();
+    // Engine point (CR 702.131b): wrong, a permanent that gives is passed over as if its card had no
+    // static ability.
+    let none = gx_state::mutant::on("designation-giver-passed-over");
     let mut gives = [0u8; 8];
-    for (si, slot, ctl) in permanents() {
-        let (Some(gives), Some(&need)) = (gives.get_mut(ctl), need.get(ctl)) else {
+    for &si in zone::segment(f.order, f.zones, f.index, zone::battlefield(f.n)) {
+        let si = usize::from(si);
+        let Some(slot) = f.slots.get(si) else {
+            continue;
+        };
+        if none
+            || table.is_some_and(|w| !CardMasks::has(w, slot.card))
+            || slot.status & (status::PHASED_OUT | status::FACE_DOWN) != 0
+        {
+            continue;
+        }
+        let ctl = chars::controller_at(v, si).unwrap_or_else(|| slot.controller());
+        let (Some(gives), Some(&need)) =
+            (gives.get_mut(usize::from(ctl)), need.get(usize::from(ctl)))
+        else {
             continue;
         };
         if need & !*gives != 0
-            && slot.status & status::FACE_DOWN == 0
             && chars::flags_at(v.chars, si) & ch_flag::LOST_ALL == 0
             && let Some((card, face)) = chars::ability_face(prog, copies, slot, v.chars, si)
         {
@@ -139,12 +177,9 @@ fn gains<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &D, prog: &dyn Progra
         }
     }
     if gx_state::event::emit::patch::any_part(f.patches_free) {
-        merged_gives((prog, f.patches, &v), permanents(), &mut gives);
+        merged_gives((prog, f.patches, v), permanents(f, v), &mut gives);
     }
-    for (need, gives) in need.iter_mut().zip(&gives) {
-        *need &= gives;
-    }
-    need
+    gives
 }
 
 /// Adds to `gives`, a byte for each seat, what the components under the top of each merged permanent give
