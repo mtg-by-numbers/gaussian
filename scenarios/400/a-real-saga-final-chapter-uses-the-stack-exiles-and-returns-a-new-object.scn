@@ -1,7 +1,7 @@
 # The final chapter ability of a real double-faced Saga's back face is a
 # triggered ability that uses the stack, adds ten mana, exiles its source and
 # returns it to the battlefield front face up as a new object with no lore
-# counters (CR 400.7, 603.3, 715.2b).
+# counters (CR 400.7, 603.3, 715.2b). An opponent answers it with an instant, which resolves first.
 scenario a-real-saga-final-chapter-uses-the-stack-exiles-and-returns-a-new-object
 cites 400.7
 cites 603.3
@@ -10,13 +10,16 @@ seats 4
 format commander
 tag oracle saga stack
 def "Stand-in 54ca5904" oracle 54ca5904-9099-497a-9684-101656025487
+def "Red Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
 
 [setup]
 card p1 battlefield "Stand-in 54ca5904" as @c back-face counter lore 3
+card p2 hand "Red Bolt" as @r
 card p1 library "Filler Card" x 12
 card p2 library "Filler Card" x 12
 card p3 library "Filler Card" x 12
 card p4 library "Filler Card" x 12
+mana p2 {R}
 turn p1 main1
 priority p1
 
@@ -31,14 +34,26 @@ back-face-up @c
 
 [actions]
 p1 pass
-p2 op GAIN_LIFE p2 1
+p2 cast @r target p1
 p2 pass
 p3 pass
 p4 pass
 p1 pass
 
 [expect]
-life p2 41
+life p1 37
+pool p1 0
+count p1 stack 1
+back-face-up @c
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
 pool p1 10
 zone @c battlefield
 front-face-up @c

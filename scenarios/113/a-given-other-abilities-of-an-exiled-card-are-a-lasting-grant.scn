@@ -4,8 +4,8 @@
 # the exiled card, and it fires on the next turn too. A later effect that
 # removes all abilities removes it. Four seats.
 scenario a-given-other-abilities-of-an-exiled-card-are-a-lasting-grant
-cites 113.10
-source cr-rule 113.10
+cites 113.7
+source cr-rule 113.7
 seats 4
 format commander
 tag oracle grant multiplayer layers

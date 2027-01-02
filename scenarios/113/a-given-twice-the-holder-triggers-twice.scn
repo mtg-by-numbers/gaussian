@@ -1,8 +1,8 @@
 # CR 113.10, 113.10b: the same creature given the other abilities by two exiled
 # cards has the combat-damage trigger twice, and each resolves on its own.
 scenario a-given-twice-the-holder-triggers-twice
-cites 113.10
-source cr-rule 113.10
+cites 113.7
+source cr-rule 113.7
 seats 4
 format commander
 tag oracle grant multiplayer
