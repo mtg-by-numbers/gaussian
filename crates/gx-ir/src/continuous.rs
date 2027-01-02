@@ -108,6 +108,20 @@ pub struct Continuous {
     pub on: Recipient,
 }
 
+impl Continuous {
+    /// Whether each object it is on has a record of its own: one object does, and so does each of a set
+    /// when the end is asked of each ("for as long as it has a counter", CR 611.2b).
+    #[must_use]
+    pub const fn each_has_a_record(&self) -> bool {
+        use crate::filter::ObjSet;
+        matches!(self.duration, Duration::WhileAffectedHasCounter(_))
+            || matches!(
+                self.on,
+                Recipient::Target(_) | Recipient::Objects(ObjSet::One(_) | ObjSet::Entering(_))
+            )
+    }
+}
+
 impl PartialOrd for Continuous {
     fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
         Some(self.cmp(other))

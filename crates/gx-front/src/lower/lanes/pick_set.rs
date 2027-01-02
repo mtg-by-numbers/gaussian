@@ -221,6 +221,8 @@ impl Reads<'_> {
         match kind(v)? {
             "Prepared" if self.prepared && mine => at(self.id),
             "Selected" if !self.prepared && mine => at(self.id),
+            // What the players of a loop each put a counter on is what they picked.
+            "Affected" if !self.prepared && self.each.is_some() && mine => at(self.id),
             "Unselected" if !self.prepared && mine => at(self.id + IDS),
             "One" if self.result(args(v)) => at(self.id),
             // What a permission to play the pick calls it (`player_rule::named`; CR 601.3).
@@ -248,14 +250,23 @@ impl Reads<'_> {
         };
         let mine = |x: &&Value| {
             let n = args(x);
-            kind(x) == Some("Not") && kind(n) == Some("SameObject") && self.result(args(n))
+            kind(x) == Some("Not")
+                && (kind(n) == Some("SameObject") && self.result(args(n))
+                    || kind(n) == Some("InSet") && kind(args(n)) == Some("Affected") && self.names(args(n)).is_some())
         };
         let left: Vec<&Value> = parts.iter().filter(|x| !mine(x)).collect();
         let g = field(b, "filter");
         let whole = (kind(g) == Some("AllOf")).then(|| args(g).arr()).flatten();
+        // Every player was offered what they control: together it is everyone's.
+        let everyone = self.each.is_some_and(|(seats, _)| seats == Seats::All);
+        let own = |x: &&Value| {
+            let who = args(args(x));
+            kind(x) == Some("ControlledBy") && kind(who) == Some("Bound")
+                && self.each.is_some_and(|(_, k)| args(who).int() == Some(i64::from(k)))
+        };
         left.len() + 1 == parts.len()
             && match (whole, left.as_slice()) {
-                (Some(w), l) => w.iter().collect::<Vec<_>>() == l,
+                (Some(w), l) => w.iter().filter(|x| !(everyone && own(x))).collect::<Vec<_>>() == l,
                 (None, [x]) => *x == g,
                 _ => false,
             }
@@ -402,7 +413,7 @@ impl Reads<'_> {
         let own = match kind(v) {
             Some("InPile") => self.piles.is_some(),
             Some("Prepared") => self.prepared && a.int() == Some(self.r),
-            Some("Selected" | "Unselected" | "Observed" | "Recorded") => {
+            Some("Selected" | "Unselected" | "Affected" | "Observed" | "Recorded") => {
                 !self.prepared && a.int().is_some_and(|r| r == self.r || self.also.contains(&r))
             }
             Some("Result" | "Transition") => {
@@ -613,9 +624,7 @@ fn choice(ins: &[Value], at: usize, base: usize) -> Option<(usize, Result<Vec<Ef
                 None => (1, prepared(args(op), a, base)),
             })
         }
-        "PutCounters" | "RemoveCounters" if each.is_none() => {
-            picked_counters(op, a, &ins[at + 1..], base + at)
-        }
+        "PutCounters" | "RemoveCounters" => picked_counters(op, a, &ins[at + 1..], (base + at, each)),
         "PutSticker" | "PutStickers" if each.is_none() => Some((1, picked_for_a_sticker(op, a, base + at)?)),
         _ => None,
     }
@@ -1417,18 +1426,21 @@ impl Reads<'_> {
     }
 }
 
-/// Whether `v` reads `Selected(r)` anywhere.
-fn reads_selected(v: &Value, r: i64) -> bool {
+/// Whether `v` reads `Selected(r)` anywhere, or what the players of a loop (`each`) acted on, `Affected(r)`.
+fn reads_selected(v: &Value, r: i64, each: bool) -> bool {
     any_node(v, &|v| {
-        kind(v) == Some("Selected") && args(v).int() == Some(r)
+        (kind(v) == Some("Selected") || each && kind(v) == Some("Affected")) && args(v).int() == Some(r)
     })
 }
 
+/// The pick of what the counters of `op` go on or come off, one player's or that of each player of the loop
+/// `each`, then the counters and what reads the picks later. A permanent that can have no counter is the one
+/// picked all the same (CR 101.4, 608.2c, 614.17).
 fn picked_counters(
     op: &Value,
     inst: &Value,
     rest: &[Value],
-    at: usize,
+    (at, each): (usize, Option<(Seats, u8)>),
 ) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
     use crate::lower::ability::one_of_yours;
     let x = args(op);
@@ -1442,7 +1454,11 @@ fn picked_counters(
         return None;
     }
     let r = field(inst, "result").int();
-    let read_later = r.is_some_and(|r| !rest.is_empty() && rest.iter().any(|v| reads_selected(v, r)));
+    let read_later = r.is_some_and(|r| !rest.is_empty() && rest.iter().any(|v| reads_selected(v, r, each.is_some())));
+    // A loop in which nothing reads the picks later is the loop's own (`players`).
+    if each.is_some() && !read_later {
+        return None;
+    }
     match one_of_yours(p) {
         Ok(Some(_)) if !off && !read_later => return None,
         Ok(_) => {}
@@ -1470,7 +1486,7 @@ fn picked_counters(
             also: &[],
             enters: false,
             shown: None,
-            each: None,
+            each,
             piles: None,
             votes: false,
             share: Share::Apart,

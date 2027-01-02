@@ -1043,6 +1043,26 @@ fn one_object(
     emit_add(x, o, (part, dur), c, t)
 }
 
+/// The effect that lasts on each of the objects an earlier instruction kept for as long as that one says: a
+/// record for each of them (CR 608.2c, 611.2b, 611.2c). Refused: any other set, and a change of more than the rules.
+fn each_of_picked(
+    x: &Continuous,
+    (part, dur): (usize, u16),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let Recipient::Objects(ObjSet::Moved(k)) = x.on else {
+        return Err("engine:counter duration on a set".to_owned());
+    };
+    let rules = x.changes.iter().all(|c| matches!(c, Change::Rule(_)));
+    if !rules || block::needs_reg(x) {
+        return Err("engine:counter duration on a set".to_owned());
+    }
+    crate::routine::mill_this_way::each_moved(k, &gx_ir::filter::Filter::Any, false, c, t, |o| {
+        format!("ADD_EFFECT #{part}, {o}, #{dur}")
+    })
+}
+
 /// The effect on what an earlier instruction moved or acted on, the set `s` read as `r` (CR 608.2c,
 /// 611.2c): with a test, on those that pass it as the effect begins.
 fn moved_recipient(
@@ -1091,14 +1111,14 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
     }
     let dur = live::duration(x.duration, live::one_of(&x.on), c, t)?;
     crate::routine::follow::check_until_cast(x.duration, t)?;
-    // CR 611.2b: the counter is read on the one object the effect affects.
+    // CR 611.2b: the counter is read on the one object of a record.
     if matches!(x.duration, Duration::WhileAffectedHasCounter(_))
         && !matches!(
             &x.on,
             Recipient::Target(_) | Recipient::Objects(ObjSet::One(_))
         )
     {
-        return Err("engine:counter duration on a set".to_owned());
+        return each_of_picked(x, (part, dur), c, t);
     }
     let dur = chosen::duration(dur, x);
     if let Some(of) = of_set::of(x) {

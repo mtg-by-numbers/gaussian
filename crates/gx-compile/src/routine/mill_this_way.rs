@@ -751,7 +751,7 @@ fn picks_in_exile(k: u8, f: &Filter, t: &Text<'_>) -> Result<bool, Refusal> {
 /// (and is where a mill's cards are found, [`found`],
 /// CR 701.17c; a discard's set is read wherever its cards are, CR 701.9c) and emits `op` on each member. When `wrap`
 /// is true, wraps the loop in `BATCH_OPEN` / `BATCH_CLOSE` (CR 400.6, 608.2f).
-pub(super) fn each_moved(
+pub(crate) fn each_moved(
     k: u8,
     f: &Filter,
     wrap: bool,
