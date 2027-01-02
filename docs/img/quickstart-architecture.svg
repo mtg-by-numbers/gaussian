@@ -90,7 +90,6 @@
 <text x="337" y="280" class="b">Serving &amp; UI</text>
 <text x="337" y="298" class="mu">gx-server</text>
 <text x="337" y="314" class="mu">gx-client</text>
-<text x="337" y="330" class="mu">gx-web</text>
 
 <rect x="469" y="262" width="133" height="82" rx="6" class="ed"/>
 <text x="480" y="280" class="b">Proof &amp; Bench</text>

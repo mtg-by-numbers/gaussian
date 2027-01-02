@@ -2234,7 +2234,7 @@ beside the release for `GX_ORACLE_DIR` and the Cargo workspace path; when the
 release comes from `GX_ORACLE_RUNFILE` (a read-only Bazel runfiles tree) and
 `TEST_TMPDIR` is set, they are routed to `TEST_TMPDIR` for that test binary's
 run. The crates whose tests read the release — `gx-front`, `gx-bench`, `gx-compile`,
-`gx-server`, `gx-web`, `gx-policy` and `gx-encode` — declare their card-data
+`gx-server`, `gx-policy` and `gx-encode` — declare their card-data
 tests, and `tools/gate.sh` passes the release to the rule with
 `--repo_env=GX_ORACLE_DIR=<abs>` and `--repo_env=GX_ORACLE_REQUIRE=1`, never to
 the tests with `--test_env`; `gx-client` is the one crate still to migrate.
@@ -2276,7 +2276,7 @@ its ids, and never read from or written to the caches beside the release or the
 shared census, which hold the rule's pool only, so a later run of that pool never
 reads a restricted table (#6199). Every crate whose
 lowering tests read the table names them in `census_data` — `gx-front`,
-`gx-bench`, `gx-compile`, `gx-server`, `gx-web`, `gx-policy` and `gx-encode` —
+`gx-bench`, `gx-compile`, `gx-server`, `gx-policy` and `gx-encode` —
 and `tools/build/tests/census_data_test.py` keeps those BUILD lists honest: a
 test whose sources call the cache's readers (`lower::cached`,
 `lower::verdicts`, `Index::open`, and the `gx-bench` and `gx-server` loaders

@@ -22,7 +22,6 @@
 <path d="M506 134V234H540" class="ac" marker-end="url(#d00ec-ac)"/>
 <path d="M672 34V59H716" class="ac" marker-end="url(#d00ec-ac)"/>
 <path d="M672 59V123H716" class="ac" marker-end="url(#d00ec-ac)"/>
-<path d="M672 123V187H716" class="ac" marker-end="url(#d00ec-ac)"/>
 <circle cx="122" cy="137" r="2.3" class="ja"/><circle cx="134" cy="137" r="2.3" class="ja"/><circle cx="134" cy="214" r="2.3" class="ja"/><circle cx="134" cy="265" r="2.3" class="ja"/>
 <circle cx="302" cy="34" r="2.3" class="ja"/><circle cx="506" cy="34" r="2.3" class="ja"/>
 <!-- Foundation buses in wide clear corridors (64-68px channels, 12px+ spacing) -->
@@ -66,13 +65,9 @@
 <path d="M599 176V224" class="ln" marker-end="url(#d00ec-a)"/>
 <path d="M658 156H716" class="ln" marker-end="url(#d00ec-a)"/>
 <path d="M668 156V70H696" class="ln"/>
-<path d="M668 156V200H716" class="ln" marker-end="url(#d00ec-a)"/>
-<path d="M668 200V314H716" class="ln" marker-end="url(#d00ec-a)"/>
+<path d="M668 156V314H716" class="ln" marker-end="url(#d00ec-a)"/>
 <circle cx="668" cy="156" r="2.2" class="jn"/><circle cx="696" cy="70" r="2.2" class="jn"/>
-<path d="M658 256H684V212H716" class="ln" marker-end="url(#d00ec-a)"/>
-<path d="M684 256V265H716" class="ln" marker-end="url(#d00ec-a)"/>
-<circle cx="684" cy="256" r="2.2" class="jn"/>
-<path d="M775 160V178" class="ln" marker-end="url(#d00ec-a)"/>
+<path d="M658 256H684V265H716" class="ln" marker-end="url(#d00ec-a)"/>
 <!-- Core nodes -->
 <rect x="22" y="112" width="88" height="52" rx="6" class="key"/><text x="66" y="135" text-anchor="middle" class="b">gx-state</text><text x="66" y="151" text-anchor="middle" class="mu">store, emit</text>
 <path d="M66 164V188" class="ac" marker-end="url(#d00ec-ac)"/>
@@ -95,12 +90,11 @@
 <!-- Col 4: Consumers -->
 <rect x="716" y="50" width="118" height="46" rx="6" class="ed"/><text x="775" y="70" text-anchor="middle" class="b">gx-run</text><text x="775" y="86" text-anchor="middle" class="mu">pair, botkit</text>
 <rect x="716" y="114" width="118" height="46" rx="6" class="ed"/><text x="775" y="134" text-anchor="middle" class="b">gx-scenario</text><text x="775" y="150" text-anchor="middle" class="mu">DSL, ledger</text>
-<rect x="716" y="178" width="118" height="46" rx="6" class="ed"/><text x="775" y="198" text-anchor="middle" class="b">gx-web</text><text x="775" y="214" text-anchor="middle" class="mu">HTTP, SSE</text>
-<rect x="716" y="242" width="118" height="46" rx="6" class="ed"/><text x="775" y="262" text-anchor="middle" class="b">gx-client</text><text x="775" y="278" text-anchor="middle" class="mu">gx-play, wasm</text>
+<rect x="716" y="242" width="118" height="46" rx="6" class="ed"/><text x="775" y="262" text-anchor="middle" class="b">gx-client</text><text x="775" y="278" text-anchor="middle" class="mu">gx-play</text>
 <rect x="716" y="306" width="118" height="46" rx="6" class="ed"/><text x="775" y="326" text-anchor="middle" class="b">gx-train</text><text x="775" y="342" text-anchor="middle" class="mu">mlp/1 trainer</text>
 <!-- Bottom rail: gx-alloc -->
 <rect x="146" y="406" width="702" height="50" rx="8" class="al"/>
-<text x="164" y="428" class="b c3t">gx-alloc</text><text x="228" y="428" class="mu">alloc_scope! checks · alloc/signoffs.toml · jemalloc arenas (used by all 15 edge crates above)</text>
+<text x="164" y="428" class="b c3t">gx-alloc</text><text x="228" y="428" class="mu">alloc_scope! checks · alloc/signoffs.toml · jemalloc arenas (used by all 14 edge crates above)</text>
 <text x="164" y="445" class="mu">Core crates never link alloc; edge allocations outside an open signed-off scope fail tests and benches.</text>
 <path d="M228 406V382" class="da" marker-end="url(#d00ec-ad)"/><path d="M412 406V382" class="da" marker-end="url(#d00ec-ad)"/><path d="M599 406V382" class="da" marker-end="url(#d00ec-ad)"/><path d="M775 406V382" class="da" marker-end="url(#d00ec-ad)"/>
 </svg>

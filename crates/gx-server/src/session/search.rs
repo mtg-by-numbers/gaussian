@@ -29,7 +29,7 @@
 //! (`crates/gx-bench/examples/play/seat.rs`).
 //!
 //! A search must run without the caller's lock (one lock serves every table in
-//! `gx-web`): [`Session::search_job`] copies what the search reads out of the
+//! the web site): [`Session::search_job`] copies what the search reads out of the
 //! session under the lock and [`SearchJob::run`] searches over the copy.
 //! [`Session::search_choose`] is that pair when the decision is searched. A
 //! late answer is refused as stale by [`Session::answer`] like any other.

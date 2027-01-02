@@ -38,7 +38,7 @@ GLOBAL = (
 )
 # Crates that play the engine and that no engine crate needs. A pull request that changes only what is
 # below them leaves their tests to main's 2-hourly run (`checked`).
-PLAYERS = ("gx-client", "gx-infer", "gx-policy", "gx-run", "gx-search", "gx-server", "gx-train", "gx-web")
+PLAYERS = ("gx-client", "gx-infer", "gx-policy", "gx-run", "gx-search", "gx-server", "gx-train")
 WILD = re.compile(r"[*?\[]")
 
 

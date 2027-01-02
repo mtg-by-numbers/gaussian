@@ -9,7 +9,6 @@ Where each directory of the repository lives, what calls it and whether it is st
 | `.github` | Workflows of the pull request check, merge group, report, pages and pins; code owners | `.github/workflows/gate.yml` | live | area/pipeline |
 | `alloc` | Allocation sign-off ids that tests may allocate under | `alloc/signoffs.toml` | live | area/alloc |
 | `crates` | The Rust workspace, one crate per row of the module map | `Cargo.toml` (root); module map in `docs/hld/00-overview.md` | live | area/core |
-| `deploy` | Demo container image, reference-client overlay | `deploy/docker/Dockerfile` | live | area/pipeline |
 | `docs` | Design docs, rules maps, glossary, bench pages, blog, reports; the docs site's source | `docs/README.md` | live | area/docs |
 | `ops` | The merge queue's ruleset bodies (`ops/queue`, read only by `tools/ci/queue.sh`) and the CI worker box script (`ops/runner`) | `ops/runner/worker.sh` | live | area/pipeline |
 | `runs` | Run files for the batched `play` example and the PGO training runs | `runs/README.md` | live | area/bench |
@@ -24,7 +23,6 @@ Where each directory of the repository lives, what calls it and whether it is st
 | `tools/coverage` | Coverage measurement and page, mutant reports | `tools/coverage/coverage.py` | live | area/pipeline |
 | `tools/decks` | Deck substitution for decks that name uncompiled cards | `tools/decks/subs.py` | live | area/bench |
 | `tools/debug` | Debugging readers over recorded runs: `trace.py` gives the first difference of two parity traces (issue #4290); reads files only, run by hand, no gate step | `tools/debug/trace.py` | live | area/oracle |
-| `tools/docker` | Test that the demo image's files agree with their sources | `tools/docker/test_image.py` | live | area/pipeline |
 | `tools/eval` | Evaluation panel: stage ladder, runner, collector | `tools/eval/run.py` | live | area/search |
 | `tools/gen` | Turns layout and event TOML into the records and event tables of the core crates | `tools/gen/gen.bzl` | live | area/state |
 | `tools/lib` | Shared shell helpers sourced by build scripts; `gx_jobs` gives the job budget | `tools/lib/jobs.sh` | live | area/pipeline |
@@ -34,5 +32,4 @@ Where each directory of the repository lives, what calls it and whether it is st
 | `tools/spike` | Doc checks (CR id homes, pins, sizes, prose, repo map) | `tools/spike/check.py` | live | area/docs |
 | `tools/static` | The gate's static and lint steps, the ratchet, the report job's script and their baselines | `tools/static/check.sh` | live | area/pipeline |
 | `tools/tla` | Runs TLC on the control protocol's TLA+ spec (`docs/hld/tla/`): the model check with its seeds and mutations, and the check of recorded runs row by row; the gate runs its Python tests, TLC runs by hand | `tools/tla/run.py` | live | area/core |
-| `tools/web` | Builds and tests the reference browser client at its pin with the overlay | `tools/web/client.sh` | live | area/pipeline |
 | `tools/xengine` | Cross-engine comparison of 2026-12-01 (runbook, per-engine drivers); only `parity/` is tested by the gate (the rest is experiment #2689) | `tools/xengine/README.md` | history | area/oracle |

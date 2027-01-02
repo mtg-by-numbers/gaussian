@@ -190,8 +190,6 @@ fn-length	gx-train	crates/gx-train/src/bin/gx-train.rs	run
 fn-length	gx-view	crates/gx-view/src/chars.rs	Walk::apply_entry
 fn-length	gx-view	crates/gx-view/src/chars/count.rs	each
 fn-length	gx-view	crates/gx-view/src/sba_cand.rs	refresh_objects
-fn-length	gx-web	crates/gx-web/src/ask.rs	pending
-fn-length	gx-web	crates/gx-web/src/lobby.rs	answer
 fn-nesting	gx-bench	crates/gx-bench/src/search_sim.rs	Sim::new_with
 fn-nesting	gx-bench	crates/gx-bench/src/search_sim.rs	random_games
 fn-nesting	gx-bench	crates/gx-bench/src/search_sim_cmdr.rs	SimCmdr::new

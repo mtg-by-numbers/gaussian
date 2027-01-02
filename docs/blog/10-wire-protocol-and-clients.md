@@ -241,7 +241,7 @@ action checked in turn, and is not built.
 | bot, in the server | built | its seat's lines, answered through the same `Host::handle` | [`net::spawn_bot`](../../crates/gx-server/src/net.rs), [`bot`](../../crates/gx-server/src/bot.rs) |
 | bot, over TCP | built (in a test) | four of them play a whole game | [`tcp_game`](../../crates/gx-server/tests/tcp_game.rs) |
 | test harness | built | a session's lines in process, no socket | [`tests/session.rs`](../../crates/gx-server/tests/session.rs) |
-| browser | built (`gx-web` and `web/`) | the same decisions over HTTP and server-sent events | [Web client](../hld/21-web-client.md), [17](../hld/17-wire-protocol.md#what-a-browser-client-and-the-reference-web-clients-adapter-need) |
+| browser | built, outside this repository since 12-27 | the same decisions over HTTP and server-sent events | [17](../hld/17-wire-protocol.md#what-a-browser-client-and-the-reference-web-clients-adapter-need) |
 | spectator | planned | a seatless view behind a delay | [18](../hld/18-production-service.md) |
 
 </details>

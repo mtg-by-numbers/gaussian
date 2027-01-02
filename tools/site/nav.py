@@ -85,8 +85,6 @@ TITLES = {
     "hld/17-wire-protocol.md": "Wire protocol",
     "hld/18-production-service.md": "Service",
     "hld/19-analytics.md": "Analytics",
-    "hld/20-container-image.md": "Container image",
-    "hld/21-web-client.md": "Web client",
     "hld/22-encoders.md": "Encoders",
     "hld/23-merge-queue.md": "Landing",
     "hld/25-coverage.md": "Coverage",

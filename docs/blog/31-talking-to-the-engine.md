@@ -46,15 +46,14 @@ listed ids is argued in [Intents in, views out](10-wire-protocol-and-clients.md)
 
 | You are | The way in | Crate | What it speaks |
 |---|---|---|---|
-| a person in a browser | `gx-web` | `gx-web` | HTTP requests, and a server-sent event stream for updates |
 | a person at a terminal, or a client in any language | `gx-server`, joined by `gx-play` or your own client | `gx-server`, `gx-client` | JSON lines over TCP |
 | a bot written in Rust | the `Policy` trait, seated by its registry name | `gx-policy` | in process: a seat view and a decision in, an index out |
 | a net or an evaluator | an encoder from a seat view to fixed rows | `gx-encode` | in process |
 | another engine, decision by decision | the canonical form | `gx-oracle` | sorted 64-bit actions, objects named by deal id |
 
-`gx-web` is what the container image runs, and it is the server for people. `gx-server`
-is the host for terminals, scripted clients and bot seats. Both run the same session code
-and check answers the same way.
+`gx-server` is the host for terminals, scripted clients and bot seats. A server for people in a
+browser lives outside this repository: it imports `gx-server` as a crate, so it runs the same
+session code and checks answers the same way.
 
 ## 3. Sessions and seats
 
@@ -82,16 +81,6 @@ cargo run --profile fast -p gx-client --bin gx-play -- \
 numbers for a declaration, `c` to concede or `q` to leave. With `gx-server --lobby`, a
 client makes its own tables with `create` and sends its deck with `deck`. `gx-play --connect
 127.0.0.1:7341 --create human,random,random,random --deck my-deck.txt` does both.
-
-To play in a browser, build the client once and point `gx-web` at it:
-
-```sh
-tools/web/client.sh .spike/client all
-cargo run --profile fast -p gx-web -- --web .spike/client/server/gorged/webdist
-```
-
-`gx-web` prints a join URL with the seat's token. The other three seats are bots
-(`--bots fixed` by default).
 
 ## 4. The messages
 
@@ -175,7 +164,6 @@ line where the two traces differ. The contract is
 <summary>Where it lives: files</summary>
 
 - Session, checks and seat filter: `crates/gx-server/src/` (`session`, `posed`, `view`).
-- Browser server: `crates/gx-web/src/` (`serve.rs`, `serve/stream.rs`, `lobby.rs`).
 - Terminal client: `crates/gx-client/src/bin/gx-play.rs`.
 - Bots: `crates/gx-policy/src/` (`registry.rs`); a paired harness in `crates/gx-run/`.
 - Encoders: `crates/gx-encode/src/`.

@@ -49,7 +49,7 @@ class Paths(unittest.TestCase):
 
     def test_what_a_count_cannot_read_is_not_covered(self):
         for f in ("docs/hld/00-overview.md", "crates/gx-state/tests/x.rs", "crates/gx-state/README.md",
-                  "docs/hld/spec/bench-baseline.json", "tools/ci/benched.py", "crates/gx-web/src/lib.rs"):
+                  "docs/hld/spec/bench-baseline.json", "tools/ci/benched.py", "crates/gx-client/src/lib.rs"):
             self.assertFalse(benched.benched(f, PREFS), f)
 
 

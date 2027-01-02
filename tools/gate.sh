@@ -442,33 +442,8 @@ docs_site() {
 	fi
 }
 
-# The reference client at its pin with the overlay (tools/web/client.sh all: type check, lint,
-# unit tests in the Chromium it installs, bundle) on the pinned Node. A pass is remembered in the
-# tools cache under a key of everything it reads, so an unchanged client costs nothing. client.sh
-# exits 3 when a download failed: a failure under CI=true, a loud skip locally.
-web_client() {
-	local key rc
-	key=$({
-		sed -n '/^\[gorge\]$/,/^\[/p' tools/spike/pins.toml
-		find deploy/client tools/web/client.sh -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
-		node --version
-	} | sha256sum | cut -c1-16)
-	if [ -e "$GX_TOOLS/client-$key.ok" ]; then
-		echo "web-client: cached $key"
-		return 0
-	fi
-	tools/web/client.sh .spike/web-client all
-	rc=$?
-	if [ "$rc" -eq 3 ] && [ "${CI:-}" != true ]; then
-		echo "gate: SKIP web-client: a download failed (CI fails here)"
-		return 0
-	fi
-	[ "$rc" -eq 0 ] || return "$rc"
-	touch "$GX_TOOLS/client-$key.ok"
-}
-
 # The landing helpers' tests (tools/orch/tests/test_orch.py, which also runs tools/orch/test_preflight.py),
-# stamped like web_client: a pass is remembered in the tools cache under a key of everything they
+# stamped: a pass is remembered in the tools cache under a key of everything they
 # read, so an unchanged tools/orch costs nothing (51 s median in a merge group's static job). The
 # inputs: every file under tools/orch (scripts, tests, fixtures), the files test_preflight.py copies
 # into its synthetic repository (tools/ci/{lanes,scope,pins}.py, tools/bench/paths.py), and the
@@ -601,8 +576,6 @@ static_pages() {
 	# The coverage page and charts match docs/hld/spec/coverage.json (tools/coverage).
 	step coverage-page python3 tools/coverage/coverage.py --check
 	step coverage-tests python3 -m unittest tools/coverage/test_*.py
-	# The demo image's files agree with the sources they name (no Docker needed).
-	step docker-image python3 -m unittest tools/docker/test_image.py
 	# Generated bench pages and article figures match their JSON (the site build refuses otherwise).
 	step bench-pages python3 tools/bench/page.py --check
 	# The bench regression gate's comparison logic, on fixture JSON (no valgrind, no cargo).
@@ -679,7 +652,6 @@ static_site() {
 	# Docs-site build check (tools/site/build.py --check): matches pages.yml (links, anchors, tables, nav, folds, headings, bench/manifest counts).
 	sitestep docs-site docs_site
 	step site-tests python3 -m unittest tools/site/test_nav.py tools/site/test_waves.py tools/site/test_build.py tools/site/test_roadmap_live.py tools/site/test_roadmap_sources.py
-	step web-client web_client
 }
 
 static_checks() {

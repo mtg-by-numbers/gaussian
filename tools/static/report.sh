@@ -119,7 +119,7 @@ cleanup_mutants() {
 	sweep_scratch
 }
 
-# Twelve fixed shards covering all 23 workspace crates (Cargo.toml [workspace] members):
+# Twelve fixed shards covering all 22 workspace crates (Cargo.toml [workspace] members):
 # heavy crates run alone; lighter crates are grouped so each shard fits a 10-minute cap (#6579).
 COVERAGE_SHARDS=(
 	"gx-core"
@@ -130,7 +130,7 @@ COVERAGE_SHARDS=(
 	"gx-bench"
 	"gx-view"
 	"gx-train"
-	"gx-server gx-web gx-client"
+	"gx-server gx-client"
 	"gx-state gx-prog gx-alloc gx-simd"
 	"gx-run gx-infer"
 	"gx-oracle gx-encode gx-policy gx-blob gx-log gx-ir"

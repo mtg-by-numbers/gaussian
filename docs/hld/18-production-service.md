@@ -20,12 +20,8 @@ this page.
 | a record per game, resumed or replayed by replay | pins, seat kinds, setup (and, when a web table built the program from its four deck lists, the `source` JSON object it linked them from), then one line per answer or leave with the event hash after it, appended before any seat is told; a resume at start (`--records DIR`) or at a seat's next `hello` compares the hash at every entry and cuts off a torn last line; a finished record is replayed with the same pins and hash checks, up to any entry | [`record`](../../crates/gx-server/src/record.rs), [`record::resume`](../../crates/gx-server/src/record.rs), [`record::replay_checked`](../../crates/gx-server/src/record.rs), [`Host::resume`](../../crates/gx-server/src/host.rs) | [`a_failed_append_undoes_the_answer`](../../crates/gx-server/tests/record.rs), [`a_game_resumes_by_replay_in_a_new_server`](../../crates/gx-server/tests/lobby.rs), [`a_finished_record_replays_to_its_final_hash`](../../crates/gx-server/tests/record.rs), [`a_torn_tail_is_cut_and_a_diverging_record_is_held`](../../crates/gx-server/tests/record.rs) |
 
 
-The default table is a Commander table. `gx-web` seats the four decks of
-`gx-bench::real_cmdr` (one commander each, 40 life, CR 903.6, 903.7) and
-`gx-web --classic` keeps the 20-life bench table the bench compares against;
-`gx-server --commander` seats the same decks. A person brings a deck with
-`POST /api/table` (17 "Commander at the table"), read by the same
-`table::read_deck`. A lobby's bot seats hold their commanders: `Lobby`
+`gx-server --commander` seats the four decks of `gx-bench::real_cmdr` (one
+commander each, 40 life, CR 903.6, 903.7). A lobby's bot seats hold their commanders: `Lobby`
 carries `bot_commanders` by seat, which `real::commander_lobby` fills and
 `Host::create` seats for a format row with the commander rule only (a
 constructed row starts a plain game); a table that cannot start is released
@@ -33,18 +29,14 @@ at once, not left to age out. A seat kind whose policy pays for no spell
 itself (`Info::needs_autopay`: `native-random`, `native-heuristic`) needs
 the table's automatic payment, asked by one rule
 ([`table::check_autopay`](../../crates/gx-server/src/table.rs)) at table
-build and at the command line `gx-server --seats ...` alike. The browser's
-lobby ([21](21-web-client.md)) starts
-tables beside the default one: a deck by id (built in or imported), one
-person and three bots, each table with its own program linked from the card
-pool, at most `--tables N` of them.
+build and at the command line `gx-server --seats ...` alike.
 
 <details>
 <summary>Full numbers: decisions of the built server, 11 rows</summary>
 
 | Decision | Chosen | Alternatives | Why |
 |---|---|---|---|
-| The program of a table | one program of the whole lowerable release, loaded once per process; decks are card names of it | a program linked per game from its deck lists | `gx-bench::real_cmdr::link` can link one per table from its lists (`Pool::load` once per process, `link` per table, `Linked::check` per deck). `gx-web`'s lobby tables use it; `gx-server`'s tables do not |
+| The program of a table | one program of the whole lowerable release, loaded once per process; decks are card names of it | a program linked per game from its deck lists | `gx-bench::real_cmdr::link` can link one per table from its lists (`Pool::load` once per process, `link` per table, `Linked::check` per deck). The web site's tables use it; `gx-server`'s tables do not |
 | Deck facts | identity, produced colours and land types from each card's faces (`gx-compile::layout::deck_facts`), kinds from its row, the legality word from the release's statuses ([15](15-everything-in.md) "Legality word") | legal in every field | every format row's check (Commander and constructed alike) refuses a card banned or not legal in its field (CR 100.2a), since the census pool holds every card with a legal, restricted or banned status in any tracked paper format |
 | Deck size | at most 100 cards per seat on this server | the format row only | the four-seat store keeps 160 slots per seat; a format with no maximum must not fill them |
 | Bot seats' decks | the server's default decks (the bench's four), by seat | a deck in `create` | a bot makes no deck choice; a person's deck is the one checked |
@@ -254,7 +246,7 @@ is the same entry and needs no new export version.
 | JSON nesting limit | yes, 512 | [`gx-front::json`](../../crates/gx-front/src/json.rs) |
 | a cap on line length | yes, 16 KiB, then close | `net::Limits::line` |
 | a cap on ids per answer | yes: at most the options listed | `host::answer` |
-| a cap on answers per game, games held, a table's wait | yes: 20,000, 64, 256 later tables (counted) | `host::Caps`; `gx-web` takes 20,000 human answers per table too ([`table::ANSWERS`](../../crates/gx-web/src/table.rs)) and frees an idle lobby table after 256 requests to its hub with no use of its own (`serve::IDLE_REQUESTS`, only when the table limit is reached) |
+| a cap on answers per game, games held, a table's wait | yes: 20,000, 64, 256 later tables (counted) | `host::Caps` |
 | rate limits per connection, account and address | no | proposed, at the front door |
 | a bounded queue per seat | yes: past 1,024 waiting lines the seat is cut off and resyncs | `net::Limits::waiting` |
 | the seed and decks never come from a client in a running game | yes: the seed is drawn at start; a deck is card names, checked before the game | `Host::start`, `table::read_deck` |
@@ -309,7 +301,7 @@ record itself must stay whole to replay.
 | Needs engine work | Why | Status |
 |---|---|---|
 | seat view and redaction in the core | spectators and history must use the one visibility rule, not the server's copy of it | built: `gx-view::seat_view` redacts slots and links, `gx-blob::redact` redacts a blob per seat |
-| game creation over the wire | a game from deck lists needs a program holding their cards | built over the whole release's program ([`real.rs`](../../crates/gx-server/src/real.rs)); `gx-web` links one program per lobby table with `gx-bench::real_cmdr::link` |
+| game creation over the wire | a game from deck lists needs a program holding their cards | built over the whole release's program ([`real.rs`](../../crates/gx-server/src/real.rs)); the web site links one program per table with `gx-bench::real_cmdr::link` |
 | formats beyond four seats | the session is typed to `store::n4` | `n8` layout exists ([`store.rs`](../../crates/gx-state/src/store.rs)); planned (D30): the session takes the play layout, two seats under the two-seat build |
 | a WebSocket or binary transport | `deny.toml` allows no crate for it | a bridge process avoids it |
 | leaving the game through a session | concession and timeouts | concession built; the engine withdraws every decision of a left seat, the session answers none for it |

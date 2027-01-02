@@ -35,7 +35,6 @@ CRATE_TEST_SOURCES = [
     "//crates/gx-state:test_sources",
     "//crates/gx-train:test_sources",
     "//crates/gx-view:test_sources",
-    "//crates/gx-web:test_sources",
 ]
 
 # Each crate's `src_files` (`gx_tests`): `gx-core`'s `marks_registry` scan reads
@@ -63,5 +62,4 @@ CRATE_SRC_FILES = [
     "//crates/gx-state:src_files",
     "//crates/gx-train:src_files",
     "//crates/gx-view:src_files",
-    "//crates/gx-web:src_files",
 ]

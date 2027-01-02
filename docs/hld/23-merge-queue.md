@@ -86,7 +86,7 @@ two crossed changes is the signal that the net was needed.
 | Pull request (non-draft, to main, from this repository) | `pr` | `static`, `lint`, `test` over the crates the diff touches and those that depend on them, without `PLAYERS` |
 | Every 2 hours on main (dispatched by the operator's daemon; the cron `41 */2 * * *` is best effort), and by hand from main | none; the run's conclusion is the result | all four groups: `static`, `lint`, `test` (sharded), every crate, empty base; `bench` is one job that says SKIP unless a hand run passes `-f bench=true`. A `schedule` run of a commit whose newest full run was a complete success runs no group and says so (`tools/ci/passed.py`; a red, cancelled, timed-out or partial run never counts, and a failed lookup runs the gate); a hand run, the daemon's dispatch included, always runs |
 | 07:00 UTC on main (dispatched by the operator's daemon; `pins.yml` has no cron), and again on each new head while a failed run holds merging | none; a held row or a failed shard turns the run red and freezes merging | `pins.yml`'s bench: every row (`GX_PINS_BENCH_SHARDS` jobs), the gated rows checked against their pins and the drift reference, the rest re-pinned once by the bot's pull request; and the chained drift: every merge since the ledger's last that changes `play` (up to `GX_DRIFT_SHARDS` jobs) |
-| Push to main | none; no gate runs | `image.yml` (only when `deploy/docker/**` changes) |
+| Push to main | none; no gate runs | nothing |
 
 A draft, a stacked pull request (its base is not main) and a fork run nothing. A new push
 cancels the pull request's run before it. The check tests the pull request's own head, not
@@ -145,7 +145,7 @@ the shards of a group are disjoint and cover it.
 
 | Group | What it runs | In `pr` |
 |---|---|---|
-| `static` | toolchain, spike and layout checks, every Python test, shell, deny, web client | all |
+| `static` | toolchain, spike and layout checks, every Python test, shell, deny | all |
 | `lint` | clippy, fmt, no-std, doctests, ratchet, fixtures | all |
 | `test` | `bazel test`, sharded by crate, a crate heavier than a fair share by its test targets; on main also the targets of `MAIN_ONLY` in `tools/ci/shard.py` (the payment check's full deal) | changed crates and their dependents |
 | `bench` | the gated rows in `tools/bench/gate-rows.json`, `Ir` only (on main: a hand run with `bench=true`) | not run |
@@ -213,9 +213,7 @@ pin and the retry rule, as they run on the `pr` check and the backstop run.
 Python, Node and bazelisk (`tools/toolchain.toml`, version and sha256) once per box into
 `~/.cache/gaussian/tools` (`GX_TOOLS`), links them from `.bin/`, puts them first on `PATH` and
 checks the versions. A workflow step that runs a tool script does the same
-(`eval "$(tools/toolchain.sh env)"`). The `web-client` step builds and tests the reference client
-on that Node; a pass is remembered in the tools cache, so it reruns only when the pin, the overlay
-or Node change.
+(`eval "$(tools/toolchain.sh env)"`).
 
 **Hard steps.** `shell` (pinned shellcheck over `tools/**/*.sh` and `crates/*/lint/*.sh`),
 `python` (`py_compile` and undefined names in `tools/`), `no-alloc` (no `alloc` or `std` in any

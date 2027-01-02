@@ -55,7 +55,7 @@ replayable (determinism, export).
 |---|---|---|---|
 | Encoding | JSON objects, one per line; a version number in every message | a binary frame; the state blob's sections | readable in a terminal and a browser; a seat view of the blob needs the redaction in `gx-blob::redact` (12) |
 | JSON code | the writer is hand-written in `gx-server::json`; the reader is `gx-front::json` | a third-party JSON crate | `deny.toml` allows no JSON crate; `gx-front` needs only `gx-ir`, so sharing its reader makes no cycle |
-| Transport | TCP with JSON lines | WebSocket | `deny.toml` allows no WebSocket crate, and a hand-written WebSocket framing is not worth its risk; the browser client runs over HTTP and Server-Sent Events through `gx-web`, so it needs none |
+| Transport | TCP with JSON lines | WebSocket | `deny.toml` allows no WebSocket crate, and a hand-written WebSocket framing is not worth its risk; the browser client runs over HTTP and Server-Sent Events through a server outside this repository, so it needs none |
 | Option id | the engine's action code (class and operand, [04](04-control-stack.md)) | the option's index in the list | an index changes when the list changes; a code names the same action every time it is listed |
 | Validation | the answer's tag must be the posed decision's, its seat the answering seat, each id listed | trust the client's index | the client sends intents only; a refused answer changes nothing |
 | Declarations | several ids in one answer, all or none; a declaration is a set (CR 508.1, 509.1), so the session sorts the ids before applying them: an attack's into option-list order, a block's by attacker row, then blocker slot, which keeps one menace attacker's blockers adjacent (CR 702.111b) (an id the decision does not list is refused with its name), and the declaration stays open until `done` because another creature could still be added; any other multi-id answer keeps its order. The session copies the store and `derived` first and restores both on any refusal | one id per message only | D16's whole-board form; a bad id half-way must leave no attacker declared |
@@ -449,225 +449,18 @@ From this protocol they need:
    are reused after an object ceases to exist, so the adapter keeps its own
    map from (number, the `move` event that put it there) to its ids.
 
-## Adapter to the reference web client
+## The web server is outside this repository
 
-The pinned reference client with gaussian's overlay ([21](21-web-client.md)) speaks this same
-adapter for a table, and `gx-web` adds the lobby's routes; every table route below is per table
-id and seat token, for the default table and each lobby table alike.
+The browser client and the HTTP server behind it moved out on 12-27, so this repository holds the
+engine and no web code. That server is an adapter: it imports the engine as crates pinned at a
+commit, runs `gx-server` sessions in its own process, and reads only the seat's own lines (`update`,
+`decision`, `over`, and the `view` of a `resync`), so it cannot send a card the seat may not know
+(CR 400.2). It answers through `Session::answer_chain`, `Session::concede` and `Session::mute`, asks for advice
+with `Session::advise`, and searches on a copy from `Session::position`.
 
-![Adapter to the reference web client](img/17-adapter-to-the-reference-web-client.svg)
-
-`gx-web` lets the reference engine's browser client (gorge's `web/`, a
-Svelte page that holds no rules and renders what its server sends) play one
-four-seat session: seat 0 in the browser, the other three seats `gx-server`
-bot policies. It is a translator only. It reads the human seat's own lines
-(`update`, `decision`, `over`, and the `view` of a `resync`), writes them as
-the client's frames and records, and turns the client's answer back into
-option ids that `Session::answer` checks like any seat's answer. No line of
-another seat reaches it, so it cannot send a card the seat may not know
-(CR 400.2); the byte-level check of this page's "Hidden information" row
-still holds underneath.
-
-Transport is plain HTTP/1.1 with Server-Sent Events, so no crate beyond the
-workspace is needed (`deny.toml` unchanged except the new crate's line). One
-thread serves one connection; a request is read under a line cap (8 KiB), a
-header count cap (64), a body cap (64 KiB), a socket read timeout (5 s per
-read) and at most 16 reads for the whole request, so one that trickles in is
-closed within 16 read timeouts with no clock read; at most 64 connections are
-read or answered at once. Over a cap the answer is 431, 413, 408 or 503 and
-nothing reaches the session. The client's built files are served from a
-directory named on the command line and are never kept in this repository.
-
-Every route that reads the seat's view or holds the connection needs the
-seat's token: the event stream, `view`, `events`, `pending` and `intent`
-answer 401 at once without it and hold nothing. An admitted stream
-gives its connection place back and counts under its token instead: at most
-4 per token, a fifth closes the oldest, so a page that reloads never locks
-its seat out. A stream is closed after 4 keep-alives (15 s apart) without a
-subscribe, or 240 in a row without a frame; the client opens a new one. These
-bounds are counts of keep-alives, not a clock (`http::Limits`, tested in
-[`web_bounds.rs`](../../crates/gx-web/tests/web_bounds.rs), each one hit).
-
-An intent is one session transaction (`Session::answer_chain`): a
-declaration's ids and its `done`, or a trigger order's rows, apply all or
-none. The bots then play in slices of 64 answers with the table's lock let
-go between slices, so reads and keep-alives are served meanwhile; no
-decision is pending until they are done, so a second intent is refused, not
-interleaved. The slices end exactly where one whole run ends (tested).
-
-Without `--seed` the game's seed is drawn from the system's random source,
-and the bot seats' seed from a second draw; the host is told the game
-seed, the client only once the game is over (`match_start`'s `seed` is 0
-until then).
-
-### Mapping
-
-<details>
-<summary>Full numbers: every frame, route and field the client uses during one game, and its source in the session</summary>
-
-The client's types are [`protocol.ts`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/web/src/protocol.ts#L27);
-its stream is [`stream.ts`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/web/src/lib/stream.ts#L25)
-(server side [`sse.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/server/host/httpapi/sse.go#L23));
-its routes are [`api.ts`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/web/src/lib/api.ts#L254);
-a seated page applies frames in [`match.svelte.ts`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/web/src/lib/match.svelte.ts#L89).
-
-| Client side | Shape it needs | gaussian source | Status |
-|---|---|---|---|
-| join URL `/t/<table>?seat=0&token=` | seat and bearer token ([`parseSeat`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/web/src/lib/seat.ts#L54)) | the seat token of 17's "Seats and tokens", printed by `gx-web` | mapped |
-| `GET /api/stream?token=` | SSE, event name = frame `t`, data = `Frame` (`v` 1, `t`, `id`, `table`, `match`, `seq`, `body`) | one stream session per connection, only for the seat's token (401 otherwise), 4 per token | mapped |
-| `hello` | `session`, `tables` (`TableInfo`) | the table | mapped |
-| `POST /api/subscribe` | `session`, `table`, `mode` | marks the stream focused; it is then sent `match_start` and `snapshot`. The session id is random and given only in the stream's `hello`; an unknown session, or a table other than the session's own, answers 404 `no_session` without saying which | mapped (focus only) |
-| `match_start` | `seats` (`SeatInfo`), `seed`, `spectator`, `bot_policy` | seat names, bot policy; `seed` is 0 until the game is over, since it orders every library ("Export") | mapped |
-| `snapshot` | `view`, `turn_starts`, `head`, `seats` | the seat view of the latest `resync`; `turn_starts` are the `turn` events' numbers | mapped (the seat's view, never a spectator's) |
-| `event` | `EventBody`: `event` (`seq`, `kind`, `player`, `obj`, `to`, `amount`), `line` | each event of seat 0's `update`, numbered from 1; kinds renamed (`move` to `zone_change`, `seat_leaves` to `player_lost`, ...); priority, pool, chance and moves into a library are left out of the transcript | mapped |
-| `decision` | `DecisionBody`: `player`, `kind`, `prompt` | seat 0's `decision`; each also adds a `decision_ask` event whose number is the `Decision.seq` | mapped |
-| `match_end` | `result`, `winner`, `head` | `over`: `winners` (one seat: `win`; none: `draw`), `halt` gives `aborted`; added `winners`, `losses` (seat and cause) and `seed`, written from the final board | mapped |
-| `POST /api/table`, `POST /api/concede` (token) | not in the client: a new game with an optional deck; a concession | `table::read_deck` and `format::deck::check`; `Session::concede` | added (17 "Commander at the table") |
-| `GET .../matches/1/view?seq&seat&token` | `View`: `viewer`, `visibility`, `turn`, `step`, `phase`, `active`, `priority`, `over`, `winner`, `players` (`PlayerView`), `stack` (`StackView`), `pending`, `decision` | the `view` member: seat rows give life and counts, zones give hand (own only), battlefield by controller, graveyards, exile and command by owner, stack | mapped; a `seq` below the current position is the seat's own view as of that event, rebuilt from the game record (a fed table of the seat, reading its lines only, so a card learned later stays hidden, CR 400.2; no `decision`), outside the hub's lock and one rebuild at a time per server; `seq` below 1 or past the current position is `409 unsupported`, a rebuild that does not reach the event is `500 diverged`; a server whose program cannot be shared keeps no history (`409`) |
-| `PlayerView` Commander fields | `command`, `commanders` (roster), `commander_casts`, `cmd_damage` (by commander object id); `lost_to` added | seat rows `cmdrs`, `cmd_casts`, `cmd_dmg`; objects' `cmdr` (17 "Commander at the table") | mapped |
-| `CardView` | `id`, `name`, `types`, `mana_cost`, `printing.name`, `tapped`, `power`, `toughness`, `printed_pt`, `damage`, `attacking`, `attacking_player`, `blocked_by`, `blocked`, `counters`, `keywords`, `attached_to`, `controller`, `owner`, `summon_sick`, `face_down` | object `o`, `card` (when visible), `own`, `ctl`, `st` bits, `dmg`, `ctr`, `att`, `atk`, `blk`, `blkd`, `pt`, `kw`; `defs` give name, type bits, printed power and toughness, cost | mapped; counters keyed `P1P1`, `M1M1`, `LOYALTY`, a keyword counter by its keyword |
-| `StackView.kind`, `source` | `trigger` for a triggered ability, else `ability` or `spell`; `source` the source's id | `trig`, `src` | mapped; mode labels stay `Mode n` until the card text is a source (#647) |
-| `StackView.targets` | `TargetView`: `obj` or `player`, `is_player` | `tg` | mapped |
-| object ids | stable per object | a number may be used again after an object leaves (CR 400.7): `id = moves of the number * 65536 + number + 1` | mapped |
-| `GET .../events?since&seat&token` | `EventBody[]` from `since` | the adapter's event list | mapped |
-| `GET .../pending?seat&token` | `Decision` or 409 | the posed decision of seat 0 | mapped |
-| `Decision` | `seq`, `player`, `kind`, `prompt`, `source`, `min`, `max`, `options` (`index`, `kind`, `label`, `obj`, `player`, `attacker`, `ability`) | options with stable ids (17 "An option"): `pass`, `keep`, `mulligan`, `play_land`, `turn_face_up`, `suspend`, `foretell`, `plot`, `cast`, `activate` (as `ability`), `mana`, `attack` (as `attacker`, `player` = target seat), `block` (`attacker` from the combat's `attack` events in row order), `choose` (as `player` or `obj` for a target, else `choose`), `order`, `done` | mapped; kinds `priority`, `mulligan`, `attackers`, `blockers`, `target`, `choose`, `modes`, `trigger_order`, `starting_player` |
-| `Decision.mana_payment` | `ManaPaymentWindow`: `card`, `cost` and `owed` (`generic`, `mana`), `pool` | `pay` and the seat row's `pool` | mapped; options `mana` (by source) and `done` (`Pay`) |
-| X, modes and kicker | `choose` with options `x` (`label` `X = n`, `amount`), `kick` (`Do not pay`, `Pay kicker {cost}`, `amount` for multikicker); `modes` with options `mode` | `ask` `x`, `mode` or `kick` (`cost`, optional `multi`), options `choose` `n` | mapped |
-| Yes or no | `choose` with options `no` (`No`) and `yes` (`Yes`) | `topic` `yes_no` (a "you may" or whether to pay, CR 608.2d, 118.12), options `choose` `n` 0 (no) and 1 (yes) | mapped |
-| `POST .../matches/1/intent` (Bearer token) | `Intent`: `seq`, `player`, `choices` (option indexes) | indexes to option ids, one transaction (`Session::answer_chain`, D16): a declaration's ids, then `done` while the engine still poses the declaration; a `trigger_order`'s permutation, one row per decision while the engine still asks; every other kind takes one index | mapped; `payment` and `announce` are not read: a manual payment is the window's own options |
-| `GET /api/tables`, `/api/tables/<t>/matches` | `TableInfo[]`, `MatchInfo[]` | the one table and its one match | mapped |
-| `GET /api/capabilities` | `events`, `engine`, `manual_mana`, `paired_bots` | no draft events, no paired bot; `manual_mana` is true for a `--no-autopay` table | mapped |
-| `rewind`, `POST .../undo` | in-place rewind | none: answers are final in a session | 409, gap; the overlay hides the page's Undo ([21](21-web-client.md) "The client") |
-| `overflow`, `table_halted`, `table_state`, `widget` | lobby and recovery frames | none needed: frames are kept and resent from the stream's cursor | not sent |
-| spectator overview (`mode` `overview`, unseated view) | a whole-table view | a spectator would need its own seat view; the per-seat redaction exists, an unseated view does not | refused (401), the client lives without it |
-| play-vs-bot lobby (`POST /api/games`) | a game from deck lists or a bot tier | one person and three bots at a four-seat Commander table; the server deals the bots' decks | mapped ([21](21-web-client.md) "Lobby API") |
-| draft (`event_state`, `draft_pack`, `pod_progress`, `series_update`), decks, bot tiers, paired-bot advice, review | lobby and draft surfaces | none | 404; the client lives without them |
-| art (`/art/named`, [`images.ts`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/web/src/lib/images.ts#L123)) | a same-origin art lookup | with `--art DIR`, the directory's `index.tsv` names the image (doc 21 "Lobby API"); `/art/token` and every name not in it are 404 | mapped; a 404 draws the placeholder |
-
-</details>
-
-### Board facts, payment and trigger order
-
-![Board facts, payment and trigger order](img/17-board-facts-payment-and-trigger-order.svg)
-
-The adapter copies; the engine computes. Power and toughness are the
-`chars` entry (CR 613.4), so a token with two +1/+1 counters reads two more
-than printed because layer 7c put them there, and `printed_pt` comes from the
-card's definition. Redaction stays in the core seat view: `pt` and `kw` are
-written only for an object the seat knows or a face-down one (CR 708.2), and counters and attachments are
-public (CR 122, 701.3).
-
-A table started with `--no-autopay` pays by hand. Casting goes to the
-engine's mana window (CR 601.2g), a `choose` whose options are the caster's
-mana abilities and, once the pool pays the locked total, `done`. The
-client's `mana_payment` readout is the engine's: `cost` is the frame's total
-and `owed` is `gx-core::mana::owed`, the same exact matching `plan` uses,
-counting the pips no unit covers (zero everywhere exactly when `done` is
-listed). An X (CR 107.3a) is the window before it: options `x` labelled
-`X = n` up to the engine's largest payable X.
-
-A seat with several triggers to put on the stack (CR 603.3b) is asked once:
-`trigger_order` with one option per pending trigger, named by its source, and
-`min = max =` the count. The client's permutation is checked whole; its ids
-then go to the session one decision at a time, each only while the session
-still poses that seat's `trigger_order` listing it (the engine puts the last
-row itself), all in one `Session::answer_chain`: each id is checked like a
-single answer, and a refusal of any restores the session to before the
-first.
-
-Costs: one `chars` pull per decision line and resync (a cache the engine
-pulls anyway; nothing when no session runs), and per listed object a slot
-read, its counter spill chain and one `chars` entry. A decision line reads
-one frame header; a mana window adds one matching over twelve pool cells.
-Nothing runs per event, and a game with no session pays nothing.
-
-### Commander at the table
-
-![Commander at the table](img/17-commander-at-the-table.svg)
-
-`gx-web` seats a four-seat Commander game by default: the four decks of
-`gx-bench::real_cmdr`, one commander each, at 40 life (CR 903.6, 903.7);
-`gx-web --classic` keeps the 20-life bench table. `POST /api/table` with the
-seat's token starts a new game, with the person's deck for seat 0 when the
-body holds `deck` (`main` names or `[name, count]` pairs, `commanders`
-names), else seat 0's built deck. Names come only from the request; an
-unknown name or a failed deck check is refused with its reason as text. A
-stream whose table was replaced is sent `match_start` and `snapshot` again.
-
-The client's `PlayerView` gets `command` (the command zone), `commanders`
-(the roster, each where it is now, CR 903.3), `commander_casts` (parallel to
-the roster, 903.8) and `cmd_damage` (taken, keyed by each commander's object
-id, absent when none, 903.10a), all from the seat rows and objects above. A
-command-zone cast is labelled with its cost and tax and carries `zone`
-`command`. A commander's move offer is a `choose` with `topic` `commander`,
-prompt "commander: move to the command zone?" and options `yes` and `no`.
-
-`POST /api/concede` with the seat's token concedes through
-`Session::concede` (CR 104.3a); the bots play on. A native bot seat reads no wire line, so
-the host mutes it (`Session::mute`): the session writes it no `update` and no `decision`
-while the game runs, and `over` still reaches it. The last frame,
-`match_end`, adds `winners`, `losses` (each losing seat and its cause:
-`life` 704.5a, `commander_damage` 704.6c, `empty_library` 704.5b,
-`conceded`, or `other`) and the seed, shown only now; `PlayerView` adds
-`lost_to`. Causes are read from the seat's own messages: a concession made
-here, then life, then 21 from one commander, then a public `draw` with no
-card.
-
-Cost: no engine path. Per frame sent, each seat row reads four bytes of the
-seat record and 2N bytes of the damage matrix, and each listed object one
-more byte; per cast option one slot read and, from the command zone, one
-seat byte; per decision of topic `state_based` or `replacement`, one frame or
-index read. The demo board's `View` is 3,278 bytes before and after (no
-member is written without a commander); the Commander board's first `View`
-is 5,808 bytes against 3,350 for the classic table, most of it the four
-command-zone objects and their roster copies.
-
-### Cards in the browser
-
-The repository holds no card names or text. A session reads names from the
-gitignored card data at run time (`.cards/oracle-grammar/`) and sends a
-card's definition to a seat only when that seat may see it (this page's
-"Card definitions"); the adapter's names come only from those `defs`, and an
-object in a view is named only when the view writes its `card`. Nothing is
-remembered about a number across views.
-
-### Proof
-
-`crates/gx-web/tests/web_game.rs` drives the adapter over HTTP as the client
-does: stream, subscribe, then view, pending and intent until the game ends
-against three fixed bots (skipping, saying so, without card data). It checks
-every frame and record for the members `protocol.ts` requires, that no view
-names a slot hidden from seat 0 (`Session::hidden_from`, CR 400.2, 708.2),
-and that oversized, unauthorised, stale and path-escaping requests are
-refused. The fixed policy answered from the client's side gives the
-driver's result (seat 3 wins, life -3, -7, -1, 5, 23 turns).
-
-`crates/gx-web/tests/web_cmdr.rs` plays a Commander game over HTTP to its
-end with a scripted person (casts its commander when offered, says yes to
-every commander offer, blocks with its first blocker): 40 life and a
-commander in every command zone at the start, the commander cast, dead,
-returned and cast again with `commander_casts` 2 and `(tax {2})` in the
-listed cost, no other seat's hand in any view, and a last frame with a
-winner and three causes. It then checks 401 on both new routes without the
-token, 400 for 101 names and an unknown name, 413 over 4 KiB, a person's own
-deck accepted, and a concession named `conceded`.
-
-`manual_payment_and_board_facts` plays a real-card game with `--no-autopay`:
-every spell is paid through the window, `Pay` is listed only when `owed` is
-zero, and stack targets and keywords are shown. The real-card release has no
-counters, Auras, X spells or triggers yet, so
-`the_demo_table_shows_counters_attachments_targets_x_and_trigger_order`
-plays `gx-web --demo`'s invented cards (`gx_web::demo`) until the board has
-shown each: power and toughness equal printed plus +1/+1 counters, an Aura's
-`attached_to` naming a permanent on the battlefield, a target on the stack,
-an X announced, and a trigger order answered as one permutation.
-`a_trigger_order_must_be_a_permutation` checks the refusals.
-
-### Gaps
-
-What the client and the adapter do not offer yet is on the
-[issue list](https://github.com/mtg-by-numbers/gaussian/issues).
+It builds against public items of `gx-server`, `gx-bench` (`real_cmdr`), `gx-front`, `gx-compile`,
+`gx-policy`, `gx-encode`, `gx-scenario`, `gx-alloc` and the core crates. An item there with no caller
+in this repository may still have one in it.
 
 ## Worked example: the life of one answer
 
@@ -757,7 +550,7 @@ computed in `view` from the `known` mask, though `gx-view::seat_view` and `gx-bl
 
 | Engine | Where | Approach | Verdict | Evidence |
 |---|---|---|---|---|
-| gorge | [`sse.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/server/host/httpapi/sse.go#L23), [`api.ts`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/web/src/lib/api.ts#L254) | HTTP routes plus one Server-Sent-Events stream per page; the client reads the seat's view and decision by GET and answers by POST with a bearer token | sound for a browser: no WebSocket needed | `gx-web` speaks it ("Adapter to the reference web client") |
+| gorge | [`sse.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/server/host/httpapi/sse.go#L23), [`api.ts`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/web/src/lib/api.ts#L254) | HTTP routes plus one Server-Sent-Events stream per page; the client reads the seat's view and decision by GET and answers by POST with a bearer token | sound for a browser: no WebSocket needed | the web server outside this repository speaks it |
 | Forge | not read for this page | not read | not established | as above |
 | XMage | not read for this page | not read | not established | as above |
 | phase.rs | not read for this page | not read | not established | as above |
@@ -767,7 +560,7 @@ The host protocols have not been compared.
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 9 rows</summary>
+<summary>Full numbers: scenarios, 8 rows</summary>
 
 | Test | Proves |
 |---|---|
@@ -779,7 +572,6 @@ The host protocols have not been compared.
 | export and replay, a whole fixed game and a cut-short random one | the same event hash, answers and result |
 | a whole game rendered by the terminal client | every line fits 100 columns |
 | a declaration's attack and its `done` chained, a bad id after the `done` | all or none across the chain; one record append for the whole chain |
-| the browser adapter's bounds: 70 unauthenticated streams, a seat's fifth stream, idle and unsubscribed streams, a trickled request, a full gate | each bound hit; the seated client is never locked out |
 | the terminal client creates a table, sends a deck list, plays and concedes | the server takes each line; the left seat is asked nothing |
 
 </details>

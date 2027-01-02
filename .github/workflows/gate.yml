@@ -13,7 +13,7 @@
 # pull request and a fork run nothing. Every job has timeout-minutes 10 and runs its group under an
 # inner deadline of 9 minutes that prints a verdict (tools/gate.sh); a job that times out or loses its
 # runner is re-run once by retry.yml, and the status stays pending meanwhile. A push to main runs no
-# gate (pins.yml, pages.yml, autorebase.yml and image.yml have their own push triggers).
+# gate (pins.yml, pages.yml and autorebase.yml have their own push triggers).
 #
 # A scheduled run of a commit that already passed a full run runs no group and says so (tools/ci/passed.py).
 # A scheduled run (every 2 hours, at minute 41; opsd's backstop dispatches one every 2 hours too) and a hand

@@ -42,7 +42,6 @@ All 23 workspace crates follow a strict acyclic dependency graph ([`Cargo.toml`]
 | Edge | `gx-train` | `std` | Bit-reproducible native MLP trainer across thread counts | [22](hld/22-encoders.md) |
 | Edge | `gx-server` | `std` | Seated game tables, hosted bots, wire protocol (`gx-server`) | [17](hld/17-wire-protocol.md) |
 | Edge | `gx-client` | `std` | Terminal client (`gx-play`) and protocol client adapters | [17](hld/17-wire-protocol.md) |
-| Edge | `gx-web` | `std` | HTTP and Server-Sent Events bridge for the browser client | [21](hld/21-web-client.md) |
 | Edge | `gx-scenario` | `std` | Scenario DSL runner, CR ledger (`gx-ledger`), mutant killing | [16](hld/16-scenarios.md) |
 | Edge | `gx-bench` | `std` | Deterministic Callgrind `Ir` benches, `play`, `offers` checker | [14](hld/14-speed-alloc.md) |
 | Edge | `gx-run` | `std` | Paired match harness (`pair`), replay checks, mistake analysis | [26](hld/26-policies.md) |

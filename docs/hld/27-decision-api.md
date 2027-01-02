@@ -35,7 +35,7 @@ needs a translator that knows rules:
 | Shape | Where | One answer is |
 |---|---|---|
 | core steps | `DeclareAttackers` poses `ATTACK(slot, target)` for every candidate at or after a cursor, then `DONE` ([`attack.rs`](../../crates/gx-core/src/control/combat/attack.rs) lines 5 to 13); `DeclareBlockers` poses every `BLOCK(slot, row)` ([`block.rs`](../../crates/gx-core/src/control/combat/block.rs) lines 5 to 10) | one pair, legal by construction |
-| `gx-web` translation | the reference client picks a set of pairs from the first listing; [`ask.rs`](../../crates/gx-web/src/ask.rs) `Pending::answer` (lines 57 to 90) turns indexes into ids; [`posed.rs`](../../crates/gx-server/src/posed.rs) `declaration_order` (lines 57 to 79) sorts them; [`Session::answer_chain`](../../crates/gx-server/src/session.rs) (lines 460 to 512) applies them under one snapshot | a pair set, refused as "option N is not listed" |
+| web client translation | the reference client picks a set of pairs from the first listing; the web site's server turns indexes into ids; [`posed.rs`](../../crates/gx-server/src/posed.rs) `declaration_order` (lines 57 to 79) sorts them; [`Session::answer_chain`](../../crates/gx-server/src/session.rs) (lines 460 to 512) applies them under one snapshot | a pair set, refused as "option N is not listed" |
 | xengine canonical | one creature at a time in ascending ref with a final `NO_ATTACK` or `NO_BLOCK` ([`canon.rs`](../../crates/gx-oracle/src/canon.rs) grain rule 4, lines 127 to 131) | one creature's pair or none |
 
 The third shape re-derives rules outside the engine. The canonical blocker loop re-implements the menace
@@ -444,7 +444,7 @@ Each is one pull request under 750 changed lines, in order; none adds an event k
 | 6 | the declare frames open their undo mark at the first decision always | none | rollback restores the store after an unpayable tax; bench rows unchanged (`--group bench`) |
 | 7 | the block frame observes `DeclareBlocker` in its closing batch, as attacks do | none | a "whenever this blocks" trigger sees every blocker; a mutant that observes per blocker is killed |
 | 8 | `gx-server` codec: `Session::declare` takes one mapping; refusals carry reasons | none | session tests per refusal reason; the attack-trigger mutant still killed |
-| 9 | the `decision` line carries the maps; `gx-web` passes the attack and block options through | none | `web_game.rs`, `web_cmdr.rs` with a menace and a goad board |
+| 9 | the `decision` line carries the maps; the web site's server passes the attack and block options through | none | `web_game.rs`, `web_cmdr.rs` with a menace and a goad board |
 | 10 | damage division as one vector of amounts | none | a trampler over two blockers; default equals the old division |
 | 11 | arrangement and any-number as one answer on the wire | none | scry and surveil as one ordered partition |
 | 12 | the single-question view in `gx-oracle::canon`: groups and substeps; policies answer substeps | none | `botkit` alone equals series; replay equals |

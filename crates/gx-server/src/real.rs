@@ -13,7 +13,7 @@ use gx_bench::real::{self, Missing, Real};
 use gx_bench::real_cmdr;
 
 /// The real-card program and the Commander decks, for callers that reach
-/// them through the server (`gx-web`).
+/// them through the server (the web site).
 pub use gx_bench::real::RealBook;
 pub use gx_bench::real_cmdr::RealCmdr;
 

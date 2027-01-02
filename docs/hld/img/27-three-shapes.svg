@@ -6,7 +6,7 @@
 <rect x="438" y="18" width="404" height="286" rx="10" class="c2b"/><rect x="450" y="10" width="154" height="16" rx="3" class="chip"/><text x="454" y="22" class="s c2t">proposed · one contract</text>
 <rect x="28" y="42" width="164" height="48" rx="6" class="c4n"/><text x="110" y="62" text-anchor="middle" class="b">core frames</text><text x="110" y="78" text-anchor="middle" class="mu">one pair per step</text>
 <path d="M192 66H236" class="ln" marker-end="url(#d27ts-a)"/>
-<rect x="236" y="42" width="164" height="48" rx="6" class="st0"/><text x="318" y="62" text-anchor="middle" class="b">gx-web translation</text><text x="318" y="78" text-anchor="middle" class="mu">pair set, sorted</text>
+<rect x="236" y="42" width="164" height="48" rx="6" class="st0"/><text x="318" y="62" text-anchor="middle" class="b">web translation</text><text x="318" y="78" text-anchor="middle" class="mu">pair set, sorted</text>
 <path d="M110 90V142" class="ln" marker-end="url(#d27ts-a)"/>
 <rect x="28" y="142" width="164" height="48" rx="6" class="st0"/><text x="110" y="162" text-anchor="middle" class="b">xengine canonical</text><text x="110" y="178" text-anchor="middle" class="mu">one creature, NO pick</text>
 <rect x="236" y="142" width="164" height="48" rx="6" class="eng"/><text x="318" y="162" text-anchor="middle" class="b">reference engine</text><text x="318" y="178" text-anchor="middle" class="mu">whole form, Validate</text>

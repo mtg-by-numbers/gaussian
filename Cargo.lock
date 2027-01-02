@@ -299,22 +299,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "gx-web"
-version = "0.0.0"
-dependencies = [
- "gx-alloc",
- "gx-bench",
- "gx-compile",
- "gx-core",
- "gx-front",
- "gx-prog",
- "gx-scenario",
- "gx-server",
- "gx-state",
- "gx-view",
-]
-
-[[package]]
 name = "hashbrown"
 version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
