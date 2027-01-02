@@ -767,7 +767,7 @@ fn held<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     amounts(cx, (&t, part), (rows, b), &mut sum)?;
     b.sum = Some(sum);
-    if part.uncounts() && stays_short(cx, &sum, b) {
+    if part.uncounts() && !sum.met(&b.state) && none_come(cx, &b.seat) {
         return never(b);
     }
     Ok(())
@@ -891,10 +891,10 @@ fn own_counters<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return if mine { Err(Left::Counters) } else { Ok(()) };
     };
     let Some(left) = activate::costs::have(cx, slot, kind).checked_sub(n.into()) else {
-        return if any_row(cx, &b.seat, activate::question::puts_any) {
-            Err(Left::Counters)
-        } else {
+        return if none_come(cx, &b.seat) {
             never(b)
+        } else {
+            Err(Left::Counters)
         };
     };
     if let Some(c) = cell.and_then(|c| b.state.left.get_mut(c)) {
@@ -919,15 +919,14 @@ fn any_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         })
 }
 
-/// Whether the counters that `sum` takes are not there and stay too few: all that the mana does is told, none of it puts
-/// any, and no leaving moves what fits.
-fn stays_short<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Whether no step of `t` can bring counters: all that the mana does is told, none of it puts any, and nothing leaves
+/// with a step that is open.
+fn none_come<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    sum: &Sum,
-    b: &Board,
+    t: &Seat,
 ) -> bool {
-    let moves = |ab: &Ability<'_>| !fixed(ab) || activate::question::puts_any(ab);
-    !sum.met(&b.state) && b.seat.go_open == 0 && !any_row(cx, &b.seat, moves)
+    let brings = |ab: &Ability<'_>| !fixed(ab) || activate::question::puts_any(ab);
+    t.go_open == 0 && !any_row(cx, t, brings)
 }
 
 /// Gives the play a part that nothing pays: counters that are not there and that no mana ability brings (CR 118.3).
