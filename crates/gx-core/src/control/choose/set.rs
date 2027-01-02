@@ -155,6 +155,16 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     dest: u16,
     reg: u8,
 ) -> Result<(), StepError> {
+    copy::<false, J, L, G, C>(cx, at, dest, reg)
+}
+
+/// [`begin`], and with `AGAIN` the copy over a list the frame already holds.
+fn copy<const AGAIN: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    dest: u16,
+    reg: u8,
+) -> Result<(), StepError> {
     let tail = usize::from(dest) + FrameResolve::SIZE;
     if usize::from(reg) >= cx.read(tail + set_tail::K, 1) as usize {
         return Err(StepError::BadFrame(dest));
@@ -164,11 +174,12 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let src = tail + set_tail::SETS + usize::from(reg) * len;
     let dst = usize::from(at) + SET + set_bytes(s);
     for w in (0..len).step_by(8) {
-        let old = cx.read(dst + w, 8);
+        // The frame was pushed zeroed, so a list posed for the first time has nothing to read.
+        let old = if AGAIN { cx.read(dst + w, 8) } else { 0 };
         // A list built again keeps the bit of a card that left the game: nobody is offered it
         // ([`member`]), and what each seat is shown of the question does not move (CR 402.3).
         let v = cx.read(src + w, 8) | departed(cx.g, w * 8, old);
-        // Only a word that differs is written: the frame was pushed zeroed.
+        // Only a word that differs is written.
         if v != old {
             cx.set(dst + w, 8, v)?;
         }
@@ -225,7 +236,7 @@ pub(super) fn again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         return cx.pop();
     }
     super::set_bounds(cx, at, min, max)?;
-    begin(cx, at, dest, reg)?;
+    copy::<true, J, L, G, C>(cx, at, dest, reg)?;
     let regs = crate::control::resolve::load_regs(cx, usize::from(dest));
     crate::exec::choice::leave_out(cx, f, at, (last, f.pc), reg, &regs)?;
     keep_offered_picks(cx, at)?;
