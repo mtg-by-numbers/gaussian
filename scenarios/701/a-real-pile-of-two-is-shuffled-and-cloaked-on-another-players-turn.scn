@@ -1,6 +1,6 @@
 # The instant of two modes on the second player's turn: its caster cloaks a pile of two of their face-up creatures with
 # disguise. One draw gives the order (CR 701.24a); the other player's creature with disguise is not offered, and the
-# cloaked permanents are untapped 2/2 creatures under the caster's control (CR 701.58a).
+# cloaked permanents are untapped 2/2 creatures under the caster's control, with ward (CR 701.58a).
 scenario a-real-pile-of-two-is-shuffled-and-cloaked-on-another-players-turn
 cites 701.24a 701.58a
 source cr-rule 701.24a
@@ -52,6 +52,8 @@ face-down @a
 face-down @b
 stats @a 2 2
 stats @b 2 2
+has-keyword @a ward
+has-keyword @b ward
 controller @a p1
 controller @b p1
 untapped @a

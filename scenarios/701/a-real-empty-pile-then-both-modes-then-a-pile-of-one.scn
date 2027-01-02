@@ -58,7 +58,7 @@ count p1 exile 0
 life p1 40
 
 [actions]
-p1 cast @s2 mode 0 mode 1 mode done target @fd
+p1 cast @s2 mode 0 mode 1 target @fd
 p1 pass
 p2 pass
 p3 pass
@@ -89,6 +89,9 @@ face-down @fd
 stats @a 2 2
 stats @b 2 2
 stats @fd 2 2
+has-keyword @a ward
+has-keyword @b ward
+has-keyword @fd ward
 same-move-batch @a @b
 same-move-batch @b @fd
 known-to @a p1
