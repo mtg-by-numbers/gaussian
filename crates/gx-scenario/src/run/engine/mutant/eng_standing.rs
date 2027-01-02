@@ -107,6 +107,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-angel-does-nothing-for-a-player-who-is-level-with-another"],
     ),
     (
+        M::LeadsWithATie,
+        &["608.2h"],
+        &[
+            "a-real-speed-tie-with-controller",
+            "a-real-speed-tie-with-another-opponent",
+        ],
+    ),
+    (
         M::LastPlayerGains,
         &["608.2h"],
         &[

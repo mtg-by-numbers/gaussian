@@ -1,7 +1,7 @@
 # The target's controller is tied with a third seat, so is not greater than each other player.
 scenario a-real-speed-tie-with-another-opponent
-cites 702.179f
-source cr-rule 702.179f
+cites 608.2h
+source cr-rule 608.2h
 seats 4
 format commander
 tag oracle trigger speed multiplayer

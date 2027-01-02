@@ -1207,10 +1207,6 @@ pub(super) fn leads(
         Measure::Life | Measure::Speed => None,
     };
     let read = |seat: u8, into: u8, t: &mut Text<'_>| match &count {
-        // Wrong compile (scenario mutant, CR 702.179f): every player's speed is read as 1.
-        None if *m == Measure::Speed && crate::toggle::on("speed-is-always-one") => {
-            t.lines.push(format!("LOAD r{into}, #1"));
-        }
         None => t
             .lines
             .push(format!("GET r{into}, r{seat}, #{}", seat_word(m))),

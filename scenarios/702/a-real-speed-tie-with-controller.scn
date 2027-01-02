@@ -1,8 +1,8 @@
 # The caster is tied with the target's controller, so that opponent is not greater than each
 # other player and the speed does not change.
 scenario a-real-speed-tie-with-controller
-cites 702.179f
-source cr-rule 702.179f
+cites 608.2h
+source cr-rule 608.2h
 seats 4
 format commander
 tag oracle trigger speed multiplayer
