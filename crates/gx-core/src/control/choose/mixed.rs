@@ -536,9 +536,10 @@ pub(crate) fn begin_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
 /// (CR 609.7a, 800.4a): the card a departed player's permanent had exiled can come back in the
 /// same step (CR 610.3), and what a departed object named is a choice no more. Picks already made
 /// stay made while their object is still a candidate. Another slot may stand for a token that is
-/// gone ([`super::departed`]), so the marks go with it. A fixed set chosen earlier never grows:
-/// payments ([`is_pay`]), seats-only choices ([`is_seats_only`]) and a set, pile or among choice
-/// keep their list as it was before the departure.
+/// gone ([`super::departed`]), so the marks go with it. A pick among the objects of a set register
+/// reads them from the ops that filled it ([`super::set::again`]). Payments ([`is_pay`]),
+/// seats-only choices ([`is_seats_only`]), a pile and a choice of a card to cast keep their list as
+/// it was before the departure.
 pub(in crate::control) fn again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: crate::control::FrameRef,
@@ -546,6 +547,10 @@ pub(in crate::control) fn again<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     use super::kind;
     let at = usize::from(f.at);
     let ck = byte(cx.g, at + super::CKIND);
+    // A pick within a set keeps its list in the frame's register: the ops that filled it say it again.
+    if ck & 0x0f == kind::SET && ck & super::set::BOOL_REG == 0 {
+        return super::set::again(cx, f.at);
+    }
     if ck & 0x0f != kind::OBJECT || is_pay(cx.g, at) || is_seats_only(cx.g, at) {
         return Ok(());
     }

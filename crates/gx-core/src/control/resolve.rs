@@ -174,20 +174,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ex.pc = f.pc;
     ex.iter = iter;
     ex.aux = aux;
-    ex.sets = has_tail(f).then_some(f.at + FrameResolve::SIZE as u16);
-    // CR 603.3c, 700.2a: `Opcode::Mode` reads this object's chosen mode.
-    ex.stack_obj = o.to_u32();
     // A spell's text goes on after the spell itself has left the stack (CR 608.2m).
     ex.explicit_routine = splice::routine(prog, (fused, fl, routine), spell, !ability);
-    // CR 701.27g, 701.28f (ability timestamp) and CR 603.2c (batch event group).
-    if let Some(si) = si.filter(|_| ability)
-        && let Some(s) = cx.g.regions().slots.get(si)
-    {
-        ex.since = Some(s.timestamp);
-        if triggered && s.choice_at != 0 {
-            ex.group = linked::group_handle(cx.g, si);
-        }
-    }
+    reads_of(&mut ex, cx.g, f, (o, si.filter(|_| ability), triggered));
     let r = ex.run::<J, L, G, C>(cx.g, cx.d, cx.log, &mut *env.chance, &rt, BUDGET);
     // CR 608.2g: the text's controller casts, or the player a `CAST` names.
     let caster = ex.caster.unwrap_or(ctl);
@@ -229,6 +218,88 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         Err(e) => {
             crate::exec::choice::resolve(cx, f, e, &regs, [u64::from(iter), u64::from(aux)], last)
+        }
+    }
+}
+
+/// What `ex` reads of the stack object `o` beside its text: the set registers of frame `f`, its
+/// chosen mode and, for an ability in slot `si`, its time and event group.
+fn reads_of<G: GameStore>(
+    ex: &mut Exec<'_>,
+    g: &mut G,
+    f: FrameRef,
+    (o, si, triggered): (ObjRef, Option<usize>, bool),
+) {
+    ex.sets = has_tail(f).then_some(f.at + FrameResolve::SIZE as u16);
+    // CR 603.3c, 700.2a: `Opcode::Mode` reads this object's chosen mode.
+    ex.stack_obj = o.to_u32();
+    // CR 701.27g, 701.28f (ability timestamp) and CR 603.2c (batch event group).
+    if let Some(si) = si
+        && let Some(s) = g.regions().slots.get(si)
+    {
+        ex.since = Some(s.timestamp);
+        if triggered && s.choice_at != 0 {
+            ex.group = linked::group_handle(g, si);
+        }
+    }
+}
+
+/// Runs the ops from `start` to `end` of the text of frame `f` once more, without moving the frame
+/// on: they fill set registers that a choice open above it reads (CR 610.3, 800.4a). The caller
+/// makes sure that they only read the game. Nothing for a text that is gone. The op the run went to
+/// when it jumped past `end`: the text asks nothing there any more (CR 608.2d).
+pub(crate) fn run_again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (start, end): (u16, u16),
+) -> Result<Option<u16>, StepError> {
+    let at = f.at as usize;
+    let o = ObjRef::from_u32(cx.read(at + OBJ, 4) as u32);
+    let fl = cx.read(at + FLAGS, 1) as u8;
+    let prog = cx.env.derive.prog;
+    let routine = cx.read(at + offset_of!(FrameResolve, routine), 2) as u16;
+    let (si, found, ability, fused) = fused::lookup(cx.g, prog, o, (routine, fl));
+    let Some(spell) = found else {
+        return Ok(None);
+    };
+    let regs = load_regs(cx, at);
+    let ctl = cx.read(at + CTL, 1) as u8;
+    let (ctx, _, triggered) = resolve_ctx(cx.g, prog, (si, o), ability, ctl);
+    let half = splice::half(prog, (fused, fl, routine), spell);
+    let rt = Routine {
+        ops: half.ops.get(..usize::from(end)).unwrap_or(half.ops),
+        consts: half.consts,
+    };
+    let (mut regs, mut pc) = (regs, start);
+    loop {
+        let env = &mut *cx.env;
+        let mut ex = Exec::new(
+            ctx,
+            Work {
+                staged: &mut *env.staged,
+                payload: &mut *env.staging,
+                derive: gx_view::derive::PullCx {
+                    prog: env.derive.prog,
+                    work: gx_view::derive::Work::work(&mut env.derive.work),
+                },
+            },
+        );
+        (ex.regs, ex.pc) = (regs, pc);
+        ex.explicit_routine = splice::routine(prog, (fused, fl, routine), spell, !ability);
+        reads_of(&mut ex, cx.g, f, (o, si.filter(|_| ability), triggered));
+        let r = ex.run::<J, L, G, C>(cx.g, cx.d, cx.log, &mut *env.chance, &rt, BUDGET);
+        match r {
+            // CR 614.17b: what can't be sacrificed leaves the set, and the run goes on.
+            Err(ExecError::Sift { pc: next, reg }) => {
+                (regs, pc) = (ex.regs, next);
+                crate::exec::choice::sift(cx, f, reg)?;
+            }
+            // The run ends where the ops to run do.
+            Err(ExecError::Pc(p)) if p == end => return Ok(None),
+            // A jump to past the question: one candidate is left, so it is taken unasked.
+            Err(ExecError::Pc(p)) if p > end => return Ok(Some(p)),
+            Err(e) => return Err(crate::control::exec_error(e, end)),
+            Ok(_) => return Err(StepError::BadSetup),
         }
     }
 }

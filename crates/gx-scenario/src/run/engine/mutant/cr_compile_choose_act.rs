@@ -73,6 +73,9 @@ group! {
     ExiledCardCopiedPlainly,
     /// "The rest" is only of the objects of the kinds chosen among (wrong, CR 608.2c).
     RestOfTheKindsAlone,
+    /// "The rest" is what each player had when asked, not what they have after every choice (wrong,
+    /// CR 608.2h, 610.3c).
+    EachPickRestBeforeTheChoices,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -241,6 +244,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "each-opponent-keeps-two-graveyard-cards-and-exiles-the-rest",
         ],
     ),
+    (
+        M::EachPickRestBeforeTheChoices,
+        &["608.2h"],
+        &[
+            "a-creature-back-with-a-player-who-had-chosen-is-sacrificed-with-the-rest",
+            "a-creature-back-with-the-chooser-and-not-chosen-is-sacrificed-with-the-rest",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -270,6 +281,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EquipmentLooseByThePut, "gx-front::lower::attach"),
     (M::ExiledCardCopiedPlainly, "gx-front::lower::lanes::m1p_copytok"),
     (M::RestOfTheKindsAlone, "gx-compile::routine::pick"),
+    (M::EachPickRestBeforeTheChoices, "gx-compile::routine::pick"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -300,5 +312,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::EquipmentLooseByThePut => "equipment-loose-by-the-put",
         M::ExiledCardCopiedPlainly => "exiled-card-copied-plainly",
         M::RestOfTheKindsAlone => "rest-of-the-kinds-alone",
+        M::EachPickRestBeforeTheChoices => "each-pick-rest-before-the-choices",
     }
 }

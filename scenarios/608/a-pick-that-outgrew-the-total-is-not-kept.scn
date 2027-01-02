@@ -1,0 +1,77 @@
+# The second player has picked three creatures, one of power 2 that an Aura of the
+# first player holds at -1: together 3. The first player concedes: the Aura leaves
+# (CR 800.4a) and the three are at 6, over the limit of 4, though each fits alone.
+# A player can't choose what is illegal (CR 608.2d), and no one of the three is the
+# one to drop, so every pick is taken back and the choice is made again.
+scenario a-pick-that-outgrew-the-total-is-not-kept
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag concede oracle multiplayer choice
+def "Stand-in Lamp" oracle f90b00f6-36e0-4988-9409-57297483a952
+def "Stand-in Weak" oracle 0006faf6-7a61-426c-9034-579f2cfcfa83
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Stand-in Verdict" oracle 7a3569a0-a55f-40c9-9588-92db35e26567
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p2 battlefield "Stand-in Bear" as @held
+card p1 battlefield "Stand-in Weak" attached @held as @weak
+card p2 battlefield "Stand-in Bear" as @b1
+card p2 battlefield "Stand-in Bear" as @b2
+card p2 battlefield "Stand-in Elf" as @elf
+card p2 hand "Stand-in Verdict" as @verdict
+card p2 battlefield "Stand-in Plains" x 3
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @verdict
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+power @held -1
+decision p2 choose
+offered choose @held
+offered choose @b1
+
+[actions]
+p2 choose @held
+p2 choose @b1
+p2 choose @b2
+
+[expect]
+decision p2 choose
+offered choose @elf
+offered choose done
+
+[actions]
+p1 concede
+
+[expect]
+lost p1
+power @held 2
+decision p2 choose
+offered choose @held
+offered choose @b1
+offered choose @b2
+
+[actions]
+p2 choose @b1
+p2 choose @b2
+
+[expect]
+zone @b1 battlefield
+zone @b2 battlefield
+zone @held graveyard
+zone @elf graveyard

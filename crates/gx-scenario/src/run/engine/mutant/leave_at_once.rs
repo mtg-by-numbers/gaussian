@@ -40,6 +40,14 @@ group! {
     ChoiceListNotBuiltAgain,
     /// A rebuilt list skips the bar on what can't be sacrificed, so a returned barred card is offered (wrong, CR 614.17b, 608.2d).
     ReturnedCardNotPruned,
+    /// A pick among the creatures of a set register keeps the list made before a player left (wrong, CR 610.3, 800.4a).
+    SetListNotBuiltAgain,
+    /// An open choice is read again only when an exile ended with the departure, so a creature that goes back to its owner as a control effect ends is not offered (wrong, CR 800.4a).
+    OpenListWaitsForAnExileReturn,
+    /// A question the text jumps past, once a departure leaves one candidate, is still asked (wrong, CR 608.2d).
+    JumpedPastQuestionIsStillAsked,
+    /// Picks that no longer keep the pick's rule together after a departure are kept (wrong, CR 608.2d).
+    PicksKeptPastTheirRule,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -85,6 +93,16 @@ pub const POINTS: &[(M, &str)] = &[
         "choice-list-not-built-again",
     ),
     (M::ReturnedCardNotPruned, "returned-card-not-pruned"),
+    (M::SetListNotBuiltAgain, "set-list-not-built-again"),
+    (
+        M::OpenListWaitsForAnExileReturn,
+        "open-list-waits-for-an-exile-return",
+    ),
+    (
+        M::JumpedPastQuestionIsStillAsked,
+        "jumped-past-question-is-still-asked",
+    ),
+    (M::PicksKeptPastTheirRule, "picks-kept-past-their-rule"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -224,6 +242,32 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["614.17b"],
         &["a-returned-creature-that-cant-be-sacrificed-stays-off-the-open-choice"],
     ),
+    (
+        M::SetListNotBuiltAgain,
+        &["610.3"],
+        &[
+            "a-total-power-choice-offers-a-card-returned-by-a-departure",
+            "a-total-choice-does-not-offer-a-returned-card-that-no-longer-fits",
+            "a-total-choice-frees-the-share-of-a-pick-that-left-with-its-player",
+            "a-total-choice-keeps-a-pick-made-before-a-departure",
+            "a-total-choice-offers-a-return-when-the-leaver-chose-before",
+        ],
+    ),
+    (
+        M::OpenListWaitsForAnExileReturn,
+        &["800.4a"],
+        &["a-choice-within-a-total-offers-a-creature-that-goes-back-to-the-chooser"],
+    ),
+    (
+        M::JumpedPastQuestionIsStillAsked,
+        &["800.4a"],
+        &["a-choice-of-two-is-not-asked-when-one-left-with-its-owner"],
+    ),
+    (
+        M::PicksKeptPastTheirRule,
+        &["608.2d"],
+        &["a-pick-that-outgrew-the-total-is-not-kept"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -254,4 +298,8 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::ChoiceListNotBuiltAgain, "gx-core::control::choose"),
     (M::ReturnedCardNotPruned, "gx-core::exec::choice::objs"),
+    (M::SetListNotBuiltAgain, "gx-core::control::choose::set"),
+    (M::OpenListWaitsForAnExileReturn, "gx-core::control::leave"),
+    (M::JumpedPastQuestionIsStillAsked, "gx-core::control::choose::set"),
+    (M::PicksKeptPastTheirRule, "gx-core::control::choose::set"),
 ];
