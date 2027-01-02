@@ -455,7 +455,8 @@ The browser client and the HTTP server behind it moved out on 12-27, so this rep
 engine and no web code. That server is an adapter: it imports the engine as crates pinned at a
 commit, runs `gx-server` sessions in its own process, and reads only the seat's own lines (`update`,
 `decision`, `over`, and the `view` of a `resync`), so it cannot send a card the seat may not know
-(CR 400.2). It answers through `Session::answer_chain`, `Session::concede` and `Session::mute`.
+(CR 400.2). It answers through `Session::answer_chain`, `Session::concede` and `Session::mute`, asks for advice
+with `Session::advise`, and searches on a copy from `Session::position`.
 
 It builds against public items of `gx-server`, `gx-bench` (`real_cmdr`), `gx-front`, `gx-compile`,
 `gx-policy`, `gx-encode`, `gx-scenario`, `gx-alloc` and the core crates. An item there with no caller
