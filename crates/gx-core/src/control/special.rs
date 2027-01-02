@@ -420,6 +420,21 @@ fn affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     activate::cost_only::ready_in(cx, (seat, slot), &ab, af.get_or_insert_with(Afford::new))
 }
 
+/// `ab`, the cost of a special action of `seat` for the object in `slot`, with what other objects change in it (CR 601.2f).
+fn priced<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (u8, u16),
+    ab: Ability<'p>,
+) -> Result<Ability<'p>, StepError> {
+    let prog = cx.env.derive.prog;
+    if !prog.has_cost_mods() {
+        return Ok(ab);
+    }
+    cx.pull(ViewId::Chars)?;
+    let v = cx.d.view();
+    Ok(activate::costs::reduce::price(cx.g, &v, prog, at, ab))
+}
+
 /// Copies the current battlefield face-down set into a `SlotWalk`.
 fn face_down_walk<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,

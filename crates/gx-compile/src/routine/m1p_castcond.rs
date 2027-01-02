@@ -70,7 +70,7 @@ pub(crate) fn only_if(k: &Cond, st: &Subtypes, rows: &mut Rows) -> Result<(), Re
     push(prog::Casting::NONE, &while_holds(k), st, rows, why)
 }
 
-/// Appends the optional cost `record` and the condition `k` whose answer is noted beside it as the spell
+/// Appends `record`, an optional cost or one that says nothing, and the condition `k` whose answer is noted beside it as the spell
 /// becomes cast (CR 601.2i): it has nothing to say about whether the cost may be paid.
 pub(crate) fn noted(
     record: prog::Casting,
@@ -183,6 +183,11 @@ fn apart(v: &Value, st: &Subtypes) -> Option<Value> {
                 filter,
             } => super::history::but_source(filter)
                 .map_or_else(|| (**e).clone(), super::history::casts_of),
+            // CR 500.1: what earlier turns came to, a player's own rows as those of this turn are.
+            Expr::Earlier(turns, of) => match apart(&Value::Expr(of.clone()), st)? {
+                Value::Expr(of) => Expr::Earlier(*turns, of),
+                _ => return None,
+            },
             Expr::Watched { .. }
             | Expr::WatchedBy { .. }
             | Expr::TurnHistory(..)

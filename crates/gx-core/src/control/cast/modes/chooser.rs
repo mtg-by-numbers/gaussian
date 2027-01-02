@@ -39,6 +39,25 @@ pub(crate) fn another(prog: &dyn Program, spell: &Spell<'_>) -> bool {
         && !gx_state::mutant::on("mode-chooser-is-controller")
 }
 
+/// How many modes the controller of the spell `o` on the stack chose for it, one chosen twice
+/// counted twice (CR 700.2, 700.2d): none of those another player chose (CR 700.2e).
+pub(crate) fn chosen_by_controller<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    o: gx_state::store::ObjRef,
+) -> Option<u32> {
+    let s = *g.regions().slots.get(usize::from(o.slot))?;
+    let spell = super::super::super::resolve::effect_of(prog, &s)?;
+    // Engine point (wrong, CR 700.2e): the modes that another player chose are counted too.
+    if another(prog, &spell) && !gx_state::mutant::on("modes-of-another-chooser-counted") {
+        return Some(0);
+    }
+    let n = super::super::mode_of(g, o).count_ones();
+    // Engine point (wrong, CR 700.2d): one mode, however many were chosen.
+    let one = gx_state::mutant::on("modes-chosen-is-one");
+    Some(if one { n.min(1) } else { n })
+}
+
 /// Who acts now (CR 700.2e): the controller `seat` when the spell has no
 /// other chooser or no other player is left; the one other player; or, with
 /// several, the seat the controller picked, else the pick is pending.

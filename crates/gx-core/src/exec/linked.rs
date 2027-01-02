@@ -19,7 +19,7 @@
 //!
 //! This file is declared by `route.rs` with `#[path]`, so `super` is `route`.
 
-use gx_prog::chosen::given;
+use gx_prog::chosen::{Question, given};
 use gx_prog::op::{Ctx, Opcode};
 use gx_state::event::emit::LINK_APPEND;
 use gx_state::event::{EmitStore, Event, EventKind as K};
@@ -30,7 +30,7 @@ use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::zone;
 use gx_view::ce::linked::{
     Asker, COPIED, cards, is_tie, old_tag_fits, origin_now, origin_of, owner_in_place,
-    tagged_in_exile,
+    tagged_in_place,
 };
 use gx_view::chars::chosen::Choices;
 use gx_view::chars::pairs::Cells;
@@ -44,7 +44,7 @@ use super::At;
 /// 12 bits wide ([`crate::trigger::link::tag`]).
 const MEMBER_WORDS: usize = 4096 / 64;
 /// Whether nothing can read the link `rec` any more, `named` telling whether something that
-/// waits names an object of a tag: the card has left exile, or the token the battlefield (CR 400.7), or the object that exiled or created it is
+/// waits names an object of a tag: the card has left exile, or the token or the chosen object the battlefield (CR 400.7), or the object that exiled, created or chose it is
 /// gone and nothing waits that still asks for the cards exiled with it (CR 113.7a, 607.2a).
 pub(crate) fn is_over(
     cells: Cells<'_>,
@@ -58,7 +58,7 @@ pub(crate) fn is_over(
     // The tag of the exiler, and whether it is still that object.
     let (by, here) = if owner_in_place(cells, rec).is_some() {
         (rec.value, live(rec.value & 0x0FFF, rec.value >> 12))
-    } else if tagged_in_exile(cells, rec).is_some() {
+    } else if tagged_in_place(cells, rec).is_some() {
         let o = ObjRef::from_u32(rec.owner);
         let here = gx_state::store::resolve(cells.0, o).is_some();
         (crate::trigger::link::tag(rec.owner), here)
@@ -75,7 +75,7 @@ pub(crate) fn origin_is_over(cells: Cells<'_>, rec: &LinkedAbilityRecord) -> boo
     let o = ObjRef::from_u32(rec.owner);
     let at = gx_state::store::resolve(slots, o).and_then(|si| slots.get(usize::from(si)));
     let of_it = |l: &LinkedAbilityRecord| {
-        let card = owner_in_place(cells, l).or_else(|| tagged_in_exile(cells, l));
+        let card = owner_in_place(cells, l).or_else(|| tagged_in_place(cells, l));
         is_tie(l.link) && card == Some(o)
     };
     !at.is_some_and(|s| {
@@ -153,7 +153,12 @@ impl Exec<'_> {
         let op = Opcode::Designate;
         let bad = ExecError::Operand { pc, op };
         let row = gx_prog::chosen::row(kind).ok_or(bad)?;
-        let v = u16::try_from(v).map_err(|_| bad)?;
+        let v = match row.ask {
+            // Nothing was chosen (CR 609.3).
+            Question::Object if v == 0 => return Ok(()),
+            Question::Object => crate::trigger::link::tag(v),
+            _ => u16::try_from(v).map_err(|_| bad)?,
+        };
         let Some(si) = live_existing(g, obj) else {
             return Ok(());
         };

@@ -1,0 +1,65 @@
+# Four seats. p1 doubles the 499 counters of a real artifact: they become 998 and nothing happens.
+# Two more counters make a thousand: the state trigger pends once (CR 603.8), and another counter while it waits makes
+# no second one. As it resolves p1 sacrifices the artifact and each opponent loses a thousand life, so p1 wins.
+scenario a-real-artifact-of-a-thousand-counters-is-sacrificed-and-each-opponent-loses-a-thousand
+cites 603.8
+source cr-rule 603.8
+seats 4
+format commander
+tag trigger state counters oracle multiplayer
+def "Day Stone" oracle 1f250443-8d5e-46c9-920e-8e9373780e32
+def "Tall Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Day Stone" counter time 499 as @s
+card p1 battlefield "Tall Wood" as @l1
+card p1 battlefield "Tall Wood" as @l2
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @l1
+p1 activate @l2
+p1 activate @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+counter @s time 998
+events TriggerPend 0
+
+[actions]
+p1 op ADD_COUNTERS @s time 2
+p1 pass
+
+[expect]
+counter @s time 1000
+events TriggerPend 1
+stack 1
+
+[actions]
+p2 op ADD_COUNTERS @s time 1
+p2 pass
+
+[expect]
+events TriggerPend 1
+stack 1
+
+[actions]
+p3 pass
+p4 pass
+
+[expect]
+zone @s graveyard
+life p1 40
+life p2 -960
+life p3 -960
+life p4 -960
+winner p1

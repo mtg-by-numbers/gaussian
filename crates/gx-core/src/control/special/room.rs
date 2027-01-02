@@ -108,12 +108,14 @@ pub(in crate::control) fn cost_ability<
 ) -> Option<Ability<'p>> {
     let src = super::frame_source(cx, f);
     let si = gx_state::store::resolve(cx.g.regions().slots, src)?;
-    let own = cx.g.regions().slots.get(usize::from(si))?.card;
+    let s = cx.g.regions().slots.get(usize::from(si))?;
+    let (own, seat) = (s.card, s.controller());
     // Asked again as an answer comes in, when nothing was listed first: the characteristics may be
     // none yet, in a game just loaded.
     cx.pull(ViewId::Chars).ok()?;
     let card = crate::exec::faces::door::card_of(&cx.d.view(), usize::from(si), own);
-    ability_of(cx.env.derive.prog, card, u8::from(key == COST_KEY_DOOR.1))
+    let ab = ability_of(cx.env.derive.prog, card, u8::from(key == COST_KEY_DOOR.1))?;
+    super::priced(cx, (seat, si), ab).ok()
 }
 
 /// Whether `seat` is offered an unlock at this moment, whichever permanent:
@@ -168,7 +170,9 @@ fn now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if prog.face(card, door + 1).no_cost {
         return Ok(false);
     }
-    affordable(cx, (seat, COST_KEY_DOOR.0), (slot, half.cost, &[]), pot)
+    let ab = super::ability_for(half.cost, COST_KEY_DOOR.0, &[], false);
+    let cost = super::priced(cx, (seat, slot), ab)?.cost;
+    affordable(cx, (seat, COST_KEY_DOOR.0), (slot, cost, &[]), pot)
 }
 
 /// Whether a permanent of status `status` has halves to unlock: a phased-out

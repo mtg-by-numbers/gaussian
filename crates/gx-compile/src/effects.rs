@@ -696,6 +696,16 @@ pub(crate) fn table_with(
         if let Effect::Amass { subtype, .. } = e {
             t.push(parts(&amass_type(subtype), None, st, granted)?);
         }
+        // CR 610.3: the row of the event until which `e` exiles, named as a delayed trigger's is.
+        let at = b.effects.iter().position(|x| std::ptr::eq(x, e));
+        if let Some(ev) = at.and_then(|k| crate::routine::until::heard(b, k)) {
+            let row = crate::layout::granted::returning(&ev, st, granted)?;
+            t.push(
+                row.into_iter()
+                    .map(|op| EffectPart::new(op, false))
+                    .collect(),
+            );
+        }
         // CR 603.7a: a delayed trigger's row, compiled onto the card's list of
         // unprinted rows; the part names it for `DELAY` (never applied).
         if let Effect::DelayedTrigger(d) = e {

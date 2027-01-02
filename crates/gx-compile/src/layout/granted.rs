@@ -594,6 +594,25 @@ pub(crate) fn compile_held(
     }
 }
 
+/// Compiles onto `list` the row that returns an exiled object right after `event` (CR 610.3): no
+/// ability, but an event to hear and the op that the engine runs (`routine::until`): the object in
+/// `ctx.event_a` comes back under its owner's control (CR 610.3c).
+pub(crate) fn returning(
+    event: &gx_ir::ability::TriggerEvent,
+    st: &Subtypes,
+    list: &mut Vec<Granted>,
+) -> Result<Vec<Op>, Refusal> {
+    let owner = crate::routine::m1p::delayed::PUT_OWNER;
+    let back = format!("PUT_ONTO_BATTLEFIELD ctx.event_a, ctx.controller, #{owner}");
+    let mut row = trigger_row(event, &Body::default(), st)?;
+    (row.ops, row.regs) = (crate::routine::assemble_text(&back)?, 1);
+    // Test-only wrong compile (CR 610.3): whichever player the event is of, it ends the exile.
+    if crate::toggle::on("until-monarch-any-seat") {
+        row.seat = gx_prog::spell::seat::ANY;
+    }
+    grant_keyword_trigger(row, list)
+}
+
 /// Whether an effect table holds no part.
 fn bare(t: &Table) -> bool {
     t.iter().all(Vec::is_empty)

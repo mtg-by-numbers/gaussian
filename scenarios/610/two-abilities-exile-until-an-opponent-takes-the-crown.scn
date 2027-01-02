@@ -1,0 +1,71 @@
+# Four seats. A creature (Oracle id 180eda7c-fca2-403b-85cd-8ffebaf9f408)
+# enters: its controller becomes the monarch, and an opponent's creature
+# (Oracle id 52e439d0-a263-4d53-9ae3-fa1f8aa8293e) is exiled until an
+# opponent of that controller becomes the monarch (CR 610.3, 610.3c, 726.1).
+scenario two-abilities-exile-until-an-opponent-takes-the-crown
+cites 610.3 610.3c 726.1
+source cr-rule 610.3
+seats 4
+format commander
+tag exile return delayed oracle multiplayer
+def "Stand-in Jailer" oracle 180eda7c-fca2-403b-85cd-8ffebaf9f408
+def "Stand-in Pup" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+
+[setup]
+card p1 hand "Stand-in Jailer" as @jailer
+card p2 battlefield "Stand-in Pup" as @pup
+mana p1 {2}{W}{W}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @jailer
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @jailer battlefield
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @pup
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+monarch p1
+zone @pup exile
+count p2 battlefield 0
+count p1 stack 0
+
+[actions]
+p1 op DESIGNATE p2 monarch 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events Designate 2
+monarch p2
+controller @pup p2
+zone @pup battlefield
+stack 0

@@ -1,10 +1,12 @@
 //! Steps that the records do not hold, made by somebody who knows them: the table without its marks.
 
+use std::hash::{Hash, Hasher};
+
 use gx_core::payment::board::Board;
 use gx_core::payment::search::{
     Answer, Ask, Move, Next, Plan, Told, Use, search_next, search_real,
 };
-use gx_core::payment::table::{Made, Plain, Real, State, flag, how};
+use gx_core::payment::table::{Made, Plain, Real, State, Step, flag, how};
 use gx_state::event::mana;
 
 use super::deal::{Deck, Table};
@@ -55,6 +57,8 @@ fn marked(t: &Table, m: Marks) -> Table {
 struct Rules {
     at: Vec<(Table, Marks, u32)>,
     made: u32,
+    /// Whether the search may remember its boards.
+    remembers: bool,
 }
 
 impl Rules {
@@ -132,6 +136,25 @@ impl Real for Rules {
     fn back(&mut self) {
         self.at.pop();
     }
+
+    /// The whole table: what the board leaves open is known here.
+    fn mark(&mut self) -> u64 {
+        if !self.remembers {
+            return 0;
+        }
+        let (t, m, first) = &self.at[self.at.len() - 1];
+        let mut h = std::hash::DefaultHasher::new();
+        format!("{t:?} {m:?} {first}").hash(&mut h);
+        h.finish().max(1)
+    }
+
+    /// Its steps make mana in numbers of their own, and each kind of plain mana may have sources.
+    fn last(&self) -> Step {
+        Step {
+            fixed: true,
+            ..Step::UNKNOWN
+        }
+    }
 }
 
 /// What was said, how many real steps were made and stand, and what is wrong with the plan.
@@ -144,9 +167,15 @@ pub struct Said {
 
 /// The answer for `t` with `m` left out of its records.
 pub fn ask(t: &Table, m: Marks) -> Said {
+    ask_as(t, m, true)
+}
+
+/// [`ask`]; `remembers`: whether the search may remember the boards that do not pay.
+pub fn ask_as(t: &Table, m: Marks, remembers: bool) -> Said {
     let mut rules = Rules {
         at: vec![(t.clone(), m, t.state.field)],
         made: 0,
+        remembers,
     };
     let (seen, mut plan) = (marked(t, m), Plan::EMPTY);
     let play = seen.play();
@@ -172,6 +201,7 @@ pub fn ask_next(t: &Table, m: Marks, begun: &[u64], fresh: bool) -> (Told, u32) 
     let mut rules = Rules {
         at: vec![(t.clone(), m, t.state.field)],
         made: 0,
+        remembers: true,
     };
     let seen = marked(t, m);
     let next = Next {

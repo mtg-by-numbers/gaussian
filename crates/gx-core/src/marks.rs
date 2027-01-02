@@ -91,6 +91,9 @@ pub mod link {
     pub const CHOSEN_CARD_TYPE: u16 = gx_prog::chosen::link(gx_prog::chosen::kind::CARD_TYPE);
     /// Odd or even, chosen as a permanent enters (CR 607.2d); object lifetime.
     pub const CHOSEN_PARITY: u16 = gx_prog::chosen::link(gx_prog::chosen::kind::PARITY);
+    /// The tag of the object that its source chose and keeps (CR 607.2d), until that object leaves the
+    /// battlefield (CR 400.7).
+    pub const CHOSEN_OBJECT: u16 = gx_prog::chosen::link(gx_prog::chosen::kind::OBJECT);
     /// Id on a spell on the stack holding how many +1/+1 counters effects had it enter with, over
     /// all of them (CR 614.1c, 614.12); read as it enters. An object-lifetime mark (CR 400.7).
     pub const ENTERS_WITH_PLUS: u16 = gx_prog::enter::ENTERS_WITH[0].link;
@@ -607,6 +610,7 @@ pub mod link {
         (CHOSEN_NUMBER, "CHOSEN_NUMBER"),
         (CHOSEN_CARD_TYPE, "CHOSEN_CARD_TYPE"),
         (CHOSEN_PARITY, "CHOSEN_PARITY"),
+        (CHOSEN_OBJECT, "CHOSEN_OBJECT"),
         (MADE_UNLINKED, "MADE_UNLINKED"),
         (RING_LEVEL, "RING_LEVEL (retired)"),
         (DAMAGE_SEAT, "DAMAGE_SEAT"),
@@ -852,6 +856,7 @@ pub mod link {
         (PAID_OBJECT, PAID_OBJECT),
         (PAIRED, PAIRED),
         (CREATED_WITH, CREATED_WITH),
+        (CHOSEN_OBJECT, CHOSEN_OBJECT),
         (PILE_FIRST, PILE_FIRST),
         (LINK_ORIGIN, LINK_ORIGIN),
         (RESOLVED_ORIGIN, RESOLVED_ORIGIN),

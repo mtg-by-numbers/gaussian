@@ -593,6 +593,7 @@ fn lower_face_in(f: &FaceRec) -> Result<Face, Refusal> {
         Err(e) => return Err(e),
     };
     players::chosen::check_face(abs)?;
+    players::chosen::keep_object(&mut card.abilities, abs)?;
     if one_shot
         && !card
             .abilities
@@ -606,6 +607,14 @@ fn lower_face_in(f: &FaceRec) -> Result<Face, Refusal> {
     }
     if let Some(bits) = faces::indicator_bits(&f.card)? {
         card.abilities.push(Ability::ColourIndicator(bits));
+    }
+    // CR 601.2i: what is noted beside no cost.
+    if let (false, Some(k)) = (
+        lanes::paid_cast::has_additional(),
+        casting::as_cast::noted(),
+    ) {
+        let note = gx_ir::casting::Casting::Noted(Box::new(k));
+        card.abilities.push(Ability::Casting(Box::new(note)));
     }
     intrinsic(&mut card);
     lanes::m1p_loyalty::intrinsic(&mut card, &f.card)?;

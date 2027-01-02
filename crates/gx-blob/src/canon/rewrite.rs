@@ -63,6 +63,9 @@ const PAIRED_LINK: u16 = 0x7FA8;
 /// `gx_core::marks::link::CREATED_WITH`: the row of a token holds the tag of what created it (CR 607.2c).
 const CREATED_WITH_LINK: u16 = 0x7FC4;
 
+/// `gx_core::marks::link::CHOSEN_OBJECT`: the tag of the object a source chose and keeps (CR 607.2d).
+const CHOSEN_OBJECT_LINK: u16 = 0x7FCA;
+
 /// `gx_core::marks::link::PILE_FIRST`: each row holds the tag of the first card of
 /// the melded permanent its owner left as part of (CR 713.8c).
 const PILE_FIRST_LINK: u16 = 0x7F85;
@@ -116,6 +119,7 @@ pub const fn is_tag_valued_link(link: u16) -> bool {
         || link == PAID_OBJECT_LINK
         || link == PAIRED_LINK
         || link == CREATED_WITH_LINK
+        || link == CHOSEN_OBJECT_LINK
         || link == PILE_FIRST_LINK
         || link == ORIGIN_LINKS[0]
         || link == ORIGIN_LINKS[1]

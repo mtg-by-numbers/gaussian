@@ -17,11 +17,19 @@ use gx_ir::casting::Pips;
 use gx_ir::costred::{CostMod, Priced, Scale};
 use gx_ir::filter::Filter;
 
-/// The `ActivationCost` rule of the change `c`, or its `KeywordCost` rule about plot.
+/// The `ActivationCost` rule of the change `c`, or its `KeywordCost` rule about a special action.
 pub(super) fn rule(c: &Value) -> Option<&Value> {
     let (k, rule) = only(args(c)).filter(|_| kind(c) == Some("PlayerRule"))?;
-    let plot = || k == "KeywordCost" && rule.get("keyword").and_then(Value::str) == Some("Plot");
-    (k == "ActivationCost" || plot()).then_some(rule)
+    (k == "ActivationCost" || k == "KeywordCost" && special(rule).is_some()).then_some(rule)
+}
+
+/// The special action whose cost the `KeywordCost` rule `rule` is about (CR 116.2k, 116.2m).
+fn special(rule: &Value) -> Option<AbilitySort> {
+    match rule.get("keyword")?.str()? {
+        "Plot" => Some(AbilitySort::Plot),
+        "Unlock" => Some(AbilitySort::Unlock),
+        _ => None,
+    }
 }
 
 /// What an `ActivationCost` is about, read term by term.
@@ -147,8 +155,9 @@ fn floor_of(rule: &Value) -> Result<u8, Refusal> {
         .ok_or_else(|| shape("ability cost floor"))
 }
 
-/// What a `KeywordCost` rule about plot is about: each card plotted from a hand (CR 702.170a).
-fn plotting(rule: &Value) -> Result<Which, Refusal> {
+/// What a `KeywordCost` rule about a special action is about: each card plotted from a hand (CR 702.170a), each
+/// door unlocked (CR 709.5e).
+fn acting(rule: &Value) -> Result<Which, Refusal> {
     let keys = ["cards", "change", "first_each_turn", "keyword", "per"];
     crate::lower::statics::check_keys(rule, &keys)?;
     let any = rule.get("cards").and_then(kind) == Some("Any");
@@ -157,7 +166,7 @@ fn plotting(rule: &Value) -> Result<Which, Refusal> {
         return Err(shape("keyword cost"));
     }
     Ok(Which {
-        sort: Some(AbilitySort::Plot),
+        sort: special(rule),
         ..Which::default()
     })
 }
@@ -165,7 +174,7 @@ fn plotting(rule: &Value) -> Result<Which, Refusal> {
 /// The ability of the one rule `rule` about the players `affected`.
 pub(super) fn lower(rule: &Value, affected: &Value) -> Result<Ability, Refusal> {
     let of = if rule.get("keyword").is_some() {
-        plotting(rule)?
+        acting(rule)?
     } else {
         crate::lower::statics::check_keys(rule, &["abilities", "change", "floor"])?;
         which(rule.get("abilities").unwrap_or(&Value::Null))?

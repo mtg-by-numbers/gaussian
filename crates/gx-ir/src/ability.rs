@@ -358,6 +358,8 @@ pub enum AbilitySort {
     Ninjutsu,
     /// Plotting a card from a hand, a special action and no ability (CR 116.2k, 702.170a): named by a cost change alone.
     Plot,
+    /// Unlocking a door, a special action as well (CR 116.2m, 709.5e): named by a cost change alone.
+    Unlock,
 }
 
 /// What a player would do that [`Repl::Deed`] replaces.
@@ -1020,6 +1022,13 @@ pub enum Waits {
 }
 
 impl TriggerEvent {
+    /// "This leaves the battlefield", of the ability's own source (CR 603.6c, 610.3).
+    pub const fn source_leaves() -> Self {
+        Self::Leaves(crate::filter::Filter::SameObject(
+            crate::filter::ObjRef::Source,
+        ))
+    }
+
     /// Whether "that player" of the event is the player attacked (CR 508.3a, 508.3b, 508.3e): an
     /// attack on a player it names, and not only "a creature attacks", whose player is the
     /// attacker's controller.

@@ -49,10 +49,13 @@ fn bears_name(a: &Atom, c: &Candidate, cx: &FilterCx) -> (i16, i16) {
 }
 
 /// Whether the candidate has the quality the source chose (CR 607.2d): a card type, or an odd or
-/// even mana value, 0 being even (CR 202.3). With none chosen it has none.
+/// even mana value, 0 being even (CR 202.3); or whether it is the chosen object, and not a later one in its
+/// slot (CR 400.7). With none chosen it has none.
 fn has_chosen(a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
     if a.value == i16::from(atom::quality::PARITY) {
         cx.chosen_parity == c.mana_value & 1
+    } else if a.value == i16::from(atom::quality::OBJECT) {
+        c.obj != 0 && cx.chosen_object == Some(crate::chosen::tag(c.obj))
     } else {
         ((c.sig >> sig::TYPES) as u16)
             .checked_shr(u32::from(cx.chosen_card_type))

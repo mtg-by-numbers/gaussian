@@ -195,6 +195,9 @@ pub mod prop {
     /// The counters a station cost puts on its permanent (CR 702.184a, 702.184c): the tapped creature's
     /// toughness where a static rule makes it station by toughness, else its power.
     pub const STATION_POWER: u8 = 45;
+    /// How many modes the controller of the spell on the stack chose for it, one chosen twice counted
+    /// twice (CR 700.2, 700.2d): 0 when another player chose them (CR 700.2e).
+    pub const MODES_CHOSEN: u8 = 46;
     /// Flag bit in `GET`'s operand high byte (`c >> 8`): read the member's
     /// last-known image captured by `MOVE_SET` (cause bit 8) for set register
     /// `(c >> 8) & 0x7F` (CR 608.2h, 400.7j).

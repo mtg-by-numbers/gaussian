@@ -629,7 +629,7 @@ fn a_wrong_held_key_is_an_operand_error() {
     );
 
     // PROGRAM bit combined with a filter bit it does not know is also an operand error.
-    let bad_flt = delayed::PROGRAM | 8;
+    let bad_flt = delayed::PROGRAM | 16;
     let key = delayed::held(0) | delayed::ONCE;
     let asm_flt = format!("DELAY #0, #{bad_flt}, #{key}\nRET");
     assert_eq!(

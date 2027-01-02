@@ -246,7 +246,7 @@ pub(in crate::lower) fn with_additional<T>(
     let own = Own {
         at: sole,
         shows_one: cost.is_some_and(shows_one),
-        noted: added.and_then(|a| as_cast::asked(abs, a)),
+        noted: as_cast::asked(abs, added),
     };
     let prev = OWN.with(|o| o.replace(own));
     let out = with_cost(cost.unwrap_or(&Value::Null), f);

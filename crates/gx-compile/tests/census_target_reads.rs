@@ -407,6 +407,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::ManaSpent(o, _)
             | Expr::ManaSpentFrom(o, _)
             | Expr::ManaSpentColours(o)
+            | Expr::ModesChosen(o)
             | Expr::ManaSpentMaxColour(o) => {
                 obj_ref(*o, seen);
                 if let ObjRef::Target(i) = *o {
@@ -973,10 +974,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         }
         Effect::Reflexive { body, .. } => effects(&body.effects, seen),
         Effect::PutFromHand { filter: f, .. } => filter(f, seen),
-        Effect::ReturnAfter { objects, until } => {
-            obj_set(objects, seen);
-            obj_ref(*until, seen);
-        }
+        Effect::ReturnAfter { objects, .. } => obj_set(objects, seen),
         // CR 701.34a, 701.36a: proliferate and populate read no target; their
         // player is the ability's controller.
         Effect::Proliferate(_) | Effect::Populate(_) => {}

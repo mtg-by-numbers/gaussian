@@ -37,6 +37,8 @@ group! {
     /// "If you revealed one or controlled one as you cast this spell" asks for the card shown alone
     /// (wrong, CR 601.2i).
     AsCastPairAsksTheCostAlone,
+    /// Whether a spell is the first its player cast this game is counted as it resolves (wrong, CR 601.2i).
+    FirstOfGameCountedLate,
     /// What was controlled as a spell became cast is not kept (wrong, CR 601.2i, 608.2h).
     AsCastNotNoted,
     /// A copy of a spell has what was controlled as the original was cast (wrong, CR 707.10).
@@ -171,6 +173,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::FirstOfGameCountedLate,
+        &["608.2i"],
+        &["a-real-spell-is-the-first-its-player-cast-this-game"],
+    ),
+    (
         M::AsCastNotNoted,
         &["608.2h", "603.4", "707.10"],
         &[
@@ -234,6 +241,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FlashWhileIsAlways, "gx-front::lower::casting::when"),
     (M::OwnFlashNotOnTheStack, "gx-bench::real::statics"),
     (M::AsCastPairAsksTheCostAlone, "gx-front::lower::casting::as_cast"),
+    (M::FirstOfGameCountedLate, "gx-front::lower::casting::as_cast"),
     (M::AsCastNotNoted, "gx-core::control::cast::noted"),
     (M::CopyKeepsTheNote, "gx-core::control::cast::noted"),
     (M::UncounterableWhateverTheCondition, "gx-front::lower::cycling"),
@@ -264,6 +272,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::FlashWhileIsAlways => Some("flash-while-is-always"),
         M::OwnFlashNotOnTheStack => Some("own-flash-not-on-the-stack"),
         M::AsCastPairAsksTheCostAlone => Some("as-cast-pair-asks-the-cost-alone"),
+        M::FirstOfGameCountedLate => Some("first-of-the-game-counted-as-it-resolves"),
         M::UncounterableWhateverTheCondition => Some("uncounterable-whatever-the-condition"),
     }
 }

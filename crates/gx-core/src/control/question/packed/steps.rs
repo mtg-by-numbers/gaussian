@@ -17,12 +17,12 @@ use super::window::{Begun, Under, begun, rows_under};
 use super::*;
 use crate::control::cast::{convoke, delve};
 use crate::control::real::{self, Went};
-use crate::control::{Ask as Asks, Flow, activate::unit_pick, spend, stall};
+use crate::control::{Ask as Asks, Flow, activate::unit_pick, loops, spend, stall};
 use crate::legal::{self, Sink, arg_of, class, class_of, code};
 use crate::payment::search::{
     Answer, Ask, LEVELS, Move, Next, Plan, Told, Use as Spends, Why, search_next, search_real,
 };
-use crate::payment::table::{Made, Real};
+use crate::payment::table::{Made, Real, Step};
 
 /// Entries of a list that are read.
 const LIST: usize = 64;
@@ -382,6 +382,10 @@ struct Steps<'c, 'a, 'e, 'u, J, L: ?Sized, G: GameStore, C> {
     at: usize,
     /// How many ways each open step has, as far as they are known: that of the way `at` at `at`.
     ways: [u32; 1 + LEVELS as usize],
+    /// Whether each open step is [`Step::fixed`].
+    fixed: [bool; 1 + LEVELS as usize],
+    /// What was seen of the open step that was made last.
+    open: Open,
     stands: Option<Guard>,
     /// Whether the game is at the end of the way `at`, and not where a later try left it.
     there: bool,
@@ -425,6 +429,8 @@ impl<'c, 'a, 'e: 'u, 'u, J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
             way: [Log::start(b, out); 1 + LEVELS as usize],
             at: 0,
             ways: [0; 1 + LEVELS as usize],
+            fixed: [false; 1 + LEVELS as usize],
+            open: Open::default(),
             stands: None,
             there: card.is_none(),
             made: 0,
@@ -502,10 +508,8 @@ impl<'c, 'a, 'e: 'u, 'u, J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
             return Ok(Went::Fails);
         }
         self.made += log.recs().len() as u32;
-        let (went, ways) = run(self.cx, self.seat, log)?;
-        if let Some(known) = self.ways.get_mut(self.at) {
-            *known = ways.max(*known);
-        }
+        let (went, open) = run(self.cx, self.seat, log)?;
+        self.open = open;
         Ok(match went {
             Went::Done if !self.kept() => Went::Fails,
             went => went,
@@ -569,8 +573,19 @@ impl<'c, 'a, 'e: 'u, 'u, J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         if log.add(self.cx, from, path, Some(way))?.is_none() {
             return Ok(Made::Unseen);
         }
-        match self.run(&log)? {
+        let went = self.run(&log)?;
+        // Not those of a step that only led to this one.
+        let ways = self.ways.get_mut(self.at).ok_or(StepError::OutOfRange)?;
+        *ways = self.open.ways.max(*ways);
+        if let Some(fixed) = self.fixed.get_mut(self.at) {
+            *fixed = self.open.fixed;
+        }
+        match went {
             Went::Done => {}
+            // No way has this number. One after it can be another one, where the answers that come first ask for more.
+            Went::Fails if self.open.beyond && u32::from(way) + 1 >= *ways => {
+                return Ok(Made::NoWay);
+            }
             Went::Fails => return Ok(Made::Fails),
             // Short: its cost needs a window of its own, which a step does not open.
             Went::Short | Went::Asks(_) | Went::Unseen | Went::Far => return Ok(Made::Unseen),
@@ -624,19 +639,44 @@ impl<'e: 'u, 'u, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         self.at = self.at.saturating_sub(1);
         self.there = false;
     }
+
+    /// The fingerprint that finds a loop, which leaves out only what no rule reads (CR 104.4b).
+    fn mark(&mut self) -> u64 {
+        let clamp = *self.cx.env.derive.prog.tally_clamp();
+        loops::fingerprint(self.cx.g, &clamp).max(1)
+    }
+
+    fn last(&self) -> Step {
+        let base = |at: usize| self.way.get(at).map_or(usize::MAX, |log| log.base.into());
+        Step {
+            sources: [base(self.at), base(self.at + 1)],
+            fixed: self.fixed.get(self.at).copied().unwrap_or(false),
+        }
+    }
 }
 
-/// Makes the steps of `log`: what became of them, and how many ways the one has that answers by number.
+/// What was seen of the step that answers by number.
+#[derive(Clone, Copy, Debug, Default)]
+struct Open {
+    /// How many ways it has along the one that was made.
+    ways: u32,
+    /// Whether it was made, and has no way of that number.
+    beyond: bool,
+    /// [`Step::fixed`].
+    fixed: bool,
+}
+
+/// Makes the steps of `log`: what became of them, and of the one that answers by number.
 fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     log: &Log,
-) -> Result<(Went, u32), StepError> {
-    let mut ways = 0;
+) -> Result<(Went, Open), StepError> {
+    let mut open = Open::default();
     let was = core::mem::replace(&mut cx.env.planned, true);
-    let went = part(cx, (seat, log), (0, log.recs().len()), &mut ways);
+    let went = part(cx, (seat, log), (0, log.recs().len()), &mut open);
     cx.env.planned = was;
-    Ok((went?, ways))
+    Ok((went?, open))
 }
 
 /// Makes the steps from `from` up to `to`. One whose source an earlier step gives up is begun before
@@ -645,19 +685,29 @@ fn part<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'a, 'e, J, L, G, C>,
     (seat, log): (u8, &Log),
     (mut from, to): (usize, usize),
-    ways: &mut u32,
+    open: &mut Open,
 ) -> Result<Went, StepError> {
     while from < to {
         let i = log.outer(from, to);
         let Some(rec) = log.recs().get(i) else {
             return Ok(Went::Fails);
         };
+        let mut seen = Open::default();
+        if rec.way.is_some() {
+            *open = seen;
+        }
         let Some(ability) = ability(cx, seat, rec)? else {
             return Ok(Went::Fails);
         };
+        if rec.way.is_some() {
+            cx.pull(ViewId::Chars)?;
+            let ab = activate::ability_of(cx.g, &*cx.d, cx.env.derive.prog, rec.slot, ability);
+            let untaps = |ab: &Ability<'_>| ab.costs.iter().any(|l| l.part().does == Does::Untap);
+            seen.fixed = ab.is_some_and(|ab| fixed(&ab) && !untaps(&ab));
+        }
         let mut says = Says::new(rec, log, i as u8);
         let at = (rec.slot, ability);
-        let mut before = |cx: &mut Ctx<'a, 'e, J, L, G, C>| part(cx, (seat, log), (from, i), ways);
+        let mut before = |cx: &mut Ctx<'a, 'e, J, L, G, C>| part(cx, (seat, log), (from, i), open);
         let inside: Option<&mut real::Inside<'_, 'a, 'e, J, L, G, C>> =
             if i == from { None } else { Some(&mut before) };
         let mut say = |cx: &mut Ctx<'a, 'e, J, L, G, C>, top, ask| match ask {
@@ -674,7 +724,8 @@ fn part<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             real::one(cx, seat, at, &mut say, inside)?
         };
         if rec.way.is_some() {
-            *ways = says.ways;
+            (seen.ways, seen.beyond) = (says.ways, went == Went::Done && says.way != 0);
+            *open = seen;
         }
         if went != Went::Done || says.way != 0 {
             return Ok(if went == Went::Done {

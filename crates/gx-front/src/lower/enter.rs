@@ -76,6 +76,7 @@ use gx_ir::change::Change;
 use gx_ir::effect::{Body, Counter, Effect};
 use gx_ir::enter::{
     Becomes, BecomesChoice, Choose, CopyCounters, CopyEntry, CopyTest, CounterChoice, Entry, Grant,
+    When,
 };
 use gx_ir::filter::{
     CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone,
@@ -131,8 +132,8 @@ fn term<'a>(v: &'a Value, family: &str, form: &str) -> Option<&'a [Value]> {
     a.get("operands").and_then(Value::arr)
 }
 
-/// Counters a permanent gets as it is turned face up, or as it enters or is turned face up (CR 614.1c,
-/// 708.11): the arguments `x` of an `AsEvent` ability of the source with one action.
+/// What happens to a permanent as it is turned face up, as it enters or is turned face up, or as it
+/// transforms (CR 614.1c, 708.11, 701.27i): the arguments `x` of an `AsEvent` ability of the source with one action.
 pub fn as_event(x: &Value) -> Result<Ability, Refusal> {
     let refuse = || shape("as an event");
     let source = |v: &Value| kind(v) == Some("Source");
@@ -141,13 +142,13 @@ pub fn as_event(x: &Value) -> Result<Ability, Refusal> {
     let Some([act]) = list.map(args).and_then(Value::arr).filter(|_| own) else {
         return Err(refuse());
     };
-    let (n, k, enters) = match x.get("event").and_then(Value::str) {
+    let (n, k, when) = match x.get("event").and_then(Value::str) {
         Some("EntersOrTurnsFaceUp") => {
             if let Some(ops) = term(act, "EnterOrFaceUpAction", "EntersWithPTOfChoice") {
                 return pt_choice(ops);
             }
             match term(act, "EnterOrFaceUpAction", "EntersWithNumberCounters") {
-                Some([n, k]) => (n, k, true),
+                Some([n, k]) => (n, k, When::EntersOrTurnedUp),
                 _ => return Err(refuse()),
             }
         }
@@ -158,19 +159,35 @@ pub fn as_event(x: &Value) -> Result<Ability, Refusal> {
                 _ => None,
             };
             match put {
-                Some([n, k, on]) if kind(on) == Some("Object") && source(args(on)) => (n, k, false),
+                Some([n, k, on]) if kind(on) == Some("Object") && source(args(on)) => {
+                    (n, k, When::TurnedUp)
+                }
                 _ => return Err(refuse()),
             }
+        }
+        Some("Transforms") => {
+            let who = match term(act, "TransformAction", "ChooseAPlayer") {
+                Some([p]) if kind(p) == Some("Players") => filter::player_set(args(p))?,
+                _ => return Err(refuse()),
+            };
+            return Ok(Ability::Enter(Box::new(Entry {
+                when: When::Transforms,
+                choose: Some(match who {
+                    PlayerSet::All => Choose::Player,
+                    PlayerSet::Opponents(PlayerRef::You) => Choose::Opponent,
+                    _ => return Err(refuse()),
+                }),
+                ..Entry::default()
+            })));
         }
         _ => return Err(refuse()),
     };
     if kind(n) != Some("Number") {
         return Err(refuse());
     }
-    let put = vec![(counter(k)?, amount(args(n))?)];
     Ok(Ability::Enter(Box::new(Entry {
-        counters: if enters { put.clone() } else { Vec::new() },
-        turned_up: put,
+        when,
+        counters: vec![(counter(k)?, amount(args(n))?)],
         ..Entry::default()
     })))
 }
@@ -1011,9 +1028,9 @@ fn pt_choice(ops: &[Value]) -> Result<Ability, Refusal> {
         });
     }
     Ok(Ability::Enter(Box::new(Entry {
+        when: When::EntersOrTurnedUp,
         becomes_choice: Some(BecomesChoice {
             options,
-            turned_up: true,
             coin: false,
         }),
         ..Entry::default()
@@ -1063,7 +1080,6 @@ fn choose_becomes(opts: &Value) -> Result<BecomesChoice, Refusal> {
         .collect::<Result<Vec<_>, _>>()?;
     Ok(BecomesChoice {
         options,
-        turned_up: false,
         coin: false,
     })
 }
@@ -1101,7 +1117,6 @@ fn becomes_coin(ins: &[Value]) -> Option<Result<Entry, Refusal>> {
         Ok(Entry {
             becomes_choice: Some(BecomesChoice {
                 options,
-                turned_up: false,
                 coin: true,
             }),
             ..Entry::default()

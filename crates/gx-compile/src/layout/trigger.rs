@@ -9,7 +9,7 @@ use gx_ir::filter::{Filter, ObjRef};
 use gx_prog::spell::{On, seat, this};
 
 use super::parts::{
-    self, lost_seat_of, player_event_seat_of, seat_of, step_id, step_seat_of, this_of, zone_change,
+    self, player_event_seat_of, seat_of, step_id, step_seat_of, this_of, zone_change,
 };
 use super::{
     MAX_TARGETS, TriggerRow, atkwith, blocked, counters, library, manatrig, nth, pending,
@@ -662,7 +662,7 @@ pub(super) fn event_parts<'a>(
         T::GainsLife(p) => (On::GainLife, player_event_seat_of(p)?, &ANY),
         T::LosesLife(p) => (On::LoseLife, player_event_seat_of(p)?, &ANY),
         // CR 603.9, 603.10f: the loser's seat is the row's seat relation.
-        T::PlayerLoses(p) => (On::PlayerLoses, lost_seat_of(p)?, &ANY),
+        T::PlayerLoses(p) => (On::PlayerLoses, player_event_seat_of(p)?, &ANY),
         T::BecomesAttached { .. } | T::BecomesUnattached(_) | T::ActsOn { .. } => pair_parts(ev)?,
         T::BecomesRenowned(_) | T::Evolves(_) | T::BecomesMonstrous(_) => became(ev)?,
         T::Visited(_) | T::Stickered { .. } | T::Mutates(_) | T::BecomesSaddled(_) => became(ev)?,

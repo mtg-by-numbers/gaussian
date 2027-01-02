@@ -57,7 +57,7 @@ pub struct ActiveCe {
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub struct ChosenMarks {
     /// The value of each kind of `gx_prog::chosen::ROWS`, in its order, so that no kind is left out; a player is
-    /// relative to the viewer. A subtype may be of a creature or a land: the program knows which.
+    /// relative to the viewer, an object its listed position. A subtype may be of a creature or a land: the program knows which.
     pub by_kind: [Option<u16>; chosen::ROWS.len()],
 }
 impl ChosenMarks {
@@ -310,8 +310,12 @@ impl SeatView<'_> {
                 let Some((r, v)) = chosen::row(k).zip(kept) else {
                     continue;
                 };
-                let value = |v| self.rel_mark_value(rec.link, v);
-                *v = v.or_else(|| r.ask.read(rec.value).map(value));
+                let value = |v| match (r.ask, self.named_tag(v)) {
+                    (chosen::Question::Object, Named::Object(at)) => Some(at),
+                    (chosen::Question::Object, _) => None,
+                    _ => Some(self.rel_mark_value(rec.link, v)),
+                };
+                *v = v.or_else(|| r.ask.read(rec.value).and_then(value));
             }
         }
         out

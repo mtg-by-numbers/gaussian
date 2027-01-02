@@ -55,6 +55,8 @@ pub fn state(v: &Value) -> Option<Filter> {
         // CR 208.4b.
         Some("PowerAboveBase") => Some(Filter::BaseSize(Prop::Power, Cmp::Gt, None)),
         Some("PowerDiffersFromBase") => Some(Filter::BaseSize(Prop::Power, Cmp::Ne, None)),
+        // CR 700.2.
+        Some("Modal") => Some(Filter::HasFamily(KeywordFamily::Modal)),
         Some("HasX") => Some(Filter::HasFamily(KeywordFamily::HasX)),
         // CR 113.1a: any text at all is an ability, one a basic land type gives too.
         Some("NoAbilities") => Some(Filter::Not(Box::new(Filter::HasFamily(

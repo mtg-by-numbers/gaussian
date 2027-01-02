@@ -322,15 +322,30 @@ pub enum Priced {
 pub struct BecomesChoice {
     /// Two or three copiable options, in printed order.
     pub options: Vec<crate::tokens::CopyExcept>,
-    /// Also applies as it is turned face up (CR 708.11).
-    pub turned_up: bool,
     /// Uncalled coin flip picks option 0 (heads) or 1 (tails) (CR 705.2).
     pub coin: bool,
 }
 
-/// What a permanent's own replacement effects change as it enters (CR 614.1c).
+/// The event of a permanent that an [`Entry`] modifies.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum When {
+    /// As it enters (CR 614.1c).
+    #[default]
+    Enters,
+    /// As it is turned face up (CR 708.11), not as it enters.
+    TurnedUp,
+    /// As it enters or is turned face up (CR 614.1c, 708.11).
+    EntersOrTurnedUp,
+    /// As it transforms into the face that says so (CR 701.27i), not as it enters.
+    Transforms,
+}
+
+/// What a permanent's own replacement effects change as it enters (CR 614.1c), or as the other event
+/// of [`Entry::when`] happens to it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Entry {
+    /// The event that all of it is about.
+    pub when: When,
     /// It enters tapped (CR 614.1d).
     pub tapped: bool,
     /// It enters tapped when this condition holds, tested as the permanent
@@ -374,8 +389,6 @@ pub struct Entry {
     /// As it enters, its controller first looks at an opponent's hand, then makes its entry choice
     /// (CR 701.20e, 402.3, 614.1c).
     pub look_at_hand: bool,
-    /// These counters are put on it as it is turned face up (CR 708.11): not as it enters.
-    pub turned_up: Vec<(Counter, Value)>,
     /// Copiable entry choice (or coin flip) setting base P/T and optional types/keywords
     /// (CR 614.1c, 613.2a, 707.2, 708.11).
     pub becomes_choice: Option<BecomesChoice>,

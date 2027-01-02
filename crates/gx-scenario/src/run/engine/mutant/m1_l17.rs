@@ -41,6 +41,9 @@ group! {
     /// "If you have the initiative" asks who the monarch is, as the event occurs and as the
     /// ability resolves (CR 727.2).
     DesignationReadAsMonarch,
+    /// Of "the creature with the greatest power among its player's" that dies, any one that dies
+    /// is that creature (CR 603.10a).
+    GreatestMovedIsAny,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -54,6 +57,7 @@ pub const POINTS: &[(M, &str)] = &[
         "monarch-trigger-cond-reads-you",
     ),
     (M::DesignationReadAsMonarch, "designation-read-as-monarch"),
+    (M::GreatestMovedIsAny, "greatest-moved-is-any"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -116,6 +120,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["727.1"],
         &["a-real-end-step-asks-whether-its-controller-has-the-initiative"],
     ),
+    (
+        M::GreatestMovedIsAny,
+        &["603.10a"],
+        &["a-real-hunter-counts-who-dies-with-the-greatest-power-of-its-player"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -126,6 +135,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MonarchTriggerCondIgnored, "gx-core::trigger::cond"),
     (M::MonarchTriggerCondReadsYou, "gx-core::trigger::cond"),
     (M::DesignationReadAsMonarch, "gx-core::trigger::cond"),
+    (M::GreatestMovedIsAny, "gx-core::trigger::cond"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

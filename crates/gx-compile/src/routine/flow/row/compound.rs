@@ -99,6 +99,22 @@ pub(crate) fn name_watch(
     Ok(())
 }
 
+/// Lists in `listed` the watches the members of `k` ask for, in the order [`pair`] names them, for a
+/// routine that holds no op of `k`.
+pub(in crate::routine::flow) fn list_watches(
+    k: &C,
+    listed: &mut Vec<tally::Watch>,
+    st: &Subtypes,
+) -> Result<(), Refusal> {
+    let all = match k {
+        C::All(v) | C::Any(v) => v.as_slice(),
+        one => core::slice::from_ref(one),
+    };
+    let mut ids =
+        (all.iter().filter_map(watched)).filter_map(|e| history::own_watch(e, listed, st));
+    ids.try_for_each(|id| id.map(|_| ()))
+}
+
 /// The expression a condition compares with a number, or `None`.
 pub(super) fn watched(k: &C) -> Option<&Expr> {
     match k {

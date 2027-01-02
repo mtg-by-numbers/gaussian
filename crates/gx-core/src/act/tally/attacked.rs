@@ -4,7 +4,7 @@
 use super::{ActError, Pre, edge};
 use crate::replace::ReplError;
 use gx_prog::spell::tally::attack_flag;
-use gx_state::event::emit::combat_role;
+use gx_state::event::emit::{combat_flag, combat_role};
 use gx_state::event::{EmitStore, Event};
 use gx_state::store::ObjRef;
 use gx_view::chars;
@@ -86,7 +86,7 @@ pub(super) fn mark<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
-    ev: &Event,
+    (i, ev): (usize, &Event),
     pulled: &mut bool,
     pre: &mut Pre<'_>,
 ) -> Result<(), ActError>
@@ -106,6 +106,10 @@ where
         *pulled = true;
     }
     if watched {
+        let watches = pcx.prog.history_watches();
+        if watches.iter().any(|w| w.edge == edge::ATTACK_POWER) {
+            pre.read_after(i);
+        }
         super::tally_watch_attack(g, d, pcx.prog, (ev.a, now.times > 1), pre);
         watch_defenders(g, d, pcx.prog, ev.a, pre);
     }
@@ -113,6 +117,31 @@ where
         tally(g, d, ev.a, pre);
     }
     Ok(())
+}
+
+/// The total power of the creatures declared as attackers in this combat, now that they are tapped (CR 508.1,
+/// 508.4), for the first of them: `None` if `obj` is another, so that a declaration counts once.
+pub(super) fn total_power<G: EmitStore>(g: &mut G, d: &G::Derived, obj: u32) -> Option<i16>
+where
+    G::Derived: Buffer,
+{
+    let (r, v) = (g.regions(), d.view());
+    let attacks = combat_role::MASK | combat_flag::ENTERED;
+    let all = (r
+        .combatants
+        .iter()
+        .take(crate::control::combat::rows(r.combat)))
+    .filter(|c| c.flags & attacks == combat_role::ATTACKER);
+    if all.clone().next()?.obj != obj {
+        return None;
+    }
+    // Engine point (CR 508.1): wrong, the power of one attacker stands for all.
+    let one = gx_state::mutant::on("attack-power-of-one-attacker");
+    let sizes = all.take(if one { 1 } else { usize::MAX }).filter_map(|c| {
+        let si = gx_state::store::resolve(r.slots, ObjRef::from_u32(c.obj))?;
+        chars::power(&v, usize::from(si))
+    });
+    Some(sizes.fold(0, i16::saturating_add))
 }
 
 /// Records `edge::ATTACKED_DEFENDERS` (a per-seat bitmask of defending seats whose player or

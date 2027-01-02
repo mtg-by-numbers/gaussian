@@ -1,0 +1,53 @@
+# CR 601.2f, 118.7c: two lands of p1 have a flood counter, so the first sorcery of p1 in a turn, for {2}{U}{U}, costs {2}: the land of p2
+# and the one without a counter count for nothing. With a third it costs {1}. One for {2}{U} costs {1}
+# with two, and all of {2}{U} as the second.
+scenario a-real-sea-takes-blue-and-then-generic-mana-off-the-first-sorcery
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag costs counters oracle multiplayer
+def "Deep Sea" oracle 027989e7-20c4-4773-b6b4-20337cc5fe8c
+def "Stand-in Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Long Study" oracle a3d287ec-1a39-4f91-acf1-7c1d2c00ed89
+def "Short Study" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+
+[setup]
+card p1 battlefield "Deep Sea" as @s
+card p1 battlefield "Stand-in Isle" as @i tapped
+card p1 battlefield "Stand-in Wood" as @l1 tapped counter flood 1
+card p1 battlefield "Stand-in Wood" as @l2 tapped counter flood 2
+card p1 battlefield "Stand-in Wood" as @l3 tapped
+card p2 battlefield "Stand-in Wood" as @l4 tapped counter flood 1
+card p1 hand "Long Study" as @c
+card p1 hand "Short Study" as @d
+mana p1 {1}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @c
+castable @d
+
+[actions]
+p1 op ADD_COUNTERS @l3 flood 1
+
+[expect]
+castable @c
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c graveyard
+pool p1 0
+not-castable @d

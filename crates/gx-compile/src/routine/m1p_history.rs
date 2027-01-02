@@ -193,8 +193,10 @@ fn edge_code(edge: WatchEdge) -> u8 {
         WatchEdge::CastOf(Together::CardTypes) => watch_tally::edge::CAST_TYPES,
         WatchEdge::Visited => watch_tally::edge::VISITED,
         WatchEdge::TurnedUp => watch_tally::edge::TURNED_UP,
+        WatchEdge::OpponentCrowned => watch_tally::edge::OPPONENT_CROWNED,
         WatchEdge::CombatDealtByPlayer => watch_tally::edge::COMBAT_DEALT_BY_PLAYER,
         WatchEdge::DestroyedByOpponent => watch_tally::edge::DESTROYED_BY_OPPONENT,
+        WatchEdge::AttackPower => watch_tally::edge::ATTACK_POWER,
         WatchEdge::Moved { from, to } => watch_tally::edge::moved(
             from.map_or(watch_tally::edge::ANY_ZONE, zone_code),
             zone_code(to),

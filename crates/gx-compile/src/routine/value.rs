@@ -412,7 +412,12 @@ fn count_prefix(
         return Ok(());
     };
     let (base, from) = (t.next, t.lines.len());
-    let v = amount(&r.max, c, t)?;
+    let v = match &r.max {
+        Value::Expr(e) if let gx_ir::arith::Expr::ModesChosen(o) = **e => {
+            super::arith::prop_of(o, prop::MODES_CHOSEN.into(), c, t)?
+        }
+        n => amount(n, c, t)?,
+    };
     let k = t.reg()?;
     t.lines.push(format!("LOAD r{k}, {v}"));
     let to = u16::try_from(t.lines.len()).map_err(|_| "compile:target read size")?;

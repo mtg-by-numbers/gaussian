@@ -1,0 +1,49 @@
+# CR 601.2f, 709.5e: with {2}{W}{W} p1 unlocks a door for {1}{W}, which costs {W}, and then the other for {3}{W}, which costs {2}{W}.
+# The room is a card of p2 that p1 controls.
+scenario a-real-glimmer-takes-one-off-each-door-its-player-unlocks
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag costs room oracle multiplayer
+def "Keen Glimmer" oracle 4abb227a-534e-4300-9009-065a10f10e8a
+def "Pale Ward" oracle 68bb76af-f933-430a-a66a-fe4a7d6be4e0
+def "Dim Baths" oracle b9ac4856-5cdb-479f-b0f5-7fa0b232a5ff
+
+[setup]
+card p1 battlefield "Keen Glimmer" as @g
+card p2 battlefield "Pale Ward" as @s
+card p1 battlefield "Dim Baths" as @b
+mana p1 {2}{W}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-playable @s unlock-left
+
+[actions]
+p1 op EXCHANGE_CONTROL @s @b
+
+[expect]
+playable @s unlock-left
+playable @s unlock-right
+
+[actions]
+p1 play @s unlock-left
+
+[expect]
+pool p1 3
+count p1 stack 0
+not-playable @s unlock-left
+playable @s unlock-right
+
+[actions]
+p1 play @s unlock-right
+
+[expect]
+pool p1 0
+not-playable @s unlock-right

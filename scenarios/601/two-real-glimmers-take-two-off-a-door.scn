@@ -1,0 +1,37 @@
+# CR 601.2f: a door for {3}{W} costs {2}{W} with one glimmer, though a door is half of an enchantment card, and {1}{W} with two.
+scenario two-real-glimmers-take-two-off-a-door
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag costs room oracle multiplayer
+def "Keen Glimmer" oracle 4abb227a-534e-4300-9009-065a10f10e8a
+def "Pale Ward" oracle 68bb76af-f933-430a-a66a-fe4a7d6be4e0
+
+[setup]
+card p1 battlefield "Keen Glimmer" as @g
+card p1 graveyard "Keen Glimmer" as @g2
+card p1 battlefield "Pale Ward" as @s
+mana p1 {1}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-playable @s unlock-right
+
+[actions]
+p1 op MOVE @g2 battlefield
+
+[expect]
+playable @s unlock-right
+
+[actions]
+p1 play @s unlock-right
+
+[expect]
+pool p1 0
+not-playable @s unlock-right

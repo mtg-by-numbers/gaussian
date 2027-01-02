@@ -11,7 +11,7 @@
 //! link it stands beside.
 //!
 //! That of a token to what created it ([`link::CREATED_WITH`], CR 607.2c) ends likewise, the battlefield in place
-//! of exile.
+//! of exile. So does that of an object its source chose and keeps ([`link::CHOSEN_OBJECT`], CR 607.2d).
 //!
 //! It is looked at where the state-based actions are checked ([`end`]): never as something resolves, so
 //! a text that reads its own exile finds it. Limits: an ability that waits while its source changes zones
@@ -77,7 +77,7 @@ fn is_there<B: ?Sized>(r: &Regions<'_, B>, raw: u32) -> bool {
     gx_state::store::resolve(r.slots, o).is_some()
 }
 
-/// Whether a row `id` is one that [`end`] frees: a link to an exiled card or a token, or what says whose ability made it.
+/// Whether a row `id` is one that [`end`] frees: a link to an exiled card, a token or a chosen object, or what says whose ability made it.
 pub(super) fn is_ours(id: u16) -> bool {
     is_tie(id) || matches!(id, link::LINK_ORIGIN | link::MADE_UNLINKED)
 }

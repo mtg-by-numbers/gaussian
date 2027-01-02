@@ -389,7 +389,7 @@ impl Exec<'_> {
         &self,
         g: &mut G,
         key: (bool, u32),
-        routine: u16,
+        until: bool,
         (pc, op): (u16, Opcode),
     ) -> Result<(Option<HeldSet>, u32), ExecError> {
         let mut held = self.held_of_key(g, key, pc, op)?;
@@ -400,9 +400,7 @@ impl Exec<'_> {
             *n = 1;
         }
         match held {
-            Some((m, 1)) if !key.0 && until_return(routine) => {
-                Ok((None, m.first().copied().unwrap_or(0)))
-            }
+            Some((m, 1)) if until => Ok((None, m.first().copied().unwrap_or(0))),
             held => Ok((held, 0)),
         }
     }
@@ -410,9 +408,9 @@ impl Exec<'_> {
     /// The flags of a record that holds a set: one exiled until the source leaves comes back by
     /// itself (CR 610.3, 610.3d). A return at the beginning of a step is a delayed triggered
     /// ability, which ends with its controller (CR 603.7, 800.4d).
-    const fn held_flags((program, routine): (bool, u16), kind: u8) -> u8 {
+    const fn held_flags(until: bool, kind: u8) -> u8 {
         let step = kind == EventKind::StepBegin as u8;
-        if !program && !step && until_return(routine) {
+        if until && !step {
             link::HELD | link::UNTIL
         } else {
             link::HELD
@@ -652,7 +650,8 @@ impl Exec<'_> {
             return Err(ExecError::Operand { pc, op });
         }
         let named_key = program && key & u32::from(delayed::NAMED) != 0;
-        let (held_set, one) = self.held_or_one(g, (program, key), routine, (pc, op))?;
+        let until = until_return((program, filter), routine);
+        let (held_set, one) = self.held_or_one(g, (program, key), until, (pc, op))?;
         let haunt = program && filter & delayed::SOURCE_HELD != 0;
         let link_key = if named_key {
             delayed::link_of(key as u16)
@@ -683,7 +682,7 @@ impl Exec<'_> {
         let (named_lki, kept) = self.lki_row(g, (program, key), routine, source);
         let mut flags = kept | Self::end_flags(program.then_some(filter), key, named != 0);
         if held_set.is_some() {
-            flags |= Self::held_flags((program, routine), kind);
+            flags |= Self::held_flags(until, kind);
         }
         let phase_until =
             phase_until || flags & link::UNTIL != 0 && Self::holds_out(g, held_set.as_ref(), one);
@@ -744,8 +743,12 @@ fn haunt_exiled<G: EmitStore + ?Sized>(
     Some((raw, ctrl))
 }
 
-/// Whether `routine` is an engine return that a record runs as its source leaves (CR 610.3, 610.4).
-const fn until_return(routine: u16) -> bool {
+/// Whether a record runs `routine` by itself right after its event (CR 610.3, 610.4): an engine return, or a
+/// card's own row whose `filter` operand says so.
+const fn until_return((program, filter): (bool, u16), routine: u16) -> bool {
+    if program {
+        return filter & delayed::ONE_SHOT != 0;
+    }
     matches!(
         routine,
         UNTIL_RETURN | UNTIL_RETURN_HAND | UNTIL_PHASE_IN_TAPPED

@@ -169,6 +169,10 @@ fn filter_hit<B: ?Sized>(
     };
     let mut c = chars::candidate(prog, e, o.to_u32(), &m.counted, Some(s));
     crate::facts::fill_turn_history(&mut c, &m.counted, r, usize::from(si));
+    // Engine point (CR 122.1): wrong, no permanent that is counted has a counter.
+    if !gx_state::mutant::on("cost-counted-counters-unread") {
+        chars::fill_counters(&mut c, &m.counted, r.counter_spill, Some(s));
+    }
     pf::test(&m.counted, &c, &fcx) || gx_state::mutant::on("filtered-cost-count-ignores-filter")
 }
 

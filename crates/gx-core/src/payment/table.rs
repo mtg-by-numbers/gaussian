@@ -47,7 +47,7 @@ pub const OWN: usize = 4;
 pub type Set = u32;
 
 /// Where an object is.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum Zone {
     /// On the battlefield, controlled by the payer unless the part takes anybody's.
@@ -60,7 +60,7 @@ pub enum Zone {
 }
 
 /// What a cost does with an object.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum Goes {
     /// It stays. What is picked becomes tapped (CR 701.26a); the own source's `{T}` is
@@ -119,7 +119,7 @@ pub mod flag {
 /// One way to use one mana ability of one object. An ability has more than one row where its uses
 /// differ in more than the types of units a [`Yield`] can leave open; one that shares a row with the next
 /// ability has no other. The rows of one object stand together, by ability.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[repr(C)]
 pub struct Row {
     /// The source.
@@ -233,7 +233,7 @@ pub mod how {
 }
 
 /// The mana one use adds: up to two fixed words and `n` units whose type is chosen.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[repr(C)]
 pub struct Yield {
     /// Fixed mana words (`gx_state::event::mana`), 0 for none.
@@ -247,7 +247,7 @@ pub struct Yield {
 }
 
 /// The mana one use costs.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[repr(C)]
 pub struct Fee {
     /// Its pips.
@@ -259,7 +259,7 @@ pub struct Fee {
 }
 
 /// The rows of one seat.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(C)]
 pub struct Seat {
     /// The stamp of what it was built from; 0 for never.
@@ -316,7 +316,7 @@ pub struct Seat {
 }
 
 /// What paying changes: a position of the search.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[repr(C)]
 pub struct State {
     /// The objects that are tapped; of one that has left the battlefield, that an ability of it which
@@ -346,7 +346,7 @@ pub struct State {
 }
 
 /// Units of plain mana of one kind: what sources add of which nothing else is of interest.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[repr(C)]
 pub struct Plain {
     /// The key of the units, their type left 0.
@@ -359,7 +359,7 @@ pub struct Plain {
 
 /// One part of the play's own cost that takes objects. The source's `{T}` and its own leaving are
 /// parts too, with a set of one.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Own {
     /// What fits.
     pub set: Set,
@@ -376,7 +376,7 @@ pub struct Own {
 /// that takes so many objects which go together, as with different names: each adds 1, and [`Self::with`] says which.
 /// Or one that takes so many counters off permanents, which stay as they are: what a mana ability spends of those is
 /// read from the position ([`Self::cell`]), at each end.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Sum {
     /// What fits.
     pub set: Set,
@@ -472,7 +472,7 @@ impl Sum {
 
 /// Two parts of its own cost that pay for one thing: permanents, or cards of the graveyard (CR 701.61a,
 /// 702.167a). Each part has the most it may take.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Split {
     /// The place of the part that takes permanents; the next one takes the cards.
     pub at: u8,
@@ -484,7 +484,7 @@ pub struct Split {
 
 /// Objects of which so many still have to be on the battlefield or in the hand once the mana is made: a part of the
 /// play's own cost shows them, puts counters on them or untaps them (CR 701.4a, 701.68a, 701.26b).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Near {
     /// Those that it can pick as they are.
     pub now: Set,
@@ -537,7 +537,7 @@ pub struct Play<'a> {
     /// nothing limits them.
     pub most: u8,
     /// Objects of the battlefield that still have to be there: its own cost does something to them
-    /// that takes them nowhere (CR 118.3).
+    /// that takes them nowhere (CR 118.3), as the tap of its source.
     pub keep: Set,
 }
 
@@ -613,6 +613,24 @@ pub enum Made {
     Unseen,
 }
 
+/// What the plain mana that is not made yet can be to an open step ([`Real::last`]).
+#[derive(Clone, Copy, Debug)]
+pub struct Step {
+    /// How many kinds of [`Play::plain`] have sources, which are still to be tapped, on the boards before and
+    /// after it. Those after them are in the pool, their type open.
+    pub sources: [usize; 2],
+    /// Whether it does the same whatever mana is made and whatever is tapped, where no tap is open.
+    pub fixed: bool,
+}
+
+impl Step {
+    /// All of it may be still to make, and may matter.
+    pub const UNKNOWN: Self = Self {
+        sources: [PLAIN; 2],
+        fixed: false,
+    };
+}
+
 /// The rules code, for the steps that records do not hold.
 pub trait Real {
     /// Makes `steps` on the real board of the question `from`: those since the last call that is not
@@ -636,6 +654,15 @@ pub trait Real {
     ) -> Made;
     /// Takes back what the last call of [`Self::make`] did that is not taken back.
     fn back(&mut self);
+    /// A name for the game as it is after a [`Self::make`] that said [`Made::Yes`], with all that the board does
+    /// not say: two games of one name and one board go on alike. 0: it has none, and nothing is remembered of it.
+    fn mark(&mut self) -> u64 {
+        0
+    }
+    /// What is known of the last step made, which is taken back.
+    fn last(&self) -> Step {
+        Step::UNKNOWN
+    }
 }
 
 const _: () = {

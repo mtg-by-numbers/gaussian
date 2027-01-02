@@ -847,11 +847,11 @@ macro_rules! suite {
                 ));
             }
 
-            /// CR 607.2a, 400.7: `LINK` (owner = exiled card, value = source tag)
-            /// and `HIDEAWAY` (owner = source, value = exiled card tag) rows must
-            /// rewrite the 12-bit slot inside `value` through canonical order while
-            /// keeping its 4-bit incarnation; non-tag link rows and zero tags stay
-            /// untouched.
+            /// CR 607.2a, 400.7, 607.2d: `LINK` (owner = exiled card, value = source tag),
+            /// `HIDEAWAY` (owner = source, value = exiled card tag) and `CHOSEN_OBJECT`
+            /// (owner = source, value = chosen creature tag) rows must rewrite the 12-bit
+            /// slot inside `value` through canonical order while keeping its 4-bit
+            /// incarnation; non-tag link rows and zero tags stay untouched.
             #[test]
             fn a_link_rows_source_tag_follows_canonical_renumbering() {
                 use gx_blob::canon::link_tag;
@@ -912,6 +912,14 @@ macro_rules! suite {
                             .with_b(u32::from(id) | u32::from(val) << 16),
                     );
                 }
+                // Row 7: CHOSEN_OBJECT (id 0x7FCA) -> value holds card_a's tag.
+                em(
+                    &mut g,
+                    &mut d,
+                    Event::new(EventKind::LinkSet, 1)
+                        .with_a(src_ref)
+                        .with_b(0x7FCAu32 | u32::from(link_tag(card_a_ref)) << 16),
+                );
 
                 let (blob, cix) = export(&g);
                 assert_ne!(cix[src as usize], src as usize, "source moved to a new CIx");
@@ -933,6 +941,13 @@ macro_rules! suite {
                     ObjRef {
                         slot: cix[card_b as usize] as u16,
                         incarnation: ObjRef::from_u32(card_b_ref).incarnation,
+                    }
+                    .to_u32(),
+                );
+                let want_card_a_tag = link_tag(
+                    ObjRef {
+                        slot: cix[card_a as usize] as u16,
+                        incarnation: ObjRef::from_u32(card_a_ref).incarnation,
                     }
                     .to_u32(),
                 );
@@ -961,6 +976,15 @@ macro_rules! suite {
                 assert_eq!(f.links[4].value, raw_val);
                 assert_eq!(f.links[5].value, 0x0042);
                 assert_eq!(f.links[6].value, 0x0007);
+                // Row 7: CHOSEN_OBJECT
+                assert_eq!(
+                    ObjRef::from_u32(f.links[7].owner).slot as usize,
+                    cix[src as usize]
+                );
+                assert_eq!(
+                    f.links[7].value, want_card_a_tag,
+                    "CHOSEN_OBJECT row value names the chosen creature's canonical slot and incarnation"
+                );
             }
 
             /// CR 400.7, 611.2a: a row about a player's next untap step outlives the object that wrote

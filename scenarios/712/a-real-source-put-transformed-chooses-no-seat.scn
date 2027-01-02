@@ -1,0 +1,53 @@
+# A double-faced card put onto the battlefield transformed enters with its back face up; it did
+# not transform, so no opponent is chosen and a seat that is not a chosen player losing does
+# nothing (CR 712.11a).
+scenario a-real-source-put-transformed-chooses-no-seat
+cites 712.11a
+source cr-rule 712.11a
+seats 4
+format commander
+tag oracle multiplayer
+def "Stand-in Source" oracle 8f52fc65-a914-421a-9426-21eb520d55d5
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Wick" oracle 47795817-73e5-4af6-bd1e-d69b193e8e9e
+[setup]
+card p2 battlefield "Stand-in Bear" as @bear
+card p1 hand "Stand-in Source" as @src
+card p1 hand "Stand-in Wick" as @flip
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @src p1 2
+p1 op PUT_ONTO_BATTLEFIELD @flip p1 2
+[expect]
+zone @src battlefield
+back-face-up @src
+power @src 8
+subtype @src Dragon
+zone @flip hand
+decision p1 priority main1
+[actions]
+p3 concede
+[expect]
+lost p3
+alive p1
+alive p2
+alive p4
+events GameOver 0
+count p1 stack 0
+decision p1 priority main1
+[actions]
+p1 op LOSE_LIFE p2 50
+p1 pass
+[expect]
+lost p2
+lost p3
+alive p1
+alive p4
+events GameOver 0
+count p1 stack 0
+decision p4 priority main1

@@ -2,7 +2,7 @@
 //! object (CR 122.6; `edge::COUNTERS_PUT`, `edge::PLUS_ONE_PUT`), each counted for the player who puts
 //! it, a scry or surveil (CR 701.22d, 701.25d; `edge::SCRIED`, `edge::SURVEILLED`), an upkeep step
 //! that begins (CR 503.1; `edge::UPKEEP_BEGAN`), and an extra turn that does (CR 500.7;
-//! `edge::EXTRA_TURN_BEGAN`).
+//! `edge::EXTRA_TURN_BEGAN`), and a player who becomes the monarch (CR 726.3; `edge::OPPONENT_CROWNED`).
 //!
 //! An object may enter with its counters (CR 122.6a), so it is read once the batch is written.
 
@@ -36,10 +36,15 @@ fn any(prog: &dyn Program, rows: &[Event]) -> bool {
 }
 
 /// The edge of the row `ev`, no action of its own kind: the beginning of an upkeep step (CR 503.1) or of an extra turn
-/// (CR 500.7), or a permanent turned face up (CR 708.8). A card shown as it is cast names no player and counts for none.
+/// (CR 500.7), a permanent turned face up (CR 708.8), or a player who becomes the monarch (CR 726.3). A card shown as it is cast names no player and counts for none.
 fn begun(ev: &Event) -> Option<u8> {
     if ev.kind == K::TurnFaceUp as u8 {
         return Some(edge::TURNED_UP);
+    }
+    let crown = u32::from(gx_state::event::designation::MONARCH);
+    if ev.kind == K::Designate as u8 {
+        return (ev.seat() != SEAT_NONE && ev.c() & 0xff == crown)
+            .then_some(edge::OPPONENT_CROWNED);
     }
     // Engine point (CR 500.7): wrong, every turn is an extra one.
     let extra = ev.flags() & 1 != 0 || gx_state::mutant::on("every-turn-is-an-extra-turn");
@@ -52,7 +57,8 @@ fn begun(ev: &Event) -> Option<u8> {
 
 /// The look at row `i`, `ev`, before the batch is written: counts a scry or a surveil, and has the
 /// object that counters are put on read afterwards.
-pub(super) fn watch(prog: &dyn Program, (i, ev): (usize, &Event), pre: &mut Pre<'_>) {
+/// Each of the `n` seats but the event's counts an opponent who becomes the monarch.
+pub(super) fn watch(prog: &dyn Program, (i, ev): (usize, &Event), n: u8, pre: &mut Pre<'_>) {
     let watches = prog.history_watches();
     if ev.kind == K::AddCounters as u8 {
         let asked = |e: u8| e == edge::COUNTERS_PUT || e == edge::PLUS_ONE_PUT;
@@ -83,7 +89,10 @@ pub(super) fn watch(prog: &dyn Program, (i, ev): (usize, &Event), pre: &mut Pre<
     let one = gx_state::mutant::on("scry-watch-counts-a-surveil");
     let both = |e: u8| one && (e == edge::SCRIED || e == edge::SURVEILLED);
     for (k, _) in (watches.iter().enumerate()).filter(|(_, w)| w.edge == what || both(w.edge)) {
-        pre.watched(ev.seat(), k);
+        let others = what == edge::OPPONENT_CROWNED;
+        for s in (0..n).filter(|&s| (s != ev.seat()) == others) {
+            pre.watched(s, k);
+        }
     }
 }
 

@@ -745,6 +745,8 @@ pub struct FilterCx {
     pub chosen_card_type: u8,
     /// Whether it chose odd (1) or even (0), or [`NO_CHOSEN_QUALITY`].
     pub chosen_parity: u8,
+    /// The tag of the object it chose ([`crate::chosen::kind::OBJECT`]), or `None`.
+    pub chosen_object: Option<u16>,
     /// The card name chosen for the filter's source (its id, 0 for none; CR 201.4, 607.2d).
     pub chosen_name: u32,
     /// The player who protects the ability's source (CR 310.9e), a seat, or

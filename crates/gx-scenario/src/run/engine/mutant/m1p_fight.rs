@@ -24,6 +24,8 @@ group! {
     /// "If you controlled one as you cast this spell" is asked as the spell resolves (wrong,
     /// CR 601.2i).
     AsCastAskedAsItResolves,
+    /// Any spell with a text counts as a modal spell (wrong, CR 700.2).
+    AnySpellIsModal,
     /// "Each opponent other than that player" compiles with no skip of the
     /// named seat: the damaged player takes the damage too (wrong, CR 102.3).
     OtherOpponentsIncludeNamed,
@@ -99,6 +101,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::AnySpellIsModal,
+        &["700.2"],
+        &["a-real-cast-trigger-passes-over-a-spell-without-modes"],
+    ),
+    (
         M::OtherOpponentsIncludeNamed,
         &["102.3"],
         &[
@@ -140,6 +147,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RandomModeIsNamed, "gx-compile::layout::parts"),
     (M::ModeDeciderIgnoresCondition, "gx-front::lower::modal"),
     (M::AsCastAskedAsItResolves, "gx-front::lower::modal"),
+    (M::AnySpellIsModal, "gx-compile::filter::family"),
     (M::OtherOpponentsIncludeNamed, "gx-compile::routine::seats"),
     (M::WinGameLosesInstead, "gx-compile::routine::m1p_fight"),
     (M::SetBasePtIsAPump, "gx-compile::effects::dynamic"),
@@ -155,6 +163,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::RandomModeIsNamed => "random-mode-is-named",
         M::ModeDeciderIgnoresCondition => "mode-decider-ignores-condition",
         M::AsCastAskedAsItResolves => "as-cast-asked-as-it-resolves",
+        M::AnySpellIsModal => "any-spell-is-modal",
         M::OtherOpponentsIncludeNamed => "other-opponents-include-named",
         M::WinGameLosesInstead => "win-game-loses-instead",
         M::SetBasePtIsAPump => "set-base-pt-is-a-pump",

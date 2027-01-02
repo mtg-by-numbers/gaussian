@@ -260,7 +260,12 @@ fn every_kind_of_choice_a_permanent_keeps_is_shown() {
             let v = SeatView::new(Board::new(&mut *w.0, Some(w.1.view())), seat);
             // Seat 1 is so many seats after the viewer.
             let player = (1 + N as u16 - u16::from(seat)) % N as u16;
-            let value = Some(if k == kind::PLAYER { player } else { 1 });
+            let value = match k {
+                kind::PLAYER => Some(player),
+                // Tag 1 is the object in slot 1, before its first zone change: it is not there.
+                kind::OBJECT => None,
+                _ => Some(1),
+            };
             assert_eq!(v.chosen_marks(0).of(k), value, "kind {k}, seat {seat}");
             assert_eq!(v.chosen_marks(1).of(k), value.filter(|_| seat == 1), "kind {k} face down, seat {seat}");
         }

@@ -121,7 +121,7 @@ where
 {
     match rows.get(i) {
         Some(ev) if ev.b as u16 == link::EXCESS_DAMAGE => excess(g, d, pcx, (rows, i), pulled, pre),
-        Some(ev) => super::attacked::mark(g, d, pcx, ev, pulled, pre),
+        Some(ev) => super::attacked::mark(g, d, pcx, (i, ev), pulled, pre),
         None => Ok(()),
     }
 }

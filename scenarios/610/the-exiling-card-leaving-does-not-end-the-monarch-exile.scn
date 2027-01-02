@@ -1,0 +1,72 @@
+# Four seats. The creature has exiled p2's creature until an opponent of p1
+# becomes the monarch. Destroying the creature itself changes nothing
+# (CR 610.3: the duration names the monarch event, not this object leaving);
+# the card stays in exile and returns only when p2 becomes the monarch
+# (CR 610.3c, 726.1), at once and under p2's control.
+scenario the-exiling-card-leaving-does-not-end-the-monarch-exile
+cites 610.3 610.3c 726.1
+source cr-rule 610.3
+seats 4
+format commander
+tag exile delayed oracle multiplayer
+def "Stand-in Jailer" oracle 180eda7c-fca2-403b-85cd-8ffebaf9f408
+def "Stand-in Pup" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+
+[setup]
+card p1 hand "Stand-in Jailer" as @jailer
+card p2 battlefield "Stand-in Pup" as @pup
+mana p1 {2}{W}{W}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @jailer
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 choose target @pup
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+monarch p1
+zone @jailer battlefield
+zone @pup exile
+
+[actions]
+p1 op DESTROY @jailer
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @jailer graveyard
+zone @pup exile
+count p2 battlefield 0
+count p1 stack 0
+
+[actions]
+p1 op DESIGNATE p2 monarch 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+monarch p2
+zone @pup battlefield
+controller @pup p2
+count p1 stack 0

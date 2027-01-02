@@ -1,0 +1,115 @@
+# 81229e0a-8413-40cf-8087-9d580cbb21c3 asks whether it is the first spell of its player in the game, which is settled
+# as it becomes cast (CR 608.2i, 601.2i). Another one cast in response to it is the second and gains nothing, a copy of
+# it was not cast (CR 707.10), and it still is the first itself. The first spell of another player is theirs, and one
+# cast in a later turn is not the first though its player cast none in that turn.
+scenario a-real-spell-is-the-first-its-player-cast-this-game
+cites 608.2i
+source cr-rule 608.2i
+seats 4
+format duel
+tag cast history copy oracle multiplayer
+def "Stand-in Visit" oracle 81229e0a-8413-40cf-8087-9d580cbb21c3
+def "Stand-in Echo" oracle a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Visit" as @s
+card p1 hand "Stand-in Visit" as @r
+card p1 hand "Stand-in Visit" as @n
+card p1 hand "Stand-in Echo" as @e
+card p2 hand "Stand-in Visit" as @q
+card p3 hand "Stand-in Visit" as @t
+card p1 battlefield "Stand-in Forest" as @f1
+card p1 battlefield "Stand-in Forest" as @f2
+card p3 battlefield "Stand-in Forest" as @g1
+card p3 battlefield "Stand-in Forest" as @g2
+mana p1 {G}{G}{G}{G}{R}{R}{R}{R}
+mana p2 {G}{G}
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 cast @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @r graveyard
+zone @s stack
+life p1 20
+
+[actions]
+p1 cast @e target @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+zone @s stack
+life p1 20
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+life p1 22
+
+[actions]
+p1 pass
+p2 cast @q
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0
+zone @q graveyard
+life p2 22
+life p1 22
+
+[actions]
+p1 pass-to p2 main1
+p2 pass
+p3 cast @t pay @g1 pay @g2
+p3 pass
+p4 pass
+p1 cast @n pay @f1 pay @f2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 1
+zone @n graveyard
+life p1 22
+life p3 20
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0
+life p1 22
+life p3 22

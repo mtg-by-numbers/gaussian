@@ -1,0 +1,68 @@
+# Two seats leaving does not end a four-player game; the game goes on while the chosen seat
+# still has an opponent (CR 104.3a, 607.2d).
+scenario a-real-two-seats-left-do-not-end-the-game
+cites 104.3a 607.2d 701.27i
+source cr-rule 104.3
+seats 4
+format commander
+tag oracle multiplayer
+def "Stand-in Source" oracle 8f52fc65-a914-421a-9426-21eb520d55d5
+def "Stand-in Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+[setup]
+card p2 battlefield "Stand-in Bear" as @bear
+card p1 hand "Stand-in Source" as @src
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {B}{B}{B}{B}{B}
+turn p1 main1
+priority p1
+[actions]
+p1 cast @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DESTROY @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 choose
+[actions]
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+chosen-player @src p2
+back-face-up @src
+[actions]
+p3 concede
+p4 concede
+[expect]
+lost p3
+lost p4
+alive p1
+alive p2
+events GameOver 0
+count p1 stack 0
+decision p1 priority attackers
+[actions]
+p2 concede
+[expect]
+lost p2
+winner p1
+events GameOver 1

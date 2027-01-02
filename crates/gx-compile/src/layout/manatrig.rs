@@ -82,6 +82,11 @@ pub(super) fn row_shape(
     if c.x && !own_enters(ev) && !own_turned_up(ev) {
         return Err("compile:X in a trigger".into());
     }
+    // CR 610.3b: the pending row of the source's own entering has one number, X or the count as it triggered.
+    let crowned = gx_prog::spell::tally::edge::OPPONENT_CROWNED;
+    if c.watches.iter().any(|w| w.edge == crowned) && (c.x || !own_enters(ev)) {
+        return Err("engine:an event since a trigger".into());
+    }
     // CR 106.12a: only a tap for mana says which types it made.
     let of_tap = gx_prog::op::adds_of_tap(&c.ops);
     if !for_mana {

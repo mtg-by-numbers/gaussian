@@ -1,0 +1,95 @@
+# Four seats. p1 attacks p2 alone with a creature of power 12, and a real enchantment of p1 gives another combat phase.
+# Only then does a real creature that hears the first attack of a turn with a total power of twelve come to the
+# battlefield. The next attack, of power 13, is the second such attack: the enchantment alone triggers.
+scenario a-real-creature-that-came-after-the-first-attack-of-power-twelve-adds-no-combat
+cites 508.3d
+source cr-rule 508.3d
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card Worm" oracle 81c2913f-42b7-4cfa-adc0-b3416fbe2ec6
+def "Card Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Card Hour" oracle 05678253-a40f-4c11-8ac4-335b3a02532e
+
+[setup]
+card p1 battlefield "Card Hour" as @h
+card p1 battlefield "Card Bear" as @b counter +1/+1 10
+card p1 hand "Card Worm" as @w
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b p2
+p1 order 0
+
+[expect]
+stack 2
+power @b 12
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op MOVE @w battlefield
+
+[expect]
+stack 0
+untapped @b
+
+[actions]
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b p3
+
+[expect]
+stack 1
+power @b 13
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+tapped @b
+
+[actions]
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main2

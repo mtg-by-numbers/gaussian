@@ -224,6 +224,25 @@ fn finds(deal: impl Fn(u64, u8) -> Table) {
     assert!(full <= n / 50);
 }
 
+/// A board that did not pay is not searched again: fewer steps are made for the same answer, which a limit alone can
+/// turn into the true one.
+#[test]
+fn it_searches_no_board_twice() {
+    let (first, n) = (number("GX_PAY_SEED", 0), number("GX_PAY_TABLES", 1_000));
+    let [mut with, mut without, mut less] = [0u32; 3];
+    for seed in first..first + n {
+        let (t, marks) = open::deal(seed);
+        let [a, b] = [true, false].map(|r| open::ask_as(&t, marks, r));
+        let limit = matches!(b.told.answer, Answer::Limit(_));
+        assert!(limit || a.told.answer == b.told.answer, "table {seed}: {marks:x?}\n{t}");
+        assert!(limit || a.made <= b.made, "table {seed}: {} steps, not {}", a.made, b.made);
+        (with, without) = (with + a.made, without + b.made);
+        less += u32::from(a.made < b.made);
+    }
+    println!("{n} tables: {with} steps, {without} without the memory; fewer on {less}");
+    assert!(less != 0 && with < without);
+}
+
 /// Tables of which some steps are not in the records, but made by [`open::Rules`], which knows them:
 /// what is said is what the slow search says of the whole table, or a limit.
 #[test]

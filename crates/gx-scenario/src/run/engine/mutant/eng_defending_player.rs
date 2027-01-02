@@ -15,6 +15,8 @@ group! {
     OpponentsAttackedHearsEveryAttack,
     /// "With creatures with total power N or greater" is not asked for (wrong, CR 508.3d).
     AttackPowerNotAsked,
+    /// "For the first time each turn" of an attack as a group is not asked for (wrong, CR 508.3d, 603.2).
+    FirstGroupAttackHearsEach,
     /// An intervening "if" beside what an ability asks of the attack is not read (wrong, CR 603.4).
     IfBesideAttackUnread,
     /// "Defending player's graveyard" in an attack trigger omits the defending-player owner filter
@@ -49,7 +51,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AttackPowerNotAsked,
         &["508.3d"],
-        &["a-real-enchantment-turns-nothing-up-for-an-attack-of-power-five"],
+        &[
+            "a-real-enchantment-turns-nothing-up-for-an-attack-of-power-five",
+            "a-real-creature-counts-no-attack-that-came-to-power-twelve-later",
+        ],
+    ),
+    (
+        M::FirstGroupAttackHearsEach,
+        &["508.3d"],
+        &[
+            "a-real-creature-adds-one-combat-for-the-first-attack-of-power-twelve",
+            "a-real-creature-that-came-after-the-first-attack-of-power-twelve-adds-no-combat",
+        ],
     ),
     (
         M::IfBesideAttackUnread,
@@ -72,6 +85,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OpponentAttackHearsEveryAttack, "gx-front::lower::atkdef"),
     (M::OpponentsAttackedHearsEveryAttack, "gx-front::lower::ability::event"),
     (M::AttackPowerNotAsked, "gx-front::lower::history"),
+    (M::FirstGroupAttackHearsEach, "gx-front::lower::history"),
     (M::IfBesideAttackUnread, "gx-compile::layout::atkwith"),
     (M::DefendingYardAllowsAnyOwner, "gx-front::lower::filter"),
 ];
@@ -82,6 +96,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::OpponentAttackHearsEveryAttack => "attacks-an-opponent-hears-every-attack",
         M::OpponentsAttackedHearsEveryAttack => "opponents-attacked-hears-every-attack",
         M::AttackPowerNotAsked => "attack-power-not-asked",
+        M::FirstGroupAttackHearsEach => "first-group-attack-hears-each",
         M::IfBesideAttackUnread => "if-beside-attack-unread",
         M::DefendingYardAllowsAnyOwner => "defending-yard-allows-any-owner",
     }

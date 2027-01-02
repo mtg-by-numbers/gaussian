@@ -346,6 +346,7 @@ fn casting_colours(c: &Casting) -> u8 {
         | Casting::OnlyWhenAttacked
         | Casting::OnlyCombatWindow(_)
         | Casting::OnlyIf(_)
+        | Casting::Noted(_)
         | Casting::YardMutate
         | Casting::YardAlt
         | Casting::DashRider

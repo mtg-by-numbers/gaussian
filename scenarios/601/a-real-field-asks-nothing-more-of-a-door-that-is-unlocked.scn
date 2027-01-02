@@ -1,0 +1,31 @@
+# CR 116.2m, 601.2f: to unlock a door is a special action and no activated ability, so what asks two more mana for each of those asks
+# nothing here: {1}{W} is paid.
+scenario a-real-field-asks-nothing-more-of-a-door-that-is-unlocked
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag costs room oracle multiplayer
+def "Quiet Field" oracle 63439f19-01e5-4ae1-9841-90493d62d0c8
+def "Pale Ward" oracle 68bb76af-f933-430a-a66a-fe4a7d6be4e0
+
+[setup]
+card p2 battlefield "Quiet Field" as @f
+card p1 battlefield "Pale Ward" as @s
+mana p1 {1}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+playable @s unlock-left
+
+[actions]
+p1 play @s unlock-left
+
+[expect]
+pool p1 0
+not-playable @s unlock-left

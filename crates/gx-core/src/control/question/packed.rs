@@ -470,6 +470,15 @@ fn seat_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if seen.meets(PAYS) || of.meets(CASTS) || of.but(facet::ZONE | PRODUCES).meets(ANYTHING) {
         b.seat.tap_open = all;
     }
+    // CR 118.3, 602.2b: once what the play needs in place has left, nothing pays for it, so what else that leaving
+    // does is no question. A replacement could keep it there (CR 614.1a).
+    // Engine point (CR 602.2b): wrong, the search goes on after it and runs out of steps.
+    if b.seat.go_open & b.keep != 0
+        && !activate::zone_moves_replaced(cx)?
+        && !gx_state::mutant::on("search-goes-on-without-the-source")
+    {
+        b.seat.go_open &= !b.keep;
+    }
     fees(cx, seat, b).map(|()| true)
 }
 

@@ -1,0 +1,35 @@
+scenario an-x-is-not-offered-where-only-giving-up-the-source-of-the-ability-would-go-on
+cites 601.2g 602.2b
+source cr-rule 601.2g
+seats 4
+format commander
+tag oracle multiplayer
+def "Smith" oracle 343833c1-19fd-4e8f-b82e-0f20903caaff
+def "Altar" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Rouser" oracle f35aa497-bd0f-4642-8713-820b9f014da5
+def "Tax" oracle 63439f19-01e5-4ae1-9841-90493d62d0c8
+def "Chest" oracle 56f5ed8d-ef53-4766-9ef3-1e24a10e267b
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+mana p1 {U}{B}
+card p1 battlefield "Smith" as @smith
+card p1 battlefield "Altar" as @altar
+card p1 battlefield "Rouser" as @r1
+card p1 battlefield "Rouser" as @r2
+card p2 battlefield "Tax" as @tax
+card p1 graveyard "Chest" x 2
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 activate @smith ability 0
+
+[expect]
+decision p1 choose
+offered mode 1
+not-offered mode 2

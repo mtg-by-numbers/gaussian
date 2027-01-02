@@ -68,6 +68,8 @@ pub fn runs(i: &Instr) -> bool {
         | Opcode::Le => value(b) && value(c),
         // CR 603.4: what the ability's own source is now.
         Opcode::Test => matches!(c, Arg::Ctx(Ctx::Source)),
+        // CR 122.1: the counters of one kind that the ability's own source has now.
+        Opcode::CountCounters => matches!((b, c), (Arg::Ctx(Ctx::Source), Arg::Imm(1..=0xFF))),
         Opcode::JumpIf | Opcode::JumpIfNot => value(a),
         // CR 508.5: beside what `property` says, the defending player of the ability's own source.
         Opcode::Get => match (b, c) {

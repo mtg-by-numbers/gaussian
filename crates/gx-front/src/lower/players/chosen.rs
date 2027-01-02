@@ -21,7 +21,8 @@
 
 use crate::json::Value;
 use crate::lower::filter::{obj_ref, player_ref, player_set};
-use crate::lower::{Refusal, args, kind, shape, statics::is_inert};
+use crate::lower::{Refusal, any_node, args, holds, kind, shape, statics::is_inert};
+use gx_ir::ability::Ability;
 use gx_ir::effect::{Effect, KeptChoice, KeywordAct};
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
@@ -175,7 +176,7 @@ fn named(v: &Value, to: &Value) -> Value {
 /// player its permanent keeps.
 fn names_kept(v: &Value) -> bool {
     match v {
-        _ if kind(v) == Some("Chosen") && is_inert(args(v)) => true,
+        _ if kind(v) == Some("Chosen") && is_inert(args(v)) || is_kept(v) => true,
         Value::Arr(xs) => xs
             .iter()
             .take_while(|x| !chooses_player(x) && !chooses_recipient(x))
@@ -185,7 +186,49 @@ fn names_kept(v: &Value) -> bool {
     }
 }
 
-/// Whether `v` holds "as this enters, choose a player" (CR 614.1c, 614.12).
+/// Whether `v` is the set of the one player who was chosen earlier for the source (CR 607.2d): each of whom it
+/// is true that they are the choice.
+pub(crate) fn is_kept(v: &Value) -> bool {
+    let (m, c) = (args(v), at(args(v), "condition"));
+    kind(v) == Some("Matching")
+        && kind(c) == Some("ValueChosenIs")
+        && kind(args(c)) == Some("Bound")
+        && args(args(c)).int() == at(m, "binding").int()
+}
+
+/// Whether `v` is the object that an ability of the source chose earlier and its source keeps (CR 607.2d).
+pub(crate) fn is_kept_object(v: &Value) -> bool {
+    let a = args(v);
+    kind(v) == Some("Earlier")
+        && at(a, "what").str() == Some("Selected")
+        && ["by", "filter", "measure", "result"]
+            .iter()
+            .all(|k| a.get(k).is_none_or(is_inert))
+}
+
+/// Has the source of a face that names the object it keeps (abilities `abs`) keep the one that its one pick of a
+/// triggered ability chose (CR 607.2d). A face with no such pick, or with two, does not say which is meant.
+pub(crate) fn keep_object(abilities: &mut [Ability], abs: &[Value]) -> Result<(), Refusal> {
+    let named = |v: &Value| kind(v) == Some("InSet") && is_kept_object(args(v));
+    if !abs.iter().any(|a| any_node(a, &named)) {
+        return Ok(());
+    }
+    let pick = |e: &Effect| matches!(e, Effect::ChoosePermanent(PlayerRef::You, _));
+    let mut bodies = abilities.iter_mut().filter_map(|a| match a {
+        Ability::Triggered { body, .. } if body.effects.iter().any(pick) => Some(body),
+        _ => None,
+    });
+    if let (Some(body), None) = (bodies.next(), bodies.next())
+        && let Some(i) = body.effects.iter().position(pick)
+        && !body.effects[i + 1..].iter().any(pick)
+    {
+        body.effects.insert(i + 1, keep(KeptChoice::Object));
+        return Ok(());
+    }
+    Err(shape("chosen object kept"))
+}
+
+/// Whether `v` holds "as this enters, choose a player" (CR 614.1c, 614.12), or as it transforms (CR 701.27i).
 fn keeps_one(v: &Value) -> bool {
     match v {
         _ if kind(v) == Some("Replacement") => {
@@ -195,6 +238,7 @@ fn keeps_one(v: &Value) -> bool {
                     .and_then(Value::arr)
                     .is_some_and(|b| b.iter().any(chooses_player))
         }
+        _ if kind(v) == Some("Term") => at(args(v), "form").str() == Some("ChooseAPlayer"),
         Value::Arr(xs) => xs.iter().any(keeps_one),
         Value::Obj(kv) => kv.iter().any(|(_, x)| keeps_one(x)),
         _ => false,
@@ -239,15 +283,6 @@ pub(crate) fn check_face(abs: &[Value]) -> Result<(), Refusal> {
         return Err("shape:choice of a triggered ability kept".into());
     }
     Ok(())
-}
-
-/// Whether a node of kind `k` is under `v`, at any depth.
-fn holds(v: &Value, k: &str) -> bool {
-    match v {
-        Value::Arr(xs) => xs.iter().any(|x| holds(x, k)),
-        Value::Obj(kv) => kind(v) == Some(k) || kv.iter().any(|(_, x)| holds(x, k)),
-        _ => false,
-    }
 }
 
 /// The operations whose acting player [`rest`] lets the controller pick.

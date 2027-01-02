@@ -42,6 +42,9 @@ pub mod kind {
     pub const CARD_TYPE: u8 = 8;
     /// Odd or even (CR 107.1): 0 is even, 1 is odd.
     pub const PARITY: u8 = 9;
+    /// An object on the battlefield (CR 607.2d): its tag, its slot and the low bits of its incarnation
+    /// ([`tag`](super::tag)). The row ends as that object leaves (CR 400.7).
+    pub const OBJECT: u8 = 10;
 }
 
 /// What a [`kind::TYPE`] entry choice of a land type offers, for
@@ -91,6 +94,8 @@ pub enum Question {
     /// A number (CR 107.1) from the lowest to the highest the card prints ([`numbers`]), or the life paid
     /// ([`LIFE`]): itself.
     Number,
+    /// An object, which no entry asks for: its tag, any number but [`MARK_NONE`].
+    Object,
 }
 
 /// How many card types there are (CR 205.2a), one bit each.
@@ -143,7 +148,8 @@ impl Question {
             Question::Subtype(_)
             | Question::BasicLand(_)
             | Question::Listed(_)
-            | Question::Name => None,
+            | Question::Name
+            | Question::Object => None,
             Question::CardType(_) => Some(CARD_TYPES),
             Question::Colour => Some(COLOURS as u16),
             Question::Option(n) => Some(n as u16),
@@ -156,6 +162,8 @@ impl Question {
     pub const fn read(self, v: u16) -> Option<u16> {
         let made = match self.options() {
             Some(n) => v < n,
+            // The tag of the first slot is 0 at every sixteenth zone change.
+            None if matches!(self, Question::Object) => v != MARK_NONE,
             None => v != 0 && v < MARK_NONE,
         };
         if made { Some(v) } else { None }
@@ -176,7 +184,7 @@ pub struct Row {
 }
 
 /// Every kind, in the order of [`kind`].
-pub const ROWS: [Row; 9] = [
+pub const ROWS: [Row; 10] = [
     Row {
         link: 0x7F46,
         ask: Question::Subtype(ty::CREATURE | ty::KINDRED),
@@ -220,6 +228,11 @@ pub const ROWS: [Row; 9] = [
     Row {
         link: 0x7FBF,
         ask: Question::Option(PAIR),
+        on_stack: true,
+    },
+    Row {
+        link: 0x7FCA,
+        ask: Question::Object,
         on_stack: true,
     },
 ];
@@ -278,6 +291,12 @@ pub fn keeps(ops: &[crate::op::d02_ir_program_filters::Op]) -> bool {
                     if id as u8 == crate::enter::DESIGNATE_KEEP_CHOICE)
             })
     })
+}
+
+/// What a [`kind::OBJECT`] row holds of the object `obj`, an `ObjRef::to_u32`: `gx_state`'s tag of a link row,
+/// which `gx-view` checks it equals.
+pub const fn tag(obj: u32) -> u16 {
+    (obj & 0x0FFF | obj >> 16 << 12) as u16
 }
 
 /// The row of kind `k`; `None` for [`kind::NONE`] and a number past the last.
@@ -345,7 +364,8 @@ pub const FILTER: Kinds = one(kind::TYPE)
     | one(kind::PLAYER)
     | one(kind::NAME)
     | one(kind::CARD_TYPE)
-    | one(kind::PARITY);
+    | one(kind::PARITY)
+    | one(kind::OBJECT);
 
 /// The kinds an ability on the stack reads from its source ([`Row::on_stack`]).
 pub const ON_STACK: Kinds = {

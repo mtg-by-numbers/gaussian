@@ -2112,7 +2112,19 @@ older answer stands. CR 601.2b, 601.2c, 601.2f, 601.2h, 107.4e, 107.4f.
 - **Plain mana that a step takes away.** Where an open step leads to no, it is made once more with all
   plain mana made before it, or the answer is `Limit(Uses)` where a plan has no room for that. The same
   board after it, whichever mana is made already, needs no second search. Else a way that makes only a
-  part of it before is left out, so the answer is no more than `Limit(Open)`.
+  part of it before is left out, so the answer is no more than `Limit(Open)`. The second making is left out where
+  it is known to come to the same (`Search::same_plain`): no source of plain mana is left to tap, as units of
+  an earlier step whose type is open are in the pool already; or all those sources are still there, no tap is
+  open, and the step makes mana, life and damage in numbers of its own, with no cost that untaps
+  (`payment::table::Step`).
+- **Boards that do not pay.** A question remembers each board after a real step from which the play was not
+  paid (`search::known`), by the board, what is under way and the fingerprint of the game (`Real::mark`, the
+  one of [loop detection](04-control-stack.md)), and does not search it again. A limit is not
+  remembered. What the way to the board left out is asked each time it is reached.
+- **What the play needs in place** (`Play::keep`): the source whose `{T}` or counters are still to be paid
+  (CR 118.3), and what helps to pay already. Once it has left nothing pays for the play, so its leaving is no
+  open step, whatever else it does. Where an effect replaces zone moves it stays open, for the permanent could
+  stay (CR 614.1a).
 - **The card of a cast not begun** (`Board::card`). It is on the stack before any mana ability is activated
   (CR 601.2a, 601.2g). The real steps of a question begin with it put there (`on_stack::stay`), and the play
   is read from the zone it came from (`Asked::from`). The rows are read with the card there too where its

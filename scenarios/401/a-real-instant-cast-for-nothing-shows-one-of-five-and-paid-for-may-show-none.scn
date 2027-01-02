@@ -1,0 +1,116 @@
+# d00ade82-caab-43c6-9756-6e9e6edfc519 cast for nothing and cast for its mana does the same: its player looks at five
+# cards (CR 401.2), may show a creature or a land card among them and take it, and the others go under the library. One
+# that is neither isn't offered. Another card cast before it, of any kind, makes it the second spell of the game, so p2,
+# who has no mana left, can't cast it (CR 118.9).
+scenario a-real-instant-cast-for-nothing-shows-one-of-five-and-paid-for-may-show-none
+cites 401.2
+source cr-rule 401.2
+seats 4
+format duel
+tag cast alternative cost library look oracle multiplayer
+def "Stand-in Tale" oracle d00ade82-caab-43c6-9756-6e9e6edfc519
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Tale" as @s
+card p1 hand "Stand-in Tale" as @r
+card p1 hand "Stand-in Tale" as @t
+card p1 library "Stand-in Bear" as @a1
+card p1 library "Stand-in Wood" as @a2
+card p1 library "Stand-in Bolt" as @a3
+card p1 library "Stand-in Bear" as @a4
+card p1 library "Stand-in Bolt" as @a5
+card p1 library "Stand-in Bear" as @b1
+card p1 library "Stand-in Bolt" as @b2
+card p1 library "Stand-in Wood" as @b3
+card p1 library "Stand-in Bolt" as @b4
+card p1 library "Stand-in Bear" as @b5
+card p1 library "Stand-in Wood" as @c1
+card p2 hand "Stand-in Tale" as @q
+card p2 hand "Stand-in Bolt" as @z
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {G}{G}
+mana p2 {R}
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+tape pick 5 0
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 choose yes
+p1 pass
+p2 cast @z target p3
+
+[expect]
+not-offered cast @q
+life p3 20
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 17
+decision p1 choose
+offered choose @a1
+offered choose @a2
+offered choose @a4
+not-offered choose @a3
+not-offered choose @a5
+not-offered choose @b1
+known @a3 p1
+not-known @a3 p2
+events Reveal 0
+
+[actions]
+p1 choose @a2
+
+[expect]
+zone @a2 hand
+zone @a1 library
+zone @s graveyard
+events Reveal 1
+count p1 library 10
+count p1 hand 3
+offered cast @r
+
+[actions]
+p1 cast @r
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @b1
+offered choose @b3
+not-offered choose @b2
+not-offered choose @a1
+not-offered choose @c1
+
+[actions]
+p1 choose done
+
+[expect]
+zone @r graveyard
+count p1 library 10
+count p1 hand 2
+not-offered cast @t
+not-known @c1 p1

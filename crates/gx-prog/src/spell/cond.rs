@@ -52,6 +52,9 @@ pub const DEFENDER_UNBEATEN: i16 = 6;
 /// (`value`, a `filter::prop` code: power, toughness or mana value) is the
 /// greatest among all objects passing it, ties included (CR 603.4, 202.3).
 pub const HIGHEST_OF: u8 = 10;
+/// Beside the property of a [`HIGHEST_OF`] row: the object that the event moves has it, whoever controls that
+/// one, not some object of the controller's (CR 603.10a). Tested when the event occurs, on a look-back event alone.
+pub const OF_SUBJECT: i16 = 0x100;
 /// The total power of the battlefield objects passing the filter compares
 /// by `cmp` with `value` (CR 603.4, 208.1): "creatures you control have
 /// total power 8 or greater".

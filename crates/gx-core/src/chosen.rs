@@ -25,7 +25,7 @@ use gx_state::event::emit::Regions;
 use gx_state::event::{EmitStore, Event, EventKind};
 use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
-use gx_view::chars::chosen::Choices;
+use gx_view::chars::chosen::{Choices, wrong_seat};
 pub use gx_view::chars::chosen::{Marks, set_cx};
 
 /// `LinkSet` link id on an entering permanent holding its chosen creature
@@ -370,11 +370,21 @@ pub(crate) fn marks_resolving<G: EmitStore + ?Sized>(
     borrowed(&from, m)
 }
 
+/// [`kept`], and a player who left the game is no value (CR 800.4a).
+pub(crate) fn value<G: EmitStore + ?Sized>(
+    g: &mut G,
+    stack_obj: u32,
+    obj: u32,
+    k: u8,
+) -> Option<u16> {
+    kept(g, stack_obj, obj, k)
+        .filter(|&v| k != kind::PLAYER || !crate::exec::each::left(g, v as u8))
+}
+
 /// The value of kind `k` that `obj` keeps, as the instructions of the spell or
 /// ability `stack_obj` read it (CR 607.2): one chosen as it resolves (CR 608.2d)
-/// before the entry choice of its source. A player who left the game is no value
-/// (CR 800.4a).
-pub(crate) fn value<G: EmitStore + ?Sized>(
+/// before the entry choice of its source. A player is one still when they have left the game.
+pub(crate) fn kept<G: EmitStore + ?Sized>(
     g: &mut G,
     stack_obj: u32,
     obj: u32,
@@ -393,15 +403,14 @@ pub(crate) fn value<G: EmitStore + ?Sized>(
     } else {
         None
     };
-    let v = now.or_else(|| marks_resolving(g, stack_obj, obj, want).get(k));
-    if k == kind::PLAYER && gx_view::chars::chosen::wrong_seat() {
+    if k == kind::PLAYER && wrong_seat() {
         let slots = g.regions().slots;
         let si = gx_state::store::resolve(slots, ObjRef::from_u32(obj))?;
         return slots
             .get(usize::from(si))
             .map(|s| u16::from(s.controller()));
     }
-    v.filter(|&v| k != kind::PLAYER || !crate::exec::each::left(g, v as u8))
+    now.or_else(|| marks_resolving(g, stack_obj, obj, want).get(k))
 }
 
 /// The player "the chosen player" of the source `obj` is (CR 607.2d), as [`value`] reads it: the

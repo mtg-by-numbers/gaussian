@@ -8,6 +8,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
+use super::players::chosen::{is_kept, is_kept_object};
 use super::{Refusal, args, field, kind, shape};
 use crate::json::Value;
 use core::cell::Cell;
@@ -486,6 +487,7 @@ pub fn player_set(v: &Value) -> Result<PlayerSet, Refusal> {
         Some("Intersection") => opponents_except(args(v)),
         // CR 102.3: in a free-for-all game a player's team is that player.
         Some("Matching") if your_team(v) => Ok(PlayerSet::One(PlayerRef::You)),
+        Some("Matching") if is_kept(v) => Ok(PlayerSet::One(PlayerRef::Chosen)),
         Some("Union") => {
             let mut sets = Vec::new();
             player_set_list(v, &mut sets)?;
@@ -956,6 +958,7 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         Some("HasActivatedAbility") => super::family_filter::ability(a)?,
         // CR 607.2a: the ability's source exiled it.
         Some("ExiledWith" | "InSet") if link(v) => Filter::ExiledWith { link: 0 },
+        Some("InSet") if is_kept_object(a) => Filter::ChosenQuality(ChosenQuality::Object),
         // CR 607.2c: the ability's source created it.
         Some("CreatedWith") if kind(a) == Some("Source") => Filter::CreatedWith,
         Some("ControlledBy") => controlled_by(a)?,
@@ -1009,7 +1012,7 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
             Some(f) => f,
             None => super::cmdr::state(v).unwrap_or_else(|| refuse("ObjectFilter", v))?,
         },
-        Some("NthCast") => super::history::nth_cast(a)?,
+        Some("NthCast") => super::history::nth_cast(a, "Turn")?,
         Some("InZone") => in_zone(a)?,
         Some("OnStack") => on_stack(a)?,
         // CR 113.7: an ability on the stack of a source that passes the filter.

@@ -415,7 +415,7 @@ fn but_the_first(s: &Value) -> Answer<Expr> {
         return None;
     }
     let mine = players(at(s, "players")) == Ok(YOU);
-    Some(nth_cast(args(first)).and_then(|f| match f {
+    Some(nth_cast(args(first), "Turn").and_then(|f| match f {
         Filter::NthCast(of, 1) if mine && *of == Filter::Any => {
             let all = count(WatchEdge::Cast, YOU, Filter::Any)?;
             // Wrong lowering (scenario mutant): the first is counted with them.
@@ -1357,8 +1357,12 @@ fn dealt_since(a: &Value) -> Result<Cond, Refusal> {
 
 /// An attack of yours with creatures of "total power N or greater" (CR 508.3d, 603.2): the attack with one
 /// or more creatures, and their power tested as they attack, never again as the ability resolves. Any
-/// attackers but all creatures, and any other test of the group, refuse.
-pub(super) fn attacks_as_group(a: &Value) -> Result<(Cow<'static, Value>, Effect), Refusal> {
+/// attackers but all creatures, and any other test of the group, refuse. `first`: only the first such attack of the turn,
+/// counted whether or not the ability was there for it.
+pub(super) fn attacks_as_group(
+    a: &Value,
+    first: bool,
+) -> Result<(Cow<'static, Value>, Effect), Refusal> {
     let of = at(a, "group");
     let form = args(of);
     let says = |k: &str, want: &str| at(form, k).str() == Some(want);
@@ -1380,7 +1384,17 @@ pub(super) fn attacks_as_group(a: &Value) -> Result<(Cow<'static, Value>, Effect
         true => Num::Fixed(0),
         false => amount(n)?,
     };
-    let power = attacked_with_power(comparison(op)?, least);
+    let op = comparison(op)?;
+    let such = Filter::Compare(Prop::Power, op, least.clone());
+    let power = match attacked_with_power(op, least) {
+        // Wrong lowering (scenario mutant): each such attack of the turn is heard.
+        Cond::OnEvent(now) if first && !crate::toggle::on("first-group-attack-hears-each") => {
+            let so_far = count(WatchEdge::AttackPower, YOU, such)?;
+            let once = Cond::Compare(expr(so_far), Cmp::Eq, Num::Fixed(1));
+            Cond::OnEvent(Box::new(Cond::All(vec![*now, once])))
+        }
+        now => now,
+    };
     let obj =
         |v: Vec<(&str, Value)>| Value::Obj(v.into_iter().map(|(k, x)| (k.to_owned(), x)).collect());
     let attack = obj(vec![
@@ -1423,10 +1437,21 @@ fn attacked_with_power(op: Cmp, n: Num) -> Cond {
     }
 }
 
-/// The controller's nth spell of a kind in a turn, `NthCast` (CR 601.2i): the compile path reads it
-/// where a spell's cost is set.
-pub(super) fn nth_cast(a: &Value) -> Result<Filter, Refusal> {
-    is(a, "scope", "Turn", "nth spell cast scope")?;
+/// As a spell becomes cast, that it is the first of its player's in the game, `f` saying so of it (CR 601.2i):
+/// none was cast before, in this turn or an earlier one. `None` for any other filter.
+pub(super) fn first_of_game(f: &Value) -> Option<Cond> {
+    let named = (kind(f) == Some("NthCast")).then(|| nth_cast(args(f), "Game"))?;
+    let Ok(Filter::NthCast(of, 1)) = named else {
+        return None;
+    };
+    let before = count(WatchEdge::Cast, YOU, *of).and_then(|n| earlier(Turns::Game, n));
+    Some(Cond::Compare(expr(before.ok()?), Cmp::Eq, Num::Fixed(0)))
+}
+
+/// The controller's nth spell of a kind in a turn, or in the game (`scope`), `NthCast` (CR 601.2i): the
+/// compile path reads that of a turn where a spell's cost is set.
+pub(super) fn nth_cast(a: &Value, scope: &str) -> Result<Filter, Refusal> {
+    is(a, "scope", scope, "nth spell cast scope")?;
     if player_set(at(a, "by"))? != YOU {
         return Err(shape("nth spell cast of another player"));
     }

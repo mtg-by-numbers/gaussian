@@ -82,6 +82,8 @@ pub(super) struct ThisWay {
     pub(super) one: Vec<u8>,
     /// Bit `k` set: effect `k` is an exile a later return reads (`until::mask`).
     pub(super) returns: u8,
+    /// For each effect, the event other than the leaving of the source that returns what it exiled (`until::heard`).
+    until: Vec<Option<gx_ir::ability::TriggerEvent>>,
     /// Bit `k` set: that return is at the next end step, not when the source
     /// leaves (`m1p_delayed::mask`).
     ends: u8,
@@ -130,6 +132,9 @@ impl ThisWay {
             lki_reads: lki_reads | destroyed_props(b, &props),
             ones: counted_out_of_sight(b, targets),
             returns: super::until::mask(b) | ends,
+            until: (0..b.effects.len())
+                .map(|k| super::until::heard(b, k))
+                .collect(),
             also: super::until::others(b),
             ends,
             props,
@@ -195,6 +200,11 @@ impl ThisWay {
     /// Whether a later return reads the exile of the effect being compiled.
     pub(super) fn returns(&self) -> bool {
         self.at < 8 && self.returns & (1 << self.at) != 0
+    }
+
+    /// The event other than the leaving of the source that returns what is being exiled.
+    pub(super) fn until(&self) -> Option<&gx_ir::ability::TriggerEvent> {
+        self.until.get(self.at)?.as_ref()
     }
 
     /// Whether an instruction beside the return reads the exile being compiled.

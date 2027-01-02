@@ -771,6 +771,12 @@ fn state_lit(f: &Filter, neg: bool) -> Option<Lit> {
                 eq(atom::CHOSEN_QUALITY, i16::from(atom::quality::CARD_TYPE))
             }
             ChosenQuality::Parity => eq(atom::CHOSEN_QUALITY, i16::from(atom::quality::PARITY)),
+            ChosenQuality::Object => {
+                // Wrong compile (CR 607.2d): every object but the chosen one.
+                let neg = neg != crate::toggle::on("chosen-object-is-any-other");
+                let op = if neg { cmp::NE } else { cmp::EQ };
+                Lit::Atom(atom::CHOSEN_QUALITY, op, i16::from(atom::quality::OBJECT))
+            }
         },
         Filter::ChosenName => {
             let op = if neg { cmp::NE } else { cmp::EQ };

@@ -35,6 +35,10 @@ group! {
     RandomModeTakesFirst,
     /// "Choose up to X" offers any number of modes, whatever X is (CR 700.2).
     ModesUpToXUnbounded,
+    /// The modes chosen for a spell are one, however many were (CR 700.2d).
+    ModesChosenIsOne,
+    /// A mode that an opponent chose for a spell counts as one its caster chose (CR 700.2e).
+    ModesOfAnotherChooserCounted,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -49,6 +53,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DepartedSourceModesForgotten, "departed-source-modes-forgotten"),
     (M::RandomModeTakesFirst, "random-mode-takes-first"),
     (M::ModesUpToXUnbounded, "modes-up-to-x-unbounded"),
+    (M::ModesChosenIsOne, "modes-chosen-is-one"),
+    (M::ModesOfAnotherChooserCounted, "modes-of-another-chooser-counted"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -121,7 +127,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-entry-chooses-up-to-x-of-four-modes",
             "a-real-entry-with-x-one-may-choose-one-mode-or-none",
             "a-real-entry-chooses-as-many-modes-as-cards-in-a-graveyard",
+            "a-real-cast-trigger-chooses-as-many-modes-as-its-spell",
+            "a-real-cast-trigger-of-a-spell-with-one-mode-chooses-one",
         ],
+    ),
+    (
+        M::ModesChosenIsOne,
+        &["700.2d"],
+        &["a-real-cast-trigger-counts-a-mode-chosen-three-times-thrice"],
+    ),
+    (
+        M::ModesOfAnotherChooserCounted,
+        &["700.2e"],
+        &["a-real-cast-trigger-counts-no-mode-that-an-opponent-chose"],
     ),
 ];
 
@@ -146,4 +164,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DepartedSourceModesForgotten, "gx-core::control::trigger::targets"),
     (M::RandomModeTakesFirst, "gx-core::control::trigger::modes"),
     (M::ModesUpToXUnbounded, "gx-core::control::trigger::modes"),
+    (M::ModesChosenIsOne, "gx-core::control::cast::modes::chooser"),
+    (M::ModesOfAnotherChooserCounted, "gx-core::control::cast::modes::chooser"),
 ];

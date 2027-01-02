@@ -742,6 +742,8 @@ pub mod ability_sort {
     pub const NINJUTSU: u8 = 9;
     /// Plotting a card from a hand (CR 116.2k, 702.170a): a special action, so only a cost change that names it hears it.
     pub const PLOT: u8 = 10;
+    /// Unlocking a door (CR 116.2m, 709.5e): a special action too.
+    pub const UNLOCK: u8 = 11;
     /// On a row, the ability is a mana ability (CR 605.1a); on a trigger, it hears those too.
     pub const MANA: u8 = 0x80;
 
@@ -749,7 +751,7 @@ pub mod ability_sort {
     /// some is a row of its own beside the activation, so only a trigger that names it hears it.
     #[must_use]
     pub const fn hears(want: u8, is: u8) -> bool {
-        let any = want & !MANA == 0 && !matches!(is & !MANA, TAPPED_FOR_MANA | PLOT);
+        let any = want & !MANA == 0 && !matches!(is & !MANA, TAPPED_FOR_MANA | PLOT | UNLOCK);
         (is & MANA == 0 || want & MANA != 0) && (any || want & !MANA == is & !MANA)
     }
 }

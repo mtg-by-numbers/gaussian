@@ -672,22 +672,13 @@ pub(super) fn step_seat_of(p: &PlayerSet) -> Result<u8, Refusal> {
     }
 }
 
-/// The player relation of a step, draw or life-change row: [`seat_of`]'s, or
-/// "enchanted player" (CR 303.4, 701.3a) or "the chosen player" (CR 607.2d), which only these rows read
+/// The player relation of a step, draw, life-change or lost-the-game row: [`seat_of`]'s, or
+/// "enchanted player" (CR 303.4, 603.10f, 701.3a) or "the chosen player" (CR 607.2d), which only these rows read
 /// (`gx-core::trigger::program`).
 pub(super) fn player_event_seat_of(p: &PlayerSet) -> Result<u8, Refusal> {
     match p {
         PlayerSet::One(PlayerRef::EnchantedBy(ObjRef::Source)) => Ok(seat::HOST_PLAYER),
         PlayerSet::One(PlayerRef::Chosen) => Ok(seat::CHOSEN_PLAYER),
-        _ => seat_of(p),
-    }
-}
-
-/// The player relation of a row about a player who loses the game: [`seat_of`]'s, or "enchanted
-/// player" (CR 303.4, 603.10f).
-pub(super) fn lost_seat_of(p: &PlayerSet) -> Result<u8, Refusal> {
-    match p {
-        PlayerSet::One(PlayerRef::EnchantedBy(ObjRef::Source)) => Ok(seat::HOST_PLAYER),
         _ => seat_of(p),
     }
 }
@@ -915,7 +906,7 @@ fn modal_part(effects: &[gx_ir::effect::Effect]) -> &[gx_ir::effect::Effect] {
 }
 
 /// Whether the targets of spell body `b` are its modes'.
-fn in_modes(b: &Body) -> bool {
+pub(crate) fn in_modes(b: &Body) -> bool {
     use gx_ir::effect::Effect as E;
     match modal_part(&b.effects) {
         [E::Modal(_) | E::ModalWeighted(_)] => true,

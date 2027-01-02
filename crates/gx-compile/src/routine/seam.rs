@@ -33,7 +33,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             tapped,
         } => put_from_hand::line(filter, *upto, *tapped, c, t),
         Effect::CreateTokensSized(k, (p, n)) => tokens::line_sized(k, (p, n), c, t),
-        Effect::ReturnAfter { objects, until } => super::until::returned(objects, *until, t),
+        Effect::ReturnAfter { objects, .. } => super::until::returned(objects, t),
         Effect::BecomeMonarch(p) => {
             let s = super::player(p, t)?;
             t.lines.push(format!("DESIGNATE {s}, #0, #0"));

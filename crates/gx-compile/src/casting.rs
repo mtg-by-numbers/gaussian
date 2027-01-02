@@ -160,7 +160,7 @@ pub(crate) fn by_count(set: &ObjSet, st: &Subtypes) -> Result<prog::Casting, Ref
         }
         let mut r = counted(flag::PER_TYPE | flag::ANY_CONTROLLER, 0, 0);
         use crate::routine::m1p::costred;
-        r.alt.filter = costred::filtered(set, st).map_err(|e| match e.as_str() {
+        r.alt.filter = costred::filtered(set, st, false).map_err(|e| match e.as_str() {
             costred::COUNT => "engine:count reduction".to_owned(),
             _ => e,
         })?;
@@ -427,6 +427,7 @@ pub(crate) fn row_with_watches(
         | Casting::If(..)
         | Casting::ReducePerOpponent(_)
         | Casting::OnlyIf(_)
+        | Casting::Noted(_)
         | Casting::Improvise
         | Casting::Delve
         | Casting::Retrace
@@ -523,6 +524,13 @@ fn pushed(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         Casting::OptionalOr(c, k) => {
             let cost = kick(&Casting::KickerCost(c.clone()), st, rows)?;
             crate::routine::m1p::castcond::noted(cost, k, st, rows)
+        }
+        Casting::Noted(k) => {
+            let note = prog::Casting {
+                subtype: prog::Casting::NOTE,
+                ..Default::default()
+            };
+            crate::routine::m1p::castcond::noted(note, k, st, rows)
         }
         Casting::Retrace => yard::retrace(rows),
         Casting::MayhemLand => yard::mayhem_land(rows),
