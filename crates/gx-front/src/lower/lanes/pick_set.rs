@@ -219,14 +219,18 @@ impl Reads<'_> {
             && matches!(field(a, "index").int(), None | Some(0))
     }
 
+    /// Whether `v` reads this pick's result; what the players of a loop acted on is what they picked.
+    fn mine(&self, v: &Value) -> bool {
+        args(v).int() == Some(self.r) && (kind(v) != Some("Affected") || self.each.is_some())
+    }
+
     /// The kept set `v` names.
     fn names(&self, v: &Value) -> Option<Value> {
         let at = |id: i64| {
             let set = node(KEPT_SET, Value::Int(id));
             Some(if of_cards(self.from) { with(&set, CARDS, Value::Bool(true)) } else { set })
         };
-        // What the players of a loop each put a counter on is what they picked.
-        let mine = args(v).int() == Some(self.r) && (kind(v) != Some("Affected") || self.each.is_some());
+        let mine = self.mine(v);
         match kind(v)? {
             "Prepared" if self.prepared && mine => at(self.id),
             "Selected" | "Affected" if !self.prepared && mine => at(self.id),
