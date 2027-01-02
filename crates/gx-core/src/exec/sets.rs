@@ -915,13 +915,14 @@ impl Exec<'_> {
         let (pos, by_library, down) = self.set_position(zop, pc, op)?;
         let n = g.regions().n;
         let destroy = cause == Cause::Destroy;
-        let (mut si, mut k) = (0, 0u8);
-        let (mut left, mut more) = (self.room(down), false);
-        while let Some(o) = if by_library {
-            Self::library_member(g, reg, &mut si)
-        } else {
-            Self::member_from(g, t, reg, si)
-        } {
+        let (mut si, mut k, (rows, _)) = (0, 0u8, self.rows(zop));
+        while self.staged < rows
+            && let Some(o) = if by_library {
+                Self::library_member(g, reg, &mut si)
+            } else {
+                Self::member_from(g, t, reg, si)
+            }
+        {
             let r = ObjRef::from_u32(o);
             if !by_library {
                 si = r.slot as usize + 1;
@@ -939,11 +940,6 @@ impl Exec<'_> {
                                 || super::obj_ops::ceased(&at, s),
                         )
                     });
-            if left == 0 && by_library && zop as u8 == zone_code::EXILE {
-                more = true;
-                break;
-            }
-            left = left.saturating_sub(1);
             // CR 701.8a, 702.12b: only a non-indestructible permanent is destroyed.
             if destroy
                 && (zn != zone::battlefield(n) || self.indestructible(g, d, r.slot as usize, pc)?)
@@ -972,7 +968,7 @@ impl Exec<'_> {
             }
         }
         // The register is cleared and collects the batch (02 algorithm); what has still to move stays in it.
-        for w in (0..if more { 0 } else { t.len }).step_by(8) {
+        for w in (0..if self.staged < rows { t.len } else { 0 }).step_by(8) {
             Self::put_word::<J, L, G>(g, d, log, reg + w, 0, pc)?;
         }
         // The batch `act` takes next is the header's `batch_next` (peeked).
@@ -994,9 +990,17 @@ impl Exec<'_> {
         self.move_rest::<J, L, G, C>(g, d, log, chance, ins, pc)
     }
 
-    /// The cards one batch of a `MOVE_SET` has room for: a card exiled face down takes three rows.
-    fn room(&self, down: bool) -> usize {
-        self.work.staged.len() / if down { 3 } else { 1 }
+    /// The rows after which a `MOVE_SET` to `zop` goes on in a further batch, and the cards they are: as many
+    /// whole cards as the staged rows hold, three rows for one exiled face down. Only an exile in library order splits, for no
+    /// ability of a card in a library hears the others go; any other move has no such end.
+    fn rows(&self, zop: u16) -> (usize, usize) {
+        let how = (zop >> 8) as u8;
+        if zop as u8 != zone_code::EXILE || how & position::IN_LIBRARY_ORDER == 0 {
+            return (usize::MAX, usize::MAX);
+        }
+        let each = if how & position::FACE_DOWN != 0 { 3 } else { 1 };
+        let cards = self.work.staged.len() / each;
+        (cards * each, cards)
     }
 
     /// Ends the `MOVE_SET` `ins`, whose first batch is done: the members an exile had no room for are
@@ -1022,11 +1026,10 @@ impl Exec<'_> {
     {
         let [a, b, c] = ins.args;
         let (zop, cause) = (Self::imm(b), Self::imm(c));
-        // Only the exile of cards taken in library order splits.
-        if zop as u8 == zone_code::EXILE && (zop >> 8) as u8 & position::IN_LIBRARY_ORDER != 0 {
+        let (rows, room) = self.rows(zop);
+        if rows != usize::MAX {
             let (t, reg) = self.set_reg(g, a, pc, ins.op)?;
             let (pos, _, down) = self.set_position(zop, pc, ins.op)?;
-            let room = self.room(down);
             let n = g.regions().n;
             let to = pack_dest(zone::exile(n), pos);
             let why = Cause::from_u8(cause as u8).ok_or(ExecError::Operand { pc, op: ins.op })?;
@@ -1035,7 +1038,7 @@ impl Exec<'_> {
             let all = Self::members(g, (t, reg), false);
             while usize::from(self.iter) * room < all as usize {
                 let mut k = 0;
-                while self.staged < room * if down { 3 } else { 1 }
+                while self.staged < rows
                     && let Some(o) = Self::library_member(g, reg, &mut k)
                 {
                     let r = ObjRef::from_u32(o);

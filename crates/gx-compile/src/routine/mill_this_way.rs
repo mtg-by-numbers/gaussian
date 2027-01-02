@@ -349,11 +349,10 @@ fn each_until(
     let force = crate::toggle::on("each-player-exiles-in-turn");
     let act = |split: bool, c: &mut Compiled, t: &mut Text<'_>| {
         if split {
-            split_move_by_owner((all, top), code, (to, cause), c, t)
-        } else {
-            t.lines.push(format!("MOVE_SET s{all}, #{to}, #{cause}"));
-            Ok(())
+            return split_move_by_owner((all, top), code, (to, cause), c, t);
         }
+        t.lines.push(format!("MOVE_SET s{all}, #{to}, #{cause}"));
+        Ok(())
     };
     if exile {
         act(force, c, t)?;
