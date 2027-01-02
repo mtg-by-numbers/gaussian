@@ -318,6 +318,22 @@ class Lanes(unittest.TestCase):
         self.assertIn('#[path = "p/a.rs"]\npub mod a;', text)
         self.assertLess(text.index('name: "z"'), text.index('name: "a"'))
 
+    def test_lane_files_are_found_when_the_tree_or_the_output_is_reached_through_a_link(self):
+        d = tempfile.mkdtemp(dir=spike())
+        self.addCleanup(shutil.rmtree, d)
+        os.makedirs(os.path.join(d, "disk/deep/pkg/lanes"))
+        open(os.path.join(d, "disk/deep/pkg/lanes/a.rs"), "w").close()
+        open(os.path.join(d, "disk/deep/pkg/ORDER"), "w").close()
+        os.symlink("disk/deep", os.path.join(d, "link"))
+        for pkg, out in (("disk/deep/pkg", "link/out"), ("link/pkg", "disk/deep/out"), ("link/pkg", "plain/out")):
+            out = os.path.join(d, out, "lanes.rs")
+            subprocess.run([sys.executable, os.path.join(HERE, "lanes.py"), "--pkg", os.path.join(d, pkg),
+                            "--dir", "lanes", "--order", "ORDER", "--out", out], check=True)
+            with open(out) as f:
+                path = re.search(r'#\[path = "(.*)"\]', f.read()).group(1)
+            # Opened as the compiler does: `..` and links are followed by the system, not by text.
+            self.assertTrue(os.path.isfile(f"{os.path.dirname(out)}/{path}"), (pkg, path))
+
     def test_a_missing_or_repeated_name_in_order_fails(self):
         for order in (["a", "gone"], ["a", "a"]):
             with self.assertRaises(SystemExit):
