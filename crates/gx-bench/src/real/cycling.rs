@@ -14,6 +14,7 @@ pub struct HandAbilities {
     printed: Vec<u8>,
     any: bool,
     yard: bool,
+    pub(super) exile: bool,
     given: bool,
     yard_triggers: bool,
     command_triggers: bool,
@@ -30,11 +31,14 @@ impl HandAbilities {
         let yard = rows
             .iter()
             .any(|r| gx_compile::cycling::graveyard_any(&r.abilities));
+        let exile = rows
+            .iter()
+            .any(|r| gx_compile::cycling::exile_any(&r.abilities));
         let given = rows
             .iter()
             .any(|r| gx_compile::cycling::gives_hand(&r.abilities));
         // A granted row is in no card's own mask: the walk still runs.
-        let any = yard || given || by_card.iter().any(|&m| m != 0);
+        let any = yard || exile || given || by_card.iter().any(|&m| m != 0);
         let yard_triggers = rows.iter().any(|r| {
             r.triggers.iter().any(|t| {
                 t.zone == gx_compile::cycling::GRAVEYARD || t.zone == gx_compile::cycling::EXILE
@@ -51,6 +55,7 @@ impl HandAbilities {
             printed,
             any,
             yard,
+            exile,
             given,
             yard_triggers,
             command_triggers,

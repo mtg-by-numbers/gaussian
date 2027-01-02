@@ -1,0 +1,118 @@
+# Four seats. A real creature (Oracle id d70d4686) hears a spell that deals damage to the only creature it targets. One
+# creature chosen for both targets of a spell (115.3), tapped by one mode and dealt damage by the other, is the only thing it
+# targets (115.9c); the same spell aimed at two creatures is not heard. A copy of a spell with another target is a
+# spell of its own and is heard for that target.
+scenario a-real-trigger-hears-damage-to-a-creature-targeted-twice-and-that-of-a-copy
+cites 115.3 115.9b
+source cr-rule 115.3
+seats 4
+format commander
+tag trigger damage target copy oracle multiplayer
+def "Stand-in Knight" oracle d70d4686-2c35-4149-aed1-7e3b9e022702
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Echo" oracle a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca
+def "Double Tap" oracle 8d3a0b81-1895-47a8-87a3-3e4093cbd951
+def "Big Wall" oracle 745be03c-69dc-4239-a5e7-38587b56eac0
+
+[setup]
+card p1 battlefield "Stand-in Knight" as @k
+card p2 battlefield "Big Wall" as @v
+card p4 battlefield "Big Wall" as @w
+card p1 hand "Double Tap" as @apart
+card p1 hand "Double Tap" as @same
+card p1 hand "Stand-in Bolt" as @one
+card p1 hand "Stand-in Echo" as @echo
+mana p1 {R}{R}{R}{R}{R}{U}{U}{2}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @apart mode 0 mode 1 target @v target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+damage @v 0
+damage @w 2
+
+[actions]
+p1 cast @same mode 0 mode 1 target @w target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @w 4
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+life p1 40
+life p2 38
+life p3 38
+life p4 38
+
+[actions]
+p1 cast @one target @w
+p1 cast @echo target @one
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @v
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @v 3
+damage @w 4
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 35
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @w 7
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+life p1 40
+life p2 32
+life p3 32
+life p4 32

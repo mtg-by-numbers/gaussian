@@ -17,6 +17,8 @@ group! {
     /// "Tap or untap", "add or remove a counter" and "turn face up or put a counter" offer the
     /// action that can't be done now, and so do fabricate and endure and every "you may" (wrong, CR 608.2d).
     ImpossibleOptionOffered,
+    /// "Unlock a locked door of a Room" offers a Room with no locked door (wrong, CR 709.5f).
+    DoorOfAnyRoom,
     /// A card with bestow is an Aura wherever it is, not only as a spell cast bestowed (wrong, CR 702.103b).
     BestowCardIsAnAura,
     /// "You may untap it and remove it from combat" is not asked about an untapped creature, though it can still be
@@ -98,6 +100,8 @@ const NO_COUNTERS: &str =
 const NO_TAP: &str = "a-real-optional-tap-is-not-asked-on-a-tapped-creature";
 const NO_KIN: &str = "a-real-aura-is-not-returned-with-no-creature-of-the-type-that-died";
 const NO_FIT: &str = "a-real-aura-is-not-returned-to-a-creature-it-cannot-enchant";
+const CARD_OR_DOOR: &str =
+    "a-real-creature-returns-an-enchantment-card-or-unlocks-a-door-until-neither-is-there";
 const UNTAP_GONE: &str = "a-real-may-untap-is-not-asked-once-the-permanent-has-left";
 const PHASED: &str = "a-real-may-untap-is-not-asked-of-a-phased-out-creature";
 const NO_TRANSFORM: &str = "a-real-optional-transform-is-not-asked-when-the-source-has-left";
@@ -179,6 +183,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (M::ImpossibleOptionOffered, &["701.26b"], &[UNTAP_GONE]),
+    (M::ImpossibleOptionOffered, &["709.5f"], &[CARD_OR_DOOR]),
+    (M::DoorOfAnyRoom, &["709.5f"], &[CARD_OR_DOOR]),
     (M::ImpossibleOptionOffered, &["608.2d"], &[NO_TRANSFORM_NO_HOST]),
     (
         M::ImpossibleOptionOffered,
@@ -274,6 +280,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DestroyIndestructibleAsks, "gx-compile::routine::flow"),
     (M::MayPutNothingAsks, "gx-compile::routine::flow"),
     (M::ImpossibleOptionOffered, "gx-compile::routine::flow"),
+    (M::DoorOfAnyRoom, "gx-front::lower::lanes::pick_set"),
     // The row of 702.103b names the function that makes only the face that is cast an Aura.
     (M::BestowCardIsAnAura, "gx-compile::bestow::face"),
     (M::OneImpossiblePartIsEnough, "gx-compile::routine::flow"),
@@ -326,6 +333,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::DestroyIndestructibleAsks => "may-destroy-indestructible-asks",
         M::MayPutNothingAsks => "may-put-nothing-asks",
         M::ImpossibleOptionOffered => "impossible-option-offered",
+        M::DoorOfAnyRoom => "door-picked-of-any-room",
         M::BestowCardIsAnAura => "bestow-card-is-an-aura",
         M::OneImpossiblePartIsEnough => "one-impossible-part-is-enough",
         M::WhatHasLeftIsNotCopied => "what-has-left-cannot-be-copied",

@@ -268,7 +268,11 @@ impl Window {
             if rows == 0 && !gx_state::mutant::on("mana-ability-x-between-unjudged") {
                 let (slot, ability) = (me.slot, me.ability);
                 let said = Some(Said { slot, ability, x });
-                w = Self::read_under(cx, f, Known { said, rest: None }).ok()?;
+                let known = Known {
+                    said,
+                    ..Known::default()
+                };
+                w = Self::read_under(cx, f, known).ok()?;
                 let mine = rows_under(cx, (&mut w.b, &mut w.begun), &me).ok()?;
                 rows = mine.all & of_x(&w.b, x);
                 all = mine.all;

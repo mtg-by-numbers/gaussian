@@ -89,7 +89,8 @@ pub mod choose_hand {
         pub const TOTAL_POWER: u16 = 4;
         /// The mana values of the picks add up to the limit at most.
         pub const TOTAL_MANA_VALUE: u16 = 5;
-        /// Each pick stands for a card type of its own (CR 205.2a).
+        /// Each pick stands for a card type of its own (CR 205.2a); with a limit other than 0, for a
+        /// permanent type (CR 110.4).
         pub const EACH_CARD_TYPE: u16 = 6;
         /// The limit is in the register the upper bits name.
         pub const REG: u16 = 8;

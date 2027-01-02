@@ -89,6 +89,8 @@ pub enum PickRule {
     /// "For each card type, a card of that type": each pick stands for a card type of its own, so an
     /// object of two types may stand for either (CR 205.2a, 608.2d).
     OneOfEachCardType,
+    /// The same for the permanent types alone: an instant or a sorcery stands for none (CR 110.4).
+    OneOfEachPermanentType,
     /// "With total mana value 4 or less": the sum over all of them.
     TotalAtMost(Prop, Value),
     /// Each pick is a different object from those picked before it (CR 608.2d, 101.4).

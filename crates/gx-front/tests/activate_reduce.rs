@@ -196,7 +196,9 @@ fn a_modifier_of_one_word_is_read_or_refused() {
     assert_eq!(least.expect("lowers").last(), Some(&CostPart::LeastX(1)));
     let instant = word("AnyTimeOfInstant").expect("a release");
     assert_eq!(instant.expect("lowers").len(), 2, "mana and tap");
-    assert!(word("CantBeCopied").expect("a release").is_err());
+    let alone = word("CantBeCopied").expect("a release");
+    assert_eq!(alone.expect("lowers").len(), 2, "a sort of the ability, no part of its cost");
+    assert!(word("NoSuchRule").expect("a release").is_err());
 }
 
 /// "Spend only mana of a colour on X" is one part, pushed last (CR 107.3a, 106.6); a limit on the whole cost, or on

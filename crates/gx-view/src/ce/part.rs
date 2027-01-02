@@ -410,6 +410,10 @@ pub trait Program {
     fn has_graveyard_abilities(&self) -> bool {
         false
     }
+    /// Whether some ability, printed or given, is activated while its card is exiled (CR 113.6b). False by default.
+    fn has_exile_abilities(&self) -> bool {
+        false
+    }
     /// Whether some static gives a card in a hand an ability that works there (CR 113.10, 702.29a):
     /// [`has_hand_abilities`](Self::has_hand_abilities) says so too. False by default.
     fn gives_hand_abilities(&self) -> bool {

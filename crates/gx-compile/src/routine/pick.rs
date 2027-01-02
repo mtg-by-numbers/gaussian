@@ -721,6 +721,7 @@ fn rule_of(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<u16, Refusal>
     Ok(match r {
         PickRule::DifferentNames => rule::DIFFERENT_NAME,
         PickRule::OneOfEachCardType => rule::EACH_CARD_TYPE,
+        PickRule::OneOfEachPermanentType => rule::pack(rule::EACH_CARD_TYPE, 1),
         PickRule::Different(p) => of(*p, rule::DIFFERENT_POWER, rule::DIFFERENT_MANA_VALUE)?,
         PickRule::Unpicked => 0,
         PickRule::TotalAtMost(p, n) => {

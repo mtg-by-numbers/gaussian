@@ -29,6 +29,7 @@ use super::super::costs::tap;
 use super::super::{Ctx, GameStore, SLOT_WORDS, StepError, each};
 use super::Rest;
 use super::heard::Triggers;
+use super::total;
 use crate::replace;
 
 /// What the mana abilities of a seat could change.
@@ -42,6 +43,8 @@ pub(super) struct Can {
     pub(super) taken: [u32; SLOT_WORDS],
     /// Those that a cost could make leave, the source too.
     pub(super) gone: [u32; SLOT_WORDS],
+    /// A size could matter to what is paid for, or to a mana ability ([`total::sized`]).
+    pub(super) sized: bool,
 }
 
 /// What the board says about every step. What no row can bring about is not looked for, and stands as
@@ -99,12 +102,14 @@ pub(super) fn board<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     let watched = |cx: &mut Ctx<'_, '_, J, L, G, C>, k| tap::watched(cx, k);
     let leaves = can.gone.iter().any(|&w| w != 0);
-    let felt = steady::felt(cx, seat, can.does);
+    // Sizes that only fall, which nobody reads, are no reason to open a tap.
+    let falls = !can.sized && total::shrinks(cx);
+    let felt = steady::felt(cx, seat, can.does, falls);
     let counters = can.does.facets & facet::COUNTERS != 0;
     let there = if felt.zones == 0 || !leaves {
         [0; SLOT_WORDS]
     } else {
-        steady::missed(cx, seat, can.does, &can.gone)
+        steady::missed(cx, seat, (can.does, falls), &can.gone)
     };
     Ok(Board {
         mana: watched(cx, EventKind::AddMana),

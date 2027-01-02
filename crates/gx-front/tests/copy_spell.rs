@@ -177,15 +177,24 @@ fn a_copy_with_an_exception_lowers_and_one_that_takes_its_target_refuses() {
     assert_eq!(refusal(&to), "shape:copy spell exceptions");
 }
 
+/// CR 107.3a, 707.10: as many copies as the X that was announced.
+#[test]
+fn an_announced_x_is_the_number_of_copies() {
+    let got = effects(&spell(&copy(YOU, TARGET, "May", r#"{"kind":"AnnouncedX"}"#, "[]")));
+    let [Effect::CopySpell(x)] = got.as_slice() else {
+        panic!("one copy effect: {got:?}");
+    };
+    assert_eq!((&x.times, x.retarget), (&Num::X, true));
+}
+
 /// Every other shape refuses by name.
 #[test]
 fn other_shapes_refuse_by_name() {
     let bad = |t: &str| format!(r#"{{"kind":"Constant","args":{t}}}"#);
-    let (x, no) = (r#"{"kind":"AnnouncedX"}"#.to_string(), r#"{"kind":"All"}"#);
+    let no = r#"{"kind":"All"}"#;
     let cases = [
         (copy(YOU, r#"{"kind":"EventStackObject"}"#, "May", ONE, "[]"), "object"),
         (copy(YOU, TARGET, "May", &bad("4"), "[]"), "times"),
-        (copy(YOU, TARGET, "May", &x, "[]"), "times"),
         (copy(YOU, TARGET, "Each", ONE, "[]"), "targets"),
         (copy(no, TARGET, "May", ONE, "[]"), "actor"),
     ];

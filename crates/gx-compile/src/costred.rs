@@ -117,6 +117,18 @@ pub fn granted(s: &StaticAbility) -> Option<(&CostMod, Filter)> {
     this.then(|| (&**m, all()))
 }
 
+/// The row of a given change of what abilities of its grantee cost ("this Equipment's equip abilities", CR 113.10,
+/// 601.2f): `gx-core` reads it from the object whose ability is activated, so any other given one is refused.
+pub(crate) fn of_grantee(m: &CostMod, st: &Subtypes) -> Result<Vec<costmod::CostMod>, Refusal> {
+    let own = m.spells == Filter::SameObject(ObjRef::Source) && m.scale.bare().0 == &Scale::Fixed;
+    if !own || m.cond.is_some() || !matches!(m.of, Priced::Abilities { .. }) {
+        return Err("engine:granted ability kind".into());
+    }
+    let mut rows = Rows::default();
+    row(m, st, &mut rows)?;
+    Ok(rows.mods)
+}
+
 /// The row of a [`granted`] cost change: on the granting permanent, over the grantees. Each has
 /// the ability itself, so it is not [`flag::ONCE_PER_SPELL`] (CR 113.10, 601.2f).
 pub fn granted_row(

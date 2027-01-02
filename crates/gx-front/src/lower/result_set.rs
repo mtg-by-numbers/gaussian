@@ -871,15 +871,16 @@ fn fits(n: &Value, r: &Read<'_>, op: &Value, act: bool, cards: bool) -> bool {
     } else if was_summed(n, r, op) {
         true
     } else if whole {
-        // A permanent that a move made is acted on; how many it made is not read (it may have
-        // left as itself and entered as another object, CR 608.2h).
+        // A permanent that a move made is acted on; how many it made is read only of cards: a permanent
+        // may have left as itself and entered as another object (CR 608.2h).
         // A destroyed or sacrificed card is moved on only by a text that says where it is: a
         // replacement may have sent it to another zone (CR 614.6).
         let strayed = kind(n) == Some("Move") && matches!(kind(op), Some("Destroy" | "Sacrifice"));
         // What a card is does not change as it moves, so a number of it is read where it went.
         (act || (cards && to != Some("Battlefield")))
             && !strayed
-            && (to != Some("Battlefield") || (!before && kind(n) != Some("CountObjects")))
+            && (to != Some("Battlefield")
+                || (!before && (cards || kind(n) != Some("CountObjects"))))
     } else if before && !act && r.zones.is_empty() && kind(op) == Some("Sacrifice") {
         // How many of the permanents sacrificed this way were a Forest: each is tested as it last
         // was (CR 608.2h).

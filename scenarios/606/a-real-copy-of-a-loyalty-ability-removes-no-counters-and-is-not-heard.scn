@@ -1,0 +1,88 @@
+# CR 707.10, 606.4, 602.2. p1's enchantment (Oracle id 94be2e86) hears each ability of p1's planeswalkers that took
+# two counters, two of them in one turn. The Aura (Oracle id 0af6f3ce) copies the first: nobody activated the copy,
+# so the hand grows by one card for each activation. An ability that puts two counters on is not heard.
+scenario a-real-copy-of-a-loyalty-ability-removes-no-counters-and-is-not-heard
+cites 606.4 707.10
+source cr-rule 606.4
+seats 4
+format commander
+tag trigger activate loyalty copy oracle multiplayer
+def "Card S" oracle 94be2e86-ba0e-4b8d-9b9c-114adacb26db
+def "Card U" oracle 0af6f3ce-59e8-4797-aa1b-dbdb5288fe3d
+def "Card E" oracle 5f815e69-fdd6-4186-9317-25f5c7e0b08e
+def "Card W" oracle 882619f7-69b4-4ce0-be4e-1e34e608f925
+
+[setup]
+card p1 battlefield "Card S" as @s
+card p1 battlefield "Card E" as @e counter loyalty 5
+card p1 battlefield "Card U" attached @e as @u
+card p1 battlefield "Card W" as @w counter loyalty 5
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @e ability 1
+[expect]
+counter @e loyalty 3
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+stack 0
+count p1 hand 1
+tokens p1 6
+counter @e loyalty 3
+
+[actions]
+p1 activate @w ability 2 target p2
+[expect]
+counter @w loyalty 3
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+count p1 hand 2
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+p2 pass-to p3 main1
+p3 pass-to p4 main1
+p4 pass-to p1 main1
+[expect]
+count p1 hand 3
+
+[actions]
+p1 activate @e ability 0
+[expect]
+counter @e loyalty 5
+stack 2

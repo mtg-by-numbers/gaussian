@@ -62,6 +62,9 @@ const MEMBERS_TO_YOU: u8 = 7;
 const DEALT_TO: u8 = 8;
 /// [`IN_BODY`]: the body of a trigger on dice rolled, whose number is the highest result ([`rolled`]).
 const ROLLED: u8 = 9;
+/// [`IN_BODY`]: the "if" of a trigger on a loyalty ability activated, whose number is the loyalty counters removed
+/// to pay for it ([`loyalty_removed`]).
+const LOYALTY_PAID: u8 = 10;
 
 std::thread_local! {
     /// What kind of damage trigger's body is being lowered ([`NONE`], [`DAMAGE`], [`MEMBERS`]).
@@ -175,12 +178,26 @@ fn is_roll(ev: &Value) -> bool {
 }
 
 /// Runs `f`, the lowering of the "if" of a trigger on `ev` (CR 603.4), with `EventAmount` lowered when `ev` is a roll:
-/// a trigger on a roll to visit that asks for its result.
+/// a trigger on a roll to visit that asks for its result; and [`loyalty_removed`] when it is a loyalty ability
+/// activated.
 pub(super) fn roll_condition<T>(ev: &Value, f: impl FnOnce() -> T) -> T {
     if is_roll(ev) {
         return event_condition(ev, f);
     }
+    let heard = ev.get("Activated").map(|a| field(a, "abilities"));
+    if heard.is_some_and(|a| kind(a) == Some("OnStack") && args(a).str() == Some("Loyalty")) {
+        let _guard = InBodyGuard(IN_BODY.with(|c| c.replace(LOYALTY_PAID)));
+        return f();
+    }
     f()
+}
+
+/// `EventActivationCountersRemoved` of `a`: the loyalty counters removed to activate the loyalty ability whose
+/// trigger's "if" is being lowered (CR 606.4, 603.4). `None` for any other counter or place.
+pub(super) fn loyalty_removed(a: &Value) -> Option<Num> {
+    let named = field(a, "kind").get("Named").and_then(Value::str) == Some("LoyaltyCounter");
+    (named && IN_BODY.with(Cell::get) == LOYALTY_PAID)
+        .then(|| Num::Expr(Box::new(Expr::EventAmount)))
 }
 
 /// [`after_damage`] of a text that is followed for each source of the damage apart ([`dealer`]).
@@ -230,7 +247,8 @@ pub fn amount() -> Option<Num> {
         return Some(Num::Count(Box::new(ObjSet::EventGroup)));
     }
     // The engine counts a batch's players, not its damage.
-    (!matches!(on, NONE | DEALT_TO | ROLLED)).then(|| Num::Expr(Box::new(Expr::EventAmount)))
+    (!matches!(on, NONE | DEALT_TO | ROLLED | LOYALTY_PAID))
+        .then(|| Num::Expr(Box::new(Expr::EventAmount)))
 }
 
 /// The number of players a batch of damage was dealt to (`CountPlayers` of `DamageRecipients`), in
@@ -565,7 +583,7 @@ fn damage(a: &Value) -> Result<DamageEvent, Refusal> {
         Some("Recipient") => Subject::Recipient,
         _ => return Err(shape("damage subject")),
     };
-    let sources = filter(field(a, "sources"))?;
+    let sources = super::filter::only(filter(field(a, "sources"))?);
     let sources = match field(a, "source_kind").str() {
         // CR 113.7, 120.1, 609.7: a source is a permanent, a spell, a card elsewhere or an emblem, and
         // the engine reads whichever dealt the damage; the tests on it say what else it is.
@@ -598,6 +616,15 @@ fn recipients(r: &Value) -> Result<Recipients, Refusal> {
         return player_set(p).map(Recipients::Players);
     }
     if let Some(o) = r.get("Objects") {
+        // CR 115.9c: "to that creature", the only target of the spell that deals the damage.
+        let of = args(args(o));
+        if kind(o) == Some("SameObject")
+            && kind(args(o)) == Some("SoleTargetOf")
+            && recipient::is_side(of, "Source")
+        {
+            let sole = ObjRef::EventSpellSoleTarget;
+            return Ok(Recipients::Objects(Filter::SameObject(sole)));
+        }
         return Ok(Recipients::Objects(filter(o)?));
     }
     if let Some(b) = r.get("ObjectsAndPlayers") {

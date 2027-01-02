@@ -1041,8 +1041,10 @@ fn subject_state(
     if filter.reads_paid_option() && on != On::Cast {
         return Err(filter::KICKED_SITE.into());
     }
-    // CR 603.2, 601.2i: the targets of the spell itself, chosen as it is cast.
-    if filter.reads_targets_of_stack() && on != On::Cast {
+    // CR 603.2, 601.2i, 608.2: the targets of the spell itself, chosen as it is cast and there as it deals damage.
+    let has_targets = on == On::Cast
+        || matches!(ev, TriggerEvent::Damage(x) if x.subject == gx_ir::dmgtrig::Subject::Source);
+    if filter.reads_targets_of_stack() && !has_targets {
         return Err(filter::TARGETS_SITE.into());
     }
     Ok(())

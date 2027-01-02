@@ -1,0 +1,61 @@
+# One ability destroys the attacker and the card and the token on it at the same time, with its trigger waiting.
+scenario a-real-attacker-destroyed-with-its-equipment-counts-them-all
+cites 608.2h 113.7a
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card W" oracle 26e92eb8-7a23-4e7e-be83-244bb6078606
+def "Card E" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Card K" oracle 96230edf-568a-47dd-b877-9d92aa58fac8
+def "Card L" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Card W" as @w
+card p1 battlefield "Card E" attached @w as @e1
+card p1 battlefield "Card E" token attached @w as @t
+card p2 battlefield "Card K" as @k
+card p2 battlefield "Card L" as @i0
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @w p2
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 activate @k pay @i0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 1
+zone @w graveyard
+zone @e1 graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+tokens p1 2 creature

@@ -109,14 +109,17 @@ type Read<'a> = (
 
 /// What the `changed` field of the LKI copy of the permanent in slot `s` keeps, before the batch that takes it
 /// away: its kick bits, and whether it is equipped, enchanted, modified (CR 608.2h); past those, how often it had
-/// mutated ([`MUTATED_SHIFT`]). What was attached to it may
-/// be gone, or be something else, by the time that is asked.
+/// mutated ([`MUTATED_SHIFT`]) and how many a waiting ability counts on it ([`ATTACHED_SHIFT`]). What was
+/// attached to it may be gone, or be something else, by the time that is asked.
 fn kept_word<B: ?Sized>(
     r: &emit::Regions<'_, B>,
     (v, prog, piles): Read<'_>,
     (si, s, ctl): (usize, &gx_state::store::d01_store_identity_zones::Slot, u8),
 ) -> u32 {
-    let kicks = u32::from(slot_kicks(s)) | emit::pile::times_mutated(piles, s) << MUTATED_SHIFT;
+    let mut kicks = u32::from(slot_kicks(s)) | emit::pile::times_mutated(piles, s) << MUTATED_SHIFT;
+    if s.attach_head != 0 {
+        kicks |= left::attached_asked(r, (v, prog), (si, s, ctl)) << ATTACHED_SHIFT;
+    }
     let asked = prog.side_flags() & gx_prog::side::flag(gx_prog::side::WORN_KEPT) != 0;
     if !asked || s.zone != zone::battlefield(r.n) {
         return kicks;
@@ -128,6 +131,15 @@ fn kept_word<B: ?Sized>(
 /// Where the word of [`kept_word`] holds what the `gen` field of the copy keeps: how often the
 /// permanent had mutated as it left (CR 702.140c, 608.2h).
 const MUTATED_SHIFT: u32 = 16;
+/// Where it holds, past that, [`left::attached_asked`]: the high 12 bits of `gen`, more than a store has slots.
+const ATTACHED_SHIFT: u32 = 20;
+const _: () = assert!(gx_state::store::n8::S + 1 < 1 << (u32::BITS - ATTACHED_SHIFT));
+
+/// How many objects attached to the permanent with the LKI copy `e` its waiting abilities count, as it left
+/// (CR 113.7a, 608.2h); `None` when none was kept.
+pub(crate) fn kept_attached(e: &ChEntry) -> Option<u32> {
+    u32::from(e.r#gen >> (ATTACHED_SHIFT - MUTATED_SHIFT)).checked_sub(1)
+}
 
 /// How often the permanent with the LKI copy `e` had mutated as it left.
 pub(crate) fn kept_mutated(e: &ChEntry) -> u32 {
@@ -135,7 +147,7 @@ pub(crate) fn kept_mutated(e: &ChEntry) -> u32 {
     if gx_state::mutant::on("left-creature-never-mutated") {
         return 0;
     }
-    u32::from(e.r#gen)
+    u32::from(e.r#gen) & ((1 << (ATTACHED_SHIFT - MUTATED_SHIFT)) - 1)
 }
 
 /// The [`worn`] bits the LKI copy `e` of a permanent that left keeps (CR 608.2h).

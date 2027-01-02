@@ -1,7 +1,7 @@
 # A host with seven attached objects dies with its own "when this dies" trigger
 # waiting. The trigger counts nothing that was attached, so the game plays on
-# and the trigger resolves; only an ability that reads what was attached to its
-# source stalls on such a host (CR 608.2h, 113.7a).
+# and the trigger resolves; only an ability that goes through the objects that
+# were attached to its source, not one that counts them, stalls on such a host (CR 608.2h, 113.7a).
 scenario a-host-with-seven-attached-leaves-and-its-plain-trigger-resolves
 cites 608.2h
 source cr-rule 608.2h

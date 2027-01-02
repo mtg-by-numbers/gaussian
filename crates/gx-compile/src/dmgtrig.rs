@@ -138,7 +138,10 @@ pub(crate) fn amount_row(ev: &TriggerEvent, c: Cond) -> Result<Cond, Refusal> {
         return toughness_row(ev, c);
     }
     if c.kind != cond::EVENT_DAMAGE
-        || matches!(ev, TriggerEvent::Explores(_) | TriggerEvent::Does(..))
+        || matches!(
+            ev,
+            TriggerEvent::Explores(_) | TriggerEvent::Does(..) | TriggerEvent::Activated { .. }
+        )
     {
         return Ok(c);
     }

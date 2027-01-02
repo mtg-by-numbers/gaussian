@@ -569,7 +569,11 @@ pub(crate) fn copy_ops(
         ops.extend(more.into_iter().map(|p| p.op));
     }
     // Any other op is no ability a copiable value names.
-    let named = |o: &Op| matches!(o, Op::GrantTrigger(_) | Op::GrantActivated(_));
+    let named = |o: &Op| match o {
+        Op::GrantTrigger(_) | Op::GrantActivated(_) => true,
+        Op::GrantStatic(k) => crate::layout::granted::only_costs(granted, *k),
+        _ => false,
+    };
     if ops.len() > gx_prog::copy::GIVEN || !ops.iter().all(named) {
         return Err("engine:copy exception ability".into());
     }

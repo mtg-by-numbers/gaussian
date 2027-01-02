@@ -336,6 +336,9 @@ macro_rules! forward_program {
         fn has_graveyard_abilities(&$s) -> bool {
             $inner.has_graveyard_abilities()
         }
+        fn has_exile_abilities(&$s) -> bool {
+            $inner.has_exile_abilities()
+        }
         fn gives_hand_abilities(&$s) -> bool {
             $inner.gives_hand_abilities()
         }

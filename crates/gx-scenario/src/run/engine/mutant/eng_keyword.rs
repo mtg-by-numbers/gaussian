@@ -95,6 +95,8 @@ group! {
     NinjutsuDropsDefender,
     /// Commander ninjutsu works from a hand alone, not the command zone (CR 702.49d).
     CommandAbilityHandOnly,
+    /// An ability that works from exile is offered to every player, not to the card's owner (wrong, CR 602.2).
+    ExiledAbilityForAnyone,
     /// A ninjutsu card is not shown when its ability is announced (CR 702.49b).
     NinjutsuSourceUnrevealed,
     /// A ninjutsu card stays shown after its ability leaves the stack (CR 702.49b).
@@ -161,6 +163,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::NinjutsuAllowsBlocked, "ninjutsu-allows-blocked"),
     (M::NinjutsuDropsDefender, "ninjutsu-drops-defender"),
     (M::CommandAbilityHandOnly, "command-ability-hand-only"),
+    (M::ExiledAbilityForAnyone, "exiled-ability-for-anyone"),
     (M::NinjutsuSourceUnrevealed, "ninjutsu-source-unrevealed"),
     (M::NinjutsuRevealPersists, "ninjutsu-reveal-persists"),
     (M::FirstAbilityHidesTheCard, "first-ability-hides-the-card"),
@@ -313,6 +316,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::NinjutsuDropsDefender,
         &["702.49c"],
         &["a-real-ninjutsu-creature-enters-attacking-a-planeswalker-unblocked"],
+    ),
+    (
+        M::ExiledAbilityForAnyone,
+        &["113.6b"],
+        &[
+            "a-real-creature-gives-an-exiled-card-an-ability-that-copies-it",
+            "a-real-creature-returns-itself-from-exile-at-sorcery-speed",
+            "a-real-creature-returns-itself-from-exile-or-from-the-graveyard",
+        ],
     ),
     (
         M::CommandAbilityHandOnly,
@@ -474,6 +486,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::NinjutsuAllowsBlocked, "gx-core::control::combat::defended"),
     (M::NinjutsuDropsDefender, "gx-core::control::activate::costs::power_x"),
     (M::CommandAbilityHandOnly, "gx-core::control::activate::hand"),
+    (M::ExiledAbilityForAnyone, "gx-core::control::activate::hand"),
     (M::NinjutsuSourceUnrevealed, "gx-core::control::activate::hand"),
     (M::NinjutsuRevealPersists, "gx-core::control::activate::hand"),
     (M::FirstAbilityHidesTheCard, "gx-core::control::activate::hand"),

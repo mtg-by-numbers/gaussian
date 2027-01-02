@@ -44,6 +44,10 @@ pub const HAND: u8 = 1;
 /// 702.84a; [`unearth`]).
 pub const GRAVEYARD: u8 = 2;
 
+/// `AbilityRow.zone` of an activated ability that works while its card is exiled (CR 113.6b, 602.2):
+/// its owner activates it.
+pub const EXILED: u8 = 1 << 2;
+
 /// `TriggerRow.zone` of a trigger its card works from the command zone or
 /// the battlefield, a permanent's copy too (CR 113.6b, 903.6, 707.2).
 pub const COMMAND_OR_BATTLEFIELD: u8 = 4;
@@ -105,7 +109,7 @@ pub(crate) fn given(
     if own.is_some() {
         pay_own_cost(&mut a);
     }
-    if !(x.cycling || own.is_some()) || !more.is_empty() {
+    if !(x.cycling || own.is_some() || x.zone == ScopeZone::Exile) || !more.is_empty() {
         return Err("engine:granted ability kind".into());
     }
     if !crate::toggle::on("given-cycling-is-the-givers-too") {
@@ -196,8 +200,9 @@ fn ability(
         ScopeZone::Graveyard => HAND,
         // CR 113.6b, 903.6: the command zone alone, for a commander its owner has there.
         ScopeZone::Command => COMMAND,
-        // Only a triggered ability is scoped to both zones or to exile ([`yard_triggers`]).
-        ScopeZone::CommandOrBattlefield | ScopeZone::Exile | ScopeZone::Stack => {
+        // Only a triggered ability is scoped to both zones ([`yard_triggers`]).
+        ScopeZone::Exile => EXILED,
+        ScopeZone::CommandOrBattlefield | ScopeZone::Stack => {
             return Err("engine:scoped ability".into());
         }
     };
@@ -436,6 +441,11 @@ pub fn gives_hand(abilities: &[AbilityRow]) -> bool {
     abilities
         .iter()
         .any(|a| a.zone & GRANTED != 0 && a.zone & HAND != 0)
+}
+
+/// Whether some row of `abilities` works from exile, a [`GRANTED`] one too (`Program::has_exile_abilities`).
+pub fn exile_any(abilities: &[AbilityRow]) -> bool {
+    abilities.iter().any(|a| a.zone & EXILED != 0)
 }
 
 /// Whether some row of `abilities` works from a graveyard, a [`GRANTED`] one

@@ -1,0 +1,48 @@
+# An Equipment that went to another creature before the attacker left was not on it any more: one token of two.
+scenario a-real-attacker-that-left-does-not-count-an-equipment-that-went-before
+cites 608.2h 113.7a
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card W" oracle 26e92eb8-7a23-4e7e-be83-244bb6078606
+def "Card E" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Card C" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card W" as @w
+card p3 battlefield "Card C" as @o
+card p1 battlefield "Card E" attached @w as @e1
+card p1 battlefield "Card E" attached @w as @e2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @w p2
+
+[expect]
+stack 1
+
+[actions]
+p1 op ATTACH_TO @e2 @o
+p1 op MOVE @w graveyard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+tokens p1 1 creature

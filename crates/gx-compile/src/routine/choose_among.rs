@@ -22,12 +22,13 @@
 //!
 //! Design: [04-control-stack.md](../../../../docs/hld/04-control-stack.md).
 
-use super::flow::{can, can_be_impossible};
+use super::flow::{can, can_be_impossible, test};
 use super::{Compiled, Text};
 use crate::filter::Refusal;
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Effect, MAX_LISTS};
 use gx_ir::filter::PlayerRef;
+use gx_ir::flow::Cond;
 use gx_ir::value::Value;
 
 /// The choice `e` (`ChooseAmong` or `ChooseSubset`) with `f` applied to each step of each list.
@@ -176,7 +177,7 @@ fn barred(
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
     let first: Vec<bool> = (lists.iter())
-        .map(|l| l.first().is_some_and(|e| can_be_impossible(e, t)))
+        .map(|l| picks_one(l) || l.first().is_some_and(|e| can_be_impossible(e, t)))
         .collect();
     // With no option left the first list runs and does nothing: true of one step alone.
     if first.iter().all(|&x| x) && lists[0].len() > 1
@@ -205,13 +206,29 @@ fn barred(
             return Err("compile:option that can be impossible".into());
         }
         let mark = t.next;
-        let can = can(e, c, t)?;
+        let can = if picks_one(list) {
+            test(&Cond::Can(Box::new(e.clone())), c, t)?
+        } else {
+            can(e, c, t)?
+        };
         t.lines.push(format!("JUMP_IF {can}, #{}", t.pc() + 2));
         let bit = 1u32 << (gx_prog::op::OPTION_BARRED as usize + i);
         t.lines.push(format!("ADD r{word}, r{word}, #{bit}"));
         t.release(mark, c);
     }
     Ok(format!("r{word}"))
+}
+
+/// Whether all that `list` does is done to one object its controller chooses, which has to be there (CR 608.2d).
+fn picks_one(list: &[Effect]) -> bool {
+    match list {
+        [Effect::ChooseCards(x)] => !x.upto && x.n == 1 && x.player == PlayerRef::You,
+        [Effect::Pick(x), _] => {
+            let one = !x.up_to && x.n == Some(Value::Fixed(1)) && x.also.is_empty();
+            one && x.each.is_none() && x.by == PlayerRef::You
+        }
+        _ => false,
+    }
 }
 
 /// Compiles "choose one or more of `n` options" into `t`: `lists` holds one

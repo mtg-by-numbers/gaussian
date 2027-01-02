@@ -6,7 +6,7 @@ format duel
 def "Card A" oracle 655a2b78-6a6c-4b9e-b7c0-48d3768978f5
 def "Card B" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
 def "Card C" oracle aab55af7-8084-47b6-910f-75a75a6313a4
-def "Card D" oracle 08e6c786-d553-4c23-9137-cfad84146739
+def "Card D" oracle 128b6751-4b47-4d7d-895e-c5d85776f6c4
 def "Card E" oracle 8d02b297-97c4-4379-9862-0a462400f66f
 def "Card F" oracle af4b67c5-53dc-4e4d-9ec4-fa51cc3cd49a
 def "Card G" oracle f720f80a-74bc-4681-ad4f-d33152ff988b
@@ -28,7 +28,8 @@ priority p1
 p1 cast @s
 
 # Three creatures can be given up, for one mana each. Aimed at Card B the spell costs three, at Card C five. The
-# three have total power 0 + 4 + 2, so the ability of Card G, which asks for 8, never adds to that.
+# three have total power 0 + 4 + 2, and Card D has 1 more for each creature card in the graveyard. The ability of Card
+# G asks for 8 and never adds to that: each creature given up takes 1 from Card F, or its own power with it.
 [expect]
 decision p1 choose
 offered target @easy

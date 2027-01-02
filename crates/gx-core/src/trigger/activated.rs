@@ -52,18 +52,19 @@ pub(crate) fn mana_heard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     if left || gx_state::mutant::on("mana-ability-of-a-sort-unheard") {
         return Ok(());
     }
-    observe(cx, (source.to_u32(), 0), seat, sort | ability_sort::MANA)
+    let row = row((source.to_u32(), 0), seat, sort | ability_sort::MANA);
+    observe(cx, row)
 }
 
-/// Observes that `seat` activated the ability `stack_obj` of the sort `sort`. Only a program with a trigger
-/// that hears it asks (`gx_prog::rare::ACTIVATED`).
+/// Observes that `seat` activated the ability `stack_obj` of the sort `sort`, for which `taken` loyalty counters
+/// were removed: bits 8 to 23 of the row's `c` (CR 606.4, 603.4). Only a program with a trigger that hears it asks (`gx_prog::rare::ACTIVATED`).
 #[cold]
 #[inline(never)]
 pub(crate) fn heard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     stack_obj: ObjRef,
     seat: u8,
-    sort: u8,
+    (sort, taken): (u8, u16),
 ) -> Result<(), StepError> {
     let r = cx.g.regions();
     let Some(source) = store::resolve(r.slots, stack_obj)
@@ -72,7 +73,9 @@ pub(crate) fn heard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     else {
         return Ok(());
     };
-    observe(cx, (source, stack_obj.to_u32()), seat, sort)
+    let row = row((source, stack_obj.to_u32()), seat, sort);
+    let c = row.c() | u32::from(taken) << 8;
+    observe(cx, row.with_c(c))
 }
 
 /// The row of the ability of `source`, `on_stack` there or 0, that `seat` activated.
@@ -88,11 +91,8 @@ pub(super) fn row((source, on_stack): (u32, u32), seat: u8, sort: u8) -> Event {
 /// Observes the [`row`] of an ability as a batch of its own.
 pub(super) fn observe<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (source, on_stack): (u32, u32),
-    seat: u8,
-    sort: u8,
+    row: Event,
 ) -> Result<(), StepError> {
-    let row = row((source, on_stack), seat, sort);
     cx.pull(gx_view::derive::ViewId::Chars)?;
     let env = &mut *cx.env;
     super::observe_batch::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, &[row])

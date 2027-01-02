@@ -25,6 +25,8 @@ group! {
     PlottingCostsAsAnAbility,
     /// Unlocking a door costs what activating an ability does (wrong, CR 116.2m, 601.2f).
     UnlockingCostsAsAnAbility,
+    /// A change that an object was given for its own abilities is not counted (wrong, CR 707.9a, 113.10).
+    GivenAbilityCostChangeUnread,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -39,6 +41,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PlotCostLessFromALibrary, "plot-cost-less-from-a-library"),
     (M::PlottingCostsAsAnAbility, "plotting-costs-as-an-ability"),
     (M::UnlockingCostsAsAnAbility, "unlocking-costs-as-an-ability"),
+    (M::GivenAbilityCostChangeUnread, "given-ability-cost-change-unread"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -57,6 +60,14 @@ const DOORS: &str = "a-real-glimmer-takes-one-off-each-door-its-player-unlocks";
 const GENERIC: &str = "a-real-glimmer-takes-generic-mana-alone-off-the-doors-of-its-player";
 const TWO: &str = "two-real-glimmers-take-two-off-a-door";
 const OPENED: &str = "a-real-field-asks-nothing-more-of-a-door-that-is-unlocked";
+const COPIED: &str =
+    "a-real-fighter-copies-an-equipment-whose-copy-costs-two-less-to-equip-until-an-upkeep";
+const COLOURED: &str =
+    "a-real-fighters-copy-of-an-equipment-keeps-the-coloured-mana-of-its-equip-cost";
+const RECOPIED: &str = "a-copy-of-a-real-fighters-token-equips-for-two-less-too-and-stays";
+const GIVEN_AWAY: &str =
+    "a-real-fighters-token-that-an-opponent-controls-is-not-sacrificed-and-equips-for-less";
+const TWINS: &str = "a-real-fighters-two-tokens-for-one-copy-are-both-sacrificed";
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
@@ -71,6 +82,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::PlotCostLessFromALibrary, &["601.2f"], &[LIBRARY]),
     (M::PlottingCostsAsAnAbility, &["601.2f"], &[PLOTTED]),
     (M::UnlockingCostsAsAnAbility, &["601.2f"], &[DOORS, GENERIC, TWO, OPENED]),
+    (M::GivenAbilityCostChangeUnread, &["707.9a"], &[COPIED, COLOURED, RECOPIED, GIVEN_AWAY, TWINS]),
 ];
 
 /// The module each engine point breaks.
@@ -85,4 +97,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PlotCostLessFromALibrary, "gx-core::control::special::plot"),
     (M::PlottingCostsAsAnAbility, "gx-core::control::cast::costmods::abilities"),
     (M::UnlockingCostsAsAnAbility, "gx-core::control::activate::costs::reduce"),
+    (M::GivenAbilityCostChangeUnread, "gx-core::control::cast::costmods::abilities"),
 ];

@@ -487,7 +487,8 @@ recipient with the source fixed to the ability's own ("whenever this deals comba
 damage to a creature"). A test on both ends ("whenever a creature you control deals
 damage to a planeswalker") makes the row about the source, with the recipient tested as
 the pair's other object by the row's condition (`cond::BLOCK_PAIR_OTHER`,
-`cond::PAIR_DAMAGE_RECIPIENT`); when the body goes on about the damaged object the row is
+`cond::PAIR_DAMAGE_RECIPIENT`, or `cond::PAIR_DAMAGE_SOLE_TARGET` for a spell's
+only target, CR 115.9c); when the body goes on about the damaged object the row is
 about the recipient and tests the source that way (`cond::PAIR_DAMAGE_SOURCE`). Both ends
 tested on damage grouped by source or recipient refuses `engine:damage object tests`.
 

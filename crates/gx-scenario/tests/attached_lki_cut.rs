@@ -1,8 +1,7 @@
-//! A host with more attached objects than its last-known record holds (CR
-//! 608.2h, 113.7a; `lki_spill_kind::ATTACHED`): the record is cut short and
-//! only an ability that reads what was attached to its source stalls, by
-//! name, never with a wrong count. The same host with a plain trigger plays on
-//! (`scenarios/608/a-host-with-seven-attached-leaves-and-its-plain-trigger-resolves.scn`).
+//! A host with more attached objects than its last-known record can name (CR 608.2h, 113.7a;
+//! `lki_spill_kind::ATTACHED`): the list is cut short, and a count of what was attached is the number
+//! that the held copy of the host keeps, however many there were. The same host with a plain trigger is
+//! `scenarios/608/a-host-with-seven-attached-leaves-and-its-plain-trigger-resolves.scn`.
 
 gx_alloc::install!();
 
@@ -29,7 +28,8 @@ fn counting(n: usize) -> String {
          [actions]\np1 pass-to p1 upkeep\np1 op MOVE @src graveyard\np1 pass\np2 pass\n\
          [expect]\nzone @src graveyard\n",
     );
-    s.push_str(&format!("count p1 battlefield {}\n", n + 1));
+    // One token for each Equipment; the host is gone.
+    s.push_str(&format!("count p1 battlefield {}\n", 2 * n));
     s
 }
 
@@ -38,20 +38,10 @@ fn run_text(text: &str) -> Outcome {
     run::run(&sc, &Pin::parse("608.2h\n"), &mut CoreEngine::new())
 }
 
-/// Six attached fit the record: the count is read.
+/// Six attached fit the list, seven and eight do not: each is counted in full.
 #[test]
-fn six_attached_are_counted() {
-    // One token per Equipment: 1 source (gone) + 6 Equipment + 6 tokens.
-    let text = counting(6).replace("count p1 battlefield 7", "count p1 battlefield 12");
-    assert_eq!(run_text(&text), Outcome::Pass);
-}
-
-/// Seven do not: the counting trigger stalls on the pool, never counts six.
-#[test]
-fn seven_attached_stall_the_counting_trigger_by_name() {
-    let Outcome::Fail(p) = run_text(&counting(7)) else {
-        panic!("a cut record must not pass");
-    };
-    let text = format!("{p:?}").to_lowercase();
-    assert!(text.contains("pool"), "named capacity expected: {text}");
+fn what_was_attached_is_counted_in_full_past_the_length_of_the_list() {
+    for n in [6, 7, 8] {
+        assert_eq!(run_text(&counting(n)), Outcome::Pass, "{n} attached");
+    }
 }

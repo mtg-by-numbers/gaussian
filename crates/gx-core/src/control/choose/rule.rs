@@ -197,9 +197,16 @@ pub(super) fn keeps<G: EmitStore>(
         return name(i) != 0 && all_picks(g, at, i, |_, j| !shares(name(j), name(i)));
     }
     if kind == rule::EACH_CARD_TYPE {
+        // Engine point `permanent-type-any` (CR 110.4): wrong, kindred, instant and sorcery count too.
+        let permanent = most != 0 && !gx_state::mutant::on("permanent-type-any");
+        let mask = if permanent {
+            atom::PERMANENT_TYPES
+        } else {
+            u32::MAX
+        };
         let types = |j: usize| {
             chars::get(v, j).map_or(0, |e| {
-                chars::sig::type_bits(u128::from_le_bytes(e.signature)) as u16
+                (chars::sig::type_bits(u128::from_le_bytes(e.signature)) & mask) as u16
             })
         };
         let (mut of, mut n) = ([types(i); 16], 1);

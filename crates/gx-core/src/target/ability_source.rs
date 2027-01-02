@@ -76,6 +76,27 @@ pub(super) fn bits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     })
 }
 
+/// The targets chosen for the spell or ability in slot `si`, those that left too (CR 115.9a).
+fn chosen<'a>(
+    slots: &[store::d01_store_identity_zones::Slot],
+    targets: &'a [ObjRef],
+    si: usize,
+) -> impl Iterator<Item = u32> + 'a {
+    use gx_state::event::stack_word;
+    let run = slots.get(si).and_then(|s| stack_word::run(s.targets_at));
+    let (first, n) = run.unwrap_or((0, 0));
+    (targets.iter().skip(first).take(n).map(|t| t.to_u32())).filter(|&t| t != stack_word::UNCHOSEN)
+}
+
+/// Whether object `to` is the only target of the spell or ability in slot `si`, chosen once or several times (CR 115.9c).
+pub(crate) fn only_target<G: EmitStore + ?Sized>(g: &mut G, si: usize, to: u32) -> bool {
+    let r = g.regions();
+    let mut all = chosen(r.slots, r.targets, si);
+    // Engine point (CR 115.9c): wrong, one creature chosen twice is not the only target.
+    let twice = !gx_state::mutant::on("same-target-twice-is-two");
+    all.next() == Some(to) && all.all(|t| t == to && twice)
+}
+
 /// The [`stack_fact`] bits of the spell or ability in slot `si`: which targets it has, each
 /// read as it is now (CR 115.9b; a target that left is ignored), and how many were chosen
 /// (CR 115.9a, 115.9c: those that left count).
@@ -87,16 +108,9 @@ pub(crate) fn aims<G: EmitStore + ?Sized>(
     (f, fx): (&filter::Filter, &FilterCx),
     si: usize,
 ) -> u8 {
-    use gx_state::event::stack_word;
     let r = g.regions();
-    let Some((first, n)) = r.slots.get(si).and_then(|s| stack_word::run(s.targets_at)) else {
-        return 0;
-    };
     let (mut bits, mut count, mut last, mut same) = (0, 0u32, None, true);
-    let chosen = (first..first + n)
-        .filter_map(|e| r.targets.get(e).map(|t| t.to_u32()))
-        .filter(|&t| t != stack_word::UNCHOSEN);
-    for t in chosen {
+    for t in chosen(r.slots, r.targets, si) {
         count += 1;
         same &= last.is_none_or(|l| l == t);
         last = Some(t);

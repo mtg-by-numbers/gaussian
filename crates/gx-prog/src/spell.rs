@@ -744,6 +744,8 @@ pub mod ability_sort {
     pub const PLOT: u8 = 10;
     /// Unlocking a door (CR 116.2m, 709.5e): a special action too.
     pub const UNLOCK: u8 = 11;
+    /// An ability that says it can't be copied (CR 101.2, 707.10): no trigger and no cost change names it.
+    pub const UNCOPIABLE: u8 = 12;
     /// On a row, the ability is a mana ability (CR 605.1a); on a trigger, it hears those too.
     pub const MANA: u8 = 0x80;
 

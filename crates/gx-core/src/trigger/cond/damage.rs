@@ -23,6 +23,8 @@ pub(super) fn holds(c: &Cond, ev: &Event, later: &[Event]) -> bool {
     // CR 701.44a, 706.2: which card an explore revealed, or the result of a roll, is the amount of its event.
     let told = match ev.event_kind() {
         Some(K::Act) if ev.cause == act_kind::EXPLORED || act_kind::counts(ev.cause) => Some(ev.b),
+        // CR 606.4, 603.4: the loyalty counters removed to activate it (`trigger::activated::heard`).
+        Some(K::Act) if ev.cause == act_kind::ACTIVATED => Some(ev.c() >> 8),
         Some(K::Chance) => Some(gx_view::repl_index::chance::result(ev)),
         _ => None,
     };

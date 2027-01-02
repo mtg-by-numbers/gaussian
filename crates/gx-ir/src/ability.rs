@@ -370,6 +370,8 @@ pub enum AbilitySort {
     Plot,
     /// Unlocking a door, a special action as well (CR 116.2m, 709.5e): named by a cost change alone.
     Unlock,
+    /// It says it can't be copied (CR 101.2, 707.10): on [`Limits`] alone, asked as a copy is made.
+    Uncopiable,
 }
 
 /// What a player would do that [`Repl::Deed`] replaces.

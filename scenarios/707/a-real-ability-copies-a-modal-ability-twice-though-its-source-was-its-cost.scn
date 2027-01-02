@@ -1,0 +1,127 @@
+# {X}{X} is paid for an ability that copies another X times, and X can't be 0 (CR 107.3a). The ability copied is modal
+# and its source was sacrificed for it. Each copy has the mode that was chosen and a target of its own, and resolves
+# before the original (CR 707.10, 707.10c). An ability of an opponent is no target.
+scenario a-real-ability-copies-a-modal-ability-twice-though-its-source-was-its-cost
+cites 707.10c 707.10 107.3
+source cr-rule 707.10c
+seats 4
+format commander
+tag oracle multiplayer activate copy stack modes x
+def "Quiet Mime" oracle 61586052-7d69-489c-84c4-0359228d131b
+def "Bold Trapper" oracle 1962d9b3-f057-4d2c-9c5b-386d9a66148a
+def "Small Flame" oracle 29b3cb3e-aeb1-43eb-8095-9f7881aa34bd
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Old Lamp" oracle c7c7bffa-442d-4ba5-b778-ad394c192f27
+
+[setup]
+card p1 battlefield "Quiet Mime" as @g
+card p1 battlefield "Bold Trapper" as @t
+card p2 battlefield "Small Flame" as @s
+card p2 battlefield "Moss Bear" as @b2
+card p3 battlefield "Moss Bear" as @b3
+card p4 battlefield "Moss Bear" as @b4
+card p4 battlefield "Old Lamp" as @lamp
+await-ability @hit @t
+await-ability @ping @s
+mana p1 {5}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @t
+p1 choose 0
+p1 choose target @b2
+p1 pass
+p2 activate @s target p1
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @t graveyard
+stack 2
+
+[actions]
+p1 activate @g
+
+[expect]
+not-offered mode 0
+offered mode 1
+offered mode 2
+not-offered mode 3
+
+[actions]
+p1 choose 2
+
+[expect]
+offered target @hit
+not-offered target @ping
+
+[actions]
+p1 choose target @hit
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered target @b3
+not-offered target @lamp
+
+[actions]
+p1 choose target @b3
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @b4
+
+[expect]
+stack 4
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b4 graveyard
+zone @b3 battlefield
+zone @b2 battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b3 graveyard
+zone @b2 battlefield
+life p1 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 39
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b2 graveyard
+stack 0

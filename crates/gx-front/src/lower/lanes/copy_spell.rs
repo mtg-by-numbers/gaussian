@@ -4,7 +4,7 @@
 //! | `CopyOnStack` | IR |
 //! |---|---|
 //! | the same, `targets: {"Each": a set}` or `{"To": one object}`, one copy | `Effect::CopySpellTo` (a copy for each member of the set, or one targeting the object; CR 707.10d, 707.10e) |
-//! | `object` a target, the source or `EventSubject`, `targets: "May"` or `"Same"`, `times` a constant 1 to 3 or a lowered count expression, one `actor`, no `card`, the `exceptions` that `m1p_copytok::except` reads | `Effect::CopySpell` (`retarget: true` for `"May"`, `false` for `"Same"`) |
+//! | `object` a target, the source or `EventSubject`, `targets: "May"` or `"Same"`, `times` a constant 1 to 3, the announced X or a lowered count expression, one `actor`, no `card`, the `exceptions` that `m1p_copytok::except` reads | `Effect::CopySpell` (`retarget: true` for `"May"`, `false` for `"Same"`) |
 //! | the same with one exception `IfPermanentSpell` | `Effect::If` the spell is a permanent spell: the copy with what the exception holds, else a copy with none (CR 707.10f) |
 //! | `Retarget`, the ability's controller, a target, the source or the event's spell, `targets: "Must"` or `"May"`, no trigger suppression | `Effect::ChangeTargets` (`CHANGE_TARGETS`; CR 115.7) |
 //!
@@ -155,7 +155,7 @@ fn copies(a: &Value, said: &Value) -> Result<Effect, Refusal> {
         }
     };
     let times = match number(at(a, "times")) {
-        Ok(n @ (Num::Fixed(1..=3) | Num::Expr(_))) => n,
+        Ok(n @ (Num::Fixed(1..=3) | Num::X | Num::Expr(_))) => n,
         _ => return Err(shape("copy spell times")),
     };
     let controller = match player_set(at(a, "actor")) {

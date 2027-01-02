@@ -12,11 +12,12 @@
 //! | `modifiers`: at most so many times a turn | [`ActCond::MaxPerTurn`], [`ActCond::MaxPerTurnCount`] | 602.5b |
 //! | `modifiers`: only as an instant | [`ActCond::AsInstant`] | 602.5e |
 //! | `modifiers`: X can't be 0 | [`CostPart::LeastX`] | 107.3a |
+//! | `modifiers`: it can't be copied, alone or beside one more | [`AbilitySort::Uncopiable`] | 101.2, 707.10 |
 //! | `modifiers`: mana less, or generic mana more, by a number, under a condition | [`CostPart::ManaChange`] | 601.2f, 118.7 |
 //! | `modifiers`: a creature tapped instead of each mana | [`CostPart::Helped`] | 602.2b |
 //! | `modifiers`: only mana of one colour on {X} | [`CostPart::XOf`] | 107.3a, 106.6 |
 //!
-//! There is one modifier at most, and a turn limit takes the condition's one place. Every other
+//! There is one modifier at most beside "can't be copied", and a turn limit takes the condition's one place. Every other
 //! node refuses `shape:activation limits`, `shape:activation cost modifier` or
 //! `shape:conditional activation reduction`.
 //!
@@ -70,7 +71,8 @@ pub(super) fn limits_for(
     cost: Option<&mut Cost>,
 ) -> Result<(Limits, Vec<CostPart>), Refusal> {
     let l = l.unwrap_or(&Value::Null);
-    let mods = field(l, "modifiers");
+    let (rest, uncopiable) = copied_not(l)?;
+    let mods = &rest;
     let theirs = opponents_only(mods);
     let (who_when, least) = word(mods, theirs);
     let plain = who_when.is_none() && least.is_none();
@@ -114,7 +116,8 @@ pub(super) fn limits_for(
         keyword(keyed, &mut lim)?;
         return Ok((lim, Vec::new()));
     }
-    lim.sort = (keyed == Some("Exhaust")).then_some(AbilitySort::Exhaust);
+    let exhaust = keyed == Some("Exhaust");
+    lim.sort = exhaust.then_some(AbilitySort::Exhaust).or(uncopiable);
     let cond = if null(Some(c)) {
         None
     } else {
@@ -130,6 +133,23 @@ pub(super) fn limits_for(
         .cond
         .filter(|_| !toggle::on("activation-restriction-dropped"));
     Ok((lim, red))
+}
+
+/// The modifiers of the limits `l` but "this ability can't be copied", and the sort that one makes it (CR 101.2,
+/// 707.10). An ability has one sort, so beside a keyword it is refused.
+fn copied_not(l: &Value) -> Result<(Value, Option<AbilitySort>), Refusal> {
+    let mods = field(l, "modifiers");
+    let says =
+        |m: &Value| kind(m) == Some("ActivationRule") && args(m).str() == Some("CantBeCopied");
+    let all = mods.arr().unwrap_or(&[]);
+    if !all.iter().any(says) {
+        return Ok((mods.clone(), None));
+    }
+    if !null(l.get("keyword")) {
+        return Err(refuse());
+    }
+    let rest = all.iter().filter(|m| !says(m)).cloned().collect();
+    Ok((Value::Arr(rest), Some(AbilitySort::Uncopiable)))
 }
 
 /// What the one modifier of `mods` says when it is a word: who or when (CR 602.2, 602.5e), or the least X

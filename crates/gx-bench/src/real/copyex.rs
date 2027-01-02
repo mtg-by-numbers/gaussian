@@ -10,6 +10,7 @@
 //! more templates than [`copy::MAX_TEMPLATES`], is an error at build time.
 //! Pass-through of card data (D-M2). Same shape as [`super::tokens::link`].
 
+use super::layer_op::Grants;
 use gx_compile::effects::Table;
 use gx_compile::layout::Row;
 use gx_compile::statics::Op as COp;
@@ -113,18 +114,20 @@ impl Names {
     }
 }
 
-/// The routines of the abilities that `ops` name, of the card whose id is `card` (CR 707.9a).
-fn given(card: u16, ops: impl Iterator<Item = COp>) -> Result<[Given; copy::GIVEN], String> {
+/// The routines of the abilities that `ops` name, of the card whose routines are at `at` (CR 707.9a).
+fn given(at: Grants, ops: impl Iterator<Item = COp>) -> Result<[Given; copy::GIVEN], String> {
+    let card = at.card;
     let mut out = [Given::None; copy::GIVEN];
     for (i, op) in ops.enumerate() {
         let g = match op {
             COp::GrantTrigger(k) => super::trigger_routine(card, k).map(Given::Trigger),
             COp::GrantActivated(k) => super::ability_routine(card, k).map(Given::Activated),
+            COp::GrantStatic(k) => Some(Given::Static(at.statics + u16::from(k))),
             _ => None,
         };
         *out.get_mut(i)
             .ok_or("a copy exception gives too many abilities")? =
-            g.ok_or("a copy exception gives no triggered or activated ability")?;
+            g.ok_or("a copy exception gives an ability without a routine")?;
     }
     Ok(out)
 }
@@ -173,13 +176,13 @@ fn reflexive_part(op: &Op) -> Option<usize> {
 /// of the effect table, and "this ability", which is `own`.
 fn given_of(
     t: &CopyExcept,
-    (card, table, own): (u16, Option<&Table>, Option<Given>),
+    (at, table, own): (Grants, Option<&Table>, Option<Given>),
 ) -> Result<[Given; copy::GIVEN], String> {
     let mut out = [Given::None; copy::GIVEN];
     if let Given::Table(k) = t.given[0] {
         let parts = table.and_then(|x| x.get(usize::from(k)));
         let parts = parts.ok_or("a copy exception's abilities are not in the effect table")?;
-        out = given(card, parts.iter().map(|p| p.op))?;
+        out = given(at, parts.iter().map(|p| p.op))?;
     }
     if t.given.contains(&Given::This) {
         let free = out.iter_mut().find(|g| **g == Given::None);
@@ -191,7 +194,7 @@ fn given_of(
 
 /// Rewrites the local template ids of one routine's ops to program ids.
 fn patch(
-    (ops, card, table, own): (&mut [Op], u16, Option<&Table>, Option<Given>),
+    (ops, at, table, own): (&mut [Op], Grants, Option<&Table>, Option<Given>),
     local: &mut Vec<CopyExcept>,
     local_names: &mut Vec<String>,
     names: &mut Names,
@@ -206,7 +209,7 @@ fn patch(
         }
     }
     for t in &mut list {
-        t.given = given_of(t, (card, table, own))?;
+        t.given = given_of(t, (at, table, own))?;
     }
     for op in ops.iter_mut() {
         let Ok(mut ins) = Instr::decode(*op) else {
@@ -256,13 +259,18 @@ fn patch(
 pub fn link(rows: &mut [Row], backs: &mut [Row], names: &mut Names) -> Result<CopyExcepts, String> {
     let mut t = CopyExcepts::default();
     let mut seen = BTreeMap::new();
+    let mut statics = super::statics::BASE;
     for (r, card) in rows.iter_mut().chain(backs.iter_mut()).zip(1u16..) {
+        // `super::statics::Statics::of` gives the statics of every row their routines in this order, and refuses a
+        // program with too many.
+        let at = Grants { card, statics };
+        statics = statics.saturating_add(r.statics.len() as u16);
         // CR 614.1c, 707.9b: the exceptions of a card that may enter as a copy.
         if let Some((mut ex, name)) = r.enter.copy_except.take() {
             if !name.is_empty() {
                 ex.name = names.id(&name);
             }
-            ex.given = given(card, r.enter.copy_given.drain(..))?;
+            ex.given = given(at, r.enter.copy_given.drain(..))?;
             if let Some(COp::GrantTrigger(k)) = r.enter.copy_then.take() {
                 ex.then = super::trigger_routine(card, k)
                     .ok_or("a copy's \"when you do\" has no routine")?;
@@ -279,7 +287,7 @@ pub fn link(rows: &mut [Row], backs: &mut [Row], names: &mut Names) -> Result<Co
         let this = this_of_triggers(r, card);
         let e = &r.effects;
         patch(
-            (&mut r.ops, card, Some(&e.spell), None),
+            (&mut r.ops, at, Some(&e.spell), None),
             &mut r.copy_excepts,
             &mut r.copy_names,
             names,
@@ -290,7 +298,7 @@ pub fn link(rows: &mut [Row], backs: &mut [Row], names: &mut Names) -> Result<Co
             patch(
                 (
                     &mut a.ops,
-                    card,
+                    at,
                     e.abilities.get(i),
                     super::ability_routine(card, i as u8).map(Given::Activated),
                 ),
@@ -305,7 +313,7 @@ pub fn link(rows: &mut [Row], backs: &mut [Row], names: &mut Names) -> Result<Co
             patch(
                 (
                     &mut tr.ops,
-                    card,
+                    at,
                     e.triggers.get(i),
                     this.get(i).copied().flatten(),
                 ),

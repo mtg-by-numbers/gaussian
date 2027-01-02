@@ -105,7 +105,7 @@ fn the_same_targets_form_uses_its_own_op() {
 }
 
 /// Each refusal names its reason: the op flushes and suspends, so a loop's
-/// body cannot hold it; a count that is not a constant waits for a loop.
+/// body cannot hold it; X copies need a cost with {X} (CR 107.3a).
 #[test]
 fn what_the_op_cannot_do_refuses_by_name() {
     let one = || copy(ObjRef::Target(0), PlayerRef::You, 1, true);
@@ -123,7 +123,7 @@ fn what_the_op_cannot_do_refuses_by_name() {
     }));
     for (e, why) in [
         (in_loop, "engine:copy spell in a loop"),
-        (x, "engine:copy spell times"),
+        (x, "compile:X without {X}"),
         (copy(ObjRef::Target(0), PlayerRef::You, 4, true), "engine:copy spell times"),
     ] {
         assert_eq!(compile(vec![e]), Err(why.to_string()));

@@ -44,8 +44,7 @@ impl Exec<'_> {
     ) -> Result<Option<([u32; gx_state::event::emit::MAX_ATTACHED], usize)>, ExecError> {
         if !f.reads_attached()
             || source < SEAT_LIMIT
-            // Mutant: the count reads the live board, where the source is gone.
-            || gx_state::mutant::on("count-attached-reads-live-board")
+            || reads_live_board()
             || gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(source)).is_some()
         {
             return Ok(None);
@@ -66,6 +65,23 @@ impl Exec<'_> {
             }
             _ => Ok(None),
         }
+    }
+
+    /// How many objects that pass `f` were attached to the source as it left, when it is gone and a number was
+    /// kept (CR 113.7a, 608.2h): right however many they were and whatever has become of them.
+    pub(super) fn attached_then(&self, g: &mut impl EmitStore, f: &pf::Filter) -> Option<u32> {
+        let source = self.ctx_of(Ctx::Source);
+        if !f.counts_attached(true)
+            // Mutants: the count looks at what is there now.
+            || reads_live_board()
+            || incarnation_only()
+            || gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(source)).is_some()
+        {
+            return None;
+        }
+        let l = crate::act::lki::top_source_lki_row(g, source)?;
+        f.counts_attached(self.ctx_of(Ctx::Controller) == u32::from(l.controller()))
+            .then(|| crate::act::lki::kept_attached(&chars::from_bytes(&l.chars_copy)))?
     }
 
     /// Stops where `f` asks what a source that has left was blocking, more than its record
@@ -240,6 +256,16 @@ impl Exec<'_> {
     }
 }
 
+/// Mutant: the count reads the live board, where the source is gone.
+fn reads_live_board() -> bool {
+    gx_state::mutant::on("count-attached-reads-live-board")
+}
+
+/// Mutant: a card that changed zones is taken for a new object.
+fn incarnation_only() -> bool {
+    gx_state::mutant::on("count-attached-incarnation-only")
+}
+
 /// The object of `held`, the ones attached to the source as it left, that was in slot `si`, now `s`.
 /// The record names it by slot and incarnation; a stale one stalled in `held_attached`, so a slot
 /// match is the object itself or a card that changed zones since.
@@ -251,10 +277,8 @@ fn held_at(
 ) -> Option<u32> {
     held.iter().copied().find(|&x| {
         let o = ObjRef::from_u32(x);
-        // Mutant: a card that changed zones is taken for a new object.
         s.zone != gx_state::zone::NONE
             && o.slot == si as u16
-            && (o.incarnation == s.incarnation
-                || !gx_state::mutant::on("count-attached-incarnation-only"))
+            && (o.incarnation == s.incarnation || !incarnation_only())
     })
 }

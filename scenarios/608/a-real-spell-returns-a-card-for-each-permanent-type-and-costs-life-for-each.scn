@@ -1,0 +1,114 @@
+# CR 110.4, 608.2d: a spell returns up to one card for each permanent type. An artifact creature picked first can
+# still stand for creature after an artifact; then no second creature is left a type. Kindred is no permanent
+# type: after one enchantment the kindred enchantment stands for nothing, and a sorcery never does. The four
+# returned cards enter together, the Aura on the creature that was there, and cost 3 life each.
+scenario a-real-spell-returns-a-card-for-each-permanent-type-and-costs-life-for-each
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag spell graveyard battlefield decision oracle multiplayer
+def "Old Trial" oracle 913ec957-5f4e-46b4-a819-9448837f72a3
+def "Iron Weasel" oracle f27e5e11-0ad0-448b-8760-75ed1b97e7d8
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grey Pebble" oracle c97361b5-af16-4a7b-af85-a429dbaf4ad2
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Two Thoughts" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+def "Small Blessing" oracle 9357de36-f8be-4f49-b2c8-9fe9eaf82b07
+def "Night Bloom" oracle fb868840-09fa-49b1-85cb-b08ad065e972
+
+[setup]
+card p1 hand "Old Trial" as @s
+mana p1 {4}{B}{G}
+card p1 graveyard "Iron Weasel" as @w1
+card p1 graveyard "Iron Weasel" as @w2
+card p1 graveyard "Plain Cub" as @cub
+card p1 graveyard "Grey Pebble" as @rock
+card p1 graveyard "Green Wood" as @land
+card p1 graveyard "Two Thoughts" as @two
+card p1 graveyard "Small Blessing" as @aura
+card p1 graveyard "Night Bloom" as @bloom
+card p2 graveyard "Green Wood" as @theirs
+card p2 battlefield "Plain Cub" as @host
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @w1
+offered choose @w2
+offered choose @cub
+offered choose @rock
+offered choose @land
+offered choose @aura
+offered choose @bloom
+offered choose done
+not-offered choose @two
+not-offered choose @theirs
+
+[actions]
+p1 choose @w1
+
+[expect]
+decision p1 choose
+offered choose @cub
+offered choose @rock
+
+[actions]
+p1 choose @rock
+
+[expect]
+decision p1 choose
+not-offered choose @cub
+not-offered choose @w2
+offered choose @land
+offered choose @aura
+offered choose @bloom
+
+[actions]
+p1 choose @aura
+
+[expect]
+decision p1 choose
+not-offered choose @bloom
+offered choose @land
+offered choose done
+
+[actions]
+p1 choose @land
+
+[expect]
+decision p1 choose
+offered choose @host
+not-offered choose @w1
+not-offered choose done
+
+[actions]
+p1 choose @host
+
+[expect]
+decision p1 priority main1
+stack 0
+zone @w1 battlefield
+zone @rock battlefield
+zone @land battlefield
+zone @aura battlefield
+power @host 3
+zone @w2 graveyard
+zone @cub graveyard
+zone @bloom graveyard
+zone @two graveyard
+zone @s exile
+life p1 28
+life p2 40

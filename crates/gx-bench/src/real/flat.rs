@@ -179,7 +179,12 @@ fn has_row_bit(bits: &[u64], card: u16) -> bool {
 fn priced(rows: &[Row], mana: bool) -> gx_prog::spell::Pips {
     use gx_prog::costmod::flag;
     use gx_prog::spell::{ability_sort, priced};
-    let mut mods = rows.iter().flat_map(|r| &r.cost_mods.mods);
+    let given = rows
+        .iter()
+        .flat_map(|r| &r.statics)
+        .flat_map(|s| &s.cost_mods);
+    let own = rows.iter().flat_map(|r| &r.cost_mods.mods);
+    let mut mods = own.chain(given);
     let open = mods
         .any(|m| m.flags & flag::ABILITIES != 0 && (!mana || m.which & ability_sort::MANA != 0));
     Ability::priced_word(if open { priced::OPEN } else { 0 })

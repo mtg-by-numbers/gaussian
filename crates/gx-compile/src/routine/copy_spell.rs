@@ -23,8 +23,8 @@
 //! the spell itself: no group holds the spell, CR 608.2h, 707.10) and
 //! `engine:copy spell in a loop` (the op flushes and suspends for a replacement
 //! choice and for the new targets, so it cannot sit in an open batch or a
-//! loop's body), `engine:copy spell times` (neither a constant of 1 to 3 nor
-//! a count) and `compile:registers`.
+//! loop's body), `engine:copy spell times` (neither a constant of 1 to 3, a
+//! count nor X) and `compile:registers`.
 
 use super::each_obj::each_obj_ops;
 use super::guards::resolve_obj;
@@ -107,10 +107,11 @@ pub(super) fn line(x: &CopySpell, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     let n = match x.times {
         Value::Fixed(n @ 1..=3) => Some(n),
         // Scoped wrong compile (CR 707.10): a counted copy makes one copy only.
-        Value::Expr(_) if crate::toggle::on("copy-spell-count-fixed-one") => Some(1),
+        Value::Expr(_) | Value::X if crate::toggle::on("copy-spell-count-fixed-one") => Some(1),
         // A count read as the ability resolves (storm, commander casts): a loop below.
         // The payments of the spell's own cost (replicate, CR 702.56a) are a count too.
-        Value::Expr(_) | Value::Kicks => None,
+        // So is the X that was announced (CR 107.3a).
+        Value::Expr(_) | Value::Kicks | Value::X => None,
         _ => return Err("engine:copy spell times".into()),
     };
     // Scoped wrong compile (CR 707.10): the copy is never made.

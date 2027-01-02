@@ -23,6 +23,7 @@
 use super::group::BATCH_CONT;
 use super::{Match, Matches, Seen, slot_of};
 use crate::exec::SEAT_LIMIT;
+use crate::target::ability_source::only_target;
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::{cond, seat, this};
 use gx_state::event::emit::act_kind;
@@ -405,9 +406,11 @@ pub(super) fn matches<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     }) else {
         return false;
     };
-    let Some(c) = source_candidate(g, prog, (&t.filter, &ch), (&v, si, obj), ctl) else {
+    let Some(mut c) = source_candidate(g, prog, (&t.filter, &ch), (&v, si, obj), ctl) else {
         return false;
     };
+    // CR 115.9c, 608.2: a spell deals damage as it resolves, and has its targets still.
+    c.worn |= super::program::cast_aims(g, (&v, prog), t, (e.source, ctl), si);
     let mut cx = FilterCx {
         controller: ctl,
         source: e.source,
@@ -445,7 +448,7 @@ fn kept_name<G: EmitStore + ?Sized>(g: &mut G, e: &TrigEntry, cx: &mut FilterCx)
 
 /// Whether the other object of the damage `ev` passes `f` (CR 603.2, 120.3), by the condition's
 /// `value`: the source, for a row about the object the damage was dealt to, or that object, for a
-/// row about the source; any other value names none. It is read as the damage is dealt, or as it last
+/// row about the source, which its only target can be asked to be (CR 115.9c); any other value names none. It is read as the damage is dealt, or as it last
 /// existed once it left its zone (CR 113.7a, 608.2h).
 #[cold]
 #[inline(never)]
@@ -471,6 +474,13 @@ pub(super) fn other_ok<G: EmitStore + ?Sized>(
             return true;
         }
         cond::PAIR_DAMAGE_RECIPIENT => ev.b,
+        cond::PAIR_DAMAGE_SOLE_TARGET => {
+            // Engine point (CR 603.2): wrong, damage to what the spell does not target is heard.
+            return ev.b >= SEAT_LIMIT
+                && (gx_state::mutant::on("damage-sole-target-ignored")
+                    || crate::act::lki::here(g, None, ev.a)
+                        .is_some_and(|si| only_target(g, si, ev.b)));
+        }
         _ => return false,
     };
     let si = crate::act::lki::here(g, None, obj);
@@ -530,7 +540,11 @@ fn source_candidate<G: EmitStore + ?Sized>(
     let mut c = chars::candidate(prog, ch, obj, f, slot);
     crate::facts::fill_turn_history_obj(&mut c, f, g, None, obj);
     let Some(si) = si else {
-        let live = f.reads_worn() || f.reads_host() || f.reads_goaded() || f.reads_base_size();
+        let live = f.reads_targets_of_stack()
+            || f.reads_worn()
+            || f.reads_host()
+            || f.reads_goaded()
+            || f.reads_base_size();
         return (!live).then_some(c);
     };
     if f.reads_combat_defender() {

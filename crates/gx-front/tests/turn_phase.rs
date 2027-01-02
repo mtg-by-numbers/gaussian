@@ -134,7 +134,7 @@ fn phasing_out_until_the_source_leaves_is_its_own_act() {
 /// (CR 702.99a, 701.15b, 701.50a). The reader alone is asked: the lists of kinds have no part in it.
 #[test]
 fn an_action_to_each_that_is_not_read_refuses_by_its_name() {
-    for name in ["Ungoad", "TurnFaceDown", "Connive", "UnlockDoor", "PhaseIn"] {
+    for name in ["Ungoad", "TurnFaceDown", "Connive", "PhaseIn"] {
         let s = format!(
             r#"{{"kind":"KeywordEach","args":{{"action":"{name}","actor":{YOU},"objects":{{"kind":"Targets","args":0}}}}}}"#
         );

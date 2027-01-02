@@ -1,0 +1,61 @@
+# CR 707.9a, 601.2f, 118.7c: an equip cost of one generic and one black mana is one black mana for the copy: what is over of the {2}
+# takes no black mana off. Colourless mana does not pay it.
+scenario a-real-fighters-copy-of-an-equipment-keeps-the-coloured-mana-of-its-equip-cost
+cites 707.9a
+source cr-rule 707.9a
+seats 4
+format commander
+tag copy exception oracle equip token
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Rose Fighter" oracle df42c768-34ca-4ebf-8f66-eaccf7261f70
+def "Dredge Hook" oracle 3808afb9-962f-48ba-94c5-6b3eae7053d0
+def "Stand-in Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Rose Fighter" as @maker
+card p1 battlefield "Plain Bear" as @bear
+card p1 hand "Dredge Hook" as @hook
+card p1 hand "Stand-in Bog" as @bog
+await-copy @token @hook
+mana p1 {C}{C}{C}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 cast @hook
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 artifact
+pool p1 1
+not-offered activate @token 0
+
+[actions]
+p1 op MOVE @bog battlefield
+p1 activate @bog
+
+[expect]
+offered activate @token 0
+
+[actions]
+p1 activate @token ability 0 target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @token @bear
+pool p1 1
+not-offered activate @hook 0

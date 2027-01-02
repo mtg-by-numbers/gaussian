@@ -265,7 +265,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::CantBeCopiedIgnored,
         &["101.2"],
-        &["a-real-spell-that-cant-be-copied-is-not-copied-by-another-copy-spell"],
+        &[
+            "a-real-spell-that-cant-be-copied-is-not-copied-by-another-copy-spell",
+            "a-real-ability-that-cant-be-copied-is-a-target-for-its-like-and-is-not-copied",
+            "a-real-countered-ability-that-cant-be-copied-is-not-copied-as-it-last-was",
+        ],
     ),
     (
         M::RealFlexPipsUnread,

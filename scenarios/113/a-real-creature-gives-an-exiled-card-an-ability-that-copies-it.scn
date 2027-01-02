@@ -1,0 +1,126 @@
+# CR 113.6b, 602.2: a card exiled from a library was given an ability that works while it is exiled. Its owner
+# exiles a card from the hand to copy it and casts the copy in the resolution for its cost; the card stays in
+# exile and can be used again. A copy that is not cast is gone. The land exiled before it has no such ability, no
+# opponent can use it, and it is not offered in another player's turn.
+scenario a-real-creature-gives-an-exiled-card-an-ability-that-copies-it
+cites 113.6b
+source cr-rule 113.6b
+seats 4
+format commander
+tag oracle multiplayer exile copy cast activate
+def "Deck Stacker" oracle 6866f0a4-5fe6-40d9-bbfc-6f116f4e415d
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Deck Stacker" as @q
+card p1 hand "Green Wood" as @h1
+card p1 hand "Green Wood" as @h2
+card p1 hand "Green Wood" as @h3
+mana p1 {2}{R}{R}{G}{G}
+card p1 library "Green Wood" as @land
+card p1 library "Plain Cub" as @cub
+await-copy @c1 @cub
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+tape shuffle p1 1 2
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @q
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @q battlefield
+zone @land exile
+zone @cub exile
+offered activate @cub
+not-offered activate @land
+
+[actions]
+p1 activate @cub
+p1 choose @h1
+
+[expect]
+zone @h1 exile
+zone @cub exile
+stack 1
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority main1
+not-offered activate @cub
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @c1
+offered choose done
+
+[actions]
+p1 choose @c1
+
+[expect]
+decision p1 priority main1
+zone @c1 stack
+zone @cub exile
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c1 battlefield
+power @c1 2
+offered activate @cub
+
+[actions]
+p1 activate @cub
+p1 choose @h2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+stack 0
+zone @h2 exile
+zone @cub exile
+count p1 exile 4
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+decision p2 priority main1
+not-offered activate @cub
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @h3 hand
+not-offered activate @cub

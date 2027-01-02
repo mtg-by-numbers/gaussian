@@ -467,9 +467,11 @@ pub(super) fn on_commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         // CR 602.2: heard once the costs are paid. Costs one bit test while nothing hears it.
         if cx.env.derive.prog.rare() & gx_prog::rare::ACTIVATED != 0 {
             let prog = cx.env.derive.prog;
-            let sort =
-                super::frame_ability(cx, f).map_or(0, |ab| costs::reduce::sort_of(prog, &ab));
-            crate::trigger::activated::heard(cx, ObjRef::from_u32(raw), seat, sort)?;
+            let what = super::frame_ability(cx, f).map_or((0, 0), |ab| {
+                let taken = costs::loyalty_taken(cx, f, &ab);
+                (costs::reduce::sort_of(prog, &ab), taken)
+            });
+            crate::trigger::activated::heard(cx, ObjRef::from_u32(raw), seat, what)?;
         }
     }
     Ok(())

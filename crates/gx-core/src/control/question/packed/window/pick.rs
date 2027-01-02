@@ -35,7 +35,7 @@ pub(in crate::control) fn dead<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         f,
         Known {
             rest: Some(rest),
-            said: None,
+            ..Known::default()
         },
     )
     .ok()?;

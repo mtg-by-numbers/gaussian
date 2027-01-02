@@ -107,6 +107,18 @@ impl Filter {
         self.needs & needs::ATTACHED != 0
     }
 
+    /// Whether this filter asks only what is attached to the source, by subtype, card type and who
+    /// controls it, so that one number answers it once the source has left (CR 608.2h). `same`: the
+    /// one who asks controlled the source as it left.
+    pub fn counts_attached(&self, same: bool) -> bool {
+        use atom::{ATTACHED_TO_SOURCE, SUBTYPE, SUBTYPE_IN};
+        let mut atoms = self.atoms.iter().take(usize::from(self.atoms_n));
+        self.reads_attached()
+            && self.ops_n == 0
+            && atoms.all(|a| matches!(a.kind, ATTACHED_TO_SOURCE | SUBTYPE | SUBTYPE_IN))
+            && (same || self.clauses.iter().all(|c| c.patch == super::patch::NONE))
+    }
+
     /// Whether an atom tests the new object the source became in its public
     /// destination zone, so [`FilterCx::source_card`] must be filled
     /// (CR 400.7e, 603.6): one bit test.

@@ -652,6 +652,8 @@ impl Exec<'_> {
                 let f = Self::filter_at(routine, b, pc, op)?;
                 let n = if f.is_event_group() {
                     self.count_group(g, d, &f, pc)?
+                } else if let Some(n) = self.attached_then(g, &f) {
+                    n
                 } else {
                     self.work
                         .derive

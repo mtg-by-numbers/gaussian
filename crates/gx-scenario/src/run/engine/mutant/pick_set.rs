@@ -24,6 +24,9 @@ group! {
     PickRuleIgnored,
     /// A card of two types picked for each card type keeps the first type it stood for (wrong, CR 608.2d).
     CardTypeFirstKept,
+    /// A card picked for each permanent type may stand for kindred, instant or sorcery (wrong, CR
+    /// 110.4, 608.2d).
+    PermanentTypeAny,
     /// A total-power pick caps its picks to what fits at the start, shutting out a larger creature
     /// after a negative-power pick (wrong, CR 107.1b).
     TotalPowerClampsAtStart,
@@ -62,6 +65,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::SeatAtRandomTakesFirst, "random-seat-takes-first"),
     (M::PickRuleIgnored, "pick-rule-ignored"),
     (M::CardTypeFirstKept, "card-type-first-kept"),
+    (M::PermanentTypeAny, "permanent-type-any"),
     (M::TotalPowerClampsAtStart, "total-power-clamps-at-start"),
     (M::RecipientChoicePlayerOnly, "recipient-choice-player-only"),
 ];
@@ -182,6 +186,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-spell-exiles-a-card-for-each-card-type-and-casts-one-of-four"],
     ),
     (
+        M::PermanentTypeAny,
+        &["608.2d"],
+        &["a-real-spell-returns-a-card-for-each-permanent-type-and-costs-life-for-each"],
+    ),
+    (
         M::TotalPowerClampsAtStart,
         &["608.2d"],
         &[
@@ -229,6 +238,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ChanceDestroysIndestructible, "gx-front::lower::lanes::pick_set"),
     (M::PickRuleIgnored, "gx-core::control::choose::rule"),
     (M::CardTypeFirstKept, "gx-core::control::choose::rule"),
+    (M::PermanentTypeAny, "gx-core::control::choose::rule"),
     (M::TotalPowerClampsAtStart, "gx-core::control::choose"),
     (M::RecipientChoicePlayerOnly, "gx-core::control::choose::mixed"),
     (M::UnpickedIgnored, "gx-front::lower::lanes::pick_set"),

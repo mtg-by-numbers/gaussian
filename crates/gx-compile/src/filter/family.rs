@@ -162,6 +162,8 @@ pub(super) const fn fact(f: &Filter) -> i16 {
         Filter::Designated(Designation::PaidOption) => fact::PAID_OPTION,
         Filter::Designated(Designation::Embalmed) => fact::EMBALMED,
         Filter::Designated(Designation::Harnessed) => fact::HARNESSED,
+        Filter::Designated(Designation::LeftUnlocked) => fact::LEFT_UNLOCKED,
+        Filter::Designated(Designation::RightUnlocked) => fact::RIGHT_UNLOCKED,
         Filter::Alone => fact::ALONE,
         _ => fact::ENTERED,
     }

@@ -1,0 +1,133 @@
+# CR 606.4, 603.4, 107.3a. The enchantment of p1 (Oracle id 94be2e86) hears a loyalty ability of p1 for which two or
+# more loyalty counters were removed: not one that took one, not one that put two on, not X = 1; X = 2 is heard, and
+# one that took the last counters, with its planeswalker gone. Each is heard by itself. An opponent's is not heard.
+scenario a-real-trigger-hears-two-or-more-loyalty-counters-removed
+cites 606.4 603.4
+source cr-rule 606.4
+seats 4
+format commander
+tag trigger activate loyalty x oracle multiplayer
+def "Card S" oracle 94be2e86-ba0e-4b8d-9b9c-114adacb26db
+def "Card E" oracle 5f815e69-fdd6-4186-9317-25f5c7e0b08e
+def "Card T" oracle 4aeafdf3-7828-4114-8c74-3bd46357caec
+def "Card F" oracle 659dfdbf-5e9d-4828-a967-348cb3bcf05a
+
+[setup]
+card p1 battlefield "Card F" as @f counter loyalty 1
+card p1 hand "Card S" as @s
+card p1 battlefield "Card E" as @e counter loyalty 2
+card p1 battlefield "Card T" as @t counter loyalty 5
+card p2 battlefield "Card E" as @theirs counter loyalty 4
+await @mind "Jace"
+tape shuffle p1 4 3 2 1
+mana p1 {4}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+counter @mind loyalty 5
+stack 0
+
+[actions]
+p1 activate @mind ability 0
+[expect]
+counter @mind loyalty 4
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+p1 activate @e ability 1
+[expect]
+zone @e graveyard
+stack 2
+count p1 hand 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+count p1 hand 1
+stack 1
+tokens p1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+tokens p1 4
+stack 0
+
+[actions]
+p1 activate @t ability 1
+p1 choose 1
+[expect]
+counter @t loyalty 4
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+p2 activate @theirs ability 1
+[expect]
+counter @theirs loyalty 2
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass-to p1 main1
+[expect]
+count p1 hand 2
+
+[actions]
+p1 activate @f ability 0
+[expect]
+counter @f loyalty 3
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @t ability 1
+p1 choose 2
+[expect]
+counter @t loyalty 2
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+count p1 hand 3
+stack 1

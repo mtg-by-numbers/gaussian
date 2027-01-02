@@ -135,7 +135,8 @@ pub enum ObjRef {
     // #5518 (CR 115.1, 707.10d)
     /// The only target of the spell the trigger's event names, an object
     /// (CR 115.1, 608.2b): "the sole target of that spell". It reads nothing
-    /// when the spell has no target, more than one, or a player.
+    /// when the spell has no target, more than one, or a player. As what a damage
+    /// event about its source is dealt to, the source is that spell (CR 115.9c, 603.2).
     EventSpellSoleTarget,
     // #5515 (CR 701.40a, 701.58a, 701.62a, 608.2c)
     /// The face-down object the body's `n`th manifest, cloak or manifest dread
@@ -798,6 +799,10 @@ pub enum Designation {
     Embalmed,
     /// Harnessed (CR 701.64b).
     Harnessed,
+    /// Its left door is unlocked (CR 709.5c).
+    LeftUnlocked,
+    /// Its right door is unlocked (CR 709.5c).
+    RightUnlocked,
 }
 
 /// The sort of ability a [`Filter::StackAbility`] names (CR 113.3b, 113.3c).

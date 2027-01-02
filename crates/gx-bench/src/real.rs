@@ -548,6 +548,9 @@ impl Program for RealBook {
     fn has_graveyard_abilities(&self) -> bool {
         self.hand.yard()
     }
+    fn has_exile_abilities(&self) -> bool {
+        self.hand.exile
+    }
     fn gives_hand_abilities(&self) -> bool {
         self.hand.given()
     }
