@@ -464,7 +464,8 @@ fn team(h: [bool; N]) -> [Baseline; N] {
 fn each_rule_holds_on_real_decisions() {
     let c = load();
     let mut scan = Scan::default();
-    for seed in 1..=8u64 {
+    // The decks follow the compiled cards, so a batch of cards moves the games: enough of them to meet every rule.
+    for seed in 1..=24u64 {
         scan.mulled = [false; N];
         scan.no_cast = [None; N];
         scan.blocked = [0; N];
