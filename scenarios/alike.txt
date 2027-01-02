@@ -73,7 +73,6 @@ LossDeferred SbaCheckNeedsStack LossDeferred: harness puts the departed-seat mas
 ManaAddedColourless ManaAddedTwice ManaAddedColourless: doubled mana all added as colourless; ManaAddedTwice: doubled mana factor one too many
 MaxSpeedAtThree MaxSpeedStaticGateDropped MaxSpeedAtThree: max speed threshold three; MaxSpeedStaticGateDropped: static max-speed condition dropped
 MonarchNotHandedOver MonarchToNextSeat MonarchNotHandedOver: crown dropped, nobody gets it; MonarchToNextSeat: crown given to the seat after the leaver
-MoveThisWayFindsRedirected TargetAsked MoveThisWayFindsRedirected: the move marks every card as found wherever a replacement sent it, also for words that count what arrived; TargetAsked: "returned to your hand this way" is read without asking for the hand
 NinjutsuDropsDefender NinjutsuNotAttacking NinjutsuDropsDefender: attacked target not recorded; NinjutsuNotAttacking: compile omits enter-attacking
 NoApnapRestart RaisedChoiceAfterPicker NoApnapRestart: the choice a seat's pick raises is asked of that seat alone, as a one-seat choice; RaisedChoiceAfterPicker: that choice is an APNAP round that starts at that seat, not the active one
 NoShroud ShroudReadAsHexproof NoShroud: card table drops shroud; ShroudReadAsHexproof: shroud swapped for hexproof

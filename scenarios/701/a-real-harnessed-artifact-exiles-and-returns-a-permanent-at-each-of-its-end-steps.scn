@@ -86,7 +86,11 @@ zone @lent battlefield
 controller @lent p2
 
 [actions]
-p1 pass-to p3 end
+p1 pass-to p3 main2
+p3 pass
+p4 pass
+p1 pass
+p2 pass
 
 [expect]
 decision p3 priority end
