@@ -12,6 +12,7 @@
 //! | `share` | `Again`: `sN` keeps the picks; `Most`: each set without what can't be sacrificed ([`gives`]), and when `sN` has one object alone, the first pick is made without it if it leaves another ([`leave_one`]) | 608.2d, 609.3, 614.17b |
 //! | `rest` | `SET_OP sR, sP, #2` before the pick and `#3` after it: what was offered and not picked | 608.2c |
 //! | `each` | `SET_OP` empties `sK` (and `sR`); `FOR_EACH_SEAT rS`: the offered set for the seat in `rS` (`bound_count::set`), its pick, `SET_OP sK, sP, #2`; `NEXT` | 101.4, 608.2d |
+//! | `each` with `rest` | after every pick, a second `FOR_EACH_SEAT` adds to `sR` what each seat has then, and `sK` is taken out of it | 608.2e, 608.2h |
 //! | `votes` | each pick adds one to its object's number (`counters_on::shared::Numbers`) and `sK` is the objects with the greatest | 701.38a |
 //! | a later read of `Moved(keep)` | the ops of a move's set (`mill_this_way::each_moved`): `FOR_EACH_IN`, `COUNT_SET` | 608.2c |
 //!
@@ -408,19 +409,19 @@ fn by_each(
     };
     t.bound.push((k, s));
     let from = theirs(&x.from);
-    if let Some(r) = rest {
-        // Wrong compile (scenario mutant `EachPickRestOfTheLast`): what the players before left stays.
-        if on("each-pick-rest-of-the-last") {
-            t.lines.push(format!("SET_OP s{r}, s{r}, #0"));
-        }
-        // Wrong compile (scenario mutant): "the rest" is of the objects of the kinds alone.
-        let whole = x
-            .whole
-            .as_ref()
-            .filter(|_| !on("rest-of-the-kinds-alone"))
-            .map(theirs);
-        mill_this_way::collect_into(whole.as_ref().unwrap_or(&from), r, c, t)?;
-        c.regs = c.regs.max(t.next);
+    // CR 608.2c: "the rest" is of what the whole names, the objects offered when it names nothing.
+    // Wrong compile (scenario mutant `RestOfTheKindsAlone`): the objects of the kinds alone.
+    let whole = x
+        .whole
+        .as_ref()
+        .filter(|_| !on("rest-of-the-kinds-alone"))
+        .map(theirs);
+    let whole = whole.as_ref().unwrap_or(&from);
+    // Wrong compile (scenario mutant `EachPickRestBeforeTheChoices`): what was there when the
+    // player was asked, not what is there after every choice.
+    let early = on("each-pick-rest-before-the-choices");
+    if let Some(r) = rest.filter(|_| early) {
+        add_theirs(whole, r, c, t)?;
     }
     let told = |mode| match &votes {
         Some(votes) => votes.told(mode),
@@ -444,6 +445,16 @@ fn by_each(
         t.lines.push(format!("SET_OP s{all}, s{set}, #{UNION}"));
     }
     players::close(head, |end| format!("FOR_EACH_SEAT r{s}, {who}, #{end}"), t);
+    // CR 608.2e, 608.2h, 610.3c: the rest is what is there when it is acted on, after every
+    // choice: a player may leave while the choices are made, and a permanent come back.
+    if let Some(r) = rest.filter(|_| !early) {
+        let head = players::open(t);
+        t.bound.push((k, s));
+        let done = add_theirs(whole, r, c, t);
+        t.bound.pop();
+        done?;
+        players::close(head, |end| format!("FOR_EACH_SEAT r{s}, {who}, #{end}"), t);
+    }
     t.release(mark, c);
     if let Some(votes) = &votes {
         votes.most_votes(all, c, t)?;
@@ -452,6 +463,17 @@ fn by_each(
         apart(x, r, all, t);
     }
     Ok((all, rest))
+}
+
+/// Adds to the set register `r` what `of` names for the seat of a loop over seats.
+fn add_theirs(of: &ObjSet, r: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    // Wrong compile (scenario mutant `EachPickRestOfTheLast`): what the players before left goes.
+    if on("each-pick-rest-of-the-last") {
+        t.lines.push(format!("SET_OP s{r}, s{r}, #0"));
+    }
+    mill_this_way::collect_into(of, r, c, t)?;
+    c.regs = c.regs.max(t.next);
+    Ok(())
 }
 
 /// The objects of `from` in the empty register `set`, replaced by the picks of `x` among them; the

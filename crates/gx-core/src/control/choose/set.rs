@@ -32,7 +32,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::FrameResolve;
 use gx_state::zone;
-use gx_view::derive::View;
+use gx_view::derive::{Buffer, View};
 
 use super::{CKIND, DEST, Pick, REG, SEAT, SET, byte, has, set_bytes};
 use crate::control::{Ctx, FrameKind, FrameRef, GameStore, StepError};
@@ -191,8 +191,9 @@ pub(in crate::control) fn is_open<
 
 /// The list of the open pick at `at` built again after a departure (CR 608.2d, 610.3, 800.4a): the
 /// ops that filled its register run once more, so an object that came back is offered and one that
-/// no longer passes is not. A pick already made stays while its object is still offered. Nothing for
-/// a register that no filter filled.
+/// no longer passes is not. The picks already made stay while they are offered and legal together
+/// ([`keep_offered_picks`]). A text that now jumps past its question asks it no more. No list is
+/// built for a register that no filter filled.
 pub(super) fn again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,
@@ -215,7 +216,14 @@ pub(super) fn again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     for r in (0..32u8).filter(|r| filled >> r & 1 != 0) {
         crate::control::resolve::put_set(cx, dest, r, None)?;
     }
-    crate::control::resolve::run_again(cx, f, (start, last))?;
+    let past = crate::control::resolve::run_again(cx, f, (start, last))?;
+    // Engine point (CR 608.2d): wrong, a question the text now jumps past is still asked.
+    if let Some(pc) = past
+        && !gx_state::mutant::on("jumped-past-question-is-still-asked")
+    {
+        cx.set_pc(dest, pc)?;
+        return cx.pop();
+    }
     super::set_bounds(cx, at, min, max)?;
     begin(cx, at, dest, reg)?;
     let regs = crate::control::resolve::load_regs(cx, usize::from(dest));
@@ -224,14 +232,36 @@ pub(super) fn again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     super::clamp_bounds(cx, at)
 }
 
-/// Takes back each pick of the frame at `at` whose object is not offered any more.
+/// Takes back each pick of the frame at `at` whose object is not offered any more, and then every
+/// pick when those left do not keep the pick's rule together: a value may have risen with the
+/// departure, and no one of them is the one to drop (CR 608.2d, 800.4a).
 fn keep_offered_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,
 ) -> Result<(), StepError> {
-    let (i, mut gone) = (usize::from(at), 0u8);
+    let i = usize::from(at);
+    take_back(cx, i, |cx, slot| !member(cx.g, i, slot))?;
+    super::pull_chars(cx)?;
+    // Engine point (CR 608.2d): wrong, picks that no longer keep the rule together are kept.
+    let broken = !gx_state::mutant::on("picks-kept-past-their-rule")
+        && (0..super::slots(cx.g)).any(|slot| {
+            super::picked_slot(cx.g, i, slot) && !super::rule::fits(cx.g, &cx.d.view(), i, slot)
+        });
+    if broken {
+        take_back(cx, i, |_, _| true)?;
+    }
+    Ok(())
+}
+
+/// Takes back each pick of the frame at `i` that `goes` names.
+fn take_back<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    i: usize,
+    mut goes: impl FnMut(&mut Ctx<'_, '_, J, L, G, C>, usize) -> bool,
+) -> Result<(), StepError> {
+    let mut gone = 0u8;
     for slot in 0..super::slots(cx.g) {
-        if !super::picked_slot(cx.g, i, slot) || member(cx.g, i, slot) {
+        if !super::picked_slot(cx.g, i, slot) || !goes(cx, slot) {
             continue;
         }
         let off = i + SET + slot / 8;

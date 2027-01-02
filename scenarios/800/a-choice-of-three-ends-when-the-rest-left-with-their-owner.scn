@@ -1,0 +1,76 @@
+# Each player keeps three permanents. The first player has chosen their own two
+# when the third player concedes and the other two leave (CR 800.4a). Nothing is
+# left to choose, so that choice is over with two (CR 609.3) and the second player
+# is asked (CR 101.4).
+scenario a-choice-of-three-ends-when-the-rest-left-with-their-owner
+cites 800.4a 609.3 101.4
+source cr-rule 800.4a
+seats 4
+format commander
+tag concede oracle multiplayer choice
+def "Stand-in Fire" oracle 60e95faf-1496-4298-9588-52b50b05fc6b
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 hand "Stand-in Fire" as @spell
+card p1 battlefield "Stand-in Bear" as @a1
+card p1 battlefield "Stand-in Bear" as @a2
+card p3 battlefield "Stand-in Bear" controller p1 as @l1
+card p3 battlefield "Stand-in Bear" controller p1 as @l2
+card p2 battlefield "Stand-in Forest" as @b1
+card p2 battlefield "Stand-in Forest" as @b2
+card p2 battlefield "Stand-in Forest" as @b3
+card p2 battlefield "Stand-in Forest" as @b4
+mana p1 {R}{W}{C}{C}{C}{C}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a1
+offered choose @l1
+not-offered choose done
+
+[actions]
+p1 choose @a1
+p1 choose @a2
+
+[expect]
+decision p1 choose
+offered choose @l1
+offered choose @l2
+
+[actions]
+p3 concede
+
+[expect]
+lost p3
+stale @l1
+stale @l2
+decision p2 choose
+offered choose @b1
+
+[actions]
+p2 choose @b1
+p2 choose @b2
+p2 choose @b3
+
+[expect]
+zone @a1 battlefield
+zone @a2 battlefield
+zone @b1 battlefield
+zone @b2 battlefield
+zone @b3 battlefield
+zone @b4 graveyard

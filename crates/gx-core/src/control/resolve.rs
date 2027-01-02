@@ -246,12 +246,13 @@ fn reads_of<G: GameStore>(
 
 /// Runs the ops from `start` to `end` of the text of frame `f` once more, without moving the frame
 /// on: they fill set registers that a choice open above it reads (CR 610.3, 800.4a). The caller
-/// makes sure that they only read the game. Nothing for a text that is gone.
+/// makes sure that they only read the game. Nothing for a text that is gone. The op the run went to
+/// when it jumped past `end`: the text asks nothing there any more (CR 608.2d).
 pub(crate) fn run_again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     (start, end): (u16, u16),
-) -> Result<(), StepError> {
+) -> Result<Option<u16>, StepError> {
     let at = f.at as usize;
     let o = ObjRef::from_u32(cx.read(at + OBJ, 4) as u32);
     let fl = cx.read(at + FLAGS, 1) as u8;
@@ -259,7 +260,7 @@ pub(crate) fn run_again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let routine = cx.read(at + offset_of!(FrameResolve, routine), 2) as u16;
     let (si, found, ability, fused) = fused::lookup(cx.g, prog, o, (routine, fl));
     let Some(spell) = found else {
-        return Ok(());
+        return Ok(None);
     };
     let regs = load_regs(cx, at);
     let ctl = cx.read(at + CTL, 1) as u8;
@@ -286,7 +287,9 @@ pub(crate) fn run_again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     reads_of(&mut ex, cx.g, f, (o, si.filter(|_| ability), triggered));
     match ex.run::<J, L, G, C>(cx.g, cx.d, cx.log, &mut *env.chance, &rt, BUDGET) {
         // The run ends where the ops to run do.
-        Err(ExecError::Pc(p)) if p == end => Ok(()),
+        Err(ExecError::Pc(p)) if p == end => Ok(None),
+        // A jump to past the question: one candidate is left, so it is taken unasked.
+        Err(ExecError::Pc(p)) if p > end => Ok(Some(p)),
         Err(e) => Err(crate::control::exec_error(e, end)),
         Ok(_) => Err(StepError::BadSetup),
     }

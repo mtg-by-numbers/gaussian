@@ -84,3 +84,12 @@ offered choose @b
 offered choose @x
 not-offered choose @big
 offered choose done
+
+[actions]
+p2 choose @x
+
+[expect]
+zone @a battlefield
+zone @x battlefield
+zone @b graveyard
+zone @big graveyard

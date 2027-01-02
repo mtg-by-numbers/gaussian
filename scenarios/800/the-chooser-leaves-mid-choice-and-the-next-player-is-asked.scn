@@ -1,0 +1,120 @@
+# The second player concedes in the middle of their own choice: their permanents
+# leave (CR 800.4a) and the next players are asked in turn order (CR 101.4). The
+# fourth player then concedes while the first is asked, and the creature their
+# enchantment had exiled is offered (CR 610.3).
+scenario the-chooser-leaves-mid-choice-and-the-next-player-is-asked
+cites 800.4a 101.4 610.3
+source cr-rule 800.4a
+seats 4
+format commander
+tag concede oracle multiplayer choice
+def "Stand-in Lamp" oracle f90b00f6-36e0-4988-9409-57297483a952
+def "Stand-in Weak" oracle 0006faf6-7a61-426c-9034-579f2cfcfa83
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
+def "Stand-in Heavy" oracle 220bfa3b-0e17-4350-a967-cfcf05b754ef
+def "Stand-in Verdict" oracle 7a3569a0-a55f-40c9-9588-92db35e26567
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+autopay
+card p4 hand "Stand-in Lamp" as @lamp
+card p1 battlefield "Stand-in Bear" as @x
+card p1 battlefield "Stand-in Bear" as @a1
+card p1 battlefield "Stand-in Heavy" as @big1
+card p2 battlefield "Stand-in Bear" as @b1
+card p2 battlefield "Stand-in Bear" as @b2
+card p2 battlefield "Stand-in Heavy" as @big2
+card p3 battlefield "Stand-in Bear" as @c1
+card p3 battlefield "Stand-in Heavy" as @big3
+card p2 hand "Stand-in Verdict" as @verdict
+card p2 battlefield "Stand-in Plains" x 3
+card p4 battlefield "Stand-in Plains" x 4
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 cast @lamp
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 choose target @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x exile
+
+[actions]
+p1 pass-to p2 main1
+p2 cast @verdict
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @b1
+
+[expect]
+decision p2 choose
+offered choose @b2
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+stale @b1
+stale @big2
+decision p3 choose
+offered choose @c1
+not-offered choose @big3
+
+[actions]
+p3 choose @c1
+
+[expect]
+decision p1 choose
+offered choose @a1
+not-offered choose @x
+
+[actions]
+p1 choose @a1
+
+[expect]
+decision p1 choose
+
+[actions]
+p4 concede
+
+[expect]
+lost p4
+zone @x battlefield
+controller @x p1
+decision p1 choose
+offered choose @x
+not-offered choose @big1
+
+[actions]
+p1 choose @x
+
+[expect]
+zone @x battlefield
+zone @a1 battlefield
+zone @big1 graveyard
+zone @c1 battlefield
+zone @big3 graveyard

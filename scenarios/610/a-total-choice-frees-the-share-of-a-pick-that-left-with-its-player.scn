@@ -86,3 +86,12 @@ offered choose @o
 offered choose @sc
 offered choose @small
 offered choose done
+
+[actions]
+p2 choose @o
+p2 choose @small
+
+[expect]
+zone @o battlefield
+zone @small battlefield
+zone @sc graveyard

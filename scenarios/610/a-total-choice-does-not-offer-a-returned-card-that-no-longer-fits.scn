@@ -101,3 +101,13 @@ offered choose @b
 offered choose @y
 not-offered choose @x
 offered choose done
+
+[actions]
+p2 choose @b
+p2 choose @y
+
+[expect]
+zone @a battlefield
+zone @b battlefield
+zone @y battlefield
+zone @x graveyard
