@@ -16,9 +16,11 @@ use gx_state::store::d06_layers::{CeEntry, CeRecord};
 use gx_state::store::{ObjRef, resolve};
 use gx_state::zone;
 use gx_view::ce::part::{copy_val, layer};
-use gx_view::{ce, chars, seat_view};
+use gx_view::{act_sets, ce, chars, seat_view};
 
-use super::{MAX_SEATS, Named, Object, ObjectExtra, Operand, Pending, SeatView};
+use super::extra::copy_of;
+use super::{MAX_SEATS, Named, Object, ObjectExtra, Operand, Pending, Place, SeatView};
+use crate::facts::{AbilityFacts, CardFacts};
 
 /// Layer-6 dynamically granted ability read from `chars_spill` (CR 113.10, 613.1f).
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -134,6 +136,71 @@ impl SeatView<'_> {
                     f(GrantedAbility::HexproofFrom(from.0, from.1));
                 }
             }
+        }
+    }
+
+    /// The activated abilities the object at `at` has now, as `f(number, facts)`: those its up face
+    /// prints, or the face it is a copy of (CR 712.6d, 707.2), unless it lost them (CR 613.1f), then
+    /// those an effect gives it (CR 113.10a). The number is the ability index of an `ACTIVATE` or
+    /// `MANA` action ([`super::Act::ability`]): one index space, the given ones after all that the
+    /// face prints (`gx_view::act_sets::ability_at`). The mana ability of a basic land type an effect
+    /// gave (CR 305.6) is told only with the program attached. None of a card the seat does not know,
+    /// and none past the facts' [`crate::facts::ABILITIES`] printed ones. Zero alloc.
+    pub fn abilities_now(&self, at: u16, facts: &CardFacts, mut f: impl FnMut(u8, &AbilityFacts)) {
+        let Some((l, slot)) = self.listed_at(at) else {
+            return;
+        };
+        let (si, Some(s)) = (usize::from(slot), self.b.slots.get(usize::from(slot))) else {
+            return;
+        };
+        let v = self.b.chars.as_ref().filter(|v| si < v.s);
+        let copies = l.place == Place::Battlefield && v.is_some_and(|v| chars::copies(v.ce_orders));
+        let (card, face) = if copies {
+            copy_of(self.b.chars(si))
+        } else if s.status & zone::status::FACE_DOWN != 0 || s.face & copy_val::PROFILE != 0 {
+            (0, 0)
+        } else {
+            (s.card, s.face)
+        };
+        let card = if seat_view::sees(s, self.seat, self.b.n) {
+            card
+        } else {
+            0
+        };
+        let shown = facts.get(card, face);
+        let face = shown.map_or(face, |r| r.ability_face);
+        let printed = facts.get(card, face);
+        let lost = match (v, self.prog) {
+            (Some(v), Some(p)) => act_sets::printed_lost_at(p, v, Some((card, face)), si),
+            (Some(v), None) if chars::flags_at(v.chars, si) & chars::ch_flag::LOST_ALL != 0 => {
+                u16::MAX
+            }
+            _ => 0,
+        };
+        for (i, a) in (0u8..).zip(printed.into_iter().flat_map(|r| r.abilities())) {
+            if lost >> i & 1 == 0 {
+                f(i, a);
+            }
+        }
+        let mut next = printed.map_or(0, |r| r.activated);
+        let mut give = |r: u16| {
+            if let Some(a) = facts.given(r) {
+                f(next, a);
+                next = next.saturating_add(1);
+            }
+        };
+        self.granted_abilities(at, |g| {
+            if let GrantedAbility::Routine(r) = g {
+                give(r);
+            }
+        });
+        if let (Some(p), Some(e)) = (self.prog, self.b.chars(si))
+            && l.place == Place::Battlefield
+        {
+            let basic = act_sets::basic_mana_mask(p, &e, printed.map(|_| (card, face)));
+            (0u16..5)
+                .filter(|c| basic >> c & 1 != 0)
+                .for_each(|c| give(act_sets::BASIC_MANA_ROUTINE_BASE + c));
         }
     }
 

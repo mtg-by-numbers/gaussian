@@ -41,6 +41,7 @@ mod legal;
 mod packed;
 mod ran;
 mod rebuild;
+mod source;
 mod stage;
 pub(super) use buried::translate_buried;
 use decode::Frame;
@@ -61,6 +62,7 @@ pub(crate) use ran::{already, amount as damage_before, cause, replaced, resolves
 pub(in crate::control) use ran::{ended, is_routine};
 pub(crate) use rebuild::Waiting;
 pub(super) use rebuild::{Keys, entry_replace_frame, rebuilt};
+pub use source::{entering, offered};
 use stage::{payload_need, put_rows};
 
 /// The frame's stage: waiting on the decider's choice. With no candidate open it waits on a choice

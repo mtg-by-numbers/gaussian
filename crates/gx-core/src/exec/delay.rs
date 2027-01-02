@@ -190,7 +190,9 @@ impl Exec<'_> {
         // CR 603.12, 603.2: "that player" of the second trigger is the first
         // one's event player (a step's player, a damaged player).
         let seat = Some(crate::trigger::player::event_seat(g, self.stack_obj))
-            .filter(|&s| s < gx_prog::filter::NO_EVENT_PLAYER);
+            .filter(|&s| s < gx_prog::filter::NO_EVENT_PLAYER)
+            // Engine point (CR 603.12, 603.2): wrong, the second trigger is about no player.
+            .filter(|_| !gx_state::mutant::on("reflexive-names-no-player"));
         let defending = crate::control::combat::defended::handed_on(g, source, self.stack_obj);
         trigger::reflexive_group::<J, L, G>(
             g,

@@ -332,9 +332,9 @@ pub(crate) struct Text<'s> {
     /// The second property the body reads of the paid object: the engine
     /// wrote it into choice word 0, read as `ctx.event_a` (CR 400.7j, 602.2b).
     paid_second: Option<gx_ir::filter::Prop>,
-    /// The paid object itself rode in `ctx.event_a`, still live in this zone:
+    /// The paid object itself rode in `ctx.event_a`, still live in one of these zones:
     /// its property is read as the routine runs (CR 608.2h, 400.7j).
-    paid_object: Option<Zone>,
+    paid_object: &'static [Zone],
     /// The body is a spell's own, so its source is the spell that resolves (CR 608.2).
     spell: bool,
     /// An activated ability's own body: it may ask how often it was activated ([`resolved::activated`]).
@@ -778,9 +778,9 @@ pub(crate) struct Kind<'a> {
     held: bool,
     /// The face index of its ability's once-each-turn action ([`flow::once`]).
     once: Option<u8>,
-    /// The paid object of the cost is in `ctx.event_a`, still live in this zone
+    /// The paid object of the cost is in `ctx.event_a`, still live in one of these zones
     /// ([`compile_paid_object`], [`compile_spell`]).
-    paid_object: Option<Zone>,
+    paid_object: &'static [Zone],
     /// A spell's own ([`compile_spell`]).
     spell: bool,
     /// An activated ability's own, whose uses its cost can count ([`compile_activated`]).
@@ -804,7 +804,7 @@ pub(crate) struct Kind<'a> {
 pub(crate) fn compile_spell(
     b: &Body,
     numbers: &[gx_ir::value::Value],
-    paid_object: Option<Zone>,
+    paid_object: &'static [Zone],
     st: &Subtypes,
 ) -> Result<Compiled, Refusal> {
     let kind = Kind {
@@ -879,7 +879,7 @@ pub fn compile_paid_object(
         false,
         Zone::Graveyard,
         Kind {
-            paid_object: Some(Zone::Battlefield),
+            paid_object: &[Zone::Battlefield],
             activated: true,
             mana: mana::is_mana_ability(b, cost),
             numbers: &numbers,

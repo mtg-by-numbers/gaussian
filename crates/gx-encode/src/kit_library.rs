@@ -1,4 +1,4 @@
-//! The kit's own reading of a library pick (CR 701.23a, 401.2), straight
+//! The kit's own reading of a card of a hidden zone that an action names (CR 701.23a, 401.2), straight
 //! from the slots and not through the view: [`named`]; and the checks of one
 //! decoded `CHOOSE` option ([`is_obj`], [`check_value`]).
 //!
@@ -15,38 +15,26 @@ use gx_view::seat_view;
 
 use crate::view::{Named, Operand};
 
-/// A library pick as the searcher knows it, read from the slots directly:
-/// the card in the slot and its place among the known copies of that card
-/// in that zone, else `Unlisted`; `None` for a code that is no choice and for a
-/// card the viewer lists (a graveyard's, or one of their own hand).
-pub(crate) fn named<G: EmitStore + ?Sized>(g: &mut G, c: u32, viewer: u8) -> Option<Named> {
-    let Action::Choose { n } = operand::decode(c) else {
-        return None;
-    };
+/// The card in `slot` of a library or another hand as `viewer` knows it, read from the slots
+/// directly (CR 401.2, 402.3): the card and its place among the known copies of it in that zone.
+/// `None` for a card of any other zone and for one the viewer may not see.
+pub(crate) fn named<G: EmitStore + ?Sized>(g: &mut G, slot: u16, viewer: u8) -> Option<Named> {
     let r = g.regions();
     let nn = r.n;
-    let listed = |s: &Slot| {
-        s.zone == zone::hand(usize::from(viewer)) || zone::kind(s.zone, nn) == ZoneKind::Graveyard
-    };
     let known = |s: &Slot| seat_view::sees(s, viewer, nn);
-    let s = usize::try_from(n).ok().and_then(|i| r.slots.get(i));
-    if s.is_some_and(listed) {
+    let s = r.slots.get(usize::from(slot))?;
+    let hidden = matches!(zone::kind(s.zone, nn), ZoneKind::Library | ZoneKind::Hand)
+        && s.zone != zone::hand(usize::from(viewer));
+    if !hidden || !known(s) {
         return None;
     }
-    Some(match s {
-        Some(s)
-            if matches!(zone::kind(s.zone, nn), ZoneKind::Library | ZoneKind::Hand) && known(s) =>
-        {
-            let nth = r.slots[..n as usize]
-                .iter()
-                .filter(|x| x.zone == s.zone && x.card == s.card && known(x))
-                .count();
-            Named::Card {
-                card: s.card,
-                nth: nth.min(255) as u8,
-            }
-        }
-        _ => Named::Unlisted,
+    let nth = r.slots[..usize::from(slot)]
+        .iter()
+        .filter(|x| x.zone == s.zone && x.card == s.card && known(x))
+        .count();
+    Some(Named::Card {
+        card: s.card,
+        nth: nth.min(255) as u8,
     })
 }
 

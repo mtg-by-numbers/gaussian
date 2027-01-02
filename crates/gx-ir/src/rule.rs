@@ -290,6 +290,8 @@ pub enum Rule {
     CantActivateSome(Activated, Filter),
     /// It can't crew Vehicles (CR 702.122d).
     CantCrew,
+    /// It can't be returned to pay that part of a beam me up cost (CR 702.196b).
+    CantBeamUp,
     /// Its toughness counts for its power as it is tapped for a crew cost, or for a saddle cost
     /// (CR 702.122a, 702.171a).
     CrewsByToughness,
@@ -539,7 +541,7 @@ impl Rule {
             Self::MayExert => (20, 0),
             Self::CrewBonus(n) => (21, i32::from(*n)),
             Self::SaddleBonus(n) => (53, i32::from(*n)),
-            Self::CantCrew | Self::OnlyTheseAttack => (21, hash_of(self)),
+            Self::CantCrew | Self::CantBeamUp | Self::OnlyTheseAttack => (21, hash_of(self)),
             Self::MaxAttackersOnSelf(n) => (22, i32::from(*n)),
             Self::UntapEachOtherStep => (22, 0),
             Self::FlashSpells(f) => (23, hash_of(f)),

@@ -99,6 +99,11 @@ pub(super) fn of(op: COp, g: Grants) -> (u8, Op, u64, i16, i16) {
             (layer::L6, Op::AddKeywords, list, p.into(), t.into())
         }
         COp::GrantStatic(i) => grant(Op::GrantStatic, g.statics + u16::from(i)),
+        // CR 613.11: no ability, so after the layer in which an object loses them.
+        COp::BanStatic(i) => {
+            let routine = u64::from(g.statics + u16::from(i));
+            (layer::RULES, Op::GrantStatic, routine, 0, 0)
+        }
         // CR 611.2a, 613.10: a player's, of no layer the walk of the objects runs.
         COp::SeatStatic(i, kept) => (
             layer::PLAYER,

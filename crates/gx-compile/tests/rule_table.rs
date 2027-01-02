@@ -120,7 +120,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     // An effect may keep one named creature from attacking its controller (CR 508.1c, 611.2c).
     let mut one_ban = rr(you, "attack where", "CantAttackYou/0");
     one_ban.1 = "CantAttackYou/0".into();
-    let table: [Row; 94] = [
+    let table: [Row; 95] = [
         plain(CantAttack, CANT_ATTACK),
         plain(CantBlock, CANT_BLOCK),
         plain(CantBeBlocked, CANT_BE_BLOCKED),
@@ -226,6 +226,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             pr,
         ),
         rr(CantCrew, "player rule", pr),
+        rr(CantBeamUp, "player rule", pr),
         rr(CrewsByToughness, "player rule", pr),
         rr(SaddlesByToughness, "player rule", pr),
         rr(StationsByToughness, "player rule", pr),
@@ -275,10 +276,13 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             "regeneration ban",
             "engine:regeneration ban part",
         ),
-        rr(
+        // CR 614.17: an effect lays the rows of a given static on its objects, one or a set.
+        (
             CantHappen(Happening::Untap),
-            "event ban",
-            "engine:event ban part",
+            "BanStatic(0)".into(),
+            "BanStatic(0)".into(),
+            Some("engine:event ban part".into()),
+            "engine:event ban part".into(),
         ),
         rr(FlashSpells(Filter::Any), "combat tax", tp),
         rr(CastFromGraveyard(Filter::Any), "combat tax", tp),
@@ -372,7 +376,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             | NextSpellFlash(_)
             | NextSpell { .. }
             | SpellsCantBeCountered(..) => {}
-            CantBeTargeted(_) | CantActivateSome(..) | CantCrew | CrewsByToughness
+            CantBeTargeted(_) | CantActivateSome(..) | CantCrew | CantBeamUp | CrewsByToughness
             | SaddlesByToughness | StationsByToughness | CantBeAttached(_) | DamageFloor(_)
             | UntapLimit(..) => {}
             CastFromGraveyard(_) | DeclareCost { .. } | MustBeBlockedByAll => {}
@@ -409,6 +413,8 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     assert_eq!(st(&tax, IrScope::Objects(set), None), "AttackCost/0");
     assert_eq!(eff(&CantAttack, live.clone()), "Rule(1)");
     assert_eq!(eff(&MustBlock, live.clone()), "BlockRequire/0");
+    let sacrificed = CantHappen(Happening::Sacrificed);
+    assert_eq!(eff(&sacrificed, one.clone()), "engine:event ban effect");
     // CR 611.2c: it changes no characteristic, so what it is said of is read as a target is asked.
     let bars = CantBeTargeted(Filter::Spell);
     assert_eq!(eff(&bars, live), "CantBeTargeted/0");

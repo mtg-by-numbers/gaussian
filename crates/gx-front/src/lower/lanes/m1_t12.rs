@@ -34,7 +34,7 @@ use crate::json::Value;
 use crate::lower::ability::{announcement, body};
 use crate::lower::modal::{shift, shift_ann};
 use crate::lower::results;
-use crate::lower::{Refusal, any_node, args, kind, node, replace_nodes, shape};
+use crate::lower::{Refusal, any_node, args, kind, node, pay, replace_nodes, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Body, Carries, Effect, TargetCount, TargetRead};
 use gx_ir::flow::Cond;
@@ -595,7 +595,7 @@ fn marked_effect(ins: &[Value], j: usize, lead: usize) -> Swap<Value> {
                 || crate::lower::sticker::put_by(ins, j, r) =>
         {
             // CR 123.6e: "that sticker" is the one that the trigger waits for.
-            let op = crate::lower::sticker::named(&op, r);
+            let op = pay::x_collected(&ins[..j], &crate::lower::sticker::named(&op, r), r);
             let a = with(args(&op), "body", marked(args(&op).get("body"), r));
             let a = with(&a, "announcement", marked(args(&op).get("announcement"), r));
             with(&op, "args", a)
@@ -785,8 +785,8 @@ fn reads_selected(v: &Value, c: i64) -> bool {
 
 /// Whether the instruction before `j` whose `result` is `r` is a payment.
 fn paid(ins: &[Value], j: usize, r: i64) -> bool {
-    results::alone(&ins[..j], r)
-        .is_some_and(|m| matches!(kind(m.op), Some("PayCost" | "PayAnyAmount")))
+    // CR 701.59a: evidence X is one too, whose X is picked as it is made.
+    results::alone(&ins[..j], r).is_some_and(|m| pay::is_payment(m.op))
 }
 
 /// Whether the instruction before `j` whose `result` is `r` discards the cards the one before

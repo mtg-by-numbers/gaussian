@@ -99,11 +99,7 @@ pub(in crate::control) fn subject<G: EmitStore>(
     g: &mut G,
     f: FrameRef,
 ) -> Option<(Option<ObjRef>, Option<u16>)> {
-    let o = Off::at(G::SLOTS);
-    let at = usize::from(f.at) + o.count();
-    let b: [u8; 2] = g.regions().frames.get(at..at + 2)?.try_into().ok()?;
-    let k = usize::from(u16::from_le_bytes(b));
-    let row = (0..k).find(|&i| super::asks(&packed::any_row(g, f, &o, i), false).is_some())?;
+    let (o, k, row) = super::super::source::waits(g.regions().frames, G::SLOTS, f)?;
     let me = packed::any_row(g, f, &o, row);
     if !crate::act::entering::aura::object_pending(&me) {
         return None;

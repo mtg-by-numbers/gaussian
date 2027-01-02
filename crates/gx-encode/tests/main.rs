@@ -17,6 +17,7 @@ macro_rules! files {
 }
 
 files! {
+    abilities_now = "abilities_now.rs",
     blocks_of_another_player = "blocks_of_another_player.rs",
     card_facts = "card_facts.rs",
     card_templates = "card_templates.rs",
@@ -43,6 +44,7 @@ files! {
     seat_view_fast = "seat_view_fast.rs",
     seat_view_lazy = "seat_view_lazy.rs",
     seat_view_object_at = "seat_view_object_at.rs",
+    template_numbers = "template_numbers.rs",
     view_fixes = "view_fixes.rs",
     viewer_handles = "viewer_handles.rs",
 }

@@ -107,6 +107,8 @@ pub mod from {
     pub const HAND: u8 = 2;
     /// The payer's graveyard, or every player's ([`super::flag::ANYONE`]).
     pub const YARD: u8 = 4;
+    /// The warped cards in exile that the payer owns (CR 702.185b).
+    pub const WARPED: u8 = 8;
 }
 
 /// What else holds for a part.
@@ -208,6 +210,13 @@ impl Part {
     #[must_use]
     pub const fn taps(self) -> bool {
         self.picked() && matches!(self.does, Does::Tap)
+    }
+
+    /// Whether it takes one thing the payer picks and only shows or names it (CR 701.4a, 701.20a).
+    #[inline]
+    #[must_use]
+    pub const fn picks_to_show(self) -> bool {
+        matches!((self.does, self.takes), (Does::Show, Takes::Pick))
     }
 
     /// Whether what it takes leaves its zone.
@@ -333,13 +342,13 @@ macro_rules! parts {
 }
 
 /// One more than the highest number given out.
-pub const COUNT: usize = 89;
+pub const COUNT: usize = 90;
 
 use flag::{
     ANYONE, CAST, CREW, DIFFERENT_NAMES, KEEPS_X, MANA_VALUE, ONE, ONE_OWNER, OTHER, POWER,
     SAME_NAME, SPELL, TOUGHNESS, UNASKED,
 };
-use from::{FIELD, HAND, YARD};
+use from::{FIELD, HAND, WARPED, YARD};
 
 parts! {
     SACRIFICE_SELF = 1: Give Source FIELD, Sacrificed, 0;
@@ -430,6 +439,7 @@ parts! {
     MOVE_SELF_BOTTOM = 86: Give Source FIELD, Bottom, 0;
     BLIGHT_X = 88: Put PickX FIELD, Stays, KEEPS_X | SPELL, as BLIGHT;
     GET_COUNTERS = 87: Put Nobody 0, Stays, 0;
+    OWN_OR_WARPED = 89: Show Pick FIELD | WARPED, Stays, CAST;
     LIFE_X = 84: Life PickX 0, Stays, KEEPS_X, as LIFE;
     HELPED_X = 85: Nothing PickX 0, Stays, KEEPS_X, as HELPED;
 }

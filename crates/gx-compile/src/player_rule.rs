@@ -17,6 +17,7 @@
 //! | `Rule::LoyaltyMay(l, f)` | [`kind::LOYALTY_GRANT`], `n` a [`loyalty`], the permanents in the filter | 606.3, 702.6a | built (a condition too) |
 //! | `Rule::CantBeCaused(act, by, of)` | a row of the can't class ([`crate::replace::cant::caused`]) | 101.2, 614.17 | built (a condition refuses `engine:rule on what is caused`) |
 //! | `Rule::CantCrew` | [`kind::CANT_CREW`], the creatures in the filter | 702.122d | built |
+//! | `Rule::CantBeamUp` | the same with `n` [`unpaid::BEAM_UP`] | 702.196b | built |
 //! | `Rule::CrewsByToughness`, `Rule::SaddlesByToughness` | [`kind::TAPS_AS`], `n` a [`taps_as`], the creatures in the filter | 702.122a, 702.171a | built |
 //! | `Rule::CrewBonus(2)`, `Rule::SaddleBonus(2)` | the same with `GREATER` | 702.122a, 702.171a, 609.4 | built (another number refuses `engine:tap power bonus`) |
 //! | `Rule::CantBeAttached(a)` | [`kind::CANT_BE_ATTACHED`] | 301.5, 303.4c | built (of the permanent itself, or of what it is attached to) |
@@ -63,7 +64,7 @@ use gx_ir::rule::{Loyalty, Rule};
 use gx_ir::statics::{Scope as IrScope, StaticAbility};
 use gx_prog::filter::needs;
 use gx_prog::player_rule::{
-    DESPITE_BY_ALL, DESPITE_PLAYERS, MAX_PER_FACE, NOR_ABILITIES, unusable,
+    DESPITE_BY_ALL, DESPITE_PLAYERS, MAX_PER_FACE, NOR_ABILITIES, unpaid, unusable,
 };
 use gx_prog::player_rule::{
     PlayerRule, first_draw, from_exile, gate, kind, loyalty, plots, retain, taps_as, ward, whom,
@@ -330,6 +331,7 @@ pub(crate) const fn is_guard(c: &Change) -> bool {
     matches!(c, Change::Rule(r) if matches!(**r, Rule::CantBeTargeted(_)
             | Rule::CantActivateSome(..)
             | Rule::CantCrew
+            | Rule::CantBeamUp
             | Rule::CrewsByToughness
             | Rule::SaddlesByToughness
             | Rule::StationsByToughness
@@ -461,7 +463,8 @@ fn tapped_as(
 ) -> Result<Option<(u8, u8)>, Refusal> {
     use gx_prog::spell::{Cond, cond};
     let (kind, n) = match r {
-        Rule::CantCrew => (kind::CANT_CREW, 0),
+        Rule::CantCrew => (kind::CANT_CREW, unpaid::CREW),
+        Rule::CantBeamUp => (kind::CANT_CREW, unpaid::BEAM_UP),
         Rule::CrewsByToughness => (kind::TAPS_AS, taps_as::CREW),
         Rule::SaddlesByToughness => (kind::TAPS_AS, taps_as::SADDLE),
         Rule::StationsByToughness => (kind::TAPS_AS, taps_as::STATION),

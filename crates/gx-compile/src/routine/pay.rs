@@ -126,6 +126,10 @@ fn leg(
         // CR 107.14, 608.2c: the amount is read as the payment is made (`line_value`).
         CostPart::PayEnergyValue(v) if scaled && reads_value(v) => return Ok(energy_unit()),
         CostPart::PayLife(v) => return life(part, v, st, scaled),
+        // CR 107.3f, 701.59a: none printed is the X the payer picks (`pay_any`).
+        CostPart::CollectEvidenceX => {
+            return Ok(crate::layout::parts::evidence_leg(0));
+        }
         // A cost never targets (CR 601.2c): a move of a target is a lowering
         // defect, refused by name.
         CostPart::Move {
@@ -277,6 +281,7 @@ fn mana_part(
         | CostPart::Helped { mana: m, .. }
         | CostPart::ManaChosenX(m)
         | CostPart::ManaCounted { mana: m, .. }
+        | CostPart::ManaUpToTimes(m, _)
         | CostPart::ManaAnyNumberOfTimes(m) => m,
         _ => return Err("compile:not a mana part".into()),
     };
@@ -309,6 +314,7 @@ fn entry(
             | CostPart::Helped { .. }
             | CostPart::ManaChosenX(_)
             | CostPart::ManaCounted { .. }
+            | CostPart::ManaUpToTimes(..)
             | CostPart::ManaAnyNumberOfTimes(_) => {
                 mana_part((part, &x.cost.parts), scaled, &mut p, &mut legs)?;
             }

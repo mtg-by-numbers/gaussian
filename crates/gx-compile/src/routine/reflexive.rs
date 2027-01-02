@@ -64,9 +64,8 @@
 //!
 //! Refused: a trigger after any instruction but the one right before it
 //! (`compile:reflexive index`), after another kind of instruction
-//! (`engine:reflexive after <kind>`), or whose body reads the triggering
-//! event's player or a value bound outside it (`compile:reflexive reads outer`:
-//! its own routine has neither).
+//! (`engine:reflexive after <kind>`), or whose body reads a value bound outside
+//! it (`compile:reflexive reads outer`: its own routine has none).
 
 use super::mill_this_way;
 use super::reflexive_counter::{added, of_those, removed_counters, whole};
@@ -704,6 +703,9 @@ pub(super) fn line(
         }
         _ => String::new(),
     };
+    // CR 603.12, 603.2: "that player" of the first trigger's event goes along (`gx-core` `exec::delay`), so
+    // that event has to name one.
+    t.reads_event_subject |= targets::reads_event_player(body);
     // CR 603.12, 603.2: "that much" of the first trigger's event goes along.
     if targets::reads_event_amount(body) {
         c.reads_event_amount = true;

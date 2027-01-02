@@ -216,6 +216,8 @@ impl super::CardFacts {
         let base = super::CardFacts {
             rows,
             index,
+            // A routine is one program's number: a table of several programs has none.
+            given: Vec::new(),
             keys: Vec::new(),
             key_index: Vec::new(),
             cardlib: Vec::new(),
@@ -256,6 +258,7 @@ impl super::CardFacts {
         super::CardFacts {
             rows: Vec::new(),
             index: vec![0, 0],
+            given: Vec::new(),
             keys: Vec::new(),
             key_index: Vec::new(),
             cardlib: Vec::new(),

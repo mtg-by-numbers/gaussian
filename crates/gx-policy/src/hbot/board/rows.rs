@@ -33,6 +33,8 @@ pub(in crate::hbot) struct Source {
     /// A1: a creature now though its card is none: a vehicle crewed already
     /// (CR 702.122a, 301.7).
     pub animated: bool,
+    /// It came under its controller's control this turn and has no haste (CR 302.6).
+    pub sick: bool,
     /// Its printed abilities' facts, in printed order (CR 602.1).
     pub ab: [AbilityFacts; ABILITIES],
     /// How many of [`Source::ab`] are set.
@@ -51,6 +53,7 @@ impl Source {
         attached: None,
         bearer_own: false,
         animated: false,
+        sick: false,
         ab: [AbilityFacts::NONE; ABILITIES],
         n_ab: 0,
     };

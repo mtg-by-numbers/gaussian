@@ -405,6 +405,7 @@ const fn layer4_kind(op: Op) -> Layer4Kind {
         | Op::GrantTrigger(_)
         | Op::GrantActivated(_)
         | Op::GrantStatic(_)
+        | Op::BanStatic(_)
         | Op::SeatStatic(..)
         | Op::SetBasePtCount(_, _)
         | Op::SetPtLinked(_)

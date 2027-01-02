@@ -1,0 +1,96 @@
+# CR 701.59b: two real creatures (Oracle id 9b7d037f) hit two players. The first takes the card of mana value 5, which leaves 2 as the most
+# that the second may pick. Each deals its own X to what its own damaged player controls.
+scenario two-real-triggers-collect-evidence-x-from-what-is-left
+cites 701.59b
+source cr-rule 701.59b
+seats 4
+format commander
+tag trigger reflexive oracle multiplayer
+def "Burner" oracle 9b7d037f-3269-4e3b-9744-a977acb69c67
+def "Thick Tree" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+def "Old Outrider" oracle 0d3d0da2-73fe-4f8a-b13c-23981eb7e2ee
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Burner" as @a
+card p1 battlefield "Burner" as @b
+card p1 graveyard "Old Outrider" as @five
+card p1 graveyard "Ash Bear" as @two
+card p2 battlefield "Thick Tree" as @t2
+card p3 battlefield "Thick Tree" as @t3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose 8
+not-offered choose 9
+
+[actions]
+p1 choose 6
+p1 choose @five
+p1 choose done
+
+[expect]
+stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose 3
+not-offered choose 4
+
+[actions]
+p1 choose 3
+p1 choose @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+damage @t3 5
+damage @t2 2
+count p1 exile 2

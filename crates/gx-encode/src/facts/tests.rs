@@ -557,3 +557,55 @@ fn multi_face_layouts_populate_back_and_split_faces() {
     assert!(f.get(4, 3).is_none());
     assert!(f.get(6, 1).is_none());
 }
+
+/// CR 118.3, 602.2b: every kind of cost part the program knows is counted, or is one of those with
+/// nothing to pay beyond what other facts say.
+#[test]
+fn no_kind_of_cost_part_is_free_unsaid() {
+    let of = |kind: u8| {
+        let l = Leg {
+            kind,
+            n: 1,
+            filter: Target::plain(0, 0, false).filter,
+        };
+        let mut s = Spent::default();
+        spend(&l, &mut s);
+        s
+    };
+    for p in part::PARTS.iter().filter(|p| p.kind != 0) {
+        let told = match p.does {
+            Does::Mana => p.kind != leg::FLEX_PIP,
+            Does::Tap | Does::Untap | Does::Show | Does::Loyalty => true,
+            _ => p.unpaid(),
+        };
+        // An X may be announced as 0.
+        let free = told || p.takes == Takes::PickX || p.has(part::flag::KEEPS_X | part::flag::ONE);
+        if !free && p.kind != gx_prog::spell_legs::REMOVE_COUNTERS_SELF_X {
+            assert_ne!(of(p.kind), Spent::default(), "kind {}", p.kind);
+        }
+        if told {
+            assert_eq!(of(p.kind), Spent::default(), "kind {}", p.kind);
+        }
+    }
+    let n = |k| of(k);
+    assert_eq!(n(leg::LIFE).life, 1);
+    assert_eq!(n(gx_prog::spell_legs::PAY_ENERGY).energy, 1);
+    assert_eq!(n(leg::SACRIFICE).objects, 1);
+    assert_eq!(n(leg::DISCARD).objects, 1);
+    assert_eq!(n(leg::MOVE).objects, 1);
+    assert_eq!(n(gx_prog::spell_legs::EXILE_FROM_GRAVEYARD).yard, 1);
+    assert!(n(leg::SACRIFICE_SELF).source && n(gx_prog::spell_legs::MOVE_SELF).source);
+    assert_eq!(n(gx_prog::spell_legs::SACRIFICE_ALL).objects, u8::MAX);
+    assert!(!n(leg::SACRIFICE).lands);
+    let mut s = Spent::default();
+    let mut land = gx_prog::filter::Filter::ANY;
+    let bit = u128::from(ty::LAND) << gx_prog::filter::sig::TYPES;
+    (land.n, land.clauses[0].mask, land.clauses[0].want) = (1, bit, bit);
+    let l = Leg {
+        kind: leg::SACRIFICE,
+        n: 1,
+        filter: land,
+    };
+    spend(&l, &mut s);
+    assert!(s.lands, "only a land pays it");
+}

@@ -56,6 +56,7 @@ pub fn names() -> &'static [&'static str] {
         "heuristic",
         "hbot",
         "hbot-v1",
+        "hbot-v3",
         "coverage",
     ]
 }
@@ -70,6 +71,7 @@ pub fn baseline(name: &str) -> Option<Baseline> {
         "heuristic" => Some(Baseline::Heuristic(Heuristic::new())),
         "hbot" => Some(Baseline::Hbot(Hbot::new())),
         "hbot-v1" => Some(Baseline::Hbot(Hbot::v1())),
+        "hbot-v3" => Some(Baseline::Hbot(Hbot::v3())),
         "coverage" => Some(Baseline::Coverage(Coverage::new())),
         _ => None,
     }
@@ -85,6 +87,7 @@ pub fn info(name: &str) -> Option<&'static Info> {
         "heuristic" => Some(&heuristic::INFO),
         "hbot" => Some(&hbot::INFO),
         "hbot-v1" => Some(&hbot::INFO_V1),
+        "hbot-v3" => Some(&hbot::INFO_V3),
         "coverage" => Some(&coverage::INFO),
         _ => None,
     }

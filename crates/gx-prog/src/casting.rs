@@ -618,6 +618,15 @@ impl Casting {
         self.flashback() || self.yard_own || self.retrace() || self.jump_start() || self.legged()
     }
 
+    /// The kind of the cost part that the spell shows or chooses an object by, whose power its effect reads as it
+    /// resolves (CR 608.2h, 701.4a): of a [`RECORD_PAID`](crate::part::RECORD_PAID) record that says so.
+    pub fn power_of_shown(&self) -> Option<u8> {
+        let [part, code] = self.alt.n.to_be_bytes();
+        let shown = crate::part::of(part).picks_to_show();
+        let reads = self.flags == 0 && self.alt.kind == crate::part::RECORD_PAID;
+        (shown && reads && code == crate::filter::prop::POWER).then_some(part)
+    }
+
     /// Whether this record is a reduction of the spell's own cost.
     pub const fn reduces(&self) -> bool {
         self.flags & flag::REDUCE != 0 && !self.choice()

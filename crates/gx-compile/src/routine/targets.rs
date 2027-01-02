@@ -100,6 +100,8 @@ pub(super) struct Seen {
     /// Bit masks of cost part indexes `0..8` whose post-move object a delayed
     /// trigger (`.0`) or token copy (`.1`) holds (CR 603.7c, 400.7j, 707.2).
     paid_held: (u8, u8),
+    /// A read of the player of the triggering event ([`reads_event_player`]).
+    event_player: bool,
     /// A read of the triggering event or of a bound value ([`reads_outer`]).
     outer: bool,
     /// A read of the event's group (`ObjSet::EventGroup`, [`reads_event_group`]).
@@ -352,9 +354,17 @@ pub(super) fn asks_cast_after_move(b: &Body) -> bool {
     seen.cast_after_move
 }
 
-/// Whether the body reads what no reflexive trigger takes along (CR 603.12): the player or the destination of
-/// the event that triggered it, `SourceBecame`, or a value bound outside it. The event's object is asked for
-/// apart ([`reads_event_object`]).
+/// Whether the body reads the player of the event its first trigger is about: a reflexive trigger takes that
+/// player along (CR 603.12, 603.2).
+pub(super) fn reads_event_player(b: &Body) -> bool {
+    let mut seen = Seen::default();
+    effects(&b.effects, &mut seen);
+    seen.event_player
+}
+
+/// Whether the body reads what no reflexive trigger takes along (CR 603.12): the destination of the event that
+/// triggered it, `SourceBecame`, or a value bound outside it. The event's object and its player are asked for
+/// apart ([`reads_event_object`], [`reads_event_player`]).
 pub(super) fn reads_outer(b: &Body) -> bool {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
@@ -510,7 +520,8 @@ fn relation(r: Relation, seen: &mut Seen) {
             }
         }
         Relation::DefendingPlayerOf(o) => player_ref(PlayerRef::DefendingPlayerOf(o), seen),
-        Relation::EventSubject | Relation::Bound(_) => seen.outer = true,
+        Relation::EventSubject => seen.event_player = true,
+        Relation::Bound(_) => seen.outer = true,
     }
 }
 
@@ -541,7 +552,8 @@ fn player_ref(p: PlayerRef, seen: &mut Seen) {
             }
         }
         PlayerRef::DefendingPlayerOf(o) | PlayerRef::EnchantedBy(o) => obj_ref(o, seen),
-        PlayerRef::Bound(_) | PlayerRef::EventSubject => seen.outer = true,
+        PlayerRef::EventSubject => seen.event_player = true,
+        PlayerRef::Bound(_) => seen.outer = true,
         PlayerRef::You
         | PlayerRef::GiftedPlayer
         | PlayerRef::ActivePlayer

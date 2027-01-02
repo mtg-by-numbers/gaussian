@@ -32,9 +32,12 @@ pub struct Rules {
 
 /// Whether `t` has a rule part.
 fn table(t: &Table) -> bool {
-    t.iter()
-        .flatten()
-        .any(|p| matches!(p.op, Op::Rule(_) | Op::RingBearer(_) | Op::Suspect(_)))
+    t.iter().flatten().any(|p| {
+        matches!(
+            p.op,
+            Op::Rule(_) | Op::BanStatic(_) | Op::RingBearer(_) | Op::Suspect(_)
+        )
+    })
 }
 
 /// Whether `row` has a rule part.

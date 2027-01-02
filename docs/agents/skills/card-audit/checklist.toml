@@ -1,0 +1,196 @@
+# What went wrong before, as questions to ask of a card. One [[item]] a class of fault.
+# applies: a regular expression over the card's text (lower case); "" = every card. faults: issues that showed it.
+# Add or widen an item in the same change that cures a fault no item would have found, and raise `version`.
+version = 2
+
+[[item]]
+id = "words"
+applies = ""
+ask = "Does every word of the text show in the compiled reading? Name each clause and the piece that carries it; a clause without one is skipped text."
+faults = [7692, 8029, 8073]
+
+[[item]]
+id = "who"
+applies = 'opponent|owner|that player|target player|each player|controller|gains? control|any player|you control enchanted|another player|defending player'
+ask = "Who does it, who chooses, whose zone: owner or controller, you or the caster, each opponent or one? With four seats, and after a change of control."
+faults = [8107, 8049, 8045, 8111]
+
+[[item]]
+id = "gone-source"
+applies = '(when|whenever|at the beginning)[^\n]*,[^\n]*\b(this|its?|that|those|enchanted|equipped)\b|: [^\n]*\b(this|its?|that|enchanted|equipped)\b'
+ask = "The source, or the object it speaks of, left or changed before this resolves, or by an earlier instruction of it (\"that player\" stays the same player): last known information, or the present one if it is still there?"
+faults = [8217, 8157, 7929, 7982, 8084]
+
+[[item]]
+id = "new-object"
+applies = 'exile|return|\bnext\b|until [^\n]* leaves|that (card|creature|permanent)'
+ask = "An object that left and came back is another object: is it left alone, and is the right one followed to a public zone?"
+faults = [8167, 7951, 7982]
+
+[[item]]
+id = "replaced-event"
+applies = "if you do|when you do|this way|instead|would"
+ask = "The event was replaced, prevented or impossible: does 'if you do', 'when you do' or 'this way' read what really happened, and is each replacement applied once?"
+faults = [8211, 8068, 8100, 8151, 8042, 8191]
+
+[[item]]
+id = "found-nothing"
+applies = 'until you|discover|cascade|search|look at|reveal|(put|return|sacrifice|destroy|exile|mill)[^\n]*\b(its|that|difference|this way)\b'
+ask = "An earlier instruction found or moved nothing: does a later one that speaks of that object, its number or the difference do nothing, and is none told apart from a real 0?"
+faults = []
+
+[[item]]
+id = "one-event"
+applies = 'one or more|each (creature|player|opponent|permanent|other|of)|\ball\b|\bmills?\b|for each|whenever [^\n]*(dies|die|enters?|create|sacrifice|draw|discard|mill|leaves?|deals?|counters?)\b'
+ask = "Is it one event or several? One trigger for one batch, one for each object where the text says so, also with very many objects and with doublers."
+faults = [8197, 8187, 8031, 8060, 8055]
+
+[[item]]
+id = "when-true"
+applies = "\\bif\\b|as long as|unless"
+ask = "Is the condition read at each time the rules say: as it triggers and as it resolves, or only once? Is 'as long as' followed continuously?"
+faults = [8107, 8065]
+
+[[item]]
+id = "offer-payable"
+applies = 'additional cost|(sacrifice|discard|exile|return|remove|tap (an?|two|three|another)) [^\n]*: |: add|\bpays?\b|convoke|delve|\bcrew\b|improvise|ward'
+ask = "Is it offered when and only when it can be paid: the same permanent is not both mana and cost, and mana that another part of the payment makes is counted?"
+faults = [8147, 8102, 8098, 8063, 8048, 8034, 7973, 7976]
+
+[[item]]
+id = "on-stack"
+applies = '''\bcosts?\b[^\n]*(less|more)|target [^\n]*\b(with|power)\b|spells?[^\n]*(cost|with|that|have|has|can't)|whenever [^\n]*casts?\b|when you cast|as you cast|(may|can't)( be)? cast'''
+ask = "Are costs, targets and types read with the card already on the stack, not in the zone it came from?"
+faults = [7961, 7962, 7937, 7983, 7941]
+
+[[item]]
+id = "alternative-cast"
+applies = "without paying|rather than pay|flashback|escape|foretell|plot|you may (cast|play)|kicker|as though"
+ask = "Another way to cast or another cost: do added costs, kicks, X, timing and the card's other faces still work, and only one alternative cost at once?"
+faults = [8040, 8023, 7945, 7930, 7998, 8041]
+
+[[item]]
+id = "x"
+applies = "\\bx\\b|\\{x\\}"
+ask = "What is X where it is read: announced, 0 when not cast for it, 0 off the stack, and what may be added to it?"
+faults = [7974, 8069, 8001, 7934]
+
+[[item]]
+id = "targets"
+applies = "target"
+ask = "Too few or none legal, one target illegal at resolution, the same object for two target words, 'up to' with none, more targets than the engine lists?"
+faults = [8200, 8067, 7987, 8038, 8001]
+
+[[item]]
+id = "may-impossible"
+applies = "you may|choose|up to"
+ask = "Is a choice offered only if it is possible, never asked when nothing can be done, and does the question itself tell nothing hidden?"
+faults = [7963, 7952, 8133, 8094, 7990]
+
+[[item]]
+id = "copy"
+applies = "copy|copies|token"
+ask = "A copy of it, and a copy made by it: what is copied (choices, kicks, X) and what is not (counters, 'was cast', zone), under whose control?"
+faults = [7999, 8071, 7968, 8065, 8024, 7950]
+
+[[item]]
+id = "token-no-card"
+applies = 'cards?\b[^\n]*(graveyard|hand\b)|(graveyard|hand)\b[^\n]*cards?\b|number of cards|discard|into [^\n]*library|one or more cards'
+ask = "Are tokens and copies of spells left out where the text says 'card': in hand, graveyard, library and while an ability resolves?"
+faults = [8059, 7972, 7936, 8093]
+
+[[item]]
+id = "merged-melded"
+applies = '\bleaves?\b|\bdies\b|return [^\n]*(creature|permanent|this|it\b)|exile [^\n]*(creature|permanent|nonland|this)|this way|mutate|meld'
+ask = "A merged or melded permanent is one permanent and several cards: is each count the right one of the two?"
+faults = [8066, 8055, 8054, 8074]
+
+[[item]]
+id = "enters"
+applies = '\benters?\b[^\n]*(with|tapped|as|counter|under|attacking)|\bas [^\n]* enters\b|\b(onto|put) [^\n]*battlefield|loses? all|when [^\n]*enters[^\n]*\bif\b'
+ask = "What is known as it enters: its types and abilities after every effect that will apply, also an effect that picks by name; its counters, enter choices by the right player, several that enter together?"
+faults = [8188, 8175, 8192, 8071, 8136, 7968]
+
+[[item]]
+id = "attach"
+applies = "aura|equip|attach|enchant|fortif"
+ask = "Attached by an effect without a target, no legal host, host and source leave together, an attachment that is a creature, a player as host?"
+faults = [8133, 8136, 7949, 8217]
+
+[[item]]
+id = "cant"
+applies = "can't|cannot|don't|doesn't"
+ask = "'Can't' wins over 'may' and 'must': is every way to do it forbidden, as a cost, by an effect, and for the object the words name only?"
+faults = [7966, 7952, 7991, 7990]
+
+[[item]]
+id = "layers"
+applies = 'loses? all|\bbecomes?\b|base power|in addition to|is (a|an|every)\b|as long as|(creatures?|lands?|artifacts?|permanents?|tokens?|spells?)( [^\n,.]*)? (gets?|have|has|are|lose)\b|has all|switch|ability of'
+ask = "In which layer, with which time stamp, and does one effect depend on the other? What is left when all abilities are lost?"
+faults = [8188, 8192, 7980, 8212]
+
+[[item]]
+id = "durations"
+applies = "until|for as long as|this turn|next"
+ask = "When does it start and end: an added or a skipped turn, control lost and regained, the source gone before it starts, cleanup?"
+faults = [7939, 7927, 8194]
+
+[[item]]
+id = "once"
+applies = "once|first|second|only|each turn|this turn"
+ask = "Which ability and which object does the count belong to: two sources, a copy, a new controller, acts from before it entered?"
+faults = [7955, 7948, 7958, 7927]
+
+[[item]]
+id = "linked"
+applies = "exiled with|the exiled card|chosen|the chosen|named"
+ask = "Linked abilities: only what its own ability did, all of it, in the right total, and for a given or copied ability its own pair?"
+faults = [8131, 8065, 7956, 7926]
+
+[[item]]
+id = "numbers"
+applies = 'where x|\bx\b|number of|equal to|twice|\bhalf\b|double|for each|total|difference|(less|greater) than|rounded|minus'
+ask = "Negative, zero, very large, rounding, and the sum over several: is the number read at the right time and not cut off?"
+faults = [8091, 7985, 8131, 7950]
+
+[[item]]
+id = "counters"
+applies = "counter"
+ask = "Which kind and who picks it, doubled or prevented, moved rather than removed, put as a cost or by an effect?"
+faults = [8058, 7996, 8094, 8175]
+
+[[item]]
+id = "mana"
+applies = "add|mana|spend"
+ask = "Is it a mana ability, is its restriction or rider kept, does mana of any type or colour pay what it should and no more, does unspent mana go?"
+faults = [8008, 8013, 8020, 7969, 7965, 8083, 7944]
+
+[[item]]
+id = "combat"
+applies = 'attack|block|combat|first strike|double strike|trample|divided'
+ask = "Enters attacking, leaves combat, attacked a planeswalker or battle, several defenders, more than one combat, damage at once?"
+faults = [8082, 7929, 8137]
+
+[[item]]
+id = "hidden"
+applies = "hand|library|face down|face-down|reveal|look|search|manifest|cloak"
+ask = "Who may see it, in the log, the offers and each seat's view? Is a pile shuffled, is the rest of a hand kept secret?"
+faults = [8145, 8201, 7953, 7931, 7984, 8051]
+
+[[item]]
+id = "seats"
+applies = "each (player|opponent)|player|vote|opponent"
+ask = "Four seats: order of choices, a player who leaves in the middle, an extra seat in each loop, 'an opponent' picked and not assumed?"
+faults = [7928, 7989, 8130, 8194, 7992]
+
+[[item]]
+id = "commander"
+applies = 'commander|command zone|exile [^\n]*(creature|permanent|this|it\b)|return [^\n]*(creature|permanent)|into [^\n]*library'
+ask = "As a commander or with one: the owner's choice as it changes zones, the tax, and what 'put there this way' then counts?"
+faults = [8118, 8051, 8211]
+
+[[item]]
+id = "data"
+applies = ""
+ask = "Does the card data say what the card says (every face, line, number and rulings)? If not, the fault is the grammar's: correct it there."
+faults = []

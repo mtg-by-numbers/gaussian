@@ -524,7 +524,9 @@ nested `Op::GrantStatic` is refused uniformly at walk prep with a counted
 capacity stall, 613.8a); a later `RemoveAll` drops unstarted ones
 (113.10b), an earlier one does not (113.10c), and an already-started effect
 keeps applying (613.6). Granted walk-made entries are never committed:
-`Op::GrantStatic` carries `FULL_WALK`, so every walk rebuilds them.
+`Op::GrantStatic` carries `FULL_WALK`, so every walk rebuilds them. The
+same part in the rules layer is no ability (613.11): it is how an effect says
+that its object can't become untapped (614.17), and losing all abilities leaves it.
 
 A grant that would leave more than 32 entries pending is held folded: one entry
 a part, whatever the number of its objects, with two walk member sets (all its

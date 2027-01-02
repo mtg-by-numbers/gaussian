@@ -1,0 +1,71 @@
+# CR 603.12, 603.2: a real creature (Oracle id 5c22447b) hits p3, and p1 takes a counter off it. The second ability is about the player who
+# was dealt the damage: p1 picks a nonland card of that player's hand, and it is exiled.
+scenario a-real-when-you-do-is-about-the-player-who-was-dealt-damage
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag trigger reflexive oracle multiplayer
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Shadow" oracle 5c22447b-7a7f-4a27-8d3b-1bb664ea94c3
+
+[setup]
+card p1 battlefield "Shadow" as @a counter menace 1
+card p2 hand "Ash Bear" as @h2
+card p3 hand "Ash Bear" as @h3
+card p3 hand "Plain Forest" as @l3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+stack 1
+zone @h3 hand
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose @h3
+not-offered choose @l3
+not-offered choose @h2
+
+[actions]
+p1 choose @h3
+
+[expect]
+zone @h3 exile
+zone @h2 hand
+stack 0

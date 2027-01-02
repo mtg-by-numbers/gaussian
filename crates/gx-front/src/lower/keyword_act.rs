@@ -466,10 +466,13 @@ fn collect_evidence(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
     Ok(vec![Effect::PayMust(Box::new(gx_ir::pay::Pay { cost }))])
 }
 
-/// "Collect evidence `amount`" as one cost part (CR 701.59a): a number that is printed.
+/// "Collect evidence `amount`" as one cost part (CR 701.59a): a number that is printed, or the X its player picks
+/// as they do it (CR 107.3f).
 fn evidence_cost(amount: &Value) -> Result<gx_ir::cost::CostPart, Refusal> {
-    let gx_ir::value::Value::Fixed(n) = number(amount)? else {
-        return Err(shape("collect evidence amount"));
+    let n = match number(amount)? {
+        gx_ir::value::Value::Fixed(n) => n,
+        gx_ir::value::Value::X => return Ok(gx_ir::cost::CostPart::CollectEvidenceX),
+        _ => return Err(shape("collect evidence amount")),
     };
     // Mutant: the evidence totals one less than printed.
     let n = n - i32::from(crate::toggle::on("evidence-short-by-one"));

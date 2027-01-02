@@ -1,0 +1,58 @@
+# CR 118.12, 603.12: the controller of a real creature (Oracle id 9b7d037f) collects no evidence: no card is exiled, and no second
+# ability comes.
+scenario a-real-trigger-may-pass-over-evidence-x
+cites 701.59a
+source cr-rule 701.59a
+seats 4
+format commander
+tag trigger reflexive oracle multiplayer
+def "Burner" oracle 9b7d037f-3269-4e3b-9744-a977acb69c67
+def "Thick Tree" oracle 2764741c-1f3e-459a-a487-54cbac2c84a6
+def "Old Outrider" oracle 0d3d0da2-73fe-4f8a-b13c-23981eb7e2ee
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Mind Walker" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 battlefield "Burner" as @a
+card p1 battlefield "Thick Tree" as @mine
+card p1 graveyard "Old Outrider" as @five
+card p1 graveyard "Ash Bear" as @two
+card p1 graveyard "Plain Forest" as @land
+card p2 battlefield "Thick Tree" as @t2
+card p2 battlefield "Mind Walker" as @walker counter loyalty 5
+card p3 battlefield "Thick Tree" as @t3
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 0
+
+[expect]
+stack 0
+count p1 exile 0
+damage @t2 0
+decision p1 priority

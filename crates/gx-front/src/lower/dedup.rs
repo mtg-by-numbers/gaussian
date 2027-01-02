@@ -228,7 +228,10 @@ fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result<(), Refusa
         card.abilities.extend(abs?);
         return Ok(());
     }
-    if let Some(abs) = super::kicker_branch::abilities(a, one_shot, &card.abilities) {
+    let picked = super::casting::as_cast::either_pick(a);
+    if let Some(abs) =
+        picked.or_else(|| super::kicker_branch::abilities(a, one_shot, &card.abilities))
+    {
         card.abilities.extend(abs?);
         return Ok(());
     }

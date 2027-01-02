@@ -20,6 +20,9 @@
 //! A payment of "one or more" sets [`PAY_SOME`] on the ask: the pick is of
 //! `1..=most`, and declining is an answer of its own that leaves `rN` at 0.
 //!
+//! "Up to three times" is the same with the bound in the ask's bits from [`MOST_SHIFT`] up, and evidence X
+//! (CR 701.59a) is the pick of an `{X}` (`line_x`).
+//!
 //! Refused: another cost part beside it (`engine:pay any amount part`), `{X}`
 //! (`engine:pay X`), a hybrid or Phyrexian symbol (`engine:flex pip in
 //! resolving payment`).
@@ -36,13 +39,21 @@ pub const PAY_ANY: u16 = 1 << 12;
 /// `exec::pay::PAY_SOME`, CR 107.14, 118.12): 0 is no amount the payer can name.
 pub const PAY_SOME: u16 = 1 << 11;
 
+/// Where the ask op holds the most units the payer may pick, 1 to [`MOST`], beside [`PAY_ANY`]; 0 is no bound
+/// (`gx-core` `exec::pay::MOST_SHIFT`, CR 603.12a).
+pub const MOST_SHIFT: u16 = 1;
+/// The greatest such bound.
+pub const MOST: u16 = 7;
+
 /// Whether payment `x` has a part of this kind.
 pub(super) fn is(x: &Pay) -> bool {
     x.cost.parts.iter().any(|p| {
         matches!(
             p,
             CostPart::ManaAnyNumberOfTimes(_)
+                | CostPart::ManaUpToTimes(..)
                 | CostPart::ManaChosenX(_)
+                | CostPart::CollectEvidenceX
                 | CostPart::PayEnergyAnyAmount
                 | CostPart::PayEnergyOneOrMore
         )
@@ -51,13 +62,20 @@ pub(super) fn is(x: &Pay) -> bool {
 
 /// Compiles payment `x` of any amount into `t` (the module docs).
 pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let mut most = 0;
     match x.cost.parts.as_slice() {
-        [CostPart::ManaAnyNumberOfTimes(m)] => {
+        [CostPart::ManaAnyNumberOfTimes(m) | CostPart::ManaUpToTimes(m, _)] => {
             if m.x > 0 {
                 return Err("engine:pay X".into());
             }
             if !m.flex.is_empty() {
                 return Err("engine:flex pip in resolving payment".into());
+            }
+            if let [CostPart::ManaUpToTimes(_, n)] = x.cost.parts[..] {
+                if !(1..=MOST).contains(&u16::from(n)) {
+                    return Err("engine:pay several times".into());
+                }
+                most = u16::from(n) << MOST_SHIFT;
             }
         }
         // CR 107.14: one energy a unit, the same pick of a number.
@@ -69,6 +87,8 @@ pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
             }
             return line_x(x, c, t);
         }
+        // CR 701.59a: the same pick of an X, and the cards are picked once it is known.
+        [CostPart::CollectEvidenceX] => return line_x(x, c, t),
         _ => return Err("engine:pay any amount part".into()),
     }
     // Test-only wrong compile (`EnergySomeIsAny`): "one or more" asks from 0.
@@ -76,15 +96,22 @@ pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
         && !crate::toggle::on("energy-one-or-more-is-any-amount");
     let least = if some { PAY_SOME } else { 0 };
     let n = t.reg()?;
-    let k = entry_pair(x, c, t, scale_by(n)? | PAY_ANY | least, None, |t, k| {
-        // Test-only wrong compile (`M1pMana::PayAnyZeroTriggers`): a pick of
-        // 0 counts as paid.
-        if crate::toggle::on("pay-any-zero-triggers") {
-            t.lines.push(format!("LOAD r{k}, #1"));
-        } else {
-            t.lines.push(format!("LE r{k}, #1, r{n}"));
-        }
-    })?;
+    let k = entry_pair(
+        x,
+        c,
+        t,
+        scale_by(n)? | PAY_ANY | least | most,
+        None,
+        |t, k| {
+            // Test-only wrong compile (`M1pMana::PayAnyZeroTriggers`): a pick of
+            // 0 counts as paid.
+            if crate::toggle::on("pay-any-zero-triggers") {
+                t.lines.push(format!("LOAD r{k}, #1"));
+            } else {
+                t.lines.push(format!("LE r{k}, #1, r{n}"));
+            }
+        },
+    )?;
     let a = t.reg()?;
     t.lines.push(format!("MUL r{a}, r{n}, r{k}"));
     t.pay_any = Some((k, a));
@@ -101,7 +128,7 @@ pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Re
     Ok(())
 }
 
-/// Compiles "you may pay {X}{R}" with the X picked as it is paid (CR 107.3f,
+/// Compiles "you may pay {X}{R}" and "you may collect evidence X" with the X picked as it is paid (CR 107.3f,
 /// 118.12) into `t`. The payer's pick `rN` is one more than the X: 0 declines
 /// (an X of 0 is a payment of the rest of the cost), so the ops are those of
 /// [`line`]; the X is `rN - rK`, 0 when nothing was paid, and a later

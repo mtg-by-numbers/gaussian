@@ -26,12 +26,13 @@
 //!
 //! [`Heuristic`]: crate::Heuristic
 
-use gx_compile::layout::types::CREATURE;
+use gx_compile::layout::types::{CREATURE, LAND};
 use gx_core::legal::class;
 use gx_encode::facts::{FaceFacts, kind, produce};
 use gx_encode::view::{Named, Object, Place, PriorityObj, TargetObj};
 use gx_encode::{Pending, SeatView};
 use gx_state::zone::status;
+use gx_view::chars::kw;
 use gx_view::sba_cand::counter::LOYALTY;
 
 /// The hand cards the priority fill keeps: a hand is seven cards, and a
@@ -87,6 +88,8 @@ pub(super) struct Board {
     /// The stack holds a spell another seat controls (CR 405.1): what a
     /// counter needs. A face-down spell is a spell whose card is unknown.
     pub foreign_spell: bool,
+    /// The lands the seat controls (the cost rules).
+    pub lands: u16,
     /// The seat's hand cards.
     pub hand: [Card; HAND_CARDS],
     /// How many of [`Board::hand`] are set.
@@ -140,6 +143,7 @@ impl Board {
         producible: 0,
         reserve: 0,
         foreign_spell: false,
+        lands: 0,
         hand: [Card::NONE; HAND_CARDS],
         n_hand: 0,
         cast: [CastCard::NONE; CAST_CARDS],
@@ -181,6 +185,7 @@ impl Board {
         self.producible = 0;
         self.reserve = 0;
         self.foreign_spell = false;
+        self.lands = 0;
         self.n_hand = 0;
         self.n_cast = 0;
         self.n_prod = 0;
@@ -285,6 +290,7 @@ impl Board {
         o: &PriorityObj,
         need_sources: bool,
     ) {
+        self.lands += u16::from(o.controller == 0 && o.types & LAND != 0);
         // The creature census needs no printed facts: a token
         // prints none, and it is still a creature the seat can
         // attach to (CR 111.1, 701.3a).
@@ -351,6 +357,7 @@ impl Board {
                 .map_or(0, |c| c.1),
             attached: full.attached,
             bearer_own: false,
+            sick: o.status & status::SICK != 0 && full.keywords & kw::HASTE == 0,
             animated: o.types & CREATURE != 0 && ff.kind & kind::CREATURE == 0,
             ab: ff.abilities,
             n_ab: ff.n_abilities,
@@ -598,7 +605,7 @@ impl Board {
 /// for a creature (CR 208.1), else its mana value (CR 202.3). A source that
 /// has left the battlefield reads its printed power, so a dies trigger ranks
 /// the creature that died.
-fn worth(v: &SeatView<'_>, p: &Pending<'_>, o: &Object) -> i32 {
+pub(super) fn worth(v: &SeatView<'_>, p: &Pending<'_>, o: &Object) -> i32 {
     if o.types & CREATURE == 0 {
         return i32::from(o.mana_value);
     }

@@ -138,18 +138,22 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     w: Who,
-    l: &Leg,
+    (ab, l): (&Ability<'_>, &Leg),
     (part, nx): (u8, u8),
 ) -> Result<Paid, StepError> {
     let at = f.at as usize;
     let first = part >> 4 == 0;
-    if first {
-        cx.set(at + tap::TOTAL_AT, 2, 0)?;
-    }
     let set = fit_set(cx, l, w);
     if members(&set, 0).next().is_none() {
-        if !reached(cx, f, l) {
+        let done = if first { l.n == 0 } else { reached(cx, f, l) };
+        if !done {
             return Ok(Paid::Fail);
+        }
+        // CR 701.59a: evidence 0 is collected with no card at all.
+        // Engine point (CR 701.59a): wrong, no trigger hears of that.
+        if first && !gx_state::mutant::on("evidence-of-no-card-unheard") {
+            super::several::pay(cx, f, ab, None)?;
+            return Ok(Paid::On(Flow::Continue));
         }
         cx.set(at + super::PART, 1, u64::from(nx))?;
         return Ok(Paid::On(Flow::Continue));
@@ -157,6 +161,11 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if first {
         // CR 603.2c: the cards are picked first and leave together.
         several::open(cx, (f.at, w.0), &set, None)?;
+        if l.n == 0
+            && let Some(list) = cx.top()
+        {
+            super::several::stop_at_total(cx, usize::from(list.at), l)?;
+        }
         return Ok(Paid::On(Flow::Continue));
     }
     // A payment saved after a card had left goes on a card at a time.

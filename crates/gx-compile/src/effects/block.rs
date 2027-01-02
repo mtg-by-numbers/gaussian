@@ -285,7 +285,19 @@ fn attack_ban(
 }
 
 /// The part of effect `x` for its rule `r` (CR 611.2c).
-pub(super) fn rule_part(x: &Continuous, r: &Rule, st: &Subtypes) -> Result<EffectPart, Refusal> {
+pub(super) fn rule_part(
+    x: &Continuous,
+    r: &Rule,
+    st: &Subtypes,
+    given: &mut Vec<crate::layout::granted::Granted>,
+) -> Result<EffectPart, Refusal> {
+    // CR 614.17: untapping alone, which the same rows say of a printed static.
+    if let Rule::CantHappen(h @ gx_ir::rule::Happening::Untap) = *r {
+        return Ok(EffectPart::new(
+            crate::layout::granted::ban(h, st, given)?,
+            false,
+        ));
+    }
     if let Some(p) = plain_part(r) {
         return Ok(p);
     }

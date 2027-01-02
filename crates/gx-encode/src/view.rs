@@ -334,7 +334,7 @@ pub enum Named {
     Object(u16),
     /// An object the viewer does not list (none of its facts are given).
     Unlisted,
-    /// A library card the viewer knows (CR 701.23a, 401.2): its card id
+    /// A card of a library or another hand that the viewer knows (CR 701.23a, 401.2, 402.3): its card id
     /// and `nth`, its place among the known copies, so no slot number leaves.
     Card {
         /// The program card id.
@@ -757,7 +757,7 @@ impl<'a> SeatView<'a> {
     }
 
     /// The actions of `p`, decoded for the viewer: every object an action
-    /// names is a list position or [`Named::Unlisted`], never a slot, and a
+    /// names is a list position, a known card of a hidden zone or [`Named::Unlisted`], never a slot, and a
     /// `CHOOSE` operand is read by the posing frame's convention
     /// ([`Operand`], read once here). A decision another seat answers is
     /// [`EncodeError::NotAnswerer`]: its legal list is that seat's, and can

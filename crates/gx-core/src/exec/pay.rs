@@ -32,7 +32,8 @@
 //! A payment of `{X}` picked as it is paid (CR 107.3f; `PAY_ANY` with an
 //! `X_MANA` leg) is the same pick of a number, one more than the X: 0 declines,
 //! 1 pays the rest of the cost with X 0. The pay op then pays X as that number
-//! less one, through the cost-only frame's `x` field.
+//! less one, through the cost-only frame's `x` field. So is evidence X ([`evidence_x`], CR 701.59a), whose
+//! leg is read with that X ([`scale_legs`]).
 //!
 //! The ask's `PAY_UNLESS` bit (64) rides in `min` bit 4 of the `Choose` and
 //! lands in the frame's `ckind` as `choose::UNLESS` (`choose::is_unless`).
@@ -130,6 +131,9 @@ pub const PAY_ANY: u16 = 1 << 12;
 /// `routine::pay_any::PAY_SOME`, CR 107.14, 118.12): the pick starts at 1, and
 /// declining is its own answer (`DONE`).
 pub const PAY_SOME: u16 = 1 << 11;
+/// Where the ask op holds the most units the payer may pick beside [`PAY_ANY`], three bits; 0 is no bound
+/// (`gx-compile` `routine::pay_any::MOST_SHIFT`, CR 603.12a). In the `Choose`'s `max` it is above the form.
+pub const MOST_SHIFT: u16 = 1;
 /// The `max` of the ask's `Choose` for a must payment that does not ask.
 const MUST: u8 = 2;
 /// The `max` of the ask's `Choose` for an any-amount payment.
@@ -177,6 +181,11 @@ pub(crate) fn scaled<'p>(ab: Ability<'p>, n: u32) -> Option<Ability<'p>> {
     Some(Ability { cost, costs, ..ab })
 }
 
+/// Whether `l` collects evidence of the X its payer picks (CR 701.59a): no number is printed.
+fn evidence_x(l: &gx_prog::spell::Leg) -> bool {
+    l.n == 0 && l.part().takes == gx_prog::part::Takes::Sum && l.part().gives()
+}
+
 /// Scales the cost legs of a `PAY_SCALE` payment by `n` into `buf` (CR 702.24a, 118.3, 118.5):
 /// fixed life, sacrifice, and discard legs multiply their count by `n`, dropping legs whose scaled
 /// count is 0. Returns `None` on overflow or more than 15 legs.
@@ -205,6 +214,11 @@ pub(crate) fn scale_legs(
                 continue;
             }
             l.n = u16::try_from(total).ok()?;
+        } else if evidence_x(&l) {
+            // CR 107.3f: the pick is the X plus one.
+            // Engine point (CR 701.59a): wrong, evidence is collected for one more than the X picked.
+            let more = gx_state::mutant::on("evidence-x-asks-one-more");
+            l.n = u16::try_from(n.saturating_sub(u32::from(!more))).ok()?;
         }
         if let Some(slot) = buf.get_mut(len) {
             *slot = l;
@@ -337,7 +351,7 @@ impl Exec<'_> {
 fn ask_form(ix: u16) -> u8 {
     let paying = ix & PAY_PHASE != 0;
     if !paying && ix & PAY_ANY != 0 {
-        if ix & PAY_SOME != 0 { SOME } else { ANY }
+        (if ix & PAY_SOME != 0 { SOME } else { ANY }) | ((ix >> MOST_SHIFT & 7) as u8) << 4
     } else if ix & (PAY_MUST | PAY_UNLESS) == PAY_MUST {
         MUST
     } else if ix & PAY_OR != 0 {
@@ -557,8 +571,8 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
         return Ok(Flow::Continue);
     };
-    if max == ANY || max == SOME {
-        let at = (pc, seat, min_bits, max == SOME);
+    if max & 15 == ANY || max & 15 == SOME {
+        let at = (pc, seat, min_bits, max);
         return any_amount(cx, f, regs, kept, at, (src, ab));
     }
     let (x, paid) = priced(cx, f, ab, n);
@@ -702,7 +716,7 @@ fn any_amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     regs: &Regs,
     kept: [u64; 2],
-    (pc, seat, min_bits, some): (u16, u8, u8, bool),
+    (pc, seat, min_bits, form): (u16, u8, u8, u8),
     (src, ab): (ObjRef, Ability<'_>),
 ) -> Result<Flow, StepError> {
     cx.pull(gx_view::derive::ViewId::Chars)?;
@@ -714,6 +728,10 @@ fn any_amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if let Some(m) = activate::cost_only::energy_most(cx, seat, &ab) {
         hi = hi.min(m);
     }
+    // Engine point (CR 603.12a): wrong, a cost is paid more often than the text lets it be.
+    if form >> 4 != 0 && !gx_state::mutant::on("pay-times-unbounded") {
+        hi = hi.min(u32::from(form >> 4));
+    }
     while lo < hi {
         let mid = (lo + hi).div_ceil(2);
         // CR 107.3f: an `{X}` is picked as the cost is paid; the pick is the
@@ -724,7 +742,7 @@ fn any_amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             scaled(ab, mid)
         };
         let ok = match units {
-            Some(s) => activate::cost_only::ready_any(cx, seat, me, &s)?,
+            Some(s) => ready_for(cx, seat, me, &s, (!has_x(&ab)).then_some(mid))?,
             None => false,
         };
         if ok {
@@ -752,9 +770,9 @@ fn any_amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         reg: min_bits >> 1 & 7,
     };
     let at = choose::push(cx, &spec)?;
-    if has_x(&ab) {
+    if has_x(&ab) || ab.costs.iter().any(evidence_x) {
         choose::option::set_pay_x(cx, at, lo as u8 + 1)?;
-    } else if some {
+    } else if form & 15 == SOME {
         choose::option::set_some(cx, at, lo as u8 + 1)?;
     } else {
         choose::option::set_count(cx, at, lo as u8 + 1)?;

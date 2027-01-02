@@ -379,7 +379,7 @@ fn parts(
                 ),
                 Change::Control => EffectPart::new(Op::Control, false),
                 Change::MonarchControls => return Err(not_built("control by the monarch")),
-                Change::Rule(ref r) => block::rule_part(x, r, st)?,
+                Change::Rule(ref r) => block::rule_part(x, r, st, granted)?,
                 // A seat's rules (CR 601.3e, 101.2, 104.2b, 104.3a, 121.3): an effect's
                 // recipient is an object, so they have no home here.
                 Change::FlashFor(_) | Change::ProhibitGameEnd { .. } | Change::NoDraws(_) => {

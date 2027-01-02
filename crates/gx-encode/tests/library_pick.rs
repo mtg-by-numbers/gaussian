@@ -5,7 +5,9 @@
 
 gx_alloc::install!();
 
+use gx_core::control::{activate, cast, land};
 use gx_core::control::{Decision, DecisionKind, FrameKind, Topic, frame_size};
+use gx_core::legal::operand::OBJECT_BASE;
 use gx_core::legal::{class, code};
 use gx_encode::SeatEncoder;
 use gx_encode::kit;
@@ -229,5 +231,61 @@ fn same_card_in_library_hand_and_graveyard_encodes_distinctly_and_hides_from_oth
         let seen_305: Vec<_> = v.objects().filter(|o| o.card == 305).collect();
         assert_eq!(seen_305.len(), 1, "seat {seat} sees only graveyard copy");
         assert!(v.options(&p).is_err());
+    }
+}
+
+/// An action on a card of a library or another hand that the seat may see names it, whatever the
+/// action (CR 401.2, 402.3); one the seat may not see stays unlisted.
+#[test]
+fn every_action_names_a_known_hidden_card_and_hides_an_unknown_one() {
+    let mut w = world();
+    let hand = pack_dest(zone::hand(2), Pos::Bottom);
+    for slot in [20u32, 21] {
+        w.apply(&Event::zone_move(0, slot, hand, Cause::Create).with_b((slot + 300) | 2 << 24));
+    }
+    w.look(20, 1);
+    let at = w.pose();
+    let special = |kind: u32| move |slot: u16| code(class::SPECIAL, land::operand(slot, kind as u8));
+    let actions: [&dyn Fn(u16) -> u32; 8] = [
+        &special(land::action::PLAY_LAND),
+        &special(land::action::SUSPEND),
+        &special(land::action::FORETELL),
+        &special(land::action::PLOT),
+        &|slot| code(class::CAST, cast::operand(slot, 0, 0)),
+        &|slot| code(class::MANA, activate::operand(slot, 0)),
+        &|slot| code(class::ACTIVATE, activate::operand(slot, 0)),
+        &|slot| code(class::CHOOSE, OBJECT_BASE + u32::from(slot)),
+    ];
+    for action in actions {
+        for (slot, want) in [
+            (11, Named::Card { card: 302, nth: 0 }),
+            (13, Named::Card { card: 303, nth: 1 }),
+            (14, Named::Unlisted),
+            (20, Named::Card { card: 320, nth: 0 }),
+            (21, Named::Unlisted),
+        ] {
+            let codes = [action(slot)];
+            let d = Decision {
+                topic: Topic::Hand,
+                ..pick(at, 1, 1)
+            };
+            let p = Pending::of(&d, &codes);
+            let guard = gx_alloc::check::arm();
+            let got = w.view(1).options(&p).map(|o| o.get(0).map(|a| a.subject));
+            assert_eq!(got, Ok(Some(want)), "action {:#x}", codes[0]);
+            drop(guard);
+            // The kit refuses an object choice that names nothing: no engine poses one.
+            if want == Named::Unlisted {
+                continue;
+            }
+            let rep = kit::check_seat(
+                &Rows1,
+                &mut *w.g,
+                None::<&mut kit::Chars<'_, St, Dv>>,
+                Some(&p),
+                3,
+            );
+            assert!(rep.is_ok(), "{rep:?}");
+        }
     }
 }

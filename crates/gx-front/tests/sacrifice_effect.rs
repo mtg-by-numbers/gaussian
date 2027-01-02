@@ -7,6 +7,7 @@ gx_alloc::install!();
 
 use gx_front::ir::ability::{Ability, DrawnInstead, Repl};
 use gx_front::ir::card::Card;
+use gx_front::ir::casting::Casting;
 use gx_front::ir::change::Change;
 use gx_front::ir::cost::CostPart;
 use gx_front::ir::effect::{Destination, Effect};
@@ -369,10 +370,21 @@ fn static_has_sacrifice_one(ab: &Ability) -> bool {
     }
 }
 
+/// A cost to choose one permanent or to show one card: the pick is owed, so with none the spell is not cast (CR 118.3).
+fn picks_one_as_cost(ab: &Ability) -> bool {
+    let Ability::Casting(c) = ab else {
+        return false;
+    };
+    let Casting::AdditionalCost(c) = &**c else {
+        return false;
+    };
+    (c.parts.iter()).any(|p| matches!(p, CostPart::Behold(_, 1) | CostPart::OwnOrWarped(_)))
+}
+
 fn card_has_sacrifice_one(card: &Card) -> bool {
-    card.abilities
-        .iter()
-        .any(|a| ability_has_sacrifice_one(a) || static_has_sacrifice_one(a))
+    card.abilities.iter().any(|a| {
+        ability_has_sacrifice_one(a) || static_has_sacrifice_one(a) || picks_one_as_cost(a)
+    })
 }
 
 /// Guard for `Count::AsManyAsCan`: every lowered pool card whose kinds contain
@@ -381,7 +393,7 @@ fn card_has_sacrifice_one(card: &Card) -> bool {
 /// `Effect::AttachToChosen`, `Effect::ChoosePermanent`,
 /// `Effect::PutFromHand { upto: 1, .. }`, `Effect::LookAtRandomInHand`, `Effect::PutAttacking`, an exact
 /// `Library::Search`, or a
-/// `Library::SplitFound`, an impulse exile's `choose_one`, or a look's mandatory take) in its IR,
+/// `Library::SplitFound`, an impulse exile's `choose_one`, a look's mandatory take, or an additional cost that picks one) in its IR,
 /// so the kind is never silently accepted under another parent.
 #[test]
 fn as_many_as_can_only_lowers_under_sacrifice_one() {

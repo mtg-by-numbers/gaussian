@@ -20,7 +20,9 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
             | CostPart::PayEnergy(_)
             | CostPart::PayEnergyAnyAmount
             | CostPart::PayEnergyOneOrMore
-            | CostPart::CollectEvidence(_) => {}
+            | CostPart::CollectEvidence(_)
+            | CostPart::CollectEvidenceX
+            | CostPart::ManaUpToTimes(..) => {}
             // CR 118.3: counters on the source name no target.
             CostPart::PutCountersOnSource { .. } => {}
             CostPart::Announced { part, .. } | CostPart::Together { part, .. } => cost(&Cost { parts: vec![(**part).clone()] }, seen),
@@ -52,7 +54,9 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
                     cost(x, seen);
                 }
             }
-            CostPart::Behold(f, _) | CostPart::RevealCards { filter: f, .. } => filter(f, seen),
+            CostPart::Behold(f, _)
+            | CostPart::OwnOrWarped(f)
+            | CostPart::RevealCards { filter: f, .. } => filter(f, seen),
         }
     }
 }

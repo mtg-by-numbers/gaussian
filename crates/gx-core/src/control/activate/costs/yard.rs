@@ -16,6 +16,7 @@ pub(in crate::control) fn zones(p: Part, seat: u8, n: usize) -> impl Iterator<It
         (from::FIELD, zone::battlefield(n)),
         (from::HAND, zone::hand(s)),
         (from::YARD, zone::graveyard(s)),
+        (from::WARPED, zone::exile(n)),
     ]
     .into_iter()
     .filter_map(move |(f, z)| p.draws(f).then_some(z))
@@ -37,7 +38,10 @@ pub(in crate::control) fn takes_from(p: Part, o: &Slot, seat: u8, n: usize) -> b
     if z == zone::battlefield(n) {
         return p.draws(from::FIELD);
     }
-    let there = if z == zone::hand(s) {
+    let there = if z == zone::exile(n) {
+        // That it is warped is asked of its mark ([`crate::control::cast::origin::exile_permit::is_warped`]).
+        p.draws(from::WARPED)
+    } else if z == zone::hand(s) {
         p.draws(from::HAND)
             && (p.from != from::FIELD | from::HAND || !gx_state::mutant::on("behold-hand-unread"))
     } else {

@@ -1,4 +1,4 @@
-//! A library card as a seat knows it (CR 701.23a, 401.2), and a seat named by
+//! A card of a library or another hand as a seat knows it (CR 701.23a, 401.2), and a seat named by
 //! its number.
 
 use super::{Named, SeatView};
@@ -6,20 +6,23 @@ use gx_state::zone;
 use gx_view::seat_view;
 
 impl SeatView<'_> {
-    /// The card in `slot` that a search or a look offers, as the viewer knows it, else `Unlisted`:
-    /// a card of a graveyard or the viewer's hand, which a search of several zones offers too
-    /// (CR 701.23a), is the listed object; one of a library or another hand is named by its card.
-    pub(super) fn library_card(&self, slot: u16) -> Named {
+    /// The card in `slot` that an action names, as the viewer knows it: a listed object by its
+    /// position; one of a library or another hand that the viewer may see (CR 401.2, 402.3,
+    /// 701.23a) by its card; else `Unlisted`.
+    pub(super) fn known_card(&self, slot: u16) -> Named {
+        let listed = self.named_slot(slot);
+        if listed != Named::Unlisted {
+            return listed;
+        }
         let n = self.b.n;
-        let s = self.b.slots.get(usize::from(slot));
-        let Some(s) = s else {
+        let Some(s) = self.b.slots.get(usize::from(slot)) else {
             return Named::Unlisted;
         };
-        match zone::kind(s.zone, n) {
-            zone::ZoneKind::Library => {}
-            zone::ZoneKind::Hand if s.zone != zone::hand(usize::from(self.seat)) => {}
-            zone::ZoneKind::Hand | zone::ZoneKind::Graveyard => return self.named_slot(slot),
-            _ => return Named::Unlisted,
+        if !matches!(
+            zone::kind(s.zone, n),
+            zone::ZoneKind::Library | zone::ZoneKind::Hand
+        ) {
+            return Named::Unlisted;
         }
         if !seat_view::sees(s, self.seat, n) {
             return Named::Unlisted;

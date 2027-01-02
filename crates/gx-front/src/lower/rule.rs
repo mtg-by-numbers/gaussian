@@ -146,6 +146,8 @@ fn prohibit(a: &Value) -> Result<Rule, Refusal> {
             Some("Counter") => Ok(Rule::CantBeCountered),
             // CR 702.122d.
             Some("Crew") => Ok(Rule::CantCrew),
+            // CR 702.196b.
+            Some("BeBeamedUp") => Ok(Rule::CantBeamUp),
             // CR 508.1c: "can't be attacked" is a cap of 0 attackers on the permanent.
             Some("BeAttacked") => Ok(Rule::MaxAttackersOnSelf(0)),
             Some(s) => Err(format!("ObjectAction::{s}")),

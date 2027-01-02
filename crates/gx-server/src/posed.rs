@@ -112,7 +112,7 @@ fn commander_offer(
     dec: Decision,
     codes: &[u32],
 ) -> Option<u16> {
-    use gx_core::legal::{arg_of, class, class_of, code};
+    use gx_core::legal::{class, class_of, code};
     match dec.topic {
         Topic::StateBased => {
             let pair = [code(class::CHOOSE, 0), code(class::CHOOSE, 1)];
@@ -128,9 +128,8 @@ fn commander_offer(
         }
         Topic::Replacement => {
             let first = codes.iter().find(|&&c| class_of(c) == class::CHOOSE)?;
-            let i = (arg_of(*first) & 0x7fff) as usize;
             let idx = gx_view::repl_index::read(&*d).ok()?;
-            let e = idx.entry(i);
+            let e = gx_core::control::replace::offered(&idx, *first)?;
             if !gx_view::repl_index::commander::owner_decides(&e) {
                 return None;
             }

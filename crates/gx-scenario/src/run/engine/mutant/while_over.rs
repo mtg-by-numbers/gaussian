@@ -42,6 +42,8 @@ const RETAPPED: &str =
     "a-real-effect-while-its-source-remains-tapped-is-lost-when-the-source-untaps-and-taps-again";
 const RETURNED: &str =
     "a-real-control-effect-while-you-control-its-source-is-lost-when-the-source-is-taken-and-returned";
+const BAN_RETURNED: &str =
+    "a-real-effect-untap-ban-never-begins-once-its-source-was-taken-and-returned";
 const PHASED: &str =
     "a-real-control-effect-is-lost-when-its-source-phases-out-and-in-before-it-begins";
 const ENTERED: &str =
@@ -70,7 +72,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ReadsOnlyTheEnd,
         &["611.2b"],
-        &[RETAPPED, RETURNED, PHASED, COPIED, ENTERED, BOTH_UNTAPPED, BOTH_TAKEN],
+        &[RETAPPED, RETURNED, PHASED, COPIED, ENTERED, BOTH_UNTAPPED, BOTH_TAKEN, BAN_RETURNED],
     ),
     (M::BeginsForAnyone, &["611.2b"], &[NOT_MINE]),
     (M::ForgetsAWaitingTrigger, &["611.2b"], &[WAITING]),

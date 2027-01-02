@@ -38,6 +38,7 @@
 //! | a trigger order | `choose`: the most valuable source first, ties to the lowest index | the source the board says is worth most goes on the stack first and resolves last | 603.3b |
 //! | an optional trigger, a commander's return, a mode | `choose`: yes, the command zone, the first listed | the offer is a gain, and the command zone is where a commander is castable from | 608.2d, 903.9a, 700.2 |
 //! | a cost paid with permanents | `price`: stop when it is met, and tap the fewest and smallest for a total power | a pick past the cost buys nothing | 601.2h, 702.122a |
+//! | `hbot-v3`: what it gives up, a creature type, a colour | `price` P5 and P6, `own` | the least missed object; what most of its creatures have | 601.2h, 614.1c |
 //! | every other choose | `choose` answers nothing, so `heuristic-v0` does | the stage is not ported | 117.3d |
 //!
 //! # The ability rules (HB4)
@@ -52,6 +53,13 @@
 //! | A6 | an ability that would make its activator skip a turn is never taken: the printed facts carry no rider | a skipped turn costs an untap, a draw, a land drop and an attack, and nothing here proves the gain | 500.1 |
 //! | A7 | a loyalty ability outranks an ordinary one: ultimate, plus, zero, then the other minuses cheapest first; a minus that would kill the walker ranks below ordinary | a walker activates one loyalty ability a turn, but spending the walker itself forgoes what it can still pay for | 606.2, 606.4 |
 //! | A8 | never an ability that cannot do anything for this bot: one that only gives an effect, has no target and left its source as it was the last time this turn; one with `{X}` and no target, because the bot announces the least X | the first only adds the same effect again, the second is paid for X = 0 | 611.2, 107.3a |
+//! | C1 to C5 | `hbot-v3` only: `cost` counts all that an activation takes, declines one that gives a card away for nothing, and crews only before combat | energy, life and permanents are spent as mana is | 118.3, 602.2b, 302.6, 702.122a |
+//!
+//! # The versions
+//!
+//! A name keeps its answers, so that old figures can be repeated: `hbot-v1`, then `hbot`, then
+//! `hbot-v3`, each with the rules of the one before (`hbot-v2` is kept free for what `hbot` is
+//! today, should the plain name move on).
 //!
 //! # The blocker rules (HB6)
 //!
@@ -89,7 +97,9 @@ mod board;
 mod cast;
 mod choose;
 mod combat;
+mod cost;
 mod land;
+mod own;
 mod price;
 mod target;
 
@@ -352,9 +362,19 @@ pub struct Hbot {
     m: Memory,
     /// `heuristic-v0`: the answer of every stage HB2 has not ported.
     fallback: Heuristic,
+    version: Version,
+}
+
+/// Which of the bot's versions answers, in the order they came.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Version {
     /// `hbot-v1`: a tie between players goes to the lowest listed, as before
     /// #5125.
-    first_listed: bool,
+    V1,
+    /// `hbot`.
+    Plain,
+    /// `hbot-v3`: the whole cost of an ability counts (#8221).
+    V3,
 }
 
 /// `hbot-v1`'s description: `hbot` as it was before a tie between players
@@ -362,6 +382,15 @@ pub struct Hbot {
 /// repeated.
 pub static INFO_V1: Info = Info {
     name: "hbot-v1",
+    tier: Tier::Experimental,
+    needs_autopay: true,
+    needs_chars: true,
+    memory_bytes: core::mem::size_of::<Memory>() as u16,
+};
+
+/// `hbot-v3`'s description: `hbot` with the rules of `cost`, `own` and `price` P5 and P6.
+pub static INFO_V3: Info = Info {
+    name: "hbot-v3",
     tier: Tier::Experimental,
     needs_autopay: true,
     needs_chars: true,
@@ -383,15 +412,28 @@ impl Hbot {
         Hbot {
             m: Memory::NEW,
             fallback: Heuristic::new(),
-            first_listed: false,
+            version: Version::Plain,
         }
     }
 
     /// `hbot-v1`: `hbot` with a tie between players going to the lowest listed.
     pub const fn v1() -> Self {
         let mut h = Self::new();
-        h.first_listed = true;
+        h.version = Version::V1;
         h
+    }
+
+    /// `hbot-v3`: `hbot` that counts the whole cost of an ability, gives up what it misses least and
+    /// names the type and the colour of its own creatures.
+    pub const fn v3() -> Self {
+        let mut h = Self::new();
+        h.version = Version::V3;
+        h
+    }
+
+    /// Whether the rules of `hbot-v3` apply.
+    fn is_v3(&self) -> bool {
+        self.version == Version::V3
     }
 
     /// CR 103.5: keep 2 to 5 lands, else mulligan once (as `heuristic-v0`;
@@ -495,7 +537,16 @@ impl Hbot {
             return cast_or_pass(v, p, b, &self.m.repeat, key);
         }
         if activate_listed(p) {
-            return ability::choose(v, p, b, &mut self.m.acts, &self.m.repeat, key);
+            let seat = self.is_v3().then(|| cost::Seat::of(v, b));
+            return ability::choose(
+                v,
+                p,
+                b,
+                &mut self.m.acts,
+                seat.as_ref(),
+                &self.m.repeat,
+                key,
+            );
         }
         pass(p)
     }
@@ -537,9 +588,9 @@ impl Hbot {
                 DecisionKind::DeclareAttackers => combat::choose(v, p, &b, &mut self.m),
                 DecisionKind::DeclareBlockers => block::choose(v, p, &b, &mut self.m),
                 DecisionKind::Choose => {
-                    target::choose(v, p, &b, &mut self.m.aims, !self.first_listed)
+                    target::choose(v, p, &b, &mut self.m.aims, self.version != Version::V1)
                 }
-                DecisionKind::TriggerOrder => choose::choose(v, p, &b),
+                DecisionKind::TriggerOrder => choose::choose(v, p, &b, self.is_v3()),
                 DecisionKind::Mulligan => unreachable!(),
             }
         })
@@ -632,7 +683,11 @@ fn fallback_mutates_state(p: &Pending<'_>) -> bool {
 
 impl Policy for Hbot {
     fn info(&self) -> &'static Info {
-        if self.first_listed { &INFO_V1 } else { &INFO }
+        match self.version {
+            Version::V1 => &INFO_V1,
+            Version::Plain => &INFO,
+            Version::V3 => &INFO_V3,
+        }
     }
 
     fn reset(&mut self, _seed: u64, _seat: u8) {
@@ -694,7 +749,9 @@ impl Policy for Hbot {
             DecisionKind::Choose if p.topic == Topic::YesNo => {
                 choose::optional(v, p, &mut self.m.repeat)
             }
-            DecisionKind::Choose if p.topic != Topic::Target => choose::choose(v, p, &EMPTY_BOARD),
+            DecisionKind::Choose if p.topic != Topic::Target => {
+                choose::choose(v, p, &EMPTY_BOARD, self.is_v3())
+            }
             _ => self.choose_with_board(v, p),
         };
         if self.m.overflow {

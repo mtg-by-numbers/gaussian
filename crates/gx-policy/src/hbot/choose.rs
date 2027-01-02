@@ -15,6 +15,7 @@
 //! | a mode or a share | the first listed | gorge answers the first of `Min` options in offer order | 700.2, 601.2b |
 //! | a trigger order | the source's worth, most valuable first, ties to the lowest listed index | `30 + 4 * power` for a creature, else its mana value: the trigger the board says is worth most goes on the stack first and resolves last | 603.3b |
 //! | a cost paid with permanents | [`price`](super::price) | a pick past the cost buys nothing | 601.2h |
+//! | `hbot-v3`: a creature type or a colour | [`own`](super::own): the one most of the seat's known creatures have | what the choice names is most often helped | 614.1c, 205.3m, 105.1 |
 //! | anything else | `None`, so the frame answers as `heuristic-v0` | the stage is not ported | 117.3d |
 //!
 //! Two cases the view cannot tell, each answered the way gorge does when its
@@ -107,14 +108,20 @@ fn first_listed(p: &Pending<'_>) -> Option<usize> {
 
 /// The listed answer the rules above pick, or `None` for a decision the port
 /// leaves to `heuristic-v0`.
-pub(super) fn choose(v: &SeatView<'_>, p: &Pending<'_>, b: &Board) -> Option<usize> {
+///
+/// `v3` adds the rules `hbot-v3` has over `hbot`.
+pub(super) fn choose(v: &SeatView<'_>, p: &Pending<'_>, b: &Board, v3: bool) -> Option<usize> {
     if p.kind == DecisionKind::TriggerOrder {
         return trigger_order(b);
     }
     match p.topic {
         Topic::StateBased => state_based(v, p),
         Topic::Announce => first_listed(p),
-        Topic::Permanent => super::price::choose(v, p),
+        Topic::Permanent => {
+            super::price::choose(v, p).or_else(|| v3.then(|| super::price::least(v, p)).flatten())
+        }
+        Topic::Hand if v3 => super::price::least(v, p),
+        Topic::Plain if v3 => super::own::choose(v, p),
         _ => None,
     }
 }

@@ -190,13 +190,7 @@ pub fn obj_ref(v: &Value) -> Result<ObjRef, Refusal> {
         // CR 608.2c: the object the enclosing "for each object" is at.
         Some("Bound") => super::each_object::bound(v).map_or_else(|| refuse("ObjectRef", v), Ok),
         Some("AttachedTo" | "AttachedToCurrentOrLastKnown") => host_ref(v),
-        Some("Earlier")
-            if args(v).get("what").and_then(Value::str) == Some("Sacrificed")
-                && super::null(args(v).get("by"))
-                && super::lanes::paid_cast::has_additional() =>
-        {
-            Ok(ObjRef::Paid(0))
-        }
+        Some("Earlier") if super::casting::as_cast::names_paid(args(v)) => Ok(ObjRef::Paid(0)),
         // CR 400.7j, 608.2c: the one object an earlier instruction moved.
         Some(super::result_set::kept::KEPT_ONE) => super::result_set::kept::object(v),
         // CR 603.10, 701.9a: "that card", where the discard put it.
