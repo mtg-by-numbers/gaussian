@@ -688,7 +688,7 @@ fn max_speed_non_static(one: &Value) -> Option<Result<Ability, Refusal>> {
     }
 }
 
-/// "As long as this permanent is harnessed, it has [a triggered ability]" (CR 702.186b), of any test `c` of the
+/// "For a harnessed permanent only: it has [a triggered ability]" (CR 702.186b), of any test `c` of the
 /// source: the permanent has the ability or not as the event happens (CR 603.2), and what has triggered resolves
 /// whatever the source is by then (CR 113.7a). So it is that trigger with the condition on its event. `None` for
 /// another ability than a trigger, or where `c` asks of anything but the source.
