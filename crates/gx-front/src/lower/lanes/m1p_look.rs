@@ -31,7 +31,8 @@ use crate::lower::filter::{filter, number, player_ref};
 use crate::lower::library::look::restrict_to_permanent;
 use crate::lower::library::{look_read, top_else};
 use crate::lower::{
-    Refusal, args, effect_op, empty, field, is_you, kind, null, obj, one_you, selected_id, shape,
+    Refusal, args, effect_op, empty, field, is_you, kind, null, obj, one_you, replace_members,
+    selected_id, shape,
 };
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Destination, Effect};
@@ -603,35 +604,15 @@ fn read_later(ins: &[Value], at: usize, used: usize) -> bool {
 
 /// `v` with every `instructions` array (at any depth) rewritten by `rw`; `None` when nothing matched.
 fn walk_by(v: &Value, rw: fn(&[Value]) -> Option<Vec<Value>>) -> Option<Value> {
-    match v {
-        Value::Obj(m) => {
-            let mut out: Option<Vec<(String, Value)>> = None;
-            for (i, (k, x)) in m.iter().enumerate() {
-                let inner = walk_by(x, rw);
-                let base = inner.as_ref().unwrap_or(x);
-                let again = (k == "instructions")
-                    .then(|| base.arr())
-                    .flatten()
-                    .and_then(rw);
-                if let Some(new) = again {
-                    out.get_or_insert_with(|| m.clone())[i].1 = Value::Arr(new);
-                } else if let Some(new) = inner {
-                    out.get_or_insert_with(|| m.clone())[i].1 = new;
-                }
-            }
-            out.map(Value::Obj)
-        }
-        Value::Arr(xs) => {
-            let mut out: Option<Vec<Value>> = None;
-            for (i, x) in xs.iter().enumerate() {
-                if let Some(new) = walk_by(x, rw) {
-                    out.get_or_insert_with(|| xs.clone())[i] = new;
-                }
-            }
-            out.map(Value::Arr)
-        }
-        _ => None,
-    }
+    replace_members(v, &mut |k, x| {
+        let inner = walk_by(x, rw);
+        let base = inner.as_ref().unwrap_or(x);
+        let again = (k == "instructions")
+            .then(|| base.arr())
+            .flatten()
+            .and_then(rw);
+        again.map(Value::Arr).or(inner)
+    })
 }
 
 /// An ability holding a look chain of this lane: lowered from a copy whose

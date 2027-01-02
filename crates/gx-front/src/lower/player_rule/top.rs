@@ -41,7 +41,7 @@ use super::{named, only};
 use crate::json::Value;
 use crate::lower::lanes::m1_thisway::body_map_with;
 use crate::lower::lanes::{Answer, fold_credit, m1p_delayed};
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::{Refusal, args, kind, shape, try_replace_members};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Effect, GrantCount, GrantUntil, PlayTerms};
 use gx_ir::filter::PlayerRef;
@@ -92,35 +92,16 @@ pub fn effect(k: &str, a: &Value) -> Answer<Effect> {
 
 /// `v` with every pair under it rewritten; `Ok(None)` when it holds none.
 fn rewrite(v: &Value) -> Result<Option<Value>, Refusal> {
-    match v {
-        Value::Obj(m) => {
-            let mut out: Option<Vec<(String, Value)>> = None;
-            for (i, (k, x)) in m.iter().enumerate() {
-                let swapped = match (k.as_str(), x) {
-                    ("instructions", Value::Arr(ins)) => pairs(ins)?,
-                    _ => None,
-                };
-                let swapped = match swapped {
-                    Some(n) => Some(n),
-                    None => rewrite(x)?,
-                };
-                if let Some(new) = swapped {
-                    out.get_or_insert_with(|| m.clone())[i].1 = new;
-                }
-            }
-            Ok(out.map(Value::Obj))
+    try_replace_members(v, &mut |k, x| {
+        let swapped = match (k, x) {
+            ("instructions", Value::Arr(ins)) => pairs(ins)?,
+            _ => None,
+        };
+        match swapped {
+            Some(n) => Ok(Some(n)),
+            None => rewrite(x),
         }
-        Value::Arr(xs) => {
-            let mut out: Option<Vec<Value>> = None;
-            for (i, x) in xs.iter().enumerate() {
-                if let Some(new) = rewrite(x)? {
-                    out.get_or_insert_with(|| xs.clone())[i] = new;
-                }
-            }
-            Ok(out.map(Value::Arr))
-        }
-        _ => Ok(None),
-    }
+    })
 }
 
 /// An instruction array with each pair replaced by one instruction of [`OP`]

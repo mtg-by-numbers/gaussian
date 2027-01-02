@@ -34,7 +34,7 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::filter::{filter, number, player_ref, set as lower_set};
 use crate::lower::results;
-use crate::lower::{Refusal, args, field, is_you, kind, shape};
+use crate::lower::{Refusal, args, field, is_you, kind, shape, try_replace_members};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
@@ -632,38 +632,20 @@ fn copy_revealed(v: &Value, c: &Ctx<'_>) -> Option<Value> {
 }
 
 fn mark(v: &Value, c: &Ctx<'_>) -> Result<Option<Value>, ()> {
-    match v {
-        Value::Obj(m) => {
-            if is_observed(v, c.r) {
-                return Err(());
-            }
-            if let Some(node) = copy_revealed(v, c)
-                .or_else(|| earlier_number(v, c))
-                .or_else(|| reorder_bottom(v, c))
-                .or_else(|| matches_observed(v, c))
-                .or_else(|| retarget(v, c))
-            {
-                return Ok(Some(node));
-            }
-            let mut out: Option<Vec<(String, Value)>> = None;
-            for (i, (_, x)) in m.iter().enumerate() {
-                if let Some(new) = mark(x, c)? {
-                    out.get_or_insert_with(|| m.clone())[i].1 = new;
-                }
-            }
-            Ok(out.map(Value::Obj))
+    if let Value::Obj(_) = v {
+        if is_observed(v, c.r) {
+            return Err(());
         }
-        Value::Arr(xs) => {
-            let mut out: Option<Vec<Value>> = None;
-            for (i, x) in xs.iter().enumerate() {
-                if let Some(new) = mark(x, c)? {
-                    out.get_or_insert_with(|| xs.clone())[i] = new;
-                }
-            }
-            Ok(out.map(Value::Arr))
+        if let Some(node) = copy_revealed(v, c)
+            .or_else(|| earlier_number(v, c))
+            .or_else(|| reorder_bottom(v, c))
+            .or_else(|| matches_observed(v, c))
+            .or_else(|| retarget(v, c))
+        {
+            return Ok(Some(node));
         }
-        _ => Ok(None),
     }
+    try_replace_members(v, &mut |_, x| mark(x, c))
 }
 
 fn s(v: &str) -> Value {

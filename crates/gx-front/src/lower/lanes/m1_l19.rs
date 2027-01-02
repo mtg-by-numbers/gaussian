@@ -56,7 +56,7 @@ use super::m1_thisway::{Swap, body_map_with, modal_map, own_ins, with};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::ability as lower_ability;
-use crate::lower::{args, kind, shape};
+use crate::lower::{args, kind, shape, try_replace_members};
 use gx_ir::ability::Ability;
 use gx_ir::filter::{ObjRef, ObjSet};
 
@@ -494,33 +494,10 @@ fn mark(v: &Value, seen: &Seen, to: Leaves) -> Swap<Value> {
     if let Some(new) = resolve(v, seen).or_else(|| to.and_then(|z| source_of(v, z))) {
         return Ok(Some(new));
     }
-    match v {
-        Value::Obj(m) => {
-            let mut out: Option<Vec<(String, Value)>> = None;
-            for (i, (k, x)) in m.iter().enumerate() {
-                let new = match (k.as_str(), x) {
-                    ("instructions", Value::Arr(xs)) => {
-                        walk(xs, &mut seen.clone(), to)?.map(Value::Arr)
-                    }
-                    _ => mark(x, seen, to)?,
-                };
-                if let Some(new) = new {
-                    out.get_or_insert_with(|| m.clone())[i].1 = new;
-                }
-            }
-            Ok(out.map(Value::Obj))
-        }
-        Value::Arr(xs) => {
-            let mut out: Option<Vec<Value>> = None;
-            for (i, x) in xs.iter().enumerate() {
-                if let Some(new) = mark(x, seen, to)? {
-                    out.get_or_insert_with(|| xs.clone())[i] = new;
-                }
-            }
-            Ok(out.map(Value::Arr))
-        }
-        _ => Ok(None),
-    }
+    try_replace_members(v, &mut |k, x| match (k, x) {
+        ("instructions", Value::Arr(xs)) => Ok(walk(xs, &mut seen.clone(), to)?.map(Value::Arr)),
+        _ => mark(x, seen, to),
+    })
 }
 
 /// The target the earlier move of result `r` put where a later instruction finds it.

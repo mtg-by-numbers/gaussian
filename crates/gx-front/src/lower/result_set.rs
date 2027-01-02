@@ -52,7 +52,7 @@ use super::lanes::m1p_delayed::HELD_SET;
 use crate::json::Value;
 use crate::lower::filter::set;
 use crate::lower::results::{ARMS, Place, mover};
-use crate::lower::{Refusal, args, kind, results, shape, untap_next};
+use crate::lower::{Refusal, args, kind, replace_members, results, shape, untap_next};
 use gx_ir::ability::Ability;
 use gx_ir::discard::Discard;
 use gx_ir::effect::Effect;
@@ -1090,27 +1090,7 @@ fn plain(v: &Value) -> Option<Value> {
     if let Some(new) = own_discard(v).or_else(|| first_read(v)) {
         return Some(plain(&new).unwrap_or(new));
     }
-    match v {
-        Value::Obj(m) => {
-            let mut out: Option<Vec<(String, Value)>> = None;
-            for (i, (_, x)) in m.iter().enumerate() {
-                if let Some(new) = plain(x) {
-                    out.get_or_insert_with(|| m.clone())[i].1 = new;
-                }
-            }
-            out.map(Value::Obj)
-        }
-        Value::Arr(xs) => {
-            let mut out: Option<Vec<Value>> = None;
-            for (i, x) in xs.iter().enumerate() {
-                if let Some(new) = plain(x) {
-                    out.get_or_insert_with(|| xs.clone())[i] = new;
-                }
-            }
-            out.map(Value::Arr)
-        }
-        _ => None,
-    }
+    replace_members(v, &mut |_, x| plain(x))
 }
 
 /// A trigger on its own card's discard ("when you cycle this card") whose body says "it
@@ -1166,25 +1146,5 @@ fn map_node_all(v: &Value, f: &dyn Fn(&Value) -> Option<Value>) -> Option<Value>
         crate::fields::read(v);
         return Some(new);
     }
-    match v {
-        Value::Obj(m) => {
-            let mut out: Option<Vec<(String, Value)>> = None;
-            for (i, (_, x)) in m.iter().enumerate() {
-                if let Some(new) = map_node_all(x, f) {
-                    out.get_or_insert_with(|| m.clone())[i].1 = new;
-                }
-            }
-            out.map(Value::Obj)
-        }
-        Value::Arr(xs) => {
-            let mut out: Option<Vec<Value>> = None;
-            for (i, x) in xs.iter().enumerate() {
-                if let Some(new) = map_node_all(x, f) {
-                    out.get_or_insert_with(|| xs.clone())[i] = new;
-                }
-            }
-            out.map(Value::Arr)
-        }
-        _ => None,
-    }
+    replace_members(v, &mut |_, x| map_node_all(x, f))
 }

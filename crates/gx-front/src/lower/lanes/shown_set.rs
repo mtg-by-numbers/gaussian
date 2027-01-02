@@ -48,7 +48,9 @@ use crate::json::Value;
 use crate::lower::results;
 use crate::lower::filter::{filter, number, player_ref, player_set, set as lower_set};
 use crate::lower::library::{look, look_read};
-use crate::lower::{Refusal, args, field, holds, kind, node, null, replace_nodes, shape};
+use crate::lower::{
+    Refusal, args, field, holds, kind, node, null, replace_nodes, shape, try_replace_members,
+};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{Filter, ObjSet, Zone};
@@ -1372,42 +1374,24 @@ fn mark_special(v: &Value, c: &Ctx<'_>) -> Result<Option<Value>, ()> {
 /// `v` with every set expression over the source's cards marked; `Err` when one is named in a
 /// way this lane does not read.
 fn mark(v: &Value, c: &Ctx<'_>) -> Result<Option<Value>, ()> {
-    match v {
-        Value::Obj(m) => {
-            if let Some(new) = mark_special(v, c)? {
-                return Ok(Some(new));
-            }
-            if let Some(new) = mark_leaf(v, c) {
-                return Ok(Some(new));
-            }
-            if !but_picks(v)
-                && matches!(
-                    kind(v),
-                    Some("Observed" | "Recorded" | "Matching" | "InZone" | "Difference")
-                )
-                && (reads(v, c.src.result) || has_earlier_revealed(v))
-            {
-                return tests(v, c, false).map(|t| Some(marked(c, t))).ok_or(());
-            }
-            let mut out: Option<Vec<(String, Value)>> = None;
-            for (i, (_, x)) in m.iter().enumerate() {
-                if let Some(new) = mark(x, c)? {
-                    out.get_or_insert_with(|| m.clone())[i].1 = new;
-                }
-            }
-            Ok(out.map(Value::Obj))
+    if let Value::Obj(_) = v {
+        if let Some(new) = mark_special(v, c)? {
+            return Ok(Some(new));
         }
-        Value::Arr(xs) => {
-            let mut out: Option<Vec<Value>> = None;
-            for (i, x) in xs.iter().enumerate() {
-                if let Some(new) = mark(x, c)? {
-                    out.get_or_insert_with(|| xs.clone())[i] = new;
-                }
-            }
-            Ok(out.map(Value::Arr))
+        if let Some(new) = mark_leaf(v, c) {
+            return Ok(Some(new));
         }
-        _ => Ok(None),
+        if !but_picks(v)
+            && matches!(
+                kind(v),
+                Some("Observed" | "Recorded" | "Matching" | "InZone" | "Difference")
+            )
+            && (reads(v, c.src.result) || has_earlier_revealed(v))
+        {
+            return tests(v, c, false).map(|t| Some(marked(c, t))).ok_or(());
+        }
     }
+    try_replace_members(v, &mut |_, x| mark(x, c))
 }
 
 /// The lane-private operations.

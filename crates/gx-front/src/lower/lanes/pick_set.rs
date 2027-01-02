@@ -49,7 +49,9 @@ use crate::lower::players::plain_loop;
 use crate::lower::players::vote::OBJECT;
 use crate::lower::result_set::kept::KEPT_ONE;
 use crate::lower::result_set::{CARDS, kept, player_cards};
-use crate::lower::{Refusal, args, constant, field, kind, node, null, obj, shape};
+use crate::lower::{
+    Refusal, args, constant, field, kind, node, null, obj, replace_members, shape,
+};
 use gx_ir::effect::{ChoosePile, Effect, KEPT, Pick, PickRule, Share};
 use gx_ir::filter::{Filter, ObjSet, PlayerSet, Prop, Zone};
 use gx_ir::flow::Cond;
@@ -353,27 +355,7 @@ impl Reads<'_> {
     }
 
     fn mark_children(&self, v: &Value) -> Option<Value> {
-        match v {
-            Value::Obj(m) => {
-                let mut out: Option<Vec<(String, Value)>> = None;
-                for (i, (_, x)) in m.iter().enumerate() {
-                    if let Some(n) = self.mark(x) {
-                        out.get_or_insert_with(|| m.clone())[i].1 = n;
-                    }
-                }
-                out.map(Value::Obj)
-            }
-            Value::Arr(xs) => {
-                let mut out: Option<Vec<Value>> = None;
-                for (i, x) in xs.iter().enumerate() {
-                    if let Some(n) = self.mark(x) {
-                        out.get_or_insert_with(|| xs.clone())[i] = n;
-                    }
-                }
-                out.map(Value::Arr)
-            }
-            _ => None,
-        }
+        replace_members(v, &mut |_, x| self.mark(x))
     }
 
     /// `ObjectProperty(CurrentOrLastKnown, Power|Toughness|ManaValue|ColorCount, Result)`

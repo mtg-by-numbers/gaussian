@@ -253,6 +253,48 @@ pub(crate) fn replace_nodes(v: &Value, f: &mut dyn FnMut(&Value) -> Option<Value
     }
 }
 
+/// What a lazy rewrite answers: the new value, `None` when nothing changed, or a refusal.
+type Swapped<E> = Result<Option<Value>, E>;
+
+/// `v` with each member or element `each` answers for replaced by the answer; `each` is told a
+/// member's name (`""` for an element). `None` when it answers for none, so nothing is copied.
+/// A refusal of `each` ends the walk. It records no read of its own.
+pub(crate) fn try_replace_members<E>(
+    v: &Value,
+    each: &mut dyn FnMut(&str, &Value) -> Swapped<E>,
+) -> Swapped<E> {
+    match v {
+        Value::Obj(m) => {
+            let mut out: Option<Vec<(String, Value)>> = None;
+            for (i, (k, x)) in m.iter().enumerate() {
+                if let Some(new) = each(k, x)? {
+                    out.get_or_insert_with(|| m.clone())[i].1 = new;
+                }
+            }
+            Ok(out.map(Value::Obj))
+        }
+        Value::Arr(xs) => {
+            let mut out: Option<Vec<Value>> = None;
+            for (i, x) in xs.iter().enumerate() {
+                if let Some(new) = each("", x)? {
+                    out.get_or_insert_with(|| xs.clone())[i] = new;
+                }
+            }
+            Ok(out.map(Value::Arr))
+        }
+        _ => Ok(None),
+    }
+}
+
+/// [`try_replace_members`] where `each` can't refuse.
+pub(crate) fn replace_members(
+    v: &Value,
+    each: &mut dyn FnMut(&str, &Value) -> Option<Value>,
+) -> Option<Value> {
+    let Ok(new) = try_replace_members::<core::convert::Infallible>(v, &mut |k, x| Ok(each(k, x)));
+    new
+}
+
 /// A `{"kind": k, "args": a}` node of raw card data, in that order.
 pub(crate) fn node(k: &str, a: Value) -> Value {
     Value::Obj(vec![
