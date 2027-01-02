@@ -307,15 +307,16 @@ pub(crate) fn clamp_bounds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     let raw_set = k == kind::SET
         && rule::signed_total(g, at)
         && !gx_state::mutant::on("total-power-clamps-at-start");
-    let objs = (0..slots(g))
-        .filter(|&i| {
-            if raw_set {
-                set::member(g, at, i) && !picked_slot(g, at, i)
-            } else {
-                marked(g, &v, at, k, seat, i)
-            }
-        })
-        .count();
+    let (mut objs, mut from) = (0usize, 0);
+    while let Some(i) = cands::next_marked(g, at, from) {
+        from = i + 1;
+        let counts = if raw_set {
+            set::member(g, at, i) && !picked_slot(g, at, i)
+        } else {
+            marked(g, &v, at, k, seat, i)
+        };
+        objs += usize::from(counts);
+    }
     let cands = (objs + mixed::cand_seats(g, at)).min(usize::from(u8::MAX)) as u8;
     let (min, max) = (byte(cx.g, at + MIN), byte(cx.g, at + MAX));
     let new_max = max.min(cands);
@@ -798,7 +799,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     // Engine point (CR 608.2d): a picked object is listed again.
     let again = gx_state::mutant::on("pick-offered-again");
     if framed(k) {
-        for i in 0..slots(g) {
+        let mut from = 0;
+        while let Some(i) = cands::next_marked(g, at, from) {
+            from = i + 1;
             let listed = open_marked(g, &v, at, k, seat, i)
                 || (again && picked_slot(g, at, i) && cands::marked(g, &v, at, k, seat, i));
             if listed && !sink.push(code(class::CHOOSE, base + i as u32)) {
@@ -889,5 +892,75 @@ mod tests {
 
         let mv_max = push_set(&mut cx, pick_rule::pack(pick_rule::TOTAL_MANA_VALUE, 4));
         assert_eq!(mv_max, 1, "total mana value caps to what fits at start");
+    }
+
+    /// The candidates and the picks are found by their sets' bits, in slot order, also those past the
+    /// first bytes and words of a set and the very last slot.
+    #[test]
+    fn candidates_and_picks_past_the_first_word_are_met() {
+        let mut g = n2::Store::EMPTY;
+        let mut d = n2::Derived::ZERO;
+        let mut x = Scratch::ZERO;
+        let last = g.slots.len() - 1;
+        let marked = [1usize, 70, 200, last];
+        for s in marked {
+            g.slots[s].zone = zone::battlefield(2);
+            g.slots[s].incarnation = 1;
+        }
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &NoProgram, &mut x);
+        let mut log = ();
+        let mut cx =
+            Ctx::<NoJournal, (), n2::Store, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
+        let spec = Spec {
+            kind: kind::SET,
+            seat: 0,
+            min: 0,
+            max: 255,
+            apnap: false,
+            dest: 0,
+            reg: 0,
+        };
+        let at = push(&mut cx, &spec).unwrap();
+        for s in marked {
+            set::begin_one(&mut cx, at, s as u16).unwrap();
+        }
+        rule::set(&mut cx, at, pick_rule::pack(pick_rule::TOTAL_POWER, 4)).unwrap();
+        let at = usize::from(at);
+        let walk = |g: &mut n2::Store, next: fn(&mut n2::Store, usize, usize) -> Option<usize>| {
+            let (mut met, mut from) = ([usize::MAX; 4], 0);
+            for m in &mut met {
+                let Some(i) = next(g, at, from) else { break };
+                (*m, from) = (i, i + 1);
+            }
+            (met, next(g, at, from))
+        };
+        assert_eq!(walk(cx.g, cands::next_marked), (marked, None));
+        assert_eq!(walk(cx.g, cands::next_picked).0, [usize::MAX; 4]);
+        clamp_bounds(&mut cx, at as u16).unwrap();
+        assert_eq!(byte(cx.g, at + MAX), 4, "all four candidates count");
+        // The candidates in slots 200 and `last` are picked: two are left open.
+        for s in [200, last] {
+            let b = byte(cx.g, at + SET + s / 8) | 1 << (s % 8);
+            cx.set(at + SET + s / 8, 1, u64::from(b)).unwrap();
+        }
+        assert_eq!(
+            walk(cx.g, cands::next_picked).0,
+            [200, last, usize::MAX, usize::MAX]
+        );
+        clamp_bounds(&mut cx, at as u16).unwrap();
+        assert_eq!(byte(cx.g, at + MAX), 2, "a picked candidate is not open");
+        // Something is left while one candidate is open, were it the one in the last slot: its pick is taken
+        // back, and the two in the first words are picked.
+        let b = byte(cx.g, at + SET + last / 8) & !(1 << (last % 8));
+        cx.set(at + SET + last / 8, 1, u64::from(b)).unwrap();
+        let pick = |cx: &mut Ctx<'_, '_, NoJournal, (), n2::Store, StoreRng>, s: usize| {
+            let b = byte(cx.g, at + SET + s / 8) | 1 << (s % 8);
+            cx.set(at + SET + s / 8, 1, u64::from(b)).unwrap();
+            any_left(&mut *cx.g, &cx.d.view(), at, kind::SET, 0)
+        };
+        assert!(pick(&mut cx, 1));
+        assert!(pick(&mut cx, 70), "the last slot's candidate is open");
+        assert!(!pick(&mut cx, last), "every candidate is picked");
     }
 }
