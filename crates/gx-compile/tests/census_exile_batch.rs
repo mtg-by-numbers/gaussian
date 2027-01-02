@@ -4,7 +4,8 @@
 //!
 //! No compiled card counts such events today, so no board shows that a "whenever one or more" ability
 //! triggers once for an exile of several batches. Either watched Oracle id below is the first that
-//! could: write that board when it compiles, then drop the id here.
+//! could. Before it is turned on it needs two boards: it triggers once, and what it counts is all the
+//! cards, not those of the first batch. Then drop the id here.
 //!
 //! `d97553bf-6763-4a7b-8d82-1b438a22aa62` is in the pinned release's `faces.jsonl.gz` (this test
 //! checks that it is seen so the guard cannot silently stop matching).
@@ -37,8 +38,10 @@ fn refusal_message(compiled: &[String]) -> Option<String> {
         return None;
     }
     Some(format!(
-        "#7901 (CR 101.4, 608.2e): watched card(s) compiled: {compiled:?}; add a board where more cards \
-         are exiled from libraries than one batch holds and the card triggers once, then drop the id here"
+        "#7901 (CR 101.4, 608.2e): watched card(s) compiled: {compiled:?}; before such a card \
+         is turned on, add two boards where more cards are exiled from libraries than one batch holds: one that \
+         shows it triggers once, and one that shows it counts all the cards, not those of the first batch. Then \
+         drop the id here"
     ))
 }
 
