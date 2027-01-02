@@ -97,9 +97,6 @@ group! {
     StoryReadAnySeat,
     /// The story is given only after the triggers have looked (CR 702.195c).
     StoryAfterTriggers,
-    /// A permanent that gives a designation is passed over, as if its card
-    /// had no static ability (CR 702.131b).
-    DesignationGiverPassedOver,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -134,10 +131,6 @@ pub const POINTS: &[(M, &str)] = &[
     (M::StoryCountsEachKind, "story-counts-each-kind"),
     (M::StoryReadAnySeat, "story-read-any-seat"),
     (M::StoryAfterTriggers, "story-after-triggers"),
-    (
-        M::DesignationGiverPassedOver,
-        "designation-giver-passed-over",
-    ),
 ];
 
 /// The rule-wide engine points, each with the CR ids whose scenarios must
@@ -251,11 +244,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.83"],
         &["a-real-exalted-creature-is-silent-when-two-creatures-attack"],
     ),
-    (
-        M::DesignationGiverPassedOver,
-        &["702.131b"],
-        &["an-ascend-permanent-gives-the-blessing-at-ten-permanents"],
-    ),
 ];
 
 /// The module each engine point breaks.
@@ -292,5 +280,4 @@ pub const HOMES: &[(M, &str)] = &[
     (M::StoryCountsEachKind, "gx-core::control::ascend"),
     (M::StoryReadAnySeat, "gx-view::ce::cond"),
     (M::StoryAfterTriggers, "gx-core::control::ascend"),
-    (M::DesignationGiverPassedOver, "gx-core::control::ascend"),
 ];

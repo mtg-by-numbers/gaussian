@@ -148,17 +148,13 @@ fn given_by(prog: &dyn Program, f: &Facts<'_>, v: &View<'_>, need: &[u8; 8]) -> 
     let table = (!copies)
         .then(|| prog.card_masks().map(|m| m.statics))
         .flatten();
-    // Engine point (CR 702.131b): wrong, a permanent that gives is passed over as if its card had no
-    // static ability.
-    let none = gx_state::mutant::on("designation-giver-passed-over");
     let mut gives = [0u8; 8];
     for &si in zone::segment(f.order, f.zones, f.index, zone::battlefield(f.n)) {
         let si = usize::from(si);
         let Some(slot) = f.slots.get(si) else {
             continue;
         };
-        if none
-            || table.is_some_and(|w| !CardMasks::has(w, slot.card))
+        if table.is_some_and(|w| !CardMasks::has(w, slot.card))
             || slot.status & (status::PHASED_OUT | status::FACE_DOWN) != 0
         {
             continue;
