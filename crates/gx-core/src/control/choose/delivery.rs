@@ -298,10 +298,9 @@ fn drop_gone<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     pull_chars(cx)?;
     let mut gone = mixed::drop_seats(cx, at)?;
     let (live, n) = (cx.live_mask(), cx.seats() as u8);
-    for i in 0..slots(cx.g) {
-        if !picked_slot(cx.g, at, i) {
-            continue;
-        }
+    let mut from = 0;
+    while let Some(i) = next_picked(cx.g, at, from) {
+        from = i + 1;
         let v = cx.d.view();
         // The seat matters to a choice among each player's own objects only.
         // Engine point (CR 800.4a): wrong, a departure undoes the picks of those still in the game.

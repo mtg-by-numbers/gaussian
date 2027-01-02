@@ -54,6 +54,10 @@ struct FitCtx {
     watched: bool,
     /// Who causes that event.
     whose: Whose,
+    /// The status bits that keep an object from paying: asked once, as they are the same for every candidate.
+    barred: u16,
+    /// A permanent pays only for the player who controls it ([`yard::controlled`]).
+    mine: bool,
 }
 
 fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -129,6 +133,8 @@ fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // CR 601.2h: its counters are paid before the source is given up.
     let exclude_me = no_me && !p.among() || p.has(flag::OTHER);
     FitCtx {
+        barred: barred(p, taps),
+        mine: yard::controlled(p, zone::battlefield(n), n),
         fx,
         n,
         spent,
@@ -143,6 +149,26 @@ fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         taps,
         watched,
         whose,
+    }
+}
+
+/// The status bits that keep an object from paying the part `p`, which taps what it takes when `taps`
+/// ([`FitCtx::barred`]). A tap cost needs an untapped permanent (CR 602.2b, 702.122a); no summoning
+/// sickness test applies, since the tap is not its own `{T}` (CR 302.6).
+fn barred(p: Part, taps: bool) -> u16 {
+    if taps {
+        // Engine point (CR 118.3): wrong, a tapped permanent is tapped again.
+        if gx_state::mutant::on("tap-cost-takes-a-tapped-permanent") {
+            status::PHASED_OUT
+        } else {
+            status::PHASED_OUT | status::TAPPED
+        }
+    // Engine point (CR 701.21a): wrong, a tapped permanent can't be sacrificed.
+    } else if p.to == To::Sacrificed && gx_state::mutant::on("sacrifice-cost-needs-an-untapped-one")
+    {
+        status::PHASED_OUT | status::TAPPED
+    } else {
+        status::PHASED_OUT
     }
 }
 
@@ -268,24 +294,6 @@ fn in_place<M>(r: &Regions<'_, M>, who: Who, fcx: &FitCtx, si: usize) -> bool {
     let Some(s) = r.slots.get(si) else {
         return false;
     };
-    // A tap cost needs an untapped permanent (CR 602.2b, 702.122a); no
-    // summoning sickness test applies, since the tap is not its own `{T}`
-    // (CR 302.6).
-    let barred = if fcx.taps {
-        // Engine point (CR 118.3): wrong, a tapped permanent is tapped again.
-        if gx_state::mutant::on("tap-cost-takes-a-tapped-permanent") {
-            status::PHASED_OUT
-        } else {
-            status::PHASED_OUT | status::TAPPED
-        }
-    // Engine point (CR 701.21a): wrong, a tapped permanent can't be sacrificed.
-    } else if fcx.p.to == To::Sacrificed
-        && gx_state::mutant::on("sacrifice-cost-needs-an-untapped-one")
-    {
-        status::PHASED_OUT | status::TAPPED
-    } else {
-        status::PHASED_OUT
-    };
     // CR 701.26b: only a tapped permanent untaps; one that `{T}` or a mana ability taps first is tapped by then.
     if fcx.p.does == Does::Untap
         && s.status & status::TAPPED == 0
@@ -294,7 +302,16 @@ fn in_place<M>(r: &Regions<'_, M>, who: Who, fcx: &FitCtx, si: usize) -> bool {
     {
         return false;
     }
-    s.status & barred == 0 && yard::takes_from(fcx.p, s, who.0, fcx.n)
+    s.status & fcx.barred == 0 && yard::takes_from(fcx.p, s, who.0, fcx.n)
+}
+
+/// Whether the permanent in `si` is controlled by another player than `seat`. Most permanents a walk
+/// meets are: where the payer must control what pays ([`FitCtx::mine`]), a walk asks this first, of the
+/// one byte that says it, and reads nothing else of such a permanent ([`window`] asks it again of the
+/// others, with their entry).
+#[inline(always)]
+fn another_players(v: &View<'_>, seat: u8, si: usize) -> bool {
+    gx_view::chars::controller_at(v, si).is_some_and(|c| c != seat)
 }
 
 /// Whether the object in `si`, [`in_place`], is the payer's where the leg asks
@@ -326,7 +343,7 @@ fn window<M>(
     let (Some(s), Some(e)) = (r.slots.get(si), gx_view::chars::get(v, si)) else {
         return 0;
     };
-    if yard::controlled(fcx.p, s.zone, fcx.n) && e.controller() != seat {
+    if fcx.mine && s.zone == zone::battlefield(fcx.n) && e.controller() != seat {
         return 0;
     }
     // CR 701.3d: only what is attached becomes unattached.
@@ -483,9 +500,11 @@ pub(in crate::control) fn each_unordered<
     if !fcx.watched {
         let (prog, r, v) = (cx.env.derive.prog, cx.g.regions(), cx.d.view());
         for z in zones {
+            let mine = fcx.mine && z == zone::battlefield(fcx.n);
             for &slot in zone::segment(r.order, r.zones, r.index, z) {
                 let si = usize::from(slot);
-                if in_place(&r, who, &fcx, si)
+                if !(mine && another_players(&v, who.0, si))
+                    && in_place(&r, who, &fcx, si)
                     && passes(prog, (&r, &v), l, who, &fcx, si)
                     && !f(slot)
                 {

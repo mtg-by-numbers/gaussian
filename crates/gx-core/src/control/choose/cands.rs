@@ -7,7 +7,7 @@ use gx_state::event::EmitStore;
 use gx_state::zone::{self, status};
 
 use super::{SET, chosen, damage, flow, library, modal, name, object, option, pay, player, set};
-use super::{byte, kind, mixed, rule, slots};
+use super::{byte, kind, mixed, rule, set_bytes, slots};
 use gx_view::chars;
 use gx_view::derive::View;
 
@@ -17,11 +17,25 @@ pub(crate) fn picked_slot<G: EmitStore>(g: &mut G, at: usize, i: usize) -> bool 
 }
 
 /// The first slot from `from` on in the pick set of the frame at `at`. A set holds few picks of many slots, so a
-/// delivery reads it a byte at a time; out of line, so that the scan keeps its registers whatever its callers do.
-#[inline(never)]
+/// delivery reads it a byte at a time.
 pub(super) fn next_picked<G: EmitStore>(g: &mut G, at: usize, from: usize) -> Option<usize> {
+    next_in(g, at + SET, from)
+}
+
+/// The first slot from `from` on in the candidate set of the frame at `at`, of a kind that keeps one
+/// ([`framed`]). Every test of such a kind's candidates asks for this bit first ([`marked`]), so a walk
+/// over the set's bits meets each candidate, in the order of a walk over the slots.
+pub(super) fn next_marked<G: EmitStore>(g: &mut G, at: usize, from: usize) -> Option<usize> {
+    let s = slots(g);
+    next_in(g, at + SET + set_bytes(s), from)
+}
+
+/// The first slot from `from` on in the slot set at `base`; out of line, so that the scan keeps its registers
+/// whatever its callers do.
+#[inline(never)]
+fn next_in<G: EmitStore>(g: &mut G, base: usize, from: usize) -> Option<usize> {
     let r = g.regions();
-    let set = r.frames.get(at + SET..)?.get(..r.slots.len() / 8)?;
+    let set = r.frames.get(base..)?.get(..r.slots.len() / 8)?;
     let (mut b, mut mask) = (from / 8, 0xFFu8 << (from % 8));
     loop {
         let bits = *set.get(b)? & mask;
@@ -148,7 +162,14 @@ pub(super) fn any_left<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, k: u8, 
         return true;
     }
     if framed(k) {
-        return (0..slots(g)).any(|i| open_marked(g, v, at, k, seat, i)) || mixed::seat_left(g, at);
+        let mut from = 0;
+        while let Some(i) = next_marked(g, at, from) {
+            if open_marked(g, v, at, k, seat, i) {
+                return true;
+            }
+            from = i + 1;
+        }
+        return mixed::seat_left(g, at);
     }
     if k == kind::HAND {
         return hand_left(g, v, at, seat);

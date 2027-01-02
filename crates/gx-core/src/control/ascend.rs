@@ -92,7 +92,8 @@ fn gains<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &D, prog: &dyn Progra
     if gx_view::ce::watch(g, &v, gx_view::ce::Point::Check, &outlasts, &mut []).total != 0 {
         return [0; 8];
     }
-    // The phased-in permanents, each with its slot, its characteristics and its controller.
+    // The phased-in permanents, each with its slot and its controller: the one byte of its
+    // characteristics that every one of them is asked for. The rest is read only where it is needed.
     let permanents = || {
         zone::segment(f.order, f.zones, f.index, zone::battlefield(f.n))
             .iter()
@@ -102,19 +103,18 @@ fn gains<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &D, prog: &dyn Progra
                 if slot.status & status::PHASED_OUT != 0 {
                     return None;
                 }
-                let ch = chars::get(&v, si);
-                let ctl = ch.map_or_else(|| slot.controller(), |e| e.controller());
-                Some((si, slot, ch, usize::from(ctl)))
+                let ctl = chars::controller_at(&v, si).unwrap_or_else(|| slot.controller());
+                Some((si, slot, usize::from(ctl)))
             })
     };
     let mut boards = [Board::default(); 8];
-    for (_, _, ch, ctl) in permanents() {
+    for (si, _, ctl) in permanents() {
         let Some(b) = boards.get_mut(ctl) else {
             continue;
         };
         b.all = b.all.saturating_add(1);
         if given & STORY_BIT != 0 {
-            let kinds = ch.map_or(0, |e| story_kinds(prog, &e));
+            let kinds = chars::get(&v, si).map_or(0, |e| story_kinds(prog, &e));
             b.story = b.story.saturating_add(kinds);
         }
     }
@@ -126,13 +126,13 @@ fn gains<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &D, prog: &dyn Progra
     }
     let copies = chars::copies(v.ce_orders);
     let mut gives = [0u8; 8];
-    for (si, slot, ch, ctl) in permanents() {
+    for (si, slot, ctl) in permanents() {
         let (Some(gives), Some(&need)) = (gives.get_mut(ctl), need.get(ctl)) else {
             continue;
         };
         if need & !*gives != 0
             && slot.status & status::FACE_DOWN == 0
-            && ch.is_none_or(|e| e.flags & ch_flag::LOST_ALL == 0)
+            && chars::flags_at(v.chars, si) & ch_flag::LOST_ALL == 0
             && let Some((card, face)) = chars::ability_face(prog, copies, slot, v.chars, si)
         {
             *gives |= face_gives(prog, card, face);
@@ -153,12 +153,12 @@ fn gains<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &D, prog: &dyn Progra
 #[inline(never)]
 fn merged_gives<'a>(
     (prog, patches, v): (&dyn Program, &[Patch], &View<'_>),
-    permanents: impl Iterator<Item = (usize, &'a Slot, Option<ChEntry>, usize)>,
+    permanents: impl Iterator<Item = (usize, &'a Slot, usize)>,
     gives: &mut [u8; 8],
 ) {
     let at = (chars::copies(v.ce_orders), patches);
-    for (si, slot, ch, ctl) in permanents {
-        if ch.is_none_or(|e| e.flags & ch_flag::LOST_ALL == 0)
+    for (si, slot, ctl) in permanents {
+        if chars::flags_at(v.chars, si) & ch_flag::LOST_ALL == 0
             && let Some(gives) = gives.get_mut(ctl)
         {
             chars::lower_ability_faces(prog, at, slot, v.chars, si)
