@@ -221,7 +221,7 @@ fn build_haunt_trigger(one_shot: bool, body: Body) -> Ability {
                     number: None,
                     first: false,
                     waits: Some(Waits::Haunt),
-                    combat: false,
+                    until: None,
                 })),
             ],
             ..Default::default()

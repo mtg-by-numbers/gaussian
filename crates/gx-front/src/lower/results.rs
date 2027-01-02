@@ -189,8 +189,13 @@ pub(in crate::lower) fn mover<'a>(
         if m1_thisway::paired(kinds, args(act)) {
             return Ok(None);
         }
-        let at = start(&ins[..=m.at])?.checked_sub(1);
-        let more = at.is_some_and(|at| at > start(&ins[..m.at]).unwrap_or(usize::MAX));
+        // A choice among cards just shown lowers from the copy `shown_set` marks.
+        let shown = |x: &[Value], why| {
+            super::lanes::shown_set::marked_copy(x).map_or(Err(why), |c| start(&c))
+        };
+        let count = |x: &[Value]| start(x).or_else(|why| shown(x, why));
+        let at = count(&ins[..=m.at])?.checked_sub(1);
+        let more = at.is_some_and(|at| at > count(&ins[..m.at]).unwrap_or(usize::MAX));
         return match at.filter(|_| more) {
             Some(at) => Ok(Some((
                 i64::try_from(at).map_err(|_| shape("this way source"))?,

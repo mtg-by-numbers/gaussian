@@ -151,6 +151,7 @@ pub(super) fn line(x: &CopySpell, c: &mut Compiled, t: &mut Text<'_>) -> Result<
                 }
                 None => format!("{op} r{d}, {spell}, {who}"),
             });
+            hold((n, except), d, spell, t);
         }
         Ok(())
     };
@@ -168,6 +169,18 @@ pub(super) fn line(x: &CopySpell, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     }
     let spell = resolve_obj(x.spell, t)?;
     make(c, t, &spell)
+}
+
+/// Holds the one copy with no exceptions, in register `d`, as the body's pick when the body reads one (CR 608.2c,
+/// 707.10); with no copy made the register is dead.
+fn hold(how: (i32, Option<u16>), d: u8, spell: &str, t: &mut Text<'_>) {
+    if matches!(how, (1, None)) && format!("{:?}", t.effects).contains("Picked(") {
+        // Scoped wrong compile (CR 608.2c): what "the copy" gains, the spell that was copied gains.
+        if crate::toggle::on("the-copy-read-as-its-original") {
+            t.lines.push(format!("LOAD r{d}, {spell}"));
+        }
+        t.picked.push(d);
+    }
 }
 
 /// The refusals every copy shares.

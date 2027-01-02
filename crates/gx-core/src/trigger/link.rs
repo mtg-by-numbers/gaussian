@@ -40,7 +40,8 @@ pub const NAMED: u8 = 8;
 /// under [`HELD_ID`] with `value == row` (CR 603.7c, 400.7; `trigger::held`).
 pub const HELD: u8 = 16;
 /// `Delayed.flags` bit 5: the record lasts until its controller's next turn begins
-/// (CR 611.2a, 603.7; `gx_prog::delayed::UNTIL_TURN`).
+/// or, when it has an `expires` turn (the one it is made in), ends (CR 611.2a, 514.2, 603.7;
+/// `gx_prog::delayed::UNTIL_TURN`).
 pub const UNTIL_TURN: u8 = 32;
 /// `Delayed.flags` bit 6: `Delayed.named_lki` is the last-known row of the object the record keeps
 /// (`gx_prog::delayed::KEEP`), not of its source (CR 608.2h).

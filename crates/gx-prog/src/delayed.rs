@@ -17,7 +17,7 @@
 //! | 3 to 5 | the set register `0..=5` when [`HELD`] is set ([`HELD_SHIFT`]) |
 //! | 6 | [`PLAYER`]: the record keeps the seat in the register bits 8 to 15 name ([`with_player`], [`player_of`]); invalid with [`NAMED`] (CR 603.7c) |
 //! | 7 | [`ONCE`]: it triggers only once (CR 603.7b) |
-//! | 8 | [`UNTIL_TURN`]: ends as the controller's next turn begins (without [`NAMED`] and [`PLAYER`]) |
+//! | 8 | [`UNTIL_TURN`]: ends as the controller's next turn begins, or with [`THIS_TURN`] as that turn is cleaned up (without [`NAMED`] and [`PLAYER`]) |
 //! | 9 | [`KEEP`]: with [`HELD`], the event object of the creating trigger, when it is gone, is kept as it last existed (CR 608.2h) |
 //! | 10 | [`NUMBER`]: the record keeps the number in the register bits 11 to 13 name ([`with_number`], [`number_of`]; CR 603.7c, 608.2h); valid with neither [`NAMED`] nor [`PLAYER`] |
 //! | 14 | [`FIRST`]: made only when its controller has no such record of the same card yet; the record keeps the source's card number ([`is_first`]; CR 702.192a); valid with none of [`NAMED`], [`PLAYER`] and [`NUMBER`] |
@@ -53,7 +53,8 @@ pub const fn is_program(f: u16) -> bool {
 }
 
 /// The `Delayed.expires` of a record that ends with the combat phase (CR 511.3); any other is the number of
-/// its last turn, or `u16::MAX` for none.
+/// its last turn, or `u16::MAX` for none. Of an [`UNTIL_TURN`] record that lasts until the end of its
+/// controller's next turn it is the turn it is made in.
 pub const COMBAT_ENDS: u16 = u16::MAX - 1;
 /// The `REFLEX` routine operand's bit saying the rest is the running
 /// routine's effect part that grants the card's unprinted trigger row, not a
@@ -82,7 +83,8 @@ pub const PLAYER: u16 = 0x40;
 /// Key bit: the trigger fires once (CR 603.7b).
 pub const ONCE: u16 = 0x80;
 /// Key bit 8: the trigger lasts until its controller's next turn begins (CR 611.2a,
-/// 603.7); valid only with neither [`NAMED`] nor [`PLAYER`], which fill bits 8 to 15.
+/// 603.7), or with [`THIS_TURN`] until the end of that turn (CR 514.2); valid only with neither [`NAMED`]
+/// nor [`PLAYER`], which fill bits 8 to 15.
 pub const UNTIL_TURN: u16 = 0x100;
 /// Key bit 9, with [`HELD`]: when the object held is gone already, the record keeps its last-known
 /// row (`Delayed.named_lki`), for a body that copies it (CR 603.7c, 608.2h). Only a trigger that holds

@@ -11,6 +11,8 @@ group! {
     FlipAlwaysWon,
     /// A lost-flip branch runs on a won flip instead of a lost flip (wrong, CR 705.2).
     FlipLostRunsOnWin,
+    /// "When you win the flip" triggers on a lost flip, and "when you lose" on a won one (wrong, CR 705.2).
+    FlipTriggersSwapped,
     /// A flip by another player (such as the event's caster) flips for the
     /// ability's controller instead (wrong, CR 705.2, 705.3).
     FlipByReadsController,
@@ -53,6 +55,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[LOST, UPKEEP_LOSS, CASTER_LOSS],
     ),
     (M::FlipLostRunsOnWin, &["705.2"], &[UPKEEP_LOSS, CASTER_LOSS]),
+    (
+        M::FlipTriggersSwapped,
+        &["705.2"],
+        &[
+            "a-real-flip-won-copies-the-second-spell-as-it-last-was",
+            "a-real-flip-lost-deals-the-mana-value-of-the-second-spell",
+        ],
+    ),
     (M::FlipByReadsController, &["705.2"], &[CASTER_LOSS]),
     (
         M::UncalledFlipIsWon,
@@ -88,7 +98,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::TailsWinsFlip, "gx-compile::routine::flow"),
     (M::FlipAlwaysWon, "gx-compile::routine::flow"),
-    (M::FlipLostRunsOnWin, "gx-front::lower::lanes::coin_flip"),
+    (M::FlipLostRunsOnWin, "gx-front::lower::dice"),
+    (M::FlipTriggersSwapped, "gx-front::lower::dice"),
     (M::FlipByReadsController, "gx-compile::routine::flow"),
     (M::UncalledFlipIsWon, "gx-view::repl_index"),
     (M::LostFlipIsHeardAsWon, "gx-view::repl_index"),
@@ -110,6 +121,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::TailsWinsFlip => "flip-tails-wins",
         M::FlipAlwaysWon => "flip-always-won",
         M::FlipLostRunsOnWin => "flip-lost-runs-on-win",
+        M::FlipTriggersSwapped => "flip-triggers-swapped",
         M::FlipByReadsController => "flip-by-reads-controller",
         M::SeriesIsOneFlip => "coin-flipped-once",
         M::SeriesNeverAsks => "coin-series-never-asks",

@@ -4,6 +4,7 @@
 //! | Parser shape | IR | CR |
 //! |---|---|---|
 //! | `Effect(FlipCoin { player, protocol: Called }, result n)` then `If(CoinFlip { outcome: Won \| Lost, result n })` | `Effect::If { cond: FlipWon \| FlipWonBy(p) \| Not(..), .. }` | 705.2 |
+//! | the same flip, then `ReflexiveTrigger { condition: CoinFlip { outcome, result n } }` for one outcome or for each | the same `If` with an `Effect::Reflexive` in the arm | 603.12, 705.2 |
 //! | `Effect(FlipCoin { player, protocol: Uncalled }, result n)` then `If(CoinFlip { outcome: Heads \| Tails, result n })` | `Effect::FlipCoins`, one, not called, then an `If` on what is counted of it | 705.1, 705.2 |
 //! | `FlipCoin` that nothing reads, `FlipCoins { count }`, `FlipCoinSeries { Count: n \| Until: Lose \| LoseOrPlayerStops }` | `Effect::FlipCoins` | 705.1 |
 //! | `CountCoinOutcomes { outcome, source }` of the latest such flips | `Value::Bound` of [`Flips::WON`] or [`Flips::LOST`] | 705.2 |
@@ -18,16 +19,16 @@ use crate::json::Value;
 use crate::lower::filter::player_ref;
 use crate::lower::{Refusal, args, field, kind, null, shape};
 use gx_ir::effect::{Effect, FlipTimes, Flips};
-use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::filter::PlayerSet;
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
 
-/// No hook: `pair` and `run` are called from `ability::instructions`.
+/// No hook: `run`, and `dice::flip` for a called flip, are called from `ability::instructions`.
 pub const HOOKS: Hooks = Hooks::NONE;
 
 /// The `(player_node, protocol, result)` of a `FlipCoin` instruction whose
 /// protocol is `Called` or `Uncalled`.
-fn flip_info(inst: &Value) -> Option<(&Value, &str, &Value)> {
+pub(in crate::lower) fn flip_info(inst: &Value) -> Option<(&Value, &str, &Value)> {
     let a = (kind(inst) == Some("Effect")).then(|| args(inst))?;
     let op = field(a, "operation");
     if kind(op) != Some("FlipCoin") {
@@ -38,11 +39,13 @@ fn flip_info(inst: &Value) -> Option<(&Value, &str, &Value)> {
     matches!(proto, "Called" | "Uncalled").then(|| (field(f, "player"), proto, field(a, "result")))
 }
 
-/// The `(if_args, invert)` when `inst` is an `If` reading `CoinFlip` of `res`
-/// with an outcome matching `proto` (`Won`/`Lost` for `Called`, `Heads`/`Tails`
-/// for `Uncalled`).
-fn branch_info<'a>(inst: &'a Value, proto: &str, res: &Value) -> Option<(&'a Value, bool)> {
-    let a = (kind(inst) == Some("If")).then(|| args(inst))?;
+/// The `(args, invert)` when `inst` is an `If`, or a reflexive trigger (CR 603.12), reading `CoinFlip` of
+/// `res` with an outcome matching `proto` (`Won`/`Lost` for `Called`, `Heads`/`Tails` for `Uncalled`).
+pub(in crate::lower) fn branch_info<'a>(inst: &'a Value, proto: &str, res: &Value) -> Option<(&'a Value, bool)> {
+    let a = match operation(inst) {
+        Some((op, _)) if kind(op) == Some("ReflexiveTrigger") && field(args(op), "performed") == res => args(op),
+        _ => (kind(inst) == Some("If")).then(|| args(inst))?,
+    };
     let c = field(a, "condition");
     if kind(c) != Some("CoinFlip") {
         return None;
@@ -60,7 +63,7 @@ fn branch_info<'a>(inst: &'a Value, proto: &str, res: &Value) -> Option<(&'a Val
 }
 
 /// The instructions of branch `k` of the `If` with arguments `a`.
-fn arm(a: &Value, k: &str) -> Result<Vec<Effect>, Refusal> {
+pub(in crate::lower) fn arm(a: &Value, k: &str) -> Result<Vec<Effect>, Refusal> {
     crate::lower::ability::instructions(field(field(a, k), "instructions").arr().unwrap_or(&[]))
 }
 
@@ -70,12 +73,13 @@ fn operation(inst: &Value) -> Option<(&Value, &Value)> {
     Some((field(a, "operation"), field(a, "result")))
 }
 
-/// Lowers the flips at `ins[at]` that [`pair`] does not take: one that nothing reads, one for heads or
+/// Lowers the flips at `ins[at]` that `dice::flip` does not take: one that nothing reads, one for heads or
 /// tails with the `If` after it, a number of them, or a series (CR 705.1, 705.2).
 pub(crate) fn run(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
     let (op, res) = operation(ins.get(at)?)?;
     let f = args(op);
-    let read = ins.get(at + 1).and_then(|n| flip_info(&ins[at]).and_then(|(_, p, r)| branch_info(n, p, r)));
+    let next = ins.get(at + 1).filter(|n| kind(n) == Some("If"));
+    let read = next.and_then(|n| flip_info(&ins[at]).and_then(|(_, p, r)| branch_info(n, p, r)));
     let of = |times| flips(f, times, &ins[at + 1..], res).map(|e| vec![e]);
     Some(match (kind(op)?, read) {
         ("FlipCoin", None) => (1, of(Ok(FlipTimes::Number(Num::Fixed(1))))),
@@ -163,32 +167,3 @@ pub(crate) fn count(a: &Value) -> Result<Num, Refusal> {
         _ => Err(shape("coins counted")),
     }
 }
-
-/// Lowers a called flip at `ins[at]` and the `If` after it (CR 705.1, 705.2).
-pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Refusal>)> {
-    let (who, proto, res) = flip_info(ins.get(at)?)?;
-    let (a, invert) = branch_info(ins.get(at + 1)?, proto, res)?;
-    if proto != "Called" {
-        return None;
-    }
-    let one = || -> Result<Effect, Refusal> {
-        let base = match player_ref(who)? {
-            PlayerRef::You => Cond::FlipWon,
-            other => Cond::FlipWonBy(other),
-        };
-        // Scoped wrong lowering (CR 705.2): a "lose" / "tails" branch runs on a
-        // win / heads instead.
-        let cond = if invert && !crate::toggle::on("flip-lost-runs-on-win") {
-            Cond::Not(Box::new(base))
-        } else {
-            base
-        };
-        Ok(Effect::If {
-            cond,
-            then: arm(a, "then")?,
-            otherwise: arm(a, "otherwise")?,
-        })
-    };
-    Some((2, one()))
-}
-

@@ -628,6 +628,7 @@ impl Program for OracleBook {
         fn has_loyalty_grants(&self) -> bool;
         fn has_retain_mana(&self) -> bool;
         fn cant_be_countered(&self, card: u16, face: u8) -> Option<&gx_prog::spell::Cond>;
+        fn cant_be_copied(&self, card: u16, face: u8) -> bool;
         fn trigger_cant_be_countered(&self, routine: u16) -> bool;
         fn has_class_levels(&self) -> bool;
         fn static_min_level(&self, card: u16, face: u8, i: u8) -> u8;

@@ -714,12 +714,24 @@ fn ends_at(
     prog: &dyn gx_view::derive::Program,
     d: &gx_state::store::d08_triggers::Delayed,
     at: When,
-    turn: u32,
+    (turn, active): (u32, u8),
 ) -> bool {
     let before = |t: u32| d.expires != u16::MAX && u32::from(d.expires) < t;
     // Engine point (CR 511.3, 603.7b): wrong, one for this combat lasts into another.
     let combat = d.expires == gx_prog::delayed::COMBAT_ENDS
         && !gx_state::mutant::on("delayed-this-combat-lasts");
+    // CR 611.2a, 514.2: "until the end of your next turn" ends as the first turn of its controller after the
+    // one it is made in (`expires`) is cleaned up.
+    if d.flags & crate::trigger::link::UNTIL_TURN != 0 && d.expires != u16::MAX {
+        // Engine points: wrong, it ends as that turn begins; the turn it is made in is that turn.
+        let begins = gx_state::mutant::on("delayed-next-end-is-its-beginning");
+        let this = gx_state::mutant::on("delayed-next-end-is-this-turns");
+        return match at {
+            When::Cleanup => active == d.controller && (this || before(turn)),
+            When::TurnBegins(seat) => begins && seat == d.controller,
+            When::CombatEnds => false,
+        };
+    }
     match at {
         // CR 725.1d: one of a combat phase that is over in any way never lasts past the turn.
         When::Cleanup => combat || before(turn + 1) && !hears_the_ends(prog, d),
@@ -781,7 +793,7 @@ fn end_delayed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let (mut used, turn) = {
             let r = cx.g.regions();
             let free = r.delayed_free.get(w).copied().unwrap_or(u32::MAX);
-            (!free, r.turn_plan.turn_no)
+            (!free, (r.turn_plan.turn_no, r.turn_plan.active))
         };
         while used != 0 {
             let row = 32 * w + used.trailing_zeros() as usize;

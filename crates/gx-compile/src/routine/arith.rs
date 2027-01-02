@@ -728,6 +728,12 @@ fn fold_over(
         .iter()
         .map(set_filter_owner)
         .collect::<Result<Vec<_>, _>>()?;
+    // CR 608.2h: of what was attached to a source that left is kept which objects they were, and no number of
+    // one that moved since.
+    let worn = |f: &Filter| *f == Filter::AttachedTo(ObjRef::Source);
+    if sets.iter().any(|z| crate::count::reads(&z.filter, &worn)) {
+        return Err("engine:number of what was attached to a gone object".into());
+    }
     // The result register comes first: the loop's own registers (the member,
     // its property, the guards' scratch) are dead once the loop ends, so the
     // next allocation reuses them and only the result stays taken.

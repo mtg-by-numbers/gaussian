@@ -345,8 +345,8 @@ pub(super) fn check_mana_limits(
     Ok(())
 }
 
-/// A mana ability's amount may count only what the mana potential can count: the seat's and the source's
-/// name (`gx_prog::filter::parts::MANA_COUNT`, CR 601.2g, 605.3a). A count of the type the source chose is
+/// A mana ability's amount may count only what the mana potential can count: the seat's, the source's
+/// name and its choices (`gx_prog::filter::parts::MANA_COUNT`, CR 601.2g, 605.3a). Any other count is
 /// "not known" there, so no spell would be offered for that mana. One that a card in exile passes would
 /// count the copies that wait there to be cast, which are no cards (CR 108.2, 707.12; #7828).
 pub(super) fn check_mana_counts(mana: bool, c: &routine::Compiled) -> Result<(), Refusal> {

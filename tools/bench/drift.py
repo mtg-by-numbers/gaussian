@@ -102,12 +102,27 @@ def sync(src, sha, root=ROOT):
     os.makedirs(src, exist_ok=True)
     env = dict(os.environ, GIT_INDEX_FILE=os.path.join(src, ".gx-index"), GIT_WORK_TREE=src)
     tree_file = os.path.join(src, ".gx-tree")
-    old = open(tree_file).read().strip() if os.path.exists(tree_file) else ""
+    old = ""
+    if os.path.exists(tree_file):
+        with open(tree_file) as f:
+            old = f.read().strip()
+
+    def git(*args):
+        return subprocess.run(["git", "-C", root, *args], env=env, capture_output=True, text=True)
+
+    # A run killed in the middle leaves the index locked; a directory moved to another disk has new file stamps.
+    lock = env["GIT_INDEX_FILE"] + ".lock"
+    if os.path.exists(lock):
+        os.remove(lock)
+    new = f"{sha}^{{tree}}"
+    done = None
     if old and W.git("cat-file", "-t", old, cwd=root) == "tree":
-        cmd = ["git", "-C", root, "read-tree", "-m", "-u", old, f"{sha}^{{tree}}"]
-    else:
-        cmd = ["git", "-C", root, "read-tree", "--reset", "-u", f"{sha}^{{tree}}"]
-    subprocess.run(cmd, env=env, check=True, capture_output=True)
+        git("update-index", "-q", "--refresh")
+        done = git("read-tree", "-m", "-u", old, new)
+    if done is None or done.returncode:
+        done = git("read-tree", "--reset", "-u", new)
+    if done.returncode:
+        sys.exit(f"drift: {src} does not take the tree of {sha}: {done.stderr.strip()[:400]}")
     with open(tree_file, "w") as f:
         f.write(W.git("rev-parse", f"{sha}^{{tree}}", cwd=root))
 

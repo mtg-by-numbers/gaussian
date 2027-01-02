@@ -23,6 +23,10 @@ group! {
     /// A compiled card's delayed trigger "until your next turn" never ends as that
     /// turn begins (CR 611.2a).
     DelayedUntilTurnLasts,
+    /// One "until the end of your next turn" ends with the turn it is made in (wrong, CR 611.2a).
+    DelayedNextEndIsThisTurns,
+    /// One "until the end of your next turn" ends as that turn begins (wrong, CR 514.2).
+    DelayedNextEndIsItsBeginning,
     /// A discard's madness replacement exiles the card but does not mark it,
     /// so no madness trigger pends (CR 702.35a).
     MadnessNotMarked,
@@ -95,6 +99,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DelayedNamedIgnored, "delayed-named-ignored"),
     (M::DelayedThisTurnLasts, "delayed-this-turn-lasts"),
     (M::DelayedUntilTurnLasts, "delayed-until-turn-lasts"),
+    (M::DelayedNextEndIsThisTurns, "delayed-next-end-is-this-turns"),
+    (M::DelayedNextEndIsItsBeginning, "delayed-next-end-is-its-beginning"),
     (M::MadnessNotMarked, "madness-not-marked"),
     (M::MadnessDeclineStays, "madness-decline-stays"),
     (M::MadnessPaysManaCost, "madness-pays-mana-cost"),
@@ -162,6 +168,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::DelayedUntilTurnLasts,
         &["500.12"],
         &["a-real-sorcerys-until-your-next-turn-trigger-ends-as-that-turn-begins"],
+    ),
+    (
+        M::DelayedNextEndIsThisTurns,
+        &["603.7d"],
+        &["a-real-trigger-until-the-end-of-your-next-turn-hears-spells-through-that-turn"],
+    ),
+    (
+        M::DelayedNextEndIsItsBeginning,
+        &["603.7d"],
+        &["a-real-trigger-until-the-end-of-your-next-turn-hears-spells-through-that-turn"],
     ),
     (
         M::MadnessNotMarked,
@@ -330,6 +346,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DelayedNamedIgnored, "gx-core::trigger"),
     (M::DelayedThisTurnLasts, "gx-core::exec::delay"),
     (M::DelayedUntilTurnLasts, "gx-core::control::trigger"),
+    (M::DelayedNextEndIsThisTurns, "gx-core::control::trigger"),
+    (M::DelayedNextEndIsItsBeginning, "gx-core::control::trigger"),
     (M::MadnessNotMarked, "gx-core::replace::rider"),
     (M::MadnessDeclineStays, "gx-core::trigger::madness"),
     (M::MadnessPaysManaCost, "gx-core::control::cast::origin::madness"),

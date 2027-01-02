@@ -87,12 +87,12 @@ fn stack_scope(x: &Value) -> bool {
     matches!(field(x, "zones").arr().unwrap_or(&[]), [z] if z.str() == Some("Stack"))
 }
 
-/// Whether `c` is a `Prohibit` of the counter action (CR 101.2).
-fn prohibits_counter(c: &Value) -> bool {
+/// Whether `c` is a `Prohibit` of `action` (CR 101.2).
+fn prohibits(c: &Value, action: &str) -> bool {
     if kind(c) != Some("Rule") {
         return false;
     }
-    matches!(args(c).obj(), Some([(k, v)]) if k == "Prohibit" && v.str() == Some("Counter"))
+    matches!(args(c).obj(), Some([(k, v)]) if k == "Prohibit" && v.str() == Some(action))
 }
 
 /// Whether `v` is the ability's own source as a spell on the stack:
@@ -196,7 +196,8 @@ fn taxes_its_targeting(x: &Value) -> Option<Result<Ability, Refusal>> {
 }
 
 /// "This spell can't be countered" (CR 101.2): a `Scoped` static of the stack
-/// that prohibits a counter of its own source spell, always or while a condition holds (CR 611.3a). Any
+/// that prohibits a counter of its own source spell, always or while a condition holds (CR 611.3a); or, with no
+/// condition, one that prohibits a copy of it (CR 707.10). Any
 /// other static or scope shape refuses `shape:cant be countered`.
 fn cant_be_countered(x: &Value) -> Result<Ability, Refusal> {
     let refuse = || shape("cant be countered");
@@ -209,7 +210,8 @@ fn cant_be_countered(x: &Value) -> Result<Ability, Refusal> {
         return Err(refuse());
     }
     match field(a, "changes").arr().unwrap_or(&[]) {
-        [one] if prohibits_counter(one) => Ok(match x.get("condition") {
+        [one] if prohibits(one, "Copy") && null(x.get("condition")) => Ok(Ability::CantBeCopied),
+        [one] if prohibits(one, "Counter") => Ok(match x.get("condition") {
             // Scoped wrong lowering (CR 611.3a): it never can be.
             Some(c)
                 if !null(Some(c)) && !crate::toggle::on("uncounterable-whatever-the-condition") =>

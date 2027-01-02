@@ -760,6 +760,11 @@ pub trait Program {
         let _ = (card, face);
         None
     }
+    /// Whether the spell of face `face` of card `card` can't be copied (CR 101.2, 707.10).
+    fn cant_be_copied(&self, card: u16, face: u8) -> bool {
+        let _ = (card, face);
+        false
+    }
     /// Whether the triggered ability of routine `routine` can't be countered (CR 603.1a).
     fn trigger_cant_be_countered(&self, routine: u16) -> bool {
         let _ = routine;

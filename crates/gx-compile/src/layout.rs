@@ -470,6 +470,8 @@ pub struct Row {
     /// The condition while which the spell can't be countered (CR 101.2, 611.3a), `Cond::NONE` for always
     /// (`Program::cant_be_countered`).
     pub cant_be_countered: Option<spell::Cond>,
+    /// Whether the spell can't be copied (CR 101.2, 707.10; `Program::cant_be_copied`).
+    pub cant_be_copied: bool,
     /// Chapter number of each trigger, 0 for a trigger that is not a chapter
     /// ability (CR 715.2b); empty for a face with none.
     pub chapters: Vec<u8>,

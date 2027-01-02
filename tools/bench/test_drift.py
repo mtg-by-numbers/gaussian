@@ -88,6 +88,31 @@ class Sync(unittest.TestCase):
             with open(os.path.join(src, "crates", "gx-z", "src", "lib.rs")) as f:
                 self.assertEqual(f.read(), "z")
 
+    def test_a_directory_that_moved_or_whose_run_was_killed_is_brought_to_the_commit(self):
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as box:
+            r = Repo(d)
+            a = r.commit("crates/gx-y/src/lib.rs", "y", "add y (#2)")
+            r.git("rm", "-q", "crates/gx-y/src/lib.rs")
+            r.git("commit", "-qm", "drop y (#3)")
+            b = r.commit("crates/gx-z/src/lib.rs", "z", "add z (#4)")
+            src, moved = os.path.join(box, "src"), os.path.join(box, "moved")
+            lib = [os.path.join(moved, "crates", c, "src", "lib.rs") for c in ("gx-x", "gx-y", "gx-z")]
+            D.sync(src, a, root=d)
+            shutil.copytree(src, moved)  # every file has a new inode and change time
+            old = os.path.getmtime(lib[0])
+            D.sync(moved, b, root=d)
+            self.assertEqual(os.path.getmtime(lib[0]), old)
+            self.assertEqual([os.path.exists(f) for f in lib], [True, False, True])
+            # Killed on the way back to `a`: one file is half written, one is there already, the index is locked.
+            os.makedirs(os.path.dirname(lib[1]), exist_ok=True)
+            for f, text in ((lib[0], "half"), (lib[1], "y"), (os.path.join(moved, ".gx-index.lock"), "")):
+                with open(f, "w") as out:
+                    out.write(text)
+            D.sync(moved, a, root=d)
+            self.assertEqual([os.path.exists(f) for f in lib], [True, True, False])
+            with open(lib[0]) as f:
+                self.assertNotEqual(f.read(), "half")
+
 
 class Chain(unittest.TestCase):
     def test_each_build_plays_once_same_builds_are_free_and_a_rerun_resumes(self):

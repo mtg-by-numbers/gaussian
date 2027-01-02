@@ -9,6 +9,7 @@
 //! | Instructions | Lowers to |
 //! |---|---|
 //! | `ChooseObjects { player, objects: battlefield Permanent set, count: AsManyAsCan 1 \| Exactly 1 }` (result `r`), then instructions that read `Result { After, r, index 0 }` and no `Selected(r)` | `Effect::ChoosePermanent(player, set)`; each read is `ObjRef::Picked(n)`, `n` counting the body's picks from 0 |
+//! | `CopyOnStack` of one copy, no exceptions (result `r`), then the same reads | `Effect::CopySpell`; each read, "the copy", is `ObjRef::Picked(n)` of the same count (CR 707.10) |
 //!
 //! It is one pick list over the set, never a yes or no and then a pick; with no candidate nothing is
 //! chosen and a read finds nothing. The reads are marked by `lanes::m1_l19`'s walk (`picked` member),
@@ -103,8 +104,27 @@ pub(crate) fn pick_id(inst: &Value) -> Option<i64> {
 
 /// The `result` id of the `ChooseObjects` at `ins[at]` when [`pair`] takes
 /// it: a one-object choice whose result a later instruction reads as a
-/// `Result` after it, and nothing reads as `Selected`.
+/// `Result` after it, and nothing reads as `Selected`. So does one copy put on the stack ([`copied`]).
 pub(crate) fn is_pick(ins: &[Value], at: usize) -> Option<i64> {
+    copied(ins.get(at)?).or_else(|| chosen(ins, at))
+}
+
+/// The `result` id of an instruction that puts one copy on the stack, with no exceptions (CR 707.10): "the copy" is
+/// read as a pick is (CR 608.2c). Read or not it is counted, as `gx-compile` holds every such copy.
+fn copied(inst: &Value) -> Option<i64> {
+    let a = args(inst);
+    let m = args(
+        a.get("operation")
+            .filter(|o| kind(o) == Some("CopyOnStack"))?,
+    );
+    let plain = m.get("exceptions").and_then(Value::arr) == Some(&[])
+        && m.get("times").map(args).and_then(Value::int) == Some(1)
+        && m.get("targets").and_then(Value::str).is_some();
+    plain.then(|| a.get("result")?.int()).flatten()
+}
+
+/// [`is_pick`] of a `ChooseObjects`.
+fn chosen(ins: &[Value], at: usize) -> Option<i64> {
     let r = pick_id(ins.get(at)?)?;
     let rest = &ins[at + 1..];
     (rest.iter().any(|i| reads(i, r, "Result")) && !rest.iter().any(|i| reads(i, r, "Selected")))
@@ -129,7 +149,7 @@ pub(crate) fn reads(v: &Value, r: i64, node: &str) -> bool {
 
 /// The effect the pick at `ins[at]` lowers to, for the one instruction it uses.
 pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Refusal>)> {
-    is_pick(ins, at)?;
+    chosen(ins, at)?;
     let op = args(&ins[at]).get("operation")?;
     let a = args(op);
     let null = Value::Null;

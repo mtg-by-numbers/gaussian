@@ -1,0 +1,61 @@
+# CR 605.3b, 608.2h: a real land counts the creatures of a chosen type as its ability resolves. Two other
+# lands pay its cost, so it counts all three creatures, and each of them is given up for one more mana
+# afterwards: a spell for {G}{G}{G}{G}{G} can be cast and is paid.
+scenario a-real-land-counts-creatures-before-they-are-given-up-for-more-mana
+cites 605.3b 608.2h
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle mana creature-type chosen multiplayer
+def "City" oracle da3b17a2-e1e1-44e9-b9b1-ae54a92037db
+def "Bare Waste" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Small Goblin" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+def "Green Trio" oracle 0ee14128-3bec-4b65-8ee4-619337d4ed45
+def "Green Five" oracle e666bae7-dd51-4921-8b89-7e8d423caba0
+def "Bone Altar" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+
+[setup]
+card p1 hand "City" as @city
+card p1 battlefield "Bare Waste" as @w1
+card p1 battlefield "Bare Waste" as @w2
+card p1 battlefield "Bone Altar" as @altar
+card p1 battlefield "Small Goblin" as @g1
+card p1 battlefield "Small Goblin" as @g2
+card p1 battlefield "Small Goblin" as @g3
+card p1 hand "Green Trio" as @trio
+card p1 hand "Green Five" as @five
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @city
+p1 choose Goblin
+
+[expect]
+castable @trio
+castable @five
+
+[actions]
+p1 cast @five
+p1 activate @w1
+p1 activate @w2
+p1 activate @city ability 5
+
+[expect]
+pool p1 3
+
+[actions]
+p1 activate @altar ability 4
+p1 choose @g1
+p1 activate @altar ability 4
+p1 choose @g2
+p1 activate @altar ability 4
+p1 choose @g3
+
+[expect]
+zone @five stack
+pool p1 1

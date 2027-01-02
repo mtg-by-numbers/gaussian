@@ -1,0 +1,58 @@
+# Four seats. A real creature (00ed7aca-b3c1-4d48-acd5-b1596daeb4c3) attacks with two Equipment on it, one of
+# them another player's; a third Equipment of its controller is on nothing. Each opponent loses two life, and its controller gains two once.
+# Another player then attacks with one that has no Equipment on it, and nothing triggers.
+scenario a-real-attack-takes-life-for-each-equipment-on-the-attacker
+cites 603.4
+source cr-rule 603.4
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card W" oracle 00ed7aca-b3c1-4d48-acd5-b1596daeb4c3
+def "Card E" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Card H" oracle 16e555f2-5aa8-4100-a036-eed48db0e84a
+
+[setup]
+card p1 battlefield "Card W" as @w
+card p1 battlefield "Card E" attached @w as @e
+card p2 battlefield "Card H" attached @w as @h
+card p1 battlefield "Card E" as @loose
+card p2 battlefield "Card W" as @w2
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @w p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block done
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @w2 p3
+
+[expect]
+stack 0
+life p1 42
+life p2 33
+life p3 38
+life p4 38

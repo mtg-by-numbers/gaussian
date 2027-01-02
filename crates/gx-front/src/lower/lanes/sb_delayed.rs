@@ -4,12 +4,10 @@
 //!
 //! | Instruction | Lowers to |
 //! |---|---|
-//! | `CreateTrigger { duration: EndOfTurn or EndOfCombat, event, body, once, .. }` | [`Effect::DelayedTrigger`] of the event and body a printed triggered ability of the same shape lowers to |
+//! | `CreateTrigger { duration: EndOfTurn, EndOfCombat, or the end of your next turn, event, body, once, .. }` | [`Effect::DelayedTrigger`] of the event and body a printed triggered ability of the same shape lowers to |
 //!
-//! A token made when that creature dies this turn, a draw whenever a creature of
-//! yours dies until end of turn, a draw whenever you cast a creature spell
-//! this turn. The event names the creating
-//! ability's target through one `SameObject(Target)` (the event's object, or a
+//! A token made when that creature dies this turn, a draw whenever a creature of yours dies until end of
+//! turn, a draw whenever you cast a creature spell this turn. The event names the creating ability's target through one `SameObject(Target)` (the event's object, or a
 //! member of its top-level `AllOf`): that member is taken out of the event and
 //! kept as [`DelayedTrigger::subject`] (CR 603.7c: the trigger follows that
 //! object), and the body reads the same target as the event's object ([`followed`]). A body
@@ -31,6 +29,7 @@ use crate::json::Value;
 use crate::lower::modal::shift;
 use crate::lower::{Refusal, args, field as at, kind, node, replace_nodes, shape};
 use gx_ir::ability::{Ability, DelayedTrigger, Followed};
+use gx_ir::continuous::Duration;
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjSet, PlayerRef};
 
@@ -312,26 +311,25 @@ fn lower_event(
     player: Option<PlayerRef>,
 ) -> Result<Effect, Refusal> {
     let dur = at(a, "duration").str();
-    // CR 511.3, 603.7b: "this combat".
-    let combat = dur == Some("EndOfCombat");
-    let until_turn = crate::lower::effects::your_next_turn(at(a, "duration"));
-    let once = match at(a, "once") {
-        Value::Bool(b) => *b,
-        _ => return Err(shape("delayed trigger once")),
+    let clock = crate::lower::effects::clock(at(a, "duration"));
+    // CR 511.3, 603.7b: "this combat"; CR 611.2a, 514.2: "until the end of your next turn".
+    let until = clock.filter(|d| matches!(d, Duration::EndOfCombat | Duration::EndOfYourNextTurn));
+    let next_end = until == Some(Duration::EndOfYourNextTurn);
+    let until_turn = clock == Some(Duration::UntilYourNextTurn);
+    let &Value::Bool(once) = at(a, "once") else {
+        return Err(shape("delayed trigger once"));
     };
     let next = match (dur, once) {
-        (Some("EndOfTurn"), _) => false,
-        _ if combat => false,
+        (Some("EndOfTurn" | "EndOfCombat"), _) => false,
         // CR 603.10d, 603.7b: an indefinite one-shot trigger ("when you lose
         // control of it") waits without an end-of-turn expiry (`next: true`);
         // checked below to be a control-change event.
         (Some("Indefinite"), true) => true,
-        // CR 611.2a, 603.7: "until your next turn" repeats until that turn begins
-        // (`next` without `once`, the compile's `UNTIL_TURN`).
-        (_, false) if until_turn => true,
+        // CR 611.2a, 603.7: "until your next turn" repeats until that turn begins (`next` without `once`).
+        (_, false) if until_turn || next_end => until_turn,
         _ => return Err(shape("delayed trigger duration")),
     };
-    if until_turn && subject.is_some() {
+    if (until_turn || next_end) && subject.is_some() {
         return Err(shape("delayed trigger duration"));
     }
     let mut x = with(a, "event", event.clone());
@@ -359,7 +357,8 @@ fn lower_event(
         }
     })? {
         Ability::Triggered { event, body } => {
-            if next && once && !matches!(event, gx_ir::ability::TriggerEvent::ControlChange { .. }) {
+            let control = matches!(event, gx_ir::ability::TriggerEvent::ControlChange { .. });
+            if next && once && !control || next_end && control {
                 return Err(shape("delayed trigger duration"));
             }
             Ok(Effect::DelayedTrigger(Box::new(DelayedTrigger {
@@ -373,7 +372,7 @@ fn lower_event(
                 number: None,
                 first: false,
                 waits: None,
-                combat,
+                until,
             })))
         }
         _ => Err(shape("delayed trigger ability")),

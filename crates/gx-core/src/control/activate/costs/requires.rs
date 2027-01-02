@@ -46,6 +46,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::zone;
 use gx_view::derive::{Buffer, ViewId};
+use gx_view::sba_cand::counter::{LOYALTY, counters_in};
 
 use super::super::super::{Ctx, GameStore};
 use super::super::SLOT_WORDS;
@@ -592,6 +593,24 @@ fn opponent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     })
 }
 
+/// How many loyalty counters are on the permanents of `set` together (CR 122.1, 306.5b).
+fn loyalty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    set: &[u32; SLOT_WORDS],
+) -> u32 {
+    let r = cx.g.regions();
+    // Engine point: each of them counts once, whatever it has.
+    let most = if gx_state::mutant::on("loyalty-among-counts-objects") {
+        1
+    } else {
+        u32::MAX
+    };
+    super::members(set, 0)
+        .filter_map(|si| r.slots.get(si))
+        .map(|s| counters_in(r.counter_spill, s, LOYALTY).min(most))
+        .sum()
+}
+
 /// Whether the activator `seat`, activating the ability of the permanent in
 /// `slot`, passes a total test (CR 602.5b): the leg's candidates are the
 /// activator's phased-in permanents that pass the filter, or for
@@ -606,6 +625,7 @@ fn opponent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ///   permanent types only (CR 110.4); with [`spell_legs::YARD_AND_BOARD`], the
 ///   activator's permanents that pass count with the graveyard's cards,
 ///   `l.n & 0xFF` or more together (CR 404.1).
+/// - or the loyalty counters on them: [`loyalty`].
 /// - `REQUIRES_POWERS` with [`spell_legs::DIFF_NAMES`] or
 ///   [`spell_legs::DIFF_COLOURS`]: [`different`].
 /// - `REQUIRES_POWERS` or `REQUIRES_YARD` with [`spell_legs::AMONG`]: [`among`], also of the
@@ -627,6 +647,9 @@ fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let v = cx.d.view();
     if spell_legs::among(l) {
         return among(&v, &set, l.n);
+    }
+    if spell_legs::adds_loyalty(l) {
+        return loyalty(cx, &set) >= u32::from(l.n & 0xFF);
     }
     let power = |si: usize| i64::from(gx_view::chars::power(&v, si).unwrap_or(0));
     match l.kind {

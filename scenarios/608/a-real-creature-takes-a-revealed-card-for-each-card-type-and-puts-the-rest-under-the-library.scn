@@ -1,0 +1,109 @@
+# CR 205.2a, 608.2d: as the creature enters, of the ten cards revealed one goes to the hand for each card type. An
+# artifact creature taken after a creature stands for artifact, and then no card of either type is left to take.
+# The others, a second land among them, go under the library.
+scenario a-real-creature-takes-a-revealed-card-for-each-card-type-and-puts-the-rest-under-the-library
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag trigger reveal library hand decision oracle multiplayer
+def "Gate Seraph" oracle abbcb153-0763-44c6-964f-b4ff0eb64257
+def "Iron Weasel" oracle f27e5e11-0ad0-448b-8760-75ed1b97e7d8
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grey Pebble" oracle c97361b5-af16-4a7b-af85-a429dbaf4ad2
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Two Thoughts" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+def "Quick Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 hand "Gate Seraph" as @s
+mana p1 {3}{G}{W}{U}{B}
+card p1 library "Iron Weasel" as @w1
+card p1 library "Iron Weasel" as @w2
+card p1 library "Plain Cub" as @cub
+card p1 library "Plain Cub" as @cub2
+card p1 library "Grey Pebble" as @p1
+card p1 library "Green Wood" as @land
+card p1 library "Green Wood" as @land2
+card p1 library "Two Thoughts" as @two
+card p1 library "Quick Spark" as @spark
+card p1 library "Quick Spark" as @spark2
+card p1 library "Quick Spark" as @under
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+tape pick 5 0
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @w1
+offered choose @p1
+offered choose done
+not-offered choose @under
+
+[actions]
+p1 choose @cub
+
+[expect]
+decision p1 choose
+not-offered choose @cub2
+offered choose @w1
+offered choose @p1
+
+[actions]
+p1 choose @w1
+
+[expect]
+decision p1 choose
+not-offered choose @w2
+not-offered choose @p1
+offered choose @land
+offered choose @spark
+
+[actions]
+p1 choose @land
+
+[expect]
+decision p1 choose
+not-offered choose @land2
+offered choose @two
+
+[actions]
+p1 choose @two
+p1 choose @spark
+
+[expect]
+decision p1 priority main1
+zone @cub hand
+zone @w1 hand
+zone @land hand
+zone @two hand
+zone @spark hand
+count p1 hand 5
+zone @w2 library
+zone @p1 library
+zone @spark2 library
+count p1 library 6
+tape-empty

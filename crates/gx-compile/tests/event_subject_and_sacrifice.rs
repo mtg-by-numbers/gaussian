@@ -72,7 +72,7 @@ fn sacrifice_attached_lki_event_subject_controller_and_next_end_delay() {
         number: None,
         first: false,
         waits: None,
-        combat: false,
+        until: None,
     }));
     let act = Ability::Activated {
         cost: Cost {

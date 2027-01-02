@@ -28,6 +28,9 @@ group! {
     /// name, so it finds none and a spell only that mana pays is not offered
     /// (wrong, CR 201.5, 601.2g).
     OwnNameUnreadByPotential,
+    /// The mana potential counts "of the chosen type" without the choice the source keeps, so a
+    /// spell only that mana pays is not offered (wrong, CR 601.2g, 607.2d).
+    OwnChoiceUnreadByPotential,
     /// The mana potential counts a source among the untapped permanents that
     /// a size counts, though its own `{T}` is paid before its mana is
     /// counted: a spell that mana does not pay is offered (wrong, CR 602.2b,
@@ -47,6 +50,10 @@ pub const POINTS: &[(M, &str)] = &[
         "mana-amount-own-counter-ignored",
     ),
     (M::OwnNameUnreadByPotential, "mana-count-own-name-unread"),
+    (
+        M::OwnChoiceUnreadByPotential,
+        "mana-count-own-choice-unread",
+    ),
     (M::OwnTapUnreadByPotential, "mana-count-own-tap-unread"),
 ];
 
@@ -80,6 +87,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-source-that-counts-its-own-namesakes-lists-the-spell-only-it-can-pay-for"],
     ),
     (
+        M::OwnChoiceUnreadByPotential,
+        &["601.2g"],
+        &["a-real-land-that-counts-a-chosen-type-lists-the-spell-only-it-can-pay-for"],
+    ),
+    (
         M::OwnTapUnreadByPotential,
         &["605.3b"],
         &["a-spell-is-not-offered-when-a-sources-own-tap-lowers-the-size-its-mana-counts"],
@@ -102,6 +114,10 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (
         M::OwnNameUnreadByPotential,
+        "gx-core::control::activate::potential::branch::cond",
+    ),
+    (
+        M::OwnChoiceUnreadByPotential,
         "gx-core::control::activate::potential::branch::cond",
     ),
     (

@@ -501,7 +501,7 @@ fn made(c: &Value, ev: &Value, subject: Option<Followed>, next: bool, kept: Kept
                 number: kept.number,
                 first: false,
                 waits: waits(c),
-                combat: false,
+                until: None,
             }));
             Ok(if asked { Effect::May(vec![later]) } else { later })
         }
@@ -649,7 +649,7 @@ fn lower_next_upkeep(d: &Value) -> Result<Effect, Refusal> {
             number: None,
             first: false,
             waits: Some(Waits::NextTurn),
-            combat: false,
+            until: None,
         }))),
         _ => Err(shape("delayed trigger ability")),
     }

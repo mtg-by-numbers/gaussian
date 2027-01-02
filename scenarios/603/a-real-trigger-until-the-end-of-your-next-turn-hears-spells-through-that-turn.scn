@@ -1,0 +1,177 @@
+# Four seats. The last mode of a real sorcery (Oracle id 5fe29c25) makes a delayed triggered ability that lasts until
+# the end of its controller's next turn. Cast in the turn of its controller, it lasts through that turn, the three
+# turns of the others and all of the next one, its end step included, and no longer (611.2a, 514.2). The sorcery
+# itself was cast before there was such an ability (603.7a). It hears the spells of its controller alone, goes on the
+# stack above each and takes up to one creature. The card that deals the damage has left the stack and is
+# red still (603.7d, 113.7a): a creature with protection from red is no target.
+scenario a-real-trigger-until-the-end-of-your-next-turn-hears-spells-through-that-turn
+cites 603.7d
+source cr-rule 603.7d
+seats 4
+format commander
+tag trigger duration turn oracle multiplayer
+def "Stand-in Season" oracle 5fe29c25-a7ad-4c79-a5a5-da1bbc832141
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Warded Cub" oracle 3552eea9-aee9-4555-b3cb-8e4fc5b728cc
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 hand "Stand-in Season" as @x
+card p2 hand "Stand-in Bolt" as @one
+card p2 hand "Stand-in Bolt" as @two
+card p2 hand "Stand-in Bolt" as @three
+card p2 hand "Stand-in Bolt" as @four
+card p3 hand "Stand-in Bolt" as @theirs
+card p2 battlefield "Red Land" as @r
+card p2 battlefield "Red Land" as @r2
+card p3 battlefield "Red Land" as @r3
+mana p2 {3}{R}{R}
+card p3 battlefield "Moss Bear" as @a
+card p4 battlefield "Moss Bear" as @b
+card p1 battlefield "Moss Bear" as @c
+card p3 battlefield "Warded Cub" as @w
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+card p1 library "Filler Card" x 8
+turn p2 main1 number 5
+priority p2
+
+[actions]
+p2 cast @x mode 7 mode done
+
+[expect]
+decision p2 priority main1
+count p2 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @x graveyard
+count p2 stack 0
+
+[actions]
+p2 cast @one target p4 pay @r
+
+[expect]
+decision p2 choose
+offered target @a
+offered target @b
+not-offered target @w
+offered choose done
+
+[actions]
+p2 choose target @a
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @a graveyard
+zone @one stack
+life p4 40
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p4 37
+
+[actions]
+p2 pass-to p3 upkeep
+p3 cast @theirs target p4 pay @r3
+
+[expect]
+decision p3 priority upkeep
+zone @theirs stack
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @two target p4 pay @r2
+
+[expect]
+decision p2 choose
+offered target @b
+
+[actions]
+p2 choose done
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @b battlefield
+damage @b 0
+zone @two stack
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack done
+p3 pass-to p4 begin-combat
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 attack done
+p4 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 end
+p2 cast @three target p4 pay @r
+
+[expect]
+decision p2 choose
+offered target @c
+
+[actions]
+p2 choose target @c
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @c graveyard
+zone @three stack
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass-to p3 upkeep
+p3 pass
+p4 pass
+p1 pass
+p2 cast @four target p4 pay @r2
+
+[expect]
+decision p2 priority upkeep
+count p2 stack 1

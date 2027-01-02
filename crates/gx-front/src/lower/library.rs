@@ -90,7 +90,9 @@ fn exiles_top(a: &Value) -> Option<bool> {
     let ex = field(a, "destination")
         .get("Exile")
         .filter(|ex| plain(ex))?;
-    let top = empty(a.get("qualifiers")) && top_of(field(a, "objects")).is_some();
+    let objects = field(a, "objects");
+    let top =
+        empty(a.get("qualifiers")) && (top_of(objects).is_some() || but_bottom(objects).is_some());
     match top.then(|| ex.get("visibility").and_then(Value::str))?? {
         "FaceUp" => Some(false),
         "FaceDown" => Some(true),
@@ -113,9 +115,34 @@ pub(super) fn top_of(v: &Value) -> Option<(&Value, &Value)> {
         .then(|| (field(p, "players"), field(t, "count")))
 }
 
+/// Every card of a library, and the cards at its bottom, where `v` is the ones but for the others (CR 401.1).
+fn but_bottom(v: &Value) -> Option<(&Value, &Value)> {
+    let (every, those) = (field(args(v), "objects"), field(args(v), "excluding"));
+    let t = args(those);
+    let library = field(field(args(every), "scope"), "Players").get("zone");
+    (kind(v) == Some("Difference")
+        && kind(those) == Some("Take")
+        && field(t, "from").str() == Some("Bottom")
+        && field(t, "objects") == every
+        && kind(field(args(every), "filter")) == Some("Any")
+        && library.and_then(Value::str) == Some("Library"))
+    .then_some((every, those))
+}
+
 /// The top or bottom cards of one player's library or graveyard, optionally filtered
 /// (CR 401.1, 404.2).
 pub(crate) fn top(v: &Value) -> Result<gx_ir::filter::Top, Refusal> {
+    // All but so many at the bottom are the others, from the top.
+    if let Some((every, those)) = but_bottom(v) {
+        let t = top(those)?;
+        let all = Amount::Count(Box::new(object_set(every)?));
+        let n = Amount::Expr(Box::new(gx_ir::arith::Expr::Sub(all, t.n)));
+        return Ok(gx_ir::filter::Top {
+            n,
+            bottom: false,
+            ..t
+        });
+    }
     let t = args(v);
     let bottom = match field(t, "from").str() {
         Some("Top") => false,

@@ -77,6 +77,19 @@ fn a_counter_prohibition_with_a_condition_keeps_it() {
     assert!(matches!(l.card.abilities[..], [Ability::CantBeCountered(Some(_))]), "{:?}", l.card.abilities);
 }
 
+/// CR 101.2, 707.10: a prohibition of a copy of the spell itself is the other face fact, with no condition only.
+#[test]
+fn a_stack_scope_copy_prohibition_lowers() {
+    let no_copy = NO_COUNTER.replace("Counter", "Copy");
+    let Some(r) = judge(&creature(&scoped(SELF_SPELL, &no_copy, "null"))) else {
+        return;
+    };
+    let l = r.expect("the face lowers through the census");
+    assert_eq!(l.card.abilities, vec![Ability::CantBeCopied]);
+    let cond = r#"{"args":{"filter":{"args":"Plains","kind":"Subtype"},"object":{"kind":"Source"}},"kind":"ObjectMatches"}"#;
+    assert!(matches!(judge(&creature(&scoped(SELF_SPELL, &no_copy, cond))), Some(Err(_))));
+}
+
 /// Another subject, another change or two changes is not this rule: the stack
 /// scope refuses and never lowers wrongly.
 #[test]

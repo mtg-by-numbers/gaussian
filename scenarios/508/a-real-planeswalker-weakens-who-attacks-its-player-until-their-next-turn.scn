@@ -1,0 +1,73 @@
+# Four seats. A real planeswalker (bf0e9e00-fba5-448a-9052-ae730aea4bf8) makes each creature that attacks its player or a
+# planeswalker of theirs weaker by five; one that attacks another player keeps its power.
+# It ends as the next turn of that player begins: the same creature attacks with all its power after that.
+scenario a-real-planeswalker-weakens-who-attacks-its-player-until-their-next-turn
+cites 508.1m
+source cr-rule 508.1m
+seats 4
+format commander
+def "Card R" oracle bf0e9e00-fba5-448a-9052-ae730aea4bf8
+def "Card K" oracle 62ca69ed-ebd3-4e84-b17a-4bcc9488f8b3
+def "Card M" oracle 499d5801-0c56-40f2-9a46-77025ed6cb87
+def "Card C" oracle f44ffa35-bd88-4996-8b20-46329565df9b
+
+[setup]
+card p1 battlefield "Card R" counter loyalty 5 as @r
+card p2 battlefield "Card K" as @k
+card p2 battlefield "Card M" as @m
+card p2 battlefield "Card C" as @c
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @r ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @k p1
+p2 attack @m p3
+p2 attack @c @r
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+counter @r loyalty 2
+power @k 1
+power @m 2
+power @c -3
+
+[actions]
+p1 pass-to p1 main1
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @k p1
+p2 attack done
+
+[expect]
+stack 0
+power @k 6

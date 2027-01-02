@@ -8,6 +8,8 @@
 //! | `DieResult(r)` (`super::arith`), or the tested `Add(DieResult(r), e)` | `Value::Bound(id(r))` | 706.4 |
 //! | a results table: one `If` for each range | one `Effect::If` for each row; every row reads the one kept result, so exactly one applies | 706.3a |
 //!
+//! A called coin flip with what follows from it ([`flip`]) is read here too; its table is in `super::lanes::coin_flip`.
+//!
 //! A row of a table whose modifier is a count ("the number of cards in your
 //! hand") must not count again after an earlier row changed it (CR 706.3b):
 //! only the roll counts, the rows read the kept total.
@@ -25,7 +27,7 @@
 //!
 //! Design: [705-706 coins and dice](../../../../docs/rules/705-706-coins-and-dice.md).
 
-use super::filter::{comparison, number as lower_number};
+use super::filter::{comparison, number as lower_number, player_ref};
 use super::lanes::Answer;
 use super::{Refusal, args, field, kind, null, shape};
 use crate::json::Value;
@@ -357,4 +359,49 @@ fn any_as_high(of: &Value, t: &Value) -> Option<Cond> {
     let highest = super::dmgtrig::rolled()?;
     (ge(cmp) && ge(field(t, "comparison")) && any)
         .then(|| Cond::Compare(highest, Cmp::Ge, Num::Fixed(i32::from(n))))
+}
+
+/// Lowers a called flip at `ins[at]` and the `If` after it, or the one or two triggers after it that wait
+/// for how it ends (CR 603.12, 705.1, 705.2).
+pub(crate) fn flip(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Refusal>)> {
+    use super::lanes::coin_flip::{arm, branch_info, flip_info};
+    let (who, proto, res) = flip_info(ins.get(at)?)?;
+    let (a, mut invert) = branch_info(ins.get(at + 1)?, proto, res)?;
+    if proto != "Called" {
+        return None;
+    }
+    let trigger = |a| super::lanes::m1_t12::trigger(a).map(|e| vec![e]);
+    let mut n = 2;
+    let arms = if kind(&ins[at + 1]) == Some("If") {
+        arm(a, "then").and_then(|t| Ok((t, arm(a, "otherwise")?)))
+    } else {
+        let other = ins.get(at + 2).filter(|i| kind(i) == Some("Effect"));
+        let other = other
+            .and_then(|i| branch_info(i, proto, res))
+            .filter(|o| o.1 != invert);
+        n += usize::from(other.is_some());
+        // Scoped wrong lowering (CR 705.2): the trigger for a win comes on a loss, and the other on a win.
+        invert ^= toggle::on("flip-triggers-swapped");
+        trigger(a).and_then(|t| Ok((t, other.map_or(Ok(vec![]), |o| trigger(o.0))?)))
+    };
+    let one = || -> Result<Effect, Refusal> {
+        let base = match player_ref(who)? {
+            PlayerRef::You => Cond::FlipWon,
+            other => Cond::FlipWonBy(other),
+        };
+        // Scoped wrong lowering (CR 705.2): a "lose" / "tails" branch runs on a
+        // win / heads instead.
+        let cond = if invert && !toggle::on("flip-lost-runs-on-win") {
+            Cond::Not(Box::new(base))
+        } else {
+            base
+        };
+        let (then, otherwise) = arms?;
+        Ok(Effect::If {
+            cond,
+            then,
+            otherwise,
+        })
+    };
+    Some((n, one()))
 }
