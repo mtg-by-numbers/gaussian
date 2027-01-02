@@ -21,6 +21,7 @@
 //! | `InZone { Library, S }` | the cards of `S` still there | 400.7, 701.20b |
 //! | `Difference { S, results of moves }` inside `InZone { Library }` | `S`: a card that moved is a new object, in the set no more | 400.7 |
 //! | `Difference { S, Matching { F, Observed(r) } }` | the cards of `S` that do not pass `F` | 608.2c |
+//! | `Zone { Library of the players who revealed, Card, AllOf[.., InSet(Observed(r))] }` | the cards of `S` still there that pass the rest | 608.2c, 701.20b |
 //! | `Matching { OwnedBy(p), S }`, `p` the one player who revealed | `S` | 108.3 |
 //! | the cards of `S` offered whole to a choice `c`, without what `ReorderLibrary { Selected(c) }` put on an end of the library | `Unselected(c)`, for `pick_set` | 608.2c, 400.7 |
 //!
@@ -269,13 +270,17 @@ fn one(v: &Value) -> Option<Value> {
     (kind(v) == Some("One")).then(|| args(v).clone())
 }
 
+/// The players and zone of `v`, objects of a zone of some players.
+fn scope_of(v: &Value) -> Option<(&Value, &str)> {
+    let scope = field(field(args(v), "scope"), "Players");
+    (kind(v) == Some("Zone")).then(|| Some((field(scope, "players"), field(scope, "zone").str()?)))?
+}
+
 /// The players and zone of `v`, every card of a zone of some players.
 fn zone_of(v: &Value) -> Option<(&Value, &str)> {
-    let scope = field(field(args(v), "scope"), "Players");
     let any = kind(field(args(v), "filter")) == Some("Any")
         && matches!(field(args(v), "kind").str(), Some("Card" | "Any"));
-    (kind(v) == Some("Zone") && any)
-        .then(|| Some((field(scope, "players"), field(scope, "zone").str()?)))?
+    scope_of(v).filter(|_| any)
 }
 
 /// The source `ins[j]` is (module docs).
@@ -981,6 +986,24 @@ fn tests(v: &Value, c: &Ctx<'_>, held: bool) -> Option<Vec<Value>> {
             all.push(node(IN_LIBRARY, Value::Null));
             Some(all)
         }
+        // CR 608.2c: "each creature card revealed this way", said of the libraries the cards are in.
+        "Zone" => {
+            let (who, zone) = scope_of(v)?;
+            let theirs = c.src.top_of.as_ref() == Some(who) || one(who).is_some_and(|p| c.src.player.as_ref() == Some(&p));
+            let f = field(a, "filter");
+            let parts = if kind(f) == Some("AllOf") { args(f).arr()? } else { std::slice::from_ref(f) };
+            let (sets, mut all): (Vec<_>, Vec<_>) = parts.iter().cloned().partition(|x| kind(x) == Some("InSet"));
+            let [set] = &sets[..] else { return None };
+            if !theirs || zone != "Library" || field(a, "kind").str() != Some("Card") || !names(args(set), c.src.result) {
+                return None;
+            }
+            // Wrong lowering (scenario mutant, CR 608.2c): every card revealed passes.
+            if crate::toggle::on("shown-library-test-lost") {
+                all.clear();
+            }
+            all.push(node(IN_LIBRARY, Value::Null));
+            Some(all)
+        }
         "Difference" => {
             let x = field(a, "excluding");
             let mut all = tests(inner, c, held)?;
@@ -1290,6 +1313,8 @@ fn mark_leaf(v: &Value, c: &Ctx<'_>) -> Option<Value> {
     if let Some(new) = copy_found(v, c)
         .or_else(|| arranged(v, c))
         .or_else(|| again(v, c))
+        // Any other zone may read the cards in its filter ("with that card's mana value").
+        .or_else(|| (kind(v) == Some("Zone")).then(|| tests(v, c, false)).flatten().map(|t| marked(c, t)))
     {
         return Some(new);
     }

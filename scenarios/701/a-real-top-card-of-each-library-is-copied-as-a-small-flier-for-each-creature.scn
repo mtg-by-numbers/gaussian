@@ -1,0 +1,77 @@
+# Four seats. A real sorcery (Oracle id c96ed5b2-6286-4f54-becb-c07f54335e63) has each player reveal the
+# top card of their library and copies each creature card among them (CR 707.2, 608.2c).
+# One card has a trigger of its own on entering, which the copy has too; one costs X and
+# enters with counters for it: X was never announced for the copy, so it gets none and is a
+# 1/1 all the same (CR 107.3, 707.9b). One card is a land and one player has no library:
+# neither gives a token. The cards stay on top, known to everybody (CR 701.20b).
+scenario a-real-top-card-of-each-library-is-copied-as-a-small-flier-for-each-creature
+cites 701.20b
+source cr-rule 701.20b
+seats 4
+format commander
+tag multiplayer oracle reveal library token copy
+def "Stand-in Echo" oracle c96ed5b2-6286-4f54-becb-c07f54335e63
+def "Stand-in Elf" oracle c6a3a882-a127-4590-93d7-679ef4313efe
+def "Stand-in Engine" oracle 4b515bb0-f275-4400-8032-3173b799ab40
+def "Stand-in Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Echo" as @x
+mana p1 {2}{U}
+card p1 library "Stand-in Elf" as @a
+card p1 library "Stand-in Bear" as @under
+card p1 library "Filler Card" x 5
+card p2 library "Stand-in Engine" as @b
+card p2 library "Filler Card" x 5
+card p3 library "Stand-in Wood" as @c
+card p3 library "Filler Card" x 5
+await-copy @ta @a
+await-copy @tb @b
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+events Reveal 3
+zone @x graveyard
+tokens p1 2
+tokens p2 0
+count p1 battlefield 2
+stats @ta 1 1
+stats @tb 1 1
+counter @tb +1/+1 0
+subtype @ta Elf
+subtype @ta Spirit
+subtype @tb Construct
+subtype @tb Spirit
+has-keyword @ta flying
+has-keyword @tb flying
+count p1 stack 1
+count p1 library 7
+zone @a library
+zone @b library
+zone @c library
+known @a p3
+known @b p1
+known @c p2
+not-known @under p1
+
+# The copy's own trigger draws the card it is a copy of.
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a hand
+known @b p1
+tokens p1 2
