@@ -27,6 +27,7 @@ use gx_prog::op::{self, Arg, Ctx, Instr, OpGroup, Opcode};
 const RIGHT: &[(&str, &str)] = &[
     ("07799012", "each player faces a villainous choice in turn and does it at once (CR 701.55d)"),
     ("25c0bbc8", "each opponent who lost 3 life faces a villainous choice in turn and does it at once (CR 701.55d)"),
+    ("905610cd", "each opponent faces a villainous choice in turn and does it at once (CR 701.55d)"),
     ("fb68c1ae", "each player faces a villainous choice in turn and does it at once (CR 701.55d)"),
     ("2274c7ae", "the controller alone chooses, from each library in turn"),
 ];
