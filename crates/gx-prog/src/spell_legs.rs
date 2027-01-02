@@ -99,11 +99,10 @@ pub const MATCHES: u8 = 0x10;
 /// A property a [`RECORD_PAID`] leg writes shares its byte with the codes above, so it meets none.
 const _: () = {
     use crate::filter::prop::{ATTACKED, MANA_VALUE, POWER, STATION_POWER, TOUGHNESS};
-    let paid = [POWER, TOUGHNESS, MANA_VALUE, ATTACKED, STATION_POWER];
-    let mut i = 0;
-    while i < paid.len() {
-        assert!(paid[i] & (SECOND | OBJECT) == 0 && paid[i] != BECAME && paid[i] != MATCHES);
-        i += 1;
+    let mut paid: &[u8] = &[POWER, TOUGHNESS, MANA_VALUE, ATTACKED, STATION_POWER];
+    while let [p, rest @ ..] = paid {
+        assert!(*p & (SECOND | OBJECT) == 0 && *p != BECAME && *p != MATCHES);
+        paid = rest;
     }
 };
 /// Never paid: activate only if some permanent passing the filter (the
