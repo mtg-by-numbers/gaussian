@@ -56,7 +56,7 @@ use super::m1_thisway::{Swap, body_map_with, modal_map, own_ins, with};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::ability as lower_ability;
-use crate::lower::{args, kind, shape};
+use crate::lower::{any_node, args, kind, shape, try_replace_members};
 use gx_ir::ability::Ability;
 use gx_ir::filter::{ObjRef, ObjSet};
 
@@ -266,9 +266,9 @@ fn aura(a: &Value) -> Result<ObjRef, crate::lower::Refusal> {
 /// Whether `v` holds a `Result` after a move that no `became` member resolves,
 /// or (`to`, the zone the source left to) an event destination no mark names.
 fn refers(v: &Value, to: Leaves) -> bool {
-    match v {
-        Value::Obj(m) => {
-            (kind(v) == Some("Result")
+    any_node(v, &|v| {
+        matches!(v, Value::Obj(_))
+            && ((kind(v) == Some("Result")
                 && match args(v).get("phase").and_then(Value::str) {
                     Some("After") => {
                         v.get(BECAME).is_none()
@@ -281,12 +281,8 @@ fn refers(v: &Value, to: Leaves) -> bool {
                     }
                     _ => v.get(BEFORE).is_none(),
                 })
-                || to.is_some_and(|z| of_source(v, z.zone).is_some_and(|x| !marked(x)))
-                || m.iter().any(|(_, x)| refers(x, to))
-        }
-        Value::Arr(xs) => xs.iter().any(|x| refers(x, to)),
-        _ => false,
-    }
+                || to.is_some_and(|z| of_source(v, z.zone).is_some_and(|x| !marked(x))))
+    })
 }
 
 /// The zone the trigger's event moved an object to, and whether that object is
@@ -494,33 +490,10 @@ fn mark(v: &Value, seen: &Seen, to: Leaves) -> Swap<Value> {
     if let Some(new) = resolve(v, seen).or_else(|| to.and_then(|z| source_of(v, z))) {
         return Ok(Some(new));
     }
-    match v {
-        Value::Obj(m) => {
-            let mut out: Option<Vec<(String, Value)>> = None;
-            for (i, (k, x)) in m.iter().enumerate() {
-                let new = match (k.as_str(), x) {
-                    ("instructions", Value::Arr(xs)) => {
-                        walk(xs, &mut seen.clone(), to)?.map(Value::Arr)
-                    }
-                    _ => mark(x, seen, to)?,
-                };
-                if let Some(new) = new {
-                    out.get_or_insert_with(|| m.clone())[i].1 = new;
-                }
-            }
-            Ok(out.map(Value::Obj))
-        }
-        Value::Arr(xs) => {
-            let mut out: Option<Vec<Value>> = None;
-            for (i, x) in xs.iter().enumerate() {
-                if let Some(new) = mark(x, seen, to)? {
-                    out.get_or_insert_with(|| xs.clone())[i] = new;
-                }
-            }
-            Ok(out.map(Value::Arr))
-        }
-        _ => Ok(None),
-    }
+    try_replace_members(v, &mut |k, x| match (k, x) {
+        ("instructions", Value::Arr(xs)) => Ok(walk(xs, &mut seen.clone(), to)?.map(Value::Arr)),
+        _ => mark(x, seen, to),
+    })
 }
 
 /// The target the earlier move of result `r` put where a later instruction finds it.

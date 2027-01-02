@@ -11,7 +11,7 @@
 //! whose target is the attacker (CR 608.2b), and a static ability.
 //! [`super::super::ability`] asks [`refused`] of every ability.
 
-use super::super::{args, kind, shape};
+use super::super::{any_node, args, kind, presented, shape};
 use super::Hooks;
 use crate::lower::Refusal;
 use crate::json::Value;
@@ -19,17 +19,8 @@ use crate::json::Value;
 /// No hook of its own: [`super::super::ability`] calls [`refused`].
 pub const HOOKS: Hooks = Hooks::NONE;
 
-/// Whether `f` holds for `v` or a value inside it.
-fn any(v: &Value, f: &mut dyn FnMut(&Value) -> bool) -> bool {
-    f(v) || match v {
-        Value::Obj(m) => m.iter().any(|(_, x)| any(x, f)),
-        Value::Arr(a) => a.iter().any(|x| any(x, f)),
-        _ => false,
-    }
-}
-
 fn reads(v: &Value) -> bool {
-    any(v, &mut |x| kind(x) == Some("BlockingObject"))
+    any_node(v, &|x| kind(x) == Some("BlockingObject"))
 }
 
 /// What takes an object off the battlefield, as an instruction's kind or a cost part's key.
@@ -46,7 +37,7 @@ fn named<'a>(v: &'a Value, k: &str) -> Option<&'a Value> {
 
 /// Whether the event `e`, or one inside it, is an object leaving the battlefield.
 fn leaves(e: &Value) -> bool {
-    any(e, &mut |x| {
+    any_node(e, &|x| {
         named(x, "ZoneChange")
             .and_then(|z| z.get("from"))
             .is_some_and(|z| z.str() == Some("Battlefield"))
@@ -56,10 +47,7 @@ fn leaves(e: &Value) -> bool {
 
 /// Why the ability `a` cannot be compiled, if so.
 pub fn refused(a: &Value) -> Option<Refusal> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
+    let a = presented(a);
     // A static or replacement ability works only while its source is there; one it grants waits.
     let still = matches!(kind(a), Some("Static" | "Conditional" | "Replacement"));
     let a = args(a);
@@ -79,7 +67,7 @@ pub fn refused(a: &Value) -> Option<Refusal> {
     // A trigger on an object leaving the battlefield: the source or the event's object.
     let gone = a.get("event").is_some_and(leaves);
     // A cost or an instruction that sacrifices, destroys or moves the object alone.
-    let moved = any(a, &mut |x| {
+    let moved = any_node(a, &|x| {
         MOVES
             .iter()
             .filter_map(|k| named(x, k))
@@ -88,7 +76,7 @@ pub fn refused(a: &Value) -> Option<Refusal> {
             .filter_map(|o| kind(args(o)).or(args(o).str()))
             .any(|k| refs.contains(&k))
     });
-    let late = if still { any(a, &mut |x| named(x, "GrantAbility").is_some_and(|g| waits(g, false))) } else { waits(a, false) };
+    let late = if still { any_node(a, &|x| named(x, "GrantAbility").is_some_and(|g| waits(g, false))) } else { waits(a, false) };
     (gone || moved || late).then(|| shape("creatures blocking an object that left"))
 }
 

@@ -13,7 +13,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Refusal, args, kind, replace_nodes, shape};
+use super::{Refusal, any_node, args, kind, replace_nodes, shape};
 use crate::json::Value;
 use gx_ir::each::ForEachObj;
 use gx_ir::effect::Effect;
@@ -219,12 +219,9 @@ pub(super) fn with_affected_as<R>(
 
 /// Whether `v` names the defending player of each object that an effect affects (CR 508.5a).
 fn names_its_defender(v: &Value) -> bool {
-    kind(v) == Some("DefendingPlayerOf") && is_affected_ref(args(v))
-        || match v {
-            Value::Arr(xs) => xs.iter().any(names_its_defender),
-            Value::Obj(pairs) => pairs.iter().any(|(_, x)| names_its_defender(x)),
-            _ => false,
-        }
+    any_node(v, &|v| {
+        kind(v) == Some("DefendingPlayerOf") && is_affected_ref(args(v))
+    })
 }
 
 /// `v` with the object `to` in place of the affected object whose defending player is named.

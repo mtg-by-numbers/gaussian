@@ -26,7 +26,7 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::filter::{filter, number, player_ref};
 use crate::lower::library::until;
-use crate::lower::{Refusal, args, empty, field, kind, null, shape};
+use crate::lower::{Refusal, any_node, args, empty, field, kind, null, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{CardType, Filter, ObjSet, Prop};
@@ -107,14 +107,9 @@ fn chain(ins: &[Value], at: usize) -> Option<(&Value, &Value, &Value)> {
 
 /// Whether `v` holds `Observed(r)` anywhere.
 fn reads_observed(v: &Value, r: i64) -> bool {
-    match v {
-        Value::Obj(m) => {
-            (kind(v) == Some("Observed") && args(v).int() == Some(r))
-                || m.iter().any(|(_, x)| reads_observed(x, r))
-        }
-        Value::Arr(xs) => xs.iter().any(|x| reads_observed(x, r)),
-        _ => false,
-    }
+    any_node(v, &|v| {
+        kind(v) == Some("Observed") && args(v).int() == Some(r)
+    })
 }
 
 /// `v` with each `Recorded(k)` of a result in `ks` replaced by the

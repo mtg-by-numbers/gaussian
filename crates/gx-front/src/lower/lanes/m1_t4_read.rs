@@ -17,7 +17,7 @@
 use crate::lower::total_word::{Allow, MAX_TARGETS, body_mut, field_mut, fixed_places, inner, raw};
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::{node, shape};
+use crate::lower::{any_node, node, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::TargetRead;
 
@@ -37,13 +37,7 @@ fn expr(t: &Value) -> Option<&Value> {
 
 /// Whether `v` holds a node of kind `k` anywhere.
 pub(in crate::lower) fn names(v: &Value, k: &str) -> bool {
-    match v {
-        Value::Obj(m) => {
-            v.get("kind").and_then(Value::str) == Some(k) || m.iter().any(|(_, x)| names(x, k))
-        }
-        Value::Arr(a) => a.iter().any(|x| names(x, k)),
-        _ => false,
-    }
+    any_node(v, &|v| v.get("kind").and_then(Value::str) == Some(k))
 }
 
 /// The ability `a` with its read word's count made `UpTo(Constant places)`,

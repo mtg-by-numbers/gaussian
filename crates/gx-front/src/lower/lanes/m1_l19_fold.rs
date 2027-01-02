@@ -14,21 +14,16 @@ use super::Hooks;
 use super::m1_l19::moved_target;
 use super::m1_thisway::with;
 use crate::json::Value;
-use crate::lower::{args, empty, kind};
+use crate::lower::{any_node, args, empty, kind};
 
 /// This lane's hooks: none; [`fold_optional`] is asked by `m1_l19`.
 pub const HOOKS: Hooks = Hooks::NONE;
 
 /// Whether `v` holds a `Result` node of the instruction `r`.
 fn reads_result(v: &Value, r: i64) -> bool {
-    match v {
-        Value::Obj(m) => {
-            (kind(v) == Some("Result") && args(v).get("result").and_then(Value::int) == Some(r))
-                || m.iter().any(|(_, x)| reads_result(x, r))
-        }
-        Value::Arr(xs) => xs.iter().any(|x| reads_result(x, r)),
-        _ => false,
-    }
+    any_node(v, &|v| {
+        kind(v) == Some("Result") && args(v).get("result").and_then(Value::int) == Some(r)
+    })
 }
 
 /// `ins` with the `If`s that follow an `Optional` body, and read what a move of

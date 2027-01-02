@@ -67,7 +67,7 @@ pub fn abilities(
     let x = args(a);
     match field(x, "keyword").str() {
         // Bargain is an optional additional cost read through the same bits (CR 702.166a, 702.166b);
-        // `mech::kw3::bargain::check_face` refuses a face with both.
+        // `mech::kw3::kick_bits` refuses a face with both.
         Some("Kicker" | "Bargain") => Some(lower(x, one_shot, labelled, earlier)),
         // CR 702.194a, 118.8b, 700.2: the modes are chosen after the cost is announced.
         Some("Teamwork" | "AdditionalCost") if modal(field(x, "paid")) => {

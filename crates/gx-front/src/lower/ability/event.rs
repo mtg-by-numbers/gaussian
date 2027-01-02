@@ -18,7 +18,7 @@ use super::{field, filter, null, player_set, shape, zone};
 use crate::json::Value;
 use crate::lower::Refusal;
 use crate::lower::flow::condition;
-use crate::lower::{args, kind};
+use crate::lower::{any_node, args, kind};
 use gx_ir::ability::{AbilitySort, Alone, ObjectDeed, PlayedFrom, PlayerDeed, Step, TriggerEvent};
 use gx_ir::effect::Mana;
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Relation, StackAbility, Zone};
@@ -520,11 +520,7 @@ const TAPPED: &str = "TappedForMana";
 /// trigger waits on the stack for. `None` for any other trigger.
 pub(super) fn tapped_no_mana_back(x: &Value, ev: &Value) -> Option<Value> {
     fn adds(v: &Value) -> bool {
-        match v {
-            Value::Obj(m) => kind(v) == Some("AddMana") || m.iter().any(|(_, x)| adds(x)),
-            Value::Arr(xs) => xs.iter().any(adds),
-            _ => false,
-        }
+        any_node(v, &|v| kind(v) == Some("AddMana"))
     }
     let one = |k: &str, v: Value| Value::Obj(vec![(k.into(), v)]);
     let node = |k: &str, a: Value| {

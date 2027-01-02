@@ -26,7 +26,7 @@
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::statics::is_inert;
-use crate::lower::{Refusal, args, empty, kind, shape};
+use crate::lower::{Refusal, args, empty, kind, presented, shape};
 use gx_ir::ability::Ability;
 use gx_ir::enter::{Choose, Entry};
 use gx_ir::statics::StaticCond;
@@ -99,10 +99,7 @@ fn options(op: &Value) -> Option<Vec<String>> {
 /// One ability, before `WithPresentation` is unwrapped: a word entry, or the
 /// abilities preceded by a word.
 fn ability(a: &Value) -> Answer<Ability> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
+    let a = presented(a);
     match kind(a) {
         Some("Conditional") if kind(args(a).get("condition")?) == Some("ChosenWord") => {
             Some(anchored(args(a)))
@@ -117,10 +114,7 @@ fn ability(a: &Value) -> Answer<Ability> {
 /// CR 505.1, 603.2): one anchored ability for each event, the same word on
 /// all of them (CR 607.2m). `None` for any other shape.
 pub fn anchored_split(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
+    let a = presented(a);
     let x = args(a);
     if kind(a) != Some("Conditional") || kind(x.get("condition")?) != Some("ChosenWord") {
         return None;

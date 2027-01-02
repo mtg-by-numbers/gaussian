@@ -12,7 +12,7 @@
 //! [`super::m1_z13`] asks [`split`] from its hook and lowers the ability it returns.
 
 use crate::lower::node;
-use super::super::{args, kind};
+use super::super::{any_node, args, kind};
 use super::Hooks;
 use super::m1_z13::map_members;
 use crate::json::Value;
@@ -74,11 +74,7 @@ pub fn against_another(x: &Value) -> Option<&Value> {
 
 /// Whether the test `f` reads a number of another object.
 fn compares(f: &Value) -> bool {
-    match f {
-        Value::Obj(m) => kind(f) == Some("ObjectProperty") || m.iter().any(|(_, x)| compares(x)),
-        Value::Arr(a) => a.iter().any(compares),
-        _ => false,
-    }
+    any_node(f, &|f| kind(f) == Some("ObjectProperty"))
 }
 
 /// Whether filter `o` restricts the event's object to `Source` itself:
@@ -168,12 +164,7 @@ pub fn split(x: &Value, ev: &Value) -> Option<(Value, Value)> {
 
 /// Whether the test `f` asks for a number of counters of no named kind.
 fn counts_all_kinds(f: &Value) -> bool {
-    match f {
-        Value::Obj(m) => {
-            (kind(f) == Some("Counters") && args(f).get("kind").is_none_or(Value::is_null))
-                || m.iter().any(|(_, x)| counts_all_kinds(x))
-        }
-        Value::Arr(a) => a.iter().any(counts_all_kinds),
-        _ => false,
-    }
+    any_node(f, &|f| {
+        kind(f) == Some("Counters") && args(f).get("kind").is_none_or(Value::is_null)
+    })
 }

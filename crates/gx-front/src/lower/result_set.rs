@@ -52,7 +52,7 @@ use super::lanes::m1p_delayed::HELD_SET;
 use crate::json::Value;
 use crate::lower::filter::set;
 use crate::lower::results::{ARMS, Place, mover};
-use crate::lower::{Refusal, args, kind, results, shape, untap_next};
+use crate::lower::{Refusal, any_node, args, kind, replace_members, results, shape, untap_next};
 use gx_ir::ability::Ability;
 use gx_ir::discard::Discard;
 use gx_ir::effect::Effect;
@@ -488,14 +488,10 @@ fn acted(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
 /// when it puts those counters and its own filter has every test of `n`'s.
 fn placed(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     fn counters(v: &Value) -> bool {
-        match v {
-            Value::Obj(m) => {
-                let own = v.get("operation").and_then(kind);
-                own.is_some_and(|k| k.contains("Counters")) || m.iter().any(|(_, x)| counters(x))
-            }
-            Value::Arr(xs) => xs.iter().any(counters),
-            _ => false,
-        }
+        any_node(v, &|v| {
+            let own = v.get("operation").and_then(kind);
+            own.is_some_and(|k| k.contains("Counters"))
+        })
     }
     if kind(n) != Some("CountersPlaced") || n.get(EFFECT).is_some() {
         return Ok(None);
@@ -660,12 +656,7 @@ fn after_payment(ins: &[Value], j: usize, n: &Value) -> bool {
 
 /// Whether `n` stands anywhere in `v`.
 fn holds(v: &Value, n: &Value) -> bool {
-    v == n
-        || match v {
-            Value::Obj(m) => m.iter().any(|(_, x)| holds(x, n)),
-            Value::Arr(xs) => xs.iter().any(|x| holds(x, n)),
-            _ => false,
-        }
+    any_node(v, &|v| v == n)
 }
 
 /// The effect index and the operation of the instruction that `r` names, before position `j`
@@ -1069,15 +1060,9 @@ pub(in crate::lower) fn ability(a: &Value) -> Answer<Ability> {
 /// where they are not the cards the text means (CR 400.7).
 fn moves_discarded(v: &Value) -> bool {
     fn moves(v: &Value) -> bool {
-        match v {
-            Value::Obj(m) => {
-                (kind(v) == Some("Move")
-                    && args(v).get("objects").and_then(kind) == Some("EventGroup"))
-                    || m.iter().any(|(_, x)| moves(x))
-            }
-            Value::Arr(xs) => xs.iter().any(moves),
-            _ => false,
-        }
+        any_node(v, &|v| {
+            kind(v) == Some("Move") && args(v).get("objects").and_then(kind) == Some("EventGroup")
+        })
     }
     let a = args(v);
     kind(v) == Some("Triggered")
@@ -1090,27 +1075,7 @@ fn plain(v: &Value) -> Option<Value> {
     if let Some(new) = own_discard(v).or_else(|| first_read(v)) {
         return Some(plain(&new).unwrap_or(new));
     }
-    match v {
-        Value::Obj(m) => {
-            let mut out: Option<Vec<(String, Value)>> = None;
-            for (i, (_, x)) in m.iter().enumerate() {
-                if let Some(new) = plain(x) {
-                    out.get_or_insert_with(|| m.clone())[i].1 = new;
-                }
-            }
-            out.map(Value::Obj)
-        }
-        Value::Arr(xs) => {
-            let mut out: Option<Vec<Value>> = None;
-            for (i, x) in xs.iter().enumerate() {
-                if let Some(new) = plain(x) {
-                    out.get_or_insert_with(|| xs.clone())[i] = new;
-                }
-            }
-            out.map(Value::Arr)
-        }
-        _ => None,
-    }
+    replace_members(v, &mut |_, x| plain(x))
 }
 
 /// A trigger on its own card's discard ("when you cycle this card") whose body says "it
@@ -1166,25 +1131,5 @@ fn map_node_all(v: &Value, f: &dyn Fn(&Value) -> Option<Value>) -> Option<Value>
         crate::fields::read(v);
         return Some(new);
     }
-    match v {
-        Value::Obj(m) => {
-            let mut out: Option<Vec<(String, Value)>> = None;
-            for (i, (_, x)) in m.iter().enumerate() {
-                if let Some(new) = map_node_all(x, f) {
-                    out.get_or_insert_with(|| m.clone())[i].1 = new;
-                }
-            }
-            out.map(Value::Obj)
-        }
-        Value::Arr(xs) => {
-            let mut out: Option<Vec<Value>> = None;
-            for (i, x) in xs.iter().enumerate() {
-                if let Some(new) = map_node_all(x, f) {
-                    out.get_or_insert_with(|| xs.clone())[i] = new;
-                }
-            }
-            out.map(Value::Arr)
-        }
-        _ => None,
-    }
+    replace_members(v, &mut |_, x| map_node_all(x, f))
 }

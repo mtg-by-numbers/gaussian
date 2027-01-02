@@ -10,7 +10,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Refusal, ability, args, kind, shape};
+use super::{Refusal, ability, args, kind, presented, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
@@ -18,10 +18,8 @@ use gx_ir::filter::CardType;
 
 /// Returns the `Prototype` node's `args` if `a` (through any `WithPresentation`
 /// wrapper) is an `Ability::Prototype` node.
-pub(crate) fn unwrap_prototype(mut a: &Value) -> Option<&Value> {
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
+pub(crate) fn unwrap_prototype(a: &Value) -> Option<&Value> {
+    let a = presented(a);
     (kind(a) == Some("Prototype")).then(|| args(a))
 }
 
