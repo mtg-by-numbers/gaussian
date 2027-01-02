@@ -265,7 +265,7 @@ fn ahead_n<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The lowest and the highest number the entry choice in the frame at `at` offers when it is one of
-/// a number (CR 107.1, 614.12), as the entering face prints them; `None` for any other.
+/// a number (CR 107.1, 614.12), as the entering face prints them or the life paid for it allows; `None` for any other.
 fn numbers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: usize,
@@ -275,7 +275,11 @@ fn numbers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let dest = cx.read(at + DEST, 2) as u16;
     let g = cx.frame(dest).filter(|g| g.kind == FrameKind::Replace)?;
-    super::super::replace::entry_except(cx, g, chosen::kind::NUMBER).map(chosen::numbers)
+    match super::super::replace::entry_except(cx, g, chosen::kind::NUMBER)? {
+        // CR 119.4: any amount of the life the chooser can pay.
+        chosen::LIFE => Some((0, super::super::replace::most_life(cx, g)?)),
+        code => Some(chosen::numbers(code)),
+    }
 }
 
 /// The value the choice in the frame at `at` does not offer: the colour index of an entry's

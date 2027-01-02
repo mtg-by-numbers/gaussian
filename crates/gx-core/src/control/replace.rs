@@ -50,6 +50,7 @@ pub(super) use entry::counters::options as counter_options;
 pub(super) use entry::devour::picked as entry_picked;
 pub(super) use entry::entry_except;
 use entry::entry_run;
+pub(super) use entry::price::most_life;
 pub(super) use entry::tribute::options as tribute_options;
 pub(crate) use entry::tucked;
 pub(super) use entry::{ahead_chapters, asked_link};

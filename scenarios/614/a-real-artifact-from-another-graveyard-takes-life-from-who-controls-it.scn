@@ -1,0 +1,50 @@
+# CR 614.12, 110.2a: p1 puts the permanent onto the battlefield from the graveyard of p2, under the control of p1: p1 pays.
+scenario a-real-artifact-from-another-graveyard-takes-life-from-who-controls-it
+cites 614.12a
+source cr-rule 614.12a
+seats 4
+format commander
+tag entry choice pay life oracle multiplayer
+def "Card E" oracle 36c800cb-b1ca-4432-ad3c-4d8b90337f4c
+def "Card B" oracle aef874fa-93c0-4f86-8b0d-dc24ec51467d
+
+[setup]
+tape shuffle p1 1 2 3 4 5 6 7 8 9
+card p2 graveyard "Card E" as @e
+card p1 hand "Card B" as @b
+mana p1 {7}{B}{B}
+await @t "0/0"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @b target @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 6
+
+[expect]
+life p1 34
+life p2 40
+controller @e p1
+
+[actions]
+p1 activate @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @t 6

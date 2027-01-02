@@ -595,10 +595,17 @@ fn cast_spell_members(ev: &Value) -> Option<(&Value, &[Value])> {
     Some((p, m))
 }
 
-/// Whether `ev` carries a cast-zone test (`cast_zone_of_event` returns `Some(Ok((_, Some(_))))` or `Some(Err(_))`).
+/// Whether member `x` of a cast trigger's spell filter is a test of the event's subject: of the mana spent on
+/// it (CR 601.2h), or of the mana symbols in its mana cost (CR 202.1).
+fn asks_cost(x: &Value) -> bool {
+    kind(x) == Some("ManaSpentFrom")
+        || (kind(x) == Some("Condition") && super::holds(x, "CountManaSymbols"))
+}
+
+/// Whether `ev` carries a test of the spell's mana or a cast-zone test (`cast_zone_of_event` returns `Some(Ok((_, Some(_))))` or `Some(Err(_))`).
 pub fn has_cast_lead(ev: &Value) -> bool {
     cast_spell_members(ev).is_some_and(|(_, m)| {
-        if m.iter().any(|x| kind(x) == Some("ManaSpentFrom")) {
+        if m.iter().any(asks_cost) {
             return true;
         }
         let mut it = m.iter().filter_map(cast_member);
@@ -627,12 +634,21 @@ pub fn cast_zone_of_event(ev: &Value) -> Option<Result<(Value, Option<Effect>), 
         Ok(asked) => asked,
         Err(r) => return Some(Err(r)),
     };
-    if casts.is_empty() && asked.is_empty() {
+    // CR 202.1: no row kind counts mana symbols, so the row runs the ops the ability asks it with.
+    let symbols: Result<Vec<Cond>, Refusal> = (m.iter())
+        .filter(|x| asks_cost(x) && kind(x) == Some("Condition"))
+        .map(|x| spent_on(&subject, x).unwrap_or_else(|| Err(shape("cast mana symbols"))))
+        .collect();
+    let symbols = match symbols {
+        Ok(symbols) => symbols,
+        Err(r) => return Some(Err(r)),
+    };
+    if casts.is_empty() && asked.is_empty() && symbols.is_empty() {
         return None;
     }
     let mut rest: Vec<_> = m
         .iter()
-        .filter(|x| cast_member(x).is_none() && kind(x) != Some("ManaSpentFrom"))
+        .filter(|x| cast_member(x).is_none() && !asks_cost(x))
         .cloned()
         .collect();
     let zone = match casts.as_slice() {
@@ -675,8 +691,13 @@ pub fn cast_zone_of_event(ev: &Value) -> Option<Result<(Value, Option<Effect>), 
         })
         .collect();
     let inner = Value::Obj(vec![("Spell".into(), Value::Obj(members))]);
-    let lead = cond.map(|c| Effect::Intervening(Cond::OnEvent(Box::new(c))));
-    Some(Ok((inner, lead)))
+    let on_event = cond.map(|c| Cond::OnEvent(Box::new(c)));
+    let mut lead: Vec<Cond> = on_event.into_iter().chain(symbols).collect();
+    let lead = match lead.len() {
+        0 | 1 => lead.pop(),
+        _ => Some(Cond::All(lead)),
+    };
+    Some(Ok((inner, lead.map(Effect::Intervening))))
 }
 
 /// Refuses a reflexive trigger that tests the source of a trigger that looks back (CR 603.10a, 603.12): it is
@@ -1146,17 +1167,27 @@ fn exiled_count(o: &Value, f: &Value) -> Option<Result<Cond, Refusal>> {
 }
 
 /// "If no mana was spent to cast it", of the one object `o` (CR 601.2h): the comparison the filter
-/// `f` makes of the mana spent on its candidate, made of `o`; `None` for any other filter.
+/// `f` makes of the mana spent on its candidate, or of the mana symbols in the candidate's mana cost
+/// (CR 202.1, 107.4), made of `o`; `None` for any other filter.
 fn spent_on(o: &Value, f: &Value) -> Option<Result<Cond, Refusal>> {
     (kind(f) == Some("Condition")).then_some(())?;
     let turned = kind(args(f)) == Some("Not");
     let test = if turned { args(args(f)) } else { args(f) };
     let left = field(args(test), "left");
     let of_candidate = kind(test) == Some("Compare")
-        && kind(left) == Some("ManaSpent")
-        && kind(field(args(left), "object")) == Some("Candidate");
+        && match kind(left) {
+            Some("ManaSpent") => kind(field(args(left), "object")) == Some("Candidate"),
+            Some("CountManaSymbols") => super::holds(field(args(left), "objects"), "Candidate"),
+            _ => false,
+        };
     of_candidate.then(|| {
-        let spent = super::anyof::with(args(left), "object", o);
+        let spent = match kind(left) {
+            Some("CountManaSymbols") => {
+                let one = super::anyof::with(field(args(left), "objects"), "args", o);
+                super::anyof::with(args(left), "objects", &one)
+            }
+            _ => super::anyof::with(args(left), "object", o),
+        };
         let left = super::anyof::with(left, "args", &spent);
         let copy = super::anyof::with(args(test), "left", &left);
         let since = crate::fields::mark();

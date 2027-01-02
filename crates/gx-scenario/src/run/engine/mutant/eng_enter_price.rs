@@ -33,6 +33,10 @@ group! {
     /// The zones of the batch go by the number of players: with three on four seats the battlefield is read as the
     /// command zone, and a token of the fourth card asks nothing and is no card (CR 400.1).
     BatchZonesGoByThePlayers,
+    /// Any amount of life paid as it enters is named and not lost (CR 119.4).
+    EnterLifeNotLost,
+    /// What applies to a loss of life does not apply to the life paid as it enters (CR 616.1g).
+    EnterLifeMeetsNothing,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -57,6 +61,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::EnterPriceStarvesTheOther, "enter-price-starves-the-other"),
     (M::UnmadeTokenSettlesTheNext, "unmade-token-settles-the-next"),
     (M::BatchZonesGoByThePlayers, "batch-zones-go-by-the-players"),
+    (M::EnterLifeNotLost, "enter-life-not-lost"),
+    (M::EnterLifeMeetsNothing, "enter-life-meets-nothing"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -65,6 +71,9 @@ pub const ALL: &[(M, &[&str])] = &[];
 const ORDINARY: &str = "a-real-land-enters-untapped-for-two-life-or-tapped";
 const PLAYERS: &str = "each-player-pays-for-the-real-land-they-put-down";
 const TOKEN: &str = "a-token-copy-of-a-real-land-asks-for-its-life";
+
+const ANY_LIFE: &str = "a-real-artifact-makes-tokens-as-large-as-the-life-paid-as-it-entered";
+const ANY_LIFE_TWICE: &str = "the-life-paid-for-a-real-artifact-is-lost-twice-and-counted-once";
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
@@ -108,6 +117,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::EnterPriceStarvesTheOther, &["614.12b"], &["two-real-lands-that-enter-together-leave-each-other-the-land-it-needs", "a-real-land-that-takes-two-lands-one-by-one-cannot-take-both-of-the-only-kind-another-needs"]),
     (M::UnmadeTokenSettlesTheNext, &["616.1g"], &["a-real-second-token-still-asks-its-price-when-the-first-is-not-made"]),
     (M::BatchZonesGoByThePlayers, &["400.1"], &["a-real-token-asks-as-it-enters-in-a-game-of-three-players", "a-real-land-is-untapped-beside-the-dragon-its-player-controls-in-a-game-of-three-players", "a-creature-that-left-with-its-owner-is-not-devoured-in-a-game-of-three-players"]),
+    (M::EnterLifeNotLost, &["614.12a"], &[ANY_LIFE, ANY_LIFE_TWICE]),
+    (M::EnterLifeMeetsNothing, &["614.12a"], &[ANY_LIFE_TWICE]),
 ];
 
 /// The module each engine point breaks.
@@ -138,4 +149,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EnterPriceStarvesTheOther, "gx-core::control::replace::entry::price::joint"),
     (M::UnmadeTokenSettlesTheNext, "gx-core::control::replace::entry::turns"),
     (M::BatchZonesGoByThePlayers, "gx-core::control::replace::entry"),
+    (M::EnterLifeNotLost, "gx-core::control::replace::entry::price"),
+    (M::EnterLifeMeetsNothing, "gx-core::act::entering::retype"),
 ];

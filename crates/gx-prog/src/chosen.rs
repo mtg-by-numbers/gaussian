@@ -88,7 +88,8 @@ pub enum Question {
     Listed(u8),
     /// One of these card types, bits of a face's types (CR 205.2a): its bit number.
     CardType(u16),
-    /// A number (CR 107.1) from the lowest to the highest the card prints ([`numbers`]): itself.
+    /// A number (CR 107.1) from the lowest to the highest the card prints ([`numbers`]), or the life paid
+    /// ([`LIFE`]): itself.
     Number,
 }
 
@@ -147,7 +148,7 @@ impl Question {
             Question::Colour => Some(COLOURS as u16),
             Question::Option(n) => Some(n as u16),
             Question::Seat => Some(SEATS as u16),
-            Question::Number => Some(crate::op::NUMBER_MOST as u16 + 1),
+            Question::Number => Some(crate::op::ANY_MOST as u16 + 1),
         }
     }
 
@@ -236,6 +237,10 @@ pub const fn number_code(lo: u8, hi: u8) -> Option<u8> {
         None
     }
 }
+
+/// The code, past every one of [`number_code`], of an entry that asks for any amount of life: a number from 0
+/// to the life the chooser can pay, who pays it as it enters (CR 119.4, 614.1c, 614.12).
+pub const LIFE: u8 = u8::MAX - 1;
 
 /// The lowest and the highest number of the code `c` ([`number_code`]).
 pub const fn numbers(c: u8) -> (u8, u8) {
@@ -486,7 +491,7 @@ mod tests {
     fn a_number_range_has_one_code() {
         for (lo, hi) in [(0, 10), (1, 10), (0, 13), (6, 31)] {
             let c = number_code(lo, hi).expect("a code");
-            assert!(c < u8::MAX);
+            assert!(c < LIFE);
             assert_eq!(numbers(c), (lo, hi));
         }
         for (lo, hi) in [(3, 3), (4, 2), (0, 32), (7, 31)] {

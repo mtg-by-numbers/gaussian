@@ -46,6 +46,10 @@ pub use crate::marks::link::CHOSEN_WORD as CHOSEN_WORD_LINK;
 /// (CR 607.2d, 614.12), from the engine mark registry.
 pub use crate::marks::link::CHOSEN_PLAYER as CHOSEN_PLAYER_LINK;
 
+/// `LinkSet` link id on an entering permanent holding the number its controller chose, or the life they paid,
+/// for it (CR 607.2d, 614.12), from the engine mark registry.
+pub use crate::marks::link::CHOSEN_NUMBER as CHOSEN_NUMBER_LINK;
+
 /// `LinkSet` link id on an entering permanent holding the index of the size
 /// its controller chose for it (0 first; CR 208.2b, 614.12a), from the engine
 /// mark registry.

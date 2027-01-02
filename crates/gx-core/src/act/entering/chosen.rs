@@ -27,9 +27,9 @@ use gx_state::store::ObjRef;
 use gx_state::zone;
 
 use crate::chosen::{
-    AMPLIFY_LINK, CHOSEN_PLAYER_LINK, CHOSEN_TYPE_LINK, COUNTER_CHOICE_LINK, DEVOUR_LINK,
-    ENTER_PRICE_LINK, ENTERS_UNDER_LINK, ENTERS_WHEN_LINK, ENTRY_COPY_LINK, MARK_PENDING,
-    RIOT_LINK, TRIBUTE_ASKING, TRIBUTE_LINK, UNLEASH_LINK,
+    AMPLIFY_LINK, CHOSEN_NUMBER_LINK, CHOSEN_PLAYER_LINK, CHOSEN_TYPE_LINK, COUNTER_CHOICE_LINK,
+    DEVOUR_LINK, ENTER_PRICE_LINK, ENTERS_UNDER_LINK, ENTERS_WHEN_LINK, ENTRY_COPY_LINK,
+    MARK_PENDING, RIOT_LINK, TRIBUTE_ASKING, TRIBUTE_LINK, UNLEASH_LINK,
 };
 
 /// The link ids the entry `e` asks for, one row each, in the order they are
@@ -105,14 +105,14 @@ pub(crate) fn ahead_pending(ev: &Event) -> bool {
     pending(ev) && is_ahead(ev)
 }
 
-/// Operand `c` of the mark of a creature type or a player that is asked before phase 1 runs (`super::retype`).
+/// Operand `c` of the mark of a creature type, a player or a number that is asked before phase 1 runs (`super::retype`).
 pub(super) const EARLY: u32 = 1;
 
 /// Whether mark `ev` is asked before phase 1 runs (see [`ahead_pending`]).
 pub(crate) fn is_ahead(ev: &Event) -> bool {
     match link_of(ev) {
         Some(RIOT_LINK) => !gx_state::mutant::on("riot-asked-after-replacements"),
-        Some(CHOSEN_TYPE_LINK | CHOSEN_PLAYER_LINK) => ev.c() == EARLY,
+        Some(CHOSEN_TYPE_LINK | CHOSEN_PLAYER_LINK | CHOSEN_NUMBER_LINK) => ev.c() == EARLY,
         Some(link) => {
             is_first(link)
                 || matches!(

@@ -9,7 +9,7 @@ use gx_core::payment::search::Ask;
 use gx_core::payment::table::{Fee, Goes, Near, Own, Row, Seat, Set, State, Zone, flag, how};
 use gx_state::event::mana;
 
-use super::deal::meets;
+use super::deal::{counted, meets};
 
 /// What trying everything shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -329,7 +329,7 @@ impl Try<'_> {
         {
             if p.spares() {
                 // They go before the object does, and it is tapped or not.
-                return meets(p, p.there(s)) && self.parts(s, i + 1, taps, (gone, came));
+                return counted(p, s) && self.parts(s, i + 1, taps, (gone, came));
             }
             let left = p.there(s) & !if p.taps { taps } else { gone };
             let yard = matches!(p.from, Zone::Yard);

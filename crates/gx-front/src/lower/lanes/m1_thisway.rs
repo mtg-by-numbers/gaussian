@@ -283,7 +283,7 @@ pub(in crate::lower) fn index(v: &Value) -> Result<u8, Refusal> {
 
 /// Devotion to the listed colours over the permanents the controller controls
 /// (CR 700.5), or mana symbols of those colours across a graveyard set
-/// (Chroma, CR 700.5); any other object set refuses. Also the amount of a
+/// (Chroma, CR 700.5), or in the mana cost of the event's object (CR 202.1); any other object set refuses. Also the amount of a
 /// spell's own cost reduction (`crate::lower::casting`).
 pub(crate) fn devotion(v: &Value) -> Result<Num, Refusal> {
     let a = args(v);
@@ -302,16 +302,16 @@ pub(crate) fn devotion(v: &Value) -> Result<Num, Refusal> {
     if yours(objs) {
         return Ok(Num::Expr(Box::new(Expr::Devotion(mask))));
     }
-    if let Ok(
-        s @ ObjSet::Zone {
-            zone: Zone::Graveyard,
-            ..
-        },
-    ) = crate::lower::filter::set(objs)
-    {
-        return Ok(Num::Expr(Box::new(Expr::ManaSymbols(mask, s))));
+    match crate::lower::filter::set(objs) {
+        Ok(
+            s @ (ObjSet::EventGroup
+            | ObjSet::Zone {
+                zone: Zone::Graveyard,
+                ..
+            }),
+        ) => Ok(Num::Expr(Box::new(Expr::ManaSymbols(mask, s)))),
+        _ => Err(shape("mana symbols")),
     }
-    Err(shape("mana symbols"))
 }
 
 /// Whether `objects` is exactly "permanents you control".

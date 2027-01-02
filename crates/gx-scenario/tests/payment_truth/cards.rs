@@ -53,6 +53,19 @@ pub struct Cost {
     pub craft: Option<Kind>,
     /// Exile so many cards from the player's graveyard.
     pub exile: u8,
+    /// Remove so many counters from the permanent itself.
+    pub marks: u8,
+    /// Remove so many counters, of any kind, from permanents of a kind.
+    pub marks_of: Option<Marks>,
+}
+
+/// Counters that a cost takes from permanents.
+#[derive(Clone, Copy, Debug)]
+pub struct Marks {
+    pub n: u8,
+    pub kind: Kind,
+    /// All of them from one permanent.
+    pub one: bool,
 }
 
 /// A mana ability.
@@ -95,6 +108,8 @@ pub struct Perm {
     pub hears: Option<(u8, Pool)>,
     /// Every permanent of the first type has the second one too.
     pub turns: Option<(u8, u8)>,
+    /// The kind of the counters that a board puts on it.
+    pub holds: String,
     /// The Aura on it, which makes it a creature.
     pub wears: Option<String>,
 }
@@ -173,6 +188,11 @@ fn cost(s: &str) -> Cost {
             c.craft = Some(kind(k));
         } else if let Some(k) = w.strip_prefix("A:") {
             c.tap_others = Some((num(&k[..1]), kind(&k[1..])));
+        } else if let Some(k) = w.strip_prefix("M:").or(w.strip_prefix("M1:")) {
+            let (n, kind) = (num(&k[..1]), kind(&k[1..]));
+            c.marks_of = Some(Marks { n, kind, one: w.starts_with("M1") });
+        } else if let Some(n) = w.strip_prefix('M') {
+            c.marks = num(n);
         } else if let Some(n) = w.strip_prefix('X') {
             c.exile = num(n);
         } else if let Some(n) = w.strip_prefix('L') {
@@ -251,6 +271,7 @@ fn perm(id: &str, types: &str, pw: &str, abilities: &str) -> Perm {
         grants: Vec::new(),
         hears: None,
         turns: None,
+        holds: "+1/+1".into(),
         wears: None,
     };
     for a in abilities.split(';').map(str::trim).filter(|a| !a.is_empty()) {
@@ -261,6 +282,10 @@ fn perm(id: &str, types: &str, pw: &str, abilities: &str) -> Perm {
         }
         if let Some(t) = a.strip_prefix("turns ") {
             p.turns = Some((t.as_bytes()[0], t.as_bytes()[2]));
+            continue;
+        }
+        if let Some(k) = a.strip_prefix("holds ") {
+            p.holds = k.into();
             continue;
         }
         if let Some(id) = a.strip_prefix("wears ") {
@@ -331,7 +356,13 @@ impl Cards {
     }
 }
 
-fn find<'a, T>(all: &'a [T], short: &str, id: impl Fn(&T) -> &String) -> &'a T {
+/// How many counters the word of a board puts on its card: `28c0fd21+3`.
+pub fn counters(word: &str) -> u8 {
+    word.split_once('+').map_or(0, |w| num(w.1))
+}
+
+fn find<'a, T>(all: &'a [T], word: &str, id: impl Fn(&T) -> &String) -> &'a T {
+    let short = word.split('+').next().unwrap_or(word);
     all.iter()
         .find(|t| id(t).starts_with(short))
         .unwrap_or_else(|| panic!("{short} is not in cards.txt"))

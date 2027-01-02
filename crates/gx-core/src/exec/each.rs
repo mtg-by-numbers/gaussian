@@ -773,8 +773,8 @@ impl Exec<'_> {
     /// (WUBRG bits 0 to 4) in the mana cost of the permanent `v` names, as its
     /// copiable values give it (CR 707.2): a symbol counts once when it is
     /// of any colour in the mask, hybrid or not, a generic or colourless
-    /// symbol never, and a face-down permanent, a token with no cost
-    /// or a departed object counts none (CR 708.2).
+    /// symbol never, and a face-down permanent or a token with no cost
+    /// counts none (CR 708.2). A departed object has the cost it last had (CR 608.2h).
     fn pips_of<G: EmitStore + Source + ?Sized>(
         &mut self,
         g: &mut G,
@@ -786,19 +786,25 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
-        let Some(si) = live(g, v) else {
-            return Ok(None);
-        };
         self.work
             .derive
             .pull(&*g, d, ViewId::Chars)
             .map_err(derive_err(pc))?;
-        let Some(e) = gx_view::chars::get(&d.view(), si) else {
+        let si = live(g, v);
+        let e = match si {
+            Some(si) => gx_view::chars::get(&d.view(), si),
+            // Engine point (CR 608.2h): wrong, an object that left has no mana cost.
+            None if gx_state::mutant::on("mana-symbols-held-cost-lost") => None,
+            None => crate::act::held_lki(g, self.group, v),
+        };
+        let Some(e) = e else {
             return Ok(None);
         };
         // The count is `gx-view`'s, shared with the cast path (a cost reduction
         // by devotion, `control::cast::affinity`).
         let (f, prog) = (g.facts(), self.work.derive.prog);
+        // No slot holds a departed object.
+        let si = si.unwrap_or(usize::MAX);
         Ok(Some(gx_view::chars::devotion::symbols(
             prog, &f, &e, si, mask,
         )))

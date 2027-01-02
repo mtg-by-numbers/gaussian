@@ -26,7 +26,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use gx_scenario::ledger::{self, Pin};
-use gx_scenario::run::engine::CoreEngine;
+use gx_scenario::run::engine::{CoreEngine, Mutation};
 use gx_scenario::run::{self, Failure, Outcome};
 use gx_scenario::dsl;
 
@@ -82,6 +82,8 @@ struct Check {
     known: BTreeMap<Board, (String, Came)>,
     /// Whether the engine compares its counts with the searches they save (`mutant::compared`).
     compare: bool,
+    /// The wrong engine that is asked what it offers; `None` for the real one.
+    engine: Mutation,
 }
 
 /// What came of one board.
@@ -181,12 +183,13 @@ impl Check {
             pin: Pin::parse(&ids),
             known,
             compare: false,
+            engine: Mutation::None,
         })
     }
 
     fn run(&self, b: &Board, text: &str) -> Ran {
         let sc = dsl::parse(text).unwrap_or_else(|e| panic!("{b}: {e:?}\n{text}"));
-        let run = || run::run_traced(&sc, &self.pin, &mut CoreEngine::new());
+        let run = || run::run_traced(&sc, &self.pin, &mut CoreEngine::mutant(self.engine));
         match std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)) {
             Ok((Outcome::Pass, _)) => Ran::Holds,
             Ok((Outcome::Fail(_), Some(Failure::Expectation))) => Ran::Differs,
@@ -397,9 +400,14 @@ impl Check {
     }
 
     fn dealt(&self, take: impl Fn(u32) -> bool, n: u32) -> Vec<Board> {
+        // A pull request plays fewer of the newest deal, to stay in its time.
+        let most = |d| match d {
+            deal::Deal::Counters if n < FULL => (n / 5).max(FIRST_SEARCHED),
+            _ => n,
+        };
         let all: BTreeSet<Board> = deal::DEALS
             .into_iter()
-            .flat_map(|d| (0..n).map(move |i| (d, i)))
+            .flat_map(|d| (0..most(d)).map(move |i| (d, i)))
             .filter(|&(_, i)| take(i))
             .map(|(d, i)| deal::board(&self.cards, d, i))
             .collect();
@@ -483,6 +491,20 @@ fn the_first_dealt_boards_shard_e() {
     c.hold(&c.play(&c.dealt(|_| true, FIRST)));
 }
 
+/// The deal of counters has the boards that find an engine which gives one counter to the cost and to the mana
+/// (CR 118.3, 601.2h).
+#[test]
+fn the_deal_of_counters_finds_what_counts_them_twice_shard_e() {
+    let Some(mut c) = Check::new().filter(|_| gx_state::mutant::LIVE) else { return };
+    let boards: Vec<Board> = (0..FIRST_SEARCHED).map(|i| deal::board(&c.cards, deal::Deal::Counters, i)).collect();
+    for name in ["CountersSumReadOnce", "CounterPartNotAsked"] {
+        c.engine = Mutation::by_name(name).expect("a wrong engine");
+        let found = c.play(&boards).iter().filter(|g| g.came == Came::Unpayable).count();
+        println!("{name}: {found} of {} boards offered and not payable", boards.len());
+        assert!(found != 0, "{name}");
+    }
+}
+
 #[test]
 fn the_first_dealt_boards_are_begun_shard_e() {
     let Some(c) = Check::new() else { return };
@@ -526,6 +548,7 @@ fn the_parts_together_play_each_number_once() {
     }
     let Some(c) = Check::new() else { return };
     let whole: BTreeSet<Board> = c.dealt(|_| true, FULL).into_iter().collect();
+    println!("{} different boards in the full deal", whole.len());
     let parts = (0..SHARDS).flat_map(|n| (0..3).map(move |at| (n, (at, 3))));
     let parts = parts.flat_map(|(n, p)| c.dealt(|i| plays(i, n, p), FULL));
     assert_eq!(parts.collect::<BTreeSet<Board>>(), whole);

@@ -77,7 +77,7 @@ fn more(t: &Table) -> bool {
 /// one inside the other; or, for a part that asks for a group, what goes with the rest of it.
 fn vague(t: &Table) -> bool {
     let rows = t.seat.rows().iter().filter(|r| slow::alone(&t.seat, r));
-    rows.count() > 1 || t.sum.as_ref().is_some_and(|p| p.with.iter().any(|w| *w != Set::MAX))
+    rows.count() > 1 || t.sum.as_ref().is_some_and(|p| !p.spares() && p.with.iter().any(|w| *w != Set::MAX))
 }
 
 /// Whether the plan for `t` has a step that it can do without, paid as it is.
@@ -147,6 +147,38 @@ fn says(deal: impl Fn(u64, u8) -> Table) {
     assert!(full.iter().sum::<u32>() <= n / 50 && unsure <= n / 100);
     assert!(yes > n / 5 && no > n / 5 && searched > n / 5 && lost < n / 10 && settled <= n / 1_000);
     assert!(idles <= n / 1_000);
+}
+
+/// The tables have what it takes to find an engine that counts the counters of a cost once, before the mana is made
+/// (CR 118.3, 601.2h), or forgets that part of the cost: both say yes where nothing pays.
+#[test]
+fn counters_that_the_mana_takes_are_not_there_for_the_cost() {
+    let (first, n) = (number("GX_PAY_SEED", 0), number("GX_PAY_TABLES", 4_000));
+    // Those with such a part, of any kind or from one object too; those each wrong engine is caught on.
+    let (mut dealt, mut any, mut one) = (0u32, 0u32, 0u32);
+    let (mut once, mut unasked) = (0u32, 0u32);
+    for t in (first..first + n).map(|seed| Table::deal(seed, 6)) {
+        let Some(read) = t.read_once() else { continue };
+        let p = t.sum.expect("the part");
+        dealt += 1;
+        any += u32::from(p.of.iter().zip(&p.cell).any(|(&n, &c)| n != 0 && c != 0));
+        one += u32::from(p.with[0] == 1);
+        let truth = truth(&t);
+        let wrongs = |t: &Table| {
+            let yes = search(&t.ask(&t.play()), None).answer == Answer::Yes;
+            u32::from(yes && truth == Some(Slow::Not))
+        };
+        once += wrongs(&read);
+        let mut forgets = t.clone();
+        forgets.sum = None;
+        unasked += wrongs(&forgets);
+    }
+    println!(
+        "{dealt} tables with counters that the cost and the mana take, {any} of any kind, {one} from one object; \
+         read once wrong on {once}, not asked wrong on {unasked}"
+    );
+    let n = n as u32;
+    assert!(dealt > n / 20 && any > n / 100 && one > n / 50 && once >= n / 400 && unasked >= n / 100);
 }
 
 /// What was played can be paid: on tables too large to try everything, some steps are taken at will
