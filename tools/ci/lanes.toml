@@ -17,7 +17,8 @@ name = "cr"
 # pull requests failed this check for a missing label in one afternoon).
 # chunk/*, xe/*, bug/*, docs/sync-*: the orchestrator's Claude chunk, cross-engine and bug seats (12-05: five of their pull
 # requests failed this check for a missing label in one night).
-branches = ["cr-*", "cr[0-9]*-*", "agy-*", "w[0-9]*-*", "chunk/*", "xe/*", "bug/*", "docs/sync-*"]
+# pay/*, mana/*: the two payment writers (lanes below): every payment slice adds boards and mutants here.
+branches = ["cr-*", "cr[0-9]*-*", "agy-*", "w[0-9]*-*", "chunk/*", "xe/*", "bug/*", "docs/sync-*", "pay/*", "mana/*"]
 paths = [
   "crates/gx-scenario/**",
   "scenarios/**",
@@ -53,4 +54,88 @@ paths = [
   "tools/bench/**",
   "tools/static/**",
   "ops/runner/**",
+]
+
+# Payment has two writers (rule 57): one for what a play costs and whether mana pays it, one for what a mana
+# ability is. The seam is the row (`payment::table::Seat`); no file is claimed by both.
+[[lane]]
+name = "payment"
+branches = ["pay/*"]
+paths = [
+  "crates/gx-core/src/payment.rs",
+  "crates/gx-core/src/payment/**",
+  "crates/gx-core/src/control/question.rs",
+  "crates/gx-core/src/control/question/**",
+  "crates/gx-core/src/control/activate/afford.rs",
+  "crates/gx-core/src/control/activate/afford/**",
+  "crates/gx-core/src/control/pay.rs",
+  "crates/gx-core/src/control/pay/**",
+  "crates/gx-core/src/control/cast/autopay.rs",
+  "crates/gx-core/src/control/cast/autopay/**",
+  "crates/gx-core/src/control/cast/flex.rs",
+  "crates/gx-core/src/control/activate/flex.rs",
+  "crates/gx-core/src/control/activate/xcost.rs",
+  "crates/gx-core/src/exec/pay.rs",
+  "crates/gx-core/src/control/activate/rows/closed.rs",
+  "crates/gx-prog/src/part.rs",
+  "crates/gx-compile/src/routine/m1p_costred.rs",
+  "crates/gx-scenario/src/vizier/payment.rs",
+  # Mana abilities that cost mana are judged in three places at once, so they stay with this writer.
+  "crates/gx-core/src/mana/coupled.rs",
+  "crates/gx-core/src/mana/coupled/**",
+  "crates/gx-core/src/control/activate/potential/coupled.rs",
+  "crates/gx-core/src/control/activate/potential/coupled/**",
+  "crates/gx-core/src/control/activate/potential/legs/convert.rs",
+]
+
+[[lane]]
+name = "mana"
+branches = ["mana/*"]
+paths = [
+  "crates/gx-core/src/control/activate/rows.rs",
+  "crates/gx-core/src/control/activate/rows/parts.rs",
+  "crates/gx-core/src/control/activate/rows/heard.rs",
+  "crates/gx-core/src/control/activate/rows/reads.rs",
+  "crates/gx-core/src/control/activate/rows/total.rs",
+  "crates/gx-core/src/control/activate/rows/near.rs",
+  "crates/gx-core/src/control/activate/rows/held.rs",
+  "crates/gx-core/src/control/activate/potential.rs",
+  "crates/gx-core/src/control/activate/potential/alts.rs",
+  "crates/gx-core/src/control/activate/potential/branch.rs",
+  "crates/gx-core/src/control/activate/potential/branch/**",
+  "crates/gx-core/src/control/activate/potential/cache.rs",
+  "crates/gx-core/src/control/activate/potential/cells.rs",
+  "crates/gx-core/src/control/activate/potential/each.rs",
+  "crates/gx-core/src/control/activate/potential/energy.rs",
+  "crates/gx-core/src/control/activate/potential/legs.rs",
+  "crates/gx-core/src/control/activate/potential/legs/held.rs",
+  "crates/gx-core/src/control/activate/potential/legs/kinds.rs",
+  "crates/gx-core/src/control/activate/potential/legs/trade.rs",
+  "crates/gx-core/src/control/activate/potential/legs/yard.rs",
+  "crates/gx-core/src/control/activate/potential/manatrig.rs",
+  "crates/gx-core/src/control/activate/potential/met.rs",
+  "crates/gx-core/src/control/activate/potential/one_pay.rs",
+  "crates/gx-core/src/control/activate/potential/proved.rs",
+  "crates/gx-core/src/control/activate/potential/slot.rs",
+  "crates/gx-core/src/control/activate/potential/slot/**",
+  "crates/gx-core/src/control/activate/potential/surely.rs",
+  "crates/gx-core/src/control/activate/potential/word.rs",
+  "crates/gx-core/src/control/activate/mana_trigger.rs",
+  "crates/gx-core/src/control/activate/plain.rs",
+  "crates/gx-core/src/mana.rs",
+  "crates/gx-core/src/mana/any.rs",
+  "crates/gx-core/src/mana/flex.rs",
+  "crates/gx-core/src/mana/multi.rs",
+  "crates/gx-core/src/mana/multi/**",
+  "crates/gx-core/src/mana/rider.rs",
+  "crates/gx-core/src/mana/spent.rs",
+  "crates/gx-core/src/mana/typed.rs",
+  "crates/gx-core/src/control/admit.rs",
+  "crates/gx-core/src/control/admit/masks.rs",
+  "crates/gx-front/src/lower/mana.rs",
+  "crates/gx-front/src/lower/mana/**",
+  "crates/gx-compile/src/routine/mana.rs",
+  "crates/gx-compile/src/routine/mana/**",
+  "crates/gx-compile/src/routine/mana_choices.rs",
+  "crates/gx-compile/src/layout/manatrig.rs",
 ]
