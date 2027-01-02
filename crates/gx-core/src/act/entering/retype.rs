@@ -153,11 +153,10 @@ pub(super) fn project<G: EmitStore + Source>(
 where
     G::Derived: Buffer,
 {
-    if !ent.bare()
-        && !gx_state::mutant::on("entry-grant-reads-printed-only")
-        && let Some((p, _)) = remove_all::project(g, d, pcx, ent.target(si), at)?
-    {
-        ent.project(p);
+    if !ent.bare() && !gx_state::mutant::on("entry-grant-reads-printed-only") {
+        ent.read(si, |target| {
+            Ok(remove_all::project(g, d, pcx, target, at)?.map(|(p, _)| p))
+        })?;
     }
     Ok(())
 }

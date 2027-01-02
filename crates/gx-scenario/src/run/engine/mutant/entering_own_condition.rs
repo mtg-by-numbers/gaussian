@@ -14,6 +14,10 @@ group! {
     EnteringOwnSourceFilterIgnored,
     /// Its own static "during your turn" applies on any player's turn as it enters (wrong, CR 614.12).
     OwnTurnUnreadAsItEnters,
+    /// What others give an entering permanent is read without the counters it enters with (wrong, CR 614.12).
+    EntryGrantOwnCountersUnread,
+    /// The counters an object enters with by itself always come before what others give it (wrong, CR 614.12).
+    EntryOwnCountersAlwaysFirst,
     /// The permanent that enters counts itself, or its own entry, for its condition (wrong, CR 614.12).
     EnteringOwnConditionCountsItself,
     /// A static of a permanent already there is read without its condition as another enters
@@ -34,6 +38,14 @@ pub const POINTS: &[(M, &str)] = &[
         "entering-own-source-filter-ignored",
     ),
     (M::OwnTurnUnreadAsItEnters, "entering-own-turn-unread"),
+    (
+        M::EntryGrantOwnCountersUnread,
+        "entry-grant-own-counters-unread",
+    ),
+    (
+        M::EntryOwnCountersAlwaysFirst,
+        "entry-own-counters-always-first",
+    ),
     (
         M::EnteringOwnConditionCountsItself,
         "entering-own-condition-counts-itself",
@@ -74,6 +86,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::OwnTurnUnreadAsItEnters,
         &["614.12"],
         &["a-real-copy-of-a-planeswalker-that-is-a-creature-on-your-turn-has-no-counter-on-another-turn"],
+    ),
+    (
+        M::EntryGrantOwnCountersUnread,
+        &["614.12"],
+        &[
+            "stand-in-fa43077b-creature-by-its-loyalty-counters-meets-a-grant",
+            "stand-in-fa43077b-is-of-its-type-by-its-counters-as-a-grant-for-that-type-reads-it",
+            "stand-in-fa43077b-whose-counters-wait-for-the-order-still-meets-a-grant",
+            "stand-in-fa43077b-enters-tapped-by-an-opponents-permanent-and-still-meets-a-grant",
+        ],
+    ),
+    (
+        M::EntryOwnCountersAlwaysFirst,
+        &["614.12"],
+        &["stand-in-caeb39ee-is-a-land-by-its-counters-and-enters-as-a-creature-for-a-grant"],
     ),
     (
         M::EnteringOwnConditionCountsItself,
@@ -120,6 +147,14 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::OwnTurnUnreadAsItEnters,
         "gx-core::act::entering::remove_all",
+    ),
+    (
+        M::EntryGrantOwnCountersUnread,
+        "gx-core::act::entering::grant",
+    ),
+    (
+        M::EntryOwnCountersAlwaysFirst,
+        "gx-core::act::entering::grant",
     ),
     (
         M::KeywordCountSkipsACondition,

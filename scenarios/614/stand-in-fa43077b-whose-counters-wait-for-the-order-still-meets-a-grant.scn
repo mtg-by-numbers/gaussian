@@ -1,0 +1,44 @@
+# Every other permanent enters tapped by the stand-in of Oracle id fd19a009, which is tapped, so what the one of Oracle id
+# fa43077b enters with has another effect beside it. Whichever p1 applies first, its loyalty counters make it a
+# creature before the last effect is looked for (CR 616.1f, 614.12): it has the +1/+1 counter of Oracle id cf612cbe.
+scenario stand-in-fa43077b-whose-counters-wait-for-the-order-still-meets-a-grant
+cites 614.12
+source cr-rule 614.12
+seats 4
+format commander
+tag static entry counters oracle multiplayer
+def "Stand-in fa43077b" oracle fa43077b-5d8b-4fb1-8dda-2a9185e6715e
+def "Stand-in cf612cbe" oracle cf612cbe-7af8-48fd-875e-a669e05cfb49
+def "Stand-in fd19a009" oracle fd19a009-d1ab-4148-a829-3d4c3af1b0b2
+
+[setup]
+card p1 battlefield "Stand-in cf612cbe" as @g
+card p2 battlefield "Stand-in fd19a009" as @t tapped
+card p1 hand "Stand-in fa43077b" as @w
+mana p1 {2}{U}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @t
+
+[expect]
+zone @w battlefield
+tapped @w
+counter @w loyalty 4
+counter @w +1/+1 1
+has-type @w creature

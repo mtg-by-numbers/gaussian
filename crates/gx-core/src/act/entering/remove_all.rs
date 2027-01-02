@@ -46,6 +46,10 @@ struct Prospective {
     face: u8,
     /// Its copiable values, exceptions included (`copy_val`).
     copy: u32,
+    /// The counters it enters with by itself, which no row of the batch puts yet.
+    with: super::grant::Counters,
+    /// Whether its counters were asked for.
+    counted: core::cell::Cell<bool>,
 }
 
 /// What enters, its slot and the batch it enters in, whose rows hold its counters.
@@ -130,9 +134,16 @@ struct EnterInfo {
 }
 
 /// The slot, the face a meld or copy names for it, and that copy's exceptions.
-pub(super) type Target = (usize, Option<(u16, u8)>, Exceptions);
+type Shown = (usize, Option<(u16, u8)>, Exceptions);
 
-fn enter_info<B: ?Sized>(r: &Regions<'_, B>, (si, mf, _): Target, ev: &Event) -> Option<EnterInfo> {
+/// [`Shown`], and the counters it enters with by itself that no row of the batch puts yet (CR 614.12).
+pub(super) type Target = (usize, Option<(u16, u8)>, Exceptions, super::grant::Counters);
+
+fn enter_info<B: ?Sized>(
+    r: &Regions<'_, B>,
+    (si, mf, ..): Target,
+    ev: &Event,
+) -> Option<EnterInfo> {
     if ev.cause == Cause::Create as u8 {
         let (card, face, ctl) = (ev.b as u16, (ev.b >> 16) as u8, super::own::create_ctl(ev));
         return Some(EnterInfo {
@@ -293,6 +304,8 @@ fn prospective<G: EmitStore + ?Sized>(
         card: info.card,
         face: info.face,
         copy: v,
+        with: target.3,
+        counted: core::cell::Cell::new(false),
     })
 }
 
@@ -705,7 +718,7 @@ pub(super) fn check<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
-    target: Target,
+    (si, mf, made): Shown,
     at: (&Event, &[Event]),
 ) -> Result<bool, ReplError>
 where
@@ -713,7 +726,7 @@ where
 {
     pcx.pull(&*g, d, ViewId::Ce).map_err(ReplError::Derive)?;
     if ce::has_remove_all(&d.view()) {
-        loses_abilities(g, d, pcx, target, at)
+        loses_abilities(g, d, pcx, (si, mf, made, super::grant::NO_COUNTERS), at)
     } else {
         Ok(false)
     }
@@ -747,6 +760,8 @@ pub(super) struct Projected {
     pub(super) power: i16,
     pub(super) toughness: i16,
     pub(super) mana_value: u8,
+    /// Whether some effect or condition asked for its counters.
+    pub(super) counted: bool,
 }
 
 /// The entering permanent in slot `si` under `ZoneMove` `ev` as it would exist
@@ -909,6 +924,7 @@ pub(super) fn project_in<G: EmitStore + Source + ?Sized>(
         power: ent.power,
         toughness: ent.toughness,
         mana_value: ent.mana_value,
+        counted: ent.counted.get(),
     };
     Some((projected, lost))
 }

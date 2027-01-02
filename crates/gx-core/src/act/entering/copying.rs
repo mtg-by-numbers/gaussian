@@ -931,7 +931,13 @@ where
         insert(rows, at, row)?;
         at += 1;
     }
-    let mut a = (&mut acc, &mut Some(waits), super::late::is_create(mv));
+    let mut with = acc;
+    let mut a = (
+        &mut acc,
+        &mut with,
+        &mut Some(waits),
+        super::late::is_create(mv),
+    );
     (at, _) = own::apply_own(g, d, pcx, rows, &mut a, (mi, at, si, me, mv, &e))?;
     if waits
         && rows.result & crate::replace::result::OWN_DEFERRED != 0
@@ -940,7 +946,7 @@ where
         *r = r.with_flags(r.flags() | WAITS);
     }
     let own = super::asks::waiting(rows.rows(), me, Some(e));
-    at = copy_grants(g, d, pcx, rows, (mv, si, me, at), (&mut acc, &e))?;
+    at = copy_grants(g, d, pcx, rows, (mv, si, me, at), (&mut acc, with, &e))?;
     at = super::asks::along(rows, (at, mv.batch, me), own, &mut acc)?;
     at = super::stage_counters(rows, (at, mv.batch, me, seat), acc)?;
     echo_and_prepared(g, pcx, rows, (at, si, me, mv), (&e, copied))
@@ -1217,7 +1223,7 @@ fn copy_grants<G: EmitStore + Source>(
     pcx: &mut PullCx<'_>,
     rows: &mut Rows<'_>,
     (mv, si, me, at): (&Event, usize, u32, usize),
-    (acc, own): (&mut grant::Counters, &Entry),
+    (acc, with, own): (&mut grant::Counters, grant::Counters, &Entry),
 ) -> Result<usize, ReplError>
 where
     G::Derived: Buffer,
@@ -1228,7 +1234,7 @@ where
         return Ok(at);
     }
     let mut granters = grant::Granters::read(g, d, pcx)?;
-    let k = (si, me, at, None, Some(*own));
+    let k = (si, me, at, None, Some(*own), with);
     Ok(own::granted((g, d, pcx), (rows, &mut granters, acc), k, mv)?.0)
 }
 

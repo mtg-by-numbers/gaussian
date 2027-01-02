@@ -116,7 +116,8 @@ fn entry(prog: &dyn Program, ent: &Prospective) -> ChEntry {
 }
 
 /// Counters of `kind` (`ANY_COUNTER` for any) on `ent` as it enters: existing
-/// counters when transforming in place plus staged `AddCounters` rows (CR 614.12, 616.1f).
+/// counters when transforming in place plus those it enters with by itself and staged `AddCounters` rows
+/// (CR 614.12, 616.1f).
 pub(super) fn entering_counters(
     (slots, spill): (&[Slot], &[CounterCell]),
     si: usize,
@@ -124,10 +125,17 @@ pub(super) fn entering_counters(
     kind: u8,
     staged: &[Event],
 ) -> i16 {
+    ent.counted.set(true);
     let any = kind == ANY_COUNTER;
     let mut total = ent.on_bf.then(|| slots.get(si)).flatten().map_or(0, |s| {
         gx_view::sba_cand::filter_count(spill, s, kind) as u32
     });
+    // Used cells come first ([`super::super::grant::Counters`]).
+    for (id, n) in ent.with.into_iter().take_while(|p| p.1 != 0) {
+        if any || id == kind {
+            total = total.saturating_add(u32::from(n));
+        }
+    }
     for ev in staged
         .iter()
         .filter(|e| e.kind == K::AddCounters as u8 && e.a == ent.obj)

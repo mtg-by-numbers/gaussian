@@ -838,15 +838,20 @@ where
         {
             at += 1;
         }
-        let mut acc: grant::Counters = [(0, 0); grant::KINDS];
+        let (mut acc, mut with) = (grant::NO_COUNTERS, grant::NO_COUNTERS);
         if let Some(e) = own_entry {
             let chose;
-            let mut a = (&mut acc, &mut defer, matches!(which, Which::Row(_)));
+            let mut a = (
+                &mut acc,
+                &mut with,
+                &mut defer,
+                matches!(which, Which::Row(_)),
+            );
             (at, chose) = own::apply_own(g, d, pcx, rows, &mut a, (i, at, si, me, &ev, &e))?;
             choosing |= chose;
         }
         if let Some(gs) = granters.as_mut() {
-            let k = (si, me, at, down, own_entry);
+            let k = (si, me, at, down, own_entry, with);
             let own = asks::waiting(rows.rows(), me, own_entry);
             let (a, c) = own::granted((g, d, pcx), (rows, gs, &mut acc), k, &ev)?;
             choosing |= c;

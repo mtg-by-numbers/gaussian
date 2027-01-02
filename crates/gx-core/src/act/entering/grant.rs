@@ -55,6 +55,9 @@ use crate::replace::{ReplError, Rows};
 /// one kind loses none (`AddCounters` carries 24 bits of amount).
 pub(super) type Counters = [(u8, u16); KINDS];
 
+/// No counters at all.
+pub(super) const NO_COUNTERS: Counters = [(0, 0); KINDS];
+
 /// The distinct counter kinds one entering object can receive in one entry
 /// (its own entry's and every grant's, CR 122.6, 614.1c).
 pub(super) const KINDS: usize = 8;
@@ -100,8 +103,13 @@ pub(crate) struct Entering {
     face: (u16, u8),
     /// The copy exceptions the face is read with (CR 707.9b).
     patch: Exceptions,
+    /// The counters it enters with by itself, before they are rows of the batch (CR 614.12).
+    with: Counters,
     /// The object under the battlefield's continuous effects, once read ([`Entering::project`]).
     seen: Option<super::remove_all::Projected>,
+    /// The same once its own counters have come, where its own statics or others' count them
+    /// ([`Entering::read`]; CR 616.1f).
+    grown: Option<super::remove_all::Projected>,
     /// Whether it is a token the move creates (CR 111.1): a granted choice
     /// for "creatures that aren't tokens" skips it.
     token: bool,
@@ -120,7 +128,43 @@ impl Entering {
     /// What the projection reads for this object in slot `si`: the face it enters as, whichever
     /// way it was found, and that face's exceptions.
     pub(super) const fn target(&self, si: usize) -> super::remove_all::Target {
-        (si, Some(self.face), self.patch)
+        (si, Some(self.face), self.patch, NO_COUNTERS)
+    }
+
+    /// Takes `with`, the counters it enters with by itself, for [`Entering::read`].
+    pub(super) fn enters_with(&mut self, with: Counters) {
+        // Engine point (CR 614.12, wrong): a grant reads the object without its own counters.
+        if !gx_state::mutant::on("entry-grant-own-counters-unread") {
+            self.with = with;
+        }
+    }
+
+    /// Reads it with `project` as it would exist on the battlefield, and again with its own counters if the
+    /// first reading asked for them. Its controller may apply its own counters before or after what
+    /// others give it, so a grant that reaches either reading applies (CR 614.12, 616.1, 616.1f).
+    pub(super) fn read(
+        &mut self,
+        si: usize,
+        mut project: impl FnMut(
+            super::remove_all::Target,
+        ) -> Result<Option<super::remove_all::Projected>, ReplError>,
+    ) -> Result<(), ReplError> {
+        let target = self.target(si);
+        let Some(p) = project(target)? else {
+            return Ok(());
+        };
+        self.project(p);
+        if p.counted && self.with[0].1 != 0 {
+            self.grown = project((target.0, target.1, target.2, self.with))?;
+        }
+        Ok(())
+    }
+
+    /// It with its own counters, where that may make it something else.
+    fn grown(&self) -> Option<Self> {
+        let mut it = *self;
+        it.project(self.grown?);
+        Some(it)
     }
 
     /// Whether it enters with the face-down profile's values (CR 708.2a, 707.2).
@@ -212,7 +256,9 @@ impl Entering {
             changeling: chars::every_creature_type(&shown),
             ctl,
             face: (card, face),
+            with: NO_COUNTERS,
             seen: None,
+            grown: None,
             token: false,
             down: false,
             embalmed: false,
@@ -742,10 +788,13 @@ fn reaches<G: EmitStore + ?Sized>(
     } else {
         gr.subtype
     };
-    let reached = match gr.row() {
+    let mut meets = |ent: &Entering| match gr.row() {
         Some(k) => passes_row(g, prog, ch, (ent, me), (granter, k)),
         None => matches_entering(ent, prog, gr, subtype),
     };
+    // Engine point (CR 616.1, wrong): its own counters always come before what others give it.
+    let first = ent.grown.is_none() || !gx_state::mutant::on("entry-own-counters-always-first");
+    let reached = first && meets(ent) || ent.grown().is_some_and(|e| meets(&e));
     reached && !(gr.flags & grant_flags::NONTOKEN != 0 && ent.token)
 }
 
