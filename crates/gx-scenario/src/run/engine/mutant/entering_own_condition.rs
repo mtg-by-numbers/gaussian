@@ -16,8 +16,6 @@ group! {
     OwnTurnUnreadAsItEnters,
     /// The permanent that enters counts itself, or its own entry, for its condition (wrong, CR 614.12).
     EnteringOwnConditionCountsItself,
-    /// A condition of several parts is answered the opposite way as the permanent enters (wrong, CR 614.12).
-    EnteringCompoundConditionInverted,
     /// A static of a permanent already there is read without its condition as another enters
     /// (wrong, CR 614.12, 611.3a).
     EnteringMeetsAStaticWithoutItsCondition,
@@ -39,10 +37,6 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::EnteringOwnConditionCountsItself,
         "entering-own-condition-counts-itself",
-    ),
-    (
-        M::EnteringCompoundConditionInverted,
-        "entering-compound-condition-inverted",
     ),
     (
         M::EnteringMeetsAStaticWithoutItsCondition,
@@ -93,14 +87,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
-        M::EnteringCompoundConditionInverted,
-        &["614.12"],
-        &[
-            "rev45b-fa43077b-on-another-turn-he-enters-as-no-creature",
-            "rev45b-fa43077b-on-his-turn-he-enters-as-a-creature",
-        ],
-    ),
-    (
         M::EnteringMeetsAStaticWithoutItsCondition,
         &["614.12"],
         &[
@@ -125,10 +111,6 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (
         M::EnteringOwnConditionCountsItself,
-        "gx-view::chars::scope::entered",
-    ),
-    (
-        M::EnteringCompoundConditionInverted,
         "gx-view::chars::scope::entered",
     ),
     (

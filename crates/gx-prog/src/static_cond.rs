@@ -648,7 +648,7 @@ pub const fn gate(code: u8) -> Gate {
             0,
             Walk,
             All,
-            ARG | DYN | ENT,
+            ARG | DYN,
         ),
         _ => row(UNKNOWN, w::OTHER, Build, All, DYN),
     }

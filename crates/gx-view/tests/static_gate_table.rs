@@ -5,11 +5,8 @@
 
 gx_alloc::install!();
 
-use std::sync::OnceLock;
-
 use gx_compile::layout::types;
 use gx_compile::statics::cond as compile_cond;
-use gx_prog::cond_tree::{Node, Tree};
 use gx_state::event::{Event, emit};
 use gx_state::journal::NoJournal;
 use gx_state::scratch::n4::Scratch;
@@ -29,22 +26,6 @@ const ONE_STATIC: [Static; 1] = [Static {
 struct OneGate {
     code: u8,
     arg: (u16, u8),
-    leaves: [static_cond::Leaf; 1],
-}
-
-impl OneGate {
-    fn new(code: u8, arg: (u16, u8)) -> Self {
-        let leaf = static_cond::Leaf {
-            code: static_cond::CONTROLS_AT_LEAST,
-            arg: (arg.0, 1),
-            filter: None,
-        };
-        Self {
-            code,
-            arg,
-            leaves: [leaf],
-        }
-    }
 }
 
 impl Program for OneGate {
@@ -104,16 +85,6 @@ impl Program for OneGate {
         }
     }
 
-    /// The tree of a compound static: one leaf, "you control at least one" of `arg`'s type.
-    fn static_cond_tree(&self, _: u16, _: u8, _: u8) -> Option<static_cond::Compound<'_>> {
-        static TREE: OnceLock<Option<Tree>> = OnceLock::new();
-        let tree = TREE.get_or_init(|| Tree::new(&[Node::Leaf(0)])).as_ref()?;
-        (self.code == static_cond::COMPOUND).then_some(static_cond::Compound {
-            tree,
-            leaves: &self.leaves,
-        })
-    }
-
     fn tally_reads(&self) -> u64 {
         u64::MAX
     }
@@ -131,7 +102,7 @@ fn power_with(seat: u8, code: u8, arg: (u16, u8)) -> i16 {
     )
     .with_b(u32::from(SRC_CARD) | (u32::from(seat) << 24));
     emit::<NoJournal, (), St>(&mut st, &mut dv, &mut (), &create, &[]).expect("create");
-    let prog = OneGate::new(code, arg);
+    let prog = OneGate { code, arg };
     chars::pull(&*st, &mut *dv, &prog, &mut *sc).expect("chars");
     chars::get(&dv.view(), 0).expect("slot 0").power
 }
@@ -222,7 +193,7 @@ fn asked_as_it_enters(code: u8, arg: (u16, u8)) -> Option<bool> {
     let mut st = Box::new(St::EMPTY);
     let mut dv = Box::new(Dv::ZERO);
     let mut sc = Box::new(Scratch::ZERO);
-    let prog = OneGate::new(code, arg);
+    let prog = OneGate { code, arg };
     chars::pull(&*st, &mut *dv, &prog, &mut *sc).expect("chars");
     st.header.seat_fields[0] = 2;
     let mut entry = chars::as_on_battlefield(chars::value_entry(&prog, u32::from(SRC_CARD)));

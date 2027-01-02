@@ -135,6 +135,12 @@ pub fn holds(
     {
         arg.1 -= 1;
     }
+    let ask = Ask {
+        e: &e,
+        code,
+        arg,
+        filter: prog.static_cond_filter(card, face, idx),
+    };
     let now = Now {
         f,
         prog,
@@ -142,23 +148,8 @@ pub fn holds(
         chosen: Cell::new(None),
         it: Some(it),
     };
-    let ctl = it.entry.controller();
-    let negated = crate::ce::cond::negated(prog, card, face, idx);
-    if code == static_cond::COMPOUND {
-        let c = prog.static_cond_tree(card, face, idx)?;
-        let met = super::compound::compound_entering(&now, &e, ctl, &c)?;
-        // Wrong: the compound condition answers the opposite.
-        let met = met != gx_state::mutant::on("entering-compound-condition-inverted");
-        return Some(met != negated);
-    }
-    let ask = Ask {
-        e: &e,
-        code,
-        arg,
-        filter: prog.static_cond_filter(card, face, idx),
-    };
-    let met = now.asked(&ask, ctl)?;
-    Some(met != negated)
+    let met = now.asked(&ask, it.entry.controller())?;
+    Some(met != crate::ce::cond::negated(prog, card, face, idx))
 }
 
 /// Whether the condition of static entry `e` of a permanent on the battlefield holds now (CR

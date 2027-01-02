@@ -71,14 +71,8 @@ pub(super) fn gate_of(
     if gate.cond == cond::COMPOUND && parts.iter().any(|p| !p.scope.self_only) {
         return Err("engine:static for others ends in a payment (#7780)".to_owned());
     }
-    // CR 614.12: what a permanent is as it enters asks its own statics of layers 2 to 5, and a
-    // tree asks it only when every leaf can be asked of what enters.
-    let enters = cond::gate(gate.cond).enters
-        && gate
-            .tree
-            .as_deref()
-            .is_none_or(|t| t.leaves.iter().all(|l| cond::gate(l.code).enters));
-    if !enters
+    // CR 614.12: what a permanent is as it enters asks its own statics of layers 2 to 5.
+    if !cond::gate(gate.cond).enters
         && parts
             .iter()
             .any(|p| !super::gate::late(p.op) && !p.scope.attached)
@@ -233,14 +227,6 @@ fn counts(parts: &[PartRow], keywords: u64) -> bool {
         .any(|p| matches!(p.op, Op::AddKeywords(k) | Op::RemoveKeywords(k) if k & keywords != 0))
 }
 
-/// Whether leaf `l` reads a characteristic, which a layer 4 or earlier part could move (CR
-/// 613.1d, 613.8).
-fn leaf_reads_chars(l: &Leaf) -> bool {
-    let r = cond::gate(l.code).reads;
-    (r.slot | r.own) & (facet::CHARS_BASE | facet::CE) != 0
-        || l.filter.as_ref().is_some_and(|f| f.chars_reads != 0)
-}
-
 /// The tree of condition `c`, or `None` when it is one row of its own.
 fn tree(
     c: Option<&StaticCond>,
@@ -251,7 +237,7 @@ fn tree(
     let Some(c) = c.filter(|c| is_tree(c, st)) else {
         return Ok(None);
     };
-    if parts.is_empty() {
+    if parts.is_empty() || !parts.iter().all(|p| gate::late(p.op)) {
         return Err("engine:static tree layer".to_owned());
     }
     if read_by_code(parts) {
@@ -265,9 +251,6 @@ fn tree(
         watches,
     };
     b.push(c, false)?;
-    if !parts.iter().all(|p| gate::late(p.op)) && b.leaves.iter().any(leaf_reads_chars) {
-        return Err("engine:static tree layer".to_owned());
-    }
     let tree = Tree::new(&b.nodes).ok_or("engine:static tree size")?;
     Ok(Some(CondTree {
         tree,
