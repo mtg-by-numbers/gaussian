@@ -416,7 +416,8 @@ one home too, the seat facts record: 16 bytes a seat
 (`layouts/01-seat-facts.toml`). The registry, `gx-state::facts`, is the only
 allocator of fields and designation ids; it is where a new fact is added, and a
 fact is never given a second meaning in an existing field. Its lists `FREE` (bits of
-the word) and `SEAT_RESERVE` (bytes of the record) name what no fact has yet;
+the word) and `SEAT_RESERVE` (bytes of the record) name what no fact has yet, and
+`NO_ID` the bits of the word that the move itself writes, which have no id;
 `facts_registry.rs` checks that each bit and byte is given once or free.
 
 The rule for placing a fact, first match wins (rows 2 and 4 of the design; the
@@ -442,7 +443,7 @@ Facts word, v1 (bit numbers within the 64-bit word):
 | 0-4 | `alt` | yes | alternative cost id, 0 none |
 | 5-7 | `zone` | yes | 0 put, else the cast-from zone code + 1 |
 | 8-15 | `opt` | yes | bit 8 gift, 9 bargain, 10 evidence, 11 casualty, 12 offspring, 13 buyback, 14 to 15 reserve |
-| 16-21 | `spent` | yes | colours of mana spent (W U B R G) and one adamant bit; bits 22 to 23 reserve |
+| 16-21 | `spent` | yes | colours of mana spent (W U B R G) and one adamant bit; bit 22 cast by its own permission as though it had flash, 23 cast by a player other than the one it entered under |
 | 24-27 | `ref_seat` | yes | seat + 1 |
 | 28-31 | `echo_seat` | no | echo due for seat + 1 |
 | 32-47 | `desig` | no | 32 monstrous, 33 renowned, 34 suspected, 35 unearthed, 36 echo asked, 37 exhausted 0, 38 exhausted 1, 39 tribute paid, 40 door 0, 41 door 1, 42 phased indirectly with its host (CR 702.26g), 43 prepared (CR 723.3a), 44 phases in after a departed controller's turn would have begun (CR 702.26n), 45 saddled (CR 702.171b), 46 held by its base controller since their turn began, while phased out (id 55; CR 302.6, 702.26d, [06](06-layers.md#control-follow)); 47 reserve |
