@@ -16,6 +16,7 @@ import charts  # noqa: E402
 import figures  # noqa: E402
 import manifest  # noqa: E402
 import notes  # noqa: E402
+import run as R  # noqa: E402
 
 DECISION = ("real_cmdr_game", 4)
 WHOLE = ("real_cmdr_whole", 4)
@@ -29,7 +30,6 @@ WAIT_LINE = "One whole Commander game: waiting for the bot's first measurement."
 ANCHOR = "what-does-a-four-seat-commander-game-cost"
 OWN_POD = "dirac (own pod)"
 GATE_ROWS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "gate-rows.json")
-RELEASE = "release profile"
 # The two rows whose symbols the page charts, and how many bars a chart draws (the bot lists ten a row).
 SYMBOLS = (("transition", 4), ("search_mark", 4))
 SHOWN = 10
@@ -233,7 +233,7 @@ def search_section(rows, sim, image, ratio_words, num):
 def history(doc, ref, path, read=manifest.load):
     """The bot's baselines, oldest first: {commit, date, build, rows}. Read from `path` (through `read`,
     so page.py passes its own `load` and every number carries the baseline's commit), or seeded while
-    the file does not exist yet from bench-reference.json's release-profile baselines that keep their
+    the file does not exist yet from bench-reference.json's optimised-build baselines that keep their
     rows (the earlier baselines predate the release profile, so their rows do not compare). The
     baseline being published is appended when it is not the last entry. Pure: writes nothing."""
     if os.path.exists(path):
@@ -241,7 +241,7 @@ def history(doc, ref, path, read=manifest.load):
     else:
         hist = [{"commit": h["commit"], "date": h.get("date"), "build": h.get("build"), "rows": dict(h["rows"])}
                 for h in (ref.get("history") or {}).get("baselines") or []
-                if (h.get("build") or "").startswith(RELEASE) and h.get("rows")]
+                if R.optimised(h.get("build")) and h.get("rows")]
     if not hist or str(hist[-1]["commit"]) != str(doc["commit"]):
         hist.append({"commit": doc["commit"], "date": doc.get("date"), "build": doc.get("build"),
                      "rows": {f"{r['bench']}@{r['seats']}": r["instructions"] for r in doc.get("results") or []}})

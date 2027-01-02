@@ -566,7 +566,7 @@ test_targets() {
 }
 
 # Instruction counts of this shard's gated rows against docs/hld/spec/bench-baseline.json
-# (Callgrind, release profile; tools/bench/regress.py). One-sided: a row over its tolerance fails,
+# (Callgrind, measured profile; tools/bench/regress.py). One-sided: a row over its tolerance fails,
 # a cheaper row passes. With --base the shard passes without measuring when nothing the bench
 # builds changed since BASE. Without valgrind it prints a loud skip locally and fails under CI=true.
 # The baseline's gate.mode = "report" prints the table and passes.
@@ -804,7 +804,7 @@ group_bench() {
 	fi
 	step bench-regress bench_regress
 	# No engine point name survives in the release binary the bench just measured (a missing binary is a SKIP).
-	step mutant-points-release python3 tools/static/mutant_points.py --release-binary target/release/gx-bench
+	step mutant-points-release python3 tools/static/mutant_points.py --release-binary target/measured/gx-bench
 	[ ! -s "$SKIP_FILE" ] || SKIP_REASON=$(cat "$SKIP_FILE")
 }
 

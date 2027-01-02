@@ -19,6 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 import manifest  # noqa: E402
 import page  # noqa: E402
+import run as R  # noqa: E402
 from charts import engine_bars, grouped_bars, trend  # noqa: E402
 
 SPEC = os.path.join(ROOT, "docs/hld/spec")
@@ -395,7 +396,7 @@ def build():
         f"The search is {share:.1f}% of gaussian's game at this budget; the game itself is the rest. Per sim, "
         f"gaussian by mark is {bm[0] / bd[0]:.1f} times dirac under Callgrind; on the hardware counter gaussian's "
         f"cheaper child (fork) is {bfp[0] / bdp[0]:.1f} times dirac. The levers, by how much each moves the budget:"]
-    rel0 = next((b for b in ref["history"]["baselines"] if str(b.get("build", "")).startswith("release profile")),
+    rel0 = next((b for b in ref["history"]["baselines"] if R.optimised(b.get("build"))),
                 ref["history"]["baselines"][0])
     blocks["levers"] = [
         "| Design choice | What it moves | Measured | Effect on the budget |", "|---|---|---|---|",
@@ -421,18 +422,18 @@ def build():
         f"| incremental derived state | apply and rollback | `derive_dirty1` {n(cg[('derive_dirty1', 4)])} against "
         f"`derive_full` {n(cg[('derive_full', 4)])} | `transition` {n(rel0['transition'])} "
         f"to {n(cg[('transition', 4)])}, `search_mark` {n(rel0['search_mark'])} to "
-        f"{n(sm)} over the release-profile baselines (#{rel0['pr']} on) |",
+        f"{n(sm)} over the optimised-build baselines (#{rel0['pr']} on) |",
         f"| zero allocation | allocator and collector time | 0, {rd['allocs']} and {rgo['allocs']} per real "
         f"decision | gorge: {rows[('search', 'gorge')]['allocs']} allocations per action tried |",
         "| determinism | checkable distributed work | Callgrind repeats agree exactly; blob plus actions replays | a "
         "worker's result is verified by re-running its actions |"]
-    hist = [b for b in ref["history"]["baselines"] if str(b.get("build", "")).startswith("release profile")
+    hist = [b for b in ref["history"]["baselines"] if R.optimised(b.get("build"))
             and b["commit"] != base["commit"]]
     figs["09-history.svg"] = trend(
         "gaussian per unit over its baselines, four seats", "Callgrind Ir", [f"#{b['pr']}" for b in hist] + ["now"],
         {"transition": [b["transition"] for b in hist] + [cg[("transition", 4)]],
          "search_mark": [b["search_mark"] for b in hist] + [cg[("search_mark", 4)]]}, log=True,
-        note="release profile only; the baselines before #283 ran cargo's default release settings")
+        note="optimised builds only; the move to the measured profile shifts the counts by itself")
 
     # ---- where gaussian stands
     sd, sg = rows[("search", "dirac")], rows[("search", "gorge")]

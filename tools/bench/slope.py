@@ -363,7 +363,7 @@ def measure_pairs(rows, jobs=None):
 
 
 def build():
-    b = subprocess.run(["nice", "-n", "19", "cargo", "build", "--release", "-q", "-p", "gx-bench"], cwd=ROOT)
+    b = subprocess.run(["nice", "-n", "19"] + run.BUILD, cwd=ROOT)
     return b.returncode == 0
 
 
@@ -402,7 +402,7 @@ def refresh(a):
             print("bench-slope: refresh: valgrind is not on PATH")
             return 1
         if not a.no_build and not build():
-            print("bench-slope: refresh: cargo build --release -p gx-bench failed")
+            print(f"bench-slope: refresh: {' '.join(run.BUILD)} failed")
             return 1
         measured = measure_pairs(rows, jobs=a.jobs)
     verdicts = compare(old, measured, rows)
@@ -462,7 +462,7 @@ def main(argv=None):
                   "install valgrind to run this step (CI never skips it)")
             return 0
         if not a.no_build and not build():
-            print("bench-slope: FAIL: cargo build --release -p gx-bench failed")
+            print(f"bench-slope: FAIL: {' '.join(run.BUILD)} failed")
             return 1
         measured = measure_pairs(rows, jobs=a.jobs)
     verdicts = compare(cfg, measured, rows)

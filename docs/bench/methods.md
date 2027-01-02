@@ -22,7 +22,7 @@ divides the difference by the difference in units, so process start and setup ca
 | re-render the pages | `python3 tools/bench/page.py` (every generated page, chart and manifest row) |
 | build the site | `python3 tools/site/build.py .spike/site` (one HTML page per markdown file under `docs/`) |
 | print a saved run | `python3 tools/bench/run.py --show FILE.json [--compare OLD.json]` |
-| one bench by hand | `cargo run --release -p gx-bench --bin gx-bench -- transition 5000 4` |
+| one bench by hand | `cargo run --profile measured -p gx-bench --bin gx-bench -- transition 5000 4` |
 | everything, at one commit (owner-approved) | `python3 tools/bench/refresh.py`: a clean `crates/` and a fresh release build, the perf and Callgrind suite runs, the new baseline through `regress.py --refresh` (it keeps `decisions_per_turn`, the `gate` object and each row's `tolerance_pct`, and prints the before/after table of the gated rows), gaussian's half of the search sim and the scaling sweep (the reference engines' halves kept), the analytics row, the roadmap's speed measure, every page and the manifest; it fails if two files name different commits or builds, or if the binary measured is not the one it built |
 | the search sim's JSON | `python3 tools/bench/search_sim.py gx --out DIR` (gaussian's raw outputs), then `search_sim.py assemble --gx DIR --gaussian-only` (keeps dirac's rows); with the reference engine's raw outputs, `--dirac DIR --xref DIR` re-assembles both (the docstring lists every input) |
 | article 09's numbers | `python3 tools/bench/article_charts.py` (the articles' `<!-- gen:... -->` blocks and figures) |
@@ -1118,7 +1118,7 @@ How each number is kept:
 
 ## History
 
-Each committed baseline, the change that moved it (its pull request subject, kept in [`bench-reference.json`](../hld/spec/bench-reference.json)), the build it was taken on, and Callgrind `Ir` per unit at four seats. Rows before #283 ran cargo's default release settings, not the release profile (fat link-time optimisation, one codegen unit): they are not comparable with the rows after it.
+Each committed baseline, the change that moved it (its pull request subject, kept in [`bench-reference.json`](../hld/spec/bench-reference.json)), the build it was taken on, and Callgrind `Ir` per unit at four seats. Rows before #283 ran cargo's default release settings, not the release profile (fat link-time optimisation, one codegen unit): they are not comparable with the rows after it. Rows of the measured profile (thin link-time optimisation, 16 codegen units) differ from release profile rows by a few percent from the build alone.
 
 <details>
 <summary>Full numbers: history, 7 rows</summary>
@@ -1135,9 +1135,9 @@ Each committed baseline, the change that moved it (its pull request subject, kep
 
 </details>
 
-The same on the release profile only, as a share of its first baseline (#283 = 100); lines in table order: `transition`, `search_mark`, `cast_resolve`.
+The same on the optimised builds only, as a share of the first such baseline (#283 = 100); lines in table order: `transition`, `search_mark`, `cast_resolve`.
 
-![Instructions per unit, first release-profile baseline = 100: transition now 35.8; search_mark now 39.8; cast_resolve now 51.4](img/instructions-per-unit-first-release-profile-baseline-100.svg)
+![Instructions per unit, first optimised baseline = 100: transition now 35.8; search_mark now 39.8; cast_resolve now 51.4](img/instructions-per-unit-first-optimised-baseline-100.svg)
 
 ## Moved since the previous baseline
 
@@ -1254,7 +1254,7 @@ in 30-minute jobs (the one exception to the 10-minute rule); no pull request is 
 run stops merging until a re-run on a newer main passes. A hand run of the full gate measures the gated
 rows too (`gh workflow run gate --ref main -f bench=true`).
 
-`bench-regress` measures every gated row under Callgrind (`Ir` only) on the release profile and fails when a
+`bench-regress` measures every gated row under Callgrind (`Ir` only) on the measured profile and fails when a
 row is more than its tolerance over the committed baseline (mode `enforce`, tolerance 2.0% on
 every row; the gated rows are the baseline's `gate.rows` and `tools/bench/gate-rows.json`: `transition@4`, `legal@4`, `cast_resolve@4`, `derive_dirty1@4`, `undo_1@4`, `search_mark@4`, `trigger_wipe@4`, `replace_choice@4`, `fork@4`, `blob@4`, `transition@8`, `legal@8`, `search_mark@8`, `derive_dirty1@8`, `real_cmdr_game@4`, `real_cmdr_whole@4`, `cmdr_mix@4`, `cmdr_tokens@4`, `search_tree_cmdr_s64@4`, `search_tree_cmdr_s100@4`, `search_tree_cmdr_s100_held8@4`, `search_tree_cmdr_s400@4`, `search_redeal_cmdr@4`, `search_tree_cmdr_s100_skip@4`, `search_tree_cmdr_s100_opp0@4`, `search_sim_cmdr_d8_mark@4`, `search_sim_cmdr_d8_fork@4`, `search_sim_cmdr_d32_mark@4`, `search_sim_cmdr_d32_fork@4`, `search_sim_cmdr_d48_mark@4`, `search_sim_cmdr_d48_fork@4`).
 It is one-sided: a row that got cheaper passes with no baseline edit.
