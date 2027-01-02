@@ -11,7 +11,7 @@
 //! whose target is the attacker (CR 608.2b), and a static ability.
 //! [`super::super::ability`] asks [`refused`] of every ability.
 
-use super::super::{args, kind, shape};
+use super::super::{args, kind, presented, shape};
 use super::Hooks;
 use crate::lower::Refusal;
 use crate::json::Value;
@@ -56,10 +56,7 @@ fn leaves(e: &Value) -> bool {
 
 /// Why the ability `a` cannot be compiled, if so.
 pub fn refused(a: &Value) -> Option<Refusal> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
+    let a = presented(a);
     // A static or replacement ability works only while its source is there; one it grants waits.
     let still = matches!(kind(a), Some("Static" | "Conditional" | "Replacement"));
     let a = args(a);

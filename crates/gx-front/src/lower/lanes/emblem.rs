@@ -17,7 +17,7 @@
 
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::{Refusal, kind, presented, shape};
 use gx_ir::ability::{Ability, Step, TriggerEvent};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{PlayerRef, PlayerSet};
@@ -102,10 +102,7 @@ fn emblem(a: &Value) -> Result<Effect, Refusal> {
 /// Whether `v` is a static, triggered, activated or replacement ability, through any
 /// presentation wrapper.
 fn is_one_of(v: &Value) -> bool {
-    let mut v = v;
-    while kind(v) == Some("WithPresentation") {
-        v = args(v).get("ability").unwrap_or(&Value::Null);
-    }
+    let v = presented(v);
     matches!(kind(v), Some("Static" | "Triggered" | "Activated" | "Replacement"))
 }
 

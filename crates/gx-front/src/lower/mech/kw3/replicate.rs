@@ -11,7 +11,7 @@
 //! never copy.
 
 use crate::json::Value;
-use crate::lower::{Refusal, args, kind, null};
+use crate::lower::{Refusal, args, kind, null, presented};
 use crate::toggle;
 use gx_ir::ability::Ability;
 use gx_ir::casting::Casting;
@@ -22,10 +22,7 @@ const REFUSED: &str = "engine:mechanic Replicate";
 /// The abilities a printed replicate ability `a` lowers to, or `None` when `a`
 /// is not one.
 pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
+    let a = presented(a);
     let x = args(a);
     if kind(a) != Some("Mechanic") || x.get("mechanic").and_then(Value::str) != Some("Replicate") {
         return None;

@@ -10,6 +10,7 @@
 
 use super::super::{Refusal, args, kind, null};
 use crate::json::Value;
+use crate::lower::presented;
 use crate::toggle;
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::change::{Amount, Change};
@@ -20,10 +21,7 @@ use gx_ir::filter::{Filter, ObjRef, ObjSet};
 /// The abilities a printed bushido ability `a` lowers to, or `None` when `a`
 /// is not one.
 pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
+    let a = presented(a);
     let x = args(a);
     if kind(a) != Some("Mechanic") || x.get("mechanic").and_then(Value::str) != Some("Bushido") {
         return None;

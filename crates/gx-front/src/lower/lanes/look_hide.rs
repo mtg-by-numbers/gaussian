@@ -22,7 +22,7 @@ use super::m1_thisway::body_map_with;
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::ability as lower_ability;
-use crate::lower::{args, empty, field, kind};
+use crate::lower::{args, empty, field, kind, presented};
 use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
 use gx_ir::filter::PlayerRef;
@@ -90,10 +90,7 @@ const OP: &str = "GxLookHide";
 
 /// Whether `a` (under any presentation wrapper) is an activated ability.
 fn activated(a: &Value) -> bool {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = field(args(a), "ability");
-    }
+    let a = presented(a);
     kind(a) == Some("Activated")
 }
 

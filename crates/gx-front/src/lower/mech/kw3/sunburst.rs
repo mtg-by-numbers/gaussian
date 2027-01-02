@@ -7,7 +7,7 @@
 //! ability (702.44c) refuses `engine:mechanic Sunburst`.
 
 use crate::json::Value;
-use crate::lower::{Refusal, args, kind, null};
+use crate::lower::{Refusal, args, kind, null, presented};
 use crate::toggle;
 use gx_ir::ability::Ability;
 use gx_ir::arith::Expr;
@@ -19,10 +19,7 @@ use gx_ir::value::Value as Num;
 /// The entry a printed sunburst ability `a` of a face with `types` lowers to, or
 /// `None` when `a` is not one.
 pub fn abilities(a: &Value, types: &[CardType]) -> Option<Result<Vec<Ability>, Refusal>> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
+    let a = presented(a);
     let x = args(a);
     if kind(a) != Some("Mechanic") || x.get("mechanic").and_then(Value::str) != Some("Sunburst") {
         return None;

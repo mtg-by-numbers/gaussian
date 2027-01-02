@@ -14,6 +14,7 @@
 
 use super::super::{Refusal, args, kind, null};
 use crate::json::Value;
+use crate::lower::presented;
 use crate::toggle;
 use gx_ir::ability::Ability;
 use gx_ir::casting::Casting;
@@ -24,10 +25,7 @@ pub const NAME: &str = "Buyback";
 /// The abilities a printed buyback ability `a` lowers to, or `None` when `a`
 /// is not one.
 pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
+    let a = presented(a);
     let x = args(a);
     if kind(a) != Some("Mechanic") || x.get("mechanic").and_then(Value::str) != Some(NAME) {
         return None;

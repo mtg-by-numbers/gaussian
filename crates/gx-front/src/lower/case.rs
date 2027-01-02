@@ -14,7 +14,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Refusal, args, flow, kind, push_ability, shape};
+use super::{Refusal, args, flow, kind, presented, push_ability, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, Step, TriggerEvent};
 use gx_ir::card::Card;
@@ -34,10 +34,8 @@ pub struct CaseMarks {
 
 /// The `Mystery` node's `args` if `a` (through any `WithPresentation`
 /// wrapper) is one.
-fn unwrap_mystery(mut a: &Value) -> Option<&Value> {
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
+fn unwrap_mystery(a: &Value) -> Option<&Value> {
+    let a = presented(a);
     (kind(a) == Some("Mystery")).then(|| args(a))
 }
 

@@ -18,6 +18,7 @@
 
 use super::super::{Refusal, args, kind, null};
 use crate::json::Value;
+use crate::lower::presented;
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::casting::Casting;
 use gx_ir::effect::{Body, Effect};
@@ -37,10 +38,7 @@ pub fn abilities(
     count: Num,
     except: CopyExcept,
 ) -> Option<Result<Vec<Ability>, Refusal>> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
+    let a = presented(a);
     let x = args(a);
     if kind(a) != Some("Mechanic") || x.get("mechanic").and_then(Value::str) != Some(keyword) {
         return None;

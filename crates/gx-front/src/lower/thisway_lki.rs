@@ -5,7 +5,7 @@ use std::cell::RefCell;
 
 use crate::json::Value;
 use crate::lower::lanes::m1_thisway::{EFFECT, Swap, atoms, body_arm, map_node, resolve, with};
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::{Refusal, args, kind, presented, shape};
 
 pub(crate) const BEFORE: &str = "before";
 
@@ -21,10 +21,7 @@ impl Drop for Guard {
 }
 
 pub(crate) fn with_targets<T>(a: &Value, f: impl FnOnce() -> T) -> T {
-    let mut cur = a;
-    while kind(cur) == Some("WithPresentation") {
-        cur = args(cur).get("ability").unwrap_or(&Value::Null);
-    }
+    let cur = presented(a);
     let ts = args(cur).get("announcement").and_then(|n| n.get("targets"));
     let _g = Guard(TARGETS.with(|c| c.replace(ts.and_then(Value::arr).unwrap_or(&[]).to_vec())));
     f()

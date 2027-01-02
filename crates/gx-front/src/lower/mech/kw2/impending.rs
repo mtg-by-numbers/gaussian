@@ -9,6 +9,7 @@
 
 use super::super::{Refusal, args, kind, null};
 use crate::json::Value;
+use crate::lower::presented;
 use gx_ir::ability::{Ability, Step, TriggerEvent};
 use gx_ir::casting::AltCost;
 use gx_ir::cda::{Cda, CdaChange};
@@ -28,10 +29,7 @@ pub const NAME: &str = "Impending";
 /// non-positive amount, or a non-null filter refuses `engine:mechanic Impending`
 /// or that family's name.
 pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
+    let a = presented(a);
     let x = args(a);
     if kind(a) != Some("Mechanic") || x.get("mechanic").and_then(Value::str) != Some(NAME) {
         return None;
