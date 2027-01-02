@@ -764,6 +764,22 @@ pub(super) struct Projected {
     pub(super) counted: bool,
 }
 
+impl Projected {
+    /// What `ent` has come to be; `lost`: it has no abilities.
+    const fn of(ent: &Prospective, lost: bool) -> Self {
+        Self {
+            types: ent.types,
+            subtypes: ent.subtypes,
+            changeling: ent.changeling && !lost,
+            sig: ent.sig,
+            power: ent.power,
+            toughness: ent.toughness,
+            mana_value: ent.mana_value,
+            counted: ent.counted.get(),
+        }
+    }
+}
+
 /// The entering permanent in slot `si` under `ZoneMove` `ev` as it would exist
 /// on the battlefield after the existing Layer 2..=6 continuous effects, and
 /// whether a layer-6 `RemoveAll` applies to it (CR 614.12, 701.7b, 613.1).
@@ -916,15 +932,5 @@ pub(super) fn project_in<G: EmitStore + Source + ?Sized>(
             }
         }
     }
-    let projected = Projected {
-        types: ent.types,
-        subtypes: ent.subtypes,
-        changeling: ent.changeling && !lost,
-        sig: ent.sig,
-        power: ent.power,
-        toughness: ent.toughness,
-        mana_value: ent.mana_value,
-        counted: ent.counted.get(),
-    };
-    Some((projected, lost))
+    Some((Projected::of(&ent, lost), lost))
 }
