@@ -195,6 +195,14 @@ fn selected_unbound(a: &Value, many: bool) -> bool {
     !many && field(a, "what").str() == Some("Selected") && field(a, "by").is_null()
 }
 
+impl<'a> Reads<'a> {
+    /// One pick of `count` out of `from`, read as `r`, `prepared` or not, and kept by `id`.
+    fn plain((r, prepared): (i64, bool), id: i64, from: &'a Value, count: &Value) -> Self {
+        let many = many(count);
+        Self { r, prepared, id, from, many, also: &[], enters: false, shown: None, each: None, piles: None, votes: false, share: Share::Apart }
+    }
+}
+
 impl Reads<'_> {
     /// The results of every pick kept in the one set.
     fn all(&self) -> Vec<i64> {
@@ -217,12 +225,11 @@ impl Reads<'_> {
             let set = node(KEPT_SET, Value::Int(id));
             Some(if of_cards(self.from) { with(&set, CARDS, Value::Bool(true)) } else { set })
         };
-        let mine = args(v).int() == Some(self.r);
+        // What the players of a loop each put a counter on is what they picked.
+        let mine = args(v).int() == Some(self.r) && (kind(v) != Some("Affected") || self.each.is_some());
         match kind(v)? {
             "Prepared" if self.prepared && mine => at(self.id),
-            "Selected" if !self.prepared && mine => at(self.id),
-            // What the players of a loop each put a counter on is what they picked.
-            "Affected" if !self.prepared && self.each.is_some() && mine => at(self.id),
+            "Selected" | "Affected" if !self.prepared && mine => at(self.id),
             "Unselected" if !self.prepared && mine => at(self.id + IDS),
             "One" if self.result(args(v)) => at(self.id),
             // What a permission to play the pick calls it (`player_rule::named`; CR 601.3).
@@ -1477,20 +1484,8 @@ fn picked_counters(
         if n >= IDS - STEPS - PLACED - 1 {
             return Some((1 + rest.len(), Err(shape("pick read"))));
         }
-        let reads = Reads {
-            r,
-            prepared: false,
-            id: i64::from(KEPT) + STEPS + PLACED + n,
-            from: args(on),
-            many: many(field(sel, "count")),
-            also: &[],
-            enters: false,
-            shown: None,
-            each,
-            piles: None,
-            votes: false,
-            share: Share::Apart,
-        };
+        let id = i64::from(KEPT) + STEPS + PLACED + n;
+        let reads = Reads { each, ..Reads::plain((r, false), id, args(on), field(sel, "count")) };
         let since = crate::fields::mark();
         let out = picked(
             field(sel, "player"),
@@ -1541,20 +1536,8 @@ fn acted_on(
     if n >= IDS - STEPS - PLACED - 1 {
         return Some(Err(shape("pick read")));
     }
-    let reads = Reads {
-        r: 0,
-        prepared: true,
-        id: i64::from(KEPT) + STEPS + PLACED + n,
-        from,
-        many: many(count),
-        also: &[],
-        enters: false,
-        shown: None,
-        each: None,
-        piles: None,
-        votes: false,
-        share: Share::Apart,
-    };
+    let id = i64::from(KEPT) + STEPS + PLACED + n;
+    let reads = Reads::plain((0, true), id, from, count);
     let since = crate::fields::mark();
     let out = picked(by, (count, false, None), (reads, Vec::new()), &after, at);
     if out.is_ok() {
@@ -1648,20 +1631,9 @@ fn steps_from(
         _ => return Err(format!("SelectionChooser::{}", chooser.str().unwrap_or("?"))),
     };
     // Each step's own picks are marked in the steps after it and the action.
-    let mut reads = Reads {
-        r: field(step, "binding").int().ok_or_else(|| shape("pick read"))?,
-        prepared: true,
-        id: i64::from(KEPT) + STEPS + i,
-        from: field(step, "objects"),
-        many: many(field(step, "count")),
-        also: &[],
-        enters: false,
-        shown: None,
-        each: None,
-        piles: None,
-        votes: false,
-        share: Share::Apart,
-    };
+    let r = field(step, "binding").int().ok_or_else(|| shape("pick read"))?;
+    let id = i64::from(KEPT) + STEPS + i;
+    let mut reads = Reads::plain((r, true), id, field(step, "objects"), field(step, "count"));
     if !later.is_empty() {
         return Err(shape("pick in several steps"));
     }

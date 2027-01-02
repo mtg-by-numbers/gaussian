@@ -256,6 +256,34 @@ fn plain_part(r: &Rule) -> Option<EffectPart> {
     crate::rule::effect_op(r).map(|op| EffectPart::new(op, false))
 }
 
+/// The check of the creatures that effect `x` keeps from attacking its controller (CR 508.1c, 611.2c): each that it
+/// names, whoever controls it then, or whose are in the record, or everyone's, read as attackers are declared;
+/// every other word about them refuses.
+fn attack_ban(
+    x: &Continuous,
+    r: &Rule,
+    st: &Subtypes,
+    from_regs: &mut bool,
+) -> Result<Check, Refusal> {
+    if x.each_has_a_record() {
+        // Wrong compile (scenario mutant `NamedBanOnEveryone`, CR 611.2c): all creatures are barred.
+        let scope = match crate::toggle::on("named-ban-on-everyone") {
+            true => CheckScope::AllCreatures,
+            false => CheckScope::SelfOnly,
+        };
+        let check = crate::combat::attack_where_effect(r, st)?;
+        return Ok(Check { scope, ..check });
+    }
+    match banned(x) {
+        Some(Some(s)) => crate::combat::attack_where_live(r, s, st),
+        Some(None) => {
+            *from_regs = true;
+            crate::combat::attack_where_effect(r, st)
+        }
+        None => Err(unbuilt_part(r)),
+    }
+}
+
 /// The part of effect `x` for its rule `r` (CR 611.2c).
 pub(super) fn rule_part(x: &Continuous, r: &Rule, st: &Subtypes) -> Result<EffectPart, Refusal> {
     if let Some(p) = plain_part(r) {
@@ -296,24 +324,7 @@ pub(super) fn rule_part(x: &Continuous, r: &Rule, st: &Subtypes) -> Result<Effec
         Rule::BlockedBy(by) => blocked_by_check(r, by, &x.on, st, &mut from_regs)?,
         Rule::BlockExtra(n) => crate::combat::block_extra_effect(*n),
         Rule::CantBeTargeted(by) => bars_target(by, x, one, st)?,
-        // Whose creatures is in the record, or everyone's, read as attackers are declared, as they are then (CR
-        // 611.2c, 508.1c); every other word about them refuses.
-        Rule::CantAttackYou { owner: false, .. } if let Some(whose) = banned(x) => {
-            from_regs = whose.is_none();
-            whose.map_or_else(
-                || crate::combat::attack_where_effect(r, st),
-                |s| crate::combat::attack_where_live(r, s, st),
-            )?
-        }
-        // CR 508.1c, 611.2c: a creature that is named, whoever controls it as attackers are declared.
-        Rule::CantAttackYou { owner: false, .. } if one => Check {
-            // Wrong compile (scenario mutant `NamedBanOnEveryone`, CR 611.2c): all creatures are barred.
-            scope: match crate::toggle::on("named-ban-on-everyone") {
-                true => CheckScope::AllCreatures,
-                false => CheckScope::SelfOnly,
-            },
-            ..crate::combat::attack_where_effect(r, st)?
-        },
+        Rule::CantAttackYou { owner: false, .. } => attack_ban(x, r, st, &mut from_regs)?,
         Rule::NoCombatDamage => crate::combat::no_combat_damage(),
         Rule::OnlyTheseAttack => these_alone(x)?,
         Rule::AssignAsUnblocked { may } => {
