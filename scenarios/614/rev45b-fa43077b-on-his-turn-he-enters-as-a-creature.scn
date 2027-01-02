@@ -11,6 +11,7 @@ source cr-rule 614.12
 seats 4
 format commander
 tag static entry turn loyalty oracle multiplayer
+engine-only "the entry of the permanent itself is under test, on a turn no cast of it is allowed"
 def "Stand-in fa43077b" oracle fa43077b-5d8b-4fb1-8dda-2a9185e6715e
 def "Stand-in Warden" oracle 4bba3663-7f3c-4589-88aa-cf0bfe36b171
 def "Stand-in Bard" oracle 4fca09ac-8134-43d9-a84b-686db5e2bf69
