@@ -186,8 +186,10 @@ impl Active {
             let r = cx.g.regions();
             let (patches, patches_free) = (&*r.patches, &*r.patches_free);
             let bf = zone::battlefield(r.n);
+            // Whether any object is given an ability at all: asked once, not of each permanent.
+            let given = chars::granted_high_water(v.chars_spill) != 0;
             for &si in zone::segment(r.order, r.zones, r.index, bf) {
-                out.push_slot(prog, &v, copies, r.slots, si);
+                out.push_slot(prog, &v, (copies, given), r.slots, si);
             }
             if gx_state::event::emit::patch::any_part(patches_free) {
                 for &si in zone::segment(r.order, r.zones, r.index, bf) {
@@ -209,20 +211,23 @@ impl Active {
         &mut self,
         prog: &dyn Program,
         v: &gx_view::derive::View<'_>,
-        copies: bool,
+        (copies, given): (bool, bool),
         slots: &[gx_state::store::d01_store_identity_zones::Slot],
         si: u16,
     ) {
         if let Some(own) = source_row(prog, v, copies, slots, si) {
             self.push_list(own);
         }
-        self.push_granted_limits(prog, v, slots, si);
+        // Most permanents are given nothing: the two fields that say so are read alone.
+        if given && chars::grants_at(v.chars, usize::from(si)).1 != 0 {
+            self.push_granted_limits(prog, v, slots, si);
+        }
     }
 
     /// Adds the blocker limits a granted static ability carrying a marker part
     /// gives the permanent in slot `si` (CR 509.1b, 613.1f): they stand or fall
     /// with the grant in its chain, which "loses all abilities" before or after
-    /// them keeps apart (CR 613.7).
+    /// them keeps apart (CR 613.7). The caller has asked that the permanent is given something.
     #[cold]
     #[inline(never)]
     fn push_granted_limits(
@@ -235,9 +240,6 @@ impl Active {
         if gx_state::mutant::on("granted-block-limit-ignored") {
             return;
         }
-        if chars::granted_high_water(v.chars_spill) == 0 {
-            return;
-        }
         let Some(s) = slots.get(usize::from(si)) else {
             return;
         };
@@ -247,9 +249,6 @@ impl Active {
         let Some(e) = chars::get(v, usize::from(si)) else {
             return;
         };
-        if e.granted == 0 {
-            return;
-        }
         let attached = store::resolve(slots, ObjRef::from_u32(s.attached)).unwrap_or(u16::MAX);
         for r in chars::granted_routines(v.chars_spill, e.spill, e.granted) {
             let Some(gs) = prog.granted_static(r) else {
