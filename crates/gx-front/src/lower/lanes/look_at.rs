@@ -13,7 +13,7 @@
 
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::filter::{number, player_ref, set};
+use crate::lower::filter::{number, player_ref, set, zone_owner};
 use crate::lower::{args, field, kind};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, Zone};
@@ -30,25 +30,9 @@ pub const HOOKS: Hooks = Hooks {
 };
 
 /// The one player whose `zone` the plain card set `v` is (any card, no other filter), if the text names
-/// them ([`owner_of`]).
+/// them ([`zone_owner`]).
 fn zone_of(v: &Value, zone: &str) -> Option<PlayerRef> {
-    player_ref(owner_of(v, zone)?).ok()
-}
-
-/// The words for the one player whose `zone` the plain card set `v` is (any card, no other filter): a
-/// player the text names, or a choice of one of a set.
-pub(in crate::lower) fn owner_of<'v>(v: &'v Value, zone: &str) -> Option<&'v Value> {
-    let a = (kind(v) == Some("Zone")).then(|| args(v))?;
-    if !matches!(field(a, "kind").str(), Some("Card" | "Any"))
-        || kind(field(a, "filter")) != Some("Any")
-    {
-        return None;
-    }
-    let p = field(a, "scope")
-        .get("Players")
-        .filter(|p| field(p, "zone").str() == Some(zone))?;
-    let one = field(p, "players");
-    (kind(one) == Some("One")).then(|| args(one))
+    player_ref(zone_owner(v, zone)?).ok()
 }
 
 /// `LookAt` as an effect; `None` for any other operation, looker, filter, zone or take, which

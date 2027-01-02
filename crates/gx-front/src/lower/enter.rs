@@ -898,7 +898,7 @@ fn look(a: &Value, e: &mut Entry) -> Result<(), Refusal> {
     let you = a.get("player").and_then(kind) == Some("AbilityController");
     let opponent = a
         .get("objects")
-        .and_then(|o| super::lanes::look_at::owner_of(o, "Hand"))
+        .and_then(|o| filter::zone_owner(o, "Hand"))
         .filter(|one| kind(one) == Some("OneOf"))
         .and_then(|one| filter::player_set(args(one)).ok())
         == Some(PlayerSet::Opponents(PlayerRef::You));

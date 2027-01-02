@@ -8,7 +8,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Refusal, args, kind, shape};
+use super::{Refusal, args, field, kind, shape};
 use crate::json::Value;
 use core::cell::Cell;
 use gx_ir::filter::{
@@ -453,6 +453,22 @@ pub fn player_set_list(v: &Value, out: &mut Vec<PlayerSet>) -> Result<(), Refusa
         out.push(PlayerSet::All);
     }
     Ok(())
+}
+
+/// The words for the one player whose `zone` the plain card set `v` is (any card, no other filter): a
+/// player the text names, or a choice of one of a set.
+pub(super) fn zone_owner<'v>(v: &'v Value, zone: &str) -> Option<&'v Value> {
+    let a = (kind(v) == Some("Zone")).then(|| args(v))?;
+    if !matches!(field(a, "kind").str(), Some("Card" | "Any"))
+        || kind(field(a, "filter")) != Some("Any")
+    {
+        return None;
+    }
+    let p = field(a, "scope")
+        .get("Players")
+        .filter(|p| field(p, "zone").str() == Some(zone))?;
+    let one = field(p, "players");
+    (kind(one) == Some("One")).then(|| args(one))
 }
 
 /// A `PlayerSet`.
