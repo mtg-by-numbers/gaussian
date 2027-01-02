@@ -2094,7 +2094,8 @@ The rule map rows stay in the 701 rules docs; this table only names the ops.
 | 701.38 | vote | a `FOR_EACH_SEAT` from the controller whose choices add to one bound number a word ([Planned ops](#planned-ops)) |
 | 701.59, 701.67 | collect evidence, waterbend | `PAY_COST` cost legs ([05](05-cast-resolve.md)) |
 | 701.51, 701.52 | open an Attraction, roll to visit | `OPEN_ATTRACTION`, then `PUT_ONTO_BATTLEFIELD`; `ROLL`, then the act of a roll to visit |
-| 701.31, 701.32, 701.33, 701.45 | planeswalk, set in motion, abandon, assemble | deferred blocks 0xD8 to 0xEF |
+| 701.31 | planeswalk, chaos ensues, roll the planar die | no op: no game is a Planechase game, so each lowers to no effect, a "you may" of nothing else is not asked, and a replacement of one is no ability (`gx-front::lower::keyword_act::planechase`) |
+| 701.32, 701.33, 701.45 | set in motion, abandon, assemble | deferred blocks 0xD8 to 0xEF |
 
 </details>
 

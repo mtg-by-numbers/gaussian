@@ -425,16 +425,12 @@ fn one_form(v: &Value) -> Value {
 
 /// Credits the cards of each permission of `v`, which the one form names another way.
 fn credit(v: &Value) {
-    if kind(v) == Some("CreateContinuousEffect") && several(args(v)) {
+    if kind(v) == Some("CreateContinuousEffect")
+        && (several(args(v)) || as_permission(args(v)).is_some())
+    {
         fields::consume(
             v,
-            "CR 611.2a: each permission is lowered as an effect of its own",
-        );
-    }
-    if kind(v) == Some("CreateContinuousEffect") && as_permission(args(v)).is_some() {
-        fields::consume(
-            v,
-            "CR 601.3: one play of the cards is lowered as a permission for one of them",
+            "CR 601.3, 611.2a: each permission, or one play of the cards, is lowered as an effect of its own",
         );
     }
     let cards = v.get("PlayPermission").and_then(|p| p.get("cards"));
