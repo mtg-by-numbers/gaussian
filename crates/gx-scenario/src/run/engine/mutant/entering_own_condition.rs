@@ -21,6 +21,9 @@ group! {
     EntryOwnCountersAlwaysFirst,
     /// The permanent that enters counts itself, or its own entry, for its condition (wrong, CR 614.12).
     EnteringOwnConditionCountsItself,
+    /// Its own effects on its types apply after those of all others, also of those that depend on
+    /// them (wrong, CR 613.8a, 614.12).
+    EnteringOwnTypesComeLast,
     /// A static of a permanent already there is read without its condition as another enters
     /// (wrong, CR 614.12, 611.3a).
     EnteringMeetsAStaticWithoutItsCondition,
@@ -51,6 +54,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::EnteringOwnConditionCountsItself,
         "entering-own-condition-counts-itself",
     ),
+    (M::EnteringOwnTypesComeLast, "entering-own-types-come-last"),
     (
         M::EnteringMeetsAStaticWithoutItsCondition,
         "entering-meets-a-static-without-its-condition",
@@ -115,6 +119,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::EnteringOwnTypesComeLast,
+        &["614.12"],
+        &[
+            "stand-in-fa43077b-gets-a-type-others-give-creatures-before-a-grant-for-that-type",
+            "stand-in-813c19f5-gets-a-type-others-give-creatures-before-a-grant-for-that-type",
+            "stand-in-813c19f5-is-an-artifact-by-what-others-make-of-creatures-and-enters-tapped",
+            "stand-in-4fdbbec2-is-no-creature-and-so-no-artifact-by-what-others-make-of-creatures",
+        ],
+    ),
+    (
         M::EnteringMeetsAStaticWithoutItsCondition,
         &["614.12"],
         &[
@@ -140,6 +154,10 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::EnteringOwnConditionCountsItself,
         "gx-view::chars::scope::entered",
+    ),
+    (
+        M::EnteringOwnTypesComeLast,
+        "gx-core::act::entering::remove_all",
     ),
     (
         M::EnteringMeetsAStaticWithoutItsCondition,

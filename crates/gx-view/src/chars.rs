@@ -121,6 +121,7 @@ pub use copy::{
     same_faces_token, single_faced_token, two_faced, values_patched,
 };
 pub(crate) use copy::{SETS_COLOUR, SETS_CREATURE_TYPES, SETS_SIZE, defines, defines_below};
+pub use dep::{MAX_GROUPS, depends, pick};
 pub(crate) use dep::{
     filters_by_controller as dep_filters_by_controller, reads_colours as dep_reads_colours,
     reads_control_source as dep_reads_control_source, reads_keywords as dep_reads_keywords,
