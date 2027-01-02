@@ -892,7 +892,7 @@ fn looped(p: &Producer<'_>, read: &Value) -> Result<&'static str, Refusal> {
 }
 
 /// The tests of a filter that all hold.
-fn tests(f: &Value) -> &[Value] {
+pub(in crate::lower) fn tests(f: &Value) -> &[Value] {
     match kind(f) {
         Some("AllOf") => args(f).arr().unwrap_or(&[]),
         _ => std::slice::from_ref(f),

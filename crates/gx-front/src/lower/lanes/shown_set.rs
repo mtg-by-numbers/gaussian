@@ -265,6 +265,13 @@ struct Source {
     hand: Option<Value>,
 }
 
+impl Source {
+    /// The source with this result and operation, and nothing more said of it.
+    fn of(result: i64, operation: Value) -> Self {
+        Self { result, operation, player: None, top_of: None, choose_looker: None, direct: None, hand: None }
+    }
+}
+
 /// The one player of `v`, a player set.
 fn one(v: &Value) -> Option<Value> {
     (kind(v) == Some("One")).then(|| args(v).clone())
@@ -299,13 +306,8 @@ fn source(ins: &[Value], j: usize) -> Option<Source> {
             ("count", field(a, "count").clone()),
         ]);
         return Some(Source {
-            result,
-            operation: node(MATCHING, members),
             player: Some(library),
-            top_of: None,
-            choose_looker: None,
-            direct: None,
-            hand: None,
+            ..Source::of(result, node(MATCHING, members))
         });
     }
     if let Some((result, a)) = operation(v, "RevealFromHand") {
@@ -322,13 +324,8 @@ fn source(ins: &[Value], j: usize) -> Option<Source> {
             ("random", Value::Bool(random)),
         ]);
         return Some(Source {
-            result,
-            operation: node(AT_RANDOM, members),
             player: Some(player),
-            top_of: None,
-            choose_looker: None,
-            direct: None,
-            hand: None,
+            ..Source::of(result, node(AT_RANDOM, members))
         });
     }
     // A look that a chain reader reads whole keeps its fold.
@@ -364,23 +361,15 @@ fn reveal_source(ins: &[Value], j: usize, result: i64, set: &Value) -> Option<So
             return None;
         }
         return Some(Source {
-            result,
-            operation: node(HAND, obj(&[("objects", set.clone())])),
             player: Some(who.clone()),
-            top_of: None,
-            choose_looker: None,
-            direct: None,
             hand: Some(who),
+            ..Source::of(result, node(HAND, obj(&[("objects", set.clone())])))
         });
     }
     let tops = |players: &Value, n: Value| Source {
-        result,
         top_of: (kind(&n) == Some("Constant") && args(&n).int() == Some(1)).then(|| players.clone()),
-        operation: node(TOPS, obj(&[("players", players.clone()), ("count", n)])),
         player: one(players),
-        choose_looker: None,
-        direct: None,
-        hand: None,
+        ..Source::of(result, node(TOPS, obj(&[("players", players.clone()), ("count", n)])))
     };
     match kind(set)? {
         "LibraryTops" => Some(tops(args(set), node("Constant", Value::Int(1)))),
@@ -395,13 +384,8 @@ fn reveal_source(ins: &[Value], j: usize, result: i64, set: &Value) -> Option<So
         // CR 701.20a: a reveal of a known set (a target, a face-down permanent) shows those
         // objects themselves; "it" is the one revealed.
         _ if kind(set) != Some("Zone") && reads(&Value::Arr(ins[j + 1..].to_vec()), result) => Some(Source {
-            result,
-            operation: node(DIRECT, obj(&[("objects", set.clone())])),
-            player: None,
-            top_of: None,
-            choose_looker: None,
             direct: Some(set.clone()),
-            hand: None,
+            ..Source::of(result, node(DIRECT, obj(&[("objects", set.clone())])))
         }),
         _ => None,
     }
@@ -432,16 +416,9 @@ fn look_source(ins: &[Value], j: usize, result: i64, a: &Value) -> Option<Source
         looker.clone()
     };
     taken.then(|| Source {
-        result,
-        operation: node(
-            LOOK,
-            obj(&[("by", by), ("whose", whose.clone()), ("count", count)]),
-        ),
-        player: Some(whose),
-        top_of: None,
+        player: Some(whose.clone()),
         choose_looker: one_opp.then(|| looker.clone()),
-        direct: None,
-        hand: None,
+        ..Source::of(result, node(LOOK, obj(&[("by", by), ("whose", whose), ("count", count)])))
     })
 }
 
@@ -990,9 +967,7 @@ fn tests(v: &Value, c: &Ctx<'_>, held: bool) -> Option<Vec<Value>> {
         "Zone" => {
             let (who, zone) = scope_of(v)?;
             let theirs = c.src.top_of.as_ref() == Some(who) || one(who).is_some_and(|p| c.src.player.as_ref() == Some(&p));
-            let f = field(a, "filter");
-            let parts = if kind(f) == Some("AllOf") { args(f).arr()? } else { std::slice::from_ref(f) };
-            let (sets, mut all): (Vec<_>, Vec<_>) = parts.iter().cloned().partition(|x| kind(x) == Some("InSet"));
+            let (sets, mut all): (Vec<_>, Vec<_>) = results::tests(field(a, "filter")).iter().cloned().partition(|x| kind(x) == Some("InSet"));
             let [set] = &sets[..] else { return None };
             if !theirs || zone != "Library" || field(a, "kind").str() != Some("Card") || !names(args(set), c.src.result) {
                 return None;
