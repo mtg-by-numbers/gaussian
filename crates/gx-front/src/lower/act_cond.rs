@@ -77,6 +77,7 @@ pub(super) fn activators_own(c: &ActCond) -> bool {
                 | ActCond::Watched { .. }
                 | ActCond::TotalPower { .. }
                 | ActCond::DifferentPowers { .. }
+                | ActCond::CountersAmong { .. }
                 | ActCond::YardWhere { .. }
                 | ActCond::YardTypes { .. }
                 | ActCond::Opponent(_)
@@ -275,8 +276,17 @@ fn compare(left: Num, cmp: Cmp, v: i32) -> Result<ActCond, Refusal> {
             filter: yours(set)?,
         },
         Expr::Add(Num::Count(a), Num::Count(b)) => both_zones(*a, *b, n()?)?,
-        _ => return Err(refuse()),
+        e => counters(e, n()?)?,
     })
+}
+
+/// At least `n` counters of a kind among permanents of the activator (CR 122.1).
+fn counters(e: Expr, n: u8) -> Result<ActCond, Refusal> {
+    let Expr::CountersIn(Some(kind), set) = e else {
+        return Err(refuse());
+    };
+    let filter = yours(set)?;
+    Ok(ActCond::CountersAmong { kind, n, filter })
 }
 
 /// The cards of the activator's own hand or graveyard `set` counts: its zone and filter.

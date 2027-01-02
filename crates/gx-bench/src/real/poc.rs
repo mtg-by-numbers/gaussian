@@ -207,6 +207,7 @@ pub(super) fn poc_shape(c: &Card) -> bool {
             | IrAbility::Casting(_)
             | IrAbility::Prototype { .. }
             | IrAbility::CantBeCountered(_)
+            | IrAbility::CantBeCopied
             | IrAbility::Anchored { .. }
             | IrAbility::ColourIndicator(_)
             | IrAbility::CounterBand(_)

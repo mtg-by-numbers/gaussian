@@ -221,7 +221,7 @@ pub fn refusal(v: &Value) -> Refusal {
 }
 
 /// Whether `f`, or a filter it combines, is one `is` names.
-fn reads(f: &Filter, is: &dyn Fn(&Filter) -> bool) -> bool {
+pub(crate) fn reads(f: &Filter, is: &dyn Fn(&Filter) -> bool) -> bool {
     match f {
         Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(|x| reads(x, is)),
         Filter::Not(b) => reads(b, is),

@@ -52,7 +52,7 @@ fn sacrifice_them() -> Effect {
         number: None,
         first: false,
         waits: None,
-        combat: false,
+        until: None,
     }))
 }
 

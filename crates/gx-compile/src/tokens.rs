@@ -341,6 +341,7 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
             | Ability::Casting(_)
             | Ability::Prototype { .. }
             | Ability::CantBeCountered(_)
+            | Ability::CantBeCopied
             // SEAM-LAY-1 (seam 12-04): refused by `crate::layout::pending`.
             | Ability::ColourIndicator(_)
             | Ability::CounterBand(_)

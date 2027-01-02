@@ -1,0 +1,49 @@
+# CR 605.3b, 107.1b: a real land that counts the creatures of a chosen type may be tapped when there are
+# none: its cost is paid and it adds nothing. No spell is listed for that mana.
+scenario a-real-land-that-counts-a-chosen-type-nobody-has-adds-no-mana
+cites 605.3b
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle mana creature-type chosen multiplayer
+def "City" oracle da3b17a2-e1e1-44e9-b9b1-ae54a92037db
+def "Bare Waste" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Small Goblin" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+def "Green Trio" oracle 0ee14128-3bec-4b65-8ee4-619337d4ed45
+
+[setup]
+card p1 hand "City" as @city
+card p1 battlefield "Bare Waste" as @w1
+card p1 battlefield "Bare Waste" as @w2
+card p1 battlefield "Small Goblin" x 3
+card p1 hand "Green Trio" as @trio
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @city
+p1 choose Merfolk
+
+[expect]
+not-castable @trio
+
+[actions]
+p1 activate @w1
+p1 activate @w2
+
+[expect]
+pool p1 2
+offered activate @city 5
+
+[actions]
+p1 activate @city ability 5
+
+[expect]
+stack 0
+tapped @city
+pool p1 0
+not-castable @trio

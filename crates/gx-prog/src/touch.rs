@@ -195,6 +195,7 @@ impl Leg {
                     .and(Touch::at(exile))
                     .and(Touch::of_chars(cf::CHARS_COLORS))
             }
+            _ if legs::adds_loyalty(self) => count.and(Touch::of(f::COUNTERS)),
             legs::REQUIRES_POWERS if has(legs::DIFF_NAMES | legs::DIFF_COLOURS) => count,
             legs::REQUIRES_POWERS | legs::REQUIRES_POWER_SUM => {
                 count.and(Touch::of_chars(cf::CHARS_PT))

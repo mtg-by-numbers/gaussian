@@ -141,13 +141,18 @@ impl Exec<'_> {
         self.stage_patch(g, &body, pc)
     }
 
-    /// The original named by `raw` ([`original`]).
+    /// The original named by `raw` ([`original`]), `None` for a spell that can't be copied (CR 101.2, 707.10): the
+    /// one place that asks, for every op that copies a stack object.
     pub(super) fn copy_original<G: EmitStore + ?Sized>(
         &self,
         g: &mut G,
         raw: Option<u32>,
     ) -> Option<CopyOriginal> {
-        original(g, self.group, raw?)
+        let orig = original(g, self.group, raw?)?;
+        let (card, face, source) = orig.face(g)?;
+        let barred = source == 0 && self.work.derive.prog.cant_be_copied(card, face);
+        // Engine point (CR 101.2): wrong, it is copied all the same.
+        (!barred || gx_state::mutant::on("cant-be-copied-ignored")).then_some(orig)
     }
 }
 

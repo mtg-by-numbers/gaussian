@@ -162,6 +162,16 @@ pub enum ActCond {
         /// What each counted permanent must be.
         filter: Filter,
     },
+    /// The activator's permanents passing `filter` have at least `n` counters of a kind among them
+    /// (CR 602.5b, 122.1). `filter` names neither a controller nor a zone.
+    CountersAmong {
+        /// The kind of counter.
+        kind: crate::effect::Counter,
+        /// How many of them together.
+        n: u8,
+        /// What each permanent must be.
+        filter: Filter,
+    },
     /// The activator's graveyard holds at least `n` cards passing `filter`
     /// (CR 602.5b, 404.1). `filter` names neither an owner nor a zone.
     YardWhere {
@@ -879,6 +889,9 @@ pub enum Ability {
     /// by the `COUNTER` op; with a condition, only while it holds, asked as something would counter
     /// the spell (CR 611.3a).
     CantBeCountered(Option<Box<crate::flow::Cond>>),
+    /// The spell can't be copied (CR 101.2, 707.10): a static ability of the card on the stack, read by every
+    /// op that copies a stack object.
+    CantBeCopied,
     /// An ability preceded by anchor word `word`: it functions only while its
     /// object's word choice is `word` (CR 607.2m, 614.12b). The index counts
     /// the words of the face's [`Choose::Word`] from 0.
@@ -982,8 +995,13 @@ pub struct DelayedTrigger {
     /// The one turn it waits for, where that is not the turn it is made in (CR 603.7a, 603.7b): with
     /// `once` and `next`, and with no number kept.
     pub waits: Option<Waits>,
-    /// It lasts for "this combat" alone (CR 511.3, 603.7b): without `next`, `first` and `waits`.
-    pub combat: bool,
+    /// Its stated end, where that is not the end of the turn it is made in (CR 611.2a, 603.7b):
+    /// [`Duration::EndOfCombat`] (CR 511.3) or [`Duration::EndOfYourNextTurn`] (CR 514.2); without `next`,
+    /// `first` and `waits`.
+    ///
+    /// [`Duration::EndOfCombat`]: crate::continuous::Duration::EndOfCombat
+    /// [`Duration::EndOfYourNextTurn`]: crate::continuous::Duration::EndOfYourNextTurn
+    pub until: Option<crate::continuous::Duration>,
 }
 
 /// The object of the creating ability that the event of a delayed trigger is about (CR 603.7c).

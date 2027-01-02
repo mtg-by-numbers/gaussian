@@ -36,7 +36,7 @@ pub(super) fn lower(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
         number: None,
         first: true,
         waits: None,
-        combat: false,
+        until: None,
     }));
     let exile = Effect::Move(ObjSet::One(ObjRef::Source), Destination::Exile);
     // Mutant (CR 702.192a): the spell goes to the graveyard as any other.

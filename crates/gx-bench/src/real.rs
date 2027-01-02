@@ -731,6 +731,9 @@ impl Program for RealBook {
     fn cant_be_countered(&self, card: u16, f: u8) -> Option<&gx_prog::spell::Cond> {
         (self.row(self.dfc.row_of(card, f))?.cant_be_countered).as_ref()
     }
+    fn cant_be_copied(&self, card: u16, f: u8) -> bool {
+        (self.row(self.dfc.row_of(card, f))).is_some_and(|r| r.cant_be_copied)
+    }
     #[rustfmt::skip]
     fn copy_except(&self, id: u16) -> gx_prog::copy::CopyExcept { self.copy.get(id) }
     fn has_copy_abilities(&self) -> bool {

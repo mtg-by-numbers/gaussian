@@ -153,6 +153,14 @@ pub const DIFF_NAMES: u16 = 0x8000;
 /// The bit of a [`REQUIRES_POWERS`] leg's `n` that counts colours (CR 105.2),
 /// at least `n & 0xFF`, not powers; colourless adds none.
 pub const DIFF_COLOURS: u16 = 0x4000;
+/// The bit of a [`REQUIRES_POWERS`] leg's `n` that adds up loyalty counters (CR 122.1, 306.5b), at least
+/// `n & 0xFF`, not powers.
+pub const LOYALTY: u16 = 0x1000;
+/// Whether `l` adds up [`LOYALTY`] counters.
+#[must_use]
+pub const fn adds_loyalty(l: &crate::spell::Leg) -> bool {
+    l.kind == REQUIRES_POWERS && l.n & LOYALTY != 0
+}
 /// The bit of a [`REQUIRES_POWERS`] or [`REQUIRES_YARD`] leg's `n` for an ability that adds one mana of
 /// "any colour among" the objects passing the filter (CR 105.2, 106.1): bits 0 to 4 are colours, W U B R G,
 /// and the leg holds while one of them is there. It is part of what the ability does, not of when it may be

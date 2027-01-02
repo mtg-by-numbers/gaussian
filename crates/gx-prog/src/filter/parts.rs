@@ -57,8 +57,8 @@ pub const UNKNOWN: u32 = 1 << 31;
 
 /// What the count behind a mana ability's amount or predicate fills
 /// (`gx-core` `activate::potential::branch::cond`, CR 601.2g, 605.3a): the
-/// seat and, when it has the source, the source's name.
-pub const MANA_COUNT: u32 = CONTROLLER | SOURCE_NAME;
+/// seat and, when it has the source, the source's name and the choices it keeps (CR 607.2).
+pub const MANA_COUNT: u32 = CONTROLLER | SOURCE_NAME | CHOSEN;
 
 /// What atom `kind` reads; 0 for a characteristic of the candidate, and for
 /// its this-turn history and attachment, which [`Filter::parts`]'s callers

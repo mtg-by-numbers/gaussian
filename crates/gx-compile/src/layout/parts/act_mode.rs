@@ -355,6 +355,15 @@ pub(super) fn more(c: &ActCond, st: &crate::filter::Subtypes) -> Result<spell::L
     let compile = |f: &Filter| crate::filter::compile(f, crate::filter::Site::Other, st);
     let (kind, n, filter) = match c {
         ActCond::AsInstant => return leg(c),
+        ActCond::CountersAmong {
+            kind: Counter::Loyalty,
+            n,
+            filter,
+        } => (
+            spell_legs::REQUIRES_POWERS,
+            spell_legs::LOYALTY | u16::from(*n),
+            compile(filter)?,
+        ),
         ActCond::DifferentAmong { prop, n, filter } => {
             let bit = match prop {
                 DistinctProp::Names => spell_legs::DIFF_NAMES,

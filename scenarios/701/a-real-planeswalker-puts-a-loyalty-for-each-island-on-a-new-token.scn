@@ -1,0 +1,61 @@
+# Four seats. A real planeswalker (bf0e9e00-fba5-448a-9052-ae730aea4bf8) gives a new token as many loyalty counters as its player
+# controls Islands, two; the Island of another player is none of them.
+# A player without an Island makes the token, which is gone at once; the next time the first player adds two to the token that is there.
+scenario a-real-planeswalker-puts-a-loyalty-for-each-island-on-a-new-token
+cites 701.71a
+source cr-rule 701.71a
+seats 4
+format commander
+def "Card R" oracle bf0e9e00-fba5-448a-9052-ae730aea4bf8
+def "Card I" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Card R" counter loyalty 5 as @r
+card p1 battlefield "Card I" x 2
+card p2 battlefield "Card I"
+card p3 battlefield "Card R" counter loyalty 5 as @r3
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @r ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @r loyalty 6
+tokens p1 1 planeswalker
+token @t "Jace"
+counter @t loyalty 2
+stack 0
+
+[actions]
+p1 pass-to p3 main1
+p3 activate @r3 ability 0
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+counter @r3 loyalty 6
+tokens p3 0 planeswalker
+
+[actions]
+p3 pass-to p1 main1
+p1 activate @r ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @r loyalty 7
+tokens p1 1 planeswalker
+counter @t loyalty 4

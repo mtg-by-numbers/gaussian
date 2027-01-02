@@ -144,12 +144,6 @@ fn check_routine(
     }
     routine::cast_x(ev, body, c)?;
     routine::group_pick(ev, c)?;
-    // CR 608.2h: a source that left keeps whether it was equipped, but only so many of what was on it, and
-    // nothing of a token that is gone too: a count of them could end the game.
-    let holds = |of: fn(&gx_prog::filter::Filter) -> bool| super::reads::in_words(&c.words, of);
-    if holds(|f| f.reads_worn()) && holds(|f| f.reads_attached()) {
-        return Err("engine:attachment state of a source beside what is attached to it".into());
-    }
     Ok(())
 }
 

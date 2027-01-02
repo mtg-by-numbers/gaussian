@@ -91,7 +91,7 @@ fn random_hand_look_and_next_upkeep_lower_and_refuse_near_misses() {
         number: None,
         first: false,
         waits: Some(gx_ir::ability::Waits::NextTurn),
-        combat: false,
+        until: None,
     }))];
     assert_eq!(
         spell_effects(&delayed_upkeep("NextTurn", "UpkeepBegins", all, you)),

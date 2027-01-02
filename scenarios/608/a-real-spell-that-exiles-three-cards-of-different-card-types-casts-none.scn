@@ -1,0 +1,93 @@
+# CR 205.2a, 608.2d: an artifact creature chosen first can stand for either of its types, so an artifact and a
+# creature are both still offered, and only one of them fits with it. Three exiled cards are no four: nothing is
+# cast and they go to the hand. Of a second reveal nothing is exiled at all, and every card is put away.
+scenario a-real-spell-that-exiles-three-cards-of-different-card-types-casts-none
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag spell reveal exile library decision oracle multiplayer
+def "Omen Tide" oracle 0d49187a-1c37-4c3a-afc2-fac2bbc6b29a
+def "Iron Weasel" oracle f27e5e11-0ad0-448b-8760-75ed1b97e7d8
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grey Pebble" oracle c97361b5-af16-4a7b-af85-a429dbaf4ad2
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Two Thoughts" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+
+[setup]
+card p1 hand "Omen Tide" as @s
+card p1 hand "Omen Tide" as @t
+mana p1 {7}{U}{U}
+card p1 library "Iron Weasel" as @w1
+card p1 library "Plain Cub" as @cub
+card p1 library "Grey Pebble" as @p1
+card p1 library "Green Wood" as @land
+card p1 library "Green Wood" as @land2
+card p1 library "Plain Cub" as @a
+card p1 library "Green Wood" as @b
+card p1 library "Plain Cub" as @under
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s x 5
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @w1
+
+[expect]
+decision p1 choose
+offered choose @cub
+offered choose @p1
+offered choose @land
+
+[actions]
+p1 choose @cub
+
+[expect]
+decision p1 choose
+not-offered choose @p1
+offered choose @land
+
+[actions]
+p1 choose @land
+
+[expect]
+decision p1 priority main1
+zone @w1 hand
+zone @cub hand
+zone @land hand
+zone @p1 graveyard
+zone @land2 graveyard
+zone @a library
+count p1 stack 0
+
+[actions]
+p1 cast @t x 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @a
+offered choose @b
+offered choose done
+not-offered choose @under
+
+[actions]
+p1 choose done
+
+[expect]
+decision p1 priority main1
+zone @a graveyard
+zone @b graveyard
+zone @under library
+count p1 hand 3

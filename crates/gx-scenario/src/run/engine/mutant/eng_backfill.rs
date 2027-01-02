@@ -81,6 +81,8 @@ group! {
     /// A spell's "can't be countered" ability is not read on the stack, so
     /// a counter effect counters it (CR 113.6g, 101.2).
     CantBeCounteredIgnored,
+    /// A spell's "can't be copied" ability is not read on the stack, so an effect copies it (CR 101.2, 707.10).
+    CantBeCopiedIgnored,
     /// The engine reads no hybrid or Phyrexian symbols from the card table, so a spell
     /// costing only a hybrid symbol costs nothing and is listed with no mana
     /// (CR 107.4e, 601.2f-h).
@@ -123,6 +125,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PutEffectStampedFirst, "put-effect-stamped-first"),
     (M::CommanderMvHiddenZonesUnread, "commander-mv-hidden-zones-unread"),
     (M::CantBeCounteredIgnored, "cant-be-countered-ignored"),
+    (M::CantBeCopiedIgnored, "cant-be-copied-ignored"),
     (M::RealFlexPipsUnread, "real-flex-pips-unread"),
     (M::CastFlexOptionUnfiltered, "cast-flex-option-unfiltered"),
     (M::OneTapCountsEachClass, "one-tap-counts-each-class"),
@@ -260,6 +263,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-cant-be-countered-ability-works-on-the-stack"],
     ),
     (
+        M::CantBeCopiedIgnored,
+        &["101.2"],
+        &["a-real-spell-that-cant-be-copied-is-not-copied-by-another-copy-spell"],
+    ),
+    (
         M::RealFlexPipsUnread,
         &["107.4e"],
         &["a-real-spell-costing-only-a-hybrid-symbol-needs-that-mana"],
@@ -304,6 +312,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PutEffectStampedFirst, "gx-state::event::emit::ce"),
     (M::CommanderMvHiddenZonesUnread, "gx-view::chars"),
     (M::CantBeCounteredIgnored, "gx-core::exec::zone_ops"),
+    (M::CantBeCopiedIgnored, "gx-core::exec::copy_original"),
     (M::RealFlexPipsUnread, "gx-core::control::env"),
     (M::CastFlexOptionUnfiltered, "gx-core::control::cast::flex"),
     (M::OneTapCountsEachClass, "gx-core::control::activate::potential"),

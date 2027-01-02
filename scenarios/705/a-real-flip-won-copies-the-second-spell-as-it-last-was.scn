@@ -1,0 +1,108 @@
+# A creature (Oracle id 8514f20a) has its controller sacrifice an artifact for a flip at the second spell of a turn.
+# The flip that is won puts a trigger on the stack (CR 603.12, 705.2), and no damage is dealt. The spell was
+# countered before, and is copied as it last was, with X = 2 (CR 608.2h, 707.10), for a target chosen anew.
+# The first and the third spell of the turn ask for nothing.
+scenario a-real-flip-won-copies-the-second-spell-as-it-last-was
+cites 705.2
+source cr-rule 705.2
+seats 4
+format commander
+tag trigger reflexive coin copy oracle multiplayer
+def "Coin Goblin" oracle 8514f20a-50c7-4319-84cb-2bf263548234
+def "X Fire" oracle 0596920f-9946-42f4-a03b-24aab67f9f1b
+def "Small Fire" oracle a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d
+def "No Spell" oracle cc187110-1148-4090-bbb8-e205694a39f5
+def "Tin Bird" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+
+[setup]
+card p1 battlefield "Coin Goblin" as @g
+card p1 battlefield "Tin Bird" as @a
+card p1 battlefield "Tin Bird" as @b
+card p1 hand "Small Fire" as @s1
+card p1 hand "Small Fire" as @s3
+card p1 hand "X Fire" as @x
+card p2 hand "No Spell" as @n
+mana p1 {R}{R}{R}{R}{R}
+mana p2 {U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+tape coin heads
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s1 target p2
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @x x 2 target p3
+
+[expect]
+stack 2
+life p2 38
+
+[actions]
+p1 pass
+p2 cast @n target @x
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @x graveyard
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+
+[expect]
+zone @a graveyard
+zone @b battlefield
+stack 1
+decision p1 priority main1
+tape-empty
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose p4
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 40
+life p4 38
+stack 0
+
+[actions]
+p1 cast @s3 target p2
+
+[expect]
+stack 1

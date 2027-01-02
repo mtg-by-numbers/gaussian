@@ -350,7 +350,7 @@ fn a_held_reader_makes_the_exile_leave_its_cards_in_a_set_register() {
         number: None,
         first: false,
         waits: None,
-        combat: false,
+        until: None,
     }));
     let window = |effects: Vec<Effect>| {
         let b = Body { targets: Vec::new(), effects, ..Default::default() };

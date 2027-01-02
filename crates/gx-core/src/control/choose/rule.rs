@@ -1,6 +1,6 @@
 //! `gx-core::control::choose::rule`: what the picks of a `SET` choice must have in common or add up
 //! to (CR 608.2d): "creatures with different powers", "cards with different names", "with total mana
-//! value 4 or less".
+//! value 4 or less", "a card of each card type".
 //!
 //! `CHOOSE_HAND` in the `AMONG` mode names the rule (`gx_prog::op::choose_hand::rule`), [`set`] writes
 //! it into the frame's `filter`, and [`fits`] offers a candidate only while it and the picks keep the
@@ -146,6 +146,27 @@ fn all_picks<G: EmitStore>(
     (0..s).all(|j| j == i || byte(g, at + SET + j / 8) >> (j % 8) & 1 == 0 || f(g, j))
 }
 
+/// Whether pick `k` finds a card type of its own among its types `of[k]`: a free one, or one whose holder in
+/// `held` finds another (CR 608.2d). `seen`: the types already asked for.
+fn stands(of: &[u16; 16], held: &mut [Option<usize>; 16], k: usize, seen: &mut u16) -> bool {
+    (0..16).any(|t| {
+        if of.get(k).is_none_or(|m| m & !*seen & (1 << t) == 0) {
+            return false;
+        }
+        *seen |= 1 << t;
+        // Engine point `card-type-first-kept` (CR 608.2d): wrong, a pick keeps the first type it stood for.
+        let moves = !gx_state::mutant::on("card-type-first-kept");
+        let free = match held.get(t).copied().flatten() {
+            Some(other) => moves && stands(of, held, other, seen),
+            None => true,
+        };
+        if free && let Some(h) = held.get_mut(t) {
+            *h = Some(k);
+        }
+        free
+    })
+}
+
 /// [`fits`] for the rule `w`. A library search for cards with different names asks it too.
 #[cold]
 #[inline(never)]
@@ -174,6 +195,20 @@ pub(super) fn keeps<G: EmitStore>(
     if kind == rule::DIFFERENT_NAME {
         // CR 201.2b: different names are names: an object with none (708.2a) is in no such group.
         return name(i) != 0 && all_picks(g, at, i, |_, j| !shares(name(j), name(i)));
+    }
+    if kind == rule::EACH_CARD_TYPE {
+        let types = |j: usize| {
+            chars::get(v, j).map_or(0, |e| {
+                chars::sig::type_bits(u128::from_le_bytes(e.signature)) as u16
+            })
+        };
+        let (mut of, mut n) = ([types(i); 16], 1);
+        let room = all_picks(g, at, i, |_, j| {
+            n += 1;
+            of.get_mut(n - 1).map(|t| *t = types(j)).is_some()
+        });
+        let mut held = [None; 16];
+        return room && (0..n).all(|k| stands(&of, &mut held, k, &mut 0));
     }
     let prop = match kind {
         rule::DIFFERENT_POWER | rule::TOTAL_POWER => atom::POWER,

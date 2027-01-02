@@ -18,11 +18,12 @@
 //! | it keeps a player (`d.player`) | the player into a register `rP` (`ADD #0`), then `DELAY #part, #PROGRAM, #(key \| player(rP))` |
 //! | it keeps a number (`d.number`) | the number into a register `rN` (`ADD #0`), then `DELAY #part, #PROGRAM, #(key \| number(rN))` |
 //! | it waits for one turn (`d.waits`) | `DELAY #part, #PROGRAM, #(key \| TURN)`, its row on the condition `ITS_TURN`; the `ADD_TURN` before it gets `#1` for the extra turn (CR 603.7a) |
-//! | it ends with the combat (`d.combat`) | `THIS_COMBAT` beside `PROGRAM`, and no `THIS_TURN` |
+//! | it ends with the combat (`d.until`) | `THIS_COMBAT` beside `PROGRAM`, and no `THIS_TURN` |
 //! | it follows what the damage is dealt to | `DEALT_TO` beside `PROGRAM` |
 //! | any other | `DELAY #part, #PROGRAM, #key` |
 //!
-//! The key (`gx_prog::delayed`) sets `UNTIL_TURN` for `d.next` without `d.once` (CR 611.2a), `THIS_TURN` when `!d.next`, `NAMED` when
+//! The key (`gx_prog::delayed`) sets `UNTIL_TURN` for `d.next` without `d.once` and, beside `THIS_TURN`, for the end of
+//! your next turn (`d.until`; CR 611.2a), `THIS_TURN` when `!d.next`, `NAMED` when
 //! `d.subject.is_some()`, `HELD` when `d.hold.is_some()`, `PLAYER` (with the seat's
 //! register) when `d.player.is_some()`, and `KEEP` when the body copies the event object it holds (CR 608.2h), and `ONCE` when `d.once`. The record
 //! stores the seat; the trigger's pending row names it as its event player, which
@@ -32,6 +33,7 @@
 use super::{Compiled, Text};
 use crate::filter::Refusal;
 use gx_ir::ability::{DelayedTrigger, Followed, TriggerEvent, Waits};
+use gx_ir::continuous::Duration;
 use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Zone};
 use gx_prog::delayed;
@@ -353,11 +355,13 @@ fn kept_number(
 /// and keeps nothing but its card (CR 702.192a).
 fn lasts(d: &DelayedTrigger, batched: bool) -> Result<u16, Refusal> {
     if !d.first {
-        return Ok(if d.next && !d.once {
-            delayed::UNTIL_TURN
-        } else {
-            0
-        });
+        return Ok(
+            if d.next && !d.once || d.until == Some(Duration::EndOfYourNextTurn) {
+                delayed::UNTIL_TURN
+            } else {
+                0
+            },
+        );
     }
     let kept = d.hold.is_some() || d.subject.is_some() || d.player.is_some() || d.number.is_some();
     if !d.next || d.once || kept || batched {
@@ -397,10 +401,12 @@ fn its_turn(d: &DelayedTrigger, t: &mut Text<'_>) -> Result<u16, Refusal> {
 fn filter(d: &DelayedTrigger) -> Result<u16, Refusal> {
     use gx_ir::dmgtrig::Recipients;
     use gx_ir::filter::{PlayerRef, PlayerSet};
-    if d.combat && (d.next || d.first || d.waits.is_some()) {
+    let combat = d.until == Some(Duration::EndOfCombat);
+    let known = combat || d.until == Some(Duration::EndOfYourNextTurn);
+    if d.until.is_some() && (!known || d.next || d.first || d.waits.is_some()) {
         return Err("engine:delayed trigger duration".into());
     }
-    let ends = if d.combat { delayed::THIS_COMBAT } else { 0 };
+    let ends = if combat { delayed::THIS_COMBAT } else { 0 };
     let held = Recipients::Players(PlayerSet::One(PlayerRef::Held));
     let to = matches!(d.subject, Some(Followed::Damaged(_)))
         || matches!(&d.event, TriggerEvent::Damage(x) if x.recipients == held);
@@ -453,9 +459,10 @@ pub(super) fn line(d: &DelayedTrigger, c: &mut Compiled, t: &mut Text<'_>) -> Re
         return Err("engine:held set copied".into());
     }
     let part = crate::effects::next_part(t)?;
+    let combat = d.until == Some(Duration::EndOfCombat);
     let once = d.once && !crate::toggle::on("delayed-fires-every-time");
     let filter = filter(d)?;
-    let mut key = delayed::key(!d.next && !d.combat, d.subject.is_some(), once) | lasts | its_turn;
+    let mut key = delayed::key(!d.next && !combat, d.subject.is_some(), once) | lasts | its_turn;
     if let Some(reg) = held_reg {
         key |= delayed::held(reg);
         if copies && player_reg.is_none() {

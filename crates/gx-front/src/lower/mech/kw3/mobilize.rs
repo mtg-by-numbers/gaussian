@@ -101,7 +101,7 @@ fn mobilize(x: &Value) -> Result<Ability, Refusal> {
             number: None,
             first: false,
             waits: None,
-            combat: false,
+            until: None,
         })));
     }
     Ok(Ability::Triggered {

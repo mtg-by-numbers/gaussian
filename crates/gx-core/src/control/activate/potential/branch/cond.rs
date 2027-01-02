@@ -23,8 +23,8 @@
 //! Anything else refuses and the caller keeps its minimum: a predicate over a
 //! register the routine loads from the context (`ctx.x`, a target, a kicker
 //! count), a `TEST` of a filter on one object, a filter whose atoms read the
-//! ability rather than the candidate (its source, its host, its chosen type or
-//! colour), and a `COUNT` whose filter would need a resolving frame's context
+//! ability rather than the candidate (its host, its
+//! defending player), and a `COUNT` whose filter would need a resolving frame's context
 //! (an event group). Never a `then` arm without a proof.
 
 use gx_prog::filter::{self as pf, FilterCx, parts};
@@ -51,6 +51,9 @@ use crate::control::combat::members;
 /// permanents is to have, by slot, and whether the ability costs `{T}`: its source is tapped when
 /// the amount is read ([`OwnTap`]).
 pub(super) type Who<'a> = (u8, Option<u16>, Option<&'a [u32; SLOT_WORDS]>, bool);
+
+/// What a count reads of the ability's source itself: its name and the choices it keeps.
+const OF_SOURCE: u32 = parts::SOURCE_NAME | parts::CHOSEN;
 
 /// The most ops the walk reads back from the jump for one register.
 const WALK: u8 = 8;
@@ -673,7 +676,8 @@ fn count_matches<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     } else {
         None
     };
-    let f = f.filter(|f| f.only_zone(zone_bit::GRAVEYARD) && !f.reads_source_name());
+    // What a source is named or chose is its own: a count by it is no other source's.
+    let f = f.filter(|f| f.only_zone(zone_bit::GRAVEYARD) && f.parts() & OF_SOURCE == 0);
     if let Some(n) = f.and_then(|f| cx.env.judge.counted(who.0, &f)) {
         return Some(n);
     }
@@ -701,7 +705,7 @@ fn scan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let f = pf::Filter::decode(consts.get(k..)?)?;
     // A filter that reads a part this count does not fill would be answered
     // from an empty default: it is not known (`gx-prog::filter::parts`).
-    let unnamed = if me.is_none() { parts::SOURCE_NAME } else { 0 };
+    let unnamed = if me.is_none() { OF_SOURCE } else { 0 };
     if f.parts() & (!parts::MANA_COUNT | unnamed) != 0 {
         return None;
     }
@@ -723,6 +727,19 @@ fn scan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx_f.source_name = chars::get(&v, usize::from(me?))?.name;
     }
     let r = cx.g.regions();
+    // CR 607.2: "of the chosen type" counts by the choice that the source keeps, as the resolving
+    // ability reads it; a source that made none counts nothing. Engine point: wrong, it is not read.
+    if f.reads_chosen() && !gx_state::mutant::on("mana-count-own-choice-unread") {
+        let me = me?;
+        let incarnation = r.slots.get(usize::from(me))?.incarnation;
+        let source = ObjRef {
+            slot: me,
+            incarnation,
+        }
+        .to_u32();
+        let kept = crate::chosen::marks_of(&crate::chosen::choices(&r), source);
+        crate::chosen::set_cx(&mut cx_f, kept);
+    }
     let own = OwnTap::of(&v, prog, &r, me.filter(|_| tap));
     let mut visit = |si: usize, s: &Slot| {
         let out = gone.and_then(|g| g.get(si / 32));

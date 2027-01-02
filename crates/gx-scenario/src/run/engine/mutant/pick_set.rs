@@ -22,6 +22,8 @@ group! {
     /// Any objects may be picked together, whatever they must differ in or may add up to (wrong, CR
     /// 608.2d).
     PickRuleIgnored,
+    /// A card of two types picked for each card type keeps the first type it stood for (wrong, CR 608.2d).
+    CardTypeFirstKept,
     /// A total-power pick caps its picks to what fits at the start, shutting out a larger creature
     /// after a negative-power pick (wrong, CR 107.1b).
     TotalPowerClampsAtStart,
@@ -59,6 +61,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PickAtRandomRepeats, "random-pick-repeats"),
     (M::SeatAtRandomTakesFirst, "random-seat-takes-first"),
     (M::PickRuleIgnored, "pick-rule-ignored"),
+    (M::CardTypeFirstKept, "card-type-first-kept"),
     (M::TotalPowerClampsAtStart, "total-power-clamps-at-start"),
     (M::RecipientChoicePlayerOnly, "recipient-choice-player-only"),
 ];
@@ -168,7 +171,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "permanent-cards-of-different-names-return-one-of-each",
             "picks-stay-within-their-total-mana-value",
             "picks-stay-within-the-power-the-dying-creature-had",
+            "a-real-spell-exiles-a-card-for-each-card-type-and-casts-one-of-four",
+            "a-real-spell-that-exiles-three-cards-of-different-card-types-casts-none",
+            "a-real-creature-takes-a-revealed-card-for-each-card-type-and-puts-the-rest-under-the-library",
         ],
+    ),
+    (
+        M::CardTypeFirstKept,
+        &["608.2d"],
+        &["a-real-spell-exiles-a-card-for-each-card-type-and-casts-one-of-four"],
     ),
     (
         M::TotalPowerClampsAtStart,
@@ -217,6 +228,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PickUpToSwapped, "gx-compile::routine::pick"),
     (M::ChanceDestroysIndestructible, "gx-front::lower::lanes::pick_set"),
     (M::PickRuleIgnored, "gx-core::control::choose::rule"),
+    (M::CardTypeFirstKept, "gx-core::control::choose::rule"),
     (M::TotalPowerClampsAtStart, "gx-core::control::choose"),
     (M::RecipientChoicePlayerOnly, "gx-core::control::choose::mixed"),
     (M::UnpickedIgnored, "gx-front::lower::lanes::pick_set"),

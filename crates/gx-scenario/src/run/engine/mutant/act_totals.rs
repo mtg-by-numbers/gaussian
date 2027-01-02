@@ -24,6 +24,8 @@ group! {
     /// The permanent count passes the ability's own source by, so "this land
     /// entered this turn" in a union of conditions never holds (CR 602.5b).
     ControlSkipsSource,
+    /// A total of loyalty counters takes each permanent once, whatever it has on it (CR 122.1).
+    LoyaltyAmongCountsObjects,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -37,6 +39,10 @@ pub const POINTS: &[(M, &str)] = &[
         "permanent-types-count-card-types",
     ),
     (M::ControlSkipsSource, "act-control-skips-source"),
+    (
+        M::LoyaltyAmongCountsObjects,
+        "loyalty-among-counts-objects",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -75,6 +81,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["602.5"],
         &["a-real-land-adds-colour-if-it-entered-this-turn-or-you-control-a-basic-land"],
     ),
+    (
+        M::LoyaltyAmongCountsObjects,
+        &["602.5"],
+        &["a-real-planeswalker-needs-twenty-five-loyalty-to-leave-each-opponent-one-card"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -101,6 +112,10 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (
         M::ControlSkipsSource,
+        "gx-core::control::activate::costs::requires",
+    ),
+    (
+        M::LoyaltyAmongCountsObjects,
         "gx-core::control::activate::costs::requires",
     ),
 ];

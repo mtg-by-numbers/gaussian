@@ -8,7 +8,7 @@
 //! | the same, or one step of a selection, with `OneForEach`, up to as many as its kinds; or up to one, then up to one more out of a set without the `Selected` before, read later as their `Union` | one `Pick`, `also` the sets after the first: the picks are one set | 608.2d |
 //! | a choice of as many as its kinds (`AsManyAsCan`), with `OneForEach` | the same; of permanents `share: Again`: one may be chosen for each kind it is of; `Unselected` after it is out of all the objects offered (`whole`) | 608.2d |
 //! | `Together` of two sacrifices of one by the same player, alone or in a loop | one such `Pick`, `share: Most`: each object is given up once, two where that can be; then the sacrifice of the picks | 608.2d, 609.3, 701.21a |
-//! | the constraint `DifferentProperty`, `DifferentNames` or `TotalProperty` at most, of a choice or a step | the pick's `rule` | 608.2d |
+//! | the constraint `DifferentProperty`, `DifferentNames`, `OneForEachCardType` of all types or `TotalProperty` at most, of a choice or a step | the pick's `rule` | 608.2d |
 //! | `ForEachPlayer` of every player or opponent around one `ChooseObjects`, read after it | the one `Pick`, `each` the loop: all the picks are one set | 101.4, 608.2d |
 //! | the same loop, then a second one that moves `Selected(r)`, `Unselected(r)` or `One(ChosenBy { the player, r })` | the same `Pick`, then one move of the whole set | 101.4 |
 //! | `Optional` around one `ChooseObjects` of one object, then `If(Outcome(CostPaid))` | the same `Pick` of up to one, then an `If` on whether one was picked | 608.2d |
@@ -1351,6 +1351,9 @@ fn together(c: &Value) -> Result<PickRule, Refusal> {
     if c.str() == Some("DifferentNames") {
         return Ok(PickRule::DifferentNames);
     }
+    if c.get("OneForEachCardType").and_then(Value::str) == Some("All") {
+        return Ok(PickRule::OneOfEachCardType);
+    }
     if c.str() == Some("Unpicked") {
         if crate::toggle::on("unpicked-ignored") {
             return Ok(PickRule::Different(Prop::Power));
@@ -1567,7 +1570,7 @@ fn prepared(
     out
 }
 
-/// A `WithSelections` that moves cards of a player's zone and every instruction of `rest` after it,
+/// A `WithSelections` that moves cards of a player's zone, or cards revealed, and every instruction of `rest` after it,
 /// when one of them names what it moved: the move keeps its cards (CR 608.2c).
 fn prepared_and_read(
     x: &Value,
@@ -1576,8 +1579,8 @@ fn prepared_and_read(
     base: usize,
 ) -> Answer<Vec<Effect>> {
     let steps = field(x, "steps").arr()?;
-    let of_a_player = |s| player_cards(field(s, "objects"));
-    steps.iter().all(of_a_player).then_some(())?;
+    let cards = |s| player_cards(field(s, "objects")) || super::shown_set::shown(field(s, "objects"));
+    steps.iter().all(cards).then_some(())?;
     let r = field(inst, "result").int()?;
     let act = node("Effect", with(inst, "operation", field(x, "action").clone()));
     let list = kept::later(rest, u64::try_from(r).ok()?, &act)?;

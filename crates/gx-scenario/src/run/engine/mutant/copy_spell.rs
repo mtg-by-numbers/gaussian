@@ -55,6 +55,8 @@ group! {
     CopyKeepsAsCast,
     /// "If it's a permanent spell, the copy gains ..." is read the wrong way round (CR 707.10f, 707.9a).
     PermanentCopyGainsNothing,
+    /// What "the copy" gains, the spell that was copied gains (CR 707.10f, 608.2c).
+    TheCopyIsItsOriginal,
 }
 
 const CAST: &str = "a-real-spell-copy-spell-is-not-cast-and-takes-a-new-target";
@@ -107,6 +109,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[REAL_SAME, REAL_DELAYED, REAL_CMDR],
     ),
     (M::CopyCountFixedOne, &["707.10", "903.8"], &[REAL_CMDR]),
+    (
+        M::TheCopyIsItsOriginal,
+        &["707.10f"],
+        &["a-real-copy-of-a-creature-spell-gains-haste-and-its-own-sacrifice"],
+    ),
     (M::CastOnlyHearsAny, &["707.10"], &[REAL_ONLY]),
     (M::CopyToSkipsLegality, &["707.10d"], &[EACH]),
     (M::CopyToKeepsTarget, &["707.10d", "707.10e"], &[EACH, TO]),
@@ -179,6 +186,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CopySameRetargets, "gx-front::lower::lanes::copy_spell"),
     (M::CopyEventSubjectCopiesSource, "gx-compile::routine::copy_spell"),
     (M::CopyCountFixedOne, "gx-compile::routine::copy_spell"),
+    (M::TheCopyIsItsOriginal, "gx-compile::routine::copy_spell"),
     (M::CastOnlyHearsAny, "gx-compile::layout::targeting"),
     (M::CopyToSkipsLegality, "gx-core::control::resolve::copy_legal"),
     (M::CopyToKeepsTarget, "gx-core::exec::copy_to"),
@@ -200,6 +208,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::CopySameRetargets => Some("copy-same-retargets"),
         M::CopyEventSubjectCopiesSource => Some("copy-event-subject-copies-source"),
         M::CopyCountFixedOne => Some("copy-spell-count-fixed-one"),
+        M::TheCopyIsItsOriginal => Some("the-copy-read-as-its-original"),
         M::CastOnlyHearsAny => Some("spell-targets-only-dropped"),
         M::CopyOrderCountLost => Some("copy-order-count-lost"),
         M::CopyForEachMadeToken => Some("copy-for-each-made-token"),

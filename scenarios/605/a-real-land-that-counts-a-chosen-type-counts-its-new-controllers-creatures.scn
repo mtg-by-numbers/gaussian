@@ -1,0 +1,60 @@
+# CR 109.5, 605.3b, 607.2d: a real land that counts the creatures of a chosen type comes under another
+# player's control. The type stays the one its first player chose; the creatures counted are the new controller's.
+scenario a-real-land-that-counts-a-chosen-type-counts-its-new-controllers-creatures
+cites 605.3b 607.2d
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle mana creature-type chosen multiplayer
+def "City" oracle da3b17a2-e1e1-44e9-b9b1-ae54a92037db
+def "Bare Waste" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Small Goblin" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+def "Land Swap" oracle e0eaa43f-1c46-4299-9ecd-5f4a32d292cd
+def "Yard Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Green Charm" oracle 3c1ef404-e2c6-486d-a5a2-d5779c71d498
+
+[setup]
+card p1 hand "City" as @city
+card p1 hand "Land Swap" as @swap
+card p1 battlefield "Yard Island" as @i1
+card p1 battlefield "Yard Island" as @i2
+card p1 battlefield "Yard Island" as @i3
+card p1 battlefield "Small Goblin"
+card p2 battlefield "Bare Waste" as @w1
+card p2 battlefield "Bare Waste" as @w2
+card p2 battlefield "Bare Waste" as @w3
+card p2 battlefield "Small Goblin" x 3
+card p2 hand "Green Charm" as @charm
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @city
+p1 choose Goblin
+p1 cast @swap target @city target @w3 pay @i1 pay @i2 pay @i3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @city p2
+
+[actions]
+p1 pass
+
+[expect]
+castable @charm
+
+[actions]
+p2 activate @w1
+p2 activate @w2
+p2 activate @city ability 5
+
+[expect]
+pool p2 3
+castable @charm

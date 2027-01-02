@@ -1,0 +1,119 @@
+# Four seats. The last mode of a real sorcery (Oracle id 5fe29c25) makes a delayed triggered ability that lasts until
+# the end of its controller's next turn. Cast in the turn of an opponent, by a permission to cast it then, that turn is
+# the first one of its controller that begins after (611.2a): it is there in that turn's end step and gone in the turn
+# after. Two such spells make two abilities (603.7a), and one spell triggers each of them.
+scenario a-real-trigger-until-the-end-of-your-next-turn-made-in-an-opponents-turn-ends-with-the-first-own-turn
+cites 603.7d
+source cr-rule 603.7d
+seats 4
+format commander
+tag trigger duration turn oracle multiplayer
+def "Stand-in Clock" oracle 60d640a4-032b-4279-ac75-8f200ca776fb
+def "Stand-in Season" oracle 5fe29c25-a7ad-4c79-a5a5-da1bbc832141
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Red Land" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Stand-in Clock" as @clock
+card p2 hand "Stand-in Season" as @x
+card p2 hand "Stand-in Season" as @y
+card p2 hand "Stand-in Bolt" as @one
+card p2 hand "Stand-in Bolt" as @two
+mana p2 {3}{R}{R}{3}{R}{R}
+card p2 battlefield "Red Land" as @r
+card p2 battlefield "Red Land" as @r2
+card p4 battlefield "Moss Bear" as @a
+card p1 battlefield "Moss Bear" as @b
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+card p1 library "Filler Card" x 8
+turn p3 main1 number 6
+priority p2
+
+[actions]
+p2 cast @x mode 7 mode done
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @y mode 7 mode done
+
+[expect]
+decision p2 choose
+offered target @a
+
+[actions]
+p2 choose target @a
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @a graveyard
+zone @y stack
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @y graveyard
+
+[actions]
+p3 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 end
+p2 cast @one target p4 pay @r
+
+[expect]
+decision p2 trigger-order end
+
+[actions]
+p2 order 0
+p2 choose target @b
+p2 choose done
+
+[expect]
+decision p2 priority end
+count p2 stack 3
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @b graveyard
+zone @one stack
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass-to p3 upkeep
+p3 pass
+p4 pass
+p1 pass
+p2 cast @two target p4 pay @r2
+
+[expect]
+decision p2 priority upkeep
+count p2 stack 1

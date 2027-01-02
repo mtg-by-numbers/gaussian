@@ -885,7 +885,7 @@ pub(super) fn earthbend(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
             number: None,
             first: false,
             waits: None,
-            combat: false,
+            until: None,
         })));
     }
     Ok(out)

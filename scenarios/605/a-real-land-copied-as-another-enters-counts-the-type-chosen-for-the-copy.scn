@@ -1,0 +1,45 @@
+# CR 607.2d, 707.5, 605.3b: a real land enters as a copy of another player's land that counts the creatures
+# of a chosen type. Its own player chooses a type for it, and it counts that type.
+scenario a-real-land-copied-as-another-enters-counts-the-type-chosen-for-the-copy
+cites 605.3b 607.2d
+source cr-rule 605.3b
+seats 4
+format commander
+tag oracle mana creature-type chosen multiplayer
+def "City" oracle da3b17a2-e1e1-44e9-b9b1-ae54a92037db
+def "Bare Waste" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Small Goblin" oracle a37159df-f6d7-4db6-85de-0ea77f425993
+def "Green Trio" oracle 0ee14128-3bec-4b65-8ee4-619337d4ed45
+def "Green Five" oracle e666bae7-dd51-4921-8b89-7e8d423caba0
+def "Twin Field" oracle 4001b868-ada1-43f4-92e2-27ab0e80c913
+
+[setup]
+card p2 battlefield "City" as @theirs
+card p1 hand "Twin Field" as @copy
+card p1 battlefield "Bare Waste" as @w1
+card p1 battlefield "Bare Waste" as @w2
+card p1 battlefield "Small Goblin" x 3
+card p1 hand "Green Trio" as @trio
+card p1 hand "Green Five" as @five
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @copy
+p1 choose @theirs
+p1 choose Goblin
+
+[expect]
+tapped @copy
+not-castable @trio
+
+[actions]
+p1 op UNTAP @copy
+
+[expect]
+castable @trio
+not-castable @five

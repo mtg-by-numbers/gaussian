@@ -69,7 +69,7 @@ fn look_at_random_in_hand_and_next_upkeep_compile() {
         number: None,
         first: false,
         waits: None,
-        combat: false,
+        until: None,
     };
     let c = compile(
         &Body {

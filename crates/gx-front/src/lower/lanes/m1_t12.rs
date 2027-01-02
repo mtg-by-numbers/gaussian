@@ -352,7 +352,7 @@ fn asked(cond: Cond, then: Vec<Effect>) -> Effect {
 /// The trigger of `a` without its condition. Its targets are numbered on from those of the
 /// ability that makes it, and in the IR from 0 as its own (CR 603.12, 603.3d). A text that names
 /// a target of that ability has no number here and is refused.
-fn trigger(a: &Value) -> Result<Effect, Refusal> {
+pub(in crate::lower) fn trigger(a: &Value) -> Result<Effect, Refusal> {
     if a.get(CARRIES).is_none() {
         return own(a);
     }
@@ -573,7 +573,9 @@ fn marked_effect(ins: &[Value], j: usize, lead: usize) -> Swap<Value> {
     let r = args(op).get("performed").and_then(Value::int);
     // CR 603.12a: "when" a condition of the resolution holds: no instruction is waited for.
     // CR 701.66b: earthbending is done once its delayed trigger is made, which no step prevents.
-    if r.is_none() || r.is_some_and(|r| earthbent(ins, j, r)) {
+    // CR 705.2: one that waits for a flip won or lost is put by the flip itself (`dice::flip`).
+    let flip = args(op).get("condition").and_then(kind) == Some("CoinFlip");
+    if r.is_none() || flip || r.is_some_and(|r| earthbent(ins, j, r)) {
         let op = with(op, "args", with(args(op), AFTER, Value::Int(CARRIED)));
         return Ok(Some(with(inst, "args", with(x, "operation", op))));
     }

@@ -1,0 +1,43 @@
+# Four seats. A real planeswalker (bf0e9e00-fba5-448a-9052-ae730aea4bf8) and another of its type have twenty-five loyalty counters
+# together: the last ability leaves each opponent one card in the library and its player all nine.
+# The library of one card keeps it. An opponent with twenty-four may not use it in their own turn.
+scenario a-real-planeswalker-needs-twenty-five-loyalty-to-leave-each-opponent-one-card
+cites 602.5
+source cr-rule 602.5
+seats 4
+format commander
+def "Card R" oracle bf0e9e00-fba5-448a-9052-ae730aea4bf8
+def "Card J" oracle 4126bab7-6a2a-43b2-ba65-77299f9bb8cf
+
+[setup]
+card p1 battlefield "Card R" counter loyalty 20 as @r
+card p1 battlefield "Card J" counter loyalty 5 as @j
+card p2 battlefield "Card J" counter loyalty 9 as @o
+card p2 battlefield "Card R" counter loyalty 15 as @r2
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 1
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @r 2
+
+[actions]
+p1 activate @r ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 main1
+
+[expect]
+count p1 library 9
+count p2 library 0
+count p3 library 1
+count p4 library 1
+count p2 exile 8
+counter @r loyalty 20
+offered activate @r2 1
+not-offered activate @r2 2

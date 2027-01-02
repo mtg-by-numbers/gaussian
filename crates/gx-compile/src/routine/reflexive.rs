@@ -242,7 +242,8 @@ fn checked(list: &[Effect]) -> Result<usize, Refusal> {
     let mut n = 0;
     for (j, e) in list.iter().enumerate() {
         n += match e {
-            // CR 603.12a: it waits for the condition around it, and nothing goes along with it.
+            // CR 603.12a: it waits for the condition around it, and only the object of the first trigger's
+            // event goes along with it, as with any other ([`reads_event_group`]).
             Effect::Reflexive {
                 after: CARRIED,
                 body,
@@ -250,7 +251,6 @@ fn checked(list: &[Effect]) -> Result<usize, Refusal> {
                 if targets::carried_prop(body)?.is_some()
                     || targets::carried_number(body)?.is_some()
                     || targets::reads_outer(body)
-                    || targets::reads_event_object(body) && body.carries == Carries::Nothing
                 {
                     return Err("compile:reflexive reads outer".into());
                 }

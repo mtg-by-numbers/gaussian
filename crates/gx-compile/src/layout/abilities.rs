@@ -496,6 +496,7 @@ pub(super) fn abilities<'a>(
             Ability::CanBeCommander | Ability::DeckCopies(_) => {}
             Ability::Replacement(r) => repl_row(r, st, row, granted)?,
             Ability::CantBeCountered(k) => super::reads::uncounterable(row, k.as_deref(), st)?,
+            Ability::CantBeCopied => row.cant_be_copied = true,
             Ability::TriggersAgain(x) => super::again::row(x, st, &mut row.again)?,
             // CR 723.3a: the entry row carries it (`gx_prog::enter::Entry::prepared`).
             Ability::EntersPrepared => row.enter.prepared = true,
