@@ -8,9 +8,8 @@
 //! (`cr_compile_kw2b`) drop the "if", so a creature cast for its mana cost is
 //! sacrificed too, or drop the trigger, so an evoked creature stays.
 
-use super::super::{Refusal, args, kind, null};
 use crate::json::Value;
-use crate::lower::presented;
+use crate::lower::{Refusal, mechanic_named, null};
 use crate::toggle;
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::casting::AltCost;
@@ -25,11 +24,7 @@ pub const NAME: &str = "Evoke";
 /// is not one. A cost the alternative-cost family refuses, or an amount or
 /// filter on the node, refuses `engine:mechanic Evoke` or that family's name.
 pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
-    let a = presented(a);
-    let x = args(a);
-    if kind(a) != Some("Mechanic") || x.get("mechanic").and_then(Value::str) != Some(NAME) {
-        return None;
-    }
+    let x = mechanic_named(a, NAME)?;
     if !null(x.get("amount")) || !null(x.get("filter")) {
         return Some(Err(format!("engine:mechanic {NAME}")));
     }

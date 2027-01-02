@@ -16,9 +16,8 @@
 //! mana cost lowers; any other cost, an amount or a filter refuses
 //! `engine:mechanic <name>`.
 
-use super::super::{Refusal, args, kind, null};
 use crate::json::Value;
-use crate::lower::presented;
+use crate::lower::{Refusal, mechanic_named, null};
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::casting::Casting;
 use gx_ir::effect::{Body, Effect};
@@ -38,11 +37,7 @@ pub fn abilities(
     count: Num,
     except: CopyExcept,
 ) -> Option<Result<Vec<Ability>, Refusal>> {
-    let a = presented(a);
-    let x = args(a);
-    if kind(a) != Some("Mechanic") || x.get("mechanic").and_then(Value::str) != Some(keyword) {
-        return None;
-    }
+    let x = mechanic_named(a, keyword)?;
     let refused = || format!("engine:mechanic {keyword}");
     if !null(x.get("amount")) || !null(x.get("filter")) || null(x.get("cost")) {
         return Some(Err(refused()));

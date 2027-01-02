@@ -9,7 +9,7 @@
 //! `gx_front::toggle`.
 
 use crate::json::Value;
-use crate::lower::{Refusal, args, kind, null, presented};
+use crate::lower::{Refusal, mechanic_named, null};
 use crate::toggle;
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::effect::{Body, Counter, Effect};
@@ -21,11 +21,7 @@ use gx_ir::value::{Cmp, Value as Num};
 /// The abilities a printed ravenous ability `a` lowers to, or `None` when `a`
 /// is not one.
 pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
-    let a = presented(a);
-    let x = args(a);
-    if kind(a) != Some("Mechanic") || x.get("mechanic").and_then(Value::str) != Some("Ravenous") {
-        return None;
-    }
+    let x = mechanic_named(a, "Ravenous")?;
     let plain = null(x.get("amount")) && null(x.get("cost")) && null(x.get("filter"));
     Some(if plain {
         Ok(ravenous())

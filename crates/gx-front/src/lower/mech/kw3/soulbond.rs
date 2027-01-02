@@ -12,9 +12,8 @@
 //! last time as it pairs the two (CR 702.95c). A creature that just entered is
 //! never paired, so the second trigger tests only the permanent as it triggers.
 
-use super::super::{Refusal, args, kind, null};
 use crate::json::Value;
-use crate::lower::presented;
+use crate::lower::{Refusal, mechanic_named, null};
 use crate::toggle;
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::effect::{Body, Effect, KeywordAct};
@@ -25,11 +24,7 @@ use gx_ir::value::{Cmp, Value as Num};
 /// The abilities a printed soulbond ability `a` lowers to, or `None` when `a`
 /// is not one.
 pub(super) fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
-    let a = presented(a);
-    let x = args(a);
-    if kind(a) != Some("Mechanic") || x.get("mechanic").and_then(Value::str) != Some("Soulbond") {
-        return None;
-    }
+    let x = mechanic_named(a, "Soulbond")?;
     let plain = ["cost", "filter", "amount"].iter().all(|k| null(x.get(k)));
     Some(if plain {
         Ok(vec![itself(), another()])

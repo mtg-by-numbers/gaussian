@@ -173,6 +173,14 @@ pub(crate) fn presented(mut a: &Value) -> &Value {
     a
 }
 
+/// The arguments of the printed mechanic `name` that `a` is, through its presentation.
+pub(crate) fn mechanic_named<'a>(a: &'a Value, name: &str) -> Option<&'a Value> {
+    let a = presented(a);
+    let x = args(a);
+    let named = kind(a) == Some("Mechanic") && x.get("mechanic").and_then(Value::str) == Some(name);
+    named.then_some(x)
+}
+
 /// Whether a node of kind `k` is anywhere in `v`.
 pub(crate) fn holds(v: &Value, k: &str) -> bool {
     match v {

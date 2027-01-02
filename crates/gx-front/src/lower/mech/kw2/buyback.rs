@@ -12,9 +12,8 @@
 //! compile (`cr_compile_kw2b`) drops the rider, so a bought-back spell goes to
 //! its owner's graveyard.
 
-use super::super::{Refusal, args, kind, null};
 use crate::json::Value;
-use crate::lower::presented;
+use crate::lower::{Refusal, mechanic_named, null};
 use crate::toggle;
 use gx_ir::ability::Ability;
 use gx_ir::casting::Casting;
@@ -25,11 +24,7 @@ pub const NAME: &str = "Buyback";
 /// The abilities a printed buyback ability `a` lowers to, or `None` when `a`
 /// is not one.
 pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
-    let a = presented(a);
-    let x = args(a);
-    if kind(a) != Some("Mechanic") || x.get("mechanic").and_then(Value::str) != Some(NAME) {
-        return None;
-    }
+    let x = mechanic_named(a, NAME)?;
     let refused = || format!("engine:mechanic {NAME}");
     if !null(x.get("amount")) || !null(x.get("filter")) || null(x.get("cost")) {
         return Some(Err(refused()));

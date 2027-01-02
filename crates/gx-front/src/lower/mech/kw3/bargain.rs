@@ -7,7 +7,7 @@
 //! The wrong compile (`cr_keywords_4`) takes any permanent for the cost.
 
 use crate::json::Value;
-use crate::lower::{Refusal, args, kind, null, presented};
+use crate::lower::{Refusal, mechanic_named, null};
 use crate::toggle;
 use gx_ir::ability::Ability;
 use gx_ir::casting::Casting;
@@ -17,11 +17,7 @@ use gx_ir::filter::{CardType, Filter, ObjSet, Zone};
 /// The ability a printed bargain ability `a` lowers to, or `None` when `a` is
 /// not one.
 pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
-    let a = presented(a);
-    let x = args(a);
-    if kind(a) != Some("Mechanic") || x.get("mechanic").and_then(Value::str) != Some("Bargain") {
-        return None;
-    }
+    let x = mechanic_named(a, "Bargain")?;
     Some(
         if null(x.get("amount")) && null(x.get("cost")) && null(x.get("filter")) {
             Ok(vec![Ability::Casting(Box::new(Casting::KickerCost(

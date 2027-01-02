@@ -11,7 +11,7 @@
 //! The wrong compile (`cr_keywords_3`) taps creatures of any colour.
 
 use crate::json::Value;
-use crate::lower::{Refusal, args, kind, null, presented};
+use crate::lower::{Refusal, mechanic_named, null};
 use crate::toggle;
 use gx_ir::ability::Ability;
 use gx_ir::casting::Casting;
@@ -24,11 +24,7 @@ const REFUSED: &str = "engine:mechanic Conspire";
 /// The abilities a printed conspire ability `a` lowers to on a face with mana
 /// cost `face`, or `None` when `a` is not one.
 pub fn abilities(a: &Value, face: Option<&ManaCost>) -> Option<Result<Vec<Ability>, Refusal>> {
-    let a = presented(a);
-    let x = args(a);
-    if kind(a) != Some("Mechanic") || x.get("mechanic").and_then(Value::str) != Some("Conspire") {
-        return None;
-    }
+    let x = mechanic_named(a, "Conspire")?;
     let plain = null(x.get("amount")) && null(x.get("cost")) && null(x.get("filter"));
     let mask = face.map_or(0, ManaCost::colour_mask);
     Some(if plain && mask != 0 {
