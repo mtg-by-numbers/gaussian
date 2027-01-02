@@ -210,11 +210,11 @@ pub(crate) fn mana_source<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
 ) -> Option<ManaSource> {
-    let top = g.regions().control.top;
-    mana_sources(g, prog)
-        .next()
-        .filter(|&(at, _)| at == top)
-        .map(|(_, m)| m)
+    // Only the frame on top is asked; [`mana_sources`] walks down the stack, past every frame that is none.
+    let r = g.regions();
+    let top = crate::control::frame_at(r.frames, r.control.used, r.control.top)
+        .filter(|f| r.control.depth != 0 && f.kind == crate::control::FrameKind::Activate)?;
+    mana_ability(prog, r.frames.get(usize::from(top.at)..)?)
 }
 
 /// Every mana ability on the control stack, from the top down, with the place of its frame: one is activated
