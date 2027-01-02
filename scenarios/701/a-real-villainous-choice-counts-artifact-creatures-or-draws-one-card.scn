@@ -1,0 +1,99 @@
+# 905610cd: a creature of p2 and one of p1 die, and each comes back to p1 face down and tapped, a 2/2 artifact creature. In
+# the end step each opponent chooses for itself: p2 takes 1 damage from each of the two, p3 and p4 have p1 draw one
+# card, and the rest of that option does nothing.
+scenario a-real-villainous-choice-counts-artifact-creatures-or-draws-one-card
+cites 701.55b
+source cr-rule 701.55b
+seats 4
+format commander
+tag choice trigger oracle multiplayer
+def "Stand-in 905610cd" oracle 905610cd-1461-4f5a-b9c8-19b193b9d513
+def "Small Imp" oracle 50608184-90d3-43d2-a221-deb186c78323
+
+[setup]
+card p1 battlefield "Stand-in 905610cd" as @m
+card p2 battlefield "Small Imp" as @k
+card p1 battlefield "Small Imp" as @o
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @k
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @k battlefield
+controller @k p1
+tapped @k
+face-down @k
+power @k 2
+toughness @k 2
+has-type @k artifact
+has-type @k creature
+
+[actions]
+p1 op DESTROY @o
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @o battlefield
+controller @o p1
+tapped @o
+face-down @o
+power @o 2
+toughness @o 2
+has-type @o artifact
+has-type @o creature
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 0
+
+[expect]
+life p2 38
+count p1 hand 0
+decision p3 choose
+
+[actions]
+p3 choose 1
+
+[expect]
+life p3 40
+count p1 hand 1
+decision p4 choose
+
+[actions]
+p4 choose 1
+
+[expect]
+life p1 40
+life p2 38
+life p4 40
+count p1 hand 2
+stack 0
+decision p1 priority
