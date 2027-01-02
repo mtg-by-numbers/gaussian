@@ -263,6 +263,25 @@ impl Part {
         matches!((self.does, self.takes), (Does::Take, Takes::Sum))
     }
 
+    /// Whether it takes counters off permanents the payer picks: one of them, or several together.
+    #[inline]
+    #[must_use]
+    pub const fn uncounts(self) -> bool {
+        self.picked() && matches!(self.does, Does::Take)
+    }
+
+    /// Whether what pays it is counted and not picked as a whole, so that a mana ability of the same payment could
+    /// take some of it: life, counters, or mana that life can stand for (CR 118.3, 119.4, 107.4f).
+    #[inline]
+    #[must_use]
+    pub const fn vies(self) -> bool {
+        match self.does {
+            Does::Life | Does::Take => true,
+            Does::Mana => !self.has(flag::KEEPS_X),
+            _ => false,
+        }
+    }
+
     /// Whether it takes objects from any zone of `from`.
     #[inline]
     #[must_use]

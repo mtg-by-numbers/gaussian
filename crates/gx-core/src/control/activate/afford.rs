@@ -14,8 +14,8 @@
 //! potential is only computed for a cost the full one pays: paying is
 //! monotone in the supply, so the full potential rules an ability out first.
 
+use gx_prog::part::Does;
 use gx_prog::spell::{Ability, Leg, leg};
-use gx_prog::spell_legs;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
@@ -186,15 +186,11 @@ pub(super) fn counted_twice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         return false;
     };
     let looked = met.looked_any();
+    // Engine point (CR 118.3, 602.2b): wrong, nobody asks for counters taken from among permanents.
     let own = |l: &Leg| {
-        matches!(
-            l.kind,
-            leg::LIFE
-                | leg::FLEX_PIP
-                | leg::REMOVE_COUNTERS_SELF
-                | spell_legs::REMOVE_COUNTERS_FROM
-                | spell_legs::MANA_COST_OF_SOURCE
-        ) || (looked && question::mixed::takes(l.kind))
+        let p = l.part();
+        p.vies() && !(p.among() && gx_state::mutant::on("counter-part-not-asked"))
+            || (looked && question::mixed::takes(l.kind))
     };
     (met.life_tight
         || (looked && (met.taps_twice() || met.hears_beside_legs()))
@@ -230,10 +226,8 @@ fn counted_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (symbols, n) = super::flex::own_symbols(ab);
     let symbols = symbols.get(..n).unwrap_or(&[]);
     // Counters that a mana ability of the same source, or of the permanent they are taken from, could remove too.
-    let marks = ab.costs.iter().any(|l| match l.kind {
-        leg::REMOVE_COUNTERS_SELF => beside(cx, slot),
-        k => k == spell_legs::REMOVE_COUNTERS_FROM,
-    });
+    let marks = (ab.costs.iter().map(Leg::part))
+        .any(|p| p.uncounts() || p.does == Does::Take && beside(cx, slot));
     // What its own cost takes could also make the mana that a mana ability costs (CR 118.3, 601.2g).
     let feeds = takes.n != 0 && af.pot.as_ref().is_some_and(|(pot, _)| pot.coupled.len != 0);
     let shared = marks || feeds || takes.and_symbols(symbols).shared(cx, seat, Some(met));

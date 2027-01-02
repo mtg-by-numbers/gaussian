@@ -374,7 +374,8 @@ pub struct Own {
 /// A part of the play's own cost that takes any number of objects with enough of a number together: it taps
 /// creatures by their power (CR 702.194a), or exiles cards of the graveyard by their mana value (CR 701.59a). Or one
 /// that takes so many objects which go together, as with different names: each adds 1, and [`Self::with`] says which.
-/// Or one that takes so many counters off permanents, which stay as they are.
+/// Or one that takes so many counters off permanents, which stay as they are: what a mana ability spends of those is
+/// read from the position ([`Self::cell`]), at each end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Sum {
     /// What fits.
@@ -391,9 +392,19 @@ pub struct Sum {
     pub of: [u8; OBJS],
     /// The objects that can pay it beside each: all of them for a total.
     pub with: [Set; OBJS],
+    /// The cell ([`State::left`]) with more that each object adds, counted from 1; 0 for none.
+    pub cell: [u8; OBJS],
 }
 
 impl Own {
+    /// A part that nothing pays, whatever step is made, an open one too: the play is not paid for.
+    pub const NEVER: Self = Self {
+        set: 0,
+        from: Zone::Field,
+        n: u8::MAX,
+        goes: Goes::Stays,
+    };
+
     /// Whether it takes cards out of the graveyard.
     pub const fn digs(&self) -> bool {
         !matches!(self.goes, Goes::Stays) && matches!(self.from, Zone::Yard)
@@ -437,6 +448,25 @@ impl Sum {
         let all = self.of.iter().enumerate();
         let sum: u32 = all.map(|(x, &n)| (set >> x & 1) * u32::from(n)).sum();
         sum >= self.need.into()
+    }
+
+    /// Whether what is there in `s` pays it, whatever else the mana takes: objects that go together have enough with
+    /// what is left in their cells.
+    pub fn met(&self, s: &State) -> bool {
+        if !self.spares() {
+            return self.pays(self.there(s));
+        }
+        let there = self.there(s);
+        let of = |x: usize| {
+            let cell = self.cell.get(x).map_or(0, |&c| usize::from(c));
+            let left = cell.checked_sub(1).and_then(|c| s.left.get(c));
+            let n = self.of.get(x).copied().unwrap_or(0);
+            u32::from(n) + left.map_or(0, |&n| u32::from(n))
+        };
+        let beside = |x: usize| there & (self.with.get(x).copied().unwrap_or(0) | 1 << x);
+        let all = |set: Set| (0..OBJS).filter(|y| set >> y & 1 != 0).map(of).sum::<u32>();
+        let mut each = (0..OBJS).filter(|x| there >> x & 1 != 0);
+        self.need == 0 || each.any(|x| all(beside(x)) >= self.need.into())
     }
 }
 

@@ -700,13 +700,14 @@ fn coming<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Puts the part that is shown (CR 701.4a, 701.68a) and the one that asks for a total (CR 701.59a, 702.194a) into
-/// `b`: the mana has to leave enough for them. `set` gives the question's objects as the table's.
+/// `b`: the mana has to leave enough for them. `set` gives the question's objects as the table's. Counters that a row can
+/// spend are not added up here: their cell is named, and the position has the count (CR 118.3, 601.2h).
 fn held<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     a: &Asked,
-    b: &mut Board,
+    (rows, b): (&Built, &mut Board),
     (set, falls): (&impl Fn(u32) -> Set, Set),
-) {
+) -> Result<(), Left> {
     // Engine points (CR 118.3): wrong, the search does not hold the part.
     let shown = !gx_state::mutant::on("search-forgets-what-a-part-shows");
     let summed = !gx_state::mutant::on("search-forgets-a-part-by-total");
@@ -718,7 +719,7 @@ fn held<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         n,
     });
     let Some(t) = a.sum.filter(|_| summed) else {
-        return;
+        return Ok(());
     };
     let part = gx_prog::part::of(t.kind);
     let (gives, yard) = (part.gives(), part.draws(from::YARD));
@@ -744,7 +745,13 @@ fn held<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         taps: part.taps() || part.among() && gx_state::mutant::on("counters-among-needs-untapped"),
         of: [0; OBJS],
         with: [Set::MAX; OBJS],
+        cell: [0; OBJS],
     };
+    if !part.joint() {
+        // One permanent gives all of them.
+        let each = sum.with.iter_mut().enumerate();
+        each.for_each(|(x, w)| *w = 1 << x);
+    }
     if part.takes == Takes::Group {
         let (v, slots) = (cx.d.view(), &b.seat.slots);
         for ((x, w), &i) in sum.with.iter_mut().enumerate().zip(slots) {
@@ -758,13 +765,28 @@ fn held<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
         }
     }
-    for ((x, n), &slot) in sum.of.iter_mut().enumerate().zip(&b.seat.slots) {
-        if sum.set >> x & 1 != 0 {
-            let adds = activate::costs::adds(cx, (slot.into(), t.host), (t.kind, t.need));
-            *n = adds.clamp(0, u8::MAX.into()) as u8;
+    // Engine point (CR 118.3): wrong, the counters are read once, whatever the mana takes of them.
+    let spent = part.uncounts() && !gx_state::mutant::on("counters-sum-read-once");
+    let to = sum.of.iter_mut().zip(&mut sum.cell);
+    for ((x, (n, cell)), &slot) in to.enumerate().zip(&b.seat.slots) {
+        if sum.set >> x & 1 == 0 {
+            continue;
         }
+        let mut adds = activate::costs::adds(cx, (slot.into(), t.host), (t.kind, t.need));
+        if spent && adds > 0 {
+            let kind = activate::costs::amount_kind(t.need).1;
+            let at = rows.counters(x as u8, kind).ok_or(Left::Counters)?;
+            if let Some((c, &left)) = at.and_then(|c| Some((c, b.state.left.get(c)?))) {
+                (*cell, adds) = (c as u8 + 1, adds - i64::from(left));
+            }
+        }
+        *n = adds.clamp(0, u8::MAX.into()) as u8;
     }
     b.sum = Some(sum);
+    if spent && !sum.met(&b.state) && !puts(cx, &b.seat) {
+        return never(b);
+    }
+    Ok(())
 }
 
 /// Puts what the play takes, keeps and is helped by into `b`.
@@ -801,7 +823,7 @@ fn objects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         *b.own.get_mut(usize::from(b.owns)).ok_or(Left::Room)? = own;
         b.owns += 1;
     }
-    held(cx, a, b, (&set, falls));
+    held(cx, a, (rows, b), (&set, falls))?;
     b.split = a.mixed.map(mixed::Mixed::split);
     if a.q.delves {
         b.delve = set(a.q.delve) | falls;
@@ -857,30 +879,36 @@ fn own_counters<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return if mine { Err(Left::Counters) } else { Ok(()) };
     };
     let Some(left) = activate::costs::have(cx, slot, kind).checked_sub(n.into()) else {
-        let prog = cx.env.derive.prog;
-        for r in b.seat.rows() {
-            let at = b.seat.slots.get(usize::from(r.obj)).copied().unwrap_or(0);
-            let ab = activate::ability_of(cx.g, &*cx.d, prog, at, r.ability);
-            if ab.is_some_and(|ab| activate::question::puts_any(&ab)) {
-                return Err(Left::Counters);
-            }
-        }
-        let own = b.own.get_mut(usize::from(b.owns)).ok_or(Left::Room)?;
-        *own = part(
-            &b.seat,
-            0,
-            &Take {
-                from: 0,
-                n: 1,
-                how: How::Tap,
-            },
-        );
-        b.owns += 1;
-        return Ok(());
+        return if puts(cx, &b.seat) {
+            Err(Left::Counters)
+        } else {
+            never(b)
+        };
     };
     if let Some(c) = cell.and_then(|c| b.state.left.get_mut(c)) {
-        *c = u8::try_from(left).unwrap_or(u8::MAX);
+        // Of counters of any kind those go first that no row spends.
+        *c = u8::try_from(left).unwrap_or(u8::MAX).min(*c);
     }
+    Ok(())
+}
+
+/// Whether an ability with a row of `t` puts counters on anything: what is there of them can grow then.
+fn puts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    t: &Seat,
+) -> bool {
+    let prog = cx.env.derive.prog;
+    t.rows().iter().any(|r| {
+        let at = t.slots.get(usize::from(r.obj)).copied().unwrap_or(0);
+        let ab = activate::ability_of(cx.g, &*cx.d, prog, at, r.ability);
+        ab.is_some_and(|ab| activate::question::puts_any(&ab))
+    })
+}
+
+/// Gives the play a part that nothing pays: counters that are not there and that no mana ability brings (CR 118.3).
+fn never(b: &mut Board) -> Result<(), Left> {
+    *b.own.get_mut(usize::from(b.owns)).ok_or(Left::Room)? = Own::NEVER;
+    b.owns += 1;
     Ok(())
 }
 

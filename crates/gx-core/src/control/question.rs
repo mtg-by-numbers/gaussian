@@ -31,7 +31,6 @@ use gx_state::zone::{self, ZoneClass, ZoneKind, status};
 use gx_view::ce;
 use gx_view::derive::{Buffer, ViewId};
 use gx_view::repl_index;
-use gx_view::sba_cand::counter;
 
 mod act;
 pub(super) mod after;
@@ -782,8 +781,7 @@ impl Asked {
     /// The part `l` of the play's own cost, which leaves what it picks where it is ([`stays_put`]): it can pick from
     /// `now`, and from `then` too once they are tapped.
     pub(super) fn add_near(&mut self, l: &Leg, (now, then): (u32, u32)) -> Result<(), Skip> {
-        // One such part has room, and none of counters that the search spends by itself.
-        if self.near.is_some() || l.part().does == part::Does::Take && !read_again(l) {
+        if self.near.is_some() {
             return Err(Skip::Leg(l.kind));
         }
         self.reads(l);
@@ -799,7 +797,8 @@ impl Asked {
         self.add_own(t)
     }
 
-    /// Adds the part `l` of the cost of `seat` for what is in `host` that asks for a total: `fits` can pay it.
+    /// Adds the part `l` of the cost of `seat` for what is in `host` that asks for a total, or for counters: `fits` can
+    /// pay it.
     pub(super) fn add_sum<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -808,7 +807,9 @@ impl Asked {
     ) -> Result<(), Skip> {
         // The judge has no word for a total, the search for one.
         let p = l.part();
-        if !self.packed || self.sum.is_some() {
+        // Engine point (CR 601.2g, 601.2h, wrong): counters off one permanent are asked about apart from the mana.
+        let apart = p.uncounts() && !p.joint() && gx_state::mutant::on("counter-cost-asked-apart");
+        if !self.packed || self.sum.is_some() || apart {
             return Err(Skip::Leg(l.kind));
         }
         let mut fits = *fits;
@@ -989,14 +990,6 @@ pub(in crate::control) fn stays_put(k: u8) -> bool {
     // Engine point (wrong): nobody asks whether an Equipment that is unattached is still there then.
     let off = p.does == Does::Unattach && !gx_state::mutant::on("unattach-cost-not-kept");
     p.picked() && (off || matches!(p.does, Does::Show | Does::Put | Does::Take | Does::Untap))
-}
-
-/// Whether the counters that the part `l` removes from one permanent are +1/+1 or -1/-1 counters: each step that takes
-/// one is read again from the board (`rows::parts`), so no counter pays for both (CR 118.3).
-fn read_again(l: &Leg) -> bool {
-    // Engine point (CR 601.2g, 601.2h, wrong): the part is asked about apart from the mana.
-    [counter::PLUS_ONE, counter::MINUS_ONE].contains(&activate::costs::amount_kind(l.n).1)
-        && !gx_state::mutant::on("counter-cost-asked-apart")
 }
 
 /// Whether a leg of kind `k` is no payment: a limit or a change of the total the caller has read.

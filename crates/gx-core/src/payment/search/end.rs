@@ -290,7 +290,7 @@ impl<'a> End<'a> {
             && s.energy >= self.play.energy
             && kept
             && self.play.near.is_none_or(|n| n.met(s, tapped))
-            && self.play.sum.is_none_or(|p| p.pays(p.there(s)))
+            && self.play.sum.is_none_or(|p| p.met(s))
     }
 }
 

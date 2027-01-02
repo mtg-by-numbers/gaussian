@@ -137,6 +137,9 @@ pub(super) fn deep(
     run: &mut Run,
     seen: &mut [u64],
 ) -> Answer {
+    if ask.play.own.contains(&Own::NEVER) {
+        return Answer::No;
+    }
     let told = if next.none() && next.gone == 0 {
         search(ask, Some(&mut *plan))
     } else {

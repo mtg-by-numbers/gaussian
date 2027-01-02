@@ -30,6 +30,10 @@ group! {
     FromElsewhereUnasked,
     /// A cost of a counter is asked about apart from the mana (wrong, CR 601.2g, 601.2h).
     CounterCostAskedApart,
+    /// Counters taken from among permanents are not asked about beside the mana (wrong, CR 118.3, 602.2b).
+    CounterPartNotAsked,
+    /// The counters of a cost are added up once, whatever the mana takes of them (wrong, CR 118.3, 601.2h).
+    CountersSumReadOnce,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -55,6 +59,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::GraveyardPartsShareAKind, "graveyard-parts-share-a-kind"),
     (M::FromElsewhereUnasked, "cast-from-elsewhere-unasked"),
     (M::CounterCostAskedApart, "counter-cost-asked-apart"),
+    (M::CounterPartNotAsked, "counter-part-not-asked"),
+    (M::CountersSumReadOnce, "counters-sum-read-once"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -128,6 +134,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::GraveyardPartsShareAKind, &["118.3"], &["a-noncreature-given-up-for-mana-is-one-of-any-three-cards-beside-three-creatures"]),
     (M::FromElsewhereUnasked, &["601.2g"], &["a-real-spell-on-the-library-is-paid-with-what-a-mana-ability-puts-in-the-graveyard", "a-real-sorcery-in-a-graveyard-is-cast-with-mana-for-sorceries-alone"]),
     (M::CounterCostAskedApart, &["601.2g"], &["a-real-creature-given-up-for-mana-takes-a-minus-counter-from-another-one"]),
+    (M::CounterPartNotAsked, &["118.3"], &["counters-from-among-creatures-do-not-pay-for-their-own-cost", "four-counters-do-not-pay-three-mana-and-three-counters"]),
+    (M::CountersSumReadOnce, &["118.3"], &["two-charge-counters-and-the-one-that-makes-the-mana-are-not-three"]),
 ];
 
 /// The module each engine point breaks.
@@ -147,4 +155,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::GraveyardPartsShareAKind, "gx-core::control::question::packed"),
     (M::FromElsewhereUnasked, "gx-core::control::cast::question"),
     (M::CounterCostAskedApart, "gx-core::control::question"),
+    (M::CounterPartNotAsked, "gx-core::control::activate::afford"),
+    (M::CountersSumReadOnce, "gx-core::control::question::packed"),
 ];

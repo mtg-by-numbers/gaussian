@@ -1,0 +1,22 @@
+# The cost takes {3} and three counters from among creatures. Each counter makes two mana, so two of the
+# five go for the mana and three are left.
+scenario five-counters-pay-three-mana-and-three-counters
+cites 118.3 602.2b
+source cr-rule 118.3
+seats 2
+format duel
+tag activate mana cost counters oracle
+def "Card B" oracle 28c0fd21-a88a-4a40-853f-2c1810517bc3
+def "Card A" oracle 84be8354-0bfa-4df1-868a-13197bd49191
+
+[setup]
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p1 battlefield "Card A" as @beast
+card p1 battlefield "Card B" as @tri counter +1/+1 5
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 priority
+offered activate @beast 0
