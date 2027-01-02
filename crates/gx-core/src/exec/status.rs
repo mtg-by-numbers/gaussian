@@ -640,14 +640,11 @@ impl Exec<'_> {
         pc: u16,
     ) -> Result<(), ExecError> {
         if id >= 8 {
-            if on && id == designation::SPEED {
-                return self.designate_speed(g, seat, value, pc);
-            }
-            return Err(ExecError::Unsupported(if on {
-                Opcode::Designate
-            } else {
-                Opcode::Undesignate
-            }));
+            return match (on, id) {
+                (true, designation::SPEED) => self.designate_speed(g, seat, value, pc),
+                (true, _) => Err(ExecError::Unsupported(Opcode::Designate)),
+                (false, _) => Err(ExecError::Unsupported(Opcode::Undesignate)),
+            };
         }
         let n = g.regions().n.min(8);
         let has = |g: &mut G, s: usize| {
