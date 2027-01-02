@@ -538,14 +538,15 @@ impl Driver<'_> {
             Err(e) if answers_a_question(a) => e,
             done => return done,
         };
-        // The case passed and answers next, and a priority decision takes no
-        // answer: the question is one the stack asks as it resolves (CR 117.4,
-        // 608.2d). What a `hold` left there with no pass stays.
-        let passed = matches!(
+        // The case passed or activated an ability and answers next, and a priority decision
+        // takes no answer: the question is one the stack asks as it resolves (CR 117.4,
+        // 608.2d). What a `hold` left there with no pass stays; after a cast, what is refused is
+        // what the case may mean to be refused.
+        let left = matches!(
             at.checked_sub(1).and_then(|i| self.case.actions.get(i)),
-            Some(Act::Pass(_))
+            Some(Act::Pass(_) | Act::Activate { hold: false, .. })
         );
-        if !passed || self.stack_count()? == 0 || !self.at_priority()? {
+        if !left || self.stack_count()? == 0 || !self.at_priority()? {
             return Err(refused);
         }
         self.resolve(Some(at), 0)?;
