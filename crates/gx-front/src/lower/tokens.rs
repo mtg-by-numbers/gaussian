@@ -21,7 +21,7 @@
 
 mod size;
 use super::filter::{card_type, colour, number, player_set, subtype, supertype};
-use super::{Refusal, args, field, kind, null, shape};
+use super::{Refusal, args, field, kind, null, presented, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, Limits, PlayerDeed};
 use gx_ir::card::Card;
@@ -612,10 +612,7 @@ fn profile(a: &Value) -> String {
         };
         let (mut kw, mut other) = (0, Vec::new());
         for x in field(d, "abilities").arr().unwrap_or(&[]) {
-            let mut x = x;
-            while kind(x) == Some("WithPresentation") {
-                x = field(args(x), "ability");
-            }
+            let x = presented(x);
             match kind(x) {
                 Some("Keyword") => kw += 1,
                 k => other.push(k.unwrap_or("?")),

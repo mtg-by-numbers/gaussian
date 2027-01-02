@@ -11,68 +11,20 @@
 //! The wrong compile (`cr_keywords_3`) taps creatures of any colour.
 
 use crate::json::Value;
-use crate::lower::{Refusal, args, kind, null};
+use crate::lower::{Refusal, mechanic_named, null};
 use crate::toggle;
-use gx_ir::ability::{Ability, TriggerEvent};
+use gx_ir::ability::Ability;
 use gx_ir::casting::Casting;
 use gx_ir::cost::{Cost, CostPart, ManaCost};
-use gx_ir::effect::{Body, CopySpell, Effect};
-use gx_ir::filter::{CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
-use gx_ir::flow::Cond;
+use gx_ir::filter::{CardType, Colour, Filter, ObjSet, Zone};
 use gx_ir::value::Value as Num;
 
 const REFUSED: &str = "engine:mechanic Conspire";
 
-/// The printed keyword at the head of the ability `a`.
-fn name(a: &Value) -> Option<&str> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
-    let x = args(a);
-    match kind(a)? {
-        "Mechanic" => x.get("mechanic").and_then(Value::str),
-        "CostBranch" => x.get("keyword").and_then(Value::str),
-        _ => None,
-    }
-}
-
-/// Refuses a face that prints conspire twice or beside another keyword that
-/// holds kick bits (CR 702.33d).
-pub fn check_face(abs: &[Value]) -> Result<(), Refusal> {
-    let names: Vec<&str> = abs.iter().filter_map(name).collect();
-    let own = names.iter().filter(|n| **n == "Conspire").count();
-    let holds = |n: &&str| {
-        matches!(
-            *n,
-            "Kicker"
-                | "Multikicker"
-                | "Entwine"
-                | "Buyback"
-                | "Squad"
-                | "Offspring"
-                | "Casualty"
-                | "Bargain"
-                | "Replicate"
-        )
-    };
-    if own > 1 || (own == 1 && names.iter().any(holds)) {
-        return Err(REFUSED.to_owned());
-    }
-    Ok(())
-}
-
 /// The abilities a printed conspire ability `a` lowers to on a face with mana
 /// cost `face`, or `None` when `a` is not one.
 pub fn abilities(a: &Value, face: Option<&ManaCost>) -> Option<Result<Vec<Ability>, Refusal>> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
-    let x = args(a);
-    if kind(a) != Some("Mechanic") || x.get("mechanic").and_then(Value::str) != Some("Conspire") {
-        return None;
-    }
+    let x = mechanic_named(a, "Conspire")?;
     let plain = null(x.get("amount")) && null(x.get("cost")) && null(x.get("filter"));
     let mask = face.map_or(0, ManaCost::colour_mask);
     Some(if plain && mask != 0 {
@@ -110,28 +62,8 @@ fn conspire(mask: u8) -> Vec<Ability> {
             },
         }],
     };
-    let mut effects = vec![Effect::Intervening(Cond::Kicked)];
-    if !toggle::on("conspire-never-copies") {
-        effects.push(Effect::CopySpell(Box::new(CopySpell {
-            spell: ObjRef::Source,
-            controller: PlayerRef::You,
-            times: Num::Fixed(1),
-            retarget: true,
-            except: gx_ir::tokens::CopyExcept::default(),
-        })));
-    }
     vec![
         Ability::Casting(Box::new(Casting::KickerCost(Box::new(cost)))),
-        Ability::Triggered {
-            event: TriggerEvent::Cast {
-                players: PlayerSet::One(PlayerRef::You),
-                spells: Filter::SameObject(ObjRef::Source),
-            },
-            body: Body {
-                targets: Vec::new(),
-                effects,
-                ..Default::default()
-            },
-        },
+        super::copy_on_cast(Num::Fixed(1), !toggle::on("conspire-never-copies")),
     ]
 }

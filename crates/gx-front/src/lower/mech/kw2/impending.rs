@@ -7,8 +7,8 @@
 //! and an end-step trigger with an intervening "if" on both conditions that
 //! removes a time counter (CR 603.4).
 
-use super::super::{Refusal, args, kind, null};
 use crate::json::Value;
+use crate::lower::{Refusal, args, kind, mechanic_named, null};
 use gx_ir::ability::{Ability, Step, TriggerEvent};
 use gx_ir::casting::AltCost;
 use gx_ir::cda::{Cda, CdaChange};
@@ -28,14 +28,7 @@ pub const NAME: &str = "Impending";
 /// non-positive amount, or a non-null filter refuses `engine:mechanic Impending`
 /// or that family's name.
 pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
-    let x = args(a);
-    if kind(a) != Some("Mechanic") || x.get("mechanic").and_then(Value::str) != Some(NAME) {
-        return None;
-    }
+    let x = mechanic_named(a, NAME)?;
     let refused = || Some(Err(format!("engine:mechanic {NAME}")));
     if !null(x.get("filter")) {
         return refused();

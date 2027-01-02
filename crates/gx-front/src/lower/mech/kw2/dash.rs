@@ -24,6 +24,7 @@
 use super::super::kw3::beam::with_return;
 use super::super::{Refusal, args, kind, null};
 use crate::json::Value;
+use crate::lower::presented;
 use crate::toggle;
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::casting::{AltCost, Casting};
@@ -40,10 +41,7 @@ pub const NAMES: [&str; 4] = ["Dash", "Blitz", "Warp", "Sneak"];
 /// amount or filter on the node, refuses `engine:mechanic <name>` or that
 /// family's name.
 pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
+    let a = presented(a);
     let x = args(a);
     let name = x.get("mechanic").and_then(Value::str)?;
     if kind(a) != Some("Mechanic") || !NAMES.contains(&name) {

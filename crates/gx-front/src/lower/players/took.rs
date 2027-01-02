@@ -26,7 +26,7 @@
 use crate::json::Value;
 use crate::lower::ability::instructions;
 use crate::lower::statics::check_keys;
-use crate::lower::{Refusal, args, field, kind, node, replace_nodes, shape};
+use crate::lower::{Refusal, any_node, args, field, kind, node, replace_nodes, shape};
 use gx_ir::effect::Effect;
 
 pub(in crate::lower) fn obj(members: &[(&str, Value)]) -> Value {
@@ -99,12 +99,7 @@ fn is_failed_opponents(v: &Value, res: i64) -> bool {
 }
 
 pub(in crate::lower) fn has_kind(v: &Value, want: &str) -> bool {
-    kind(v) == Some(want)
-        || match v {
-            Value::Obj(m) => m.iter().any(|(_, x)| has_kind(x, want)),
-            Value::Arr(xs) => xs.iter().any(|x| has_kind(x, want)),
-            _ => false,
-        }
+    any_node(v, &|v| kind(v) == Some(want))
 }
 
 fn replace_count(v: &Value, res: i64, hits: &mut usize) -> Value {
@@ -688,12 +683,7 @@ fn most_discarded(ins: &[Value]) -> Option<Vec<Value>> {
         kind(v) == Some("Game") && args(v).str() == Some("MostDiscardedThisWay")
     }
     fn holds(v: &Value) -> bool {
-        most(v)
-            || match v {
-                Value::Obj(m) => m.iter().any(|(_, x)| holds(x)),
-                Value::Arr(xs) => xs.iter().any(holds),
-                _ => false,
-            }
+        any_node(v, &most)
     }
     fn read(v: &Value) -> Value {
         replace_nodes(v, &mut |v| {

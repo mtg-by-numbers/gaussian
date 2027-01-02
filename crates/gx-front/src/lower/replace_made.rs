@@ -19,7 +19,7 @@ use super::replace::{
 };
 use super::replace_body::step;
 use super::replace_then::{Much, much};
-use super::{Refusal, args, field, filter, kind, shape};
+use super::{Refusal, any_node, args, field, filter, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, DrawnInstead, Repl, Replaced};
 use gx_ir::continuous::Duration;
@@ -290,16 +290,11 @@ fn chosen_source(i: &Value) -> Option<(u64, &Value)> {
 
 /// Whether `v` reads the result `r` of a choice.
 fn reads(v: &Value, r: u64) -> bool {
-    let is = match kind(v) {
+    any_node(v, &|v| match kind(v) {
         Some("Result") => field(args(v), "result").uint() == Some(r),
         Some("Selected") => args(v).uint() == Some(r),
         _ => false,
-    };
-    is || match v {
-        Value::Arr(xs) => xs.iter().any(|x| reads(x, r)),
-        Value::Obj(kv) => kv.iter().any(|(_, x)| reads(x, r)),
-        _ => false,
-    }
+    })
 }
 
 /// The recipients of arguments `a` that are "each creature and each player" (CR 615.11).
@@ -1077,11 +1072,7 @@ fn named_object(event: Value) -> (Value, Option<ObjRef>) {
 
 /// Whether `v` names the source of the effect anywhere.
 fn names_source(v: &Value) -> bool {
-    match v {
-        Value::Obj(all) => kind(v) == Some("Source") || all.iter().any(|(_, v)| names_source(v)),
-        Value::Arr(all) => all.iter().any(names_source),
-        _ => false,
-    }
+    any_node(v, &|v| kind(v) == Some("Source"))
 }
 
 /// `event`, and the player other than its controller whom the effect names for it: that player's

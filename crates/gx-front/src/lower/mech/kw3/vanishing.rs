@@ -10,7 +10,7 @@
 //! (`enter_counters`) sit behind `gx_front::toggle`.
 
 use crate::json::Value;
-use crate::lower::{Refusal, args, kind, null};
+use crate::lower::{Refusal, args, kind, null, presented};
 use crate::toggle;
 use gx_ir::ability::{Ability, Step, TriggerEvent};
 use gx_ir::effect::{Body, Counter, Effect};
@@ -22,10 +22,7 @@ use gx_ir::value::{Cmp, Value as Num};
 /// The abilities a printed vanishing ability `a` lowers to, or `None` when `a`
 /// is not one.
 pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
+    let a = presented(a);
     let x = args(a);
     if kind(a) != Some("Mechanic") {
         return None;
