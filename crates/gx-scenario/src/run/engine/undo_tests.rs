@@ -95,7 +95,7 @@ mod probe_purity;
 mod process_again;
 mod resolved_spell_row;
 mod scry_order;
-mod seat_copy;
+pub(super) mod seat_copy;
 mod secret_answers;
 mod set_abilities;
 mod set_name;

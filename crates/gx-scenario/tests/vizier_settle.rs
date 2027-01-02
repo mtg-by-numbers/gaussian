@@ -21,6 +21,8 @@ const MAKER: &str = "46abaabe-7015-4d82-a5aa-2706b1f51bed";
 const VISITOR: &str = "0629747e-8dd8-4150-95ee-9d860264ccb0";
 /// A one-mana green enchantment with no cast-time choices.
 const RUNE: &str = "0c2841bb-038c-4fbf-8360-bc0a1522b58d";
+/// A creature whose enters ability targets a creature and asks its controller to pay as it resolves.
+const ASKER: &str = "b46351cf-73c7-493c-b8a7-5d7bedc8b205";
 
 fn have_release() -> bool {
     if gx_front::ogram::default_dir().is_some() {
@@ -613,4 +615,23 @@ fn a_word_after_a_non_hold_cast_resolves_the_held_ability_that_asks_it() {
         let (code, out) = run(&state, &format!("{cast} hold;\n{ask}"));
         assert_eq!(code, Code::Illegal, "{out}");
     }
+}
+
+/// CR 117.4, 608.2d: the case's own passes put the enters ability on the stack and no
+/// more; a payment it then answers is asked as that ability resolves.
+#[test]
+fn an_answer_at_priority_resolves_the_ability_that_asks() {
+    if !have_release() {
+        return;
+    }
+    let state = format!(
+        "mana A = {{ black: 3 }};\ncard oracle \"{ASKER}\" as $c {{ owner = A; zone = A.hand; }}\n{}",
+        bear("b", "B")
+    );
+    let (code, out) = run(
+        &state,
+        "A cast $c hold;\nA pass priority;\nB pass priority;\nA payment auto;\nA choose for $c choice 1 = $b;\nA pass priority;\nB pass priority;",
+    );
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["A.life = 18", "$b.power = 1"]);
 }

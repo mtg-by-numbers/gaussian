@@ -26,6 +26,21 @@ use gx_oracle::vizier::case::{Act, Payment, Target};
 /// The most passes one fixture action may drive.
 pub(super) const PASSES: usize = 256;
 
+/// Whether `a` is an answer to a question the game asked.
+fn answers_a_question(a: &Act) -> bool {
+    matches!(
+        a,
+        Act::Choose { .. }
+            | Act::ChooseMany { .. }
+            | Act::ChooseOrdered { .. }
+            | Act::ChooseNumber { .. }
+            | Act::ChooseWord { .. }
+            | Act::ChooseDivision { .. }
+            | Act::ChooseDungeon { .. }
+            | Act::Payment { .. }
+    )
+}
+
 /// The index of a scenario step word in turn order.
 pub(super) fn step_index(w: &str) -> usize {
     STEPS.iter().position(|s| s.2 == w).unwrap_or(0)
@@ -519,6 +534,28 @@ impl Driver<'_> {
     }
 
     pub(super) fn act(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
+        let refused = match self.act_once(at, a) {
+            Err(e) if answers_a_question(a) => e,
+            done => return done,
+        };
+        // The case passed and answers next, and a priority decision takes no
+        // answer: the question is one the stack asks as it resolves (CR 117.4,
+        // 608.2d). What a `hold` left there with no pass stays.
+        let passed = matches!(
+            at.checked_sub(1).and_then(|i| self.case.actions.get(i)),
+            Some(Act::Pass(_))
+        );
+        if !passed || self.stack_count()? == 0 || !self.at_priority()? {
+            return Err(refused);
+        }
+        self.resolve(Some(at), 0)?;
+        if self.at_priority()? {
+            return Err(refused);
+        }
+        self.act_once(at, a)
+    }
+
+    fn act_once(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
         self.at = at;
         let resume = self.prepare_act(a)?;
         self.name_made(a)?;

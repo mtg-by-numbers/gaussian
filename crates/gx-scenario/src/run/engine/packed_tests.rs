@@ -392,3 +392,39 @@ fn a_damaged_packed_frame_is_refused() {
         let _ = go(at + i, 0xff);
     }
 }
+
+/// No seat's copy holds a packed row, run or payload word (CR 402.3): they are blanked before anything is
+/// renumbered, and the copy is none to play on from. The canonical order refuses the open frame.
+#[test]
+fn an_open_packed_batch_is_blank_in_every_seats_copy() {
+    use gx_blob::{CodecError, Invalid, canon};
+    let sc = dsl::parse(&board(120)).expect("the scenario parses");
+    let Some(mut e) = start(&sc) else {
+        return;
+    };
+    let g = four(&mut e);
+    take(g, 0).expect("the last pass");
+    while batch(g).expect("a batch with packed rows").flags == 0 {
+        take(g, 0).expect("an answer");
+    }
+    let f = batch(g).expect("a batch");
+    // The rows follow 64 bytes of fixed fields at four seats.
+    let rows = usize::from(f.at) + 64..usize::from(f.at) + usize::from(f.size);
+    assert!(g.g.frames[rows.clone()].iter().any(|&b| b != 0));
+    let mut whole = vec![0u8; n4::Store::MAX_BYTES];
+    let n = g.g.encode(&mut whole).expect("the save");
+    let mut back = Box::new(n4::Store::EMPTY);
+    for seat in 0..4 {
+        let copy = super::undo_tests::seat_copy::copy_of(&whole[..n], seat);
+        let refused = Err(CodecError::Invalid(Invalid::RedactedResolve));
+        assert_eq!(back.decode(&copy), refused, "seat {seat}");
+        back.decode_view(&copy).expect("a copy to look at");
+        assert!(
+            back.frames[rows.clone()].iter().all(|&b| b == 0),
+            "seat {seat}"
+        );
+    }
+    let mut work = Box::new(canon::n4::Work::ZERO);
+    let order = canon::n4::canon(&g.g, &mut work, &mut back);
+    assert!(matches!(order, Err(canon::CanonError::Frames)));
+}
