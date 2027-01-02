@@ -18,6 +18,7 @@ use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value;
 use gx_prog::op::Ctx as OpCtx;
+use gx_state::event::emit::set_tail;
 use gx_state::event::{EmitStore, Event, EventKind as K, emit};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark, NoJournal};
 use gx_state::rng::{Rng, Xoshiro256};
@@ -154,6 +155,10 @@ impl World {
         if let Some(src) = source {
             ctx.slots[OpCtx::Source as usize] = src.to_u32();
         }
+        // The frame's set registers, as the resolution of a spell has them.
+        let sets = 512u16;
+        self.g.frames[usize::from(sets) + set_tail::K] = 6;
+        self.g.control.used = sets + 512;
         let armed = gx_alloc::check::arm();
         let mut ex = Exec::new(
             ctx,
@@ -165,6 +170,7 @@ impl World {
         );
         ex.regs.r[..regs.len()].copy_from_slice(regs);
         ex.regs.dead = dead_mask;
+        ex.sets = Some(sets);
         let r = ex.run::<Full, dyn FullLog, St, Rng>(
             &mut self.g,
             &mut self.d,

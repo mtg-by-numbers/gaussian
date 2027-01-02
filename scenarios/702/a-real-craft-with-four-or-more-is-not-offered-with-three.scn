@@ -1,0 +1,29 @@
+# Three red instant and sorcery cards are too few for a craft "with four or more" of them (CR 601.2b,
+# 702.167a), and a creature card is no fourth.
+scenario a-real-craft-with-four-or-more-is-not-offered-with-three
+cites 702.167a
+source cr-rule 702.167a
+seats 2
+format duel
+tag keyword cost x oracle
+def "Stand-in Engine" oracle e17d8c0e-16e7-477b-830d-0818cedcb354
+def "Two Bulls" oracle 0c8ab7bf-7b6a-4a34-b988-9f3f4d84a9ea
+def "Hot Rain" oracle 041e2a01-3652-46c1-a9d1-d38ae7ee0551
+def "Hot Sand" oracle 230bf3a4-68a8-4553-b8d7-ad340cbd7371
+def "Small Quake" oracle 10c0f705-4c23-4761-afa9-4a29cf90e8ae
+def "Plain Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+
+[setup]
+card p1 battlefield "Stand-in Engine" as @engine
+card p1 graveyard "Two Bulls"
+card p1 graveyard "Hot Rain"
+card p1 graveyard "Hot Sand"
+card p1 graveyard "Plain Giant"
+mana p1 {3}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @engine 1

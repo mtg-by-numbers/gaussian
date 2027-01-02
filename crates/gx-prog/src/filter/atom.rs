@@ -674,7 +674,7 @@ pub const fn row(kind: u8) -> &'static Row {
 
 /// The numbers of [`FACT`]. 0 to 15 are the bits of
 /// [`Candidate::desig`](super::Candidate::desig), the `DESIG` field of the facts word in its
-/// order (`gx_state::facts`); from 16 on, those of
+/// order (`gx_state::facts`), but for 14, [`HARNESSED`](fact::HARNESSED); from 16 on, those of
 /// [`Candidate::turn_history`](super::Candidate::turn_history).
 pub mod fact {
     /// Monstrous (CR 701.37b).
@@ -687,6 +687,9 @@ pub mod fact {
     pub const PREPARED: i16 = 11;
     /// Saddled (CR 702.171b).
     pub const SADDLED: i16 = 13;
+    /// Harnessed (CR 701.64b), from its own bit of the facts word: what `DESIG` has at this place is the
+    /// engine's note of who held a phased-out permanent, which no filter asks for.
+    pub const HARNESSED: i16 = 14;
     /// Made by the card's own embalm ability (CR 702.128a).
     pub const EMBALMED: i16 = 15;
     /// Entered the battlefield this turn (CR 400.7, 403.4).

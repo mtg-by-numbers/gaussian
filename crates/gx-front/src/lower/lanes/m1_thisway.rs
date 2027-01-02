@@ -587,7 +587,7 @@ fn owner_plain(v: &Value, ins: &[Value], asked: &mut bool) -> Value {
     with(&new, "args", a)
 }
 
-/// `new` with each `effect` mark `old` did not have raised by `by`.
+/// `new` with each `effect` mark `old` did not have raised by `by`; the id of a kept set is no index.
 fn raise(old: &Value, new: &Value, by: i64) -> Value {
     match (old, new) {
         (Value::Obj(o), Value::Obj(n)) => Value::Obj(
@@ -595,7 +595,7 @@ fn raise(old: &Value, new: &Value, by: i64) -> Value {
                 .map(|(k, x)| {
                     let before = o.iter().find(|(m, _)| m == k).map(|(_, v)| v);
                     let x = match (k.as_str(), before, x) {
-                        (EFFECT, None, Value::Int(i)) => Value::Int(i + by),
+                        (EFFECT, None, Value::Int(i)) if *i < i64::from(gx_ir::effect::KEPT) => Value::Int(i + by),
                         (_, Some(b), x) => raise(b, x, by),
                         (_, None, x) => x.clone(),
                     };

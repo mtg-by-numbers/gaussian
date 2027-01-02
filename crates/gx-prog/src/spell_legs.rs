@@ -252,11 +252,11 @@ pub use crate::part::REMOVE_COUNTERS_SELF_X;
 
 /// The least X that may be announced for `l`, a leg of an activated ability's cost that X is announced for
 /// (CR 107.3a, 601.2b, 602.2b): "X can't be 0" or "one or more" in the high byte of an `{X}`, a
-/// sacrifice of X or an exile of X cards, "one or more" in the low bits of a removal of counters; 0 where the text says neither.
+/// sacrifice of X, an exile of X cards or craft's materials, "one or more" in the low bits of a removal of counters; 0 where the text says neither.
 #[inline]
 pub fn least_x(l: &crate::spell::Leg) -> u8 {
     match l.kind {
-        crate::part::X_MANA | SACRIFICE_X | EXILE_GY_X => (l.n >> 8) as u8,
+        crate::part::X_MANA | SACRIFICE_X | EXILE_GY_X | CRAFT_EXILE_X => (l.n >> 8) as u8,
         REMOVE_COUNTERS_SELF_X if !takes_all_counters(l) => (l.n & 63) as u8,
         _ => 0,
     }
@@ -338,10 +338,14 @@ pub use crate::part::PUT_FROM_HAND_TOP;
 /// 406.2, 702.167a): craft's materials. One `Choose` decision per object.
 pub use crate::part::CRAFT_EXILE;
 
+/// "Exile `n` or more" of them (CR 601.2b, 702.167a): their number is announced, `n` (the high byte) at
+/// least ([`least_x`]), and paid as a [`CRAFT_EXILE`] of that many.
+pub use crate::part::CRAFT_EXILE_X;
+
 /// Whether what pays a leg of kind `k` is material of a craft ability (CR 702.167a, 702.167c).
 #[must_use]
 pub const fn crafts(k: u8) -> bool {
-    k == CRAFT_EXILE
+    k == CRAFT_EXILE || k == CRAFT_EXILE_X
 }
 
 /// The mana cost of the ability's own source is part of the ability's mana

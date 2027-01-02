@@ -65,6 +65,8 @@ group! {
     JoinKeepsCastFromOnly,
     /// What is done "for each" of none is done once (wrong, CR 608.2h).
     DoneForEachOfNone,
+    /// "A creature card from among them" is any card among them (wrong, CR 707.2, 400.7).
+    AmongThemAnyCard,
 }
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -97,6 +99,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::WhileExiledEndsWithTurn => "while-exiled-ends-with-turn",
         M::JoinKeepsCastFromOnly => "anyof-join-keeps-cast-from-only",
         M::DoneForEachOfNone => "repeated-at-least-once",
+        M::AmongThemAnyCard => "among-them-any-card",
     }
 }
 
@@ -105,6 +108,11 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Each wrong engine, its CR id and the scenario stem it must fail.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::AmongThemAnyCard,
+        &["707.2"],
+        &["a-real-planeswalker-does-not-offer-the-land-that-was-a-creature"],
+    ),
     (
         M::DoneForEachOfNone,
         &["608.2h"],
@@ -310,6 +318,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AssumedDone, "gx-front::lower::found_read"),
     (M::SourceRead, "gx-front::lower::results"),
     (M::TargetAsked, "gx-front::lower::misread"),
+    (M::AmongThemAnyCard, "gx-front::lower::misread"),
     (M::OnePermissionOfSeveral, "gx-front::lower::player_rule::named"),
     (M::ChosenMoveForgotten, "gx-front::lower::lanes::pick_set"),
     (M::PickedPermissionThisTurn, "gx-front::lower::player_rule::named"),

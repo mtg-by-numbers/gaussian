@@ -66,7 +66,7 @@ const BOTTOM: Dest = Dest::Zone(Destination::LibraryBottom);
 
 /// CR 101.4, 701.20a: each opponent reveals until a land, then all opponents'
 /// revealed cards (the land too) move to their owners' graveyards in one
-/// `MOVE_SET` batch (or one per seat when total exceeds 80).
+/// `MOVE_SET`, one event however many they are.
 #[test]
 fn each_opponent_reveals_until_a_land_all_to_the_graveyard() {
     let b = Body {
@@ -87,11 +87,7 @@ fn each_opponent_reveals_until_a_land_all_to_the_graveyard() {
         MUL r1, r1, #256; ADD r1, r1, #1; TAKE_TOP s1, r0, r1; \
         FOR_EACH_IN r2, s1, #11; REVEAL r2, #255; TEST r3, #0, r2; \
         SET_ADD s0, r2, #0; JUMP_IF_NOT r3, #4; NEXT #1; \
-        COUNT_SET r0, s0, #0; LE r0, r0, #80; JUMP_IF_NOT r0, #17; \
-        MOVE_SET s0, #4099, #0; JUMP #27; FOR_EACH_SEAT r1, #1, #27; \
-        SET_OP s1, s1, #0; FOR_EACH_IN r2, s0, #25; GET r3, r2, #5; \
-        EQ r3, r3, r1; JUMP_IF_NOT r3, #24; SET_ADD s1, r2, #0; NEXT #19; \
-        MOVE_SET s1, #4099, #0; NEXT #17; RET";
+        MOVE_SET s0, #4099, #0; RET";
     assert_eq!(ops_of(&b), want(text));
 }
 

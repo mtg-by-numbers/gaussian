@@ -794,6 +794,8 @@ pub enum Designation {
     PaidOption,
     /// The token was made by its card's own embalm ability (CR 702.128a).
     Embalmed,
+    /// Harnessed (CR 701.64b).
+    Harnessed,
 }
 
 /// The sort of ability a [`Filter::StackAbility`] names (CR 113.3b, 113.3c).

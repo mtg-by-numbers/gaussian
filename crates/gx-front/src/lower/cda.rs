@@ -573,11 +573,12 @@ fn base_counts(v: &Value) -> bool {
         Some("CountManaSymbols") => super::lanes::m1_thisway::devotion(v).is_ok(),
         Some("Aggregate") => {
             let a = args(v);
-            // The greatest mana value of a set, or the mana values together.
+            let word = |k| a.get(k).and_then(Value::str);
+            // The greatest mana value of a set, the mana values together, or the power together.
             matches!(
-                a.get("aggregation").and_then(Value::str),
-                Some("Maximum" | "Sum")
-            ) && a.get("property").and_then(Value::str) == Some("ManaValue")
+                (word("aggregation"), word("property")),
+                (Some("Maximum" | "Sum"), Some("ManaValue")) | (Some("Sum"), Some("Power"))
+            )
         }
         Some("Maximum") => matches!(
             args(v).arr(),

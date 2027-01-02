@@ -79,7 +79,7 @@ mod progress;
 pub use progress::{Progress, progress};
 mod power_x;
 pub(in crate::control) mod random;
-pub(super) mod reduce;
+pub(in crate::control) mod reduce;
 mod requires;
 mod sacrifice_all;
 pub(in crate::control) mod several;

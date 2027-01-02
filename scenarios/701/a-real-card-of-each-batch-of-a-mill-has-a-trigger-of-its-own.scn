@@ -1,0 +1,52 @@
+# CR 101.4, 603.3b, 603.6, 701.17a (#8187). Each of four players mills 90 cards, in more than one batch. A card with Oracle id
+# dc65bb62 is in the first batch and one in the last. The ability of each triggers as it is put into the graveyard.
+scenario a-real-card-of-each-batch-of-a-mill-has-a-trigger-of-its-own
+cites 701.17a
+source cr-rule 701.17a
+seats 4
+format commander
+tag trigger mill oracle multiplayer
+def "Card C" oracle 28f0765a-de09-4be3-b952-aee75b9ede03
+def "Card N" oracle dc65bb62-4ba2-4ec1-b3b9-9c51e64cbfc8
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Card C" as @c
+mana p1 {U}{U}{90}
+card p1 library "Card N" as @n1
+card p1 library "Stand-in Forest" x 89
+card p2 library "Stand-in Forest" x 90
+card p3 library "Stand-in Forest" x 90
+card p4 library "Stand-in Forest" x 89
+card p4 library "Card N" as @n4
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c x 90 mode 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 2
+zone @n1 graveyard
+zone @n4 graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p4 choose yes
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+
+[expect]
+events TriggerPend 2
+zone @n1 battlefield
+zone @n4 battlefield

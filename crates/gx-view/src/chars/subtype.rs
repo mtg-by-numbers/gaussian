@@ -754,7 +754,10 @@ fn low_families(prog: &dyn Program, card: u16, face: u8) -> u8 {
 #[inline]
 pub fn fill_facts(c: &mut Candidate, w: u64, paid: u16) {
     const PAID: u8 = 1 << (gx_prog::filter::atom::fact::PAID_OPTION - 16);
-    c.desig = gx_state::facts::get(w, gx_state::facts::DESIG) as u16;
+    const HARNESSED: u16 = 1 << gx_prog::filter::atom::fact::HARNESSED;
+    let harnessed = gx_state::facts::get(w, gx_state::facts::HARNESSED) != 0;
+    let desig = gx_state::facts::get(w, gx_state::facts::DESIG) as u16;
+    c.desig = (desig & !HARNESSED) | (u16::from(harnessed) * HARNESSED);
     // CR 601.2a, 707.10: 0 is put onto the battlefield, a token or a copy.
     c.was_cast = if gx_state::mutant::on("was-cast-true-when-put") {
         2

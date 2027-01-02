@@ -1,0 +1,101 @@
+# Four seats. A real Mount (Oracle id 7739311a) was saddled by two bears this turn and deals combat
+# damage to a player. Its controller may sacrifice one of the two, not the Mount, not the bear that
+# stayed untapped and not the one that saddled another Mount (CR 702.171c). The bear had power 3 with its counter as it left, so three cards
+# are drawn (CR 608.2h) and up to three lands from the hand, one of them just drawn, enter tapped.
+scenario a-real-mount-sacrifices-a-creature-that-saddled-it-for-its-power
+cites 702.171c
+source cr-rule 702.171c
+seats 4
+format commander
+tag multiplayer oracle trigger combat draw
+def "Toad Mount" oracle 7739311a-682b-48a6-8db2-c07f44141751
+def "Moss Mount" oracle 4b100e6f-6c19-49d2-b9c4-613d63d42151
+def "Plain Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Toad Mount" as @x
+card p1 battlefield "Plain Bear" as @w0 counter +1/+1 1
+card p1 battlefield "Plain Bear" as @w1
+card p1 battlefield "Plain Bear" as @idle
+card p1 battlefield "Plain Bear" as @other
+card p1 battlefield "Moss Mount" as @y
+card p1 hand "Green Wood" as @l1
+card p1 hand "Green Wood" as @l2
+card p1 library "Green Wood" as @l3
+card p1 library "Green Wood" as @l4
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x
+p1 choose @w0
+p1 choose @w1
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @y
+p1 choose @other
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @x p2
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @w0
+offered choose @w1
+not-offered choose @idle
+not-offered choose @other
+not-offered choose @x
+
+[actions]
+p1 choose @w0
+
+[expect]
+zone @w0 graveyard
+zone @w1 battlefield
+count p1 hand 5
+offered choose @l3
+
+[actions]
+p1 choose @l1
+p1 choose @l3
+p1 choose done
+
+[expect]
+zone @l1 battlefield
+zone @l2 hand
+zone @l3 battlefield
+tapped @l1
+tapped @l3
+count p1 hand 3

@@ -292,6 +292,30 @@ fn kept_set(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal>
     Ok(())
 }
 
+/// Puts into the set `set` the members of the event group that the pick `x` offers, each with the
+/// code `add` of `SET_ADD`. CR 400.7, 608.2d: "a creature card from among them" is asked of the card
+/// where it is now, not of the permanent the event moved: the members still there are gathered
+/// first, then tested.
+fn offer_group(
+    x: &Pick,
+    (set, add): (u8, u8),
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let (from, test) = match &x.from {
+        ObjSet::EventGroupWhere(f) if x.up_to => (&ObjSet::EventGroup, Some(f)),
+        from => (from, None),
+    };
+    let all = if test.is_some() { empty(t)? } else { set };
+    super::each_obj(from, true, false, t, c, |o| {
+        format!("SET_ADD s{all}, {o}, #{add}")
+    })?;
+    let Some(f) = test else { return Ok(()) };
+    mill_this_way::each_in(all, Some(f), false, c, t, |o, lines| {
+        lines.push(format!("SET_ADD s{set}, {o}, #0"));
+    })
+}
+
 /// Picks one member of a trigger's event group (`ObjSet::EventGroup`), keeping departed members by
 /// slot (`SET_ADD` code 2) and recovering the chosen member's exact event-time `ObjRef` (with its
 /// old incarnation for last-known-information reads, CR 608.2h, 707.2) into a pinned scalar
@@ -309,9 +333,7 @@ fn event_group_one(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, R
     } else {
         2
     };
-    super::each_obj(&x.from, true, false, t, c, |o| {
-        format!("SET_ADD s{set}, {o}, #{add_code}")
-    })?;
+    offer_group(x, (set, add_code), c, t)?;
     t.release(mark, c);
     let one = t.reg()?;
     t.lines.push(format!("COUNT_SET r{one}, s{set}, #0"));

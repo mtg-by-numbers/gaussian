@@ -87,6 +87,7 @@ pub(crate) fn ability_sort(s: AbilitySort) -> u8 {
         AbilitySort::TappedForMana => a::TAPPED_FOR_MANA,
         AbilitySort::Equip => a::EQUIP,
         AbilitySort::Ninjutsu => a::NINJUTSU,
+        AbilitySort::Plot => a::PLOT,
     }
 }
 

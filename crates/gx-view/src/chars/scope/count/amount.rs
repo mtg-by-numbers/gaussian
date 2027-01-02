@@ -202,6 +202,8 @@ impl Walk<'_, '_> {
             .filter(|w| !creatures || field(sig_of(w), sig::TYPES, 16) as u16 & CREATURE != 0)
             .map(|w| match what {
                 amount::LINKED => 1,
+                // Engine point (CR 604.3a): wrong, each card adds 1 and not its power.
+                amount::LINKED_POWER if gx_state::mutant::on("linked-power-counts-cards") => 1,
                 amount::LINKED_POWER | amount::LINKED_CREATURE_POWER => w.power.into(),
                 amount::LINKED_TOUGHNESS | amount::LINKED_CREATURE_TOUGHNESS => w.toughness.into(),
                 _ => 0,

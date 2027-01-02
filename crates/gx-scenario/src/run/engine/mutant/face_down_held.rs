@@ -214,7 +214,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::MoveThisWayFindsRedirected,
         &["903.9b"],
-        &["a-real-commander-that-goes-to-the-command-zone-instead-was-not-returned-to-hand"],
+        &[
+            "a-real-commander-that-goes-to-the-command-zone-instead-was-not-returned-to-hand",
+            "a-real-commander-that-goes-home-makes-no-token-for-a-permanent-returned",
+            "a-real-commander-that-goes-home-costs-no-life-for-a-card-put-into-the-hand",
+        ],
     ),
 ];
 

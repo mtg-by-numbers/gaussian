@@ -349,7 +349,9 @@ fn crewed(p: &Value) -> Result<(Filter, bool), Refusal> {
     };
     let f = match () {
         () if !keys(p, &["event", "objects", "others"]) => return Err(shape("history event")),
-        () if same_candidate(by) && same(of, "Source") => Filter::Crewed(how, ObjRef::Source),
+        () if same_candidate(by) && (same(of, "Source") || own_dealer(of)) => {
+            Filter::Crewed(how, ObjRef::Source)
+        }
         () if same_candidate(by) && same(of, "EventSubject") => {
             Filter::Crewed(how, ObjRef::EventSubject)
         }
@@ -357,6 +359,13 @@ fn crewed(p: &Value) -> Result<(Filter, bool), Refusal> {
         () => return Err(shape("history event")),
     };
     Ok((f, false))
+}
+
+/// Whether `v` is the same object as the dealer of the damage a trigger heard, and that is the
+/// ability's own source (CR 603.2).
+fn own_dealer(v: &Value) -> bool {
+    kind(v) == Some("SameObject")
+        && matches!(super::super::filter::obj_ref(args(v)), Ok(ObjRef::Source))
 }
 
 /// What the candidate did in combat (CR 508.1, 509.1g, 509.1h): "blocked", "was blocked", with one object or

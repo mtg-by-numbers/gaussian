@@ -1,0 +1,39 @@
+# CR 101.4, 614.1a, 701.17a (#8187). Each of four players mills 81 cards, and the opponents of the creature with Oracle id
+# 274b999f twice as many: 567 cards, one event and more than one batch can take back.
+scenario a-real-doubled-mill-of-four-players-is-not-too-large
+cites 701.17a
+source cr-rule 701.17a
+seats 4
+format commander
+tag mill oracle multiplayer replacement
+def "Card C" oracle 28f0765a-de09-4be3-b952-aee75b9ede03
+def "Card D" oracle 274b999f-f193-48fd-9a4a-0fdaf535e6c3
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Card D" as @d
+card p1 hand "Card C" as @c
+mana p1 {U}{U}{81}
+card p1 library "Stand-in Forest" as @f1
+card p1 library "Stand-in Forest" x 80
+card p2 library "Stand-in Bear" x 162
+card p3 library "Stand-in Bear" x 162
+card p4 library "Stand-in Forest" x 161
+card p4 library "Stand-in Forest" as @l4
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c x 81 mode 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+same-move-batch @f1 @l4
+count p1 graveyard 82
+count p2 graveyard 162
+count p3 graveyard 162
+count p4 graveyard 162

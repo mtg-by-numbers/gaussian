@@ -6,7 +6,9 @@
 //! | the word's places | `Effect::KeepPlayer(Target(j))` for each, first in the body: the players still legal are kept once | 608.2b, 608.2c |
 //! | a draw, a mill, a gain or loss of life with `players` the word | a loop that acts for the kept players (`super::by_each`) | 608.2h |
 //! | a discard or a sacrifice with `players` the word, a move of the word's graveyards, `ForEachPlayer` over the word | `ForEachPlayer(All, If(Kept(me), ..))` | 101.4 |
-//! | one instruction with a `CountObjects` over the word in it | a number that starts at 0 and goes up by each kept player's own count, then the instruction with that number ([`total`]) | 608.2c, 608.2h |
+//! | a last instruction with a `CountObjects` over the word in it | a number that starts at 0 and goes up by each kept player's own count, then the instruction with that number ([`total`]) | 608.2c, 608.2h |
+//! | the same with a `CountPlayers` of those of the word who pass a test | the same, each kept player who passes it counting one | 608.2c, 608.2h |
+//! | what an instruction of the first rows moved, read by a later one | `Effect::Kept` of its loop ([`keeps`]) | 608.2c |
 //!
 //! A body whose word is read by [`plain`] instructions only keeps the union of one arm a place.
 //!
@@ -14,9 +16,11 @@
 
 use super::{holds, raw, took};
 use crate::json::Value;
+use crate::lower::lanes::m1_thisway::EFFECT;
+use crate::lower::result_set::kept;
 use crate::lower::total_word;
 use crate::lower::{Refusal, ability, any_node, replace_nodes};
-use gx_ir::effect::Effect;
+use gx_ir::effect::{Effect, KEPT};
 use gx_ir::filter::PlayerRef;
 
 fn node(k: &str, a: Value) -> Value {
@@ -94,6 +98,19 @@ fn plain(r: &Read<'_>) -> bool {
         if matches!(kind(op), Some("Draw" | "GainLife" | "LoseLife" | "Mill")) && constant(a))
 }
 
+/// The id that what `x` moved is kept under: the loop over the kept players that `x` lowers to has no
+/// effect index before the whole body is read. `None` for an instruction that is no such loop.
+pub(in crate::lower) fn keeps(x: &Value) -> Option<i64> {
+    let (r, _) = read(x).filter(|(r, _)| !plain(r))?;
+    let id = raw(raw(x, "args")?, "result")?.int()?;
+    (!matches!(r, Read::Loop(_)) && kept::IDS.contains(&id)).then(|| i64::from(KEPT) + id)
+}
+
+/// Whether a read in `v` names the effect of an index that `of` takes.
+fn marked(v: &Value, of: impl Fn(i64) -> bool) -> bool {
+    any_node(v, &|v| raw(v, EFFECT).and_then(Value::int).is_some_and(&of))
+}
+
 /// The instruction `x` done by each kept player, read as `r`; `None` for one the kept players
 /// cannot do one after another.
 fn by_kept(x: &Value, r: &Read<'_>, set: &Value) -> Option<Value> {
@@ -164,12 +181,12 @@ pub(in crate::lower) fn lead(ins: &[Value]) -> usize {
 /// The body `ins` whose one word of target players does what a union of its places does not
 /// lower: the players still legal are kept, then act. `None` for any other body.
 pub(super) fn body(ins: &[Value]) -> Option<Result<Vec<Effect>, Refusal>> {
+    if let Some(r) = total(ins) {
+        return Some(r);
+    }
     let reads: Vec<_> = ins.iter().map(read).collect();
     let mut some = reads.iter().flatten();
-    let Some((_, word)) = some.next() else {
-        return total(ins);
-    };
-    let word = places(word)?;
+    let word = places(some.next()?.1)?;
     let same = some.all(|(_, w)| places(w).as_ref() == Some(&word));
     let lowers = reads.iter().flatten().all(|(r, _)| plain(r));
     // The places of a later mode's word follow the other modes'.
@@ -177,10 +194,16 @@ pub(super) fn body(ins: &[Value]) -> Option<Result<Vec<Effect>, Refusal>> {
         return None;
     }
     let mut copy = Vec::new();
-    for (x, r) in ins.iter().zip(&reads) {
-        copy.push(match r {
-            Some((r, set)) => by_kept(x, r, set)?,
-            None => x.clone(),
+    for (i, (x, r)) in ins.iter().zip(&reads).enumerate() {
+        let Some((r, set)) = r else {
+            copy.push(x.clone());
+            continue;
+        };
+        let done = by_kept(x, r, set)?;
+        let asked = |id: &i64| ins[i + 1..].iter().any(|x| marked(x, |at| at == *id));
+        copy.push(match keeps(x).filter(asked) {
+            Some(id) => kept::keep_all(&done, id),
+            None => done,
         });
     }
     let since = crate::fields::mark();
@@ -199,13 +222,42 @@ pub(super) fn body(ins: &[Value]) -> Option<Result<Vec<Effect>, Refusal>> {
     }))
 }
 
-/// The one instruction `ins` that holds a count over the word, whatever the instruction is: a loop
-/// over the word ([`body`]) adds up each player's own count, and the instruction reads the sum once
+/// What one player adds to a count over `word`: the number their turn binds as, and the step that
+/// adds to `sum`, their own count or one for a player who passes the test.
+fn share(count: &Value, word: &Value, sum: &Value) -> Option<(Value, Value)> {
+    let more = |by: Value| {
+        // Wrong lowering (scenario mutant): each player's count takes the place of those before it.
+        let all = match crate::toggle::on("word-sum-is-the-last-players") {
+            true => by,
+            false => node("Add", Value::Arr(vec![sum.clone(), by])),
+        };
+        took::bind_as(0, all)
+    };
+    if kind(count) == Some("CountObjects") {
+        let me = Value::Int(0);
+        let own = super::swap(count, word, &node("One", node("Bound", me.clone())));
+        return (!holds(count, "Bound")).then(|| (me, more(own)));
+    }
+    let [a, b] = raw(raw(count, "args")?, "args")?.arr()? else {
+        return None;
+    };
+    let test = if a == word { b } else { a };
+    let t = raw(test, "args").filter(|_| kind(test) == Some("Matching"))?;
+    let one = more(node("Constant", Value::Int(1)));
+    // Wrong lowering (scenario mutant): nobody is asked what they did.
+    let add = match crate::toggle::on("word-counts-any-player-of-it") {
+        true => one,
+        false => took::when(raw(t, "condition")?.clone(), one),
+    };
+    Some((raw(t, "binding")?.clone(), add))
+}
+
+/// The body `ins` whose last instruction holds a count over the word, whatever the instruction is: a
+/// loop over the word ([`body`]) adds up each player's share, and the instruction reads the sum once
 /// (CR 608.2c, 608.2h). `None` for a body with no such count.
 fn total(ins: &[Value]) -> Option<Result<Vec<Effect>, Refusal>> {
-    let [x] = ins else { return None };
-    let held = ["Bound", "BoundValue", "BindValue"];
-    if kind(x) != Some("Effect") || held.iter().any(|k| holds(x, k)) {
+    let (x, before) = ins.split_last()?;
+    if kind(x) != Some("Effect") || read(x).is_some() {
         return None;
     }
     let (mut word, mut count) = (None, None);
@@ -214,36 +266,55 @@ fn total(ins: &[Value]) -> Option<Result<Vec<Effect>, Refusal>> {
     });
     let (word, sum) = (word?, node("BoundValue", Value::Int(0)));
     let once = replace_nodes(x, &mut |v| {
-        let over = kind(v) == Some("CountObjects") && any_node(v, &|v| *v == word);
+        let among = raw(v, "args").filter(|a| kind(a) == Some("Intersection"));
+        let over = match kind(v) {
+            Some("CountObjects") => any_node(v, &|v| *v == word),
+            Some("CountPlayers") => among
+                .and_then(|a| raw(a, "args")?.arr())
+                .is_some_and(|sets| sets.contains(&word)),
+            _ => false,
+        };
         over.then(|| count.replace(v.clone()))
             .filter(Option::is_none)
             .map(|_| sum.clone())
     });
-    let own = |v: &Value| super::swap(v, &word, &node("One", node("Bound", Value::Int(0))));
-    let each = own(&count?);
-    // Nothing else may ask for the players of a word.
+    let count = count?;
+    let (me, add) = share(&count, &word, &sum)?;
+    // Nothing else may ask for the players of a word, or use the number; the steps added here move
+    // every effect a read names by its index.
     let asks = |v: &Value| any_node(v, &|v| places(v).is_some());
-    if asks(&once) || asks(&each) {
+    let number = |v: &Value| holds(v, "BoundValue") || holds(v, "BindValue");
+    let indexed = |v: &Value| marked(v, |at| at < i64::from(KEPT));
+    if asks(&once)
+        || asks(&add)
+        || holds(&once, "Bound")
+        || number(x)
+        || before.iter().any(number)
+        || ins.iter().any(indexed)
+    {
         return None;
     }
-    // Wrong lowering (scenario mutant): each player's count takes the place of those before it.
-    let more = match crate::toggle::on("word-sum-is-the-last-players") {
-        true => each,
-        false => node("Add", Value::Arr(vec![sum, each])),
-    };
-    let add = took::bind_as(0, more);
+    let own = super::swap(x, &word, &node("One", node("Bound", me.clone())));
     let turn = obj(vec![
-        ("binding", Value::Int(0)),
-        ("body", obj(vec![("instructions", Value::Arr(vec![add]))])),
+        ("binding", me),
+        (
+            "body",
+            obj(vec![("instructions", Value::Arr(vec![add.clone()]))]),
+        ),
         ("in_chosen_direction", Value::Bool(false)),
-        ("players", word.clone()),
+        ("players", word),
         ("starting_with", Value::Null),
     ]);
     let none = took::bind_as(0, node("Constant", Value::Int(0)));
+    let mut list = before.to_vec();
+    list.extend([none, node("ForEachPlayer", turn), once.clone()]);
     let since = crate::fields::mark();
-    let lowered = body(&[none, node("ForEachPlayer", turn), once.clone()])?;
+    let lowered = body(&list)?;
     if lowered.is_ok() {
-        for read in [&once, &own(x), x] {
+        for (old, new) in before.iter().zip(&list) {
+            credit(since, old, new, None);
+        }
+        for read in [&once, &own, x] {
             credit(since, x, read, None);
         }
     }

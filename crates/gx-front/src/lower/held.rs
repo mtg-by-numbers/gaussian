@@ -50,9 +50,6 @@
 //! brings on another of the same source before it is over, the outer one no longer knows whose damage it deals
 //! (CR 608.2h, 615.5). Off until a text that waits holds its own row.
 //!
-//! `9ffb5615` exiles X cards of the graveyard. The largest X offered counts a card that the mana of the same cost
-//! needs too (CR 107.3a). Off until the search for the mana is asked.
-//!
 //! `52b88034` destroys a target of each opponent. A published note of 2014 passes over an opponent with nothing
 //! legal; another card's, of 2018, removes such an ability (CR 603.3d). Off until the rules say which.
 //!
@@ -104,9 +101,6 @@ const TEXTS_LOOP: &str = "engine:a loop of texts inside one replaced event (CR 1
 /// The refusal of a card whose text loses its source to another of its texts.
 const TEXT_IN_TEXT: &str = "engine:a text of a source that left inside another of it (CR 608.2h)";
 
-/// The refusal of a card whose X counts a card that its mana needs.
-const X_NEEDS_MANA: &str = "engine:an X of cards counts one that the mana needs (CR 107.3a)";
-
 /// The refusal of a card whose published note passes over a player with nothing legal to target.
 const PASSED_OVER: &str = "rules:a target for each opponent where one has none (CR 601.2c, 603.3d)";
 
@@ -137,7 +131,6 @@ const HELD: &[(&str, &str)] = &[
     ("01f29158-2dc9-4b9d-b726-add5d3fd5782", TEXTS_LOOP),
     ("c3ef4311-c7f1-45ae-8bd5-9c05bdf2ae88", TEXT_IN_TEXT),
     ("fe4a9464-1581-40a3-a50f-fc4df8f91444", TEXT_IN_TEXT),
-    ("9ffb5615-124e-4848-9e0d-120851bd50e5", X_NEEDS_MANA),
     ("52b88034-bf0f-4d29-b776-40ce421f1107", PASSED_OVER),
     ("b5585eb5-4df3-4ae2-8c39-a8e7a9706dc2", NOT_ATTACKING),
 ];

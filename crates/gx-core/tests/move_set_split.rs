@@ -6,11 +6,12 @@ gx_alloc::install!();
 
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
+use gx_log::replay::{Record, verify_into};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Spell, Timing};
 use gx_state::event::{Event, EventKind as K, mana};
-use gx_state::journal::NoJournal;
+use gx_state::journal::{Full, FullLog, Journal, NoJournal};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
@@ -20,7 +21,7 @@ use gx_view::repl_index::{ReplDef, class, filter, flags, qual, routine};
 
 type St = n4::Store;
 type Dv = n4::Derived;
-type J = NoJournal;
+type Rec = Record<St>;
 
 const ROUTINE: u16 = 7;
 const SWEEP: u16 = 1;
@@ -59,9 +60,9 @@ struct Book {
 }
 
 impl Book {
-    fn new() -> Self {
+    fn new(text: &str) -> Self {
         let mut ops = [Op::ZERO; 16];
-        let n = assemble(EXILE_ALL, &mut ops).unwrap() + 1;
+        let n = assemble(text, &mut ops).unwrap() + 1;
         Self { ops, n }
     }
 
@@ -93,20 +94,24 @@ impl Program for Book {
     }
 }
 
-struct World {
+struct World<J, L> {
     g: Box<St>,
     d: Box<Dv>,
     x: Box<Scratch>,
     book: Book,
+    log: L,
+    _j: core::marker::PhantomData<J>,
 }
 
-impl World {
-    fn new() -> Self {
+impl<J: Journal, L: FullLog> World<J, L> {
+    fn new(text: &str, log: L) -> Self {
         let mut w = Self {
             g: Box::new(St::EMPTY),
             d: Box::new(Dv::ZERO),
             x: Box::new(Scratch::ZERO),
-            book: Book::new(),
+            book: Book::new(text),
+            log,
+            _j: core::marker::PhantomData,
         };
         w.g.set_rng(&Xoshiro256::from_seed(3));
         let decks: [&[u16]; 4] = [&DECK; 4];
@@ -116,23 +121,23 @@ impl World {
         w
     }
 
-    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, (), St, StoreRng>) -> R) -> R {
-        let (mut src, mut log) = (StoreRng, ());
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, L, St, StoreRng>) -> R) -> R {
+        let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        let mut cx = Ctx::<J, (), St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut log, &mut env);
+        let mut cx = Ctx::<J, L, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut self.log, &mut env);
         f(&mut cx)
     }
 
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        step::<J, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env).unwrap()
+        step::<J, L, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env).unwrap()
     }
 
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        apply::<J, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env, d.tag, i).unwrap()
+        apply::<J, L, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env, d.tag, i).unwrap()
     }
 
     fn life(&self, seat: usize) -> i32 { self.g.seats[seat].life }
@@ -180,7 +185,7 @@ impl World {
 /// cards that batch has no room for go without it: one question, one card left, all the others exiled.
 #[test]
 fn a_card_that_stays_is_not_tried_again_with_the_rest() {
-    let mut w = World::new();
+    let mut w = World::<NoJournal, ()>::new(EXILE_ALL, ());
     let armed = gx_alloc::check::arm();
     let d = w.until_cast();
     let keep: ObjRef = w.with(|cx| {
@@ -189,7 +194,7 @@ fn a_card_that_stays_is_not_tried_again_with_the_rest() {
         let ev = Event::zone_move(b, 600, to, Cause::Create).with_b(u32::from(KEEP));
         cx.emit_with(&ev, &[]).unwrap()
     });
-    let len = |w: &World, z: u8| {
+    let len = |w: &World<NoJournal, ()>, z: u8| {
         w.g.slots.iter().filter(|s| s.zone == z).count()
     };
     let cards: usize = (0..4).map(|s| len(&w, zone::library(s))).sum();
@@ -200,4 +205,33 @@ fn a_card_that_stays_is_not_tried_again_with_the_rest() {
     assert_eq!(len(&w, zone::exile(4)), cards - 1);
     assert_eq!(gained as usize, cards - 1, "exiled this way");
     assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 101.4, 701.17a: cards of four libraries put into graveyards in more than one batch have one batch id, and
+/// the log played again gives the same store.
+#[test]
+fn a_mill_in_batches_replays() {
+    let mut base = Box::new(St::EMPTY);
+    base.set_rng(&Xoshiro256::from_seed(3));
+    let text = EXILE_ALL.replace("#4101, #3", "#4099, #5");
+    let mut w = World::<Full, Rec>::new(&text, Rec::new(*base));
+    let d = w.until_cast();
+    let in_libraries = |w: &World<Full, Rec>| {
+        let z = (0..4).map(zone::library);
+        z.map(|z| w.g.slots.iter().filter(|s| s.zone == z).count()).sum::<usize>()
+    };
+    let cards = in_libraries(&w);
+    assert!(cards > w.x.staged.len(), "more than one batch holds");
+    let (_, gained, _) = w.cast_and_resolve(d);
+    assert_eq!((gained as usize, in_libraries(&w)), (cards, 0));
+    let mut moved = w.log.log.rows().map(Event::from_bytes);
+    let milled = |e: &Event| {
+        e.event_kind() == Some(K::ZoneMove) && (0..4).any(|s| e.c[0] == zone::graveyard(s))
+    };
+    let first = moved.find(milled).expect("a milled card").batch;
+    let same = 1 + moved.filter(|e| milled(e) && e.batch == first).count();
+    assert_eq!(same, cards, "one event");
+    let mut replayed = Box::new(St::EMPTY);
+    let mut rd = Box::new(Dv::ZERO);
+    verify_into(&w.log, &*w.g, &mut *replayed, &mut *rd).expect("replay of a mill in batches");
 }

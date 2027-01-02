@@ -24,6 +24,8 @@ const FOR: u32 = 24;
 const SHORT: u32 = 20;
 const LACK: u32 = 10;
 const LACK_MOST: u32 = 0x3FF;
+/// How many cards of the same mill wait for a further batch ([`cut`]).
+const WAIT: u32 = 0x3FF;
 /// In place of a seat: nobody.
 const NOBODY: u32 = 0xF;
 
@@ -238,9 +240,36 @@ fn first_met<G: EmitStore + Source + ?Sized>(
     first.is_none_or(|first| first.a == ev.a)
 }
 
+/// A batch ends inside the library `lib`: the mills of its cards in `rows` say how many more, in the set register at
+/// frame byte `reg`, go in a further batch (`gx-core::exec::sets`).
+#[cold]
+#[inline(never)]
+pub(crate) fn cut<G: EmitStore + ?Sized>(g: &mut G, rows: &mut [Event], lib: u8, reg: usize) {
+    let r = g.regions();
+    let of = |ev: &Event| {
+        let s = r.slots.get(usize::from(ObjRef::from_u32(ev.a).slot));
+        mills(ev) && ev.b == 0 && s.is_some_and(|s| s.zone == lib)
+    };
+    let here = rows.iter().filter(|e| of(e)).count();
+    // Engine point (CR 614.5, wrong): no mill says that it goes on.
+    if here == 0 || gx_state::mutant::on("large-mill-raised-before-its-end") {
+        return;
+    }
+    let bit = |s: &u16| {
+        let byte = r.frames.get(reg + usize::from(*s) / 8);
+        byte.is_some_and(|b| b >> (s % 8) & 1 != 0)
+    };
+    let all = zone::cards(r.order, r.zones, r.index, r.slots, (lib, r.n));
+    let wait = all.filter(bit).count().saturating_sub(here) as u32;
+    for ev in rows.iter_mut().filter(|e| of(e)) {
+        *ev = ev.with_b(MARK | NOBODY << FOR | NOBODY << SHORT | wait.min(WAIT));
+    }
+}
+
 /// The mill that begins at row `at` is of another number of cards, as routine `id` says (CR 614.1a, 701.17a):
 /// the next cards of that library go too, as many as there are (CR 701.17b). What applied to the mill
-/// applied to all its cards (CR 614.5).
+/// applied to all its cards (CR 614.5). Cards of it that wait for a further batch are not among the next ones, and a
+/// number is added to the last batch alone.
 #[cold]
 #[inline(never)]
 pub(super) fn more<G: EmitStore + ?Sized>(
@@ -271,14 +300,16 @@ pub(super) fn more<G: EmitStore + ?Sized>(
         first
     };
     let arg = u32::from(routine::arg(id));
+    let wait = if noted(&first) { first.b & WAIT } else { 0 };
     // Engine point (CR 614.1a, wrong): one card more, whatever the effect says.
     let by = match routine::form(id) {
         _ if gx_state::mutant::on("milled-one-more") => 1,
         routine::MULTIPLY => n.saturating_mul(arg.saturating_sub(1)),
+        _ if wait != 0 => 0,
         _ => arg,
     };
     for _ in 0..by {
-        let Some(obj) = super::zone_redirect::next_mill_card(g, rows, seat) else {
+        let Some(obj) = super::zone_redirect::next_mill_card(g, rows, (seat, wait)) else {
             break;
         };
         rows.insert_child(last, next.with_a(obj))?;

@@ -424,6 +424,7 @@ parts! {
     SACRIFICE_DIFFERENT = 78: Give Group FIELD, Sacrificed, DIFFERENT_NAMES;
     EXILE_FROM_ONE_GRAVEYARD = 79: Give Group YARD, Exile, ANYONE | ONE_OWNER;
     EXILE_GY_VALUE = 80: Give Sum YARD, Exile, 0;
+    CRAFT_EXILE_X = 81: Give PickX FIELD | YARD, Exile, KEEPS_X, as CRAFT_EXILE;
     UNATTACH = 82: Unattach Pick FIELD, Stays, ANYONE;
     REMOVE_COUNTERS_AMONG = 83: Take Sum FIELD, Stays, CAST;
     MOVE_SELF_BOTTOM = 86: Give Source FIELD, Bottom, 0;

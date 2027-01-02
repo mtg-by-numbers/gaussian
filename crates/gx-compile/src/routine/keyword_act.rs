@@ -55,7 +55,7 @@ use super::{
 };
 use crate::filter::Refusal;
 use gx_ir::effect::{KeywordAct, ManifestKind};
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Relation, Zone};
+use gx_ir::filter::{CardType, Designation, Filter, ObjRef, ObjSet, PlayerRef, Relation, Zone};
 use gx_ir::flow::DayNight;
 use gx_ir::value::Value;
 use gx_prog::filter::prop;
@@ -136,11 +136,7 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
         }
         KeywordAct::Unattach(s) => on_battlefield(s, "UNATTACH", "", c, t),
         KeywordAct::BecomeBlocked(s) => on_battlefield(s, "BECOME_BLOCKED", "", c, t),
-        // CR 702.171b: the engine clears it as the turn ends.
-        KeywordAct::BecomeSaddled(_) if crate::toggle::on("saddle-undesignated") => Ok(()),
-        KeywordAct::BecomeSaddled(s) => {
-            on_battlefield(s, "DESIGNATE", &format!(", #{OBJ_SADDLED}, #0"), c, t)
-        }
+        KeywordAct::Become(as_what, s) => become_designated(*as_what, s, c, t),
         KeywordAct::TimeTravel => time_travel::line(c, t),
         KeywordAct::CastKeptCard if t.batched => Err("engine:cast kept card in a batch".into()),
         KeywordAct::CastKeptCard => crate::effects::cast_kept_card(t),
@@ -252,6 +248,26 @@ fn attack_next_turn(p: &PlayerRef, o: ObjRef, t: &mut Text<'_>) -> Result<(), Re
     Ok(())
 }
 
+/// Each permanent of `s` becomes saddled, which the engine clears as the turn ends (CR 702.171b), or harnessed (CR
+/// 701.64a).
+fn become_designated(
+    as_what: Designation,
+    s: &ObjSet,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    // Scoped wrong compiles (CR 702.171b, 701.64a): nothing is marked.
+    let (id, unmarked) = match as_what {
+        Designation::Saddled => (OBJ_SADDLED, crate::toggle::on("saddle-undesignated")),
+        Designation::Harnessed => (OBJ_HARNESSED, crate::toggle::on("harness-undesignated")),
+        _ => return Err("engine:designation by a keyword action".into()),
+    };
+    if unmarked {
+        return Ok(());
+    }
+    on_battlefield(s, "DESIGNATE", &format!(", #{id}, #0"), c, t)
+}
+
 /// The source Vehicle becomes crewed (CR 702.122e): `DESIGNATE ctx.self, #OBJ_CREWED,
 /// ctx.controller` stages `Act(CREWED)` when the crew ability resolves.
 fn become_crewed(t: &mut Text<'_>) -> Result<(), Refusal> {
@@ -268,6 +284,10 @@ pub const OBJ_CREWED: u8 = 20;
 /// `DESIGNATE`'s object id of the saddled designation (CR 702.171b):
 /// `gx_core::control::combat::require::OBJ_SADDLED`.
 pub const OBJ_SADDLED: u8 = 21;
+
+/// `DESIGNATE`'s object id of the harnessed designation (CR 701.64a):
+/// `gx_core::control::combat::require::OBJ_HARNESSED`.
+pub const OBJ_HARNESSED: u8 = 40;
 
 /// The permanent `o` is airbent (CR 701.65a): `AIRBEND` exiles it and marks
 /// it, on its new object, for its owner to cast for {2} while it stays in

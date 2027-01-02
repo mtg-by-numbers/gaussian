@@ -38,6 +38,7 @@ use crate::json::Value;
 use crate::lower::ability::instructions;
 use crate::lower::lanes::Answer;
 use crate::lower::lanes::m1_thisway::{self, EFFECT, Swap, with};
+use crate::lower::players::word;
 use crate::lower::total_word::raw;
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::arith::Expr;
@@ -204,6 +205,10 @@ pub(in crate::lower) fn mover<'a>(
     // Asked before the prefix lowers: a refusal there is not this read's.
     if m1_thisway::paired(kinds, args(m.op)) {
         return Ok(None);
+    }
+    // CR 608.2c: what each player of one target word did is kept under an id of its own.
+    if let Some(id) = word::keeps(&ins[m.at]).filter(|_| m.place == Place::Alone) {
+        return Ok(Some((id, args(m.op))));
     }
     // CR 608.2d: a removal from picked objects lowers to the pick and the removal.
     let picks = raw(args(m.op), "removals").and_then(Value::arr);

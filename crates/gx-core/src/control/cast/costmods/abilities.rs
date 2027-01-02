@@ -143,7 +143,9 @@ pub(in crate::control) fn change<G: EmitStore + Source + ?Sized>(
         let r = g.regions_ref();
         let wants = |m: &CostMod, ctl: u8| {
             let sort = ability_sort::hears(m.which, ab.sort)
-                || m.which != 0 && mutant::on("ability-cost-of-any-sort");
+                || m.which != 0 && mutant::on("ability-cost-of-any-sort")
+                // Engine point (CR 116.2k): wrong, to plot a card is to activate an ability.
+                || m.which == 0 && mutant::on("plotting-costs-as-an-ability");
             // Engine point (CR 109.5): wrong, "you" is whoever activates.
             let who = m.flags & side(ctl == ab.seat) != 0 || mutant::on("ability-cost-is-anyones");
             m.flags & flag::ABILITIES != 0 && who && sort

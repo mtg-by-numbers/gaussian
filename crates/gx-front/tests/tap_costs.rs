@@ -218,7 +218,7 @@ fn saddle_is_a_power_tap_cost_at_sorcery_speed() {
     let set = ObjSet::Zone { zone: Zone::Battlefield, players: None, filter: others };
     assert_eq!(cost.parts, vec![CostPart::TapPower { power: 3, set, of: PowerTap::Saddle }]);
     assert!(limits.sorcery);
-    let became = KeywordAct::BecomeSaddled(ObjSet::One(ObjRef::Source));
+    let became = KeywordAct::Become(gx_ir::filter::Designation::Saddled, ObjSet::One(ObjRef::Source));
     assert_eq!(body.effects, vec![Effect::KeywordAct(Box::new(became))]);
     assert!(read("null").is_err());
 }

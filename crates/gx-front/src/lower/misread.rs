@@ -4,7 +4,7 @@
 //! reading fail (CR 110.4a, 603.2c, 608.2k). With the toggle off nothing is
 //! touched: the data reads both right.
 //!
-//! Seven more cards are corrected always ([`corrected`]), each beside its reason: nothing in the
+//! Eight more cards are corrected always ([`corrected`]), each beside its reason: nothing in the
 //! data tells them from a card that says what the data says.
 //!
 //! | Text | Old reading |
@@ -40,6 +40,20 @@ pub const DRAW_STEP_THIS_TURN: &str = "6f98f270-f6ff-4029-bcdd-3e7f6483eb5d";
 /// The creature whose card has no "this ability triggers only once", which the data sets as a limit of its last
 /// trigger all the same (CR 603.2, 113.3c). The other cards with that limit have the sentence.
 pub const NO_LIMIT: &str = "1ed9e351-0000-4b75-8ecb-d15bd88df68a";
+
+/// The planeswalker that lets its controller choose a creature card from among the objects a trigger's event
+/// put into exile, where the data says any of them: a land that was a creature is none (CR 400.7).
+pub const CREATURE_CARD: &str = "0a094c5f-cefb-4ba1-90c8-dd78ae8efe95";
+
+/// Asks of each object offered from the event's objects that it is a creature card now.
+fn creature_card(v: &mut Value) -> Option<()> {
+    (kind(v) == Some("ChooseObjects")).then_some(())?;
+    let o = at(at(v, "args")?, "objects")?;
+    (kind(o) == Some("EventGroup")).then_some(())?;
+    let of = br#"{"kind":"Matching","args":{"filter":{"kind":"CardType","args":"Creature"},"objects":{"kind":"EventGroup"}}}"#;
+    *o = parse(of).ok()?;
+    Some(())
+}
 
 /// Takes the limit of one time out of a trigger's limits.
 fn unlimited(v: &mut Value) -> Option<()> {
@@ -84,7 +98,9 @@ fn other_than_host(v: &mut Value) -> Option<()> {
 
 /// The cards that act on a card only when it was returned to its owner's hand "this way". A commander its
 /// owner puts into the command zone instead was not (CR 614.6, 903.9b); the data says what another text
-/// means by "that card", which is found there too (400.7j).
+/// means by "that card", which is found there too (400.7j): 9f90dcd1 has the same data as the first and is
+/// right as it stands, so no reading of the data serves both. A count of what was moved needs no entry: a
+/// move to a hand leaves only what arrived (`gx-compile::routine::sacrifice`).
 pub const RETURNED_THIS_WAY: [&str; 3] = [
     "522297b1-493a-4c62-a82a-3017c44183e8",
     "6beaf310-c623-4ab6-a0d3-f4c8221f255b",
@@ -128,7 +144,7 @@ fn returned_this_way(v: &mut Value) -> Option<()> {
 }
 
 /// The face with its misread text put right, for one of [`OTHER_CREATURE`], [`RETURNED_THIS_WAY`],
-/// [`NO_LIMIT`] or [`DRAW_STEP_THIS_TURN`]; `None` for any other face.
+/// [`NO_LIMIT`], [`CREATURE_CARD`] or [`DRAW_STEP_THIS_TURN`]; `None` for any other face.
 pub fn corrected(f: &FaceRec) -> Option<FaceRec> {
     let id = f.oracle_id.as_str();
     let fix: fn(&mut Value) -> Option<()> = if OTHER_CREATURE.contains(&id)
@@ -141,6 +157,8 @@ pub fn corrected(f: &FaceRec) -> Option<FaceRec> {
         returned_this_way
     } else if id == NO_LIMIT && !crate::toggle::on("limit-the-text-lacks") {
         unlimited
+    } else if id == CREATURE_CARD && !crate::toggle::on("among-them-any-card") {
+        creature_card
     } else {
         return None;
     };

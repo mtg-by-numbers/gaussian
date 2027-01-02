@@ -1,0 +1,24 @@
+# The one creature card in the graveyard is exiled for the black mana, so none is left for "one or more"
+# (CR 118.3, 601.2g, 602.2b).
+scenario a-real-ability-is-not-offered-when-its-only-card-is-exiled-for-its-mana
+cites 118.3
+source cr-rule 118.3
+seats 2
+format duel
+tag cost activate mana oracle
+def "Stand-in Grave" oracle 9ffb5615-124e-4848-9e0d-120851bd50e5
+def "Plain Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Mill Druid" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+
+[setup]
+card p1 battlefield "Stand-in Grave" as @grave
+card p1 battlefield "Mill Druid" as @druid
+card p1 graveyard "Plain Giant" as @a
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @grave 0

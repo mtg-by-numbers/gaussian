@@ -723,9 +723,8 @@ fn seat_line(e: &Effect, alone: bool, c: &mut Compiled, t: &mut Text<'_>) -> Res
     }
     let n = amount(n, c, t)?;
     if matches!(e, Effect::Mill(..)) && !alone && !matches!(p, gx_ir::filter::PlayerSet::One(_)) {
-        return mill_this_way::at_once(&n, c, t, |split, t| {
-            each_seat(p, split, t, |s| format!("{name} {s}, {n}"))
-        });
+        return mill_this_way::mill_together(t, |t, take| each_seat(p, true, t, |s| take(s, &n)))
+            .map(drop);
     }
     each_seat(p, alone, t, |s| format!("{name} {s}, {n}"))
 }

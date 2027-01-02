@@ -56,9 +56,9 @@ use gx_view::derive::{Buffer, Source};
 use super::super::{Exec, ExecError, SEAT_LIMIT, amount, each, live, live_existing};
 use super::At;
 use crate::control::combat::require::{
-    EXERT_LINK, OBJ_CONNIVED, OBJ_CREWED, OBJ_EXERT, OBJ_MONSTROUS, OBJ_PREPARED, OBJ_RENOWNED,
-    OBJ_SADDLED, OBJ_SKIP_UNTAP, OBJ_SKIP_YOUR_UNTAP, OBJ_SUSPECT, RING_TEMPT_ACT, RING_TEMPT_STEP,
-    SKIP_UNTAP_BIT,
+    EXERT_LINK, OBJ_CONNIVED, OBJ_CREWED, OBJ_EXERT, OBJ_HARNESSED, OBJ_MONSTROUS, OBJ_PREPARED,
+    OBJ_RENOWNED, OBJ_SADDLED, OBJ_SKIP_UNTAP, OBJ_SKIP_YOUR_UNTAP, OBJ_SUSPECT, RING_TEMPT_ACT,
+    RING_TEMPT_STEP, SKIP_UNTAP_BIT,
 };
 
 /// The flag of the object's facts word that `id` sets or clears, if it names one.
@@ -67,6 +67,7 @@ const fn flag_of(id: u8) -> Option<u8> {
         OBJ_MONSTROUS => Some(designation::MONSTROUS),
         OBJ_RENOWNED => Some(designation::RENOWNED),
         OBJ_SADDLED => Some(designation::SADDLED),
+        OBJ_HARNESSED => Some(designation::HARNESSED),
         DESIGNATE_LEAVES_EXILED => Some(gx_state::facts::id::UNEARTHED),
         _ => None,
     }

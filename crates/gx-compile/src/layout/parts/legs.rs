@@ -149,13 +149,15 @@ fn tap_set(set: &ObjSet, another: bool, st: &Subtypes) -> Result<gx_prog::filter
 /// sacrifice of "another" stays refused.
 fn announced_leg(many: Many, part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
     use gx_prog::spell_legs::{
-        EXILE_FROM_GRAVEYARD, EXILE_GY_X, REMOVE_COUNTERS_SELF_X, SACRIFICE_X, TAP_UNTAPPED_X,
+        CRAFT_EXILE, CRAFT_EXILE_X, EXILE_FROM_GRAVEYARD, EXILE_GY_X, REMOVE_COUNTERS_SELF_X,
+        SACRIFICE_X, TAP_UNTAPPED_X,
     };
     let l = leg_inner(part, st)?;
     let kind = match (part, l.kind) {
         (CostPart::Sacrifice { .. }, spell::leg::SACRIFICE) => SACRIFICE_X,
         (CostPart::Sacrifice { .. }, _) => return Err("engine:cost sacrifice X".into()),
         (CostPart::Move { .. }, EXILE_FROM_GRAVEYARD) => EXILE_GY_X,
+        (CostPart::Move { .. }, CRAFT_EXILE) => CRAFT_EXILE_X,
         (_, spell::leg::TAP_UNTAPPED) => TAP_UNTAPPED_X,
         (_, gx_prog::part::REVEAL) => gx_prog::part::REVEAL_X,
         (_, gx_prog::spell_legs::PAY_ENERGY) => gx_prog::part::PAY_ENERGY_X,
@@ -177,7 +179,7 @@ fn announced_leg(many: Many, part: &CostPart, st: &Subtypes) -> Result<spell::Le
     }
     // CR 601.2b: "one or more" is no 0; only what is given up has room for it.
     let n = match many {
-        Many::Least(least) if matches!(kind, EXILE_GY_X | SACRIFICE_X) => {
+        Many::Least(least) if matches!(kind, EXILE_GY_X | SACRIFICE_X | CRAFT_EXILE_X) => {
             l.n | u16::from(least) << 8
         }
         _ => sole(many).map(|()| l.n)?,

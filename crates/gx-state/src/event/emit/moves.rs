@@ -269,7 +269,9 @@ impl<B: MarkOps> Regions<'_, B> {
             ev.flags() & CREATE_TOKEN != 0,
             ev.flags() & CREATE_EXTRA == CREATE_COPY,
         );
-        let bad_tapped = cause != Cause::Destroy && ev.flags() & enter_face::CREATE_TAPPED != 0;
+        // On a destruction, and on a card put back where it is ([`NO_COLLECT`]), the bit has another meaning.
+        let uncollected = cause == Cause::Destroy || (from == to && may_be_uncollected(ev.cause));
+        let bad_tapped = !uncollected && ev.flags() & enter_face::CREATE_TAPPED != 0;
         if !create && (made.0 || made.1 || bad_tapped) {
             return Err(EmitError::BadOperand(k));
         }
@@ -850,11 +852,17 @@ pub(super) fn not_only_asked(ev: &Event) {
 /// regenerated, so no regeneration shield applies to this destruction (CR
 /// 701.19c).
 pub const NO_REGEN: u8 = 4;
-/// `ZoneMove` cause `Destroy`, `flags` bit 3: a replacement staged or replaced
+/// `ZoneMove` cause `Destroy`, `Mill` or `Effect`, `flags` bit 3: a replacement staged or replaced
 /// this destruction away from the resolving op's original batch (e.g., Umbra
 /// Armor destroying its Aura, CR 702.89a, or a `qual::DESTROYED` redirect, CR
-/// 614.1a), so the stale-slot sweep does not collect it (CR 608.2c, 400.7j).
+/// 614.1a), or put a card on its way out of a library back into it, so the stale-slot sweep does not
+/// collect it (CR 608.2c, 400.7j).
 pub const NO_COLLECT: u8 = 8;
+
+/// Whether flag bit 3 of a move of `cause` is [`NO_COLLECT`].
+pub(super) const fn may_be_uncollected(cause: u8) -> bool {
+    cause == Cause::Destroy as u8 || cause == Cause::Mill as u8 || cause == Cause::Effect as u8
+}
 
 /// A slot whose u16 incarnation would wrap: a counted capacity stall (01
 /// "Failure modes"), so an old ObjRef never resolves again (CR 400.7).

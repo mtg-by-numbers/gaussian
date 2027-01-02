@@ -827,6 +827,7 @@ fn collect_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         EntryMatch::Leader(ctl) => {
             push_leader(g, d, prog, (i, &e, at), (ctl, back, again), out)?;
         }
+        EntryMatch::GroupMember(..) if group::counted_past(prog, idx, out, i) => {}
         EntryMatch::GroupMember(ctl, key) => {
             group::append_continuation(idx, out, (i, ri), from, (ctl, key), at.subject)?;
         }
@@ -1123,7 +1124,12 @@ pub(super) fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     if e.flags & flags::ONCE_EACH_TURN != 0 {
         let turn = turn_no(g);
         let group = group::limit_group(prog, e.ability);
-        if turn != 0 && group::spent(g, e, &group, turn) {
+        let goes_on = |g: &mut G| {
+            ev.cause == Cause::Mill as u8
+                && batch_in_pending(g, e, batch)
+                && group::counts_all(prog, e.ability)
+        };
+        if turn != 0 && group::spent(g, e, &group, turn) && !goes_on(g) {
             return EntryMatch::None;
         }
         if group::limit_mate_taken(g, idx, e, group, (batch, m)) {
@@ -1156,18 +1162,23 @@ pub(super) fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     let is_batch = e.flags & flags::BATCH != 0 && !gx_state::mutant::on("batch-trigger-per-event");
     let is_once = e.flags & flags::ONCE != 0;
     if is_batch || is_once || e.flags & flags::ONCE_EACH_TURN != 0 {
-        if batch_in_pending(g, e, batch) {
-            return EntryMatch::None;
-        }
         // CR 508.3b, 603.2c: a "one or more attack a player" row triggers once
         // for each player, so an attacker of a player no leader covers leads.
         // So does the first card discarded or milled by a player no leader is of.
-        if batch_in_matches(idx, e, m)
+        let another = |g: &mut G| {
+            (ev.cause == Cause::Discard as u8 || ev.cause == Cause::Mill as u8)
+                && ev.kind == K::ZoneMove as u8
+                && group::opens_new_discarder(g, prog, (idx, e), (at.subject, batch, m))
+        };
+        let matched = batch_in_matches(idx, e, m);
+        // A batch can be the rest of the event it has the id of (`exec::sets`).
+        if !matched && batch_in_pending(g, e, batch) && !another(g) {
+            return group::later_card(prog, e, ctl);
+        }
+        if matched
             && !(ev.kind == K::DeclareAttacker as u8
                 && super::attack::opens_new_player(g, d, prog, (idx, e), (ev, m)))
-            && !((ev.cause == Cause::Discard as u8 || ev.cause == Cause::Mill as u8)
-                && ev.kind == K::ZoneMove as u8
-                && group::opens_new_discarder(g, prog, (idx, e), (at.subject, m)))
+            && !another(g)
         {
             return if e.flags & flags::GROUP != 0 && !is_once {
                 // CR 603.2c: a per-player attack row's member names its defender.

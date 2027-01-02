@@ -65,6 +65,7 @@ fn single_bits_lie_in_opt_or_desig_and_do_not_overlap() {
         facts::BUYBACK,
         facts::OWN_FLASH,
         facts::CAST_BY_OTHER,
+        facts::HARNESSED,
         facts::MONSTROUS,
         facts::RENOWNED,
         facts::SUSPECTED,
@@ -197,7 +198,7 @@ fn designation_ids_are_unique_and_appended() {
     assert_eq!(sorted.len(), ids.len(), "duplicate designation id");
     assert_eq!(des::SUSPECTED, 14);
     assert_eq!(sorted.first(), Some(&12));
-    assert_eq!(sorted.last(), Some(&58));
+    assert_eq!(sorted.last(), Some(&59));
     for id in &ids {
         assert!(facts::object_entry(*id).is_some() != facts::seat_entry(*id).is_some());
     }

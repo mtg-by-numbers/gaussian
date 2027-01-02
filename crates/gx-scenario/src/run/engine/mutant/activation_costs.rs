@@ -19,6 +19,10 @@ group! {
     FreeAbilityStaysFree,
     /// What the printed cost has no more of is lost, though X adds generic mana (wrong, CR 107.3a, 601.2f).
     AbilityCostCutSparesX,
+    /// What a card plotted from a hand costs less, one plotted from a library does too (wrong, CR 601.2f).
+    PlotCostLessFromALibrary,
+    /// A change for every activated ability is for plotting a card too (wrong, CR 116.2k, 601.2f).
+    PlottingCostsAsAnAbility,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -30,6 +34,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AbilityCostUnconditional, "ability-cost-unconditional"),
     (M::FreeAbilityStaysFree, "free-ability-stays-free"),
     (M::AbilityCostCutSparesX, "ability-cost-cut-spares-x"),
+    (M::PlotCostLessFromALibrary, "plot-cost-less-from-a-library"),
+    (M::PlottingCostsAsAnAbility, "plotting-costs-as-an-ability"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -42,6 +48,8 @@ const FIELD: &str = "a-real-field-asks-two-more-for-each-ability-but-mana-abilit
 const TAKER: &str = "a-real-taker-asks-one-more-of-opponents-in-its-players-turn-alone";
 const GLASS: &str = "a-real-spirit-asks-one-mana-for-the-loyalty-abilities-of-opponents";
 const TALL: &str = "a-real-giant-takes-three-off-the-x-of-a-power-up";
+const LIBRARY: &str = "a-real-bear-takes-two-off-a-plot-from-the-hand-and-none-from-the-library";
+const PLOTTED: &str = "a-real-field-asks-nothing-more-of-a-card-that-is-plotted";
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
@@ -53,6 +61,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::AbilityCostUnconditional, &["601.2f"], &[TAKER]),
     (M::FreeAbilityStaysFree, &["601.2f"], &[FIELD, GLASS]),
     (M::AbilityCostCutSparesX, &["601.2f"], &[TALL]),
+    (M::PlotCostLessFromALibrary, &["601.2f"], &[LIBRARY]),
+    (M::PlottingCostsAsAnAbility, &["601.2f"], &[PLOTTED]),
 ];
 
 /// The module each engine point breaks.
@@ -64,4 +74,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AbilityCostUnconditional, "gx-core::control::cast::costmods::abilities"),
     (M::FreeAbilityStaysFree, "gx-core::control::activate::costs::reduce"),
     (M::AbilityCostCutSparesX, "gx-core::control::activate::costs::reduce"),
+    (M::PlotCostLessFromALibrary, "gx-core::control::special::plot"),
+    (M::PlottingCostsAsAnAbility, "gx-core::control::cast::costmods::abilities"),
 ];

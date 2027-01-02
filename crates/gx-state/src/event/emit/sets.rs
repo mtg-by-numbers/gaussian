@@ -387,7 +387,7 @@ impl<B: MarkOps> Regions<'_, B> {
         reg == i as u8
             && self.collected(t, ev)
             && !(ev.event_kind() == Some(K::ZoneMove)
-                && ((ev.cause == Cause::Destroy as u8 && ev.flags() & NO_COLLECT != 0)
+                && ((moves::may_be_uncollected(ev.cause) && ev.flags() & NO_COLLECT != 0)
                     || (raw & COLLECT_NO_EXTRA != 0 && extra)))
     }
 

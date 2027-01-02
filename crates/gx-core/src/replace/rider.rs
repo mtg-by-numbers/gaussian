@@ -133,13 +133,16 @@ pub(crate) fn orphan(rows: &[Event], at: usize, live: u8) -> bool {
         .any(|r| creator(r) == creator(ev) && tag(r).is_none_or(|t| t & FOR_ALL == 0 && happens(t)))
 }
 
+/// No smaller batch ends inside a library.
+pub(crate) const FULL: usize = 128;
+
 /// Takes off what the staged rows say about the event they replace before the batch is written: `a` of a creation
 /// ([`FOR_MOVE`]) names the card again, and `b` of a mill nothing. A row says it only after an `EXILE_RIDER` entry
-/// (`MODIFIED`) or a prevention ([`super::then_from`], `PREVENTED`).
+/// (`MODIFIED`) or a prevention ([`super::then_from`], `PREVENTED`), or in a batch that is full ([`super::milled::cut`]).
 #[inline(always)]
 pub(crate) fn unlink(rows: &mut Rows<'_>) {
     use super::result::{MODIFIED, PREVENTED};
-    if rows.result & (MODIFIED | PREVENTED) != 0 {
+    if rows.result & (MODIFIED | PREVENTED) != 0 || rows.n >= FULL {
         unlinked(rows);
     }
 }

@@ -1,0 +1,100 @@
+# Four seats. A real artifact (Oracle id 92cfba68-12f6-4f97-9187-0f6a39656a0f) has an ability of its
+# controller's upkeep only while it is harnessed. p1 harnesses it in the upkeep, and a creature is exiled as the
+# ability is activated. That upkeep began before, so nothing triggers in it. At the next upkeep of p1 the ability
+# targets a creature card in p1's own graveyard and puts it onto the battlefield.
+scenario a-real-artifact-harnessed-in-the-upkeep-itself-returns-a-creature-from-the-next-one
+cites 701.64a 702.186b
+source cr-rule 701.64a
+seats 4
+format commander
+tag oracle multiplayer keyword activated trigger designation cost graveyard
+def "Stand-in Soul" oracle 92cfba68-12f6-4f97-9187-0f6a39656a0f
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Dark Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Soul" as @s
+card p1 battlefield "Plain Bear" as @c
+card p1 graveyard "Plain Bear" as @dead
+card p1 graveyard "Pale Field" as @land
+card p2 graveyard "Plain Bear" as @far
+card p1 battlefield "Dark Mire"
+card p1 battlefield "Dark Mire"
+card p1 battlefield "Dark Mire"
+card p1 battlefield "Dark Mire"
+card p1 battlefield "Dark Mire"
+card p1 battlefield "Dark Mire"
+card p1 battlefield "Dark Mire"
+turn p4 end
+priority p4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 priority upkeep
+stack 0
+
+[actions]
+p1 activate @s ability 1 exile @c
+
+[expect]
+zone @c exile
+stack 1
+not-harnessed @s
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority upkeep
+harnessed @s
+stack 0
+zone @dead graveyard
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+decision p2 priority upkeep
+stack 0
+zone @dead graveyard
+
+[actions]
+p2 pass-to p4 end
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p1 choose
+offered target @dead
+not-offered target @land
+not-offered target @far
+
+[actions]
+p1 choose target @dead
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @dead battlefield
+controller @dead p1
+zone @far graveyard
+zone @c exile
+harnessed @s

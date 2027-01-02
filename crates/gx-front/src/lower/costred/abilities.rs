@@ -17,13 +17,15 @@ use gx_ir::casting::Pips;
 use gx_ir::costred::{CostMod, Priced, Scale};
 use gx_ir::filter::Filter;
 
-/// The `ActivationCost` rule of the change `c`.
+/// The `ActivationCost` rule of the change `c`, or its `KeywordCost` rule about plot.
 pub(super) fn rule(c: &Value) -> Option<&Value> {
     let (k, rule) = only(args(c)).filter(|_| kind(c) == Some("PlayerRule"))?;
-    (k == "ActivationCost").then_some(rule)
+    let plot = || k == "KeywordCost" && rule.get("keyword").and_then(Value::str) == Some("Plot");
+    (k == "ActivationCost" || plot()).then_some(rule)
 }
 
 /// What an `ActivationCost` is about, read term by term.
+#[derive(Default)]
 struct Which {
     sort: Option<AbilitySort>,
     /// Mana abilities are among them (CR 605.1a).
@@ -145,10 +147,29 @@ fn floor_of(rule: &Value) -> Result<u8, Refusal> {
         .ok_or_else(|| shape("ability cost floor"))
 }
 
+/// What a `KeywordCost` rule about plot is about: each card plotted from a hand (CR 702.170a).
+fn plotting(rule: &Value) -> Result<Which, Refusal> {
+    let keys = ["cards", "change", "first_each_turn", "keyword", "per"];
+    crate::lower::statics::check_keys(rule, &keys)?;
+    let any = rule.get("cards").and_then(kind) == Some("Any");
+    let each = rule.get("first_each_turn") == Some(&Value::Bool(false));
+    if !any || !each || rule.get("per").is_some_and(|p| !p.is_null()) {
+        return Err(shape("keyword cost"));
+    }
+    Ok(Which {
+        sort: Some(AbilitySort::Plot),
+        ..Which::default()
+    })
+}
+
 /// The ability of the one rule `rule` about the players `affected`.
 pub(super) fn lower(rule: &Value, affected: &Value) -> Result<Ability, Refusal> {
-    crate::lower::statics::check_keys(rule, &["abilities", "change", "floor"])?;
-    let of = which(rule.get("abilities").unwrap_or(&Value::Null))?;
+    let of = if rule.get("keyword").is_some() {
+        plotting(rule)?
+    } else {
+        crate::lower::statics::check_keys(rule, &["abilities", "change", "floor"])?;
+        which(rule.get("abilities").unwrap_or(&Value::Null))?
+    };
     let (pips, increase, scale) = amount(rule.get("change").unwrap_or(&Value::Null))?;
     let floor = floor_of(rule)?;
     let scale = match floor {

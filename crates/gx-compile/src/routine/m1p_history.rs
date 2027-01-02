@@ -110,6 +110,8 @@ fn reads_characteristics(f: &gx_ir::filter::Filter, edge: WatchEdge) -> Result<(
         F::Modified if edge == WatchEdge::Died => Ok(()),
         // CR 702.185a: the cost a spell was cast for, as it becomes cast.
         F::Warped if casts(edge) => Ok(()),
+        // CR 601.2i: an ability the spell has as it becomes cast, read from its characteristics.
+        F::Keyword(_) if casts(edge) => Ok(()),
         // CR 109.4: "on a creature you control", asked for the player who puts the counters.
         F::Controller(gx_ir::filter::Relation::You)
             if matches!(edge, WatchEdge::CountersPut | WatchEdge::PlusOnePut) =>

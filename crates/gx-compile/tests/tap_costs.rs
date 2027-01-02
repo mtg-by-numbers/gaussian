@@ -176,7 +176,7 @@ fn saddle_is_a_power_leg_of_its_own_kind() {
         let cost = Cost { parts: vec![part(of)] };
         compile_card(&activated(cost, body(act), true), &st).expect("compiles")
     };
-    let saddled = KeywordAct::BecomeSaddled(ObjSet::One(ObjRef::Source));
+    let saddled = KeywordAct::Become(gx_ir::filter::Designation::Saddled, ObjSet::One(ObjRef::Source));
     let (saddle, crew) = (row(PowerTap::Saddle, saddled.clone()), row(PowerTap::Crew, KeywordAct::BecomeCrewed));
     let (s, c) = (&saddle.abilities[0].legs[0], &crew.abilities[0].legs[0]);
     assert_eq!((s.kind, s.n), (gx_prog::spell_legs::TAP_POWER_SADDLE, 3));

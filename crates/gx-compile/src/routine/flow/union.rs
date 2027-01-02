@@ -136,25 +136,16 @@ pub(super) fn union_draw_or_mill(
         }
     }
     if is_draw {
-        return walk("DRAW", &ops, &amt, true, t);
+        return walk(&ops, |s| format!("DRAW {s}, {amt}"), t);
     }
-    super::super::mill_this_way::at_once(&amt, c, t, |split, t| walk("MILL", &ops, &amt, split, t))
+    super::super::mill_this_way::mill_together(t, |t, take| walk(&ops, |s| take(s, &amt), t))
+        .map(drop)
 }
 
-/// The seat loop of [`union_draw_or_mill`]: `name` of `amt` for each seat among `ops`, in one batch unless
-/// `split`.
-fn walk(
-    name: &str,
-    ops: &[String],
-    amt: &str,
-    split: bool,
-    t: &mut Text<'_>,
-) -> Result<(), Refusal> {
+/// The seat loop of [`union_draw_or_mill`]: the lines of `act` for each seat among `ops`.
+fn walk(ops: &[String], act: impl Fn(&str) -> String, t: &mut Text<'_>) -> Result<(), Refusal> {
     let r_s = t.reg()?;
     let r_eq = t.reg()?;
-    if !split {
-        t.lines.push("BATCH_OPEN".into());
-    }
     let head = hole(t);
     if ops.first().is_none_or(|op| op != "ctx.controller") {
         t.lines.push(format!("LOAD r{r_eq}, #0"));
@@ -166,7 +157,8 @@ fn walk(
     }
     let skip = hole(t);
     let do_op = t.pc();
-    t.lines.push(format!("{name} r{r_s}, {amt}"));
+    t.lines
+        .extend(act(&format!("r{r_s}")).lines().map(String::from));
     let next_pc = t.pc();
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
@@ -179,8 +171,5 @@ fn walk(
         fill(t, at, format!("JUMP_IF r{r_eq}, #{do_op}"));
     }
     fill(t, skip, format!("JUMP #{next_pc}"));
-    if !split {
-        t.lines.push("BATCH_CLOSE".into());
-    }
     Ok(())
 }

@@ -12,7 +12,7 @@
 //! | `Constrained { constraints: [one total power >= N], part: the ChangeTapState above with `AnyNumber` }` | `TapPower { power, set, of: Neither }`, or `Crew` in a crew ability ([`crewed`]) |
 //! | `Constrained { constraints: [different names, a common name or owner, or one total mana value >= N], part }` | `Together { part, how }` |
 //! | `Teamwork(N)` | `TapPower { power: N, set: creatures you control, of: Neither }` (CR 702.194a) |
-//! | `Mechanic { mechanic: Saddle, amount: N }` ([`saddle`]) | an activated ability at sorcery speed: `TapPower { power: N, set: other creatures you control, of: Saddle }`, then `BecomeSaddled` |
+//! | `Mechanic { mechanic: Saddle, amount: N }` ([`saddle`]) | an activated ability at sorcery speed: `TapPower { power: N, set: other creatures you control, of: Saddle }`, then `Become(Saddled)` |
 //!
 //! The `Not Tapped` atom goes: the leg taps untapped permanents only
 //! (CR 602.2b, 702.122a). The set must be a battlefield zone set the
@@ -312,7 +312,8 @@ pub(in crate::lower) fn saddle(x: &Value) -> Option<Ability> {
         },
         body: Body {
             targets: Vec::new(),
-            effects: vec![Effect::KeywordAct(Box::new(KeywordAct::BecomeSaddled(
+            effects: vec![Effect::KeywordAct(Box::new(KeywordAct::Become(
+                gx_ir::filter::Designation::Saddled,
                 ObjSet::One(ObjRef::Source),
             )))],
             ..Default::default()
