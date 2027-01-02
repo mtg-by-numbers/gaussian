@@ -37,7 +37,7 @@ mod watch;
 
 use snap::Snap;
 
-pub use search::SearchJob;
+pub use search::{Position, SearchJob};
 
 use crate::deal::{Deal, Dealt};
 use crate::json::Out;
