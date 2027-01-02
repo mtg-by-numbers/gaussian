@@ -57,9 +57,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "tools", "bench"))
 COST = os.path.join(HERE, "shard-cost.json")
-# Tests too long for a pull request, one Bazel target each: the payment check's full deal
-# (docs/hld/16-scenarios.md, "The payment check").
+# Tests too long for a pull request, one Bazel target each: the payment check's full deal and the card
+# proof's (docs/hld/16-scenarios.md, "The payment check" and "Proof templates").
 MAIN_ONLY = ["//crates/gx-scenario:payment_truth_" + s for s in "abcd"]
+MAIN_ONLY += ["//crates/gx-scenario:proof_" + s for s in "abcdefghijklmnop"]
 # The weight of a target of a split crate none of whose targets is recorded.
 UNRECORDED = 30
 
@@ -209,7 +210,7 @@ def in_scope(weights, only=None, targets=None):
 
 
 def main_only(i, k, targets=None):
-    """The targets of MAIN_ONLY that shard `i` of `k` runs: dealt one each, from the last shard down."""
+    """The targets of MAIN_ONLY that shard `i` of `k` runs: dealt in turn, from the last shard down."""
     return [t for n, t in enumerate(MAIN_ONLY if targets is None else targets) if k - n % k == i]
 
 

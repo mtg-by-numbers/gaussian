@@ -1624,8 +1624,9 @@ nothing (`run::engine::without`, for tests only): an ability with a body keeps i
 targets and loses its effects, so it is still activated; any other is taken out. A refused action
 or a board that cannot be set up counts for nothing. A mask can be 0. The targets `proof_h` to
 `_n` fail
-when a listed card has no passing board or loses a bit; a line goes only by hand. To add what is
-new, run them through Cargo with `GX_SHOWN_WRITE` naming the directory:
+when a listed card has no passing board or loses a bit; a line goes only by hand. The full run on
+main has `proof_a` to `_p`, where a missing card-data release fails them instead of skipping. To add
+what is new, run them through Cargo with `GX_SHOWN_WRITE` naming the directory:
 `GX_SHOWN_WRITE=$PWD/crates/gx-scenario/tests/proof_shown cargo test -p gx-scenario --test tests --
 --ignored still_shown --test-threads=1`.
 

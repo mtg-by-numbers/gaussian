@@ -308,21 +308,30 @@ class MainOnly(unittest.TestCase):
         rc, out = run_main(["test", "4/4"])
         self.assertEqual((rc, [t for t in shard.MAIN_ONLY if t in out]), (0, []))
         rc, out = run_main(["test", "4/4", "--main"])
-        self.assertEqual((rc, out.splitlines()[-1]), (0, shard.MAIN_ONLY[0]))
+        self.assertEqual((rc, out.splitlines()[-len(shard.main_only(4, 4)):]), (0, shard.main_only(4, 4)))
         with open(os.path.join(shard.ROOT, "tools", "gate.sh")) as fh:
             calls = [ln for ln in fh if "shard.py test" in ln]
         self.assertEqual(["--main" in ln for ln in calls], [False, False, True])
 
-    def test_each_is_a_manual_shard_of_its_crate(self):
+    def test_each_is_a_manual_shard_of_its_crate_with_a_test_to_run(self):
+        # A letter no test function carries would run nothing and pass.
+        by_file = {}
         for t in shard.MAIN_ONLY:
             crate, name = t[2:].split(":")
             stem, letter = name.rsplit("_", 1)
+            by_file.setdefault((crate, stem), []).append(letter)
+        for (crate, stem), ran in by_file.items():
             with open(os.path.join(shard.ROOT, crate, "BUILD.bazel")) as fh:
                 build = fh.read()
-            letters = re.search(r'"%s": \[([^]]*)\]' % stem, build).group(1)
-            self.assertIn('"%s"' % letter, letters)
-            self.assertEqual(len(re.findall(r'"', letters)) // 2, len(shard.MAIN_ONLY))
+            with open(os.path.join(shard.ROOT, crate, "tests", stem + ".rs")) as fh:
+                tests = fh.read()
+            letters = re.findall(r'"(\w+)"', re.search(r'"%s": \[([^]]*)\]' % stem, build).group(1))
+            pr = re.search(r'pr_shards = \{[^}]*"%s": \[([^]]*)\]' % stem, build)
+            pr = re.findall(r'"(\w+)"', pr.group(1)) if pr else []
+            self.assertEqual(ran, [x for x in letters if x not in pr], stem)
             self.assertRegex(build, r'manual = \[[^]]*"%s"' % stem)
+            for letter in ran:
+                self.assertRegex(tests, r"_shard_%s\b" % letter, stem)
 
 
 class Bench(unittest.TestCase):
