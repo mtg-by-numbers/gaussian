@@ -1,0 +1,73 @@
+# Four seats. A real sorcery (Oracle id e1d294e8-67b1-4a4a-86b8-f98f28a327d9):
+# each player puts a counter on a creature they control and sacrifices the
+# others. p3 controls p2's creature by an Aura (Oracle id
+# cd0d7141-46d2-4aa3-bc77-6b3b4513803e), picks it, and leaves while p4 is asked.
+# - The Aura leaves with p3, its effect ends and p2 has the creature (CR 800.4a).
+# - The counters are put after all choices, at one time (CR 101.4): p3 is not
+#   there to put one.
+# - p2 put a counter on another creature, so this one is among the others p2
+#   controls as they are sacrificed (CR 608.2e, 608.2h).
+# p4's own pick is a real creature (Oracle id
+# 5a3fdf5a-bff8-4896-b288-3f43f9a72d9b) with which p4 puts two counters and every
+# other player half of one, rounded down.
+scenario a-creature-kept-by-a-player-who-left-goes-with-its-owners-rest
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag multiplayer leave control concede counter oracle
+def "Stand-in e1d294e8" oracle e1d294e8-67b1-4a4a-86b8-f98f28a327d9
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in cd0d7141" oracle cd0d7141-46d2-4aa3-bc77-6b3b4513803e
+def "Stand-in 5a3fdf5a" oracle 5a3fdf5a-bff8-4896-b288-3f43f9a72d9b
+
+[setup]
+card p1 battlefield "Plain Cub" as @a1
+card p2 battlefield "Plain Cub" as @b1
+card p2 battlefield "Plain Cub" as @x
+card p3 battlefield "Stand-in cd0d7141" attached @x as @aura
+card p4 battlefield "Stand-in 5a3fdf5a" as @e1
+card p4 battlefield "Plain Cub" as @e2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+card p1 hand "Stand-in e1d294e8" as @spell
+mana p1 {4}{W}
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a1
+p2 choose @b1
+p3 choose @x
+
+[expect]
+controller @x p3
+decision p4 choose
+
+[actions]
+p3 concede
+
+[expect]
+lost p3
+zone @x battlefield
+stale @aura
+decision p4 choose
+
+[actions]
+p4 choose @e1
+
+[expect]
+zone @a1 battlefield
+zone @b1 battlefield
+zone @x graveyard
+zone @e1 battlefield
+zone @e2 graveyard
+counter @e1 vow 2
+counter @b1 vow 0

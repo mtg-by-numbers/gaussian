@@ -424,7 +424,8 @@ impl Reads<'_> {
         let own = match kind(v) {
             Some("InPile") => self.piles.is_some(),
             Some("Prepared") => self.prepared && a.int() == Some(self.r),
-            Some("Selected" | "Unselected" | "Affected" | "Observed" | "Recorded") => {
+            Some("Affected") => !self.prepared && self.mine(v),
+            Some("Selected" | "Unselected" | "Observed" | "Recorded") => {
                 !self.prepared && a.int().is_some_and(|r| r == self.r || self.also.contains(&r))
             }
             Some("Result" | "Transition") => {

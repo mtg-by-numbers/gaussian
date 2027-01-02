@@ -4,6 +4,8 @@
 # 5a3fdf5a-bff8-4896-b288-3f43f9a72d9b), doubles what p2 puts and halves, rounded
 # down, what others put: p2's pick gets two, the other picks none. They are
 # kept all the same, and only p2's is kept from p1, who cast it. p3 has no creature.
+# The time of a ban that is over as it would begin never starts: a counter p4's pick
+# gets later does not bar it (CR 611.2b).
 scenario each-player-puts-their-own-counter-on-the-creature-they-keep
 cites 122.6
 source cr-rule 122.6
@@ -75,12 +77,15 @@ offered attack @b1 p4
 
 [actions]
 p2 attack done
-p2 pass-to p4 begin-combat
+p2 pass-to p4 main1
+p4 op ADD_COUNTERS @e1 vow 2
+p4 pass-to p4 begin-combat
 p4 pass
 p1 pass
 p2 pass
 p3 pass
 
 [expect]
+counter @e1 vow 1
 decision p4 attackers attackers
 offered attack @e1 p1

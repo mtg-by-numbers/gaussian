@@ -284,7 +284,7 @@ fn putter_of(
 
 /// The kept set `on` names when each player of a loop picked among what they control: that player puts
 /// the counters on it, so its controller is who does (CR 101.4, 122.6).
-fn put_by_each(on: &gx_ir::filter::ObjSet, t: &super::Text<'_>) -> Option<u8> {
+pub(super) fn put_by_each(on: &gx_ir::filter::ObjSet, t: &super::Text<'_>) -> Option<u8> {
     use gx_ir::effect::Effect;
     use gx_ir::filter::{Filter, ObjSet, PlayerRef, Relation};
     fn of(f: &Filter, b: u8) -> bool {
@@ -294,14 +294,20 @@ fn put_by_each(on: &gx_ir::filter::ObjSet, t: &super::Text<'_>) -> Option<u8> {
         }
     }
     let ObjSet::Moved(k) = on else { return None };
-    crate::walk::all(t.effects).iter().find_map(|e| match e {
-        Effect::Pick(x) if x.keep == *k => {
-            let (_, b) = x.each?;
-            let theirs = matches!(&x.from, ObjSet::Zone { filter, .. } if of(filter, b));
-            (theirs && x.also.is_empty() && x.by == PlayerRef::Bound(b)).then_some(*k)
-        }
+    let all = crate::walk::all(t.effects);
+    let mut picks = all.iter().filter_map(|e| match e {
+        Effect::Pick(x) if x.keep == *k => Some(x),
         _ => None,
-    })
+    });
+    // Two picks kept by one number name no one set: the caller refuses the loop's player.
+    let (Some(x), None) = (picks.next(), picks.next()) else {
+        return None;
+    };
+    let (_, b) = x.each?;
+    let puts = |e: &&Effect| matches!(e, Effect::AddCounters { on: o, .. } if o == on);
+    let theirs = matches!(&x.from, ObjSet::Zone { filter, .. } if of(filter, b));
+    (theirs && all.iter().any(puts) && x.also.is_empty() && x.by == PlayerRef::Bound(b))
+        .then_some(*k)
 }
 
 /// Counters of kind `k` onto each object of `on` (CR 122.1, 122.6).
