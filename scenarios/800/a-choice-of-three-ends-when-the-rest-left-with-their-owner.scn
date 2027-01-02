@@ -3,7 +3,7 @@
 # left to choose, so that choice is over with two (CR 609.3) and the second player
 # is asked (CR 101.4).
 scenario a-choice-of-three-ends-when-the-rest-left-with-their-owner
-cites 800.4a 609.3 101.4
+cites 800.4a 101.4
 source cr-rule 800.4a
 seats 4
 format commander
@@ -11,6 +11,7 @@ tag concede oracle multiplayer choice
 def "Stand-in Fire" oracle 60e95faf-1496-4298-9588-52b50b05fc6b
 def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 def "Stand-in Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
 
 [setup]
 card p1 hand "Stand-in Fire" as @spell
@@ -18,6 +19,8 @@ card p1 battlefield "Stand-in Bear" as @a1
 card p1 battlefield "Stand-in Bear" as @a2
 card p3 battlefield "Stand-in Bear" controller p1 as @l1
 card p3 battlefield "Stand-in Bear" controller p1 as @l2
+# The third player controls a land of the second with no effect that gave it: it is exiled when they leave.
+card p2 battlefield "Stand-in Plains" controller p3 as @lent
 card p2 battlefield "Stand-in Forest" as @b1
 card p2 battlefield "Stand-in Forest" as @b2
 card p2 battlefield "Stand-in Forest" as @b3
@@ -59,6 +62,7 @@ p3 concede
 lost p3
 stale @l1
 stale @l2
+zone @lent exile
 decision p2 choose
 offered choose @b1
 

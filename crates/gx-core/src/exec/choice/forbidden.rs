@@ -124,7 +124,7 @@ fn sifted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// CR 608.2d, 614.17b).
 #[cold]
 #[inline(never)]
-pub(super) fn sift<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn sift<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     reg: u8,

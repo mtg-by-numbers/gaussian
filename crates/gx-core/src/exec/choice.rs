@@ -42,7 +42,7 @@ use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
 
 pub(crate) mod counter_kind;
 mod library;
-pub(crate) use forbidden::leave_out;
+pub(crate) use forbidden::{leave_out, sift};
 pub(in crate::exec) use library::posed_instr;
 pub(crate) use library::{posed_choice, posed_filter, set_filled, set_source};
 mod barred;

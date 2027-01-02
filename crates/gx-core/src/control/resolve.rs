@@ -270,28 +270,37 @@ pub(crate) fn run_again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         ops: half.ops.get(..usize::from(end)).unwrap_or(half.ops),
         consts: half.consts,
     };
-    let env = &mut *cx.env;
-    let mut ex = Exec::new(
-        ctx,
-        Work {
-            staged: &mut *env.staged,
-            payload: &mut *env.staging,
-            derive: gx_view::derive::PullCx {
-                prog: env.derive.prog,
-                work: gx_view::derive::Work::work(&mut env.derive.work),
+    let (mut regs, mut pc) = (regs, start);
+    loop {
+        let env = &mut *cx.env;
+        let mut ex = Exec::new(
+            ctx,
+            Work {
+                staged: &mut *env.staged,
+                payload: &mut *env.staging,
+                derive: gx_view::derive::PullCx {
+                    prog: env.derive.prog,
+                    work: gx_view::derive::Work::work(&mut env.derive.work),
+                },
             },
-        },
-    );
-    (ex.regs, ex.pc) = (regs, start);
-    ex.explicit_routine = splice::routine(prog, (fused, fl, routine), spell, !ability);
-    reads_of(&mut ex, cx.g, f, (o, si.filter(|_| ability), triggered));
-    match ex.run::<J, L, G, C>(cx.g, cx.d, cx.log, &mut *env.chance, &rt, BUDGET) {
-        // The run ends where the ops to run do.
-        Err(ExecError::Pc(p)) if p == end => Ok(None),
-        // A jump to past the question: one candidate is left, so it is taken unasked.
-        Err(ExecError::Pc(p)) if p > end => Ok(Some(p)),
-        Err(e) => Err(crate::control::exec_error(e, end)),
-        Ok(_) => Err(StepError::BadSetup),
+        );
+        (ex.regs, ex.pc) = (regs, pc);
+        ex.explicit_routine = splice::routine(prog, (fused, fl, routine), spell, !ability);
+        reads_of(&mut ex, cx.g, f, (o, si.filter(|_| ability), triggered));
+        let r = ex.run::<J, L, G, C>(cx.g, cx.d, cx.log, &mut *env.chance, &rt, BUDGET);
+        match r {
+            // CR 614.17b: what can't be sacrificed leaves the set, and the run goes on.
+            Err(ExecError::Sift { pc: next, reg }) => {
+                (regs, pc) = (ex.regs, next);
+                crate::exec::choice::sift(cx, f, reg)?;
+            }
+            // The run ends where the ops to run do.
+            Err(ExecError::Pc(p)) if p == end => return Ok(None),
+            // A jump to past the question: one candidate is left, so it is taken unasked.
+            Err(ExecError::Pc(p)) if p > end => return Ok(Some(p)),
+            Err(e) => return Err(crate::control::exec_error(e, end)),
+            Ok(_) => return Err(StepError::BadSetup),
+        }
     }
 }
 

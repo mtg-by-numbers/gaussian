@@ -3,7 +3,7 @@
 # 800.4a). It is offered and not chosen, so it is sacrificed with the others
 # (CR 608.2e, 608.2h).
 scenario a-creature-back-with-the-chooser-and-not-chosen-is-sacrificed-with-the-rest
-cites 608.2h 608.2e 610.3 800.4a
+cites 608.2h 610.3
 source cr-rule 608.2h
 seats 4
 format commander

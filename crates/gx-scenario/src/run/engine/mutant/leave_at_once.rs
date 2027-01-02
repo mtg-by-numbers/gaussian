@@ -260,7 +260,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::JumpedPastQuestionIsStillAsked,
-        &["608.2d"],
+        &["800.4a"],
         &["a-choice-of-two-is-not-asked-when-one-left-with-its-owner"],
     ),
     (

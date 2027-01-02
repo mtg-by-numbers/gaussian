@@ -5,8 +5,8 @@
 # The sacrifice comes after every choice and takes what is there then
 # (CR 608.2e, 608.2h).
 scenario a-creature-back-with-a-player-who-had-chosen-is-sacrificed-with-the-rest
-cites 608.2e 608.2h 610.3 800.4a
-source cr-rule 608.2e
+cites 608.2h 610.3
+source cr-rule 608.2h
 seats 4
 format commander
 tag exile return concede oracle multiplayer

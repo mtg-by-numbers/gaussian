@@ -21,7 +21,10 @@ autopay
 card p4 hand "Stand-in Lamp" as @lamp
 card p1 battlefield "Stand-in Bear" as @x
 card p1 battlefield "Stand-in Bear" as @a1
+card p1 battlefield "Stand-in Bear" as @a2
 card p1 battlefield "Stand-in Heavy" as @big1
+# The second player controls a land of the first with no effect that gave it: it is exiled when they leave.
+card p1 battlefield "Stand-in Plains" controller p2 as @lent
 card p2 battlefield "Stand-in Bear" as @b1
 card p2 battlefield "Stand-in Bear" as @b2
 card p2 battlefield "Stand-in Heavy" as @big2
@@ -56,6 +59,15 @@ p4 pass
 zone @x exile
 
 [actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
 p1 pass-to p2 main1
 p2 cast @verdict
 p2 pass
@@ -80,6 +92,7 @@ p2 concede
 lost p2
 stale @b1
 stale @big2
+zone @lent exile
 decision p3 choose
 offered choose @c1
 not-offered choose @big3
@@ -97,6 +110,7 @@ p1 choose @a1
 
 [expect]
 decision p1 choose
+offered choose @a2
 
 [actions]
 p4 concede
@@ -107,6 +121,7 @@ zone @x battlefield
 controller @x p1
 decision p1 choose
 offered choose @x
+offered choose @a2
 not-offered choose @big1
 
 [actions]
@@ -115,6 +130,7 @@ p1 choose @x
 [expect]
 zone @x battlefield
 zone @a1 battlefield
+zone @a2 graveyard
 zone @big1 graveyard
 zone @c1 battlefield
 zone @big3 graveyard
