@@ -94,6 +94,10 @@ group! {
     /// `{T}` is still to be paid: its steps run out (CR 602.2b). Engine point `search-goes-on-without-the-source` in
     /// `gx-core::control::question::packed`.
     SearchGoesOnWithoutTheSource,
+    /// A total of power that is too small for a mana ability could grow as permanents are tapped and given up, though
+    /// each size that counts them only falls: the payment search runs out of steps (CR 602.5b). Engine point
+    /// `total-of-power-short-in-doubt` in `gx-core::control::activate::rows`.
+    ShortTotalInDoubt,
     /// Of two creatures without abilities it is all the same which is given up, whatever a mana ability asks of
     /// their power (CR 605.3a). Engine point `open-row-sees-no-difference` in `gx-core::control::question::packed`.
     OpenRowSeesNoDifference,
@@ -139,6 +143,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::OpenRowOpensAll, "steps-that-an-open-row-sees-are-open"),
     (M::RealBoardSearchedTwice, "real-board-searched-twice"),
     (M::SearchGoesOnWithoutTheSource, "search-goes-on-without-the-source"),
+    (M::ShortTotalInDoubt, "total-of-power-short-in-doubt"),
     (M::OpenRowSeesNoDifference, "open-row-sees-no-difference"),
     (M::CostGroupOfNow, "cost-group-of-the-graveyard-is-of-now"),
     (M::AlternativeCostOfNow, "alternative-cost-takes-what-is-there"),
@@ -223,6 +228,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::SearchGoesOnWithoutTheSource,
         &["602.2b"],
         &["an-x-is-not-offered-where-only-giving-up-the-source-of-the-ability-would-go-on"],
+    ),
+    (
+        M::ShortTotalInDoubt,
+        &["605.3b"],
+        &["a-target-is-not-offered-where-a-total-of-power-that-counts-what-is-untapped-is-one-short"],
     ),
     (
         M::OpenRowSeesNoDifference,
@@ -446,6 +456,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OpenRowOpensAll, "gx-core::control::question"),
     (M::RealBoardSearchedTwice, "gx-core::payment::search"),
     (M::SearchGoesOnWithoutTheSource, "gx-core::control::question"),
+    (M::ShortTotalInDoubt, "gx-core::control::activate"),
     (M::OpenRowSeesNoDifference, "gx-core::control::question"),
     (M::CostGroupOfNow, "gx-core::control::question"),
     (M::KickSacrificeUnchecked, "gx-core::control::cast::kick"),

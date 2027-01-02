@@ -1,0 +1,41 @@
+scenario a-target-is-not-offered-where-a-total-of-power-that-counts-what-is-untapped-is-one-short
+cites 605.3b 601.2g
+source cr-rule 605.3b
+seats 2
+format duel
+tag cast mana oracle
+def "Scales" oracle 655a2b78-6a6c-4b9e-b7c0-48d3768978f5
+def "Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Easy" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Dear" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Small" oracle 08e6c786-d553-4c23-9137-cfad84146739
+def "Altar" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Counter" oracle af4b67c5-53dc-4e4d-9ec4-fa51cc3cd49a
+def "Elders" oracle f720f80a-74bc-4681-ad4f-d33152ff988b
+
+[setup]
+card p1 hand "Scales" as @s
+card p2 battlefield "Easy" as @easy
+card p2 battlefield "Dear" as @dear
+card p1 battlefield "Small"
+card p1 battlefield "Altar"
+card p1 battlefield "Wood"
+card p1 battlefield "Counter"
+card p1 battlefield "Elders"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @s
+
+[actions]
+p1 cast @s
+
+# Aimed at Easy the spell costs three, at Dear five. The ability of Elders asks for a total power of 8. Counter has 5,
+# one for each artifact, creature and land that is untapped, so the three have 7, and no tap and no sacrifice adds to that.
+[expect]
+decision p1 choose
+offered target @easy
+not-offered target @dear

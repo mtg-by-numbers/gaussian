@@ -306,6 +306,38 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
+/// How many counters the loyalty cost leg `l` of the activation `f` moves: for `-X`, `n` times the announced X
+/// (CR 606.4, 107.3a).
+pub(super) fn moved<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    l: &spell::Leg,
+) -> u16 {
+    if l.part().has(gx_prog::part::flag::KEEPS_X) {
+        return u16::from(super::super::xcost::announced(cx, f)).saturating_mul(l.n);
+    }
+    l.n
+}
+
+/// The loyalty counters that the activation `f` of `ab` removed to pay for it (CR 606.4, 606.5).
+pub(in crate::control::activate) fn taken<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    ab: &Ability<'_>,
+) -> u16 {
+    let removes = |l: &&spell::Leg| {
+        l.part().does == gx_prog::part::Does::Loyalty
+            // Engine point (CR 606.4): wrong, counters put on are counted as removed.
+            && (l.kind != leg::LOYALTY_ADD || gx_state::mutant::on("loyalty-put-counts-as-taken"))
+    };
+    (ab.costs.iter().filter(removes)).fold(0, |n, l| n.saturating_add(moved(cx, f, l)))
+}
+
 /// Pays a loyalty cost leg (`+n`, `0`, or `-n`) on `src` (CR 606.4, 606.6)
 /// and marks the permanent's loyalty activation for this turn (CR 606.3).
 pub(super) fn pay_loyalty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

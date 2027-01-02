@@ -106,6 +106,16 @@ fn a_hand_ability_need_not_move_its_card() {
     assert!(s.zone == ScopeZone::Hand && !s.cycling);
 }
 
+/// CR 113.6b, 602.2a: an activated ability that works from exile keeps its scope.
+#[test]
+fn an_activated_ability_of_exile_keeps_its_scope() {
+    let v = scoped(r#"["Exile"]"#, r#""Ordinary""#, &[MANA2], &[DRAW], "null");
+    let Ok(Ability::Scoped(s)) = lower(&v) else {
+        panic!("not scoped");
+    };
+    assert!(s.zone == ScopeZone::Exile && !s.cycling);
+}
+
 /// CR 702.29e (#6229): an origin filter no choice of the search body carries is
 /// a member the lowering would drop, so the card refuses by name.
 #[test]
@@ -123,7 +133,7 @@ fn other_shapes_refuse_by_name() {
     let c = r#"{"Cycling":{"search":null}}"#;
     let ord = r#""Ordinary""#;
     let z = |zones: &str| scoped(zones, c, &[MANA2, SELF_DISCARD], &[DRAW], "null");
-    assert_eq!(refusal(&z(r#"["Exile"]"#)), "shape:scoped exile");
+    assert_eq!(refusal(&z(r#"["Library"]"#)), "shape:scoped library");
     assert_eq!(refusal(&z(r#"["Hand","Graveyard"]"#)), "shape:scoped zones");
     let with_cond = scoped(
         r#"["Hand"]"#,

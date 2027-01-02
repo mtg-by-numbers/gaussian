@@ -74,6 +74,10 @@ const HAND: u8 = 1;
 /// there works it too. Alone it is an emblem's (CR 114.4).
 pub(super) const COMMAND: u8 = 1 << 3;
 
+/// `Ability.zone` of an ability that works while its card is exiled
+/// (`gx_compile::cycling::EXILED`, CR 113.6b).
+const EXILED: u8 = 1 << 2;
+
 /// The `Ability.zone` an ability of a card in `zone` must have to work
 /// there: 1 in a hand, 2 in a graveyard (index 2 mod 3 below the
 /// battlefield's), [`COMMAND`] in the command zone, else 0, the
@@ -83,6 +87,8 @@ pub(super) fn zone_of(zone: u8, bf: u8) -> u8 {
         zone % 3
     } else if zone == bf + 3 {
         COMMAND
+    } else if zone == bf + 2 {
+        EXILED
     } else {
         0
     }
@@ -134,6 +140,17 @@ fn works_in_command(prog: &dyn Program, s: &Slot, seat: u8, n: usize) -> bool {
         && s.status & (status::TOKEN | status::COPY) == 0
 }
 
+/// Whether `s` is a face-up card of `seat` in exile, in a program where abilities work from there: its owner
+/// activates them (CR 108.4a, 406.3, 602.2).
+fn exiled(prog: &dyn Program, s: &Slot, seat: u8, n: usize) -> bool {
+    // Engine point `exiled-ability-for-anyone` (CR 602.2): wrong, every player may activate it.
+    let owned = s.owner() == seat || gx_state::mutant::on("exiled-ability-for-anyone");
+    s.zone == zone::exile(n)
+        && prog.has_exile_abilities()
+        && owned
+        && s.status & zone::status::FACE_DOWN == 0
+}
+
 /// The printed card and face of the card in `slot` when it is in `seat`'s
 /// hand (or graveyard, for a program with graveyard abilities) and the
 /// program gives it hand abilities (a bit per index), else `None`.
@@ -148,9 +165,11 @@ fn printed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // its owner's, and a graveyard is its owner's (CR 404.1).
     let n = cx.g.regions().n;
     let in_command = s.zone == zone::command(n) && works_in_command(prog, &s, seat, n);
+    let there = exiled(prog, &s, seat, n);
     let seat = usize::from(seat);
     if s.zone != zone::hand(seat)
         && !in_command
+        && !there
         && !(s.zone == zone::graveyard(seat) && prog.has_graveyard_abilities())
     {
         return None;
@@ -236,6 +255,28 @@ fn given_to_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     Ok(any)
 }
 
+/// Puts the exiled cards that `seat` may work ([`exiled`]) into `walk`, and says whether one was given an
+/// ability. Pulls `chars`.
+fn own_exiled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    walk: &mut SlotWalk,
+) -> Result<bool, StepError> {
+    let prog = cx.env.derive.prog;
+    cx.pull(ViewId::Chars)?;
+    let r = cx.g.regions();
+    let chars = cx.d.view().chars;
+    let mut any = false;
+    for &si in zone::segment(r.order, r.zones, r.index, zone::exile(r.n)) {
+        let s = r.slots.get(usize::from(si));
+        if s.is_some_and(|s| exiled(prog, s, seat, r.n)) {
+            any |= gx_view::chars::grants_at(chars, usize::from(si)).1 != 0;
+            walk.insert(si);
+        }
+    }
+    Ok(any)
+}
+
 /// Pre-filters `seat`'s hand, commanders and emblems in command zone, and graveyard
 /// (when `yard`), inserting only slots that carry a hand/graveyard/command
 /// ability or a granted one that works there. Returns `(walk, chars_pulled,
@@ -302,7 +343,11 @@ fn collect_candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
             }
         }
     }
-    Ok((walk, yard_nonempty || given, has_granted))
+    let exile = prog.has_exile_abilities();
+    if exile {
+        has_granted |= own_exiled(cx, seat, &mut walk)?;
+    }
+    Ok((walk, yard_nonempty || given || exile, has_granted))
 }
 
 /// [`try_list`] for a program that has hand abilities.
@@ -363,7 +408,8 @@ fn granted_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // The zone first: a card with no such grant costs two compares.
     let who = usize::from(seat);
     let there = s.zone == zone::graveyard(who) && prog.has_graveyard_abilities()
-        || s.zone == zone::hand(who) && prog.gives_hand_abilities();
+        || s.zone == zone::hand(who) && prog.gives_hand_abilities()
+        || exiled(prog, &s, seat, cx.g.regions().n);
     if !there || gx_view::chars::grants_at(cx.d.view().chars, usize::from(slot)).1 == 0 {
         return None;
     }

@@ -297,6 +297,25 @@ where
     pend::<J, L, G>(g, d, log, (rows, left), batch, m)
 }
 
+/// The amount of the `Act` row `ev`, `summed` what its match folded of it, 0 for none.
+fn act_amount(ev: &Event, summed: u16) -> u32 {
+    match ev.cause {
+        // CR 509.3e, 509.3g: the declaration of blockers counts the
+        // attacker's blockers in `c`, the amount the trigger tests at
+        // resolution (`ctx.event_n`).
+        act_kind::BLOCKERS_DECLARED => ev.c(),
+        // CR 606.4, 603.4: the loyalty counters removed to activate the ability ([`activated::heard`]).
+        act_kind::ACTIVATED => ev.c() >> 8,
+        // CR 615.13: all the damage one prevention effect prevented, folded in `observe`.
+        act_kind::DAMAGE_PREVENTED if summed != 0 => u32::from(summed),
+        act_kind::DAMAGE_PREVENTED => ev.b,
+        // CR 603.2: the amount recorded with an act of a player: the cards looked at while scrying or
+        // surveilling (CR 701.22d, 701.25d), the highest result of a roll.
+        cause if act_kind::counts(cause) => ev.b,
+        _ => 0,
+    }
+}
+
 /// The pending record of match `x` of entry `e` on event `ev`; `obj_ctl` is
 /// the seat of the player an object event names ([`player::event_controller`]).
 pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> Pending {
@@ -326,18 +345,7 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
         // CR 603.2c, 608.2h: the sum of the batch's placements on this object.
         Some(K::AddCounters | K::RemoveCounters) if x.amount != 0 => u32::from(x.amount),
         Some(K::AddCounters | K::RemoveCounters) => ev.c() >> 8,
-        // CR 509.3e, 509.3g: the declaration of blockers counts the
-        // attacker's blockers in `c`, the amount the trigger tests at
-        // resolution (`ctx.event_n`).
-        Some(K::Act) if ev.cause == act_kind::BLOCKERS_DECLARED => ev.c(),
-        // CR 615.13: all the damage one prevention effect prevented, folded in `observe`.
-        Some(K::Act) if ev.cause == act_kind::DAMAGE_PREVENTED && x.amount != 0 => {
-            u32::from(x.amount)
-        }
-        Some(K::Act) if ev.cause == act_kind::DAMAGE_PREVENTED => ev.b,
-        // CR 603.2: the amount recorded with an act of a player: the cards looked at while scrying or
-        // surveilling (CR 701.22d, 701.25d), the highest result of a roll.
-        Some(K::Act) if act_kind::counts(ev.cause) => ev.b,
+        Some(K::Act) => act_amount(ev, x.amount),
         // CR 706.2: the result of the die.
         Some(K::Chance) => gx_view::repl_index::chance::result(ev),
         // CR 603.10a, 702.37e, 107.3: what the match kept (`carry`: LKI counters, cast/cycle/morph X).

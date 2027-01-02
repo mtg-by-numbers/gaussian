@@ -16,7 +16,7 @@ use gx_state::store::ObjRef;
 use gx_view::chars;
 use gx_view::derive::{Program, Source, View};
 
-use super::{Row, each_source, side};
+use super::{Row, SEAT_FACE, each_source, side};
 use crate::control::player_rules;
 
 /// The modifiers under a condition that one walk notes: another walk takes the next ones.
@@ -150,6 +150,9 @@ pub(in crate::control) fn change<G: EmitStore + Source + ?Sized>(
             let who = m.flags & side(ctl == ab.seat) != 0 || mutant::on("ability-cost-is-anyones");
             m.flags & flag::ABILITIES != 0 && who && sort
         };
+        if from == 0 && target.is_none() {
+            of_source((prog, v, &r), ab, wants, &mut out);
+        }
         // Nothing here fails: the rows are counted, not kept.
         let _ = each_source(prog, v, &r, wants, |row, _, m| {
             if (m.flags & flag::TARGETING != 0) != target.is_some() {
@@ -177,6 +180,39 @@ pub(in crate::control) fn change<G: EmitStore + Source + ?Sized>(
             return out;
         }
         from += n;
+    }
+}
+
+/// Counts in `out` the modifiers that the source of `ab` was given about its own abilities (CR 113.10, 707.9a): an
+/// object is given no other (`gx-compile::costred::of_grantee`). `wants` is that of [`change`].
+fn of_source(
+    (prog, v, r): (&dyn Program, &View<'_>, &RegionsRef<'_>),
+    ab: Asked,
+    wants: impl Fn(&CostMod, u8) -> bool,
+    out: &mut Change,
+) {
+    let si = usize::from(ab.source.slot);
+    let (Some(e), (head, n)) = (chars::get(v, si), chars::grants_at(v.chars, si)) else {
+        return;
+    };
+    // Engine point (CR 113.10): wrong, what it was given changes nothing.
+    if n == 0 || mutant::on("given-ability-cost-change-unread") {
+        return;
+    }
+    for card in chars::granted_routines(v.chars_spill, head, n) {
+        let mods = prog.granted_static(card).map_or(&[][..], |g| g.cost_mods);
+        for (at, m) in (0u8..).zip(mods) {
+            let row = Row {
+                slot: ab.source.slot,
+                card,
+                meta: SEAT_FACE | at << 4,
+                ctl: e.controller(),
+                ..Row::default()
+            };
+            if wants(m, row.ctl) && passes(prog, v, r, (&row, m), ab.source) {
+                out.count(m, &row, v, r.slots, r.seats);
+            }
+        }
     }
 }
 

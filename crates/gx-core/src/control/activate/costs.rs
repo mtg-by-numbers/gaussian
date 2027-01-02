@@ -90,7 +90,9 @@ mod yard;
 pub(in crate::control) use event::{Whose, cant_give, gives_watched};
 pub(super) use lost::{kept_leg, lost, lost_with};
 pub use loyalty::{OBJECT_MARKS, clear_turn_marks};
-pub(super) use loyalty::{any_time, cant as cant_loyalty, counters as loyalty_counters};
+pub(super) use loyalty::{
+    any_time, cant as cant_loyalty, counters as loyalty_counters, taken as loyalty_taken,
+};
 pub(super) use moved::{could_tap_own, needs_self, removes_self, spent};
 pub(in crate::control) use pick::{Apart, each_unordered, own_yard};
 pub(super) use pick::{Who, fit_set, x_window};
@@ -672,12 +674,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         Does::Energy => energy::pay(cx, f, seat, l.n, nx),
         Does::Mark => loyalty::pay_mark(cx, f, src, (ab, l), nx),
         Does::Loyalty => {
-            // CR 606.4, 107.3a: `n` times the announced X.
-            let n = if l.kind == spell_legs::LOYALTY_REMOVE_X {
-                u16::from(super::xcost::announced(cx, f)).saturating_mul(l.n)
-            } else {
-                l.n
-            };
+            let n = loyalty::moved(cx, f, l);
             loyalty::pay_loyalty(cx, f, src, l.kind == leg::LOYALTY_ADD, n, nx)
         }
         Does::Unknown => Ok(Paid::Fail),

@@ -1,0 +1,155 @@
+# Four seats. A real creature (Oracle id d70d4686) of the first and of the third player hears damage that an instant or
+# sorcery of its own player deals to the only thing it targets, a creature (603.2, 115.9c). It does not hear: damage
+# of such a spell to a creature beside its target; a spell with a creature and a player as targets; one with two creatures as
+# targets, though one of the two is gone by then; damage a creature deals because a spell says so; a spell
+# aimed at a player; the spell of another player. The creature may die of the damage, and all of it counts.
+scenario a-real-trigger-hears-a-spell-damage-the-one-creature-it-targets
+cites 603.1
+source cr-rule 603.1
+seats 4
+format commander
+tag trigger damage target oracle multiplayer
+def "Stand-in Knight" oracle d70d4686-2c35-4149-aed1-7e3b9e022702
+def "Stand-in Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Name Splash" oracle 6e7f8e25-49a9-49a0-9bf4-129439344550
+def "Split Spark" oracle a43500ed-4aa6-49de-8a6e-a1781301b108
+def "Twin Heat" oracle e1169108-1bc8-42ca-a056-a9358fba10cb
+def "Self Strike" oracle bc63e7ca-e62a-4026-803d-eecdbbedf3c6
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Big Wall" oracle 745be03c-69dc-4239-a5e7-38587b56eac0
+
+[setup]
+card p1 battlefield "Stand-in Knight" as @k
+card p3 battlefield "Stand-in Knight" as @k3
+card p2 battlefield "Moss Bear" as @a
+card p2 battlefield "Moss Bear" as @b
+card p2 battlefield "Moss Bear" as @c
+card p4 battlefield "Big Wall" as @w
+card p1 hand "Name Splash" as @splash
+card p1 hand "Split Spark" as @split
+card p1 hand "Twin Heat" as @twin
+card p1 hand "Self Strike" as @self
+card p1 hand "Stand-in Bolt" as @one
+card p1 hand "Stand-in Bolt" as @two
+card p3 hand "Stand-in Bolt" as @theirs
+mana p1 {R}{R}{R}{R}{R}{R}{R}{R}{W}{5}
+mana p3 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @split target @w target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+damage @w 1
+life p2 39
+
+[actions]
+p1 cast @self target @k3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+zone @k3 graveyard
+life p2 39
+
+[actions]
+p1 cast @one target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+life p2 36
+
+[actions]
+p1 cast @twin target @a target @w
+p1 cast @two target @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+count p1 stack 2
+life p2 36
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 1
+life p1 40
+life p2 33
+life p3 37
+life p4 37
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+zone @twin graveyard
+damage @w 3
+life p2 33
+
+[actions]
+p1 cast @splash target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b graveyard
+zone @c graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+life p1 40
+life p2 29
+life p3 33
+life p4 33
+
+[actions]
+p1 pass
+p2 pass
+p3 cast @theirs target @w
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+damage @w 6
+count p1 stack 0
+life p1 40
+life p2 29

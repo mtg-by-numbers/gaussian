@@ -1,9 +1,6 @@
-//! A count of what was attached to an ability's source that is gone names
-//! each attached object by slot and incarnation (CR 608.2h, 113.7a;
-//! `lki_spill_kind::ATTACHED`). An object that only changed zones since is
-//! still counted; one that ceased to exist (a token), or whose slot a new
-//! object took, is not in any slot any more and nothing keeps what it was, so
-//! the count stalls on the last-known record by name, never with a wrong count.
+//! A count of what was attached to an ability's source that is gone is the number as it left (CR
+//! 608.2h, 113.7a): an object that changed zones since is counted, and so is one that ceased to exist
+//! (a token) or whose slot a new object took; that new object is not.
 
 gx_alloc::install!();
 
@@ -37,19 +34,11 @@ fn run_text(text: &str) -> Outcome {
     run::run(&sc, &Pin::parse("608.2h\n113.7a\n"), &mut CoreEngine::new())
 }
 
-fn stalls_on_lki(text: &str) {
-    let Outcome::Fail(p) = run_text(text) else {
-        panic!("a stale record must not pass");
-    };
-    let t = format!("{p:?}").to_lowercase();
-    assert!(t.contains("lki"), "named capacity expected: {t}");
-}
-
-/// The token ceases before the trigger resolves: it was attached as the
-/// source left, and what it was is gone, so the count stalls.
+/// The token ceases before the trigger resolves: it was attached as the source left, so it is counted.
 #[test]
-fn a_token_that_ceased_stalls_the_count() {
-    stalls_on_lki(&text("p1 op MOVE @eq2 graveyard\n", "tokens p1 2 creature\n"));
+fn a_token_that_ceased_is_counted() {
+    let o = run_text(&text("p1 op MOVE @eq2 graveyard\n", "tokens p1 2 creature\n"));
+    assert_eq!(o, Outcome::Pass);
 }
 
 /// The ceased token's slot is taken by a new Equipment token before the
@@ -57,7 +46,7 @@ fn a_token_that_ceased_stalls_the_count() {
 #[test]
 fn a_new_object_in_the_slot_is_not_counted_in_its_place() {
     let mid = "p1 op MOVE @eq2 graveyard\np1 op CREATE_TOKEN_COPY @spare p1\n";
-    stalls_on_lki(&text(mid, "tokens p1 2 creature\n"));
+    assert_eq!(run_text(&text(mid, "tokens p1 2 creature\n")), Outcome::Pass);
 }
 
 /// A card that only changed zones since is still counted (a token still

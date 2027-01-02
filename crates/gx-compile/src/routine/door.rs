@@ -3,7 +3,7 @@
 //! locking or unlocking one (`gx_state::event::emit::faces::face_change`), the
 //! door operand 2 leaving the door to the controller. The executor asks only when
 //! two doors fit, and an object that is not a Room on the battlefield is left
-//! alone. Set forms `each_obj` cannot express by name refuse there.
+//! alone. A set is the Room picked just before; any other refuses.
 
 use gx_ir::filter::ObjSet;
 
@@ -24,7 +24,12 @@ pub(super) fn line(
     c: &mut Compiled,
 ) -> Result<(), Refusal> {
     let code = if flip { FLIP_DOOR } else { UNLOCK };
-    each_obj(s, alone, false, t, c, |o| {
+    // The one picked object of a kept set needs no batch, and the choice of its door could not wait in one.
+    let picked = matches!(s, ObjSet::Moved(k) if super::pick::kept(*k));
+    if !picked && !matches!(s, ObjSet::One(_) | ObjSet::EventGroup) {
+        return Err("engine:doors of several".into());
+    }
+    each_obj(s, alone || picked, false, t, c, |o| {
         format!("SET_FACE {o}, #{code}, #2")
     })
 }

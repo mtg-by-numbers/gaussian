@@ -28,7 +28,7 @@ fn node(k: &str, a: Option<Value>) -> Value {
 }
 
 /// Whether `v` is `ObjectRef::Damage(side)`.
-fn is_side(v: &Value, side: &str) -> bool {
+pub(super) fn is_side(v: &Value, side: &str) -> bool {
     kind(v) == Some("Damage") && args(v).str() == Some(side)
 }
 

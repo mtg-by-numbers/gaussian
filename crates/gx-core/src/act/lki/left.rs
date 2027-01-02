@@ -23,12 +23,14 @@ use gx_prog::filter::{self as pf, prop};
 use gx_prog::op::{Arg, Instr, Opcode, next_attack};
 use gx_prog::spell::Spell;
 use gx_state::event::emit::{
-    EmitError, FIGHTS, KeptCells, Regions, attacked_kept_unread, combat_attacked, kind_of, pflag,
+    EmitError, FIGHTS, KeptCells, Regions, attached_to, attacked_kept_unread, combat_attacked,
+    kind_of, pflag,
 };
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{Capacity, CapacityExceeded};
 use gx_state::store::{ObjRef, d01_store_identity_zones::Slot};
-use gx_state::zone::status;
+use gx_state::zone::{self, status};
+use gx_view::chars;
 use gx_view::derive::{Buffer, Program, View};
 use gx_view::trig_index::{self, ABILITY_RECORD, filter};
 
@@ -115,6 +117,52 @@ fn counts(s: &Spell<'_>) -> bool {
                 _ => false,
             })
     })
+}
+
+/// How many of the objects attached to the permanent in slot `s`, of controller `ctl`, the `COUNT` of an ability
+/// of it that waits would find, plus 1: as it leaves, whatever becomes of them after (CR 113.7a, 608.2h). 0 when
+/// none asks, or two ask for other numbers: then the record of the objects answers.
+#[cold]
+pub(super) fn attached_asked<B: ?Sized>(
+    r: &Regions<'_, B>,
+    (v, prog): (&View<'_>, &dyn Program),
+    (si, s, ctl): (usize, &Slot, u8),
+) -> u32 {
+    let (slot, incarnation) = (si as u16, s.incarnation);
+    let source = ObjRef { slot, incarnation }.to_u32();
+    let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).iter();
+    let stack = (stack.filter_map(|&i| r.slots.get(usize::from(i))))
+        .filter(|x| x.stack_source == source)
+        .filter_map(|x| Some((crate::control::resolve::effect_of(prog, x)?, x.controller())));
+    let pending = (used_pending(r.pending_free, r.pending.len()).filter_map(|i| r.pending.get(i)))
+        .filter(|p| p.source == source && p.flags & pflag::PROGRAM != 0)
+        .filter(|p| p.ability & ABILITY_RECORD == 0)
+        .filter_map(|p| Some((prog.trigger_by_routine(p.ability)?.effect, p.controller)));
+    let mut numbers = (stack.chain(pending)).flat_map(|(effect, controller)| {
+        let counts = effect.ops.iter().filter(|o| o.is(Opcode::Count));
+        counts.filter_map(move |o| {
+            let Ok(Arg::Imm(k)) = Instr::decode(*o).map(|i| i.args[1]) else {
+                return None;
+            };
+            let f = pf::Filter::decode(effect.consts.get(usize::from(k)..)?)?;
+            let mut cx = pf::FilterCx::default();
+            (cx.controller, cx.source) = (controller, source);
+            let passes = |&x: &usize| {
+                (r.slots.get(x).zip(chars::get(v, x))).is_some_and(|(a, e)| {
+                    a.status & status::PHASED_OUT == 0
+                        && pf::test(&f, &chars::candidate(prog, &e, 0, &f, Some(a)), &cx)
+                })
+            };
+            f.counts_attached(controller == ctl)
+                .then(|| attached_to(r.slots, si).filter(passes).count() as u32 + 1)
+        })
+    });
+    let n = numbers.next().unwrap_or(0);
+    // Engine point (CR 608.2h): wrong, of more than six only six are counted.
+    if gx_state::mutant::on("attached-number-stops-at-six") {
+        return n.min(7);
+    }
+    if numbers.all(|k| k == n) { n } else { 0 }
 }
 
 /// Whether the ability of the used pending row `row` reads whom the objects of its event attack.

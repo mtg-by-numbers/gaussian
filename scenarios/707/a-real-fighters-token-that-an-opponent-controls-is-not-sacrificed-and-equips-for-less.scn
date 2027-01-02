@@ -1,0 +1,87 @@
+# CR 701.21a, 601.2f, 707.9a: p2 was given the token before the upkeep, so p1 does not sacrifice it, and never will later (CR 603.7b). Its
+# ability speaks of its own equip abilities, whoever activates them: p2 equips for {1} with it.
+scenario a-real-fighters-token-that-an-opponent-controls-is-not-sacrificed-and-equips-for-less
+cites 707.9a
+source cr-rule 707.9a
+seats 4
+format commander
+tag copy exception oracle equip token
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Rose Fighter" oracle df42c768-34ca-4ebf-8f66-eaccf7261f70
+def "Patrol Spear" oracle 0fa51915-7c0b-4018-802a-90fd431f0036
+def "Kind Gift" oracle f5d32e5f-066b-42cf-8dd1-072a96275313
+def "Stand-in Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p2 battlefield "Stand-in Bog" as @bog
+card p1 battlefield "Rose Fighter" as @maker
+card p2 battlefield "Plain Bear" as @bear
+card p1 hand "Patrol Spear" as @spear
+card p1 hand "Kind Gift" as @gift
+await-copy @token @spear
+mana p1 {R}{3}
+turn p1 main1
+priority p1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+
+[actions]
+p1 cast @spear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @gift target p2 target @token
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p2 1 artifact
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+count p1 stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p1 stack 0
+tokens p2 1 artifact
+
+[actions]
+p2 pass-to p2 main1
+p2 activate @bog
+
+[expect]
+offered activate @token 1
+
+[actions]
+p2 activate @token ability 1 target @bear
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+attached @token @bear
+pool p2 0

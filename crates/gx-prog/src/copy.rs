@@ -65,6 +65,8 @@ pub enum Given {
     Trigger(u16),
     /// An activated ability, by its routine.
     Activated(u16),
+    /// A static ability, by its routine.
+    Static(u16),
 }
 
 /// One copy-exception template served by `Program::copy_except` (CR 707.9b).

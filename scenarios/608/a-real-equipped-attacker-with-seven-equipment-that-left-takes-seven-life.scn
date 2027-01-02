@@ -1,0 +1,53 @@
+# The same number read twice by one ability, for a loss and a gain.
+scenario a-real-equipped-attacker-with-seven-equipment-that-left-takes-seven-life
+cites 608.2h 113.7a
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card V" oracle 00ed7aca-b3c1-4d48-acd5-b1596daeb4c3
+def "Card E" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+
+[setup]
+card p1 battlefield "Card V" as @w
+card p1 battlefield "Card E" attached @w as @e1
+card p1 battlefield "Card E" attached @w as @e2
+card p1 battlefield "Card E" attached @w as @e3
+card p1 battlefield "Card E" attached @w as @e4
+card p1 battlefield "Card E" attached @w as @e5
+card p1 battlefield "Card E" attached @w as @e6
+card p1 battlefield "Card E" attached @w as @e7
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @w p2
+
+[expect]
+stack 1
+
+[actions]
+p1 op MOVE @w graveyard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+life p1 47
+life p2 33
+life p3 33
+life p4 33

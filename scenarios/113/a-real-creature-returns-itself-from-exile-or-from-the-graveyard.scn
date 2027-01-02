@@ -1,0 +1,61 @@
+# CR 113.6b, 602.2: a creature returns itself to the battlefield tapped from exile, and from its owner's graveyard.
+# It may do so in response; on the battlefield it has no use for the ability.
+scenario a-real-creature-returns-itself-from-exile-or-from-the-graveyard
+cites 113.6b
+source cr-rule 113.6b
+seats 4
+format commander
+tag oracle multiplayer exile activate
+def "Stand-in Card" oracle f016ad56-4f73-4091-a1c2-937782642ecb
+
+[setup]
+card p1 exile "Stand-in Card" as @x
+card p2 exile "Stand-in Card" as @theirs
+card p3 graveyard "Stand-in Card" as @yard
+mana p1 {2}{G}
+mana p3 {2}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @x 1
+not-offered activate @theirs
+not-offered activate @yard
+
+[actions]
+p1 activate @x ability 1
+p1 pass
+p2 pass
+
+[expect]
+decision p3 priority main1
+offered activate @yard
+not-offered activate @x 1
+
+[actions]
+p3 activate @yard
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @yard battlefield
+tapped @yard
+controller @yard p3
+zone @x exile
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @x battlefield
+tapped @x
+not-offered activate @x 1

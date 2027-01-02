@@ -686,6 +686,10 @@ pub mod fact {
     pub const RENOWNED: i16 = 1;
     /// Suspected (CR 701.60a).
     pub const SUSPECTED: i16 = 2;
+    /// The left door of a Room is unlocked (CR 709.5c): the bit `facts::DOOR_0`.
+    pub const LEFT_UNLOCKED: i16 = 8;
+    /// The right door of a Room is unlocked (CR 709.5c): the bit `facts::DOOR_1`.
+    pub const RIGHT_UNLOCKED: i16 = 9;
     /// Prepared (CR 723.3a).
     pub const PREPARED: i16 = 11;
     /// Saddled (CR 702.171b).

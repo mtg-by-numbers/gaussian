@@ -1928,7 +1928,8 @@ ability) and `payment::table::State` (124 bytes, the position).
   life, the hand, sizes and all that is not named make the row open.
 - A total of power (CR 208.1, 602.5b) moves by the powers that leave (`rows::total`): one that is short
   stays short, and one that is met without what could leave stays met. Where an effect works a size out
-  from the board, or a mana ability moves counters, nothing is told and the row is open.
+  from the board, one that is short stays short only if each such size adds up permanents, for it falls as they are
+  tapped or leave (`total::short`). Else, or where a mana ability moves counters, nothing is told and the row is open.
 - Life that an ability gives its player is part of its row, as life below 0 (CR 119.3, 119.4): a fixed
   amount, or one counted from the board, for its player alone or for each player. It pays for life that
   another step or the play itself takes after it. Such a source keeps a row of its own and is no plain
@@ -1940,7 +1941,8 @@ ability) and `payment::table::State` (124 bytes, the position).
   step: the same way with it first was tried, and where a row is not the same after it the answer is "not known"
   (`Search::was_first`, `deep::turned`). Another amount makes the row open.
 - A step of a closed row can still be open, by the object it taps or gives up. A tap is open while
-  something reads what is tapped or replaces a tap. A leaving is open while something reads what is
+  something reads what is tapped or replaces a tap. A size that counts what is untapped reads it only where the
+  play, a condition or a mana ability looks at a size (`total::shrinks`, `total::sized`; CR 602.5b, 613.4). A leaving is open while something reads what is
   in the zones (where each such condition counts the permanents of a player that pass a filter, only for
   one that passes it: `steady::missed`, CR 611.3a), and for an object that gives anything to others (a static ability, a replacement,
   a lasting effect, an attachment) or whose own leaving is replaced (CR 614.1). A static ability that

@@ -709,9 +709,9 @@ fn comes_off<G: EmitStore + Source + ?Sized>(g: &mut G, at: &Seen<'_>) -> bool {
     prev != 0 && !(at.ev.event_kind() == Some(K::Attach) && at.ev.b == prev)
 }
 
-/// The targets the row `t` asks of the spell in slot `si` as it becomes cast, by the player `ctl` and
+/// The targets the row `t` asks of the spell in slot `si` as it becomes cast or deals damage, by the player `ctl` and
 /// for the ability of `source` (CR 603.2, 115.9b, 601.2i); no bit for a row that asks for none.
-fn cast_aims<G: EmitStore + Source + ?Sized>(
+pub(super) fn cast_aims<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     at: (&gx_view::derive::View<'_>, &dyn Program),
     t: &gx_prog::spell::Trigger<'_>,

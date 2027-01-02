@@ -20,15 +20,17 @@ use super::super::hand::{has, mark};
 use super::{apart_from, prices};
 
 /// What of `want` a condition of a permanent looks at, or an effect on what is tapped, while `seat` pays,
-/// told as [`super::changes`] tells it.
+/// told as [`super::changes`] tells it. `falls`: what is tapped makes sizes less and does nothing else
+/// ([`shrinks`](crate::control::activate::rows::total::shrinks)), so that only who looks at a size feels it.
 pub(in crate::control) fn felt<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     want: Touch,
+    falls: bool,
 ) -> Touch {
     let (v, prog) = (cx.d.view(), cx.env.derive.prog);
     // Such an effect is on what is tapped, and could be on anything then: but it reads no hand.
-    let scoped = ce::status_scoped(&v) && ce::tap_scoped(&v, prog);
+    let scoped = !falls && ce::status_scoped(&v) && ce::tap_scoped(&v, prog);
     let mut found = if scoped {
         want.both(Touch {
             zones: !zone_bit::HAND,
@@ -54,7 +56,11 @@ pub(in crate::control) fn felt<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
             break;
         }
     }
-    found
+    if falls && found.facets & SIZE != 0 {
+        want
+    } else {
+        found
+    }
 }
 
 /// What of `want` the changes in costs (`mods`: there are some) and the prohibitions of a face look at.
@@ -87,17 +93,17 @@ type Count<'e> = ((u16, u8), u16, Option<&'e Filter>);
 /// Those of `gone` whose leaving something could feel while `seat` pays and changes `does`: all of them, but
 /// where each condition that looks at what is there counts the permanents that its player controls and that
 /// pass a filter (CR 611.3a). One that passes none of these is not missed. Asked only where [`felt`] names
-/// a zone.
+/// a zone. `falls` as there.
 #[cold]
 #[inline(never)]
 pub(in crate::control) fn missed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    does: Touch,
+    (does, falls): (Touch, bool),
     gone: &[u32; SLOT_WORDS],
 ) -> [u32; SLOT_WORDS] {
     let mut counts = [None; COUNTS];
-    if !told(cx, seat, does, &mut counts) {
+    if !told(cx, seat, (does, falls), &mut counts) {
         return *gone;
     }
     let mut set = [0; SLOT_WORDS];
@@ -136,11 +142,11 @@ pub(in crate::control) fn missed<J: Journal, L: FullLog + ?Sized, G: GameStore, 
 fn told<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &Ctx<'_, 'e, J, L, G, C>,
     seat: u8,
-    does: Touch,
+    (does, falls): (Touch, bool),
     counts: &mut [Option<Count<'e>>; COUNTS],
 ) -> bool {
     let (v, prog) = (cx.d.view(), cx.env.derive.prog);
-    if ce::status_scoped(&v) && ce::tap_scoped(&v, prog) {
+    if !falls && ce::status_scoped(&v) && ce::tap_scoped(&v, prog) {
         return false;
     }
     let mut free = counts.iter_mut();

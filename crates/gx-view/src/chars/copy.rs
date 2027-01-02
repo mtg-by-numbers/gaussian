@@ -578,6 +578,7 @@ pub(super) fn give_abilities(
                 let (op, routine) = match g {
                     Given::Trigger(r) => (Op::GrantTrigger, r),
                     Given::Activated(r) => (Op::GrantActivated, r),
+                    Given::Static(r) => (Op::GrantStatic, r),
                     Given::None | Given::Table(_) | Given::This => continue,
                 };
                 let given = super::granted::grant_for(prog, op, routine, by);

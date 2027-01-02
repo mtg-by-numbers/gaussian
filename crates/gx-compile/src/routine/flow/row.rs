@@ -131,12 +131,16 @@ fn source_row(k: &C) -> Option<Cond> {
 }
 
 /// Whether an event of `on` has an amount that its row can test (`cond::EVENT_DAMAGE`; CR 603.2): damage, the card an
-/// explore showed, or the result of a die (CR 706.2).
+/// explore showed, the result of a die (CR 706.2), or the loyalty counters an activation removed (CR 606.4).
 fn tells(on: On) -> bool {
     use gx_prog::enter::acts::ROLLED_TO_VISIT;
     matches!(
         on,
-        On::Damage | On::Explores | On::RollsDie | On::Acts(ROLLED_TO_VISIT)
+        On::Damage
+            | On::Explores
+            | On::RollsDie
+            | On::Acts(ROLLED_TO_VISIT)
+            | On::Activated(gx_prog::spell::ability_sort::LOYALTY)
     )
 }
 

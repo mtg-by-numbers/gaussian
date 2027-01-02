@@ -564,6 +564,7 @@ impl Program for OracleBook {
         fn hand_abilities(&self, card: u16, face: u8) -> u8;
         fn printed_abilities(&self, card: u16, face: u8) -> u8;
         fn has_graveyard_abilities(&self) -> bool;
+        fn has_exile_abilities(&self) -> bool;
         fn gives_hand_abilities(&self) -> bool;
         fn has_graveyard_triggers(&self) -> bool;
         fn has_command_triggers(&self) -> bool;

@@ -106,6 +106,8 @@ fn the_fact_atom_reads_its_own_bit_alone() {
         fact::PREPARED,
         fact::SADDLED,
         fact::HARNESSED,
+        fact::LEFT_UNLOCKED,
+        fact::RIGHT_UNLOCKED,
         fact::PAID_OPTION,
         fact::ENTERED,
     ] {

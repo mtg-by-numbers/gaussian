@@ -110,8 +110,10 @@ pub const MAGIC: [u8; 4] = *b"GXB1";
 /// that made it stays in exile, and a spell, like an ability, keeps the row of what its cost sacrificed, on the stack
 /// and in the copy that is held of it once it left; 32: a permanent says that it is harnessed, and a waiting trigger
 /// on cards milled takes in the cards of a later part of the same mill; 33: a delayed trigger lasts until the end of
-/// its controller's next turn, and a choice of cards can ask for a card type of its own for each).
-pub const HISTORY_REV: u16 = 33;
+/// its controller's next turn, and a choice of cards can ask for a card type of its own for each; 34: the copy held
+/// of a permanent that left says how many objects were attached to it, and that choice can ask for permanent types
+/// only).
+pub const HISTORY_REV: u16 = 34;
 /// The CR edition the engine follows, as yyyymmdd: `tools/spike/pins.toml`'s
 /// `[cr] effective` (docs/README.md "Pins"). Decode refuses any other (F28).
 pub const CR_EDITION: u32 = 20_261_106;

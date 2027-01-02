@@ -1,0 +1,55 @@
+# A bestowed Aura and an Equipment are on the attacker as it leaves. The Aura is a creature and no Aura from then
+# on, but it was one: two cards.
+scenario a-real-attacker-that-left-counts-the-aura-that-is-a-creature-since
+cites 608.2h 113.7a
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Card D" oracle 35bef4d3-4473-4265-86b0-f1393c82fd1d
+def "Card E" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Card B" oracle 0930a976-f69e-44a8-8b19-72095f20ed13
+
+[setup]
+card p1 battlefield "Card D" as @w
+card p1 battlefield "Card E" attached @w as @e1
+card p1 hand "Card B" as @x
+mana p1 {4}{B}
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x face 1 target @w
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @w p2
+
+[expect]
+stack 1
+
+[actions]
+p1 op MOVE @w graveyard
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+unattached @x
+has-type @x creature
+count p1 hand 2

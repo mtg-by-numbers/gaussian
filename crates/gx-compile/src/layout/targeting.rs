@@ -89,6 +89,7 @@ pub(crate) fn ability_sort(s: AbilitySort) -> u8 {
         AbilitySort::Ninjutsu => a::NINJUTSU,
         AbilitySort::Plot => a::PLOT,
         AbilitySort::Unlock => a::UNLOCK,
+        AbilitySort::Uncopiable => a::UNCOPIABLE,
     }
 }
 

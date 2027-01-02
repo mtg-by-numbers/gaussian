@@ -129,7 +129,8 @@ fn a_constraint_on_all_the_picks_is_the_rule_of_the_pick() {
     assert_eq!(rule(r#""DifferentNames""#), Ok(Some(PickRule::DifferentNames)));
     let each = |types: &str| rule(&format!(r#"{{"OneForEachCardType":"{types}"}}"#));
     assert_eq!(each("All"), Ok(Some(PickRule::OneOfEachCardType)));
-    assert!(each("Permanent").is_err());
+    assert_eq!(each("Permanent"), Ok(Some(PickRule::OneOfEachPermanentType)));
+    assert!(each("Nonland").is_err());
     let four = PickRule::TotalAtMost(Prop::ManaValue, Value::Fixed(4));
     assert_eq!(rule(&total("LessOrEqual")), Ok(Some(four)));
     assert!(rule(&total("GreaterOrEqual")).is_err());

@@ -258,7 +258,8 @@ pub const CAST_X: u8 = 45;
 /// blocked by a white creature". `value` 0 reads the attacker (the row's own
 /// creature blocked), 1 the blocker (the row's own creature was blocked),
 /// [`PAIR_DAMAGE_SOURCE`] the source of the damage the row's own object was dealt,
-/// [`PAIR_DAMAGE_RECIPIENT`] the object the row's own object dealt damage to. No other
+/// [`PAIR_DAMAGE_RECIPIENT`] the object the row's own object dealt damage to,
+/// [`PAIR_DAMAGE_SOLE_TARGET`] the same one as its only target. No other
 /// value is written; one the engine does not know reads no object and never holds.
 pub const BLOCK_PAIR_OTHER: u8 = 46;
 /// The [`BLOCK_PAIR_OTHER`] `value` of a damage row about its recipient: the
@@ -267,6 +268,9 @@ pub const PAIR_DAMAGE_SOURCE: i16 = 2;
 /// The [`BLOCK_PAIR_OTHER`] `value` of a damage row about its source: the other
 /// object of the pair is the one dealt the damage (CR 120.3, 603.2).
 pub const PAIR_DAMAGE_RECIPIENT: i16 = 3;
+/// The [`BLOCK_PAIR_OTHER`] `value` of a damage row about its source, a spell: the
+/// object dealt the damage is the spell's only target (CR 115.9c, 603.2); no filter is read.
+pub const PAIR_DAMAGE_SOLE_TARGET: i16 = 4;
 /// At least `value` (by `cmp`) creatures passing the filter were declared as
 /// attacking the defending player of the `DeclareAttacker` event, a seat or the
 /// controller of a planeswalker (CR 508.1b, 508.3b; never a battle, never one

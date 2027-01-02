@@ -59,6 +59,15 @@ impl CopyOriginal {
         Some((e.copy as u16, (e.copy >> 16) as u8, source))
     }
 
+    /// The routine of the ability or spell, as it has it or last had it (CR 608.2h).
+    fn routine<G: EmitStore + ?Sized>(&self, g: &mut G) -> Option<u16> {
+        let r = g.regions();
+        match self.row {
+            None => (r.slots.get(usize::from(self.obj.slot))).map(|s| s.stack_ability),
+            Some(row) => lki_row_spell(r.lki.get(row as usize)?, r.lki_spill).map(|i| i.routine),
+        }
+    }
+
     /// What was paid for it of its optional costs, and noted as it was cast (`kick::MASK`); 0 for an ability.
     pub(super) fn options<G: EmitStore + ?Sized>(&self, g: &mut G) -> u16 {
         let r = g.regions();
@@ -141,7 +150,7 @@ impl Exec<'_> {
         self.stage_patch(g, &body, pc)
     }
 
-    /// The original named by `raw` ([`original`]), `None` for a spell that can't be copied (CR 101.2, 707.10): the
+    /// The original named by `raw` ([`original`]), `None` for a spell or ability that can't be copied (CR 101.2, 707.10): the
     /// one place that asks, for every op that copies a stack object.
     pub(super) fn copy_original<G: EmitStore + ?Sized>(
         &self,
@@ -150,7 +159,11 @@ impl Exec<'_> {
     ) -> Option<CopyOriginal> {
         let orig = original(g, self.group, raw?)?;
         let (card, face, source) = orig.face(g)?;
-        let barred = source == 0 && self.work.derive.prog.cant_be_copied(card, face);
+        let prog = self.work.derive.prog;
+        let barred = match source {
+            0 => prog.cant_be_copied(card, face),
+            _ => prog.ability_sort(orig.routine(g)?) == gx_prog::spell::ability_sort::UNCOPIABLE,
+        };
         // Engine point (CR 101.2): wrong, it is copied all the same.
         (!barred || gx_state::mutant::on("cant-be-copied-ignored")).then_some(orig)
     }

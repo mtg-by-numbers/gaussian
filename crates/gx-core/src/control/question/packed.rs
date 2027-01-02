@@ -418,10 +418,11 @@ fn fill_under<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 fn seat_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    (a, card, known): (&Asked, Option<u16>, Known),
+    (a, card, mut known): (&Asked, Option<u16>, Known),
     b: &mut Board,
 ) -> Result<bool, Left> {
     let mut rows = Built::NONE;
+    known.sized = a.size != 0;
     if !told(cx, (seat, false), (card, known), &mut rows)? {
         return Ok(false);
     }
@@ -447,8 +448,8 @@ fn seat_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if gx_state::mutant::on("steps-that-an-open-row-sees-are-open") {
         of = of.and(seen);
     }
-    // CR 208.1, 601.2h: the play takes what is large enough once its mana is made. A count of what is tapped is told
-    // apart (`rows::closed`).
+    // CR 208.1, 601.2h: the play takes what is large enough once its mana is made. A count of what is tapped keeps
+    // its taps open (`rows::closed`).
     let sizes = a.size != 0 && !steady::sizes_of_now() && activate::rows::total::counted(cx) && {
         // Too few are large enough, and none can grow.
         let short = |p: &Own| p.set.count_ones() < p.n.into();
@@ -518,7 +519,7 @@ fn read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Whether `ab` does the same whatever is on the table: mana, life and damage in numbers of its own, for
 /// one player or each of some. None of these counts anything into a register.
-fn fixed(ab: &Ability<'_>) -> bool {
+pub(in crate::control) fn fixed(ab: &Ability<'_>) -> bool {
     ab.effect.ops.iter().all(|&op| {
         Instr::decode(op).is_ok_and(|i| {
             matches!(

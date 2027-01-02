@@ -1,0 +1,162 @@
+# A real creature (Oracle id c53d958a-f660-4d2e-87cd-87702f973b3a) enters four times. Its controller has an
+# enchantment card in the graveyard and a real Room (Oracle id 993b7b94) with both doors locked, and chooses a door
+# as the ability resolves, twice: the first opens a door, which triggers (CR 709.5f, 709.5h); the second fully unlocks
+# the Room, which each such creature hears (CR 709.5i). With no locked door left the card is offered
+# alone, whatever Room an opponent has, and with no card left either nothing happens (CR 608.2d). Four seats.
+scenario a-real-creature-returns-an-enchantment-card-or-unlocks-a-door-until-neither-is-there
+cites 709.5f
+source cr-rule 709.5f
+seats 4
+format commander
+tag faces layouts choose trigger oracle multiplayer
+def "Hall Alpha" oracle 993b7b94-ed06-422d-9c7e-52a74ce9d045
+def "Dancer One" oracle c53d958a-f660-4d2e-87cd-87702f973b3a
+def "Charm Stand-in" oracle 3a646245-b8b7-4f91-a312-d5eea9a9e49a
+
+[setup]
+card p1 graveyard "Hall Alpha" as @hall
+card p2 graveyard "Hall Alpha" as @theirs
+card p1 graveyard "Charm Stand-in" as @charm
+card p1 hand "Dancer One" as @a
+card p1 hand "Dancer One" as @b
+card p1 hand "Dancer One" as @c
+card p1 hand "Dancer One" as @d
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{3}{3}{3}{3}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @hall battlefield
+p1 op MOVE @theirs battlefield
+p1 cast @a
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# The card or a door, asked as the ability resolves; then which door.
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+mana-value @hall 0
+
+[actions]
+p1 choose @hall
+
+[expect]
+decision p1 choose
+mana-value @hall 0
+
+[actions]
+p1 choose 0
+
+[expect]
+mana-value @hall 3
+mana-value @theirs 0
+zone @charm graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 38
+
+[actions]
+p1 cast @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+p1 choose @hall
+
+# The last locked door: both creatures hear the Room become fully unlocked.
+[expect]
+mana-value @hall 7
+mana-value @theirs 0
+zone @charm graveyard
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 5
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# No locked door is left to offer: the card is, at once.
+[expect]
+offered choose @charm
+
+[actions]
+p1 choose @charm
+
+[expect]
+zone @charm hand
+mana-value @theirs 0
+count p1 stack 0
+
+[actions]
+p1 cast @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @d battlefield
+count p1 stack 0
+decision p1 priority

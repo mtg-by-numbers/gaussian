@@ -223,7 +223,8 @@ pub(crate) fn heard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         Some(_) if made => {}
         _ => return Ok(()),
     }
-    activated::observe(cx, (src.to_u32(), 0), seat, TAPPED_FOR_MANA | MANA)
+    let row = activated::row((src.to_u32(), 0), seat, TAPPED_FOR_MANA | MANA);
+    activated::observe(cx, row)
 }
 
 /// Drops the rows that [`leaves`] pended for `src`, now gone, since its mana ability made no mana.

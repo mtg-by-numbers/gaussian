@@ -29,6 +29,11 @@ use super::closed::Board;
 use super::total;
 use crate::judge;
 
+/// Whether condition `l` asks for a total of power (CR 208.1).
+pub(super) fn of_total(l: &Leg) -> bool {
+    l.kind == spell_legs::REQUIRES_POWER_SUM
+}
+
 /// Whether a step of this payment could change condition `l` of the object in `slot`, which holds now
 /// or not (`now`).
 pub(super) fn condition<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -37,7 +42,7 @@ pub(super) fn condition<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     (l, now): (&Leg, bool),
     b: &Board,
 ) -> Result<bool, StepError> {
-    if l.kind == spell_legs::REQUIRES_POWER_SUM {
+    if of_total(l) {
         return Ok(total::changes(cx, at, (l, now), b));
     }
     let mut of = of_own_leg(cx, at, l)?;

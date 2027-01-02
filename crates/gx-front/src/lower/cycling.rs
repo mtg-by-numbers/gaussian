@@ -3,7 +3,7 @@
 //! | Parser kind | IR | CR |
 //! |---|---|---|
 //! | `Ability::Scoped` of the hand wrapping an `Activated` ability | `Ability::Scoped` (`Scoped { zone: Hand, .. }`) | 113.6b |
-//! | `Ability::Scoped` of the graveyard wrapping an `Activated` ability | `Scoped { zone: Graveyard, .. }` | 113.6b, 602.2 |
+//! | `Ability::Scoped` of the graveyard, or of exile, wrapping an `Activated` ability | `Scoped { zone: Graveyard, .. }`, `Exile` | 113.6b, 602.2 |
 //! | `Ability::Scoped` of the graveyard wrapping a `Static` over objects (a condition on the graveyard and on what its controller has) | `Scoped { zone: Graveyard, .. }` around that `Ability::Static`, its condition on the static | 113.6b, 604.2, 611.3a |
 //! | `Ability::Scoped` of the graveyard wrapping a `Triggered` ability (one that returns its own card from the graveyard) | `Scoped { zone: Graveyard, .. }` around that `Ability::Triggered`, listed while the card is in its owner's graveyard | 113.6b |
 //! | an `Activated` ability whose condition is its own source in its controller's graveyard ([`yard_only`]) | `Scoped { zone: Graveyard, .. }` around it, with no condition | 113.6b, 602.5b |
@@ -17,7 +17,7 @@
 //!
 //! | Refusal | Stops |
 //! |---|---|
-//! | `shape:scoped <zone>` | a zone other than a hand or a graveyard, one name per zone (`exile`, `command`); several zones: `shape:scoped zones` |
+//! | `shape:scoped <zone>` | a zone where that kind of ability is not read, one name per zone (`library`, `command`); several zones: `shape:scoped zones` |
 //! | `shape:scoped graveyard <kind>` | a graveyard ability that is not activated, triggered or a static over a set of objects (an unread static shape: `shape:scoped graveyard static`) |
 //! | `shape:scoped condition` | a scope with a condition |
 //! | `shape:scoped <kind>` | a wrapped ability that is not an activated one (`triggered`, `static`, ...) |
@@ -58,8 +58,12 @@ fn zone(x: &Value) -> Result<ScopeZone, Refusal> {
             {
                 Ok(ScopeZone::Command)
             }
-            // CR 113.6b, 702.62: a trigger that works while its card is exiled.
-            Some("Exile") if kind(field(x, "ability")) == Some("Triggered") => Ok(ScopeZone::Exile),
+            // CR 113.6b, 702.62: a trigger or an activated ability that works while its card is exiled.
+            Some("Exile")
+                if matches!(kind(field(x, "ability")), Some("Triggered" | "Activated")) =>
+            {
+                Ok(ScopeZone::Exile)
+            }
             Some(other) => Err(shape(&format!("scoped {}", other.to_ascii_lowercase()))),
             None => Err(shape("scoped zone")),
         },

@@ -138,6 +138,9 @@ pub fn number(v: &Value) -> Result<Num, Refusal> {
         }
         // In a damage trigger's body only (the dmgtrig family).
         Some("EventAmount") => super::dmgtrig::amount().map_or_else(|| refuse("Expr", v), Ok),
+        Some("EventActivationCountersRemoved") => {
+            super::dmgtrig::loyalty_removed(args(v)).map_or_else(|| refuse("Expr", v), Ok)
+        }
         // CR 603.7c: the number a delayed trigger keeps, marked by the `m1p_delayed` lane.
         Some(super::lanes::m1p_delayed::HELD_NUMBER) => {
             Ok(Num::Expr(Box::new(gx_ir::arith::Expr::EventAmount)))

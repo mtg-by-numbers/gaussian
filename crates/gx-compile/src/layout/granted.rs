@@ -365,6 +365,13 @@ pub(crate) fn grant_all(
     if let Ability::Replacement(r) = a {
         return grant_replacement(r, st, list);
     }
+    if let Ability::CostMod(m) = a {
+        let row = crate::statics::StaticRow {
+            cost_mods: crate::costred::of_grantee(m, st)?,
+            ..Default::default()
+        };
+        return Ok(vec![Op::GrantStatic(push_static(row, list)?)]);
+    }
     let rows = match a {
         Ability::Activated { cost, limits, body } => {
             super::parts::act_mode::not_granted(limits)?;
@@ -510,6 +517,16 @@ fn trigger_fits(t: &TriggerRow) -> Result<(), Refusal> {
         return Err("engine:granting object of a trigger".into());
     }
     Ok(())
+}
+
+/// Whether the `k`th static row of `list` only changes what its grantee's abilities cost: it has no part in a layer.
+pub(crate) fn only_costs(list: &[Granted], k: u8) -> bool {
+    let mut rows = list.iter().filter_map(|g| match &g.row {
+        Kind::Static(s) => Some(s),
+        _ => None,
+    });
+    let row = rows.nth(usize::from(k));
+    row.is_some_and(|s| s.parts.is_empty() && !s.cost_mods.is_empty())
 }
 
 /// The filter on the event's object of the `k`th trigger row of `list`.

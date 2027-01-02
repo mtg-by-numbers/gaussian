@@ -8,13 +8,14 @@
 //! | the same, or one step of a selection, with `OneForEach`, up to as many as its kinds; or up to one, then up to one more out of a set without the `Selected` before, read later as their `Union` | one `Pick`, `also` the sets after the first: the picks are one set | 608.2d |
 //! | a choice of as many as its kinds (`AsManyAsCan`), with `OneForEach` | the same; of permanents `share: Again`: one may be chosen for each kind it is of; `Unselected` after it is out of all the objects offered (`whole`) | 608.2d |
 //! | `Together` of two sacrifices of one by the same player, alone or in a loop | one such `Pick`, `share: Most`: each object is given up once, two where that can be; then the sacrifice of the picks | 608.2d, 609.3, 701.21a |
-//! | the constraint `DifferentProperty`, `DifferentNames`, `OneForEachCardType` of all types or `TotalProperty` at most, of a choice or a step | the pick's `rule` | 608.2d |
+//! | the constraint `DifferentProperty`, `DifferentNames`, `OneForEachCardType` or `TotalProperty` at most, of a choice or a step | the pick's `rule` | 608.2d |
 //! | `ForEachPlayer` of every player or opponent around one `ChooseObjects`, read after it | the one `Pick`, `each` the loop: all the picks are one set | 101.4, 608.2d |
 //! | the same loop, then a second one that moves `Selected(r)`, `Unselected(r)` or `One(ChosenBy { the player, r })` | the same `Pick`, then one move of the whole set | 101.4 |
 //! | `Optional` around one `ChooseObjects` of one object, then `If(Outcome(CostPaid))` | the same `Pick` of up to one, then an `If` on whether one was picked | 608.2d |
 //! | the same loop around "may choose any number, then move or reveal them" | the same `Pick`, then one move of the whole set, under its owners' control | 101.4, 110.2a |
 //! | `Zone { filter: InSet(Selected(r) or Unselected(r)) and more }`, of the zone offered | the members of that set that pass the rest | 608.2c |
 //! | `WithSelections { steps, action }`, a step's chooser `Chance` or one player | one `Effect::Pick` for each step, then the action | 608.2c, 608.2d |
+//! | the same whose action unlocks a door | the pick offers only a Room with a locked door | 709.5f |
 //! | `SeparatePiles { separator, objects, chooser }` | a `Pick` of any number with `pile`, then `Effect::ChoosePile`; after them `Selected(r)` is the chosen pile and `Unselected(r)` the other; with a face-down pile the picks are the face-up one, revealed before the choice | 700.3, 701.20a |
 //! | `Piles { actor, 2, names: face up, face down }`, then `ChoosePile { an opponent, then: OwnersHand }` | the same, with the move of the chosen pile | 700.3 |
 //! | `ForEachPlayer { Piles { the player, 2, objects } }`, then `ChoosePile { One(p), from the same players }` | the same two, `each` the loop; `Zone { InPile }` is every chosen pile | 700.3, 101.4 |
@@ -43,7 +44,7 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::instructions_at;
 use crate::lower::arith::named;
-use crate::lower::filter::{filter, number, player_ref, set as lower_set};
+use crate::lower::filter::{and, filter, number, player_ref, set as lower_set};
 use crate::lower::library::look::restrict_to_permanent;
 use crate::lower::players::plain_loop;
 use crate::lower::players::vote::OBJECT;
@@ -53,7 +54,7 @@ use crate::lower::{
     Refusal, any_node, args, constant, field, kind, node, null, obj, replace_members, shape,
 };
 use gx_ir::effect::{ChoosePile, Effect, KEPT, Pick, PickRule, Share};
-use gx_ir::filter::{Filter, ObjSet, PlayerSet, Prop, Zone};
+use gx_ir::filter::{Designation, Filter, ObjSet, PlayerSet, Prop, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::players::Seats;
 use gx_ir::value::{Cmp, Value as Num};
@@ -1348,11 +1349,11 @@ fn then_picks(x: &Value, r: i64, rest: &[Value]) -> (Vec<i64>, Vec<ObjSet>) {
 /// What the constraint `c` says of all the picks together (CR 608.2d).
 fn together(c: &Value) -> Result<PickRule, Refusal> {
     let prop = |v: &Value| v.str().and_then(named).filter(|p| matches!(p, Prop::Power | Prop::ManaValue));
-    if c.str() == Some("DifferentNames") {
-        return Ok(PickRule::DifferentNames);
-    }
-    if c.get("OneForEachCardType").and_then(Value::str) == Some("All") {
-        return Ok(PickRule::OneOfEachCardType);
+    match c.str().or_else(|| c.get("OneForEachCardType")?.str()) {
+        Some("DifferentNames") => return Ok(PickRule::DifferentNames),
+        Some("All") => return Ok(PickRule::OneOfEachCardType),
+        Some("Permanent") => return Ok(PickRule::OneOfEachPermanentType),
+        _ => {}
     }
     if c.str() == Some("Unpicked") {
         if crate::toggle::on("unpicked-ignored") {
@@ -1563,9 +1564,18 @@ fn prepared(
     let steps = field(x, "steps").arr().unwrap_or(&[]);
     let action = node("Effect", with(inst, "operation", field(x, "action").clone()));
     let since = crate::fields::mark();
-    let out = steps_from(steps, 0, std::slice::from_ref(&action), base);
+    let mut out = steps_from(steps, 0, std::slice::from_ref(&action), base);
     if out.is_ok() {
         crate::fields::read_rewritten(since, field(x, "action"), field(args(&action), "operation"));
+    }
+    // CR 709.5f: a locked door is unlocked, so a Room with none is not offered.
+    if let Ok([Effect::Pick(p), Effect::UnlockDoor(_)]) = out.as_deref_mut()
+        && let ObjSet::Zone { filter, .. } = &mut p.from
+        // Scoped wrong lowering (CR 709.5f): every Room is offered.
+        && !crate::toggle::on("door-picked-of-any-room")
+    {
+        let open = [Designation::LeftUnlocked, Designation::RightUnlocked].map(Filter::Designated);
+        *filter = and(filter.clone(), Filter::Not(Box::new(Filter::AllOf(open.into()))));
     }
     out
 }

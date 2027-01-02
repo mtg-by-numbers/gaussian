@@ -51,6 +51,8 @@ group! {
     EventOtherIsNextOnTheStack,
     /// "Whenever you activate a loyalty ability" hears any activated ability (CR 606.1 broken).
     LoyaltyHearsAnyAbility,
+    /// The loyalty counters that an activation put on count as removed (CR 606.4).
+    LoyaltyPutCountsAsTaken,
     /// The source of an activated ability is nothing once it was paid as a cost (CR 113.7a broken).
     ActivatedForgetsItsSource,
     /// "An ability that targets a creature or player" hears no target player (CR 115.1 broken).
@@ -100,6 +102,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::LoyaltyHearsAnyAbility,
         "activated-loyalty-is-any-ability",
     ),
+    (M::LoyaltyPutCountsAsTaken, "loyalty-put-counts-as-taken"),
     (
         M::ActivatedForgetsItsSource,
         "activated-forgets-a-source-that-left",
@@ -288,6 +291,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-creature-burns-an-opponent-for-a-loyalty-ability-and-for-a-creature"],
     ),
     (
+        M::LoyaltyPutCountsAsTaken,
+        &["606.4", "603.4", "707.10"],
+        &[
+            "a-real-copy-of-a-loyalty-ability-removes-no-counters-and-is-not-heard",
+            "a-real-trigger-hears-two-or-more-loyalty-counters-removed",
+        ],
+    ),
+    (
         M::ActivatedForgetsItsSource,
         &["603.2"],
         &["a-real-creature-punishes-an-opponent-for-an-ability-of-a-creature-that-was-sacrificed"],
@@ -366,6 +377,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LeaveAliveHearsADeath, "gx-view::trig_index::classes"),
     (M::EventOtherIsNextOnTheStack, "gx-core::trigger::group"),
     (M::LoyaltyHearsAnyAbility, "gx-core::trigger::program"),
+    (
+        M::LoyaltyPutCountsAsTaken,
+        "gx-core::control::activate::costs::loyalty",
+    ),
     (M::ActivatedForgetsItsSource, "gx-core::trigger::activated"),
     (M::ActivatedAimsAtObjectsAlone, "gx-core::trigger::cond"),
     (

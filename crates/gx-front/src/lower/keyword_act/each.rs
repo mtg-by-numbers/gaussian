@@ -19,7 +19,7 @@ use gx_ir::filter::ObjSet;
 /// An action's name in the data and what it does to a set of objects.
 type Row = (&'static str, fn(ObjSet) -> Effect);
 
-const TABLE: [Row; 10] = [
+const TABLE: [Row; 12] = [
     ("Suspect", |s| act(KeywordAct::Suspect(s))),
     ("Unsuspect", |s| act(KeywordAct::Unsuspect(s))),
     ("Transform", Effect::Transform),
@@ -29,6 +29,9 @@ const TABLE: [Row; 10] = [
     ("Prepare", Effect::Prepare),
     ("Unprepare", Effect::Unprepare),
     ("TurnFaceUp", |s| act(KeywordAct::TurnFaceUp(s))),
+    // CR 709.5f, 709.5g.
+    ("UnlockDoor", Effect::UnlockDoor),
+    ("LockOrUnlockDoor", Effect::LockOrUnlockDoor),
     ("Unattach", |s| act(KeywordAct::Unattach(s))),
     ("BecomeBlocked", |s| match s {
         ObjSet::One(o) => Effect::BecomeBlocked(o),

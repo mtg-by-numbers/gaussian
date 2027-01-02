@@ -76,6 +76,8 @@ pub struct Known {
     pub rest: Option<Rest>,
     /// Its X.
     pub said: Option<Said>,
+    /// What is paid for takes what has some size.
+    pub sized: bool,
 }
 
 /// What [`build`] makes.
@@ -141,7 +143,7 @@ pub fn build<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 fn build_under<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    (all, Known { rest, said }): (bool, Known),
+    (all, Known { rest, said, sized }): (bool, Known),
     b: &mut Built,
 ) -> Result<(), StepError> {
     *b = Built::NONE;
@@ -151,6 +153,7 @@ fn build_under<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         far: false,
         taken: [0; super::SLOT_WORDS],
         gone: [0; super::SLOT_WORDS],
+        sized,
     };
     let mut found = Found::NONE;
     closed::abilities(cx, (seat, rest), |cx, (slot, i), ab| {
@@ -162,6 +165,13 @@ fn build_under<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return position(cx, b);
     }
     can.does = can.does.and(steady::goes(cx.g, &can.gone));
+    if !can.sized && total::counted(cx) {
+        let gone = (can.does, can.gone);
+        found.again(cx, (seat, rest), |cx, (slot, _), ab| {
+            can.sized |= total::sized(cx, (seat, slot), ab, &gone);
+            Ok(())
+        })?;
+    }
     let board = closed::board(cx, seat, &can)?;
     b.near = board.hand;
     // What a tap adds depends on whether a hearer that can leave is still there.

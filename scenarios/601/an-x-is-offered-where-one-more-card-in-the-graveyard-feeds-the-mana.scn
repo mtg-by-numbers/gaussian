@@ -27,6 +27,9 @@ card p2 library "Filler Card" x 8
 card p3 library "Filler Card" x 8
 card p4 library "Filler Card" x 8
 
+[expect]
+offered activate @smith 0
+
 [actions]
 p1 activate @smith ability 0
 

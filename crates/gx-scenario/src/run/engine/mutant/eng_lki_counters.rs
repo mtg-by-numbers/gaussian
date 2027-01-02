@@ -27,6 +27,8 @@ group! {
     /// that changed zones since for a new object in its slot, and leaves it
     /// out where the rule counts it (CR 400.7, 608.2h).
     CountAttachedIncarnationOnly,
+    /// Of more than six objects attached to a source that left, only six are counted (wrong, CR 608.2h).
+    AttachedNumberStopsAtSix,
     /// An object that was attached to a gone source is the object its card has become, so "other
     /// than" the Aura that gave the ability counts that Aura (wrong, CR 201.5a, 400.7, 608.2h).
     AttachedAsItLeftIsTheNewObject,
@@ -59,6 +61,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::LeftSourceWasBare, "left-source-was-bare"),
     (M::EnchantedPermanentReadsBare, "enchanted-permanent-reads-bare"),
     (M::CountAttachedIncarnationOnly, "count-attached-incarnation-only"),
+    (M::AttachedNumberStopsAtSix, "attached-number-stops-at-six"),
     (M::AttachedAsItLeftIsTheNewObject, "attached-as-it-left-is-the-new-object"),
     (M::EachKindDoublesFirstOnly, "each-kind-doubles-first-only"),
     (M::LeavingCountersNotKept, "leaving-counters-not-kept"),
@@ -99,6 +102,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-count-of-what-was-attached-reads-last-known-information",
             "a-count-of-what-was-attached-counts-one-that-left-since",
+            "a-real-attacker-that-left-counts-an-equipment-token-that-is-gone",
+            "a-real-attacker-destroyed-with-its-equipment-counts-them-all",
+            "a-real-attacker-that-left-counts-the-aura-that-is-a-creature-since",
+            "a-real-attacker-that-left-does-not-count-an-equipment-that-went-before",
         ],
     ),
     (
@@ -128,6 +135,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::CountAttachedIncarnationOnly,
         &["608.2h"],
         &["a-count-of-what-was-attached-counts-a-card-that-moved-beside-a-token"],
+    ),
+    (
+        M::AttachedNumberStopsAtSix,
+        &["608.2h"],
+        &[
+            "a-real-attacker-with-seven-equipment-that-left-makes-seven-tokens",
+            "a-real-equipped-attacker-with-seven-equipment-that-left-takes-seven-life",
+        ],
     ),
     (
         M::AttachedAsItLeftIsTheNewObject,
@@ -212,6 +227,7 @@ pub const HOMES: &[(M, &str)] = &[
     // The row of 303.4 names first where the enchant ability is compiled.
     (M::EnchantedPermanentReadsBare, "gx-compile::keyword"),
     (M::CountAttachedIncarnationOnly, "gx-core::exec::each"),
+    (M::AttachedNumberStopsAtSix, "gx-core::act::lki::left"),
     (M::AttachedAsItLeftIsTheNewObject, "gx-core::exec::each"),
     (M::EachKindDoublesFirstOnly, "gx-core::exec::seat_ops"),
     (M::LeavingCountersNotKept, "gx-core::act::lki::left"),

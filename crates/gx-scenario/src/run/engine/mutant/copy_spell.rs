@@ -76,6 +76,7 @@ const AIMED: &str = "a-real-spell-aimed-at-a-creature-grows-it-and-may-get-a-new
 const THRICE: &str = "a-real-sorcery-copies-an-exiled-card-three-times-and-each-copy-is-cast-or-not";
 const EXILED: &str = "a-real-copy-of-each-card-exiled-with-a-permanent-is-cast-or-not";
 const TOKEN: &str = "a-real-copy-of-a-creature-card-is-cast-and-becomes-a-token";
+const TWICE: &str = "a-real-ability-copies-a-modal-ability-twice-though-its-source-was-its-cost";
 const REAL_CMDR: &str = "a-real-delayed-trigger-copies-once-per-commander-cast";
 
 /// The `gx_state::mutant::on` name of each engine point.
@@ -108,7 +109,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["707.10", "608.2h"],
         &[REAL_SAME, REAL_DELAYED, REAL_CMDR],
     ),
-    (M::CopyCountFixedOne, &["707.10", "903.8"], &[REAL_CMDR]),
+    (M::CopyCountFixedOne, &["707.10", "903.8"], &[REAL_CMDR, TWICE]),
     (
         M::TheCopyIsItsOriginal,
         &["707.10f"],
