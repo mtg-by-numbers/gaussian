@@ -34,7 +34,7 @@ group! {
     SpeedUpOnOwnLifeLoss,
     /// Max speed starts at speed 3 (CR 702.179e).
     MaxSpeedAtThree,
-    /// A seat's speed designation is never written (CR 702.179f).
+    /// A seat's speed designation is never written (CR 608.2c).
     SpeedDesignateIgnored,
 }
 

@@ -1,6 +1,7 @@
-# CR 702.179f: the reduction cannot take a speed below 1. A speed wrongly left at 0 has no
-# inherent speed-up trigger on its controller's next turn, while a speed kept at 1 rises to 2
-# when an opponent loses life, and the other card then shows the difference.
+# The others have no speed and count as 0 (CR 702.179f), so a speed of 1 leads; the card's own floor
+# then holds it at 1 (CR 608.2c). A speed wrongly left at 0 has no inherent speed-up trigger on its
+# controller's next turn, while a speed kept at 1 rises to 2 when an opponent loses life, and the
+# other card then shows the difference.
 scenario a-real-speed-floor-keeps-one
 cites 702.179f
 source cr-rule 702.179f

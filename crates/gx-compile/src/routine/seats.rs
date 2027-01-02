@@ -351,7 +351,7 @@ pub(super) fn is_seat_line(e: &Effect) -> bool {
 /// `DESIGNATE`'s seat id of speed (`gx_state::event::designation::SPEED`, CR 702.179).
 const SPEED: u8 = 8;
 
-/// Reduces a player's speed by an amount, never below its floor (CR 702.179f).
+/// Reduces a player's speed by an amount, never below its floor (CR 608.2c).
 pub(super) fn reduce_speed(
     p: &PlayerRef,
     n: &gx_ir::value::Value,
@@ -359,7 +359,7 @@ pub(super) fn reduce_speed(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    // Wrong compile (scenario mutant, CR 702.179f): the reduction does nothing.
+    // Wrong compile (scenario mutant, CR 608.2c): the reduction does nothing.
     if crate::toggle::on("speed-reduce-ignored") {
         return Ok(());
     }
@@ -370,7 +370,7 @@ pub(super) fn reduce_speed(
     let low = amount(floor, c, t)?;
     let next = t.reg()?;
     t.lines.push(format!("SUB r{next}, r{cur}, {down}"));
-    // Wrong compile (scenario mutant, CR 702.179f): the floor is ignored.
+    // Wrong compile (scenario mutant, CR 608.2c): the floor is ignored.
     if !crate::toggle::on("speed-floor-ignored") {
         t.lines.push(format!("MAX r{next}, r{next}, {low}"));
     }

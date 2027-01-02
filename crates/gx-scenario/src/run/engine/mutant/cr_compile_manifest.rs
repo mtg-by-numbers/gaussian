@@ -116,9 +116,9 @@ group! {
     /// "A copy of it" copies the ability's own source instead of the chosen
     /// creature card (wrong, CR 707.2).
     PickedCopyIsSource,
-    /// Reducing speed does nothing at all (wrong, CR 702.179f).
+    /// Reducing speed does nothing at all (wrong, CR 608.2c).
     SpeedReduceIgnored,
-    /// Reducing speed ignores its floor (wrong, CR 702.179f).
+    /// Reducing speed ignores its floor (wrong, CR 608.2c).
     SpeedFloorIgnored,
 }
 

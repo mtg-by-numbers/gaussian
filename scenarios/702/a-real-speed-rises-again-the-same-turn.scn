@@ -1,8 +1,8 @@
 # CR 702.179d: after the reduction on p2's turn, an opponent of p2 loses life and p2's speed
 # rises again by its own rule in that same turn.
 scenario a-real-speed-rises-again-the-same-turn
-cites 702.179f
-source cr-rule 702.179f
+cites 702.179d
+source cr-rule 702.179d
 seats 4
 format commander
 tag oracle trigger speed multiplayer

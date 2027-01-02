@@ -1,5 +1,5 @@
-# CR 702.179f: when the only target is gone before the trigger resolves, the whole ability does
-# nothing, so the speed is not reduced either.
+# The target's controller leads players with no speed, counted as 0 (CR 702.179f), but the only
+# target is gone before the trigger resolves, so the whole ability does nothing (CR 608.2b).
 scenario a-real-speed-target-gone-leaves-speed
 cites 702.179f
 source cr-rule 702.179f

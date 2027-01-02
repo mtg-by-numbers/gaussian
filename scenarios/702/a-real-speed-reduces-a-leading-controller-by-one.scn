@@ -1,6 +1,5 @@
-# CR 702.179f: when the target creature an opponent controls is returned to its hand,
-# that opponent (its last controller) whose speed is greater than each other player's
-# speed has their speed reduced by 1.
+# The target goes back to its owner's hand; its last controller leads, since the players with no
+# speed count as 0 (CR 702.179f), and that player's speed goes down by 1 as the card says (CR 608.2c).
 scenario a-real-speed-reduces-a-leading-controller-by-one
 cites 702.179f
 source cr-rule 702.179f

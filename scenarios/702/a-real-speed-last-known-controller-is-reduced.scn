@@ -1,5 +1,6 @@
 # CR 608.2h: the target is owned by p1 but controlled by p2 on the battlefield; that opponent is
-# p2, its last controller, not its owner.
+# p2, its last controller, not its owner. The
+# others have no speed and count as 0 (CR 702.179f).
 scenario a-real-speed-last-known-controller-is-reduced
 cites 702.179f 608.2h
 source cr-rule 702.179f

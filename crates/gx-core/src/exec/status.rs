@@ -617,7 +617,7 @@ impl Exec<'_> {
         value: u32,
         pc: u16,
     ) -> Result<(), ExecError> {
-        // Wrong engine (scenario mutant, CR 702.179f): the speed is never written.
+        // Wrong engine (scenario mutant, CR 608.2c): the speed is never written.
         if gx_state::mutant::on("speed-designate-ignored") {
             return Ok(());
         }

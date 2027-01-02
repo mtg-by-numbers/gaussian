@@ -977,7 +977,7 @@ pub enum Effect {
     /// player who gets it chooses (CR 106.1b, 106.12a). Only in an ability that triggers on such a tap.
     AddManaOfTap,
     // fam-speed (appended)
-    /// Reduces the player's speed by the first number, never below the second (CR 702.179f).
+    /// Reduces the player's speed by the first number, never below the second (CR 608.2c).
     ReduceSpeed(crate::filter::PlayerRef, Value, Value),
 }
 

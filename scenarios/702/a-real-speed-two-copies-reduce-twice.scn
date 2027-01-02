@@ -1,4 +1,5 @@
-# Two copies of the source each trigger and each reduce the same opponent's speed by 1.
+# Two copies each trigger and each take 1 from the same opponent, who leads both times over players
+# with no speed, counted as 0 (CR 702.179f).
 scenario a-real-speed-two-copies-reduce-twice
 cites 702.179f
 source cr-rule 702.179f
