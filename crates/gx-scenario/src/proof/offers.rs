@@ -142,9 +142,12 @@ fn quiet(f: &Face, k: usize, events: &[Event]) -> bool {
             "AttackException",
         ];
         match v {
-            Value::Obj(kv) => kv
-                .iter()
-                .any(|(k, x)| WORDS.contains(&k.as_str()) || meddles(x)),
+            Value::Obj(kv) => kv.iter().any(|(k, x)| match k.as_str() {
+                // No board here has a second creature with defender, so "as though it didn't
+                // have defender" changes nothing on one.
+                "AttackException" => x.get("ignore").and_then(Value::str) != Some("Defender"),
+                k => WORDS.contains(&k) || meddles(x),
+            }),
             Value::Arr(xs) => xs.iter().any(meddles),
             Value::Str(x) => WORDS.contains(&x.as_str()),
             _ => false,
@@ -272,13 +275,7 @@ fn tramples(stock: &Stock<'_>, i: usize, f: &Face, k: usize) -> Option<Shown> {
     (lives(f) && (2..=20).contains(&p)).then_some(())?;
     // Nothing else on the card may change the damage dealt or keep the small creature from
     // blocking it.
-    let events = [
-        Event::Combat,
-        Event::Attacks,
-        Event::Taps,
-        Event::Hits,
-        Event::OtherDies,
-    ];
+    let events = [Event::Combat, Event::Attacks, Event::Taps, Event::Hits];
     let evasive = "Flying Menace Fear Intimidate Shadow Skulk Horsemanship Protection DoubleStrike";
     let plain = f.abilities.iter().enumerate().all(|(i, a)| {
         i == k
@@ -287,7 +284,13 @@ fn tramples(stock: &Stock<'_>, i: usize, f: &Face, k: usize) -> Option<Shown> {
                     .keyword()
                     .is_some_and(|w| evasive.split(' ').any(|e| e == w))
     });
-    (plain && quiet(f, k, &events)).then_some(())?;
+    // The small creature dies in it, so nothing may answer another's death. The card's own
+    // death trigger stays silent while the card lives through the one damage.
+    let lasts = f.size.is_some_and(|(_, t)| t > 1);
+    let deaf = f.abilities.iter().enumerate().all(|(i, a)| {
+        i == k || lasts && trigger::own_death(a) || trigger::calm(a, Event::OtherDies, &Value::Null)
+    });
+    (plain && deaf && quiet(f, k, &events)).then_some(())?;
     let mut t = Table::new(stock, i);
     let (c, o) = (t.c, t.o);
     let ground = t.body((2, 2), 'G')?;
