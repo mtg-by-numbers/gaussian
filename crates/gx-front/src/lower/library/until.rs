@@ -23,12 +23,11 @@
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use super::field;
-use super::look::effect_op;
 use crate::json::Value;
 use crate::lower::filter::{filter, number as amount, player_ref};
 use crate::lower::lanes::m1p_reveal::obj;
-use crate::lower::lanes::pick_set::{KEPT_SET, any_of, kept_where, node, total};
-use crate::lower::{Refusal, args, empty, kind, null, shape};
+use crate::lower::lanes::pick_set::{KEPT_SET, any_of, kept_where, total};
+use crate::lower::{Refusal, args, effect_op, empty, kind, node, null, shape};
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Destination, Effect, KEPT};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, Prop};

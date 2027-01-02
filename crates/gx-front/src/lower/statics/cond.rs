@@ -9,7 +9,7 @@ use super::{cond_keys, gate, keys_are, negate, object, tree};
 use crate::fields::{self, attempt};
 use crate::json::Value;
 use crate::lower::players::who::measure_of;
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::{Refusal, any_node, args, kind, replace_nodes, shape};
 use gx_ir::arith::Expr;
 use gx_ir::change::Change;
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, SeatDesignation};
@@ -149,22 +149,16 @@ fn of_defender(asked: &Cond) -> Option<StaticCond> {
 /// controller; `None` when it names no such player, or the controller beside them.
 fn defender_as_you(v: &Value) -> Option<Value> {
     fn holds(v: &Value, k: &str) -> bool {
-        match v {
-            Value::Obj(m) => kind(v) == Some(k) || m.iter().any(|(_, x)| holds(x, k)),
-            Value::Arr(xs) => xs.iter().any(|x| holds(x, k)),
-            _ => false,
-        }
+        any_node(v, &|v| kind(v) == Some(k))
     }
     fn swap(v: &Value) -> Value {
-        if kind(v) == Some("DefendingPlayerOf") && kind(args(v)) == Some("Source") {
-            let you = Value::Str("AbilityController".into());
-            return Value::Obj(vec![("kind".into(), you)]);
-        }
-        match v {
-            Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), swap(x))).collect()),
-            Value::Arr(xs) => Value::Arr(xs.iter().map(swap).collect()),
-            x => x.clone(),
-        }
+        replace_nodes(v, &mut |v| {
+            if kind(v) == Some("DefendingPlayerOf") && kind(args(v)) == Some("Source") {
+                let you = Value::Str("AbilityController".into());
+                return Some(Value::Obj(vec![("kind".into(), you)]));
+            }
+            None
+        })
     }
     (holds(v, "DefendingPlayerOf") && !holds(v, "AbilityController")).then(|| swap(v))
 }

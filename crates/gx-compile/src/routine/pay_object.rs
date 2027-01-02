@@ -67,7 +67,7 @@ pub(super) fn line(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Option<Result<(), Refusal>> {
-    if t.batched || !c.adds.is_empty() {
+    if t.batched || c.in_mana_ability() {
         return None;
     }
     let exiled = exiles_became(x) && t.became == Zone::Graveyard;

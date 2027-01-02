@@ -1,0 +1,122 @@
+# Four seats, the instant with two modes. Mode 0 turns a face-down permanent face up, and does nothing when it
+# is gone. Mode 1 takes any number of face-up creatures p1 controls that have disguise into a face-down pile,
+# shuffles it and cloaks them as one batch. A permanent whose control changed away is not offered, one whose
+# control changed to p1 is, as is a token, which never comes back (CR 111.8). The pile comes back in a random
+# order (CR 701.24a), and no other seat can tell which new face-down permanent was which.
+scenario a-real-shuffled-pile-then-cloak
+cites 708.5 708.8 701.24a
+source cr-rule 708.5
+seats 4
+format commander
+tag faces cast modal oracle multiplayer
+def "Stand-in Spell" oracle 4f7e4aff-ef68-44fe-a0dc-b9ab0ecd7146
+def "Stand-in Alpha" oracle 07d830a7-f0a2-4d46-9a53-101dca681603
+def "Stand-in Beta" oracle 37f2ec12-d703-40cd-a155-053ae2e4ddcc
+def "Stand-in Plain" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Spell" as @spell0
+card p1 hand "Stand-in Spell" as @spell1
+card p1 hand "Stand-in Spell" as @spell2
+card p1 battlefield "Stand-in Alpha" as @a
+card p1 battlefield "Stand-in Beta" as @b
+card p1 battlefield "Stand-in Plain" as @plain
+card p1 battlefield "Stand-in Alpha" token as @tok
+card p2 battlefield "Stand-in Alpha" as @opp
+card p1 battlefield "Stand-in Plain" as @fd face-down
+hide @fd
+card p1 battlefield "Stand-in Plain" as @fd2 face-down
+hide @fd2
+mana p1 {R}{R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+tape pick 3 2
+tape pick 2 1
+
+[expect]
+known-to @a p2
+known-to @b p3
+known-to @opp p4
+
+[actions]
+p1 cast @spell0 mode 0 mode done target @fd
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+face-up @fd
+stats @fd 2 2
+zone @spell0 graveyard
+
+[actions]
+p1 cast @spell2 mode 0 mode done target @fd2
+p1 pass
+p2 op DESTROY @fd2
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @fd2 graveyard
+zone @spell2 graveyard
+
+[actions]
+p1 cast @spell1 mode 1 mode done
+p1 pass
+p2 op EXCHANGE_CONTROL @a @opp
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @b
+offered choose @opp
+not-offered choose @a
+not-offered choose @plain
+offered choose @tok
+
+[actions]
+p1 choose @b
+p1 choose @opp
+p1 choose @tok
+
+[expect]
+tape-empty
+zone @spell1 graveyard
+zone @b battlefield
+zone @opp battlefield
+face-down @b
+face-down @opp
+stats @b 2 2
+stats @opp 2 2
+known-to @b p1
+hidden-from @b p2
+hidden-from @b p3
+hidden-from @b p4
+known-to @opp p1
+hidden-from @opp p2
+hidden-from @opp p3
+hidden-from @opp p4
+not-known @b p2
+not-known @b p3
+not-known @b p4
+not-known @opp p2
+not-known @opp p3
+not-known @opp p4
+same-move-batch @b @opp
+zone @a battlefield
+face-up @a
+zone @plain battlefield
+face-up @plain
+zone @fd battlefield
+face-up @fd
+count p1 battlefield 4
+count p1 exile 0
+count p2 battlefield 1

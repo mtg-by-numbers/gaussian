@@ -17,7 +17,7 @@
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use crate::json::Value;
-use crate::lower::{Refusal, args, field, filter, flow, kind, period, shape};
+use crate::lower::{Refusal, args, field, filter, flow, kind, period, presented, shape};
 use gx_ir::ability::Ability;
 use gx_ir::casting::Casting;
 use gx_ir::filter::{CardType, Filter, Relation};
@@ -170,10 +170,7 @@ pub(super) fn conditional(x: &Value) -> Result<Casting, Refusal> {
 /// the flash the spell has on the stack while the condition holds, which other abilities can ask for.
 /// `None` for any other ability.
 pub(in crate::lower) fn flash_while(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
+    let a = presented(a);
     if kind(a) != Some("FlashIf") {
         return None;
     }

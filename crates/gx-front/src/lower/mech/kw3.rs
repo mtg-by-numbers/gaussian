@@ -7,6 +7,7 @@
 
 use super::{Refusal, args, kind, null};
 use crate::json::Value;
+use crate::lower::presented;
 use crate::toggle;
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::arith::Expr;
@@ -166,6 +167,121 @@ fn sibling(name: &str, x: &Value) -> Option<Result<Ability, Refusal>> {
         .or_else(|| embalm::mechanic(name, x))
         .or_else(|| encore::mechanic(name, x))
         .or_else(|| later(name, x))
+}
+
+/// The keywords whose payment a spell's kick bits record (CR 702.33d), in the order a face is asked:
+/// the names of one family, then the names it can't stand beside. `AdditionalCost` is an optional
+/// additional cost with no name.
+const KICK_BITS: [(&[&str], &[&str]); 5] = [
+    (
+        &["Offspring", "Squad"],
+        &["Kicker", "Multikicker", "Entwine", "Buyback"],
+    ),
+    (
+        &["Casualty"],
+        &[
+            "Kicker",
+            "Multikicker",
+            "Entwine",
+            "Buyback",
+            "Squad",
+            "Offspring",
+            "Bargain",
+        ],
+    ),
+    (
+        &["Bargain", "Teamwork", "AdditionalCost"],
+        &[
+            "Kicker",
+            "Multikicker",
+            "Entwine",
+            "Buyback",
+            "Squad",
+            "Offspring",
+            "Casualty",
+        ],
+    ),
+    (
+        &["Replicate"],
+        &[
+            "Kicker",
+            "Multikicker",
+            "Entwine",
+            "Buyback",
+            "Squad",
+            "Offspring",
+            "Casualty",
+            "Bargain",
+        ],
+    ),
+    (
+        &["Conspire"],
+        &[
+            "Kicker",
+            "Multikicker",
+            "Entwine",
+            "Buyback",
+            "Squad",
+            "Offspring",
+            "Casualty",
+            "Bargain",
+            "Replicate",
+        ],
+    ),
+];
+
+/// Refuses a face that prints two of one family of [`KICK_BITS`], or one beside a name it can't
+/// stand beside, as the family's first name there: the bits never mean two things on one face.
+pub fn kick_bits(abs: &[Value]) -> Result<(), Refusal> {
+    fn name(a: &Value) -> Option<&str> {
+        let a = presented(a);
+        let x = args(a);
+        match kind(a)? {
+            "Mechanic" => x.get("mechanic").and_then(Value::str),
+            "CostBranch" => x.get("keyword").and_then(Value::str),
+            "Casting" => (x.get("AdditionalCost"))
+                .and_then(crate::lower::casting::optional_part)
+                .or_else(|| crate::lower::casting::paid_less_once(a))
+                .map(|_| "AdditionalCost"),
+            _ => None,
+        }
+    }
+    let names: Vec<&str> = abs.iter().filter_map(name).collect();
+    for (own, beside) in KICK_BITS {
+        let mut mine = names.iter().filter(|n| own.contains(n));
+        if let Some(first) = mine.next()
+            && (mine.next().is_some() || names.iter().any(|n| beside.contains(n)))
+        {
+            return Err(format!("engine:mechanic {first}"));
+        }
+    }
+    Ok(())
+}
+
+/// The trigger of a spell when it is cast that copies it `times` times if its kick cost was paid
+/// (CR 702.153a, 702.78a, 702.56a); `copies` off is the wrong compile that never copies.
+fn copy_on_cast(times: Num, copies: bool) -> Ability {
+    let mut effects = vec![Effect::Intervening(Cond::Kicked)];
+    if copies {
+        effects.push(Effect::CopySpell(Box::new(gx_ir::effect::CopySpell {
+            spell: ObjRef::Source,
+            controller: PlayerRef::You,
+            times,
+            retarget: true,
+            except: gx_ir::tokens::CopyExcept::default(),
+        })));
+    }
+    Ability::Triggered {
+        event: TriggerEvent::Cast {
+            players: gx_ir::filter::PlayerSet::One(PlayerRef::You),
+            spells: Filter::SameObject(ObjRef::Source),
+        },
+        body: Body {
+            targets: Vec::new(),
+            effects,
+            ..Default::default()
+        },
+    }
 }
 
 /// [`mechanic`] for the last of its children, kept apart for the length of one function.

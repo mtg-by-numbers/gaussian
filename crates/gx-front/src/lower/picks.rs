@@ -19,7 +19,7 @@
 
 use crate::json::Value;
 use crate::lower::filter::{player_ref, set};
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::{Refusal, any_node, args, kind, shape};
 use crate::toggle;
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjSet, PlayerRef, Zone};
@@ -113,23 +113,18 @@ pub(crate) fn is_pick(ins: &[Value], at: usize) -> Option<i64> {
 
 /// Whether `v` holds a `Result` (after, index 0) or `Selected` node of `r`.
 pub(crate) fn reads(v: &Value, r: i64, node: &str) -> bool {
-    match v {
-        Value::Arr(xs) => xs.iter().any(|x| reads(x, r, node)),
-        Value::Obj(kv) => {
-            let a = args(v);
-            let hit = kind(v) == Some(node)
-                && match node {
-                    "Selected" => a.int() == Some(r),
-                    _ => {
-                        a.get("result").and_then(Value::int) == Some(r)
-                            && a.get("phase").and_then(Value::str) == Some("After")
-                            && a.get("index").and_then(Value::int) == Some(0)
-                    }
-                };
-            hit || kv.iter().any(|(_, x)| reads(x, r, node))
-        }
-        _ => false,
-    }
+    any_node(v, &|v| {
+        let a = args(v);
+        kind(v) == Some(node)
+            && match node {
+                "Selected" => a.int() == Some(r),
+                _ => {
+                    a.get("result").and_then(Value::int) == Some(r)
+                        && a.get("phase").and_then(Value::str) == Some("After")
+                        && a.get("index").and_then(Value::int) == Some(0)
+                }
+            }
+    })
 }
 
 /// The effect the pick at `ins[at]` lowers to, for the one instruction it uses.

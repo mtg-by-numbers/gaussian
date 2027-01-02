@@ -5,7 +5,7 @@
 
 use super::Hooks;
 use crate::json::Value;
-use crate::lower::{Refusal, ability, args, filter, kind, shape, statics};
+use crate::lower::{Refusal, ability, args, filter, kind, presented, shape, statics};
 use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::change::Change;
 use gx_ir::effect::Body;
@@ -72,10 +72,8 @@ fn linked_body(payload: &Value) -> Result<Option<Body>, Refusal> {
 
 /// Lowers `Static(Ordinary, Source, [Rule(MayExert(..))])` to `Rule::MayExert`
 /// plus, when present, a linked `TriggerEvent::ExertedAsAttacks` trigger.
-pub(crate) fn split(mut a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
+pub(crate) fn split(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
+    let a = presented(a);
     if kind(a) != Some("Static") {
         return None;
     }

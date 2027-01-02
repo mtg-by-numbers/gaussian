@@ -54,7 +54,9 @@ pub(super) fn line(
         Destination::LibraryTopOrBottom => return top_or_bottom::line(s, (alone, false), c, t),
         Destination::LibraryTopOrBottomYours => return top_or_bottom::line(s, (alone, true), c, t),
         Destination::LibraryBeneath(id) => return beneath(s, id, alone, c, t),
-        Destination::ExileFaceDown => return face_down(s, alone, c, t),
+        Destination::ExileFaceDown | Destination::ExilePileShuffled => {
+            return face_down(s, d, alone, c, t);
+        }
         _ => {}
     }
     if d == Destination::LibraryShuffled {
@@ -169,6 +171,7 @@ fn beneath(
 /// later instruction returns.
 fn face_down(
     s: &ObjSet,
+    d: Destination,
     alone: bool,
     c: &mut Compiled,
     t: &mut super::Text<'_>,
@@ -180,6 +183,8 @@ fn face_down(
                 && matches!(players, Some(PlayerSet::One(_)))
         }
         ObjSet::Union(pile) => pile.iter().all(one),
+        // The objects an earlier instruction chose, as one pile that is then shuffled.
+        ObjSet::Moved(_) => d == Destination::ExilePileShuffled,
         // CR 702.143d: a permanent that becomes a foretold card.
         ObjSet::One(ObjRef::Source) => true,
         _ => false,
@@ -187,7 +192,7 @@ fn face_down(
     if !whole || alone || t.this_way.returns() {
         return Err("compile:face-down exile move".into());
     }
-    super::sacrifice::move_this_way(s, Destination::ExileFaceDown, c, t)
+    super::sacrifice::move_this_way(s, d, c, t)
 }
 
 /// The target whose exile this is, when a delayed trigger of the body holds what it becomes.
@@ -407,7 +412,9 @@ pub(super) fn move_op(d: Destination, c: &mut Compiled) -> Result<String, Refusa
             return Err("compile:attached battlefield move".into());
         }
         // A whole hand ([`face_down`]) and the take of a look (`m1p_look`) name it.
-        Destination::ExileFaceDown => return Err("compile:face-down exile move".into()),
+        Destination::ExileFaceDown | Destination::ExilePileShuffled => {
+            return Err("compile:face-down exile move".into());
+        }
     })
 }
 
@@ -417,7 +424,9 @@ pub(super) fn move_op(d: Destination, c: &mut Compiled) -> Result<String, Refusa
 pub(super) fn set_zone(d: Destination) -> Result<(u16, u8), Refusal> {
     Ok(match d {
         Destination::Exile => (5, 3),
-        Destination::ExileFaceDown => (5 | super::library::EXILE_FACE_DOWN, 3),
+        Destination::ExileFaceDown | Destination::ExilePileShuffled => {
+            (5 | super::library::EXILE_FACE_DOWN, 3)
+        }
         Destination::Hand => (1, 0),
         Destination::Graveyard => (3, 0),
         Destination::CommandZone => (6, 0),
@@ -486,7 +495,7 @@ fn is_loop_bound(p: &PlayerRef, t: &super::Text<'_>) -> bool {
 }
 
 /// Whether `s` reads cards from a library.
-fn set_reads_library(s: &ObjSet) -> bool {
+pub(super) fn set_reads_library(s: &ObjSet) -> bool {
     match s {
         ObjSet::Zone {
             zone: Zone::Library,
@@ -728,7 +737,8 @@ pub(super) const fn returns_to_battlefield(d: Destination) -> bool {
         | Destination::LibraryBeneath(_)
         | Destination::LibraryTopYourOrder
         | Destination::CommandZone
-        | Destination::ExileFaceDown => false,
+        | Destination::ExileFaceDown
+        | Destination::ExilePileShuffled => false,
         Destination::BattlefieldAttached(_) | Destination::BattlefieldYours => true,
     }
 }

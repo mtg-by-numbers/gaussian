@@ -35,7 +35,7 @@ pub(super) fn counters_on(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:choose one in a mana ability".into());
     }
     if t.batched {
@@ -77,7 +77,7 @@ pub(super) fn counters_on(
 /// Compiles `KeywordAct::KeepChosen` (CR 607.2d): the ability's source keeps the choice, of a kind of
 /// [`gx_prog::chosen`]. With nobody chosen the register is dead, and the op does nothing.
 pub(super) fn keep(k: KeptChoice, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:choice kept by a mana ability".into());
     }
     let (kind, value) = match k {
@@ -97,7 +97,7 @@ pub(super) fn keep(k: KeptChoice, c: &mut Compiled, t: &mut Text<'_>) -> Result<
 /// to one creature the controller controls. The sacrifice and the exploit are one
 /// batch, so a creature that exploits itself is still seen to have done it.
 pub(super) fn exploit(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if !c.adds.is_empty() || t.batched {
+    if c.in_mana_ability() || t.batched {
         return Err("engine:exploit in a batch or a mana ability".into());
     }
     let yours = Filter::AllOf(vec![
@@ -149,7 +149,7 @@ fn one_or_none(
 /// Compiles `KeywordAct::Pair(set)` (CR 702.95a to 702.95c) into `t`: the source is paired with the
 /// one object `set` names, or with the creature its controller picks, if they pick one.
 pub(super) fn pair(set: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if !c.adds.is_empty() || t.batched {
+    if c.in_mana_ability() || t.batched {
         return Err("engine:pair in a batch or a mana ability".into());
     }
     let op = |o: &str| format!("DESIGNATE {o}, #{DESIGNATE_PAIR}, ctx.self");

@@ -20,7 +20,7 @@ use super::Hooks;
 use super::m1p_delayed::{HELD_SET, OUTER};
 use crate::json::Value;
 use crate::lower::filter::{obj_ref, target_index};
-use crate::lower::{args, evsubj, kind};
+use crate::lower::{any_node, args, evsubj, kind, replace_nodes};
 use gx_ir::filter::{ObjRef, ObjSet};
 
 /// This lane answers no hook: `m1p_delayed` asks it.
@@ -272,11 +272,7 @@ pub(super) fn sacrifice_if(body: &Value) -> Option<Value> {
 /// Whether `v` holds a payment or adds mana: a delayed trigger that keeps an object
 /// for one is not lowered.
 pub(super) fn pays(v: &Value) -> bool {
-    match v {
-        Value::Obj(m) => matches!(kind(v), Some("PayCost" | "AddMana")) || m.iter().any(|(_, x)| pays(x)),
-        Value::Arr(xs) => xs.iter().any(pays),
-        _ => false,
-    }
+    any_node(v, &|v| matches!(kind(v), Some("PayCost" | "AddMana")))
 }
 
 /// What a walk of a delayed body found: the objects of its sets and whether some
@@ -348,12 +344,9 @@ pub(super) fn keep(body: &Value) -> Option<(Value, ObjSet, bool)> {
 /// needs to hold nothing.
 pub(super) fn as_source(body: &Value) -> Option<Value> {
     fn go(v: &Value) -> Value {
-        match v {
-            Value::Obj(_) if kind(v) == Some("EventSubject") => bare("Source"),
-            Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), go(x))).collect()),
-            Value::Arr(xs) => Value::Arr(xs.iter().map(go).collect()),
-            other => other.clone(),
-        }
+        replace_nodes(v, &mut |v| {
+            (kind(v) == Some("EventSubject")).then(|| bare("Source"))
+        })
     }
     evsubj::own_event().then(|| go(body)).filter(|b| b != body)
 }

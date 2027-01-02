@@ -63,6 +63,7 @@ pub(crate) const fn word(f: KeywordFamily) -> Option<u8> {
         KeywordFamily::Freerunning => w::FREERUNNING,
         KeywordFamily::Rampage => w::RAMPAGE,
         KeywordFamily::Islandwalk => w::ISLANDWALK,
+        KeywordFamily::Disguise => w::DISGUISE,
         _ => return None,
     })
 }
@@ -71,6 +72,7 @@ pub(crate) const fn word(f: KeywordFamily) -> Option<u8> {
 pub(crate) fn words(abilities: &[Ability]) -> u16 {
     let of = |a: &Ability| match a {
         Ability::Keyword(Keyword::Word(f)) => word(*f),
+        Ability::Keyword(Keyword::Disguise(_)) => word(KeywordFamily::Disguise),
         Ability::Keyword(Keyword::DoctorsCompanion) => word(KeywordFamily::DoctorsCompanion),
         // CR 702.124n: "partner" means these three and no other partner ability.
         Ability::Keyword(Keyword::Partner | Keyword::PartnerText(_) | Keyword::PartnerWith(_)) => {

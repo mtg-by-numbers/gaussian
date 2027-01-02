@@ -84,7 +84,7 @@ two crossed changes is the signal that the net was needed.
 | When | Status | Runs |
 |---|---|---|
 | Pull request (non-draft, to main, from this repository) | `pr` | `static`, `lint`, `test` over the crates the diff touches and those that depend on them, without `PLAYERS` |
-| Every 2 hours on main (dispatched by the operator's daemon; the cron `41 */2 * * *` is best effort), and by hand from main | none; the run's conclusion is the result | all four groups: `static`, `lint`, `test` (sharded), every crate, empty base; `bench` is one job that says SKIP unless a hand run passes `-f bench=true` |
+| Every 2 hours on main (dispatched by the operator's daemon; the cron `41 */2 * * *` is best effort), and by hand from main | none; the run's conclusion is the result | all four groups: `static`, `lint`, `test` (sharded), every crate, empty base; `bench` is one job that says SKIP unless a hand run passes `-f bench=true`. A `schedule` run of a commit whose newest full run was a complete success runs no group and says so (`tools/ci/passed.py`; a red, cancelled, timed-out or partial run never counts, and a failed lookup runs the gate); a hand run, the daemon's dispatch included, always runs |
 | 07:00 UTC on main (dispatched by the operator's daemon; `pins.yml` has no cron), and again on each new head while a failed run holds merging | none; a held row or a failed shard turns the run red and freezes merging | `pins.yml`'s bench: every row (`GX_PINS_BENCH_SHARDS` jobs), the gated rows checked against their pins and the drift reference, the rest re-pinned once by the bot's pull request; and the chained drift: every merge since the ledger's last that changes `play` (up to `GX_DRIFT_SHARDS` jobs) |
 | Push to main | none; no gate runs | `image.yml` (only when `deploy/docker/**` changes) |
 
@@ -325,7 +325,8 @@ ceiling in seconds, why).
 
 **Timeouts and retry.** A timeout is not a red test: when every failed step or test only timed
 out (exit 124, 137 or 143, or Bazel's `TIMEOUT`), the group goes on and ends
-`gate: TIMEOUT <what>`; any other failure ends `gate: FAIL`. Each job runs its group under
+`gate: TIMEOUT <what>`; any other failure ends `gate: FAIL`. A deadline in the test step names the
+tests then running and their age (`tools/ci/running.py`). Each job runs its group under
 `timeout --signal=TERM --kill-after=20 540`. `retry.yml` re-runs a gate run's failed jobs once
 when no failed job's log holds `gate: FAIL`, in the backstop run and the `pr` check alike (a
 second timeout fails it); never a `gate: FAIL`, a second attempt or a run a newer push replaced

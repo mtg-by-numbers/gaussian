@@ -117,7 +117,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
     ncd.4 = pr.into();
     let mut ota = bs(OnlyTheseAttack, "OnlyTheseAttack/0", "only these attack");
     ota.4 = pr.into();
-    let table: [Row; 93] = [
+    let table: [Row; 94] = [
         plain(CantAttack, CANT_ATTACK),
         plain(CantBlock, CANT_BLOCK),
         plain(CantBeBlocked, CANT_BE_BLOCKED),
@@ -225,6 +225,7 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
         rr(CantCrew, "player rule", pr),
         rr(CrewsByToughness, "player rule", pr),
         rr(SaddlesByToughness, "player rule", pr),
+        rr(StationsByToughness, "player rule", pr),
         rr(
             MustBeBlockedBy(c.clone()),
             "combat req",
@@ -369,7 +370,8 @@ fn every_rule_variant_matches_effect_and_static_outcomes() {
             | NextSpell { .. }
             | SpellsCantBeCountered(..) => {}
             CantBeTargeted(_) | CantActivateSome(..) | CantCrew | CrewsByToughness
-            | SaddlesByToughness | CantBeAttached(_) | DamageFloor(_) | UntapLimit(..) => {}
+            | SaddlesByToughness | StationsByToughness | CantBeAttached(_) | DamageFloor(_)
+            | UntapLimit(..) => {}
             CastFromGraveyard(_) | DeclareCost { .. } | MustBeBlockedByAll => {}
             MustBeBlocked
             | MustBeBlockedBy(_)

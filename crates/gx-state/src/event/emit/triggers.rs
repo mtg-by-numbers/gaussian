@@ -514,6 +514,39 @@ impl<B: MarkOps> Regions<'_, B> {
         lowest_free_but(self.lki_free, rows, skip).map(|i| (i, true))
     }
 
+    /// Whether another pending state-trigger row or ability object on the
+    /// stack holds the state trigger (`source`, `ability`), apart from the
+    /// row `skip_row` and stack slot `skip_slot` that are leaving (CR 603.8,
+    /// 603.2d): the additional copies pended together are each on the stack.
+    /// A copy of the ability (CR 707.10) is not the ability that triggered
+    /// and does not hold the state trigger.
+    pub(super) fn state_elsewhere(
+        &self,
+        source: u32,
+        ability: u16,
+        skip_row: Option<usize>,
+        skip_slot: Option<usize>,
+    ) -> bool {
+        if self.mark_of(source, ability).is_none() {
+            return false;
+        }
+        let pending = used_rows(self.pending_free, self.pending.len()).any(|i| {
+            Some(i) != skip_row
+                && self.pending.get(i).is_some_and(|p| {
+                    p.source == source && p.ability == ability && p.flags & pflag::STATE != 0
+                })
+        });
+        pending
+            || self.slots.iter().enumerate().any(|(i, s)| {
+                Some(i) != skip_slot
+                    && s.zone == zone::stack(self.n)
+                    && s.stack_source == source
+                    && s.stack_ability == ability
+                    && s.cast_flags & crate::event::push_ability::ACTIVATED == 0
+                    && s.status & status::COPY == 0
+            })
+    }
+
     /// The trigger record of (`source`, `ability`), if any.
     fn mark_of(&self, source: u32, ability: u16) -> Option<usize> {
         used_rows(self.trig_free, self.trig_records.len()).find(|&i| {

@@ -642,7 +642,8 @@ obligations:
 5. **Triage.** Each first difference is matched against `known-classes.tsv`; the rest are unexplained.
 6. **Publish.** `lockstep.py` sums the policy's games into `parity-<policy>.json` and a counts-only
    `summary.json`; the pins path alone writes it to `docs/hld/spec/parity-latest.json`, which the
-   evidence report on [Compliance](../compliance.md) reads.
+   evidence report on [Compliance](../compliance.md) reads. The daily run of this is off (owner 01-01):
+   no workflow writes the file now.
 
 The two drivers are separate processes that never talk while a game runs: the script is the leader's
 finished trace. That is lockstep by replay, and it is what makes a run reproducible from its files.

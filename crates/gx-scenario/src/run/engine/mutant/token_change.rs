@@ -43,6 +43,8 @@ group! {
     AddedUntapped,
     /// Only the first of doubled tokens enters attached (wrong, CR 614.1a, 303.4f).
     DoubledNotAttached,
+    /// Only the first of doubled Aura tokens is asked what it enchants (wrong, CR 303.4f).
+    DoubledAuraAsksNoHost,
     /// Only the first of doubled tokens enters with its counters (wrong, CR 614.1a, 122.6).
     DoubledWithoutCounters,
     /// A permanent that is a copy looks for the token its replacement creates at its own card, not
@@ -74,6 +76,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::RepeatDropsExtra, "token-repeat-drops-extra"),
     (M::AddedUntapped, "added-token-untapped"),
     (M::DoubledNotAttached, "doubled-token-not-attached"),
+    (M::DoubledAuraAsksNoHost, "doubled-aura-token-asks-no-host"),
     (M::DoubledWithoutCounters, "doubled-token-without-counters"),
     (M::RiderTokenOfOwnCard, "rider-token-of-own-card"),
     (M::CopiesAlikeByOwnCard, "copies-alike-by-own-card"),
@@ -212,6 +215,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-aura-token-whose-creation-is-doubled-makes-two-attached-tokens"],
     ),
     (
+        // This point is gx-core::replace's child-row copy, so it proves the
+        // replacement-order row (616.1), not the host-question row (303.4f,
+        // proven by TokenCopyHostNotChosen) on the Aura boards.
+        M::DoubledAuraAsksNoHost,
+        &["616.1"],
+        &["a-real-rider-chosen-before-a-doubler-makes-two-auras-and-two-foods"],
+    ),
+    (
         M::DoubledWithoutCounters,
         &["614.1a"],
         &["a-real-token-that-enters-with-a-counter-is-doubled-with-it"],
@@ -233,6 +244,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RepeatDropsExtra, "gx-core::replace"),
     (M::AddedUntapped, "gx-core::replace"),
     (M::DoubledNotAttached, "gx-core::replace"),
+    (M::DoubledAuraAsksNoHost, "gx-core::replace"),
     (M::DoubledWithoutCounters, "gx-core::replace"),
     (M::RiderTokenOfOwnCard, "gx-core::replace"),
     (M::CopiesAlikeByOwnCard, "gx-core::replace"),

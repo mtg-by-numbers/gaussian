@@ -34,7 +34,7 @@ const DIFFERENCE: u8 = 3;
 
 /// Compiles `Effect::ChoosePile(x)`.
 pub(super) fn line(x: &ChoosePile, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if !c.adds.is_empty() || t.batched || !t.bound.is_empty() {
+    if c.in_mana_ability() || t.batched || !t.bound.is_empty() {
         return Err("engine:pile choice".into());
     }
     let at = |id: u8, t: &Text<'_>| results::set_at(usize::from(id), false, t);

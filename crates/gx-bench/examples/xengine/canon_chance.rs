@@ -482,7 +482,7 @@ impl FullLog for ChanceLog {
             }
             Some(EventKind::Chance) => {
                 self.chances += 1;
-                let row = if ev.cause == Purpose::Pick as u8 {
+                let row = if ev.cause == Purpose::Pick as u8 || ev.cause == Purpose::Order as u8 {
                     ChanceRow::Pick(ev.seat(), ev.a, ev.b)
                 } else if ev.cause == Purpose::Coin as u8 && ev.a == 2 {
                     ChanceRow::Flip(ev.seat(), ev.b)

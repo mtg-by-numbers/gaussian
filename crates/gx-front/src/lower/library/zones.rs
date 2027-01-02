@@ -21,8 +21,8 @@ use super::{count, field, seats};
 use crate::json::Value;
 use crate::lower::ability::instructions;
 use crate::lower::filter::filter;
-use crate::lower::players::took::{bind_as, has_kind, node, obj};
-use crate::lower::{Refusal, args, empty, kind, shape};
+use crate::lower::players::took::{bind_as, has_kind, obj};
+use crate::lower::{Refusal, args, empty, kind, node, replace_nodes, shape};
 use gx_ir::effect::Effect;
 use gx_ir::flow::Cond;
 use gx_ir::library::{Library, SearchZones};
@@ -132,18 +132,7 @@ fn left_hand(v: &Value, res: i64) -> bool {
 
 /// `v` with each count of the cards the step `res` moved from a hand as `n`.
 fn with_number(v: &Value, res: i64, n: &Value) -> Value {
-    if left_hand(v, res) {
-        return n.clone();
-    }
-    match v {
-        Value::Obj(m) => Value::Obj(
-            m.iter()
-                .map(|(k, x)| (k.clone(), with_number(x, res, n)))
-                .collect(),
-        ),
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| with_number(x, res, n)).collect()),
-        _ => v.clone(),
-    }
+    replace_nodes(v, &mut |v| left_hand(v, res).then(|| n.clone()))
 }
 
 /// A body that counts the cards its search's move took from the hand it searched (module docs);

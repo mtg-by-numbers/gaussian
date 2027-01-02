@@ -271,7 +271,7 @@ pub(super) fn of_chosen(
     t: &mut Text<'_>,
     then: impl FnOnce(u8, &mut Compiled, &mut Text<'_>) -> Result<(), Refusal>,
 ) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:prevent next from chosen source in a mana ability".into());
     }
     if t.batched {

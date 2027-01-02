@@ -314,6 +314,10 @@ pub enum Prop {
     /// How many colours the object is (CR 105.2, 202.2): 0 for a colourless
     /// one (CR 105.2c).
     ColorCount,
+    /// The number of counters a station cost puts on its permanent (CR 702.184a,
+    /// 702.184c): its toughness where a static rule makes it station by toughness,
+    /// else its power.
+    StationPower,
 }
 
 /// A quality chosen as a permanent enters that an object may have ([`Filter::ChosenQuality`]).
@@ -859,6 +863,8 @@ pub enum KeywordFamily {
     /// Morph (CR 702.37a), megamorph included (CR 702.37b); disguise
     /// (CR 702.168) is a keyword of its own and does not count.
     Morph,
+    /// Disguise (CR 702.168a): the face has the keyword; morph does not count.
+    Disguise,
     /// Suspend (CR 702.62a): the face has the keyword.
     Suspend,
     // fam-state-condition

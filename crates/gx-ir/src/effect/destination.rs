@@ -65,4 +65,27 @@ pub enum Destination {
     /// The command zone (CR 408.1): "returns each commander they control from the battlefield to the command
     /// zone".
     CommandZone,
+    // #8145 (D-LABEL append)
+    /// [`Destination::ExileFaceDown`] for a pile that is then shuffled (CR 701.24a): nobody can tell which of its
+    /// cards is which, so a later put of the pile onto the battlefield is in a random order.
+    ExilePileShuffled,
+}
+
+impl Destination {
+    /// Whether the move is to a library (CR 401.4, 605.1a).
+    #[must_use]
+    pub const fn is_library(self) -> bool {
+        matches!(
+            self,
+            Self::LibraryTop
+                | Self::LibraryBottom
+                | Self::LibraryFromTop(_)
+                | Self::LibraryShuffled
+                | Self::LibraryTopOrBottom
+                | Self::LibraryBottomRandom
+                | Self::LibraryTopYourOrder
+                | Self::LibraryTopOrBottomYours
+                | Self::LibraryBeneath(_)
+        )
+    }
 }

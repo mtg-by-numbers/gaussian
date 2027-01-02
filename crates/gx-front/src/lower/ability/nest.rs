@@ -6,10 +6,10 @@
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use super::{Effect, Refusal, Value, args, effects_of, field, kind};
-use crate::lower::filter;
 use crate::lower::flow;
 use crate::lower::keyword_act;
-use crate::lower::total_word::{field_mut, node};
+use crate::lower::total_word::field_mut;
+use crate::lower::{filter, node};
 
 thread_local! {
     /// The index of the top-level effect whose nested body is being lowered.

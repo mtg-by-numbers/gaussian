@@ -38,16 +38,7 @@ use crate::json::Value;
 use crate::lower::filter::cost_objects;
 use crate::lower::lanes::m1_thisway::with;
 use crate::lower::lanes::m1p_delayed;
-use crate::lower::{args, field, kind};
-
-fn obj(members: Vec<(&str, Value)>) -> Value {
-    let own = |(k, v): (&str, Value)| (k.to_owned(), v);
-    Value::Obj(members.into_iter().map(own).collect())
-}
-
-fn node(k: &str, a: Value) -> Value {
-    obj(vec![("kind", Value::Str(k.into())), ("args", a)])
-}
+use crate::lower::{args, field, kind, node, obj};
 
 fn effect(op: Value, r: i64) -> Value {
     node(
@@ -394,8 +385,11 @@ fn pair(ins: &[Value], at: At) -> Option<Vec<Value>> {
     let aimed = kind(m.objects) == Some("Targets");
     let read = read || aimed || kind(args(m.objects)) == Some("Target");
     let read = read || (at.other && m.of_event());
-    // A step that would happen though nothing moved asks first whether something did (CR 608.2c).
-    let asks = !(follows || m.sure(at.exact));
+    // A step that would happen though nothing moved asks first whether something did (CR 608.2c): so does a
+    // delayed trigger, which is made whatever its set holds (CR 603.7a), where the target may be left out.
+    let made = |x: &Value| kind(field(args(x), "operation")) == Some("CreateDelayedTrigger");
+    let anyway = aimed && !at.exact && then.iter().any(made);
+    let asks = anyway || !(follows || m.sure(at.exact));
     if then.is_empty() || !read || (asks && !aimed) || rest.iter().any(|x| reads(x, m.r)) {
         return None;
     }

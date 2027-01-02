@@ -532,7 +532,7 @@ ordinal = 57
 name = "Chance"
 group = "random"
 writes = ["RNG"]
-payload = [{ operand = "a", width = 32, means = "bound" }, { operand = "b", width = 32, means = "value" }, { operand = "cause", width = 8, means = "purpose: coin, die, pick, planar, seating" }, { operand = "c", width = 24, means = "marks: bit 23 changed (value in bits 0 to 15), bit 22 superseded by a reroll, bit 21 not called" }, { operand = "flags", width = 4, means = "source" }]
+payload = [{ operand = "a", width = 32, means = "bound" }, { operand = "b", width = 32, means = "value" }, { operand = "cause", width = 8, means = "purpose: coin, die, pick, planar, seating, reroll, order" }, { operand = "c", width = 24, means = "marks: bit 23 changed (value in bits 0 to 15), bit 22 superseded by a reroll, bit 21 not called" }, { operand = "flags", width = 4, means = "source" }]
 names = "flip a coin (705), roll a die (706), random choice; `CoinFlipped`, `DieRolled`, `DieRerolled`, `RandomChosen`"
 
 [[kind]]

@@ -34,7 +34,7 @@ const COUNT_MAX: u8 = 127;
 
 /// Refuses a routine where no choice can wait.
 pub(super) fn waits(c: &Compiled, t: &Text<'_>) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:discard in a mana ability".into());
     }
     if t.batched {

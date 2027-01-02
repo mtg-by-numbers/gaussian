@@ -36,6 +36,83 @@ fn check(state: &str, actions: &str, expected: &[&str]) {
     }
 }
 
+/// An enchantment whose triggered ability may pay X for that much life.
+const OFFERED_X: &str = "87a4caa4-cb08-4a0c-b57a-d6d8474b1f5e";
+
+/// CR 107.3b, 118.12: the amount named for an offered payment is answered before its
+/// payment, and a later `payment auto` pays what the amount leaves.
+#[test]
+fn an_offered_x_is_named_before_its_payment() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let state = format!(
+        "mana A = {{ red: 1, colorless: 3 }};\n\
+         card oracle \"{OFFERED_X}\" as $vigil {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{BEAR}\" as $bears {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{JAB}\" as $shock {{ owner = A; zone = A.hand; }}"
+    );
+    check(
+        &state,
+        "A cast $shock targeting $bears;\nA variables x = 3;\nA payment auto;",
+        &["$bears.zone = A.graveyard", "A.life = 23"],
+    );
+}
+
+/// A creature whose enters ability may pay a cost any number of times.
+const ENTERS_PAY: &str = "8bed92cc-b3f8-4201-bcbc-44535ff1bd96";
+/// CR 601.2h, 603.12: a payment block after a cast whose cost the pool already pays
+/// belongs to the payment that asks next, not to the cast's own mana window.
+#[test]
+fn payment_steps_after_a_pool_paid_cast_pay_what_asks_next() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let mut state = format!(
+        "mana A = {{ black: 1, colorless: 1 }};\n\
+         card oracle \"{ENTERS_PAY}\" as $c {{ owner = A; zone = A.hand; }}\n"
+    );
+    for n in 1..=6 {
+        state += &format!(
+            "card oracle \"{BLACK_LAND}\" as $s{n} {{ owner = A; controller = A; zone = battlefield; }}\n"
+        );
+    }
+    let pay = (1..=6)
+        .map(|n| format!("A payment activate $s{n};\n"))
+        .collect::<String>();
+    check(
+        &state,
+        &format!(
+            "A cast $c;\ncheckpoint;\n{pay}A payment commit;\nA pass priority;\nB pass priority;"
+        ),
+        &[
+            "$c.zone = battlefield",
+            "$c.counter[\"+1/+1\"] = 2",
+            "$created_token_1.zone = battlefield",
+            "$created_token_4.zone = battlefield",
+        ],
+    );
+}
+
+/// CR 601.2g, 601.2h: a cast whose mana the pool could pay but whose payment
+/// block taps sources and commits pays from those sources when no payment asks after it.
+#[test]
+fn a_pool_paid_cast_whose_own_block_taps_sources_still_pays_them() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let state = format!(
+        "mana A = {{ red: 1 }};\n\
+         card oracle \"{RED_LAND}\" as $land {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{JAB}\" as $j {{ owner = A; zone = A.hand; }}"
+    );
+    check(
+        &state,
+        "A cast $j targeting B;\nA payment activate $land;\nA payment commit;",
+        &["$land.tapped = true", "B.life = 18", "$j.zone = A.graveyard"],
+    );
+}
+
 #[test]
 fn payment_auto_cancel_spend_and_commit() {
     if gx_front::ogram::default_dir().is_none() {

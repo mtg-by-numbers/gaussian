@@ -198,7 +198,8 @@ def chain(frm, to, src, records, cache=CACHE, jobs=None, deadline=None, root=ROO
     """Measures every first-parent merge after `frm` up to `to` not yet in `records` (JSON lines, appended as it
     goes, so a stopped chain resumes) nor in `have` (records from elsewhere). Returns the number measured."""
     jobs = jobs or W.default_jobs()
-    src, cache = os.path.abspath(src), os.path.abspath(cache)  # cargo runs in src: a relative target would land inside it
+    # Real paths: cargo runs in src, and a source folder reached through a link breaks the lane list of older commits.
+    src, cache = os.path.realpath(src), os.path.realpath(cache)
     done = {r["sha"] for r in have}
     if os.path.exists(records):
         with open(records) as f:

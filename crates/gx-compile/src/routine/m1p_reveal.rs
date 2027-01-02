@@ -310,7 +310,7 @@ pub(crate) fn exile_until(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Re
     else {
         return Err("compile:exile until".into());
     };
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:look in a mana ability".into());
     }
     // CR 101.4: the body of a loop over players would read one player's cards before the next

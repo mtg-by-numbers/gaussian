@@ -62,6 +62,9 @@ group! {
     /// "If that creature has a counter on it" finds none on the creature of the event once it left or phased out
     /// (wrong, CR 608.2h).
     GoneMemberHasNoCounters,
+    /// "If it has an odd number of counters on it" answers no once the source has left (wrong,
+    /// CR 608.2h).
+    GoneSourceParityReadsNo,
     /// "If it was dealt damage this turn" of an exiled target is tested after
     /// the move, where its history is gone (wrong, CR 608.2h, 400.7).
     HistoryTestAfterMove,
@@ -77,6 +80,9 @@ group! {
     DiesToHandExiled,
     /// Tokens created under any player's control are multiplied for one player only (wrong, CR 614.1a).
     AnyTokensTimesIsYours,
+    /// A token creation's rider is left out of the compiled routine: the
+    /// creation repeats once and adds no token (wrong, CR 614.1a, 111.1).
+    InsteadTokenRiderOmitted,
     /// "You gain twice that much life instead" gains that much plus two
     /// (wrong, CR 614.1a, 119.3).
     GainLifeTimesAdds,
@@ -286,6 +292,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::GoneSourceParityReadsNo,
+        &["608.2h"],
+        &[
+            "a-departed-god-with-one-counter-still-draws-two-07e15387",
+            "a-departed-god-counts-both-kinds-together-07e15387",
+        ],
+    ),
+    (
         M::HistoryTestAfterMove,
         &["608.2h"],
         &["an-exiled-target-was-dealt-damage-this-turn-by-last-known-information"],
@@ -299,6 +313,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::AnyTokensTimesIsYours,
         &["614.1a"],
         &["a-real-enchantment-doubles-the-tokens-and-counters-of-every-player"],
+    ),
+    (
+        M::InsteadTokenRiderOmitted,
+        &["614.1a"],
+        &["a-real-rider-chosen-before-a-doubler-makes-two-auras-and-two-foods"],
     ),
     (
         M::DiesToHandExiled,
@@ -522,11 +541,18 @@ pub const HOMES: &[(M, &str)] = &[
         M::GoneMemberHasNoCounters,
         "gx-compile::routine::counter_test",
     ),
+    (
+        M::GoneSourceParityReadsNo,
+        "gx-compile::routine::counter_test",
+    ),
     (M::HistoryTestAfterMove, "gx-compile::routine::counters_on"),
     (M::RemoveCountersAdds, "gx-compile::routine::counter"),
     (M::DiesInsteadAnyObject, "gx-compile::routine::m1p_zonerepl"),
     (M::DiesToHandExiled, "gx-compile::routine::m1p_zonerepl"),
     (M::AnyTokensTimesIsYours, "gx-compile::replace"),
+    // The row of 614.1a names the compiled "instead" routine; this wrong
+    // compile leaves the rider's mode out of that routine in gx-compile::routine.
+    (M::InsteadTokenRiderOmitted, "gx-compile::routine"),
     (M::GainLifeTimesAdds, "gx-front::lower::replace"),
     (M::DrawnOpOmitted, "gx-compile::routine"),
     (
@@ -602,11 +628,13 @@ pub const fn toggle(m: M) -> &'static str {
         M::CountersDoubledByOne => "counters-doubled-by-one",
         M::CountersOnReadsOtherKind => "counters-on-reads-other-kind",
         M::GoneMemberHasNoCounters => "gone-member-has-no-counters",
+        M::GoneSourceParityReadsNo => "gone-source-parity-reads-no",
         M::HistoryTestAfterMove => "history-test-after-move",
         M::RemoveCountersAdds => "remove-counters-adds",
         M::DiesInsteadAnyObject => "dies-instead-any-object",
         M::DiesToHandExiled => "dies-to-hand-exiled",
         M::AnyTokensTimesIsYours => "any-tokens-times-is-yours",
+        M::InsteadTokenRiderOmitted => "instead-token-rider-omitted",
         M::GainLifeTimesAdds => "gain-life-times-adds",
         M::DrawnOpOmitted => "drawn-op-omitted",
         M::PutAttackingNotAttacking => "put-attacking-not-attacking",

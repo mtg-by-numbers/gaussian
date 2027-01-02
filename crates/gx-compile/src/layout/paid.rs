@@ -251,6 +251,7 @@ fn code_of(p: Prop) -> Result<u8, Refusal> {
         Prop::Power => Ok(prop::POWER),
         Prop::Toughness => Ok(prop::TOUGHNESS),
         Prop::ManaValue => Ok(prop::MANA_VALUE),
+        Prop::StationPower => Ok(prop::STATION_POWER),
         _ => Err("compile:paid object prop".into()),
     }
 }
@@ -272,6 +273,7 @@ fn record(p: Option<Prop>, at: usize, legs: &mut Vec<spell::Leg>) -> Result<bool
         (leg::TAP_UNTAPPED | gx_prog::spell_legs::EXILE_FROM_GRAVEYARD, Some(Prop::Power)) => {
             prop::POWER
         }
+        (leg::TAP_UNTAPPED, Some(Prop::StationPower)) => prop::STATION_POWER,
         _ => return Err("compile:paid object prop".into()),
     };
     if n != 1 || legs.iter().filter(|l| l.kind == kind).count() != 1 {
@@ -620,9 +622,13 @@ fn reads_departed_source(cost: &gx_ir::cost::Cost, body: &Body) -> Result<(), Re
 /// (CR 608.2h, 400.7j); whether there was one. A mana ability keeps the number
 /// (CR 605.3b: it has no stack object to hold the creature).
 pub(super) fn object_leg(legs: &mut [spell::Leg]) -> bool {
-    let want = u16::from(leg::TAP_UNTAPPED) << 8 | u16::from(gx_prog::filter::prop::POWER);
+    let base = u16::from(leg::TAP_UNTAPPED) << 8;
+    let wants = [
+        base | u16::from(gx_prog::filter::prop::POWER),
+        base | u16::from(gx_prog::filter::prop::STATION_POWER),
+    ];
     legs.iter_mut()
-        .find(|l| l.kind == gx_prog::spell_legs::RECORD_PAID && l.n == want)
+        .find(|l| l.kind == gx_prog::spell_legs::RECORD_PAID && wants.contains(&l.n))
         .map(|l| l.n |= u16::from(gx_prog::spell_legs::OBJECT))
         .is_some()
 }

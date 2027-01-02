@@ -28,7 +28,7 @@
 
 use super::filter::player_set;
 use super::statics::check_keys;
-use super::{Refusal, args, field, kind, null, shape};
+use super::{Refusal, args, field, kind, null, only, presented, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::casting::{AltCost, Casting};
@@ -37,14 +37,6 @@ use gx_ir::enter::Entry;
 use gx_ir::filter::{PlayerRef, PlayerSet, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::Value as Num;
-
-/// The key of a one-entry object, and its value.
-fn only(v: &Value) -> Option<(&str, &Value)> {
-    match v.obj()? {
-        [(k, x)] => Some((k.as_str(), x)),
-        _ => None,
-    }
-}
 
 /// This family's one refusal: the permission is not the shape CR 601.3 gives
 /// a graveyard cast.
@@ -106,10 +98,7 @@ fn reading(x: &Value, entry: bool) -> Option<Result<Ability, Refusal>> {
 /// A permission to cast the card from the graveyard, after which it enters with a counter: the permission,
 /// and an entry that holds for a spell cast by it (CR 601.3, 614.1c). `None` for any other ability.
 pub(super) fn with_entry(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
+    let a = presented(a);
     let x = args(a);
     if kind(a) != Some("Scoped") || zone(field(x, "zones")) != Some(Zone::Graveyard) {
         return None;

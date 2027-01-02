@@ -33,6 +33,14 @@ group! {
     /// A permanent exiled by its warp end-step trigger carries no mark, so its
     /// owner can never cast it from exile (wrong, CR 702.185).
     WarpExileUnmarked,
+    /// A station static making a creature use its toughness is not read (wrong, CR 702.184c).
+    StationToughnessUnread,
+    /// Such a static ignores "toughness greater than power" (wrong, CR 702.184c).
+    StationToughnessConditionIgnored,
+    /// A station cost reads the number recorded at payment, not as it resolves (wrong, CR 608.2h).
+    StationToughnessReadsPaid,
+    /// A gone station creature's last-known size is read as its power (wrong, CR 608.2h, 702.184c).
+    StationToughnessLkiPower,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -43,6 +51,12 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PowerUpCutIgnored, "power-up-cut-ignored"),
     (M::PowerUpExcessLost, "power-up-excess-lost"),
     (M::WarpExileUnmarked, "warp-exile-unmarked"),
+    (M::StationToughnessUnread, "station-toughness-unread"),
+    (
+        M::StationToughnessConditionIgnored,
+        "station-toughness-condition-ignored",
+    ),
+    (M::StationToughnessLkiPower, "station-lki-reads-power"),
 ];
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle` (`None` for
@@ -52,6 +66,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::OffspringCostFree => Some("offspring-cost-free"),
         M::MobilizeOneWarrior => Some("mobilize-amount-ignored"),
         M::StationOneCounter => Some("station-puts-one-counter"),
+        M::StationToughnessReadsPaid => Some("station-paid-number-only"),
         _ => None,
     }
 }
@@ -107,6 +122,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.185"],
         &["a-real-warped-creature-is-exiled-at-the-end-step-and-castable-next-turn"],
     ),
+    (
+        M::StationToughnessUnread,
+        &["702.184a", "702.184c"],
+        &["a-station-counts-toughness-under-the-rule"],
+    ),
+    (
+        M::StationToughnessConditionIgnored,
+        &["702.184c"],
+        &["a-station-counts-toughness-under-the-rule"],
+    ),
+    (
+        M::StationToughnessReadsPaid,
+        &["702.184c", "608.2h"],
+        &["a-station-counts-toughness-under-the-rule"],
+    ),
+    (
+        M::StationToughnessLkiPower,
+        &["608.2h", "702.184c"],
+        &["a-station-counts-toughness-under-the-rule"],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -120,4 +155,11 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MobilizeOneWarrior, "gx-front::lower::mech::kw3::mobilize"),
     (M::StationOneCounter, "gx-front::lower::mech"),
     (M::WarpExileUnmarked, "gx-core::trigger::inherent"),
+    (M::StationToughnessUnread, "gx-core::control::player_rules"),
+    (
+        M::StationToughnessConditionIgnored,
+        "gx-core::control::player_rules",
+    ),
+    (M::StationToughnessReadsPaid, "gx-compile::routine::arith"),
+    (M::StationToughnessLkiPower, "gx-core::exec::each"),
 ];

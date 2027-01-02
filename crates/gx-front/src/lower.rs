@@ -158,6 +158,158 @@ pub(crate) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
 
+/// The result number a `Selected` read names.
+pub(crate) fn selected_id(v: &Value) -> Option<i64> {
+    (kind(v) == Some("Selected"))
+        .then(|| args(v).int())
+        .flatten()
+}
+
+/// The ability `a` without the presentations around it.
+pub(crate) fn presented(mut a: &Value) -> &Value {
+    while kind(a) == Some("WithPresentation") {
+        a = field(args(a), "ability");
+    }
+    a
+}
+
+/// The arguments of the printed mechanic `name` that `a` is, through its presentation.
+pub(crate) fn mechanic_named<'a>(a: &'a Value, name: &str) -> Option<&'a Value> {
+    let a = presented(a);
+    let x = args(a);
+    let named = kind(a) == Some("Mechanic") && x.get("mechanic").and_then(Value::str) == Some(name);
+    named.then_some(x)
+}
+
+/// Whether `is` holds of `v` or of a node anywhere in it: asked of a node before what it holds,
+/// members and elements in their order, ending at the first yes.
+pub(crate) fn any_node(v: &Value, is: &dyn Fn(&Value) -> bool) -> bool {
+    is(v)
+        || match v {
+            Value::Obj(m) => m.iter().any(|(_, x)| any_node(x, is)),
+            Value::Arr(xs) => xs.iter().any(|x| any_node(x, is)),
+            _ => false,
+        }
+}
+
+/// Whether a node of kind `k` is anywhere in `v`.
+pub(crate) fn holds(v: &Value, k: &str) -> bool {
+    any_node(v, &|v| kind(v) == Some(k))
+}
+
+/// The key of a one-entry object, and its value.
+pub(crate) fn only(v: &Value) -> Option<(&str, &Value)> {
+    match v.obj()? {
+        [(k, x)] => Some((k.as_str(), x)),
+        _ => None,
+    }
+}
+
+/// Whether the object `v` has exactly the members `want`, so that an unknown member refuses.
+pub(crate) fn keys(v: &Value, want: &[&str]) -> bool {
+    v.obj().is_some_and(|m| {
+        m.len() == want.len() && want.iter().all(|k| m.iter().any(|(n, _)| n == k))
+    })
+}
+
+/// Whether `v` is the one player who is the ability's controller.
+pub(crate) fn one_you(v: &Value) -> bool {
+    kind(v) == Some("One") && is_you(args(v))
+}
+
+/// Whether `v` is the ability's controller.
+pub(crate) fn is_you(v: &Value) -> bool {
+    kind(v) == Some("AbilityController")
+}
+
+/// An `Effect` instruction's `(result, operation kind, operation arguments)`.
+pub(crate) fn effect_op(inst: &Value) -> Option<(Option<i64>, &str, &Value)> {
+    if kind(inst) != Some("Effect") {
+        return None;
+    }
+    let a = args(inst);
+    let op = field(a, "operation");
+    Some((a.get("result").and_then(Value::int), kind(op)?, args(op)))
+}
+
+/// An object of raw card data with the members `members`, in that order.
+pub(crate) fn obj(members: Vec<(&str, Value)>) -> Value {
+    Value::Obj(
+        members
+            .into_iter()
+            .map(|(k, v)| (k.to_owned(), v))
+            .collect(),
+    )
+}
+
+/// `v` with every node `f` answers for replaced by its answer, the outermost first: what `f`
+/// puts in is not walked again, and a node it leaves is copied with its members walked. It
+/// records no read of its own.
+pub(crate) fn replace_nodes(v: &Value, f: &mut dyn FnMut(&Value) -> Option<Value>) -> Value {
+    if let Some(new) = f(v) {
+        return new;
+    }
+    match v {
+        Value::Obj(m) => Value::Obj(
+            m.iter()
+                .map(|(k, x)| (k.clone(), replace_nodes(x, f)))
+                .collect(),
+        ),
+        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| replace_nodes(x, f)).collect()),
+        _ => v.clone(),
+    }
+}
+
+/// What a lazy rewrite answers: the new value, `None` when nothing changed, or a refusal.
+type Swapped<E> = Result<Option<Value>, E>;
+
+/// `v` with each member or element `each` answers for replaced by the answer; `each` is told a
+/// member's name (`""` for an element). `None` when it answers for none, so nothing is copied.
+/// A refusal of `each` ends the walk. It records no read of its own.
+pub(crate) fn try_replace_members<E>(
+    v: &Value,
+    each: &mut dyn FnMut(&str, &Value) -> Swapped<E>,
+) -> Swapped<E> {
+    match v {
+        Value::Obj(m) => {
+            let mut out: Option<Vec<(String, Value)>> = None;
+            for (i, (k, x)) in m.iter().enumerate() {
+                if let Some(new) = each(k, x)? {
+                    out.get_or_insert_with(|| m.clone())[i].1 = new;
+                }
+            }
+            Ok(out.map(Value::Obj))
+        }
+        Value::Arr(xs) => {
+            let mut out: Option<Vec<Value>> = None;
+            for (i, x) in xs.iter().enumerate() {
+                if let Some(new) = each("", x)? {
+                    out.get_or_insert_with(|| xs.clone())[i] = new;
+                }
+            }
+            Ok(out.map(Value::Arr))
+        }
+        _ => Ok(None),
+    }
+}
+
+/// [`try_replace_members`] where `each` can't refuse.
+pub(crate) fn replace_members(
+    v: &Value,
+    each: &mut dyn FnMut(&str, &Value) -> Option<Value>,
+) -> Option<Value> {
+    let Ok(new) = try_replace_members::<core::convert::Infallible>(v, &mut |k, x| Ok(each(k, x)));
+    new
+}
+
+/// A `{"kind": k, "args": a}` node of raw card data, in that order.
+pub(crate) fn node(k: &str, a: Value) -> Value {
+    Value::Obj(vec![
+        ("kind".into(), Value::Str(k.into())),
+        ("args".into(), a),
+    ])
+}
+
 /// The number `v` is, when it is a plain one (`Constant`, CR 107.1).
 pub(crate) fn constant(v: &Value) -> Option<i64> {
     (kind(v) == Some("Constant")).then(|| args(v).int())?
@@ -362,11 +514,7 @@ fn lower_face_as(f: &FaceRec) -> Result<Face, Refusal> {
     let spoiled = misread::spoil(f);
     let f = spoiled.as_ref().unwrap_or(f);
     let abs = f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]);
-    mech::kw2::kickcopy::check_face(abs)?;
-    mech::kw3::casualty::check_face(abs)?;
-    mech::kw3::bargain::check_face(abs)?;
-    mech::kw3::replicate::check_face(abs)?;
-    mech::kw3::conspire::check_face(abs)?;
+    mech::kw3::kick_bits(abs)?;
     // CR 607.2f, 607.2m: an ability anchored to a word is lowered against the
     // words of its own face's entry choice (CORE-3, `lanes::core_word`).
     let words = lanes::core_word::face_words(abs);

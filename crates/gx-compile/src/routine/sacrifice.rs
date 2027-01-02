@@ -195,7 +195,7 @@ fn line_with(e: &Effect, upto: bool, c: &mut Compiled, t: &mut Text<'_>) -> Resu
     let own = !*one && *set == ObjSet::One(ObjRef::Source);
     // CR 702.24a: a triggered ability that also adds mana gives up a whole set, no choice either.
     let whole = t.trigger && !*one;
-    if !c.adds.is_empty() && !own && !whole {
+    if c.in_mana_ability() && !own && !whole {
         return Err("engine:sacrifice in a mana ability".into());
     }
     if !*one {
@@ -521,7 +521,7 @@ fn choose_move_with(
     let Effect::ChooseMove { player, set, to } = e else {
         return Ok(());
     };
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:choose move in a mana ability".into());
     }
     if t.batched {
@@ -606,6 +606,11 @@ pub(super) fn move_this_way(
         u16::from(cause) | t.this_way.lki_flag() | public
     ));
     record_this_way(t);
+    if d == Destination::ExilePileShuffled {
+        let key = t.this_way.key();
+        t.this_way.piles.push(key);
+        c.unordered += 1;
+    }
     super::look_back::arrived(tested, reg, t)?;
     // A later return of that set writes what it makes into the target's register (CR 400.7j, 603.7c).
     if let (ObjSet::One(ObjRef::Target(i)), true) = (s, t.this_way.read()) {
@@ -782,7 +787,7 @@ pub(super) fn counted_check<'a>(
     c: &Compiled,
     t: &Text<'_>,
 ) -> Result<&'a Filter, Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:sacrifice in a mana ability".into());
     }
     // CR 101.4: all players' picks are made before any are sacrificed; a

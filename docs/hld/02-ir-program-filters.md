@@ -1434,7 +1434,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `NEXT` | 0x09 | `pc` loop head | - | - | `ZONE`, `ORDER`, `SEAT_STATUS`, `TURN` | none | [02](#evaluation-model) | [02](#algorithms) |
 | `BATCH_OPEN` | 0x0A | - | - | - | none | none | [03](03-events-journal.md) | new |
 | `BATCH_CLOSE` | 0x0B | - | - | - | none | none | [03](03-events-journal.md) | new |
-| `FOR_EACH_IN` | 0x0C | `dst` object | `set` | `pc` exit | `ZONE` | none | [02](#set-registers) | new |
+| `FOR_EACH_IN` | 0x0C | `dst` object | `set`, plus 0x8000 for a random order | `pc` exit | `ZONE` | none | [02](#set-registers): with 0x8000 each round draws one member with a `Chance` row, takes it out of the set and closes with `JUMP` (a shuffled pile, CR 701.24a; no cost or mana ability holds it, so the static columns do not carry the draw) | new |
 | `LOAD` | 0x10 | `dst` | `val` | - | none | none | [02](#evaluation-model) | new |
 | `EVENT_LOAD` | 0x11 | `dst` | `index` event field | - | `CONTROL` | none | [07](07-replacement.md) | new |
 | `EVENT_STORE` | 0x12 | `index` event field | `val` | - | `CONTROL` | `FrameSet` | [07](07-replacement.md) | new |

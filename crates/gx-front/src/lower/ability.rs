@@ -320,14 +320,17 @@ pub(crate) fn destination(d: &Value) -> Result<Destination, Refusal> {
         },
         other => return Err(format!("MovementDestination::{other}")),
     };
-    if !plain(a) && !(dest == Destination::ExileFaceDown && shuffled_pile(a)) {
+    if dest == Destination::ExileFaceDown && shuffled_pile(a) {
+        return Ok(Destination::ExilePileShuffled);
+    }
+    if !plain(a) {
         return Err(shape("arrival"));
     }
     Ok(dest)
 }
 
 /// "In a face-down pile, shuffle that pile": the exile `a` of cards that nobody may look at or tell apart
-/// (CR 406.3), as every face-down card is to the engine: no order is told, so there is none to change.
+/// (CR 406.3, 701.24a).
 fn shuffled_pile(a: &Value) -> bool {
     let arrival = field(a, "arrival");
     let whole = |s: &Value| {

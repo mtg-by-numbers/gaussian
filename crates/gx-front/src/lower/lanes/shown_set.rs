@@ -48,7 +48,10 @@ use crate::json::Value;
 use crate::lower::results;
 use crate::lower::filter::{filter, number, player_ref, player_set, set as lower_set};
 use crate::lower::library::{look, look_read};
-use crate::lower::{Refusal, args, field, kind, null, shape};
+use crate::lower::{
+    Refusal, any_node, args, field, holds, kind, node, null, replace_nodes, shape,
+    try_replace_members,
+};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{Filter, ObjSet, Zone};
@@ -84,11 +87,6 @@ const LOOK_AT: &str = "ShownLookAt";
 const DIRECT: &str = "ShownDirect";
 /// The lane-private operation of a whole-hand reveal (CR 701.20a).
 const HAND: &str = "ShownHand";
-
-/// A node of kind `k`.
-fn node(k: &str, a: Value) -> Value {
-    obj(&[("kind", Value::Str(k.into())), ("args", a)])
-}
 
 /// An ability with a source this lane takes: lowered from a marked copy.
 fn ability(a: &Value) -> Answer<Ability> {
@@ -207,22 +205,9 @@ fn total_revealed(v: &Value, r: i64) -> Option<&Value> {
     field(a, "measure").get("Total").filter(|_| ours)
 }
 
-/// Whether `v` holds an operation of kind `op` anywhere.
-fn holds(v: &Value, op: &str) -> bool {
-    match v {
-        Value::Obj(m) => kind(v) == Some(op) || m.iter().any(|(_, x)| holds(x, op)),
-        Value::Arr(xs) => xs.iter().any(|x| holds(x, op)),
-        _ => false,
-    }
-}
-
 /// Whether `v` names the result `r` anywhere.
 fn reads(v: &Value, r: i64) -> bool {
-    match v {
-        Value::Obj(m) => names(v, r) || m.iter().any(|(_, x)| reads(x, r)),
-        Value::Arr(xs) => xs.iter().any(|x| reads(x, r)),
-        _ => false,
-    }
+    any_node(v, &|v| names(v, r))
 }
 
 /// Whether `v` has a `ChooseObjects` among whose objects is the hand of `who`; `picking`:
@@ -243,18 +228,14 @@ fn picks_from(v: &Value, who: &Value, picking: bool) -> bool {
 
 /// Whether `v` has a union of the hand of `who` with another zone.
 fn beside_a_zone(v: &Value, who: &Value) -> bool {
-    let union = kind(v) == Some("Union")
-        && args(v).arr().is_some_and(|xs| {
-            let hand = |x: &Value| picks_from(x, who, true);
-            let other = |x: &Value| kind(x) == Some("Zone") && !hand(x);
-            xs.iter().any(hand) && xs.iter().any(other)
-        });
-    union
-        || match v {
-            Value::Obj(m) => m.iter().any(|(_, x)| beside_a_zone(x, who)),
-            Value::Arr(xs) => xs.iter().any(|x| beside_a_zone(x, who)),
-            _ => false,
-        }
+    any_node(v, &|v| {
+        kind(v) == Some("Union")
+            && args(v).arr().is_some_and(|xs| {
+                let hand = |x: &Value| picks_from(x, who, true);
+                let other = |x: &Value| kind(x) == Some("Zone") && !hand(x);
+                xs.iter().any(hand) && xs.iter().any(other)
+            })
+    })
 }
 
 /// Whether `v` has a `ChooseOne` one of whose ways picks from the hand of `who`.
@@ -462,20 +443,16 @@ fn look_source(ins: &[Value], j: usize, result: i64, a: &Value) -> Option<Source
 /// Whether `v` holds a choice by a player other than `looker` among the cards of result `r`, or
 /// their cut of the cards into piles.
 fn others_choose(v: &Value, r: i64, looker: &Value) -> bool {
-    let same = |k: &str| field(args(v), k) == looker;
-    let by_looker = match kind(v) {
-        Some("ChooseObjects") => same("player"),
-        Some("SeparatePiles") => same("separator"),
-        Some("Piles") => one(field(args(v), "actor")).as_ref() == Some(looker),
-        _ => true,
-    };
-    let theirs = !by_looker && reads(v, r);
-    theirs
-        || match v {
-            Value::Obj(m) => m.iter().any(|(_, x)| others_choose(x, r, looker)),
-            Value::Arr(xs) => xs.iter().any(|x| others_choose(x, r, looker)),
-            _ => false,
-        }
+    any_node(v, &|v| {
+        let same = |k: &str| field(args(v), k) == looker;
+        let by_looker = match kind(v) {
+            Some("ChooseObjects") => same("player"),
+            Some("SeparatePiles") => same("separator"),
+            Some("Piles") => one(field(args(v), "actor")).as_ref() == Some(looker),
+            _ => true,
+        };
+        !by_looker && reads(v, r)
+    })
 }
 
 /// Unpacks `Effect(InOrder([op0, op1, ...]))` when `op0` is `RevealFromHand` into separate
@@ -605,14 +582,7 @@ fn take(list: &mut Vec<Value>, j: usize, at: i64) -> Option<usize> {
 
 /// `v` with every subtree equal to `from` replaced by `to`.
 fn swap_val(v: &Value, from: &Value, to: &Value) -> Value {
-    if v == from {
-        return to.clone();
-    }
-    match v {
-        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), swap_val(x, from, to))).collect()),
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| swap_val(x, from, to)).collect()),
-        _ => v.clone(),
-    }
+    replace_nodes(v, &mut |v| (v == from).then(|| to.clone()))
 }
 
 /// A `ChooseValue(Player)` instruction for the controller to pick one player from `players`.
@@ -827,13 +797,10 @@ fn without(v: &Value, r: i64, arranged: &[(i64, i64)]) -> Option<(Value, i64)> {
 
 /// Whether `v` holds what the operation of result `t` moved, as it was before.
 fn excludes(v: &Value, t: i64) -> bool {
-    let before = kind(v) == Some("Transition") && crate::lower::before(args(v)) == Some(true);
-    (before && field(args(v), "result").int() == Some(t))
-        || match v {
-            Value::Obj(m) => m.iter().any(|(_, x)| excludes(x, t)),
-            Value::Arr(xs) => xs.iter().any(|x| excludes(x, t)),
-            _ => false,
-        }
+    any_node(v, &|v| {
+        let before = kind(v) == Some("Transition") && crate::lower::before(args(v)) == Some(true);
+        before && field(args(v), "result").int() == Some(t)
+    })
 }
 
 /// The copy of `v` with each outermost node that `new` answers for changed; `None` for no change.
@@ -1225,11 +1192,7 @@ fn is_earlier_revealed_set(v: &Value) -> bool {
 
 /// Whether `v` holds `Earlier { what: "Revealed", by: null }` anywhere.
 fn has_earlier_revealed(v: &Value) -> bool {
-    match v {
-        Value::Obj(m) => is_earlier_revealed_set(v) || m.iter().any(|(_, x)| has_earlier_revealed(x)),
-        Value::Arr(xs) => xs.iter().any(has_earlier_revealed),
-        _ => false,
-    }
+    any_node(v, &is_earlier_revealed_set)
 }
 
 /// `v` is `One(Query(0, Observed(r)))` after a single-card reveal.
@@ -1393,42 +1356,24 @@ fn mark_special(v: &Value, c: &Ctx<'_>) -> Result<Option<Value>, ()> {
 /// `v` with every set expression over the source's cards marked; `Err` when one is named in a
 /// way this lane does not read.
 fn mark(v: &Value, c: &Ctx<'_>) -> Result<Option<Value>, ()> {
-    match v {
-        Value::Obj(m) => {
-            if let Some(new) = mark_special(v, c)? {
-                return Ok(Some(new));
-            }
-            if let Some(new) = mark_leaf(v, c) {
-                return Ok(Some(new));
-            }
-            if !but_picks(v)
-                && matches!(
-                    kind(v),
-                    Some("Observed" | "Recorded" | "Matching" | "InZone" | "Difference")
-                )
-                && (reads(v, c.src.result) || has_earlier_revealed(v))
-            {
-                return tests(v, c, false).map(|t| Some(marked(c, t))).ok_or(());
-            }
-            let mut out: Option<Vec<(String, Value)>> = None;
-            for (i, (_, x)) in m.iter().enumerate() {
-                if let Some(new) = mark(x, c)? {
-                    out.get_or_insert_with(|| m.clone())[i].1 = new;
-                }
-            }
-            Ok(out.map(Value::Obj))
+    if let Value::Obj(_) = v {
+        if let Some(new) = mark_special(v, c)? {
+            return Ok(Some(new));
         }
-        Value::Arr(xs) => {
-            let mut out: Option<Vec<Value>> = None;
-            for (i, x) in xs.iter().enumerate() {
-                if let Some(new) = mark(x, c)? {
-                    out.get_or_insert_with(|| xs.clone())[i] = new;
-                }
-            }
-            Ok(out.map(Value::Arr))
+        if let Some(new) = mark_leaf(v, c) {
+            return Ok(Some(new));
         }
-        _ => Ok(None),
+        if !but_picks(v)
+            && matches!(
+                kind(v),
+                Some("Observed" | "Recorded" | "Matching" | "InZone" | "Difference")
+            )
+            && (reads(v, c.src.result) || has_earlier_revealed(v))
+        {
+            return tests(v, c, false).map(|t| Some(marked(c, t))).ok_or(());
+        }
     }
+    try_replace_members(v, &mut |_, x| mark(x, c))
 }
 
 /// The lane-private operations.

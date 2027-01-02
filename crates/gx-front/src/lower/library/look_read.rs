@@ -18,16 +18,16 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::look::{
-    const_i64, effect_op, is_look_take, is_moved_ref, is_you, move_dest, selected_id,
-};
+use super::look::{const_i64, is_look_take, is_moved_ref, move_dest};
 use super::{field, plain};
 use crate::json::Value;
 use crate::lower::lanes::entered_ref::TAKEN;
 use crate::lower::lanes::m1_thisway::{EFFECT, Swap, with};
 use crate::lower::lanes::m1p_look::top_take_of;
 use crate::lower::results;
-use crate::lower::{args, empty, kind, shape};
+use crate::lower::{
+    any_node, args, effect_op, empty, is_you, kind, replace_nodes, selected_id, shape,
+};
 use gx_ir::effect::Destination;
 use gx_ir::library::Dest;
 
@@ -36,14 +36,9 @@ pub(crate) type Read = (usize, Result<Vec<(&'static str, Value)>, &'static str>)
 
 /// Whether `v` holds `Observed(id)` anywhere.
 fn mentions(v: &Value, id: i64) -> bool {
-    match v {
-        Value::Obj(m) => {
-            (kind(v) == Some("Observed") && args(v).int() == Some(id))
-                || m.iter().any(|(_, x)| mentions(x, id))
-        }
-        Value::Arr(xs) => xs.iter().any(|x| mentions(x, id)),
-        _ => false,
-    }
+    any_node(v, &|v| {
+        kind(v) == Some("Observed") && args(v).int() == Some(id)
+    })
 }
 
 /// The looked-at cards of `r0` less the card moved by result `moved` (or picked by `pick_res`).
@@ -454,14 +449,10 @@ fn take_of<'a>(
 /// source's own enters trigger, whose X the compiler keeps in `ctx.x` and lets
 /// no other body read (CR 107.3m).
 pub(crate) fn cast_x(v: &Value) -> Value {
-    match v {
-        Value::Obj(_) if kind(v) == Some("CastX") && kind(args(v)) == Some("Source") => {
-            Value::Obj(vec![("kind".to_owned(), Value::Str("AnnouncedX".into()))])
-        }
-        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), cast_x(x))).collect()),
-        Value::Arr(xs) => Value::Arr(xs.iter().map(cast_x).collect()),
-        _ => v.clone(),
-    }
+    replace_nodes(v, &mut |v| {
+        (kind(v) == Some("CastX") && kind(args(v)) == Some("Source"))
+            .then(|| Value::Obj(vec![("kind".to_owned(), Value::Str("AnnouncedX".into()))]))
+    })
 }
 
 /// "Put them back in any order": no take, the looked-at cards all go to the

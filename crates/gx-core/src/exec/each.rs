@@ -832,6 +832,16 @@ impl Exec<'_> {
         r.slots.get(si).map_or(0, |s| times(piles, s))
     }
 
+    /// `GET` of [`gx_prog::filter::prop::STATION_POWER`] for the live slot `si` (CR 702.184c).
+    fn station_power<G: EmitStore + Source + ?Sized>(&self, g: &G, d: &G::Derived, si: usize) -> u32
+    where
+        G::Derived: Buffer,
+    {
+        let n =
+            crate::control::player_rules::station_power(self.work.derive.prog, g, &d.view(), si);
+        i32::from(n) as u32
+    }
+
     /// `GET` of `DAMAGE` (CR 120.3e): the damage marked on slot `si` now.
     fn marked<G: EmitStore + ?Sized>(g: &mut G, si: usize) -> Option<u32> {
         g.regions().slots.get(si).map(|s| u32::from(s.damage))
@@ -878,6 +888,24 @@ impl Exec<'_> {
             prop::CONTROLLER if gx_state::mutant::on("lki-controller-unread") => None,
             // CR 608.2h: as often as it had when it left.
             prop::TIMES_MUTATED => Some(crate::act::lki::kept_mutated(&e)),
+            // CR 702.184c, 608.2h: a gone station creature's last-known size, under the rule now.
+            prop::STATION_POWER if gx_state::mutant::on("station-lki-reads-power") => {
+                number(&e, prop::POWER)
+            }
+            prop::STATION_POWER => {
+                self.work
+                    .derive
+                    .pull(&*g, d, ViewId::Chars)
+                    .map_err(derive_err(pc))?;
+                let n = crate::control::player_rules::station_power_lki(
+                    self.work.derive.prog,
+                    &*g,
+                    &d.view(),
+                    v,
+                    &e,
+                );
+                Some(i32::from(n) as u32)
+            }
             _ => number(&e, p),
         })
     }
@@ -1019,6 +1047,8 @@ impl Exec<'_> {
             prop::SOURCE_OF => (g.regions().slots.get(si).map(|s| s.stack_source))
                 .filter(|&s| s != 0 && s != gx_state::event::emit::SOURCELESS),
             prop::MANA_VALUE => e.map(|e| spell_value(g, self.work.derive.prog, si, &e)),
+            // CR 702.184c: a station cost's number, through any rule that makes it use toughness.
+            prop::STATION_POWER => e.map(|_| self.station_power(g, d, si)),
             _ => e.and_then(|e| number(&e, p)),
         })
     }

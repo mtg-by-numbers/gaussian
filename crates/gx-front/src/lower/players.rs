@@ -49,7 +49,7 @@ pub(in crate::lower) mod word;
 use super::filter::{and, filter, player_ref};
 use super::lanes::m1_thisway::with;
 use super::total_word::raw;
-use super::{Refusal, args, is_false, kind, shape};
+use super::{Refusal, any_node, args, is_false, kind, replace_nodes, shape};
 use crate::json::Value;
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Counter, Effect};
@@ -469,16 +469,7 @@ fn attacking(m: &Value, a: &Value) -> Option<Cond> {
 
 /// `v` with every member equal to `from` replaced by `to`.
 fn swap(v: &Value, from: &Value, to: &Value) -> Value {
-    match v {
-        _ if v == from => to.clone(),
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| swap(x, from, to)).collect()),
-        Value::Obj(kv) => Value::Obj(
-            kv.iter()
-                .map(|(k, x)| (k.clone(), swap(x, from, to)))
-                .collect(),
-        ),
-        _ => v.clone(),
-    }
+    replace_nodes(v, &mut |v| (v == from).then(|| to.clone()))
 }
 
 /// The operations [`by_each`] takes: each is done by one player to that player alone, so its
@@ -986,11 +977,7 @@ fn binding_of(set: &Value) -> Option<i64> {
 
 /// Whether some node of `v` has the kind `k`, read without a mark.
 pub(super) fn holds(v: &Value, k: &str) -> bool {
-    match v {
-        Value::Arr(xs) => xs.iter().any(|x| holds(x, k)),
-        Value::Obj(kv) => raw_kind(v) == Some(k) || kv.iter().any(|(_, x)| holds(x, k)),
-        _ => false,
-    }
+    any_node(v, &|v| raw_kind(v) == Some(k))
 }
 
 /// Whether `e` leaves every creature attacking as it was: life, a draw, a mill,

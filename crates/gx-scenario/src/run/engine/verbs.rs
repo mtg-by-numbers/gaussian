@@ -803,13 +803,21 @@ impl CoreEngine {
     }
 
     /// The way to pay the cost choice a cast asks for ([`cast_costs`]), for an object named as `kind`.
-    pub fn cost_way(&mut self, kind: Option<&str>) -> Option<Result<Option<u32>, Refusal>> {
+    pub fn cost_way(&mut self, kind: Option<&str>) -> Option<Result<Option<CostWay>, Refusal>> {
         Some(match self.game.as_mut()? {
             Either::N2(g) => g.cost_way(kind),
             Either::N4(g) => g.cost_way(kind),
             Either::N8(g) => g.cost_way(kind),
         })
     }
+}
+
+/// The way of a cost choice: the way named, or the first that takes no object, and whether every
+/// choice record is a reduction paid yes or no or for a count, not one of several ways.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct CostWay {
+    pub way: Option<u32>,
+    pub special: bool,
 }
 
 /// The X an activation announces (CR 107.3a), a `x N` pair among the others,

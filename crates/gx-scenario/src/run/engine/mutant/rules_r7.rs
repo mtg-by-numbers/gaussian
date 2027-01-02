@@ -193,6 +193,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-may-put-of-an-aura-with-a-creature-to-enchant-is-asked",
             "a-real-mill-put-offers-an-aura-for-a-creature-with-shroud",
             "a-real-mill-put-offers-an-aura-once-its-player-has-a-creature-for-it",
+            "two-real-aura-cards-returning-together-even-each-chooses-a-host",
         ],
     ),
     (
@@ -206,6 +207,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-token-copy-of-a-role-is-attached-to-what-its-controller-chooses",
             "a-real-token-copy-that-enters-as-an-aura-chooses-its-host",
+            "each-real-aura-token-of-one-exile-chooses-its-own-host",
+            "two-real-aura-tokens-of-one-effect-without-a-doubler-choose-hosts",
+            "a-real-doubler-with-a-real-aura-token-and-a-real-food-token",
+            "a-real-aura-token-and-a-real-food-token-of-one-creation-ask-once",
+            "two-real-aura-tokens-of-one-doubled-creation-go-on-two-hosts",
+            "two-real-aura-tokens-of-one-doubled-creation-go-on-one-host",
+            "two-real-aura-tokens-of-one-doubled-creation-with-one-host-are-both-asked",
+            "four-real-curse-tokens-of-one-doubled-creation-each-take-a-player",
         ],
     ),
     (

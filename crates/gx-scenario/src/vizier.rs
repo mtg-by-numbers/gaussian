@@ -491,6 +491,9 @@ struct Driver<'a> {
     /// Set in a probe game: the colours the action under way asks, and the
     /// choices of the last one ([`held`]).
     counting: Option<(held::ColourAsks, Vec<u32>)>,
+    /// A probe lets a cast pay from its own pool so the game can reach what
+    /// asks next after it (CR 601.2g, 601.2h).
+    pool_defer_off: bool,
 }
 
 impl<'a> Driver<'a> {
@@ -588,6 +591,7 @@ impl<'a> Driver<'a> {
             order: None,
             held: None,
             counting: None,
+            pool_defer_off: false,
         })
     }
 

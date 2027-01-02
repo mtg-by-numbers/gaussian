@@ -27,7 +27,7 @@ use crate::json::Value;
 use crate::lower::filter::cost_objects;
 use crate::lower::results;
 use crate::lower::thisway_lki::BEFORE;
-use crate::lower::{args, field, kind};
+use crate::lower::{any_node, args, field, kind, node, obj, replace_nodes};
 use gx_ir::ability::Ability;
 
 /// This lane's hooks: the rewrite.
@@ -98,15 +98,9 @@ fn all_taken(v: &Value) -> bool {
 
 /// Whether `v` holds a read of what a payment made as the ability resolves took.
 fn reads(v: &Value) -> bool {
-    match v {
-        Value::Arr(xs) => xs.iter().any(reads),
-        Value::Obj(m) => {
-            (kind(v) == Some("CostObjects")
-                && !field(field(args(v), "payment"), "Resolution").is_null())
-                || m.iter().any(|(_, x)| reads(x))
-        }
-        _ => false,
-    }
+    any_node(v, &|v| {
+        kind(v) == Some("CostObjects") && !field(field(args(v), "payment"), "Resolution").is_null()
+    })
 }
 
 /// Whether `v` holds a `Recorded { by: null, result: r }` for an optional single-object
@@ -139,16 +133,11 @@ fn has_move_part(inst: &Value) -> bool {
 }
 
 fn has_recorded(v: &Value, r: i64) -> bool {
-    match v {
-        Value::Arr(xs) => xs.iter().any(|x| has_recorded(x, r)),
-        Value::Obj(m) => {
-            (kind(v) == Some("Recorded")
-                && field(args(v), "result").int() == Some(r)
-                && field(args(v), "by").is_null())
-                || m.iter().any(|(_, x)| has_recorded(x, r))
-        }
-        _ => false,
-    }
+    any_node(v, &|v| {
+        kind(v) == Some("Recorded")
+            && field(args(v), "result").int() == Some(r)
+            && field(args(v), "by").is_null()
+    })
 }
 
 /// How the copy names what payment `r` took.
@@ -229,8 +218,8 @@ fn rewrite_sacrifice(
 /// `v` with "if you did" of the mandatory payment `r` as "if a permanent was
 /// sacrificed that way": the instruction it became does what it can (CR 609.3).
 fn made(v: &Value, r: i64, idx: Option<i64>) -> Value {
-    match v {
-        Value::Obj(_) if kind(v) == Some("PaymentChosen") && args(v).int() == Some(r) => {
+    replace_nodes(v, &mut |v| {
+        (kind(v) == Some("PaymentChosen") && args(v).int() == Some(r)).then(|| {
             let zero = node("Constant", Value::Int(0));
             let more = obj(vec![
                 ("comparison", Value::Str("Greater".into())),
@@ -249,24 +238,8 @@ fn made(v: &Value, r: i64, idx: Option<i64>) -> Value {
                 "Compare",
                 obj(vec![("left", count), ("test", node("Compare", more))]),
             )
-        }
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| made(x, r, idx)).collect()),
-        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), made(x, r, idx))).collect()),
-        _ => v.clone(),
-    }
-}
-
-fn obj(members: Vec<(&str, Value)>) -> Value {
-    Value::Obj(
-        members
-            .into_iter()
-            .map(|(k, v)| (k.to_owned(), v))
-            .collect(),
-    )
-}
-
-fn node(k: &str, a: Value) -> Value {
-    obj(vec![("kind", Value::Str(k.into())), ("args", a)])
+        })
+    })
 }
 
 /// The result id of `inst` when it is a single-object sacrifice, optional single-card

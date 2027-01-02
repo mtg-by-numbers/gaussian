@@ -10,7 +10,7 @@
 //! The abilities below are also the card's own (CR 702.165d), lowered by the
 //! card's own ability list.
 
-use super::{Refusal, args, field, kind};
+use super::{Refusal, field, kind, presented};
 use crate::json::{Value, parse};
 use gx_ir::ability::Ability;
 use gx_ir::change::Change;
@@ -56,10 +56,7 @@ fn changes(a: &Value) -> Result<Vec<Change>, Refusal> {
 
 /// The one change of any other ability.
 fn change(a: &Value) -> Result<Change, Refusal> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = field(args(a), "ability");
-    }
+    let a = presented(a);
     match kind(a) {
         Some("Keyword") => match super::ability::ability(a)? {
             Ability::Keyword(k) => super::statics::grantable(k).map(Change::GrantKeyword),

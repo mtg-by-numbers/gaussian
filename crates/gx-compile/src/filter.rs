@@ -266,6 +266,7 @@ fn prop_atom(p: Prop) -> Result<u8, Refusal> {
         Prop::ManaValue => atom::MANA_VALUE,
         // No filter atom reads a colour count (CR 105.2): a routine `GET` does.
         Prop::ColorCount => return Err("engine:colour count filter".into()),
+        Prop::StationPower => return Err("engine:station power filter".into()),
     })
 }
 
@@ -666,18 +667,22 @@ fn same_object_lit(
         ObjRef::EventDestination if site == Site::TriggerTarget => {
             Lit::Atom(atom::EVENT_OBJECT, op, atom::BECAME)
         }
-        // CR 608.2c, 400.7: the object an earlier instruction moved, in its routine register.
-        ObjRef::Moved(_) if site == Site::Routine => {
+        // CR 608.2c, 400.7, 113.10: the object an earlier instruction moved, or the giver
+        // named in a given trigger's body, in its routine register.
+        ObjRef::Moved(_) | ObjRef::GrantingObject if site == Site::Routine => {
             let Some((_, r)) = held.filter(|(h, _)| *h == o) else {
                 return Err("engine:filter same object atom".into());
+            };
+            let of = if o == ObjRef::GrantingObject && crate::toggle::on("giver-body-is-the-source")
+            {
+                pf::host_ref::of::SOURCE
+            } else {
+                pf::host_ref::of::REGISTER + r
             };
             Lit::Atom(
                 atom::HOST_REF,
                 op,
-                pf::host_ref::shares(
-                    pf::host_ref::share::IDENTITY,
-                    pf::host_ref::of::REGISTER + r,
-                ),
+                pf::host_ref::shares(pf::host_ref::share::IDENTITY, of),
             )
         }
         _ => return Err("engine:filter same object atom".into()),

@@ -17,7 +17,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     let Effect::ChoosePermanent(player, set) = e else {
         return Ok(());
     };
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:choose one in a mana ability".into());
     }
     if t.batched {

@@ -9,7 +9,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
-use super::super::{Refusal, args, cda, each_object, effects, kind, shape};
+use super::super::{Refusal, any_node, args, cda, each_object, effects, kind, shape};
 use super::pump as numbers;
 use crate::json::Value;
 use gx_ir::arith::Expr;
@@ -67,14 +67,11 @@ fn bind_host(v: &mut Value, own: u8) {
 
 /// Whether `v` holds the bare `ObjectRef::Affected` or an [`own_property`].
 fn names_it(v: &Value, attached: bool) -> bool {
-    own_property(v, attached)
-        || attached && shares_with_host(v)
-        || each_object::is_affected_ref(v)
-        || match v {
-            Value::Arr(xs) => xs.iter().any(|x| names_it(x, attached)),
-            Value::Obj(pairs) => pairs.iter().any(|(_, x)| names_it(x, attached)),
-            _ => false,
-        }
+    any_node(v, &|v| {
+        own_property(v, attached)
+            || attached && shares_with_host(v)
+            || each_object::is_affected_ref(v)
+    })
 }
 
 /// `v` with each bare `ObjectRef::Affected` made binding `k`, and the object of each

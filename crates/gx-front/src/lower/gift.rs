@@ -13,7 +13,7 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::ability::{announcement, instructions};
-use super::{Refusal, args, field, kind, shape};
+use super::{Refusal, args, field, kind, presented, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, PlayerDeed, TriggerEvent};
 use gx_ir::effect::{Body, Effect, KeywordAct, Target, TargetBase, TargetKind};
@@ -24,10 +24,7 @@ use gx_ir::keyword::Keyword;
 /// The abilities a printed gift `a` lowers to, or `None` when `a` (through
 /// its presentation wrapper) is not a `Gift`.
 pub fn abilities(a: &Value, one_shot: bool) -> Option<Result<Vec<Ability>, Refusal>> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = field(args(a), "ability");
-    }
+    let a = presented(a);
     (kind(a) == Some("Gift")).then(|| lower(args(a), one_shot))
 }
 

@@ -211,7 +211,7 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
         counted_sacrifice(x, &given, c, t)?;
         return Ok(true);
     }
-    if let Some(o) = offer(x).filter(|_| !t.batched && c.adds.is_empty()) {
+    if let Some(o) = offer(x).filter(|_| !t.batched && !c.in_mana_ability()) {
         offered(x, &o, c, t)?;
         return Ok(true);
     }
@@ -226,13 +226,14 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
         && let Discard::AllBut { player, keep } = &**d
         && *player == PlayerRef::Bound(x.binding)
         && !t.batched
-        && c.adds.is_empty()
+        && !c.in_mana_ability()
     {
         all_but(x, keep, c, t)?;
         return Ok(true);
     }
     if let Some((e, only)) = sole(&x.body)
-        && let Some(n) = counted_discard(e, x.binding).filter(|_| !t.batched && c.adds.is_empty())
+        && let Some(n) =
+            counted_discard(e, x.binding).filter(|_| !t.batched && !c.in_mana_ability())
     {
         discard_counted(x, n, only, c, t)?;
         return Ok(true);
@@ -975,7 +976,7 @@ fn offered_counters(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<b
     else {
         return Ok(false);
     };
-    if t.batched || !c.adds.is_empty() || *who != bound || *p != bound || *k != bound {
+    if t.batched || c.in_mana_ability() || *who != bound || *p != bound || *k != bound {
         return Ok(false);
     }
     let code = super::super::seats::code(x.seats);

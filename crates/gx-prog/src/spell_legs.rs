@@ -96,6 +96,15 @@ pub const BECAME: u8 = 0x20;
 /// On an activated ability each such leg writes one bit of X, the first the
 /// lowest, by the leg's own filter.
 pub const MATCHES: u8 = 0x10;
+/// A property a [`RECORD_PAID`] leg writes shares its byte with the codes above, so it meets none.
+const _: () = {
+    use crate::filter::prop::{ATTACKED, MANA_VALUE, POWER, STATION_POWER, TOUGHNESS};
+    let mut paid: &[u8] = &[POWER, TOUGHNESS, MANA_VALUE, ATTACKED, STATION_POWER];
+    while let [p, rest @ ..] = paid {
+        assert!(*p & (SECOND | OBJECT) == 0 && *p != BECAME && *p != MATCHES);
+        paid = rest;
+    }
+};
 /// Never paid: activate only if some permanent passing the filter (the
 /// controller read from the filter against the activator) has a mana ability
 /// that could add mana of type `n` (a `mana` type nibble, W U B R G C = 0..5),

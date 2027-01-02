@@ -290,7 +290,7 @@ numbers. It is 0, and not written, where the seed is named (`--seed`) and in old
 | `Attach`, `DeclareAttacker`, `DeclareBlocker`, `MarkDamage`, `DamageDealt`, `PushAbility` | `attach`, `attack`, `block`, `mark_damage`, `damage`, `ability` | `obj`, `with`, and `n` and `combat` for damage |
 | `GainLife`, `LoseLife`, `AddMana`, `SpendMana`, `AddCounters`, `RemoveCounters`, `StepBegin` | their names | `seat` or `obj`, `n` |
 | `Shuffle`, `EmptyPool`, `TurnBegin`, `PriorityTo` | their names | `seat` only: a shuffle's new order stays home |
-| `PopStack`, `SetFace`, `Chance`, `SeatLeaves`, `GameOver` | `resolve`, `set_face`, `chance`, `seat_leaves`, `game_over` | `obj` and `cause`; a chance's `bound`, `value` and purpose; a seat mask |
+| `PopStack`, `SetFace`, `Chance`, `SeatLeaves`, `GameOver` | `resolve`, `set_face`, `chance`, `seat_leaves`, `game_over` | `obj` and `cause`; a chance's `bound`, purpose and, but for a draw that orders hidden cards (purpose 6, it would tell their order), `value`; a seat mask |
 | `LinkSet` of a secret choice, as it is revealed (CR 101.4) | `chose`, one for each answer | `seat`, `obj` (what asked), `n` (a number; a word by its place from 1; a player by the bit of the seat); before the reveal nothing is sent |
 | every other kind | not sent | none |
 
@@ -744,7 +744,7 @@ its work changes engine state (sites above under "Read-sets, costs and allocatio
 <!-- /gen:answer_chart -->
 
 <!-- gen:answer -->
-An estimate from two measured rows: `real_game` (11,586 instructions per posed decision of a real game, the policy reading the legal list included) and `fork` (50,869 per copy of the store and `derived`, which the per-answer snapshot is), both Callgrind at four seats on the release profile (fat link-time optimisation, 1 codegen unit), measured at `3dbe90d5e2` ([results](../bench/methods.md#bench-results)). Callgrind counts every copied word, so the copy is overstated against wall time; JSON writing is not measured. Even so, the all-or-none copy costs more than the decision it protects; an undo mark is the engine's own way to take back an attempt (`search_mark`: 15,723 per action tried, apply included) and is the obvious replacement.
+An estimate from two measured rows: `real_game` (12,098 instructions per posed decision of a real game, the policy reading the legal list included) and `fork` (50,932 per copy of the store and `derived`, which the per-answer snapshot is), both Callgrind at four seats on the release profile (fat link-time optimisation, 1 codegen unit), measured at `42d22051f3` ([results](../bench/methods.md#bench-results)). Callgrind counts every copied word, so the copy is overstated against wall time; JSON writing is not measured. Even so, the all-or-none copy costs more than the decision it protects; an undo mark is the engine's own way to take back an attempt (`search_mark`: 15,723 per action tried, apply included) and is the obvious replacement.
 <!-- /gen:answer -->
 
 **Limits of the reference.** Four seats only (`Session` is typed to `store::n4`; `n8` exists in
@@ -795,5 +795,5 @@ The host protocols have not been compared.
 
 ---
 
-*Provenance.* Measured at `3dbe90d5e2` on 2026-12-24 08:18 UTC, release profile (fat link-time optimisation, 1 codegen unit), binary SHA-256 `9bac1b8cc932c13b`. Counters and tools: Callgrind from valgrind-3.26.0; the hardware counter from perf version 7.0.14; rustc 1.98.0 (88d9e12ae 2026-08-18); C library glibc 2.43; hardware-counter host x86_64 cpu family 26, model 68, stepping 0, kernel 7.0.0-44-generic, 1-minute load 18.9 to 18.2 on 32 cores. Reference engines: gorge and dirac at gorge `28d54c578e`; their numbers are not reproducible from this repository unless a row says so. Every number on this page with its source file, row and counter: [`bench-manifest.json`](spec/bench-manifest.json). Re-make it: `python3 tools/bench/article_charts.py`.
+*Provenance.* Measured at `42d22051f3` on 2027-01-02 02:14 UTC, release profile (fat link-time optimisation, 1 codegen unit), binary SHA-256 `93462e521ad0f4b5`. Counters and tools: Callgrind from valgrind-3.26.0; the hardware counter from perf version 7.0.14; rustc 1.98.0 (88d9e12ae 2026-08-18); C library glibc 2.43; hardware-counter host x86_64 cpu family 26, model 68, stepping 0, kernel 7.0.0-44-generic, 1-minute load 18.9 to 18.2 on 32 cores. Reference engines: gorge and dirac at gorge `28d54c578e`; their numbers are not reproducible from this repository unless a row says so. Every number on this page with its source file, row and counter: [`bench-manifest.json`](spec/bench-manifest.json). Re-make it: `python3 tools/bench/article_charts.py`.
 <!-- /gen:provenance -->

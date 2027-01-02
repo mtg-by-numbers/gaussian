@@ -8,7 +8,7 @@
 //! Design: [15-everything-in.md](../../../../docs/hld/15-everything-in.md), the Stickers row.
 
 use super::statics::check_keys;
-use super::{Refusal, args, kind, shape};
+use super::{Refusal, any_node, args, kind, replace_nodes, shape};
 use crate::census::Schema;
 use crate::json::Value;
 use crate::ogram::FaceRec;
@@ -338,28 +338,21 @@ pub(super) fn put_by(ins: &[Value], j: usize, r: i64) -> bool {
 
 /// `v` with the vowels of "that sticker" as [`VOWELS`] of the one that result `r` put.
 pub(super) fn named(v: &Value, r: i64) -> Value {
-    if vowels(v) {
-        crate::fields::read(v);
-        return node(VOWELS, Value::Int(r));
-    }
-    match v {
-        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), named(x, r))).collect()),
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| named(x, r)).collect()),
-        _ => v.clone(),
-    }
+    replace_nodes(v, &mut |v| {
+        if vowels(v) {
+            crate::fields::read(v);
+            return Some(node(VOWELS, Value::Int(r)));
+        }
+        None
+    })
 }
 
 /// Whether `v` reads the vowels of the sticker that result `r` put, also as what the trigger that waits for the put
 /// takes along (`lanes::m1_t12`).
 fn reads(v: &Value, r: i64) -> bool {
-    match v {
-        Value::Obj(m) => {
-            matches!(kind(v), Some(VOWELS | "Performed")) && args(v).int() == Some(r)
-                || m.iter().any(|(_, x)| reads(x, r))
-        }
-        Value::Arr(xs) => xs.iter().any(|x| reads(x, r)),
-        _ => false,
-    }
+    any_node(v, &|v| {
+        matches!(kind(v), Some(VOWELS | "Performed")) && args(v).int() == Some(r)
+    })
 }
 
 /// The put of a sticker at `ins[at]` whose vowels a later instruction reads: they are counted as it is put.

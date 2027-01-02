@@ -30,7 +30,7 @@ use crate::json::Value;
 use crate::lower::ability::{destination, trigger_has_lead};
 use crate::lower::results;
 use crate::lower::filter::set;
-use crate::lower::{Refusal, args, field, kind, null, shape};
+use crate::lower::{Refusal, any_node, args, effect_op, empty, field, kind, null, obj, shape};
 use gx_ir::ability::Ability;
 use gx_ir::discard::Discard;
 use gx_ir::effect::Effect;
@@ -51,19 +51,6 @@ const CHOOSE_ACT: &str = "M1pChooseAct";
 const EFFECT: &str = "effect";
 /// Highest finite "up to" count `CHOOSE_OBJS` takes (`255` is `AnyNumber`).
 const MAX_UPTO: i64 = 254;
-
-fn empty(v: Option<&Value>) -> bool {
-    v.is_none_or(|x| matches!(x, Value::Null) || x.arr().is_some_and(<[Value]>::is_empty))
-}
-
-fn effect_op(inst: &Value) -> Option<(Option<i64>, &str, &Value)> {
-    if kind(inst) != Some("Effect") {
-        return None;
-    }
-    let a = args(inst);
-    let op = field(a, "operation");
-    Some((a.get("result").and_then(Value::int), kind(op)?, args(op)))
-}
 
 fn controller(v: &Value) -> bool {
     match kind(v) {
@@ -111,17 +98,6 @@ fn is_untapped(f: &Value) -> bool {
     match kind(f) {
         Some("Not") => kind(args(f)) == Some("Tapped"),
         Some("AllOf") => args(f).arr().is_some_and(|xs| xs.iter().any(is_untapped)),
-        _ => false,
-    }
-}
-
-fn any_node(v: &Value, pred: &dyn Fn(&Value) -> bool) -> bool {
-    if pred(v) {
-        return true;
-    }
-    match v {
-        Value::Obj(m) => m.iter().any(|(_, x)| any_node(x, pred)),
-        Value::Arr(xs) => xs.iter().any(|x| any_node(x, pred)),
         _ => false,
     }
 }
@@ -330,10 +306,6 @@ fn synth(op_kind: &str, op_args: Value, result: i64) -> Value {
             ]),
         ),
     ])
-}
-
-fn obj(pairs: Vec<(&str, Value)>) -> Value {
-    Value::Obj(pairs.into_iter().map(|(k, v)| (k.into(), v)).collect())
 }
 
 fn mark(v: &Value, r: i64, idx: i64, exile_return: bool) -> Value {

@@ -11,6 +11,7 @@
 
 use super::super::{Refusal, null};
 use crate::json::Value;
+use crate::lower::presented;
 use crate::toggle;
 use gx_ir::ability::Ability;
 use gx_ir::arith::{Expr, History};
@@ -32,10 +33,7 @@ pub(crate) fn prowl(a: &Value, subtypes: &[String]) -> Option<Result<Ability, Re
     use crate::lower::{args, kind};
     use gx_ir::arith::WatchEdge;
     use gx_ir::filter::Filter;
-    let mut node = a;
-    while kind(node) == Some("WithPresentation") {
-        node = args(node).get("ability")?;
-    }
+    let node = presented(a);
     if kind(node) != Some("Mechanic") {
         return None;
     }

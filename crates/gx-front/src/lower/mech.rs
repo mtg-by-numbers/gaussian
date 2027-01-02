@@ -734,7 +734,7 @@ fn station(x: &Value) -> Option<Ability> {
                     Num::Fixed(1)
                 } else {
                     Num::Expr(Box::new(gx_ir::arith::Expr::Of(
-                        Prop::Power,
+                        Prop::StationPower,
                         ObjRef::Paid(0),
                     )))
                 },

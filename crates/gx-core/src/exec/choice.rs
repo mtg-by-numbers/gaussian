@@ -42,14 +42,19 @@ use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
 
 pub(crate) mod counter_kind;
 mod library;
+pub(crate) use library::posed_choice;
+pub(crate) use library::posed_filter;
 pub(in crate::exec) use library::posed_instr;
-pub(crate) use library::posed_source;
 mod barred;
 mod forbidden;
 pub(crate) use forbidden::own_pick_later;
 mod gone;
 mod name;
 mod objs;
+pub(crate) use objs::{
+    Pose, hand_bounds, mixed_bounds, mixed_flag, mixed_owner_mode, obj_bounds, pose_mixed,
+    pose_object,
+};
 pub mod option;
 mod random;
 mod random_among;
@@ -199,13 +204,13 @@ impl Exec<'_> {
         // CR 608.2d, 609.3). `max == 0` clears `reg` and skips without
         // suspending.
         if from_hand {
-            let (seat_raw, min, max, mode) = choose_hand::unpack(s);
+            let (seat_raw, _, max, _) = choose_hand::unpack(s);
             let seat = Self::seat(g, u32::from(seat_raw), pc, op)?;
             if max == 0 {
                 self.clear_set::<J, L, G>(g, d, log, reg, pc)?;
                 return Ok(());
             }
-            let min = min.min(max);
+            let (min, max, mode) = objs::hand_bounds(s);
             // CR 700.3, 608.2d: a pile, or a pick, is of the register's objects,
             // in any zone; the pick replaces the register (`choose/set.rs`).
             if mode == choose_hand::PILE || mode == choose_hand::AMONG {
@@ -244,10 +249,7 @@ impl Exec<'_> {
         // `DONE` offered immediately so the chooser may decline: CR 608.2d).
         // A chooser with fewer candidates than `min` picks all it can
         // (CR 701.21a, 101.3, 101.4).
-        let word = (s >> 8) as u8;
-        let upto = word & 0x80 != 0;
-        let n = (word & 0x7F).max(1);
-        let min = if upto { 0 } else { n };
+        let (min, max) = objs::obj_bounds(s);
         let s = one_seat(s & 0xFF);
         // `ALL_SEATS`: every live seat chooses, the active seat
         // first (CR 101.4); else the one seat named.
@@ -271,7 +273,7 @@ impl Exec<'_> {
             kind: kind::OBJECT | if all { APNAP } else { 0 },
             seat,
             min,
-            max: n,
+            max,
             reg,
         })
     }

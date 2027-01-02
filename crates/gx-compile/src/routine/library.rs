@@ -77,7 +77,7 @@ fn guards(
     if t.found_live {
         return Err("engine:two searches".into());
     }
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:search in a mana ability".into());
     }
     Ok(())
@@ -466,6 +466,9 @@ fn put_set_battlefield(
             };
             t.this_way.note_became(i, held);
         }
+        // CR 701.24a, 708.6: the cards of a shuffled pile arrive in a random order.
+        t.this_way.random = t.this_way.piles.contains(&usize::from(k));
+        c.unordered = c.unordered.saturating_sub(u8::from(t.this_way.random));
         super::mill_this_way::each_moved_ops(k, f, !t.batched, c, t, |o, lines| {
             if let Some(r) = pin {
                 lines.push(format!("LOAD r{r}, {o}"));
@@ -479,6 +482,9 @@ fn put_set_battlefield(
                 lines.push(format!("LOAD r{i}, {o}"));
             }
         })?;
+        if core::mem::take(&mut t.this_way.random) {
+            return Err("compile:shuffled pile".into());
+        }
         c.regs = c.regs.max(t.next);
         t.next = mark;
         return Ok(());
@@ -534,7 +540,7 @@ fn put_attacking(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
         return Err("engine:put attacking shape".into());
     };
     let tapped = *tapped;
-    if !c.adds.is_empty() || t.batched {
+    if c.in_mana_ability() || t.batched {
         return Err("engine:put attacking in a mana ability or batch".into());
     }
     let set_reg = if t.lines.last().map(String::as_str) == Some("COLLECT_NEXT s0") {
@@ -599,7 +605,7 @@ fn exile_top(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:exile top in a mana ability".into());
     }
     if t.batched {
@@ -941,7 +947,7 @@ fn look(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let name = op.to_lowercase();
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err(format!("engine:{name} in a mana ability"));
     }
     if searched(t) {

@@ -91,7 +91,7 @@ pub(super) fn line(x: &Discard, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
             reveal,
         } => return chosen_from_hand(*chooser, *from, filter, *count, *reveal, c, t),
     };
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:discard in a mana ability".into());
     }
     // CR 608.2c: a later instruction reads the cards discarded this way.
@@ -143,7 +143,7 @@ fn chosen_from_hand(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:discard in a mana ability".into());
     }
     if t.batched {

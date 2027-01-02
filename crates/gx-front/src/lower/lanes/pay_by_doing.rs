@@ -75,7 +75,7 @@ use crate::json::Value;
 use super::m1_thisway::{EFFECT, with};
 use crate::lower::results::mover;
 use crate::lower::ability::instructions;
-use crate::lower::{Refusal, args, field, kind, shape};
+use crate::lower::{Refusal, args, field, holds, is_you, kind, one_you, shape};
 use gx_ir::effect::Effect;
 
 /// This lane's hooks: none (`pair` is called from `ability::instructions`).
@@ -107,15 +107,6 @@ const OBJECTS: &[&str] = &["Selected", "Observed", "Recorded", "EventSubject"];
 /// (damage, continuous effects, token copies; CR 603.2, 608.2h).
 const OBJECTS_NO_EV: &[&str] = &["Selected", "Observed", "Recorded"];
 
-/// Whether `v` holds a node of kind `k` anywhere.
-pub(in crate::lower) fn holds(v: &Value, k: &str) -> bool {
-    match v {
-        Value::Arr(xs) => xs.iter().any(|x| holds(x, k)),
-        Value::Obj(m) => kind(v) == Some(k) || m.iter().any(|(_, x)| holds(x, k)),
-        _ => false,
-    }
-}
-
 /// An object node from its members.
 fn o(members: Vec<(&str, Value)>) -> Value {
     Value::Obj(members.into_iter().map(|(k, v)| (k.into(), v)).collect())
@@ -129,15 +120,6 @@ fn node(k: &str, a: Value) -> Value {
 
 pub(in crate::lower) fn instrs(b: &Value) -> &[Value] {
     field(b, "instructions").arr().unwrap_or(&[])
-}
-
-pub(super) fn is_you(v: &Value) -> bool {
-    kind(v) == Some("AbilityController")
-}
-
-/// Whether `v` is the one player, the ability's controller.
-fn one_you(v: &Value) -> bool {
-    kind(v) == Some("One") && is_you(args(v))
 }
 
 /// What the lane read: the action's instructions, what follows "if you do" and

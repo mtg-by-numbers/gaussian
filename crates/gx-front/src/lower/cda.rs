@@ -34,7 +34,7 @@ mod edits;
 pub(super) use edits::adds_for_becomes;
 
 use super::filter::{card_type, colour, number, subtype};
-use super::{Refusal, args, kind, shape, statics};
+use super::{Refusal, args, kind, presented, shape, statics};
 use crate::json::Value;
 use crate::ogram::FaceRec;
 use gx_ir::ability::Ability;
@@ -730,14 +730,6 @@ impl Sized {
     }
 }
 
-/// Strips `WithPresentation` wrappers from an ability node (CR 207.2c).
-fn unwrap_pres(mut a: &Value) -> &Value {
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability").unwrap_or(&Value::Null);
-    }
-    a
-}
-
 /// Which size one of the face's characteristic-defining statics (CR 604.3)
 /// sets, so a printed `*` is a counted base (CR 208.2a, 604.3a): both sides,
 /// the shape [`size_count`] takes, or power alone.
@@ -748,7 +740,7 @@ pub(super) fn cda_size(f: &FaceRec) -> Sized {
         .and_then(Value::arr)
         .unwrap_or(&[])
         .iter()
-        .map(unwrap_pres)
+        .map(presented)
         .filter(|a| kind(a) == Some("Static"))
         .map(args)
         .filter(|s| statics::variant(s) == "CharacteristicDefining");

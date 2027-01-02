@@ -47,7 +47,7 @@ pub(super) mod when;
 mod xcost;
 
 use super::filter::colour;
-use super::{Refusal, args, kind, shape};
+use super::{Refusal, args, kind, presented, shape};
 use crate::json::Value;
 use amount::mana_of;
 use gx_ir::ability::Ability;
@@ -586,10 +586,7 @@ fn flash_for(v: &Value) -> Result<Casting, Refusal> {
 /// the cost, the reduction, and whether it is paid once or not, as evidence is (CR 701.59c), rather than any number
 /// of times.
 fn paid_less(a: &Value) -> Option<(&Value, &Value, bool)> {
-    let mut a = a;
-    while kind(a) == Some("WithPresentation") {
-        a = args(a).get("ability")?;
-    }
+    let a = presented(a);
     if kind(a) != Some("Casting") {
         return None;
     }

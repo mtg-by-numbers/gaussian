@@ -21,7 +21,7 @@
 
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::{constant, shape};
+use crate::lower::{any_node, constant, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::TargetForm;
 use gx_ir::value::Value as Num;
@@ -162,28 +162,19 @@ fn set(v: &mut Value, k: &str, x: Value) {
 
 /// Whether `v` names any `DistributedShare` node.
 fn has_share(v: &Value) -> bool {
-    match v {
-        Value::Arr(xs) => xs.iter().any(has_share),
-        Value::Obj(m) => {
-            v.get("kind").and_then(Value::str) == Some("DistributedShare")
-                || m.iter().any(|(_, x)| has_share(x))
-        }
-        _ => false,
-    }
+    any_node(v, &|v| {
+        v.get("kind").and_then(Value::str) == Some("DistributedShare")
+    })
 }
 
 /// Whether `v` names any target or share node (`Targets`, `Target`, `DistributedShare`).
 pub(super) fn names_target_or_share(v: &Value) -> bool {
-    match v {
-        Value::Arr(xs) => xs.iter().any(names_target_or_share),
-        Value::Obj(m) => {
-            matches!(
-                v.get("kind").and_then(Value::str),
-                Some("Targets" | "Target" | "DistributedShare")
-            ) || m.iter().any(|(_, x)| names_target_or_share(x))
-        }
-        _ => false,
-    }
+    any_node(v, &|v| {
+        matches!(
+            v.get("kind").and_then(Value::str),
+            Some("Targets" | "Target" | "DistributedShare")
+        )
+    })
 }
 
 /// Expands divided instructions `div` once per target `0..max`, retargeting slot 0 and share 0.

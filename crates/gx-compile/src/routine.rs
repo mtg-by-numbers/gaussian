@@ -163,6 +163,26 @@ pub(super) use value::player;
 
 pub mod counter;
 
+/// The routine code of a token creation's rider row (CR 614.1a, 111.1):
+/// `REPEAT` with the mode bits [`gx_prog::repl::routine::TOKEN_PLUS`] or
+/// [`gx_prog::repl::routine::TOKEN_SWAP`] and the next rider index.
+pub(crate) fn token_rider_code(instead: bool, that_many: bool, rider: u16) -> u16 {
+    use gx_prog::repl::routine::{REPEAT, TOKEN_PLUS, TOKEN_SWAP, TOKEN_THAT_MANY, code};
+    // Wrong compile (scenario mutant, CR 614.1a): the rider is left out of
+    // the compiled routine, so the creation repeats once and adds no token.
+    if crate::toggle::on("instead-token-rider-omitted") {
+        return code(REPEAT, 0);
+    }
+    let mode = if instead {
+        TOKEN_SWAP
+    } else if that_many {
+        TOKEN_PLUS | TOKEN_THAT_MANY
+    } else {
+        TOKEN_PLUS
+    };
+    code(REPEAT, mode | rider)
+}
+
 /// A compiled routine: its ops (`RET` last), the mana it adds (one constant
 /// `kI` per entry: type WUBRG C as 0 to 5, amount), the filter words after
 /// them, and what the 605.1a bit reads.
@@ -175,6 +195,9 @@ pub struct Compiled {
     pub asks: Option<(u16, u16)>,
     /// One `ADD_MANA` constant per entry: (mana type, amount).
     pub adds: Vec<(u8, u8)>,
+    /// False for an activated ability that is no mana ability (CR 605.1a), whatever it adds; true for
+    /// every other body, whose `adds` alone decide. The guards ask [`Compiled::in_mana_ability`].
+    pub mana_ability: bool,
     /// Constant words after the mana words: the encoded filters
     /// (`gx_prog::filter::Filter::encode`) its `filter` operands name.
     pub words: Vec<u32>,
@@ -188,6 +211,8 @@ pub struct Compiled {
     pub targets: u8,
     /// Scalar registers it uses: targets, then loop and value registers.
     pub regs: u8,
+    /// Shuffled piles it exiles that nothing has yet put in a random order (CR 701.24a): 0 in a routine that compiles.
+    pub(super) unordered: u8,
     /// It reads the resolving batch trigger's event group (`ObjSet::EventGroup`).
     pub reads_group: bool,
     /// It reads the triggering event's player (`PlayerRef::EventSubject`,
@@ -233,6 +258,11 @@ pub struct Compiled {
 }
 
 impl Compiled {
+    /// Whether the body adds mana in a mana ability (CR 605.1a), as far as it is compiled.
+    pub const fn in_mana_ability(&self) -> bool {
+        self.mana_ability && !self.adds.is_empty()
+    }
+
     /// Appends one created body-shield definition and returns the `0..=0x7F`
     /// form index the `SHIELD` op writes into `source_filter` (07-shield.toml).
     pub(crate) fn push_shield(&mut self, def: crate::replace::ReplDef) -> Result<u8, Refusal> {
@@ -753,6 +783,8 @@ pub(crate) struct Kind<'a> {
     spell: bool,
     /// An activated ability's own, whose uses its cost can count ([`compile_activated`]).
     activated: bool,
+    /// The ability is a mana ability (CR 605.1a).
+    mana: bool,
     /// Compiled with a register of its own for each result ([`compile_tried`]).
     apart: bool,
     /// Lowered again with more registers than the engine has ([`fit`]).
@@ -798,6 +830,7 @@ pub fn compile_activated(
     let numbers = changes(cost)?;
     let kind = Kind {
         activated: true,
+        mana: mana::is_mana_ability(b, cost),
         numbers: &numbers,
         ..Kind::default()
     };
@@ -846,6 +879,7 @@ pub fn compile_paid_object(
         Kind {
             paid_object: Some(Zone::Battlefield),
             activated: true,
+            mana: mana::is_mana_ability(b, cost),
             numbers: &numbers,
             ..Kind::default()
         },
@@ -1040,6 +1074,16 @@ fn filter_at_base(l: String, base: usize) -> Result<String, Refusal> {
     Ok(format!("{}{}{}", &l[..at], base + off, &l[end..]))
 }
 
+/// A fresh routine for `b`: the target count it uses, and who answers the 605.1a
+/// mana question.
+fn fresh(b: &Body, kind: Kind<'_>) -> Compiled {
+    Compiled {
+        targets: targets::used(b),
+        mana_ability: !kind.activated || kind.mana,
+        ..Compiled::default()
+    }
+}
+
 /// One compile of the body; `regs`: the registers a body done again empties as a pass begins, as
 /// [`Compiled::regs`] has them.
 fn compile_pass(
@@ -1048,10 +1092,7 @@ fn compile_pass(
     (trigger, became, kind): (bool, Zone, Kind<'_>),
     (plan, regs): (Option<&word::Plan>, u8),
 ) -> Result<Compiled, Refusal> {
-    let mut c = Compiled {
-        targets: targets::used(b),
-        ..Compiled::default()
-    };
+    let mut c = fresh(b, kind);
     let base = plan.map_or(c.targets.max(b.targets.len().min(8) as u8), |p| p.base);
     let mut t = new_text(b, st, base, (trigger, became, kind), plan);
     // CR 608.2h: a target read after it moves keeps its original reference (its LKI).

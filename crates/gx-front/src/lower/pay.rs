@@ -27,7 +27,7 @@ mod counted;
 pub(super) mod moved;
 pub(super) mod number;
 
-use super::{Refusal, args, field, kind, shape};
+use super::{Refusal, args, field, holds, kind, node, shape};
 use crate::json::Value;
 use gx_ir::change::Change;
 use gx_ir::continuous::Continuous;
@@ -237,7 +237,7 @@ fn act_effects(x: &Act<'_>, done: &[Value], seen: bool) -> Result<Vec<Effect>, R
 /// The pair at `at`, when its payment is one act no cost part is read for.
 fn act_of(ins: &[Value], at: usize) -> Option<Act<'_>> {
     use super::lanes::m1p_implied::UNREAD;
-    use super::lanes::pay_by_doing::{holds, instrs};
+    use super::lanes::pay_by_doing::instrs;
     let (paid, iff) = (ins.get(at)?, ins.get(at + 1)?);
     let op = field(args(paid), "operation");
     if kind(paid) != Some("Effect") || kind(iff) != Some("If") || kind(op) != Some("PayCost") {
@@ -310,10 +310,6 @@ fn act_of(ins: &[Value], at: usize) -> Option<Act<'_>> {
 
 fn object(members: Vec<(&str, Value)>) -> Value {
     Value::Obj(members.into_iter().map(|(k, v)| (k.into(), v)).collect())
-}
-
-fn node(k: &str, a: Value) -> Value {
-    object(vec![("kind", Value::Str(k.into())), ("args", a)])
 }
 
 fn step(k: &str, a: Value, r: i64) -> Value {

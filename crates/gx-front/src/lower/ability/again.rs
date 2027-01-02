@@ -15,7 +15,7 @@
 use super::{Ability, Effect, Refusal, Value, args, field, kind, number, shape};
 use crate::fields;
 use crate::lower::lanes::m1_thisway::with;
-use crate::lower::total_word::node;
+use crate::lower::{any_node, node, replace_nodes};
 
 /// An ability whose body is one process, lowered from a copy whose body is the instructions of the
 /// process, each `RepeatProcess` with its number; `None` for every other ability.
@@ -67,46 +67,31 @@ pub(super) fn effect(a: &Value) -> Result<Effect, Refusal> {
 }
 
 fn counted(v: &Value, times: &Value) -> Value {
-    match v {
-        _ if kind(v) == Some("RepeatProcess") => node(
-            "RepeatProcess",
-            with(&Value::Obj(Vec::new()), "times", times.clone()),
-        ),
-        Value::Obj(m) => Value::Obj(
-            m.iter()
-                .map(|(k, x)| (k.clone(), counted(x, times)))
-                .collect(),
-        ),
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| counted(x, times)).collect()),
-        _ => v.clone(),
-    }
-}
-
-/// Whether some part of `v`, or `v` itself, passes `test`.
-fn has(v: &Value, test: &dyn Fn(&Value) -> bool) -> bool {
-    test(v)
-        || match v {
-            Value::Obj(m) => m.iter().any(|(_, x)| has(x, test)),
-            Value::Arr(xs) => xs.iter().any(|x| has(x, test)),
-            _ => false,
-        }
+    replace_nodes(v, &mut |v| {
+        (kind(v) == Some("RepeatProcess")).then(|| {
+            node(
+                "RepeatProcess",
+                with(&Value::Obj(Vec::new()), "times", times.clone()),
+            )
+        })
+    })
 }
 
 /// Whether the process goes on in `v` only as a cost is paid, or is not.
 fn paid_for(v: &Value) -> bool {
-    has(v, &|v| {
+    any_node(v, &|v| {
         kind(v) == Some("If")
-            && has(field(args(v), "condition"), &|c| {
+            && any_node(field(args(v), "condition"), &|c| {
                 kind(c) == Some("PaymentChosen")
             })
-            && has(v, &|x| kind(x) == Some("RepeatProcess"))
+            && any_node(v, &|x| kind(x) == Some("RepeatProcess"))
     })
 }
 
 /// Whether `v` moves an object the ability targets.
 fn moves_target(v: &Value) -> bool {
-    has(v, &|v| {
+    any_node(v, &|v| {
         matches!(kind(v), Some("Move" | "Destroy" | "Sacrifice"))
-            && has(field(args(v), "objects"), &|o| kind(o) == Some("Target"))
+            && any_node(field(args(v), "objects"), &|o| kind(o) == Some("Target"))
     })
 }

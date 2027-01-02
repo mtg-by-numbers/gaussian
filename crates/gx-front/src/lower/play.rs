@@ -18,7 +18,7 @@
 
 use super::filter::and;
 use super::lanes::m1_thisway::with;
-use super::{Refusal, args, field, kind, null, shape};
+use super::{Refusal, any_node, args, field, kind, null, replace_nodes, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Effect, GrantPrice, KEPT, Pick, Share};
@@ -539,37 +539,25 @@ fn exile_joined(ins: &[Value], j: usize) -> Option<Vec<Value>> {
     Some(out)
 }
 
-/// Whether `is` holds for `v` or a node in it.
-fn any_node(v: &Value, is: &dyn Fn(&Value) -> bool) -> bool {
-    is(v)
-        || match v {
-            Value::Obj(m) => m.iter().any(|(_, x)| any_node(x, is)),
-            Value::Arr(xs) => xs.iter().any(|x| any_node(x, is)),
-            _ => false,
-        }
-}
-
 /// `v` with each cast of the copies of result `n` made a cast over the cards of the `CopyCards`
 /// arguments `copy`; `hits` counts them.
 fn cast_of(v: &Value, n: i64, copy: &Value, hits: &mut usize) -> Value {
-    if kind(v) == Some("PlayCards") {
-        let cards = field(args(v), "cards");
-        if kind(cards) == Some("Copies") && args(cards).int() == Some(n) {
-            *hits += 1;
-            crate::fields::read(cards);
-            let over = with(args(v), "cards", field(copy, "objects").clone());
-            return with(v, "args", with(&over, COPIES, field(copy, "times").clone()));
+    replace_nodes(v, &mut |v| {
+        if kind(v) == Some("PlayCards") {
+            let cards = field(args(v), "cards");
+            if kind(cards) == Some("Copies") && args(cards).int() == Some(n) {
+                *hits += 1;
+                crate::fields::read(cards);
+                let over = with(args(v), "cards", field(copy, "objects").clone());
+                return Some(with(
+                    v,
+                    "args",
+                    with(&over, COPIES, field(copy, "times").clone()),
+                ));
+            }
         }
-    }
-    match v {
-        Value::Obj(m) => Value::Obj(
-            m.iter()
-                .map(|(k, x)| (k.clone(), cast_of(x, n, copy, hits)))
-                .collect(),
-        ),
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| cast_of(x, n, copy, hits)).collect()),
-        _ => v.clone(),
-    }
+        None
+    })
 }
 
 /// The cards of `set` whose spell passes `f`: a permission that names a kind of spell is a test of
