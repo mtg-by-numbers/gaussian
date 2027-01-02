@@ -304,8 +304,8 @@ pub(crate) fn cast_by(
 /// `CAST`'s `c` operand with no cap.
 pub(crate) const NO_CAP: &str = "#65535";
 
-/// Emits a [`gx_ir::play::PlayCards`] of the cards of a zone, of those exiled with the source or of
-/// the top of a library (CR 608.2g, 607.2a): [`cast_among`] of the cards that pass.
+/// Emits a [`gx_ir::play::PlayCards`] of the cards of a zone, of those exiled with the source, of
+/// the top of a library or of several targets (CR 608.2g, 607.2a): [`cast_among`] of the cards that pass.
 pub(crate) fn play_cards(
     x: &PlayCards,
     may: bool,
@@ -331,6 +331,13 @@ pub(crate) fn play_cards(
         (None, ObjSet::EventGroupWhere(f)) if matches!(**f, Filter::Zone(Zone::Graveyard)) => {
             x.spell_filter.as_ref().unwrap_or(&Filter::Any)
         }
+        // The targets of one word, each of them a card the text names: a target that is no longer legal is
+        // none of them (CR 608.2b).
+        (None, s @ ObjSet::Union(_))
+            if x.spell_filter.is_none() && crate::routine::members::target_union(s).is_some() =>
+        {
+            &Filter::Any
+        }
         _ => return Err("engine:play cards set".into()),
     };
     cast_among(x, may, f, c, t, |card, reg, c, t| {
@@ -349,6 +356,12 @@ pub(crate) fn play_cards(
                 },
                 None => card.clone(),
             };
+        }
+        // Wrong compile (scenario mutant, CR 608.2c): only the first two places of the word are read.
+        if let ObjSet::Union(places) = &mut set
+            && crate::toggle::on("cast-of-targets-reads-the-first")
+        {
+            places.truncate(2);
         }
         crate::routine::mill_this_way::collect_into(&set, reg, c, t)
     })
