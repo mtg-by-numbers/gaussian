@@ -55,17 +55,23 @@ pub(super) fn decodes<G: EmitStore + ?Sized>(
 ) -> Result<(), Failure> {
     let list = listed_slots(g, cx.seat);
     let k = seats_of(g);
-    let libs: Vec<Option<Named>> = p
+    let op = SeatView::new(Board::new(g, None), cx.seat)
+        .options(p)
+        .map_or(Operand::Unknown, |o| o.operand());
+    // What an action's object is when no list holds it: a card of a hidden zone, if the seat knows it.
+    let cards: Vec<Option<Named>> = p
         .codes
         .iter()
-        .map(|&c| kit_library::named(g, c, cx.seat))
+        .map(|&c| match refs_of(c, op, k).0 {
+            Some(Ref::Object(slot)) => kit_library::named(g, slot, cx.seat),
+            _ => None,
+        })
         .collect();
     let sources: Vec<Option<Ref>> = p.codes.iter().map(|&c| ordered(g, c)).collect();
     let v = SeatView::new(Board::new(g, None), cx.seat);
     let o = v
         .options(p)
         .map_err(|err| cx.fail(format!("the answering seat was refused: {err:?}")))?;
-    let op = o.operand();
     if let Some((first, count)) = o.name_range() {
         let s = first as usize;
         if o.len() != s + 1 {
@@ -107,12 +113,11 @@ pub(super) fn decodes<G: EmitStore + ?Sized>(
         }
         return Ok(());
     }
-    for (((&c, a), lib), source) in p.codes.iter().zip(o.iter()).zip(libs).zip(sources) {
+    for (((&c, a), card), source) in p.codes.iter().zip(o.iter()).zip(cards).zip(sources) {
         let (subject, target) = refs_of(c, op, k);
         let subject = subject.or(source);
         let want = (
-            lib.filter(|_| op == Operand::Library)
-                .unwrap_or_else(|| expect(subject, &list, cx.seat, k)),
+            card.unwrap_or_else(|| expect(subject, &list, cx.seat, k)),
             expect(target, &list, cx.seat, k),
         );
         if (a.subject, a.target) != want {
@@ -123,7 +128,7 @@ pub(super) fn decodes<G: EmitStore + ?Sized>(
         if let Action::Choose { n } = operand::decode(c)
             && kit_library::is_obj(op)
             && !(op == Operand::TapPay && gx_core::control::cast::convoke::is_open_arg(n))
-            && !matches!(a.subject, Named::Object(_))
+            && !matches!(a.subject, Named::Object(_) | Named::Card { .. })
         {
             return Err(cx.fail(format!(
                 "object choice {c:#x} ({op:?}) names no listed object"

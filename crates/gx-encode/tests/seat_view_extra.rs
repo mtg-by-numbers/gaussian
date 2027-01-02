@@ -31,6 +31,8 @@ mod object_and_zones;
 mod pick_role;
 #[path = "seat_view_extra/posing_and_alloc.rs"]
 mod posing_and_alloc;
+#[path = "seat_view_extra/replace_source.rs"]
+mod replace_source;
 
 pub(crate) type St = n4::Store;
 pub(crate) type Dv = n4::Derived;

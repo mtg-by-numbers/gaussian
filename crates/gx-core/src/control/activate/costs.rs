@@ -693,7 +693,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             Takes::Sum => {
                 let w = who(cx, f, ab);
                 if p.gives() {
-                    evidence::run(cx, f, w, l, (part, nx))
+                    evidence::run(cx, f, w, (ab, l), (part, nx))
                 } else if p.among() {
                     among::run(cx, f, w, l)
                 } else {

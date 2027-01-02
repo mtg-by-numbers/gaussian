@@ -82,7 +82,8 @@ pub(in crate::control) fn paying<J: Journal, L: FullLog + ?Sized, G: GameStore, 
         Does::Unattach => Some(Event::new(EventKind::Unattach, 0).with_a(o.to_u32())),
         Does::Give => moved(cx, p, o, by),
         Does::Put | Does::Take => counted(cx, p, n, o, by),
-        Does::Show if !on_battlefield(cx, usize::from(o.slot)) => {
+        // CR 701.20a: a card of a hand; every player knows the others.
+        Does::Show if !public(cx, usize::from(o.slot)) => {
             let all = (1u32 << cx.g.regions().n) - 1;
             Some(
                 Event::new(EventKind::Reveal, 0)
@@ -123,6 +124,16 @@ pub(super) fn on_battlefield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
 ) -> bool {
     let r = cx.g.regions();
     (r.slots.get(si)).is_some_and(|s| s.zone == zone::battlefield(r.n))
+}
+
+/// Whether the object in slot `si`, which a part only picks, is a permanent or a card in exile: a warped one, which
+/// lies face up (CR 406.3, 702.185b).
+fn public<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    si: usize,
+) -> bool {
+    let r = cx.g.regions();
+    (r.slots.get(si)).is_some_and(|s| [zone::battlefield(r.n), zone::exile(r.n)].contains(&s.zone))
 }
 
 /// The move that pays the [`Does::Give`] part `p` with `o`, to where the entry says.

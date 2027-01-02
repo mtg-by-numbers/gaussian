@@ -188,7 +188,8 @@ pub mod kind {
     /// 602.5): [`unusable`](super::unusable) in `n` says which, beside the condition of [`ban`](super::ban).
     /// No effect gives it for a turn.
     pub const CANT_ACTIVATE: u8 = 28;
-    /// The objects [`PlayerRule::filter`] passes can't be tapped for a crew cost (CR 101.2, 702.122d).
+    /// The objects [`PlayerRule::filter`] passes can't pay one part of a cost (CR 101.2), which
+    /// [`unpaid`](super::unpaid) in `n` says.
     pub const CANT_CREW: u8 = 29;
     /// The permanent with the rule, or the one it is attached to, can't have some attachments on it
     /// ([`attached`](super::attached) in `n`; CR 101.2, 301.5, 303.4c).
@@ -370,6 +371,14 @@ pub mod kept {
     pub const NAME: u8 = 1;
     /// The second name of a word of names (CR 709.5); no record when there is none.
     pub const SECOND_NAME: u8 = 2;
+}
+
+/// The part of a cost that a [`kind::CANT_CREW`] rule's objects can't pay.
+pub mod unpaid {
+    /// To be tapped for a crew cost (CR 702.122d).
+    pub const CREW: u8 = 0;
+    /// To be returned for a beam me up cost (CR 702.196b).
+    pub const BEAM_UP: u8 = 1;
 }
 
 /// The bits 3 to 6 of a [`kind::CANT_ACTIVATE`] rule's `n`, below them [`unusable::IN_COMBAT`]: which abilities. 0 (all of them) and 4

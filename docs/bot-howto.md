@@ -183,8 +183,8 @@ only the lines of A2 they fail:
 ```text
 thread 'every_baseline_has_a_series_test' panicked at crates/gx-policy/tests/game.rs:80:5:
 assertion `left == right` failed
-  left: ["first", "random", "fixed", "fixed-commander", "heuristic", "hbot", "hbot-v1", "berserk"]
- right: ["first", "random", "fixed", "fixed-commander", "heuristic", "hbot", "hbot-v1"]
+  left: ["first", "random", "fixed", "fixed-commander", "heuristic", "hbot", "hbot-v1", "hbot-v3", "berserk"]
+ right: ["first", "random", "fixed", "fixed-commander", "heuristic", "hbot", "hbot-v1", "hbot-v3"]
 ```
 
 | File | Test | What to add |

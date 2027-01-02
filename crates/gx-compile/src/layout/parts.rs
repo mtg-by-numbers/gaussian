@@ -16,8 +16,8 @@ mod craft_leg;
 mod legs;
 mod xtarget;
 pub(crate) use legs::{
-    ability_helpers, helpers, is_half_life, leg, leg_among, leg_x, mana_changes, part_reason,
-    self_leaving_last, with_helpers, x_of,
+    ability_helpers, evidence_leg, helpers, is_half_life, leg, leg_among, leg_x, mana_changes,
+    part_reason, self_leaving_last, with_helpers, x_of,
 };
 pub(super) use legs::{
     announced, check_announced, check_counter_pick, check_group, check_untap, least_x,
@@ -964,17 +964,19 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
 /// for (CR 601.2f); whether the routine reads X.
 pub(super) fn own_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<bool, Refusal> {
     let numbers: Vec<_> = row.casting.numbers.iter().map(|n| n.1.clone()).collect();
-    let reveal_power =
-        u16::from(gx_prog::part::REVEAL) << 8 | u16::from(gx_prog::filter::prop::POWER);
-    let shown_hand = row.casting.records.iter().any(|c| {
-        c.flags == 0 && c.alt.kind == gx_prog::spell_legs::RECORD_PAID && c.alt.n == reveal_power
-    });
-    let r = routine::compile_spell(
-        b,
-        &numbers,
-        shown_hand.then_some(gx_ir::filter::Zone::Hand),
-        st,
-    )?;
+    // Where the object whose power is read is found as it was picked (CR 608.2h).
+    let found: &[gx_ir::filter::Zone] = (row.casting.records.iter())
+        .filter_map(gx_prog::casting::Casting::power_of_shown)
+        .map(|part| match part {
+            gx_prog::part::REVEAL => &[gx_ir::filter::Zone::Hand][..],
+            gx_prog::part::OWN_OR_WARPED => {
+                &[gx_ir::filter::Zone::Exile, gx_ir::filter::Zone::Battlefield]
+            }
+            _ => &[gx_ir::filter::Zone::Hand, gx_ir::filter::Zone::Battlefield],
+        })
+        .next()
+        .unwrap_or(&[]);
+    let r = routine::compile_spell(b, &numbers, found, st)?;
     if usize::from(r.targets) > row.targets.len() {
         return Err("compile:target register".into());
     }

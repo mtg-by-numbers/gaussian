@@ -41,7 +41,37 @@ use gx_ir::pay::{Pay, PayBy};
 /// `a`. [`effect`] answers `None` for every other op, so those keep today's
 /// arm; an op added here lowers through [`effect`] only.
 pub fn takes(kind: &str, a: &Value) -> bool {
-    kind == "PayCost" || (kind == "PayAnyAmount" && any_of(a, "Energy"))
+    kind == "PayCost" || (kind == "PayAnyAmount" && any_of(a, "Energy")) || times(kind, a).is_some()
+}
+
+/// Whether operation `op` is a payment that a "when you do" may wait for (CR 118.12, 603.12), evidence X too.
+pub(super) fn is_payment(op: &Value) -> bool {
+    let pays = ["PayCost", "PayAnyAmount", "PayRepeatedly"];
+    kind(op).is_some_and(|k| pays.contains(&k)) || evidence_x(op)
+}
+
+/// Whether `op` collects evidence X (CR 701.59a): its player picks the X as they do it (CR 107.3f).
+fn evidence_x(op: &Value) -> bool {
+    let of = args(op)
+        .get("action")
+        .and_then(|k| k.get("CollectEvidence"));
+    of.and_then(|x| x.get("amount")).and_then(kind) == Some("AnnouncedX")
+}
+
+/// The trigger `op` that waits for result `r` of `ins`: where that is evidence X, its X is the one picked then
+/// (CR 107.3f, 603.12).
+pub(super) fn x_collected(ins: &[Value], op: &Value, r: i64) -> Value {
+    let of = super::results::alone(ins, r).is_some_and(|m| evidence_x(m.op));
+    super::replace_nodes(op, &mut |v| {
+        (of && kind(v) == Some("AnnouncedX")).then(|| node("BoundValue", Value::Int(r)))
+    })
+}
+
+/// The most times the controller may pay the cost of `a`, a `PayRepeatedly` with a printed bound (CR 603.12a).
+fn times(op: &str, a: &Value) -> Option<u8> {
+    let yours = op == "PayRepeatedly" && kind(field(a, "player")) == Some("AbilityController");
+    let most = super::constant(field(a, "at_most")).filter(|_| yours)?;
+    u8::try_from(most).ok()
 }
 
 /// Whether `a`, a `PayAnyAmount`, is the controller's payment of `resource`.
@@ -65,6 +95,15 @@ pub fn effect(kind: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
             parts: vec![CostPart::PayEnergyAnyAmount],
         };
         return Some(Ok(Effect::Pay(Box::new(Pay { cost }))));
+    }
+    if let Some(most) = times(kind, a) {
+        return Some(cost(field(a, "cost")).and_then(|mut cost| {
+            let [CostPart::Mana(m)] = &cost.parts[..] else {
+                return Err(shape("pay several times"));
+            };
+            cost.parts = vec![CostPart::ManaUpToTimes(*m, most)];
+            Ok(Effect::Pay(Box::new(Pay { cost })))
+        }));
     }
     Some(pay(a))
 }

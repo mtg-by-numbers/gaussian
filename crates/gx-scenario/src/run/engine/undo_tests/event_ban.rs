@@ -38,3 +38,15 @@ fn a_face_down_zone_ban_is_undone_saved_and_loaded() {
         each_action_undone_and_forked(name);
     }
 }
+
+/// CR 611.2b, 613.11: the ban that an effect lays on an object, ended for good as its source changes hands or
+/// phases out.
+#[test]
+fn an_effect_lasting_untap_ban_is_undone_saved_and_loaded() {
+    for name in [
+        "611/a-real-effect-untap-ban-ends-for-good-when-control-returns-same-turn",
+        "611/a-real-effect-untap-ban-ends-for-good-when-the-source-phases-in-same-turn",
+    ] {
+        each_action_undone_and_forked(name);
+    }
+}

@@ -53,6 +53,7 @@ use gx_encode::view::Named;
 use gx_encode::{Pending, SeatView};
 
 use super::board::{Board, Source};
+use super::cost::{self, Seat};
 use super::{Acts, MAX_ACTIVATIONS, pass};
 use crate::repeat::TurnHistory;
 
@@ -112,7 +113,9 @@ fn loyalty_rank(s: &Source, ability: u8) -> i32 {
 
 /// The rank of one listed activation, or `None` when a rule says it is not
 /// worth taking (A1, A5, A6, and a mana ability). A4 is the caller's pass.
-fn rank(s: &Source, ability: u8, b: &Board, m: &Acts) -> Option<i32> {
+///
+/// `seat` is there when the whole cost counts ([`cost`]); without it only mana does.
+fn rank(s: &Source, ability: u8, b: &Board, m: &Acts, seat: Option<&Seat>) -> Option<i32> {
     let ab: &AbilityFacts =
         s.ab.get(usize::from(ability))
             .filter(|_| ability < s.n_ab)?;
@@ -159,7 +162,11 @@ fn rank(s: &Source, ability: u8, b: &Board, m: &Acts) -> Option<i32> {
     if s.walker() {
         return Some(loyalty_rank(s, ability));
     }
-    Some(ORDINARY - i32::from(ab.cost))
+    let besides = match seat {
+        Some(seat) => cost::besides_mana(s, ab, seat)?,
+        None => 0,
+    };
+    Some(ORDINARY - i32::from(ab.cost) - besides)
 }
 
 /// The listed activation the A rules take, or the pass when nothing ranks as
@@ -172,6 +179,7 @@ pub(super) fn choose(
     p: &Pending<'_>,
     b: &Board,
     m: &mut Acts,
+    seat: Option<&Seat>,
     repeat: &TurnHistory,
     key: u64,
 ) -> Option<usize> {
@@ -196,7 +204,7 @@ pub(super) fn choose(
         let Some(s) = b.source_at(at) else {
             continue;
         };
-        let Some(r) = rank(s, a.ability, b, m) else {
+        let Some(r) = rank(s, a.ability, b, m, seat) else {
             continue;
         };
         if best.is_none_or(|(x, ..)| r > x) {
@@ -241,13 +249,16 @@ mod tests {
             let mut s = Source::NONE;
             (s.n_ab, s.animated) = (1, animated);
             s.ab[0].crew = Some((0, 3));
-            rank(&s, 0, &Board::EMPTY, &Acts::NEW)
+            rank(&s, 0, &Board::EMPTY, &Acts::NEW, None)
         };
         assert_eq!(crew(false), Some(ORDINARY));
         assert_eq!(crew(true), None);
         let mut pump = Source::NONE;
         (pump.n_ab, pump.animated) = (1, true);
-        assert_eq!(rank(&pump, 0, &Board::EMPTY, &Acts::NEW), Some(ORDINARY));
+        assert_eq!(
+            rank(&pump, 0, &Board::EMPTY, &Acts::NEW, None),
+            Some(ORDINARY)
+        );
     }
 
     /// A8 (CR 611.2, 107.3a): an untargeted effect is not given twice when the
@@ -263,10 +274,10 @@ mod tests {
         };
         let again = |effects, size| {
             let (mut m, mut s) = (Acts::NEW, source(effects));
-            assert_eq!(rank(&s, 0, &Board::EMPTY, &m), Some(ORDINARY));
+            assert_eq!(rank(&s, 0, &Board::EMPTY, &m, None), Some(ORDINARY));
             assert!(m.note(&s, 0));
             s.size = size;
-            rank(&s, 0, &Board::EMPTY, &m)
+            rank(&s, 0, &Board::EMPTY, &m, None)
         };
         let buff = ability_effect::BUFF;
         assert_eq!(again(buff, (2, 2)), None);
@@ -275,9 +286,12 @@ mod tests {
             assert_eq!(again(buff | more, (2, 2)), Some(ORDINARY));
         }
         let x = ability_effect::X_COST;
-        assert_eq!(rank(&source(x), 0, &Board::EMPTY, &Acts::NEW), None);
+        assert_eq!(rank(&source(x), 0, &Board::EMPTY, &Acts::NEW, None), None);
         let aimed = source(x | ability_effect::TARGET);
-        assert_eq!(rank(&aimed, 0, &Board::EMPTY, &Acts::NEW), Some(ORDINARY));
+        assert_eq!(
+            rank(&aimed, 0, &Board::EMPTY, &Acts::NEW, None),
+            Some(ORDINARY)
+        );
     }
 
     /// A7 (CR 606.2, 606.4, 606.6): the bands, high to low, on a walker with

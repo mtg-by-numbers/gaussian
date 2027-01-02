@@ -1,0 +1,60 @@
+# p1's creature (Oracle id 04e53f36) bans an untapping of one creature of p2's. An instant of p2's (90c97fc4) untaps all
+# of them: the other one untaps, and the banned one stays tapped (CR 614.17, 101.2).
+scenario a-real-effect-untap-ban-leaves-the-others-of-a-mass-untap
+cites 614.17
+source cr-rule 614.17
+seats 4
+format commander
+tag oracle
+def "Stand-in 04e53f36" oracle 04e53f36-9f16-4678-9caf-9afda85f76b4
+def "Stand-in 90c97fc4" oracle 90c97fc4-597c-45cf-96c6-3ba9558ede0d
+def "Stand-in 14c8f55d" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+mana p1 {3}{W}
+mana p2 {1}{W}
+card p1 hand "Stand-in 04e53f36" as @s
+card p2 hand "Stand-in 90c97fc4" as @u
+card p2 battlefield "Stand-in 14c8f55d" as @b
+card p2 battlefield "Stand-in 14c8f55d" as @c tapped
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @b
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+tapped @b
+
+[actions]
+p1 pass
+p2 cast @u
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+stack 0
+untapped @c
+tapped @b

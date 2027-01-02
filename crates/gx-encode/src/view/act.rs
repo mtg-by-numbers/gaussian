@@ -5,7 +5,7 @@
 //! frame's convention says whether it is a target, an object, a seat or a
 //! number ([`Operand`]), read once per decision.
 
-use gx_core::control::{FrameKind, Topic, activate, choose, frame_at};
+use gx_core::control::{FrameKind, FrameRef, Topic, activate, choose, frame_at};
 use gx_core::legal::operand::{self, Action};
 use gx_core::legal::{class, class_of};
 use gx_state::store::ObjRef;
@@ -34,12 +34,13 @@ impl SeatView<'_> {
             let Named::Object(i) = self.named_slot(ObjRef::from_u32(at.source).slot) else {
                 return None;
             };
-            let (facts, card) = (p.facts?, self.object_at(i)?.card);
-            let faces = (0..2).filter_map(|k| facts.get(card, k));
-            let (leg, n) = faces
-                .flat_map(|r| &r.abilities)
-                .find(|a| a.routine == at.routine && a.crew.is_some())?
-                .crew?;
+            let mut crew = None;
+            self.abilities_now(i, p.facts?, |_, a| {
+                if a.routine == at.routine {
+                    crew = crew.or(a.crew);
+                }
+            });
+            let (leg, n) = crew?;
             (leg == at.leg).then(|| (i32::from(n) - i32::from(at.power)).max(0))
         };
         Some(Paying { power: power() })
@@ -61,41 +62,62 @@ impl SeatView<'_> {
         if let Some(base) = operand::object_base(p.topic, f.kind, f.pc, sba_choice.unwrap_or(0)) {
             return Operand::Object { base };
         }
-        match (p.topic, f.kind) {
-            (Topic::Mana, FrameKind::Cast) => Operand::TapPay,
-            (Topic::Library, FrameKind::Choose) => Operand::Library,
-            (Topic::StateBased, FrameKind::Sba) => match sba_choice.map(usize::from) {
+        // No wildcard over the kinds: a new one is decided here before it compiles.
+        match f.kind {
+            FrameKind::Cast if p.topic == Topic::Mana => Operand::TapPay,
+            FrameKind::Sba if p.topic == Topic::StateBased => match sba_choice.map(usize::from) {
                 Some(obj::COMMANDER_RETURN) => Operand::Number,
                 Some(obj::PROTECTOR_NONE | obj::PROTECTOR_ILLEGAL) => Operand::Seat,
                 _ => Operand::Unknown,
             },
-            (Topic::Plain, FrameKind::Game | FrameKind::Resolve) => Operand::Seat,
-            (Topic::Plain, FrameKind::Choose) => match self
-                .b
-                .frames
-                .get(usize::from(f.at) + CKIND)
-                .map(|&c| c & 0x0f)
-            {
-                // An amount of combat damage (`control/combat/assign.rs`, CR 510.1c).
-                Some(choose::kind::DAMAGE) => Operand::Number,
-                // A card name (`control/choose/name.rs`, CR 201.4, 709.4a).
-                Some(choose::kind::NAME) => Operand::Name,
-                // One of `n` numbered options (`control/choose/option.rs`,
-                // CR 608.2d, 700.2) or a modal mode (`control/choose/modal.rs`,
-                // CR 700.2a): the index, a plain number.
-                Some(choose::kind::OPTION | choose::kind::MODAL) => Operand::Number,
-                // A creature type, colour, or word chosen as a permanent enters
-                // (`control/choose/chosen.rs`, CR 614.1c, 205.3m, 105.1, 607.2f):
-                // a subtype id, colour index, or word index, a plain number.
-                Some(choose::kind::TYPE | choose::kind::COLOUR | choose::kind::WORD) => {
-                    Operand::Number
-                }
-                // The player an object's controller picks to make a departed
-                // chooser's choice (`control/choose/player.rs`, CR 800.4g): the
-                // seat code itself.
-                Some(choose::kind::PLAYER) => Operand::Seat,
+            FrameKind::Game | FrameKind::Resolve if p.topic == Topic::Plain => Operand::Seat,
+            FrameKind::Choose => match p.topic {
+                Topic::Library => Operand::Library,
+                Topic::Plain => self.plain_operand(f),
                 _ => Operand::Unknown,
             },
+            FrameKind::Game
+            | FrameKind::Turn
+            | FrameKind::Step
+            | FrameKind::Priority
+            | FrameKind::Cast
+            | FrameKind::Activate
+            | FrameKind::Resolve
+            | FrameKind::TriggerOrder
+            | FrameKind::Sba
+            | FrameKind::Replace
+            | FrameKind::DeclareAttackers
+            | FrameKind::DeclareBlockers
+            | FrameKind::CombatDamage
+            | FrameKind::Subgame
+            | FrameKind::Melee => Operand::Unknown,
+        }
+    }
+
+    /// [`Self::operand`] of a plain choice of the `Choose` frame `f`, by its kind.
+    fn plain_operand(&self, f: FrameRef) -> Operand {
+        match self
+            .b
+            .frames
+            .get(usize::from(f.at) + CKIND)
+            .map(|&c| c & 0x0f)
+        {
+            // An amount of combat damage (`control/combat/assign.rs`, CR 510.1c).
+            Some(choose::kind::DAMAGE) => Operand::Number,
+            // A card name (`control/choose/name.rs`, CR 201.4, 709.4a).
+            Some(choose::kind::NAME) => Operand::Name,
+            // One of `n` numbered options (`control/choose/option.rs`,
+            // CR 608.2d, 700.2) or a modal mode (`control/choose/modal.rs`,
+            // CR 700.2a): the index, a plain number.
+            Some(choose::kind::OPTION | choose::kind::MODAL) => Operand::Number,
+            // A creature type, colour, or word chosen as a permanent enters
+            // (`control/choose/chosen.rs`, CR 614.1c, 205.3m, 105.1, 607.2f):
+            // a subtype id, colour index, or word index, a plain number.
+            Some(choose::kind::TYPE | choose::kind::COLOUR | choose::kind::WORD) => Operand::Number,
+            // The player an object's controller picks to make a departed
+            // chooser's choice (`control/choose/player.rs`, CR 800.4g): the
+            // seat code itself.
+            Some(choose::kind::PLAYER) => Operand::Seat,
             _ => Operand::Unknown,
         }
     }
@@ -115,7 +137,7 @@ impl SeatView<'_> {
         match operand::decode(code) {
             // The mode is the permission used, of several that differ (CR 601.3).
             Action::PlayLand { slot, face, permit } => {
-                a.subject = self.named_slot(slot);
+                a.subject = self.known_card(slot);
                 a.face = face;
                 a.mode = permit;
             }
@@ -126,41 +148,41 @@ impl SeatView<'_> {
             | Action::Foretell { slot }
             | Action::EndEffect { slot }
             | Action::Plot { slot } => {
-                a.subject = self.named_slot(slot);
+                a.subject = self.known_card(slot);
                 a.mode = gx_core::control::land::split(gx_core::legal::arg_of(code)).1;
             }
             Action::Cast { slot, face, mode } => {
-                a.subject = self.named_slot(slot);
+                a.subject = self.known_card(slot);
                 a.face = face;
                 a.mode = mode;
             }
             Action::Mana { slot, ability } | Action::Activate { slot, ability } => {
-                a.subject = self.named_slot(slot);
+                a.subject = self.known_card(slot);
                 a.ability = ability;
             }
             Action::Attack { slot, target } => {
-                a.subject = self.named_slot(slot);
+                a.subject = self.known_card(slot);
                 a.target = self.named(target);
             }
             Action::Block { slot, attacker_row } => {
-                a.subject = self.named_slot(slot);
+                a.subject = self.known_card(slot);
                 a.value = attacker_row as i32;
                 a.attacker = self
                     .b
                     .attacker_slot(attacker_row)
-                    .map_or(Named::Unlisted, |s| self.named_slot(s));
+                    .map_or(Named::Unlisted, |s| self.known_card(s));
             }
             Action::Choose { n } => match op {
                 Operand::Target => a.target = self.named(operand::target(n)),
                 Operand::Object { base } => {
                     // A seat below `base` is a mixed choice's (`CHOOSE_OBJS`).
                     a.subject = match n.checked_sub(base).and_then(|s| u16::try_from(s).ok()) {
-                        Some(s) => self.named_slot(s),
+                        Some(s) => self.known_card(s),
                         None => self.seat_named(n),
                     };
                 }
                 Operand::Library => {
-                    a.subject = u16::try_from(n).map_or(Named::Unlisted, |s| self.library_card(s));
+                    a.subject = u16::try_from(n).map_or(Named::Unlisted, |s| self.known_card(s));
                 }
                 Operand::Seat => {
                     a.subject = self.seat_named(n);
@@ -180,7 +202,7 @@ impl SeatView<'_> {
                 }
                 Operand::TapPay => {
                     let (slot, pip) = gx_core::control::cast::convoke::decode(n);
-                    a.subject = self.named_slot(slot);
+                    a.subject = self.known_card(slot);
                     a.value = i32::from(pip);
                 }
                 Operand::Unknown => a.subject = Named::Unlisted,

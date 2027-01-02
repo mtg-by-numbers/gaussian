@@ -26,19 +26,19 @@ pub const HOOKS: Hooks = Hooks::NONE;
 use std::cell::{Cell, RefCell};
 
 /// What the other abilities of a face ask of its one additional cost: looked up once ([`with_additional`]).
-struct Own {
+pub(in crate::lower) struct Own {
     /// Its ability index (when the face has one such cost), so `PaymentRef::Casting { ability: k }`
     /// resolves even when another ability (e.g. a keyword mechanic) precedes it.
     at: Option<i64>,
-    /// Whether it is to show one card of a hand and nothing else (CR 701.20a).
-    shows_one: bool,
+    /// Whether it is to show one card of a hand and nothing else, or to pick one object (CR 701.20a, 601.2b).
+    pub(in crate::lower) shows_one: bool,
     /// The pair the face asks for, and what its second half says ([`as_cast::asked`]).
     noted: Option<(Value, Cond)>,
 }
 
 thread_local! {
     /// The additional cost of the face being lowered.
-    static OWN: RefCell<Own> = const { RefCell::new(Own { at: None, shows_one: false, noted: None }) };
+    pub(in crate::lower) static OWN: RefCell<Own> = const { RefCell::new(Own { at: None, shows_one: false, noted: None }) };
     /// Whether the face announces one number that is no X, and no X (CR 601.2b, 107.3a).
     static ONE_NUMBER: Cell<bool> = const { Cell::new(false) };
     /// How many objects each part of the cost read last takes, `None` for the number announced.
@@ -184,7 +184,7 @@ fn additional(a: &Value) -> Option<&Value> {
 }
 
 /// Whether `cost` is to show one card and nothing else.
-fn shows_one(cost: &Value) -> bool {
+pub(in crate::lower) fn shows_one(cost: &Value) -> bool {
     let [p] = field(cost, "parts").arr().unwrap_or(&[]) else {
         return false;
     };

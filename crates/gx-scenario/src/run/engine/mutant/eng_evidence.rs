@@ -14,10 +14,22 @@ group! {
     ShownCardLivePowerUnread,
     /// A spell reading a shown card's power that left the hand after its power changed uses its cast-time power instead of its power immediately before leaving (wrong, CR 608.2h).
     ShownCardLkiUsesCastPower,
+    /// A spell reading the power of a creature chosen for its cost that then left uses its cast-time power (wrong, CR 608.2h).
+    ChosenCreatureKeepsCastPower,
+    /// Any card in exile is a warped card that the player owns (wrong, CR 702.185b).
+    AnyExiledCardIsWarped,
     /// No trigger hears that a player collected evidence (wrong, CR 701.59a, 603.2).
     EvidenceCollectedUnheard,
     /// No trigger hears that a player foraged to pay a cost (wrong, CR 701.61a, 603.2).
     ForageUnheard,
+    /// Evidence X takes cards for one more than the X that its player picked (wrong, CR 701.59a, 107.3f).
+    EvidenceXAsksOneMore,
+    /// No trigger hears that a player collected evidence 0 with no card (wrong, CR 701.59a).
+    EvidenceOfNoCardUnheard,
+    /// A cost that may be paid so many times is paid more often (wrong, CR 118.12).
+    PayTimesUnbounded,
+    /// A "when you do" is not about the player of its first trigger's event (wrong, CR 603.12, 603.2).
+    ReflexiveNamesNoPlayer,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -26,8 +38,14 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ShownCardUnread, "shown-card-unread"),
     (M::ShownCardLivePowerUnread, "shown-card-live-power-unread"),
     (M::ShownCardLkiUsesCastPower, "shown-card-lki-uses-cast-power"),
+    (M::ChosenCreatureKeepsCastPower, "chosen-creature-keeps-cast-power"),
+    (M::AnyExiledCardIsWarped, "any-exiled-card-is-warped"),
     (M::EvidenceCollectedUnheard, "evidence-collected-unheard"),
     (M::ForageUnheard, "forage-unheard"),
+    (M::EvidenceXAsksOneMore, "evidence-x-asks-one-more"),
+    (M::EvidenceOfNoCardUnheard, "evidence-of-no-card-unheard"),
+    (M::PayTimesUnbounded, "pay-times-unbounded"),
+    (M::ReflexiveNamesNoPlayer, "reflexive-names-no-player"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -35,6 +53,32 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::EvidenceXAsksOneMore,
+        &["701.59a"],
+        &[
+            "a-real-trigger-asks-for-evidence-x-with-one-card-that-is-enough",
+            "evidence-of-zero-takes-no-card-of-a-graveyard-that-has-some",
+        ],
+    ),
+    (
+        M::EvidenceOfNoCardUnheard,
+        &["701.59a"],
+        &["evidence-of-zero-is-collected-from-an-empty-graveyard"],
+    ),
+    (
+        M::ReflexiveNamesNoPlayer,
+        &["608.2d"],
+        &["a-real-when-you-do-is-about-the-player-who-was-dealt-damage"],
+    ),
+    (
+        M::PayTimesUnbounded,
+        &["118.12"],
+        &[
+            "a-real-attack-asks-to-pay-with-lands-up-to-three-times",
+            "a-real-trigger-paid-twice-of-three-times-chooses-two-modes-once",
+        ],
+    ),
     (
         M::EvidenceCountsCards,
         &["701.59a", "701.59b"],
@@ -109,10 +153,34 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "two-real-reveal-power-spells-linked-to-one-card-both-read-pre-leave-power",
         ],
     ),
+    (
+        M::ChosenCreatureKeepsCastPower,
+        &["608.2h"],
+        &[
+            "a-real-blast-and-its-copy-read-the-power-their-creature-last-had",
+            "a-real-blast-reads-the-power-its-chosen-creature-last-had",
+            "a-real-blast-reads-the-power-of-the-creature-chosen-for-it-as-it-resolves",
+        ],
+    ),
+    (
+        M::AnyExiledCardIsWarped,
+        &["118.3", "702.185b"],
+        &[
+            "a-real-blast-is-not-castable-for-another-players-warped-card",
+            "a-real-blast-reads-the-power-of-the-warped-card-chosen-in-exile",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
+    (M::EvidenceXAsksOneMore, "gx-core::exec::pay"),
+    (
+        M::EvidenceOfNoCardUnheard,
+        "gx-core::control::activate::costs::evidence",
+    ),
+    (M::PayTimesUnbounded, "gx-core::exec::pay"),
+    (M::ReflexiveNamesNoPlayer, "gx-core::exec::delay"),
     (
         M::EvidenceCountsCards,
         "gx-core::control::activate::costs::evidence",
@@ -120,6 +188,11 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ShownCardUnread, "gx-core::control::cast::costs"),
     (M::ShownCardLivePowerUnread, "gx-core::control::resolve"),
     (M::ShownCardLkiUsesCastPower, "gx-core::act::lki"),
+    (M::ChosenCreatureKeepsCastPower, "gx-core::act::lki"),
+    (
+        M::AnyExiledCardIsWarped,
+        "gx-core::control::cast::origin::exile_permit",
+    ),
     (
         M::ForageUnheard,
         "gx-core::control::activate::costs::evidence",

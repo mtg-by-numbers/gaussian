@@ -341,5 +341,8 @@ const fn zones(of: u8) -> u8 {
     if of & from::YARD != 0 {
         zones |= z::GRAVEYARD;
     }
+    if of & from::WARPED != 0 {
+        zones |= z::EXILE;
+    }
     zones
 }

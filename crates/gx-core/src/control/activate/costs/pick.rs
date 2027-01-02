@@ -9,6 +9,7 @@
 
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::part::{Does, Part, Takes, To, flag};
+use gx_prog::player_rule::unpaid;
 use gx_prog::spell::{Leg, leg};
 use gx_prog::spell_legs;
 use gx_state::event::{EventKind, Regions};
@@ -266,7 +267,9 @@ fn fits_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let prog = cx.env.derive.prog;
     // CR 101.2, 702.122d: a creature that can't crew is not tapped for a crew cost; saddle is no crew.
-    if l.kind == leg::TAP_POWER && player_rules::cant_crew(prog, cx.g, &cx.d.view(), si) {
+    if l.kind == leg::TAP_POWER
+        && player_rules::cant_pay_part(prog, cx.g, &cx.d.view(), (unpaid::CREW, si))
+    {
         return false;
     }
     passes(prog, (&cx.g.regions(), &cx.d.view()), l, who, fcx, si)

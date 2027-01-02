@@ -361,7 +361,7 @@ pub(crate) fn x_of(cost: &Cost, legs: &mut [spell::Leg]) -> Result<(), Refusal> 
 }
 
 /// Collect evidence `n` (CR 701.59a): exile graveyard cards of total mana value `n` or more.
-fn evidence_leg(n: u8) -> spell::Leg {
+pub(crate) fn evidence_leg(n: u8) -> spell::Leg {
     spell::Leg {
         kind: gx_prog::spell_legs::COLLECT_EVIDENCE,
         n: u16::from(n),
@@ -524,7 +524,8 @@ fn leg_inner(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
         | CostPart::PutCountersOn { .. } => kw_leg(part, st)?,
         CostPart::MoveAll { set, to } => move_all_leg(set, *to, st)?,
         CostPart::OneOf(opts) => forage_leg(opts, st)?,
-        CostPart::Behold(f, n) => behold_leg(f, *n, st)?,
+        CostPart::Behold(f, n) => behold_leg(f, (gx_prog::part::BEHOLD, *n), st)?,
+        CostPart::OwnOrWarped(f) => behold_leg(f, (gx_prog::part::OWN_OR_WARPED, 1), st)?,
         // CR 701.20a: any number of them is none at least.
         CostPart::RevealCards { count, filter } => reveal_leg(*count, filter, st)?,
         other => return Err(part_reason(other).into()),
@@ -566,9 +567,9 @@ fn get_leg(counter: gx_ir::effect::Counter, count: u8) -> Result<spell::Leg, Ref
 }
 
 /// A behold or reveal cost (CR 701.4a, 702.57b): `n` beheld objects, each a
-/// permanent the payer controls or a card in their hand (`gx-core`
+/// permanent the payer controls or a card in their hand, or what else the part `kind` picks (`gx-core`
 /// `activate::costs`).
-fn behold_leg(f: &Filter, n: u8, st: &Subtypes) -> Result<spell::Leg, Refusal> {
+fn behold_leg(f: &Filter, (kind, n): (u8, u8), st: &Subtypes) -> Result<spell::Leg, Refusal> {
     // Wrong compile (CR 701.4a): one object is enough.
     let n = if crate::toggle::on("behold-several-is-one") {
         1
@@ -576,7 +577,7 @@ fn behold_leg(f: &Filter, n: u8, st: &Subtypes) -> Result<spell::Leg, Refusal> {
         n
     };
     Ok(spell::Leg {
-        kind: gx_prog::spell_legs::BEHOLD,
+        kind,
         n: n.into(),
         filter: filter::compile(f, Site::Other, st)?,
     })

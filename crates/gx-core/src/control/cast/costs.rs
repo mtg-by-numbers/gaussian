@@ -21,6 +21,7 @@ use core::mem::offset_of;
 
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::part::{Does, Part, Takes, To, from};
+use gx_prog::player_rule::unpaid;
 use gx_prog::spell::{Leg, leg};
 use gx_prog::spell_legs;
 use gx_state::journal::{FullLog, Journal};
@@ -34,6 +35,7 @@ use gx_view::derive::{Buffer, ViewId};
 use super::super::activate::SLOT_WORDS;
 use super::super::activate::costs::{self, event, power};
 use super::super::combat::{SlotSet, members};
+use super::super::player_rules;
 use super::super::question::hand;
 use super::super::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError};
 use super::{ADDL_AT, CURSOR, FLAGS, SEAT, abandon, ask, flag, obj, stage};
@@ -347,6 +349,25 @@ fn leg_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     n
 }
 
+/// Whether `l` is the return that the card in `slot` asks for its beam me up cost (CR 702.196a).
+fn beams_up<G: gx_state::event::EmitStore>(
+    g: &mut G,
+    prog: &dyn gx_view::derive::Program,
+    slot: u16,
+    l: &Leg,
+) -> bool {
+    let at = g
+        .regions()
+        .slots
+        .get(usize::from(slot))
+        .map(|s| (s.card, s.face));
+    at.is_some_and(|(card, face)| {
+        (prog.casting(card, face).iter()).any(|c| {
+            c.flashback() && c.subtype == gx_prog::casting::Casting::BEAM_ME_UP && c.alt == *l
+        })
+    })
+}
+
 /// The permanent in `si` as a candidate for leg `l` (CR 602.2b, 601.2h): on
 /// the battlefield, untapped (a tap leg only), not phased out, controlled by
 /// `seat`, passing the leg's filter, and with `check` ([`watched`]) not one
@@ -383,10 +404,19 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         || (non_bf && itself)
         || st & status::PHASED_OUT != 0
         || (p.taps() && st & status::TAPPED != 0)
+        || (z == zone::exile(n) && !super::origin::exile_permit::is_warped(cx, seat, si as u16))
     {
         return None;
     }
     if check && cant_happen(cx, l, (si, non_bf), seat) {
+        return None;
+    }
+    // CR 101.2, 702.196b.
+    let prog = cx.env.derive.prog;
+    if player_rules::may_ban(prog)
+        && beams_up(cx.g, prog, o.slot, l)
+        && player_rules::cant_pay_part(prog, cx.g, &cx.d.view(), (unpaid::BEAM_UP, si))
+    {
         return None;
     }
     let obj = ObjRef {

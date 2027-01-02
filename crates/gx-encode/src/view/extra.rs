@@ -15,7 +15,7 @@ use core::mem::offset_of;
 
 use gx_core::control::choose::PickRole;
 use gx_core::control::choose::departed::{self, Departed};
-use gx_core::control::{FrameKind, FrameRef, Topic, choose, frame_at};
+use gx_core::control::{FrameKind, FrameRef, Topic, choose, frame_at, replace};
 use gx_core::legal::{class, class_of};
 use gx_state::event::emit::{SOURCELESS, class_level, frame, is_solved, protector_of};
 use gx_state::event::{push_ability, tally};
@@ -27,7 +27,7 @@ use gx_state::store::d10_combat::FrameDamage;
 use gx_state::store::{ObjRef, resolve};
 use gx_state::zone::{self, status};
 use gx_view::ce::part::copy_val;
-use gx_view::{chars, seat_view};
+use gx_view::{chars, repl_index, seat_view};
 
 use super::object::decode_counters;
 use super::{Listed, Object, Pending, Place, SeatView};
@@ -495,8 +495,40 @@ impl SeatView<'_> {
             }
             FrameKind::TriggerOrder => self.trigger_order_context(f, p.topic),
             FrameKind::Choose => self.choose_context(f),
-            _ => empty,
+            FrameKind::Replace => PosingContext {
+                source_object: self.replace_source(f, p.codes),
+                ..empty
+            },
+            // Nobody's choice: a rule of the game or of a turn poses it.
+            FrameKind::Game
+            | FrameKind::Turn
+            | FrameKind::Step
+            | FrameKind::Priority
+            | FrameKind::Sba
+            | FrameKind::DeclareAttackers
+            | FrameKind::DeclareBlockers
+            | FrameKind::Subgame
+            | FrameKind::Melee => empty,
         }
+    }
+
+    /// The listed source of the choice the `Replace` frame `f` poses: the object that enters, for a
+    /// choice of its own (CR 614.1c, 614.12), else the source of the replacements in `codes` when
+    /// they have one source between them (CR 616.1); of several sources none is named.
+    fn replace_source(&self, f: FrameRef, codes: &[u32]) -> Option<u16> {
+        let own = replace::entering(self.b.frames, self.b.slots.len(), f).map(|o| o.to_u32());
+        let mut open = codes
+            .iter()
+            .filter(|&&c| class_of(c) == class::CHOOSE)
+            .map(|&c| {
+                let idx = repl_index::of_view(self.b.chars.as_ref()?).ok()?;
+                replace::offered(&idx, c).map_or(own, |e| Some(e.source))
+            });
+        let source = match open.next() {
+            Some(first) => first.filter(|_| open.all(|s| s == first)),
+            None => own,
+        };
+        self.resolve_listed(source?)
     }
 
     fn damage_frame_source(&self, f: FrameRef) -> (Option<u16>, u8) {
@@ -585,7 +617,23 @@ impl SeatView<'_> {
                 FrameKind::Choose => {
                     cur = parent;
                 }
-                _ => break,
+                FrameKind::Replace => {
+                    // The order of cards that go into a library (CR 401.4) is no object's choice.
+                    if choose_kind & 0x0f != choose::kind::LIBRARY {
+                        source_object = self.replace_source(parent, &[]);
+                    }
+                    break;
+                }
+                FrameKind::Game
+                | FrameKind::Turn
+                | FrameKind::Step
+                | FrameKind::Priority
+                | FrameKind::TriggerOrder
+                | FrameKind::Sba
+                | FrameKind::DeclareAttackers
+                | FrameKind::DeclareBlockers
+                | FrameKind::Subgame
+                | FrameKind::Melee => break,
             }
         }
         PosingContext {
@@ -661,7 +709,7 @@ impl SeatView<'_> {
 }
 
 /// Decodes `(copy_card, copy_face)` from `ChEntry.copy` when not a face-down profile.
-fn copy_of(ch: Option<gx_state::store::d06_layers::ChEntry>) -> (u16, u8) {
+pub(super) fn copy_of(ch: Option<gx_state::store::d06_layers::ChEntry>) -> (u16, u8) {
     match ch {
         Some(e) if copy_val::face(e.copy) & copy_val::PROFILE == 0 => {
             (copy_val::card(e.copy), copy_val::face(e.copy))

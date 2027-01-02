@@ -101,6 +101,31 @@ fn warped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     super::foretell::holds(w, slot)
 }
 
+/// Whether the card in `slot` is a warped card in exile that `seat` owns, whenever it was exiled (CR 702.185b).
+pub(in crate::control) fn is_warped<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+) -> bool {
+    // Engine point (CR 702.185b): wrong, any card in exile is one.
+    if gx_state::mutant::on("any-exiled-card-is-warped") {
+        return true;
+    }
+    let mut w = SlotWalk::empty();
+    super::foretell::marked(
+        cx,
+        seat,
+        (WARPED, |v, seat, _| (v & 7) as u8 == seat),
+        &mut w,
+    );
+    super::foretell::holds(w, slot)
+}
+
 /// Inserts `owner`'s slot into `walk` when it is still in `exile` with its
 /// current incarnation.
 #[inline(always)]

@@ -25,13 +25,16 @@
 //! believes a wrong "removal" is worse than a bot that does not know.
 
 use gx_core::control::activate::MAX_ABILITIES;
+use gx_prog::filter::{SUBTYPE_CELLS, Subtypes};
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::op::{Arg, Instr, Opcode};
-use gx_prog::spell::{Ability, FlexPip, On, Spell, Timing, leg};
+use gx_prog::op::{Arg, Ctx, Instr, Opcode};
+use gx_prog::part::{self, Does, Takes, from};
+use gx_prog::spell::{Ability, FlexPip, Leg, On, Spell, Timing, leg};
 use gx_prog::subtype_kinds::ty;
 use gx_state::event::mana;
+use gx_view::act_sets::{given_ability, own_count};
 use gx_view::ce::part::{Program, zone_bit};
-use gx_view::chars::kw;
+use gx_view::chars::{kw, printed_face};
 use gx_view::sba_cand::counter;
 use gx_view::sba_cand::ty::BASIC;
 
@@ -149,6 +152,29 @@ pub mod produce {
     pub const COLOURS: u8 = W | U | B | R | G;
 }
 
+/// What an activation costs besides the mana of its cost, its loyalty and what it only taps or shows
+/// (CR 118.3, 602.2b). An amount the card does not fix reads [`u8::MAX`] when it is all there is, and
+/// the least that may be announced when it is an X.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Spent {
+    /// Hybrid and Phyrexian symbols, which the fixed mana lanes do not hold (CR 107.4e).
+    pub mana: u8,
+    /// Life (CR 119.4).
+    pub life: u8,
+    /// Energy counters (CR 107.14).
+    pub energy: u8,
+    /// Counters removed from or put on something, and an exert or an unattach (CR 122.8, 701.43a).
+    pub counters: u8,
+    /// Permanents and cards in hand, the source apart, that leave their zone (CR 701.21a, 701.9a).
+    pub objects: u8,
+    /// Whether each of those has to be a land.
+    pub lands: bool,
+    /// Cards that leave a graveyard (CR 406.2).
+    pub yard: u8,
+    /// The source leaves its zone.
+    pub source: bool,
+}
+
 /// One activated ability's facts (CR 602.1).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct AbilityFacts {
@@ -173,6 +199,13 @@ pub struct AbilityFacts {
     /// The cost part that taps creatures for total power, and that power
     /// (CR 702.122a crew, 702.171a saddle); `None` for an ability without one.
     pub crew: Option<(u8, u16)>,
+    /// The tapping of [`Self::crew`] makes a vehicle a creature or saddles a mount, and is no other
+    /// ability's cost (CR 702.122a, 702.171a).
+    pub rides: bool,
+    /// The rest of its cost.
+    pub spent: Spent,
+    /// Its effect moves its own source away and puts nothing onto the battlefield.
+    pub leaves: bool,
 }
 
 impl AbilityFacts {
@@ -186,6 +219,18 @@ impl AbilityFacts {
         effects: 0,
         routine: 0,
         crew: None,
+        rides: false,
+        spent: Spent {
+            mana: 0,
+            life: 0,
+            energy: 0,
+            counters: 0,
+            objects: 0,
+            lands: false,
+            yard: 0,
+            source: false,
+        },
+        leaves: false,
     };
 
     /// Whether every bit of `mask` is set in [`Self::effects`].
@@ -210,6 +255,8 @@ pub struct FaceFacts {
     /// [`effect`] bits (bits 0..7 mirror [`Self::kind`]; bits 8..23 are the
     /// 16 compiled-IR functional effect tags for `rows/3`).
     pub effects: u32,
+    /// The printed subtypes' ids (CR 205.3), 0 in an empty cell.
+    pub subtypes: Subtypes,
     /// The printed power (CR 208.1), 0 for a face with no P/T box.
     pub power: i16,
     /// The printed toughness (CR 208.1), 0 for a face with no P/T box.
@@ -229,6 +276,11 @@ pub struct FaceFacts {
     pub abilities: [AbilityFacts; ABILITIES],
     /// How many of [`Self::abilities`] are set.
     pub n_abilities: u8,
+    /// How many activated abilities the face prints, those past [`ABILITIES`] too: the number the
+    /// first ability given by an effect has (CR 113.10a).
+    pub activated: u8,
+    /// The face whose abilities an object with this face up has (CR 719.5, 702.103b).
+    pub ability_face: u8,
     /// The face lists more abilities than [`ABILITIES`].
     pub more: bool,
 }
@@ -241,6 +293,7 @@ impl FaceFacts {
         x: 0,
         kind: 0,
         effects: 0,
+        subtypes: [0; SUBTYPE_CELLS],
         power: 0,
         toughness: 0,
         produces: 0,
@@ -248,8 +301,16 @@ impl FaceFacts {
         face_damage: 0,
         abilities: [AbilityFacts::NONE; ABILITIES],
         n_abilities: 0,
+        activated: 0,
+        ability_face: 0,
         more: false,
     };
+
+    /// Its activated abilities that are set, in printed order.
+    pub fn abilities(&self) -> &[AbilityFacts] {
+        let n = usize::from(self.n_abilities);
+        self.abilities.get(..n).unwrap_or(&self.abilities)
+    }
 
     /// Whether every bit of `k` is set.
     pub const fn has(&self, k: u8) -> bool {
@@ -285,6 +346,8 @@ pub struct CardFacts {
     /// Per-card frozen library vector indexed by card id (index 0 zeros),
     /// populated by [`CardFacts::with_cardlib`] or `GX_CARDLIB` in [`CardFacts::with_keys`].
     cardlib: Vec<[u8; CARDLIB_DIM]>,
+    /// Every ability the program serves by its routine, in routine order ([`CardFacts::given`]).
+    given: Vec<(u16, AbilityFacts)>,
     /// Optional shared/static full [`CardLib`] for `rows/4` key lookups (zero copy).
     cardlib_table: Option<CardLibRef>,
     /// Frozen card library basis hash (`0` when absent).
@@ -323,7 +386,7 @@ impl CardFacts {
     }
 
     /// Reads every face of every card of `p` (ids 1 to `cards`). This is the
-    /// only method that allocates: `rows` once, `index` once.
+    /// only method that allocates: `rows`, `index` and `given` once each.
     pub fn build(p: &dyn Program, cards: u16) -> CardFacts {
         let mut rows: Vec<FaceFacts> = Vec::with_capacity(usize::from(cards) + 1);
         let mut index: Vec<u32> = Vec::with_capacity(usize::from(cards) + 2);
@@ -336,9 +399,15 @@ impl CardFacts {
             }
             index.push(rows.len() as u32);
         }
+        let given = (1..=u16::MAX)
+            .filter_map(|r| {
+                given_ability(p, r).map(|ab| (r, one_ability(&ab, scan_routine(&ab.effect, false))))
+            })
+            .collect();
         CardFacts {
             rows,
             index,
+            given,
             keys: Vec::new(),
             key_index: Vec::new(),
             cardlib: Vec::new(),
@@ -356,6 +425,13 @@ impl CardFacts {
             return None;
         }
         self.rows.get(at as usize)
+    }
+
+    /// The facts of the activated ability with routine `routine`, which an effect can give any
+    /// object (CR 113.10); `None` for a trigger's. Cost: a binary search.
+    pub fn given(&self, routine: u16) -> Option<&AbilityFacts> {
+        let i = self.given.binary_search_by_key(&routine, |g| g.0).ok()?;
+        self.given.get(i).map(|g| &g.1)
     }
 
     /// Cards the table covers (ids 1 to this).
@@ -390,6 +466,7 @@ fn face_facts(p: &dyn Program, card: u16, face: u8) -> FaceFacts {
     let spell = p.spell(card, face);
     let mut out = FaceFacts {
         mv: f.mana_value,
+        subtypes: p.subtypes(card, face),
         power: f.power,
         toughness: f.toughness,
         ..FaceFacts::NONE
@@ -614,7 +691,9 @@ fn abilities(p: &dyn Program, card: u16, face: u8, is_land: bool, out: &mut Face
             out.n_abilities = i + 1;
         }
     }
-    out.more = p.ability(card, face, ABILITIES as u8).is_some();
+    out.activated = own_count(p, card, face);
+    out.ability_face = printed_face(p, card, face);
+    out.more = usize::from(out.activated) > ABILITIES;
 }
 
 /// Scans the face's triggered abilities for `HAS_TRIGGER`, `HAS_ETB`, and
@@ -666,6 +745,12 @@ fn one_ability(ab: &Ability<'_>, routine_eff: u32) -> AbilityFacts {
         out.effects |= ability_effect::RECURSION;
     }
     cost_legs(ab, &mut out);
+    out.leaves = ab.effect.ops.iter().any(|&op| takes_source(op))
+        && !ab
+            .effect
+            .ops
+            .iter()
+            .any(|op| op.is(Opcode::PutOntoBattlefield));
     for &op in ab.effect.ops {
         if op.is(Opcode::AttachTo) {
             out.attach = true;
@@ -687,9 +772,84 @@ fn one_ability(ab: &Ability<'_>, routine_eff: u32) -> AbilityFacts {
     out
 }
 
+/// Whether `op` takes the ability's own source out of its zone (CR 400.7).
+fn takes_source(op: Op) -> bool {
+    let moves = [Opcode::Move, Opcode::Sacrifice, Opcode::Exile];
+    moves.iter().any(|&m| op.is(m))
+        && Instr::decode(op).is_ok_and(|i| i.args[0] == Arg::Ctx(Ctx::Source))
+}
+
+/// Adds cost part `l` to `out`. The match has no arm for "the rest", so a new way to pay does not
+/// compile before someone says what it costs, and a new kind of a known way is counted by its entry.
+fn spend(l: &Leg, out: &mut Spent) {
+    let part = part::of(l.kind);
+    let n = match part.takes {
+        Takes::PickX => gx_prog::spell_legs::least_x(l),
+        Takes::All => u8::MAX,
+        Takes::Pick | Takes::Group if part.gives() => u8::try_from(l.picks()).unwrap_or(u8::MAX),
+        Takes::Nobody
+        | Takes::Source
+        | Takes::Host
+        | Takes::Pick
+        | Takes::Sum
+        | Takes::Group
+        | Takes::Random => u8::try_from(l.n).unwrap_or(u8::MAX),
+    };
+    // A part that names a kind of counter keeps the number in its low byte.
+    let low = match part.takes {
+        Takes::PickX => n,
+        _ if gx_prog::spell_legs::takes_all_counters(l) => u8::MAX,
+        _ if l.kind == gx_prog::spell_legs::REMOVE_COUNTERS_SELF_X => {
+            gx_prog::spell_legs::least_x(l)
+        }
+        _ => l.n as u8,
+    };
+    let add = |to: &mut u8, n: u8| *to = to.saturating_add(n);
+    match part.does {
+        // No one can pay it.
+        Does::Unknown => add(&mut out.objects, u8::MAX),
+        Does::Nothing | Does::Test | Does::Mark => {}
+        // In `AbilityFacts::loyalty`.
+        Does::Loyalty => {}
+        // It is back at the next untap step, or never left.
+        Does::Tap | Does::Untap | Does::Show => {}
+        Does::Mana => add(&mut out.mana, u8::from(l.kind == leg::FLEX_PIP)),
+        Does::Life => add(
+            &mut out.life,
+            match l.kind {
+                gx_prog::spell_legs::LIFE_HALF => u8::MAX,
+                // One for each colour of an identity (CR 903.4): five at most.
+                leg::LIFE_IDENTITY => 5,
+                _ => n,
+            },
+        ),
+        Does::Energy => add(&mut out.energy, n),
+        Does::Exert | Does::Unattach => add(&mut out.counters, 1),
+        Does::Put | Does::Take => add(&mut out.counters, low),
+        Does::Give if part.gives_source() => out.source = true,
+        Does::Give if part.draws(from::YARD) => add(&mut out.yard, n),
+        Does::Give => {
+            out.lands |= asks_land(l);
+            add(&mut out.objects, n);
+        }
+    }
+}
+
+/// Whether every object that passes the filter of `l` is a land.
+fn asks_land(l: &Leg) -> bool {
+    let land = u128::from(ty::LAND) << gx_prog::filter::sig::TYPES;
+    let clauses = l.filter.clauses.get(..usize::from(l.filter.n));
+    clauses.is_some_and(|c| {
+        !c.is_empty() && c.iter().all(|c| c.mask & land != 0 && c.want & land != 0)
+    })
+}
+
 /// What the legs of the ability's cost say (CR 118.3, 606.4).
 fn cost_legs(ab: &Ability<'_>, out: &mut AbilityFacts) {
     for leg in ab.costs {
+        spend(leg, &mut out.spent);
+        out.rides |=
+            leg.kind == leg::TAP_POWER || leg.kind == gx_prog::spell_legs::TAP_POWER_SADDLE;
         let n = i8::try_from(leg.n).unwrap_or(i8::MAX);
         match leg.kind {
             leg::LOYALTY_ADD => out.loyalty = out.loyalty.saturating_add(n),

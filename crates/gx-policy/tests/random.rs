@@ -129,6 +129,7 @@ fn the_registry_names_every_baseline() {
             "heuristic",
             "hbot",
             "hbot-v1",
+            "hbot-v3",
             "coverage"
         ]
     );

@@ -1237,19 +1237,26 @@ pub(in crate::control) fn may_ban(prog: &dyn Program) -> bool {
     prog.rare() & gx_prog::rare::CAST_BAN != 0
 }
 
-/// Whether a [`player_rule::kind::CANT_CREW`] rule names the object in slot `si` (CR 101.2, 702.122d):
+/// Whether a [`player_rule::kind::CANT_CREW`] rule with the `n` of `cost` names the object in slot `si` (CR 101.2,
+/// 702.122d, 702.196b):
 /// [`ban_now`] asked first. The caller has pulled `chars`.
 #[inline]
-pub(in crate::control) fn cant_crew<G: EmitStore + ?Sized>(
+pub(in crate::control) fn cant_pay_part<G: EmitStore + ?Sized>(
     prog: &dyn Program,
     g: &G,
     v: &View<'_>,
-    si: usize,
+    (cost, si): (u8, usize),
 ) -> bool {
-    // Engine point (CR 702.122d): wrong, every creature may crew.
+    // Engine points (CR 702.122d, 702.196b): wrong, every creature may crew, or be beamed up.
+    let unread = || match cost {
+        player_rule::unpaid::CREW => gx_state::mutant::on("crew-ban-unread"),
+        _ => gx_state::mutant::on("beam-up-ban-unread"),
+    };
     ban_now(prog, g, v)
-        && names_walk(prog, g, v, player_rule::kind::CANT_CREW, si, |_, _, _| true)
-        && !gx_state::mutant::on("crew-ban-unread")
+        && names_walk(prog, g, v, player_rule::kind::CANT_CREW, si, |r, _, _| {
+            r.n == cost
+        })
+        && !unread()
 }
 
 /// The layer-7 power of the object in slot `si`, or its toughness where a rule says so, counters and pumps

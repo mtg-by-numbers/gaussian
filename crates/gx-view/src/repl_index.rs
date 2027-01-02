@@ -365,7 +365,11 @@ where
 /// Reads the view as it stands, without a pull (pull first): a shared
 /// borrow, so a reader can hold `chars` beside it (07 "Entry numbering").
 pub fn read<D: Buffer + ?Sized>(d: &D) -> Result<ReplIndex<'_>, DeriveError> {
-    let v = d.view();
+    of_view(&d.view())
+}
+
+/// [`read`] of a view already borrowed.
+pub fn of_view<'a>(v: &derive::View<'a>) -> Result<ReplIndex<'a>, DeriveError> {
     let lay = Layout::of(v.repl_index.len(), v.s).ok_or(DeriveError::Mismatch)?;
     Ok(ReplIndex {
         buf: v.repl_index,

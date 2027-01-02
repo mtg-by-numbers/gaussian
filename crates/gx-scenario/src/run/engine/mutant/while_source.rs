@@ -47,6 +47,10 @@ group! {
 }
 
 const CONTROL: &str = "a-real-control-effect-for-as-long-as-its-source-stays-ends-when-it-dies";
+const BAN_RETURNED: &str = "a-real-effect-untap-ban-ends-for-good-when-control-returns-same-turn";
+const BAN_PHASED: &str = "a-real-effect-untap-ban-ends-for-good-when-the-source-phases-in-same-turn";
+const BAN_GONE: &str = "a-real-effect-untap-ban-is-not-made-when-its-source-is-gone";
+const BAN_TAKEN: &str = "a-real-effect-untap-ban-never-begins-once-another-player-has-its-source";
 const COPIED_TRIGGER: &str = "a-real-copied-end-step-trigger-does-not-trigger-as-the-copy-effect-ends";
 const LOSS: &str = "a-real-ability-removal-for-as-long-as-its-source-stays-ends-when-it-is-bounced";
 
@@ -100,14 +104,14 @@ pub const POINTS: &[(M, &str)] = &[
 /// Claim-scoped: CR ids and the scenario stems each must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::SourceEndsWithTurn, &["611.2b"], &[CONTROL, LOSS]),
-    (M::ControlledEndsWithTurn, &["611.2b"], &[KEPT]),
-    (M::ControlledIgnoresControl, &["611.2b"], &[TAKEN]),
+    (M::ControlledEndsWithTurn, &["611.2b"], &[KEPT, BAN_GONE]),
+    (M::ControlledIgnoresControl, &["611.2b"], &[TAKEN, BAN_RETURNED, BAN_TAKEN]),
     (M::TappedEndsWithTurn, &["611.2b"], &[TAPPED_UNTAP]),
     (M::TappedNeverEnds, &["611.2b"], &[TAPPED_UNTAP, TAPPED_LEAVE, BOTH_UNTAP, BOTH_COPY, BOTH_STEP]),
     (M::TappedBeginsUntapped, &["611.2b"], &[COPIED_UNTAPPED]),
     (M::CounterEndsWithTurn, &["611.2b"], &[COUNTER]),
     (M::CounterNeverEnds, &["611.2b"], &[COUNTER]),
-    (M::EndsAtTheNextCheck, &["611.2b"], &[MID_CONTROLLED, MID_THERE, MID_TAPPED, MID_BOTH]),
+    (M::EndsAtTheNextCheck, &["611.2b"], &[MID_CONTROLLED, MID_THERE, MID_TAPPED, MID_BOTH, BAN_PHASED]),
     (M::BothForAnyPlayer, &["611.2b"], &[BOTH_TAKEN]),
     (M::NextEndStepIsThisTurn, &["611.2a"], &[END_STEP, NEXT_END_STEP]),
     (M::StepTriggersFirst, &["611.2a"], &[COPIED_TRIGGER]),

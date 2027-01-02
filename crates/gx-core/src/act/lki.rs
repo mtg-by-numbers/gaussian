@@ -835,12 +835,20 @@ where
 /// Maximum stack spells linked to leaving hand cards updated in one batch.
 const MAX_PAID_HAND: usize = 16;
 
-/// Whether any moving or cast hand card in `rows` is linked to a live stack spell via `PAID_OBJECT`
+/// Whether a zone holds objects that a spell may have had shown or chosen and read the power of (CR 701.4a).
+fn holds_shown(z: u8, n: usize) -> bool {
+    // Engine point (CR 608.2h): wrong, a permanent that leaves keeps the power it had as it was chosen.
+    let field =
+        z == zone::battlefield(n) && !gx_state::mutant::on("chosen-creature-keeps-cast-power");
+    field || z == zone::exile(n) || zone::kind(z, n) == zone::ZoneKind::Hand
+}
+
+/// Whether any leaving or cast card or permanent in `rows` is linked to a live stack spell via `PAID_OBJECT`
 /// (CR 608.2h: its power must be captured immediately before it leaves the hand).
 fn paid_hand_watching<B: ?Sized>(r: &emit::Regions<'_, B>, rows: &[Event]) -> bool {
     let stack = zone::stack(r.n);
     rows.iter().any(|ev| {
-        if !(is_object_move(ev) || group::casts(ev)) {
+        if !(departs(ev) || group::casts(ev)) {
             return false;
         }
         let Some(si) = gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a)) else {
@@ -848,7 +856,7 @@ fn paid_hand_watching<B: ?Sized>(r: &emit::Regions<'_, B>, rows: &[Event]) -> bo
         };
         if r.slots
             .get(usize::from(si))
-            .is_none_or(|s| zone::kind(s.zone, r.n) != zone::ZoneKind::Hand)
+            .is_none_or(|s| !holds_shown(s.zone, r.n))
         {
             return false;
         }
@@ -865,8 +873,9 @@ fn paid_hand_watching<B: ?Sized>(r: &emit::Regions<'_, B>, rows: &[Event]) -> bo
     })
 }
 
-/// Records `(spell_obj, x_word(power))` for every live stack spell whose `REVEAL` + `POWER`
-/// `RECORD_PAID` record is linked to the hand card `ev.a` about to leave the hand (CR 608.2h).
+/// Records `(spell_obj, x_word(power))` for every live stack spell that reads the power of what it had
+/// shown or chosen ([`gx_prog::casting::Casting::power_of_shown`]), if that is `ev.a`, which is about to
+/// leave its zone or to phase out (CR 608.2h, 702.26b).
 fn record_paid_hand<B: ?Sized>(
     r: &emit::Regions<'_, B>,
     (v, prog): (&gx_view::derive::View<'_>, &dyn Program),
@@ -874,22 +883,18 @@ fn record_paid_hand<B: ?Sized>(
     out: &mut [(u32, u16); MAX_PAID_HAND],
     n: &mut usize,
 ) {
-    if !(is_object_move(ev) || group::casts(ev)) {
+    if !(departs(ev) || group::casts(ev)) {
         return;
     }
     let Some(si) = gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a)) else {
         return;
     };
     let si = usize::from(si);
-    if r.slots
-        .get(si)
-        .is_none_or(|s| zone::kind(s.zone, r.n) != zone::ZoneKind::Hand)
-    {
+    if r.slots.get(si).is_none_or(|s| !holds_shown(s.zone, r.n)) {
         return;
     }
     let stack = zone::stack(r.n);
     let t = crate::marks::link::tag(ev.a);
-    let want = u16::from(gx_prog::part::REVEAL) << 8 | u16::from(gx_prog::filter::prop::POWER);
     let mut power_x = None;
     for i in crate::marks::used_rows(r.links_free, r.links.len()) {
         let Some(l) = r.links.get(i) else { continue };
@@ -902,9 +907,7 @@ fn record_paid_hand<B: ?Sized>(
         else {
             continue;
         };
-        let needs = prog.casting(sp.card, sp.face).iter().any(|c| {
-            c.flags == 0 && c.alt.kind == gx_prog::spell_legs::RECORD_PAID && c.alt.n == want
-        });
+        let needs = (prog.casting(sp.card, sp.face).iter()).any(|c| c.power_of_shown().is_some());
         if !needs {
             continue;
         }

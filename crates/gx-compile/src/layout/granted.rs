@@ -24,6 +24,7 @@ use gx_ir::change::Change;
 use gx_ir::cost::CostPart;
 use gx_ir::effect::Body;
 use gx_ir::filter::{ObjRef, ObjSet};
+use gx_ir::rule::{Happening, Rule};
 use gx_prog::spell::MAX_TRIGGERS;
 
 /// Maximum granted static abilities compiled onto one face.
@@ -1005,6 +1006,21 @@ fn grant_replacement(
     Ok(vec![Op::GrantStatic(push_static(row, list)?)])
 }
 
+/// The part of an effect that says `h` can't happen to its object (CR 611.2, 614.17): the rows a given static has.
+pub(crate) fn ban(h: Happening, st: &Subtypes, list: &mut Vec<Granted>) -> Result<Op, Refusal> {
+    let s = gx_ir::statics::StaticAbility {
+        scope: gx_ir::statics::Scope::This,
+        changes: vec![Change::Rule(Box::new(Rule::CantHappen(h)))],
+        cond: None,
+    };
+    let k = push_static(object_row(&s, st, &mut Vec::new(), list)?, list)?;
+    // Wrong compile (scenario mutant `BanOfAnEffectIsAnAbility`, CR 613.11): the object has it as an ability.
+    Ok(match crate::toggle::on("ban-of-an-effect-is-an-ability") {
+        true => Op::GrantStatic(k),
+        false => Op::BanStatic(k),
+    })
+}
+
 /// Appends `row` to the statics the card gives; its place among them.
 pub(crate) fn push_static(
     row: crate::statics::StaticRow,
@@ -1096,7 +1112,7 @@ pub(super) fn finish(row: &mut Row, granted: Vec<Granted>) -> Result<(), Refusal
     let rebase = |op: &mut Op| match op {
         Op::GrantTrigger(k) => *k += own as u8,
         Op::GrantActivated(k) => *k = map[usize::from(*k)],
-        Op::GrantStatic(k) | Op::SeatStatic(k, _) => *k += own_st as u8,
+        Op::GrantStatic(k) | Op::BanStatic(k) | Op::SeatStatic(k, _) => *k += own_st as u8,
         _ => {}
     };
     each_op(row, rebase);

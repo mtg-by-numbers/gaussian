@@ -408,6 +408,14 @@ pub enum CostPart {
         /// How the objects go together.
         how: Together,
     },
+    /// [`CollectEvidence`](Self::CollectEvidence) of an X that the payer picks as the payment is made, from 0 up to
+    /// the total mana value of their graveyard (CR 107.3f, 701.59b): the payment's number, whatever is exiled for it.
+    CollectEvidenceX,
+    /// [`ManaAnyNumberOfTimes`](Self::ManaAnyNumberOfTimes), this many times at most (CR 118.12, 603.12a).
+    ManaUpToTimes(ManaCost, u8),
+    /// Choose one permanent you control, or one warped card you own in exile (CR 702.185b), that passes the filter; it
+    /// stays where it is.
+    OwnOrWarped(Filter),
 }
 
 /// What the objects of a [`CostPart::Together`] have in common, or add up to.

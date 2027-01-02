@@ -1,0 +1,93 @@
+# A token copy (Oracle id 8c65d5bd) of p1's creature (04e53f36) bans an untapping of a second creature of p2's. As the
+# original dies only its own ban ends: the first creature can become untapped (CR 611.2b), the second can't (614.17).
+scenario a-real-effect-untap-ban-of-a-token-copy-outlasts-the-original
+cites 614.17
+source cr-rule 614.17
+seats 4
+format commander
+tag oracle
+def "Stand-in 04e53f36" oracle 04e53f36-9f16-4678-9caf-9afda85f76b4
+def "Stand-in 8c65d5bd" oracle 8c65d5bd-5d90-4e84-8251-cfef21dd6332
+def "Stand-in 0101f891" oracle 0101f891-e54c-43e5-86f3-263d95060fcd
+def "Stand-in 14c8f55d" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+mana p1 {8}{W}{U}{U}{U}{U}
+card p1 hand "Stand-in 04e53f36" as @s
+card p1 hand "Stand-in 8c65d5bd" as @cc
+card p1 hand "Stand-in 0101f891" as @r1
+card p1 hand "Stand-in 0101f891" as @r2
+card p2 battlefield "Stand-in 14c8f55d" as @b1
+card p2 battlefield "Stand-in 14c8f55d" as @b2
+await-copy @tok @s
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @b1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+tapped @b1
+
+[actions]
+p1 cast @cc target @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @tok battlefield
+tapped @b1
+tapped @b2
+decision p1 priority main1
+
+[actions]
+p1 cast @r1 target @b2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @b2
+decision p1 priority main1
+
+[actions]
+p1 op DESTROY @s
+
+[expect]
+zone @s graveyard
+zone @tok battlefield
+decision p1 priority main1
+
+[actions]
+p1 cast @r2 target @b1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+untapped @b1
+tapped @b2

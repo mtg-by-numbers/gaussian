@@ -219,11 +219,6 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "mask of a packed count, not a link id",
     ),
     (
-        "gx-server/src/posed.rs",
-        "0x7fff",
-        "mask of a posed operand, not a link id",
-    ),
-    (
         "gx-state/src/event/emit/link.rs",
         "0x7F82",
         "a mirror of `marks::link::PAID_OBJECT`, held equal by a test below",

@@ -1,0 +1,48 @@
+# CR 118.3, 601.2h: four seats; a sorcery whose cost asks for a creature its player controls or a creature card in
+# their hand can't be cast by a player with neither: another player's creature, one in the graveyard and a card that
+# is no creature are none.
+scenario a-real-blast-is-not-castable-with-no-creature-to-choose-or-show
+cites 118.3
+source cr-rule 118.3
+seats 4
+format commander
+tag cast cost reveal oracle multiplayer
+def "Green Blast" oracle 5542ea4d-34ab-4f89-8894-793a7038f501
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Big Grow" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 hand "Green Blast" as @b1
+card p1 hand "Green Blast" as @b2
+card p1 hand "Big Grow" as @grow
+card p1 graveyard "Ash Bear" as @old
+card p1 battlefield "Ash Bear" as @bear
+card p2 battlefield "Ash Bear" as @foe
+card p3 battlefield "Ash Bear" as @far
+mana p1 {G}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @b1 target @foe
+p1 choose @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @foe graveyard
+zone @bear battlefield
+decision p1 priority
+
+[actions]
+p1 op MOVE @bear graveyard
+
+[expect]
+decision p1 priority
+not-castable @b2

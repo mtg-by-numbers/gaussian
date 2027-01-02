@@ -10,14 +10,16 @@
 //! reaches it only for known objects via [`crate::view::SeatView::templates_of`].
 
 use gx_core::control::activate::MAX_ABILITIES;
+use gx_core::exec::entry_key;
 use gx_prog::casting::{Casting, flag as cast_flag};
 use gx_prog::op::Opcode;
 use gx_prog::op::d02_ir_program_filters::Op as ProgOp;
-use gx_prog::spell::{Ability, On, Pips, Spell, Target, Timing, Trigger, leg};
+use gx_prog::part::{self, Does};
+use gx_prog::spell::{Ability, Leg, On, Pips, Spell, Target, Timing, Trigger};
 use gx_prog::subtype_kinds::ty;
 use gx_view::ce::part::{Op as CeOp, Part, Program, Rel, Static, layout, zone_bit};
 
-use crate::facts::{CardFacts, FaceFacts};
+use crate::facts::{CardFacts, FaceFacts, card_key};
 
 const MAX_TRIGGERS: u8 = 16;
 
@@ -39,7 +41,7 @@ macro_rules! define_tags {
     ($($name:ident = $val:literal),* $(,)?) => { $(pub const $name: u64 = $val;)* };
 }
 
-/// Hash domain tags (`100..=142`) for [`AbilityTemplate::leaves`].
+/// Hash domain tags (`100..=148`) for [`AbilityTemplate::leaves`].
 pub mod tag {
     #[rustfmt::skip]
     define_tags!(
@@ -53,6 +55,8 @@ pub mod tag {
         PRODUCES_ANY = 130, TRIGGER_ON = 131, TRIGGER_STEP = 132, TRIGGER_SEAT = 133,
         TRIGGER_THIS = 134, TRIGGER_ZONE = 135, STATIC_ZONES = 136, STATIC_COND = 137,
         PART_LAYER = 138, PART_OP = 139, PART_PT = 140, PART_SCOPE = 141, PART_KW_BIT = 142,
+        TRIGGER_ARG = 143, LEG_FILTER_BIT = 144, LEG_FILTER_ATOM = 145, LEG_FILTER_SUBTYPE = 146,
+        PAY_PIP = 147, PAY_LEG_KIND = 148,
     );
 }
 
@@ -181,10 +185,10 @@ impl CardTemplates {
         }
         let mut tpl = p
             .ability_by_routine(routine)
-            .map(|ab| build_ability(0, &ab, None))
+            .map(|ab| build_ability(p, 0, &ab, None))
             .or_else(|| {
                 p.trigger_by_routine(routine)
-                    .map(|tr| build_trigger(0, &tr, 0))
+                    .map(|tr| build_trigger(p, 0, &tr, 0))
             })?;
         if tpl.routine == 0 {
             tpl.routine = routine;
@@ -290,6 +294,51 @@ impl Leaves {
         });
         self.bits(tag::TARGET_FLAG, flags, 0..8);
     }
+    /// Cost part `leg` under tag `t`: its kind with its amount, then what it may take (CR 118.3).
+    /// `j` numbers the payment it is of, 0 for a cost of the template itself.
+    fn leg(&mut self, p: &dyn Program, t: u64, j: u64, leg: &Leg) {
+        let key = u64::from(leg.kind) | j << 8;
+        self.put(t, key, leg.n.max(1).into());
+        let f = &leg.filter;
+        for c in f.clauses.iter().take(usize::from(f.n)) {
+            let mut mask = c.mask;
+            while mask != 0 {
+                let bit = mask.trailing_zeros();
+                let wanted = (c.want >> bit & 1) as i32;
+                self.put2(tag::LEG_FILTER_BIT, key, bit.into(), 2 * wanted - 1);
+                mask &= mask - 1;
+            }
+        }
+        for a in f.atoms.iter().take(usize::from(f.atoms_n)) {
+            let test = u64::from(a.kind) | u64::from(a.cmp) << 8 | u64::from(a.value as u16) << 16;
+            self.put2(tag::LEG_FILTER_ATOM, key, test, 1);
+        }
+        // Subtype ids are one program's numbers: the name is the same in every program.
+        for &id in f.subs.iter().take(usize::from(f.subs_n)) {
+            let name = p.subtype_name(id).map_or(i32::from(id), card_key);
+            self.put2(tag::LEG_FILTER_SUBTYPE, key, name as u64, 1);
+        }
+    }
+    /// What the payments that routine `eff` makes as it resolves cost (CR 118.12): each `PAY_COST`
+    /// names its cost by the routine and its number in it, 0 or 1.
+    fn payments(&mut self, p: &dyn Program, eff: &Spell<'_>) {
+        if !eff.ops.iter().any(|op| op.is(Opcode::PayCost)) {
+            return;
+        }
+        for j in 0..2u16 {
+            let Some(cost) = p.cost_ability(entry_key(eff.routine, j)) else {
+                continue;
+            };
+            for (lane, &count) in cost.cost.iter().enumerate() {
+                if count > 0 {
+                    self.put2(tag::PAY_PIP, j.into(), lane as u64, count.into());
+                }
+            }
+            for leg in cost.costs {
+                self.leg(p, tag::PAY_LEG_KIND, j.into(), leg);
+            }
+        }
+    }
     fn opcodes(&mut self, ops: &[ProgOp]) {
         let mut seen = [0u64; 4];
         for &op in ops {
@@ -318,13 +367,18 @@ impl Leaves {
     fn finish(self, kind: TemplateKind, index: u8, routine: u16) -> AbilityTemplate {
         self.finish_with_flags(kind, index, 0, routine)
     }
-    fn finish_effect(mut self, kind: TemplateKind, index: u8, eff: &Spell<'_>) -> AbilityTemplate {
-        self.targets(eff.targets);
-        self.opcodes(eff.ops);
-        self.finish(kind, index, eff.routine)
+    fn finish_effect(
+        self,
+        p: &dyn Program,
+        kind: TemplateKind,
+        index: u8,
+        eff: &Spell<'_>,
+    ) -> AbilityTemplate {
+        self.finish_effect_flags(p, kind, index, 0, eff)
     }
     fn finish_effect_flags(
         mut self,
+        p: &dyn Program,
         kind: TemplateKind,
         index: u8,
         flags: u8,
@@ -332,6 +386,7 @@ impl Leaves {
     ) -> AbilityTemplate {
         self.targets(eff.targets);
         self.opcodes(eff.ops);
+        self.payments(p, eff);
         self.finish_with_flags(kind, index, flags, eff.routine)
     }
 }
@@ -346,11 +401,11 @@ fn build_face(p: &dyn Program, c: u16, f: u8, ff: Option<&FaceFacts>) -> Vec<Abi
     }
     push_alt_casts(&mut out, p, c, f);
     out.extend(
-        (0..MAX_ABILITIES).map_while(|i| p.ability(c, f, i).map(|a| build_ability(i, &a, ff))),
+        (0..MAX_ABILITIES).map_while(|i| p.ability(c, f, i).map(|a| build_ability(p, i, &a, ff))),
     );
     out.extend((0..MAX_TRIGGERS).map_while(|i| {
         p.trigger(c, f, i)
-            .map(|tr| build_trigger(i, &tr, p.trigger_zone(c, f, i)))
+            .map(|tr| build_trigger(p, i, &tr, p.trigger_zone(c, f, i)))
     }));
     out.extend(
         p.statics(c, f)
@@ -367,7 +422,7 @@ fn push_alt_casts(out: &mut Vec<AbilityTemplate>, p: &dyn Program, c: u16, f: u8
         castings
             .iter()
             .enumerate()
-            .map(|(i, r)| build_alt_cast(i as u8, r, rider)),
+            .map(|(i, r)| build_alt_cast(p, i as u8, r, rider)),
     );
     let mut idx = castings.len() as u8;
     let mut add = |kind: u64, pips: Pips, param: i32| {
@@ -429,7 +484,7 @@ fn build_spell(
         l.bits(tag::FACE_EFFECT_BIT, u64::from(ff.effects), 8..24);
         l.nz(&[(tag::FACE_DAMAGE, i32::from(ff.face_damage.max(0)))]);
     }
-    l.finish_effect(TemplateKind::SpellCast, 0, s)
+    l.finish_effect(p, TemplateKind::SpellCast, 0, s)
 }
 
 #[rustfmt::skip]
@@ -440,7 +495,7 @@ const CAST_FLAGS: [u32; 13] = [
     cast_flag::DELVE,
 ];
 
-fn build_alt_cast(idx: u8, c: &Casting, rider: u8) -> AbilityTemplate {
+fn build_alt_cast(p: &dyn Program, idx: u8, c: &Casting, rider: u8) -> AbilityTemplate {
     let mut l = Leaves::new(TemplateKind::AltCast, 12);
     l.pips(c.pips);
     for (bit, &mask) in CAST_FLAGS.iter().enumerate() {
@@ -450,16 +505,17 @@ fn build_alt_cast(idx: u8, c: &Casting, rider: u8) -> AbilityTemplate {
     }
     l.nz_key(tag::ALT_CAST_RIDER, rider);
     if c.alt.kind != 0 {
-        l.put(
-            tag::ABILITY_LEG_KIND,
-            c.alt.kind.into(),
-            c.alt.n.max(1).into(),
-        );
+        l.leg(p, tag::ABILITY_LEG_KIND, 0, &c.alt);
     }
     l.finish(TemplateKind::AltCast, idx, 0)
 }
 
-fn build_ability(idx: u8, ab: &Ability<'_>, ff: Option<&FaceFacts>) -> AbilityTemplate {
+fn build_ability(
+    p: &dyn Program,
+    idx: u8,
+    ab: &Ability<'_>,
+    ff: Option<&FaceFacts>,
+) -> AbilityTemplate {
     let kind = if ab.mana {
         TemplateKind::ManaAbility
     } else {
@@ -475,7 +531,7 @@ fn build_ability(idx: u8, ab: &Ability<'_>, ff: Option<&FaceFacts>) -> AbilityTe
     l.nz(&[(tag::ABILITY_ANY_PLAYER, ab.any_player.into())]);
     l.timing(ab.effect.timing);
     for leg in ab.costs {
-        l.put(tag::ABILITY_LEG_KIND, leg.kind.into(), leg.n.max(1).into());
+        l.leg(p, tag::ABILITY_LEG_KIND, 0, leg);
     }
     if let Some(f) = ff {
         push_ability_facts(&mut l, idx, ab.mana, f);
@@ -485,12 +541,12 @@ fn build_ability(idx: u8, ab: &Ability<'_>, ff: Option<&FaceFacts>) -> AbilityTe
     } else {
         0
     };
-    l.finish_effect_flags(kind, idx, flags, &ab.effect)
+    l.finish_effect_flags(p, kind, idx, flags, &ab.effect)
 }
 
 /// Returns `true` when `ab` is a mana ability that is strategically
 /// non-redundant with `AUTOPAY`:
-/// 1. Sacrifice-cost or special non-tap/non-life cost legs;
+/// 1. A cost part that takes an object, a counter or energy ([`is_strategic_mana_leg`]);
 /// 2. Variable / board-counted mana routines (`Count`, `ForEachObj`, `CountCounters`);
 /// 3. Non-tap, zero-mana-cost mana abilities (excluding mana-cost filter loops).
 fn is_strategic_mana_ability(ab: &Ability<'_>) -> bool {
@@ -511,22 +567,27 @@ fn is_strategic_mana_ability(ab: &Ability<'_>) -> bool {
     !ab.tap && ab.cost.iter().all(|&c| c == 0)
 }
 
-const fn is_strategic_mana_leg(kind: u8) -> bool {
-    matches!(
-        kind,
-        leg::SACRIFICE_SELF
-            | leg::SACRIFICE
-            | leg::SACRIFICE_OTHER
-            | leg::SACRIFICE_OTHER_POWER
-            | leg::TAP_UNTAPPED
-            | leg::TAP_POWER
-            | leg::ADD_COUNTERS_SELF
-            | leg::REMOVE_COUNTERS_SELF
-            | leg::DISCARD
-            | leg::DISCARD_RANDOM
-            | leg::MOVE
-            | leg::MOVE_EXILE
-    )
+/// Whether a cost part of `kind` takes what `AUTOPAY` does not weigh: an object, a counter or energy.
+fn is_strategic_mana_leg(kind: u8) -> bool {
+    match part::of(kind).does {
+        Does::Give
+        | Does::Tap
+        | Does::Untap
+        | Does::Unattach
+        | Does::Exert
+        | Does::Put
+        | Does::Take
+        | Does::Loyalty
+        | Does::Energy => true,
+        // Mana and life are paid as any cost's are; the rest takes nothing.
+        Does::Mana
+        | Does::Life
+        | Does::Show
+        | Does::Mark
+        | Does::Test
+        | Does::Nothing
+        | Does::Unknown => false,
+    }
 }
 
 const fn is_variable_mana_opcode(opcode: u8) -> bool {
@@ -550,20 +611,19 @@ fn push_ability_facts(l: &mut Leaves, idx: u8, mana: bool, f: &FaceFacts) {
     }
 }
 
-fn build_trigger(idx: u8, tr: &Trigger<'_>, tzone: u8) -> AbilityTemplate {
+fn build_trigger(p: &dyn Program, idx: u8, tr: &Trigger<'_>, tzone: u8) -> AbilityTemplate {
     let mut l = Leaves::new(TemplateKind::TriggeredAbility, 16);
-    let (code, step) = match tr.on {
-        On::Step(s) => (7, Some(s)),
-        on => (pos(&ON_TABLE, &on), None),
-    };
+    let (code, arg) = trigger_code(tr.on);
     l.put(tag::TRIGGER_ON, code, 1);
-    if let Some(s) = step {
-        l.put(tag::TRIGGER_STEP, u64::from(s), 1);
+    match (tr.on, arg) {
+        (On::Step(s), _) => l.put(tag::TRIGGER_STEP, u64::from(s), 1),
+        (_, Some(a)) => l.put2(tag::TRIGGER_ARG, code, u64::from(a), 1),
+        (_, None) => {}
     }
     l.put(tag::TRIGGER_SEAT, u64::from(tr.seat), 1);
     l.put(tag::TRIGGER_THIS, u64::from(tr.this), 1);
     l.nz_key(tag::TRIGGER_ZONE, tzone);
-    l.finish_effect(TemplateKind::TriggeredAbility, idx, &tr.effect)
+    l.finish_effect(p, TemplateKind::TriggeredAbility, idx, &tr.effect)
 }
 
 fn build_static(p: &dyn Program, idx: u8, st: &Static, cond: u8) -> AbilityTemplate {
@@ -579,7 +639,7 @@ fn build_static(p: &dyn Program, idx: u8, st: &Static, cond: u8) -> AbilityTempl
 }
 
 fn push_part(l: &mut Leaves, part: &Part) {
-    let op_code = pos(&CE_OP_TABLE, &part.op);
+    let op_code = effect_code(part.op);
     l.put(tag::PART_LAYER, u64::from(part.layer), 1);
     l.put(tag::PART_OP, op_code, 1);
     for (axis, v) in [(0, part.p), (1, part.t)] {
@@ -612,29 +672,74 @@ fn push_part(l: &mut Leaves, part: &Part) {
     }
 }
 
+/// The number of event `on` ([`tag::TRIGGER_ON`]) and its argument, if it has one. No wildcard: a new
+/// event gets the next number here before it compiles, and a number in use never changes.
 #[rustfmt::skip]
-const ON_TABLE: [On; 48] = [
-    On::Enter, On::Die, On::Leave, On::ToExile(zone_bit::BATTLEFIELD), On::LeaveToHand, On::ToGraveyard,
-    On::Step(0), On::Attacks, On::Blocks, On::Tapped, On::Cast, On::Draw, On::GainLife,
-    On::LoseLife, On::Damage, On::Discard, On::Transforms, On::TurnedFaceUp, On::ManifestDread,
-    On::RingTempts, On::Unattached, On::ClassLevel, On::Unblocked, On::BlockersDeclared,
-    On::Chapter, On::Countered, On::PlayerLoses, On::PhasesOut, On::DamagePrevented,
-    On::Sacrifice, On::State, On::BecomesTarget, On::LeaveGraveyard, On::CommitsCrime,
-    On::Room, On::CopiesSpell, On::Unlock, On::FullyUnlock, On::GetsEnergy,
-    On::DayNightChanges, On::ControlChange, On::BecomesMonstrous, On::Connives,
-    On::CreatesToken, On::ExertAttack, On::Exerts, On::Fights, On::Crewed,
-];
+fn trigger_code(on: On) -> (u64, Option<u8>) {
+    let code = match on {
+        On::Enter => 1, On::Die => 2, On::Leave => 3, On::ToExile(zone_bit::BATTLEFIELD) => 4,
+        On::LeaveToHand => 5, On::ToGraveyard => 6, On::Step(_) => 7, On::Attacks => 8, On::Blocks => 9,
+        On::Tapped => 10, On::Cast => 11, On::Draw => 12, On::GainLife => 13, On::LoseLife => 14,
+        On::Damage => 15, On::Discard => 16, On::Transforms => 17, On::TurnedFaceUp => 18,
+        On::ManifestDread => 19, On::RingTempts => 20, On::Unattached => 21, On::ClassLevel => 22,
+        On::Unblocked => 23, On::BlockersDeclared => 24, On::Chapter => 25, On::Countered => 26,
+        On::PlayerLoses => 27, On::PhasesOut => 28, On::DamagePrevented => 29, On::Sacrifice => 30,
+        On::State => 31, On::BecomesTarget => 32, On::LeaveGraveyard => 33, On::CommitsCrime => 34,
+        On::Room => 35, On::CopiesSpell => 36, On::Unlock => 37, On::FullyUnlock => 38,
+        On::GetsEnergy => 39, On::DayNightChanges => 40, On::ControlChange => 41,
+        On::BecomesMonstrous => 42, On::Connives => 43, On::CreatesToken => 44, On::ExertAttack => 45,
+        On::Exerts => 46, On::Fights => 47, On::Crewed => 48, On::LeaveToCommand => 49,
+        On::ToHand(a) => return (50, Some(a)), On::ToLibrary(a) => return (51, Some(a)),
+        On::Expend(a) => return (52, Some(a)), On::Dilemma => 53, On::PhasesIn => 54, On::Scries => 55,
+        On::Surveils => 56, On::Explores => 57, On::Amasses => 58, On::Exploits => 59,
+        On::PlaysLand => 60, On::Untapped => 61, On::Counter(a) => return (62, Some(a)),
+        On::LeaveAlive => 63, On::Plotted => 64, On::EntersAttacking => 65,
+        On::OpeningHand(a) => return (66, Some(a)), On::Mills => 67, On::PlayerBecomesTarget => 68,
+        On::Activated(a) => return (69, Some(a)), On::Proliferates => 70, On::CompletesDungeon => 71,
+        On::Shuffles => 72, On::WinsFlip => 73, On::Attached => 74,
+        On::ObjectActs(a) => return (75, Some(a)), On::Designated(a) => return (76, Some(a)),
+        On::PlaysLandFrom(a) => return (77, Some(a)), On::Acts(a) => return (78, Some(a)),
+        On::RollsDie => 79, On::Mutates => 80,
+        // To exile from elsewhere than the battlefield alone.
+        On::ToExile(zones) => return (81, Some(zones)),
+    };
+    (code, None)
+}
 
+/// The number of continuous effect `op` ([`tag::PART_OP`]), as [`trigger_code`] gives an event's.
 #[rustfmt::skip]
-const CE_OP_TABLE: [CeOp; 27] = [
-    CeOp::Control, CeOp::AddTypes, CeOp::SetTypes, CeOp::RemoveTypes, CeOp::AddSubtypes,
-    CeOp::RemoveSubtypes, CeOp::SetSubtypes, CeOp::AddColors, CeOp::SetColors,
-    CeOp::AddKeywords, CeOp::RemoveKeywords, CeOp::RemoveAll, CeOp::SetPt, CeOp::ModPt,
-    CeOp::Switch, CeOp::Rule, CeOp::Copy, CeOp::SetCreatureSubtypes, CeOp::ClearLandSubtypes,
-    CeOp::SetPower, CeOp::SetToughness, CeOp::ModPtCount, CeOp::SetPtCount, CeOp::AddChosenType,
-    CeOp::Double, CeOp::GrantTrigger, CeOp::GrantActivated,
-];
-
-fn pos<T: PartialEq>(tbl: &[T], v: &T) -> u64 {
-    tbl.iter().position(|x| x == v).map_or(0, |i| i as u64 + 1)
+const fn effect_code(op: CeOp) -> u64 {
+    match op {
+        CeOp::Control => 1,
+        CeOp::AddTypes => 2,
+        CeOp::SetTypes => 3,
+        CeOp::RemoveTypes => 4,
+        CeOp::AddSubtypes => 5,
+        CeOp::RemoveSubtypes => 6,
+        CeOp::SetSubtypes => 7,
+        CeOp::AddColors => 8,
+        CeOp::SetColors => 9,
+        CeOp::AddKeywords => 10,
+        CeOp::RemoveKeywords => 11,
+        CeOp::RemoveAll => 12,
+        CeOp::SetPt => 13,
+        CeOp::ModPt => 14,
+        CeOp::Switch => 15,
+        CeOp::Rule => 16,
+        CeOp::Copy => 17,
+        CeOp::SetCreatureSubtypes => 18,
+        CeOp::ClearLandSubtypes => 19,
+        CeOp::SetPower => 20,
+        CeOp::SetToughness => 21,
+        CeOp::ModPtCount => 22,
+        CeOp::SetPtCount => 23,
+        CeOp::AddChosenType => 24,
+        CeOp::Double => 25,
+        CeOp::GrantTrigger => 26,
+        CeOp::GrantActivated => 27,
+        CeOp::GrantStatic => 28,
+        CeOp::GrantActivatedOf => 29,
+        CeOp::SetName => 30,
+        CeOp::GrantKeywordsOf => 31,
+    }
 }

@@ -92,6 +92,7 @@ fn every_baseline_has_a_series_test() {
             "heuristic",
             "hbot",
             "hbot-v1",
+            "hbot-v3",
             "coverage"
         ]
     );

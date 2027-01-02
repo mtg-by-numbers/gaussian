@@ -206,6 +206,9 @@ pub enum Op {
     /// Layer 6: gains the static in `Row::statics` at this index (CR 113.10, 613.1f),
     /// rebased as [`Op::GrantTrigger`] is.
     GrantStatic(u8),
+    /// What an effect says can't happen to its object (CR 611.2, 613.11, 614.17): the rows of the given static at
+    /// this index, rebased as [`Op::GrantStatic`] is, but of no ability, so that losing them all changes nothing.
+    BanStatic(u8),
     /// The static ability `n` among those the card gives is a player's, for as long as the
     /// effect lasts (CR 611.2a; `Effect::SeatAbility`): no object has it. For a part read from the
     /// registers the second number says what of the first X register it keeps (`gx_prog::player_rule::kept`).

@@ -104,6 +104,7 @@ The baseline policies live once in `gx-policy` so server seats, drivers and cost
 | `heuristic` | yes | yes | yes | 24 | Keep 2 to 5 lands (mulligan once); play lands; sorceries precombat, non-instants postcombat, instants at opponents' end steps by highest mana value; safe/lethal attacks at the lowest-index seat tied at the lowest life, profitable/chump blocks, target selection, `tag::TIEBREAK` tie-breaker (targets only). |
 | `hbot` | yes | yes | yes | `size_of::<Memory>()` | Default bot: a staged heuristic bot (land play, casts, abilities skipping provable no-ops and already-crewed vehicles, crew with fewest creatures, combat damage by rule, attacks, full block plan, target repeat cap, player ties to the seat next in turn order); falls back to `heuristic`. |
 | `hbot-v1` | yes | yes | yes | `size_of::<Memory>()` | Same as `hbot`, except ties between players go to the lowest listed seat. |
+| `hbot-v3` | yes | yes | yes | `size_of::<Memory>()` | `hbot` plus: an ability's rank counts life, energy, counters and objects, none gives a card away for nothing, crew only before combat, the least missed object pays, a creature type or colour is the most common among its own known creatures. |
 
 ## Watched games
 

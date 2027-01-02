@@ -1,0 +1,66 @@
+# CR 603.12a, 605.3a: a real creature (Oracle id 6b59bb1f) becomes tapped as it attacks. p1 has four lands and may pay three times at most; the
+# lands are tapped as the cost is paid. No mode at all is chosen, and the second ability is gone (CR 700.2b).
+scenario a-real-attack-asks-to-pay-with-lands-up-to-three-times
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag trigger reflexive oracle multiplayer
+def "Archer" oracle 6b59bb1f-f2d4-4d47-bd57-23927d588381
+def "Plain Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Archer" as @h
+card p1 battlefield "Plain Forest" as @l1
+card p1 battlefield "Plain Forest" as @l2
+card p1 battlefield "Plain Forest" as @l3
+card p1 battlefield "Plain Forest" as @l4
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @h p2
+
+[expect]
+tapped @h
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered choose 3
+not-offered choose 4
+
+[actions]
+p1 choose 2
+p1 activate @l1
+p1 activate @l2
+
+[expect]
+tapped @l1
+tapped @l2
+untapped @l3
+
+[actions]
+p1 choose done
+
+[expect]
+offered mode 0
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+stack 0

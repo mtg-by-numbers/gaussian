@@ -401,12 +401,8 @@ fn mark_held(cost: &Cost, k: u32, legs: &mut Vec<spell::Leg>, copy: bool) -> Res
 fn spell_paid_leg_ok(pay_kind: u8, n: u16, obj_only: bool) -> bool {
     let base = matches!(
         pay_kind,
-        leg::SACRIFICE
-            | leg::DISCARD
-            | gx_prog::spell_legs::EXILE_FROM_GRAVEYARD
-            // CR 608.2h: the card as it was shown.
-            | gx_prog::part::REVEAL
-    );
+        leg::SACRIFICE | leg::DISCARD | gx_prog::spell_legs::EXILE_FROM_GRAVEYARD
+    ) || gx_prog::part::of(pay_kind).picks_to_show();
     let public = matches!(
         pay_kind,
         leg::SACRIFICE | gx_prog::spell_legs::EXILE_FROM_GRAVEYARD
@@ -440,18 +436,19 @@ fn spell_paid_code(
     }
 }
 
-/// Validates a spell's `REVEAL` additional cost against the read `code` (CR 608.2h):
-/// mana value is read from X; power is read from the live revealed card in hand (falling back to X).
+/// Validates a spell's additional cost of picking an object that stays against the read `code` (CR 608.2h):
+/// mana value is read from X; power is read from the live object where it was picked (falling back to X).
 fn check_reveal_spell(
     pay_kind: u8,
     code: u8,
     (modal, divided, second): (bool, bool, bool),
 ) -> Result<(), Refusal> {
-    if pay_kind != gx_prog::part::REVEAL {
+    if !gx_prog::part::of(pay_kind).picks_to_show() {
         return Ok(());
     }
     let live_hand = code == gx_prog::filter::prop::POWER && !modal && !divided && !second;
-    if !live_hand && (code != gx_prog::filter::prop::MANA_VALUE || second) {
+    let beheld = pay_kind != gx_prog::part::REVEAL;
+    if !live_hand && (beheld || code != gx_prog::filter::prop::MANA_VALUE || second) {
         return Err("compile:a number of a shown card that can change".into());
     }
     Ok(())

@@ -1,0 +1,133 @@
+# CR 608.2h: four seats; p1 chooses creatures they control for the cost of five sorceries.
+# 1) The one chosen grows from 2 to 5 in response: 5 damage. 2) The one chosen is the target too:
+# it takes its own power. 3) One that can't be a target can be chosen. 4) A power below 0 deals none.
+# 5) The one chosen phases out after it grew: the power it had then.
+scenario a-real-blast-reads-the-power-of-the-creature-chosen-for-it-as-it-resolves
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag cast cost damage lki oracle multiplayer
+def "Green Blast" oracle 5542ea4d-34ab-4f89-8894-793a7038f501
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Test Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Long Wurm" oracle 6a462a69-3e42-41de-a3aa-a488d9f38d69
+def "Shy Bug" oracle 98273b0d-2b41-486b-9498-30a692c03982
+def "Sour Rager" oracle 758aeca5-6ef3-4463-a65a-66b39289cc86
+def "Big Grow" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Dark End" oracle 938b4e2c-88d9-4637-bc00-e228920c9a78
+def "Fade Trick" oracle 504d5c29-7c37-4c31-8549-2a49eeef74c8
+
+[setup]
+card p1 hand "Green Blast" as @b1
+card p1 hand "Green Blast" as @b2
+card p1 hand "Green Blast" as @b3
+card p1 hand "Green Blast" as @b4
+card p1 hand "Green Blast" as @b5
+card p1 hand "Big Grow" as @g1
+card p1 hand "Big Grow" as @g5
+card p1 battlefield "Ash Bear" as @bear
+card p1 battlefield "Test Giant" as @giant
+card p1 battlefield "Shy Bug" as @bug
+card p1 battlefield "Sour Rager" as @rager
+card p1 battlefield "Ash Bear" as @cub
+card p2 hand "Fade Trick" as @fade
+card p2 battlefield "Long Wurm" as @w1
+card p2 battlefield "Long Wurm" as @w3
+card p3 battlefield "Long Wurm" as @w4
+card p3 battlefield "Long Wurm" as @w5
+mana p1 {G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}
+mana p2 {U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @b1 target @w1
+p1 choose @bear
+p1 cast @g1 target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b1 stack
+damage @w1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w1 graveyard
+damage @bear 0
+
+[actions]
+p1 cast @b2 target @giant
+p1 choose @giant
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @giant graveyard
+
+[actions]
+p1 cast @b3 target @w3
+p1 choose @bug
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w3 graveyard
+zone @bug battlefield
+
+[actions]
+p1 cast @b4 target @w4
+p1 choose @rager
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b4 graveyard
+damage @w4 0
+
+[actions]
+p1 cast @b5 target @w5
+p1 choose @cub
+p1 cast @g5 target @cub
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @fade target @cub
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @fade graveyard
+zone @b5 stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b5 graveyard
+zone @w5 graveyard

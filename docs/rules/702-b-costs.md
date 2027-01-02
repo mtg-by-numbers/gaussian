@@ -152,7 +152,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.194c | Teamwork: targets of a teamwork-only part chosen only if used | `CostPlan.addl` bit read by 601.2c target slots, as for a kicked-only target (702.33g) | `frame` | follows; gx partial: no scenario |
 | 702.196 | Beam me up: group title (new at the 2026-11-06 pin) | `gx-compile::keyword` keyword row | `compile` | unknown: not located; gx unbuilt; gx n/a: group title |
 | 702.196a | Beam me up: cast an instant or sorcery from the graveyard for an alternative cost plus returning a creature you control to hand; exiled instead of going anywhere else | `gx-front::lower::mech::kw3::beam` lowers it to `Casting::BeamMeUp`, `gx-compile::casting::yard` to a flashback record with a name of its own (`gx-prog` `Casting::BEAM_ME_UP`): cast and exiled as flashback is, the return paid as its move leg; scenarios `a-real-beam-me-up-cast-returns-a-creature-of-your-own`, `a-real-beam-me-up-spell-is-exiled-when-it-is-countered` | `decision` | unknown: not located; gx follows on real cards (4 scn) |
-| 702.196b | Beam me up: a creature that can't be beamed up can't pay the return part | the one card with that text (a grant of the keyword) refuses by name | `check` | unknown: not located; gx partial: no supported card says it |
+| 702.196b | Beam me up: a creature that can't be beamed up can't pay the return part | `Rule::CantBeamUp`, a `gx-prog::player_rule` `CANT_CREW` rule with `n` `unpaid::BEAM_UP`, asked where a cast's return part is offered (`gx-core::control::cast::costs`); scenario `a-real-creature-that-cant-be-beamed-up-is-not-returned-for-that-cost` | `check` | unknown: not located; gx follows on a real card |
 
 </details>
 

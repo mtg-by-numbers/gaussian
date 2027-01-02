@@ -24,6 +24,8 @@ group! {
     MadeBanForEveryPlayer,
     /// "Your life total can't change" stops the gain alone (wrong, CR 119.8).
     LockedLifeIsLost,
+    /// What an effect says can't happen to an object is an ability of that, lost with its others (wrong, CR 613.11).
+    BanOfAnEffectIsAnAbility,
 }
 
 const DYING: &str = "a-real-dying-creature-stops-the-life-gains-of-the-player-it-damages-for-good";
@@ -42,6 +44,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::MadeBanForItsMaker => "made-ban-for-its-maker",
         M::MadeBanEndsWithTheTurn => "made-ban-ends-with-the-turn",
         M::LockedLifeIsLost => "locked-life-is-lost",
+        M::BanOfAnEffectIsAnAbility => "ban-of-an-effect-is-an-ability",
     }
 }
 
@@ -80,7 +83,23 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (M::CounterBanAnyKind, &["614.17"], &[KIND]),
-    (M::UntapBanDropped, &["614.17"], &[AURA]),
+    (
+        M::BanOfAnEffectIsAnAbility,
+        &["613.11"],
+        &["a-real-effect-untap-ban-is-no-ability-its-target-can-lose"],
+    ),
+    (
+        M::UntapBanDropped,
+        &["614.17", "614.17b"],
+        &[
+            AURA,
+            "a-real-effect-untap-ban-blocks-an-untap-cost",
+            "a-real-effect-untap-ban-blocks-untap-effects-and-the-untap-step",
+            "a-real-effect-untap-ban-stays-when-the-target-changes-control",
+            "a-real-effect-untap-ban-of-a-token-copy-outlasts-the-original",
+            "a-real-effect-untap-ban-leaves-the-others-of-a-mass-untap",
+        ],
+    ),
     (
         M::EventBanDropped,
         &["611.3a", "614.17", "614.17b", "702.26a"],
@@ -133,4 +152,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MadeBanEndsWithTheTurn, "gx-compile::routine::made"),
     (M::LockedLifeIsLost, "gx-compile::replace::cant"),
     (M::MadeBanForEveryPlayer, "gx-compile::routine::made"),
+    (M::BanOfAnEffectIsAnAbility, "gx-compile::layout::granted"),
 ];

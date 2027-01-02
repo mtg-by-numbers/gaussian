@@ -62,6 +62,7 @@ mod mid_sba;
 mod obj_ops;
 pub(crate) mod party_size;
 pub(crate) mod pay;
+pub use pay::entry_key;
 mod rand;
 mod route;
 pub(crate) use route::prepare::copy_rows as prepared_copy_rows;
