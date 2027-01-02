@@ -1,0 +1,29 @@
+# The total is {6}{B}, with delve, and six cards lie in the graveyard. The only {B} costs one of them, and
+# a card exiled for it pays nothing more, so delve is one card short (CR 118.3, 601.2h, 702.66a; #6746).
+scenario six-cards-do-not-pay-a-mana-ability-and-delve-for-six
+cites 702.66a 118.3
+source cr-rule 702.66a
+seats 2
+format duel
+tag cast mana oracle
+def "Card A" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+def "Card B" oracle 315772f2-abd2-4681-b8c8-1db4b0ccbbcd
+def "Card C" oracle 422a76e1-97a2-4a90-b07d-f487a2d8c236
+
+[setup]
+autopay
+card p1 battlefield "Card A" as @b0
+card p1 hand "Card B" as @h0
+card p1 graveyard "Card C" as @g0
+card p1 graveyard "Card C" as @g1
+card p1 graveyard "Card C" as @g2
+card p1 graveyard "Card C" as @g3
+card p1 graveyard "Card C" as @g4
+card p1 graveyard "Card C" as @g5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @h0
