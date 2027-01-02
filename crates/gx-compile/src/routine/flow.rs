@@ -497,7 +497,7 @@ fn try_may_pick(
                 }
             ) =>
         {
-            if !c.adds.is_empty() {
+            if c.in_mana_ability() {
                 return Some(Err("engine:discard in a mana ability".into()));
             }
             may_discard_one(c, t)
@@ -627,7 +627,7 @@ fn may_choose_permanent(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:choose one in a mana ability".into());
     }
     let reg = t.reg()?;

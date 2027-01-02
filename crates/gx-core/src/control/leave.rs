@@ -649,7 +649,7 @@ fn give_back<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !gx_state::mutant::on("departed-control-lasts-through-the-cast") {
         super::follow::sync(cx)?;
     }
-    give_back_exiled(cx)?;
+    let _ = give_back_exiled(cx)?;
     super::activate::several::departed(cx)
 }
 
@@ -659,15 +659,18 @@ fn give_back<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 #[cold]
 fn give_back_exiled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-) -> Result<(), StepError> {
+) -> Result<bool, StepError> {
     // Engine point (CR 610.3): wrong, only before the next priority.
     if gx_state::mutant::on("departed-exile-lasts-through-the-cast") {
-        return Ok(());
+        return Ok(false);
     }
+    let mut back = false;
     while cx.top().is_none_or(|t| t.kind != super::FrameKind::Replace)
         && super::trigger::until_returns(cx)?
-    {}
-    Ok(())
+    {
+        back = true;
+    }
+    Ok(back)
 }
 
 /// The seats a departure of seats `mask` makes leave, of `n` (CR 104.3a).
@@ -717,13 +720,15 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if done {
         drop_mana_abilities(cx)?;
     }
-    // A state-based check that asks goes on first: what it was asking about is read again.
-    if done
-        && !owed(cx)
-        && header_flags(cx) & super::GAME_OVER_FLAG == 0
-        && cx.top().is_none_or(|t| t.kind != super::FrameKind::Sba)
-    {
-        give_back_exiled(cx)?;
+    // A state-based check that asks reads again what it was asking about; what came back with the
+    // departure is here before that (CR 610.3, 800.4a).
+    if done && !owed(cx) && header_flags(cx) & super::GAME_OVER_FLAG == 0 {
+        let back = give_back_exiled(cx)?;
+        // A choice already on the table reads its list again now that what came back is here
+        // (CR 610.3, 800.4a): picks already made stay on objects that are still there.
+        if back && let Some(t) = cx.top().filter(|t| t.kind == super::FrameKind::Choose) {
+            super::choose::mixed::again(cx, t)?;
+        }
     }
     Ok(())
 }

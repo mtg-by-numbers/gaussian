@@ -1,0 +1,186 @@
+# Four seats. Oracle id 818f908c-9af6-4edc-bb0e-193bc830e2e4: its -4 loyalty
+# ability deals 8 damage divided as you choose among any number of target
+# creatures and/or planeswalkers (CR 601.2d, 120.3c). Three activations cover
+# one target, three targets, and eight targets; the shares are announced before
+# the ability resolves, each target gets its own share, a target destroyed
+# before resolution gets none while the others keep theirs, and a planeswalker
+# loses loyalty rather than being dealt damage.
+scenario a-real-loyalty-divided-damage-takes-one-three-and-eight-targets
+cites 601.2d
+source cr-rule 601.2d
+seats 4
+format commander
+tag oracle multiplayer planeswalker loyalty target divide
+def "Stand-in Walker" oracle 818f908c-9af6-4edc-bb0e-193bc830e2e4
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Pyre" oracle 882619f7-69b4-4ce0-be4e-1e34e608f925
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @w counter loyalty 8
+card p1 hand "Stand-in Walker" as @w2
+card p1 hand "Stand-in Walker" as @w3
+card p2 battlefield "Stand-in Pyre" as @pw1 counter loyalty 16
+card p2 battlefield "Stand-in Bear" as @c1
+card p2 battlefield "Stand-in Bear" as @c2
+card p2 battlefield "Stand-in Bear" as @t1
+card p2 battlefield "Stand-in Bear" as @t2
+card p2 battlefield "Stand-in Bear" as @t3
+card p2 battlefield "Stand-in Bear" as @t4
+card p2 battlefield "Stand-in Bear" as @t5
+card p2 battlefield "Stand-in Bear" as @t6
+card p2 battlefield "Stand-in Bear" as @t7
+card p2 battlefield "Stand-in Bear" as @t8
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {5}{R}{R}{5}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w ability 2
+
+[expect]
+decision p1 choose
+offered target @pw1
+
+[actions]
+p1 choose target @pw1
+p1 choose done
+
+[expect]
+decision p1 choose
+offered mode 8
+
+[actions]
+p1 choose 8
+
+[expect]
+decision p1 priority
+counter @w loyalty 4
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @pw1 loyalty 8
+zone @pw1 battlefield
+stack 0
+
+[actions]
+p1 op DESTROY @w
+p1 cast @w2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w graveyard
+zone @w2 battlefield
+
+[actions]
+p1 activate @w2 ability 2
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @pw1
+p1 choose target @c1
+p1 choose target @c2
+p1 choose done
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 4
+p1 choose 3
+p1 choose 1
+
+[expect]
+zone @w2 battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @pw1 loyalty 4
+zone @pw1 battlefield
+zone @c1 graveyard
+damage @c2 1
+zone @c2 battlefield
+
+[actions]
+p1 op DESTROY @w2
+p1 cast @w3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @w2 graveyard
+zone @w3 battlefield
+
+[actions]
+p1 activate @w3 ability 2
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @t1
+p1 choose target @t2
+p1 choose target @t3
+p1 choose target @t4
+p1 choose target @t5
+p1 choose target @t6
+p1 choose target @t7
+p1 choose target @t8
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+
+[expect]
+zone @w3 battlefield
+count p1 stack 1
+
+[actions]
+p1 op DESTROY @t8
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @t1 1
+damage @t2 1
+damage @t3 1
+damage @t4 1
+damage @t5 1
+damage @t6 1
+damage @t7 1
+damage @t8 0
+zone @t8 graveyard
+stack 0

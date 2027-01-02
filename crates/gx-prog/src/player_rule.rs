@@ -424,6 +424,8 @@ pub mod taps_as {
     pub const CREW: u8 = 1;
     /// A saddle cost (CR 702.171a).
     pub const SADDLE: u8 = 2;
+    /// A station cost (CR 702.184c): both cost bits, which no crew or saddle rule uses.
+    pub const STATION: u8 = CREW | SADDLE;
     /// Not its toughness: the number it has is [`MORE`] greater (CR 609.4).
     pub const GREATER: u8 = 4;
     /// How much greater.

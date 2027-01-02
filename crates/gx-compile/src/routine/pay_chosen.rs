@@ -38,13 +38,13 @@ pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Option<Result
     if let [part] = x.cost.parts.as_slice()
         && !crate::toggle::on("may-set-yes-no")
         && !crate::toggle::on("split-found-choice-skipped")
-        && c.adds.is_empty()
+        && !c.in_mana_ability()
         && !t.batched
         && let Some(r) = single_pick(part, c, t)
     {
         return Some(r);
     }
-    if x.cost.parts == [CostPart::DiscardHand] && c.adds.is_empty() && !t.batched {
+    if x.cost.parts == [CostPart::DiscardHand] && !c.in_mana_ability() && !t.batched {
         return Some(whole_hand(c, t));
     }
     let [
@@ -84,13 +84,13 @@ pub(super) fn line_must(
         // Wrong compile (scenario mutant): it is paid as a cost.
         [CostPart::Blight(n)]
             if *n > 0
-                && c.adds.is_empty()
+                && !c.in_mana_ability()
                 && !t.batched
                 && !crate::toggle::on("told-blight-is-a-cost") =>
         {
             Some(blight_one(*n, true, c, t))
         }
-        [part] if c.adds.is_empty() && !t.batched => counters_off(part, true, c, t),
+        [part] if !c.in_mana_ability() && !t.batched => counters_off(part, true, c, t),
         _ => None,
     }
 }
@@ -148,7 +148,7 @@ pub(super) fn by_fork(
     if crate::toggle::on("payer-pick-yes-no")
         || crate::toggle::on("may-set-yes-no")
         || crate::toggle::on("split-found-choice-skipped")
-        || !c.adds.is_empty()
+        || c.in_mana_ability()
         || t.batched
         || pick_spec(part).is_none()
     {

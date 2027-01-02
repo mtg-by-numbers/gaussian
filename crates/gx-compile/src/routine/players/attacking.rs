@@ -48,7 +48,7 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
         Effect::CreateTokenCopiesEach(e) => Some(&e.of),
         _ => None,
     };
-    if !(tokens::makes_one(k) || each_of.is_some()) || !c.adds.is_empty() {
+    if !(tokens::makes_one(k) || each_of.is_some()) || c.in_mana_ability() {
         return Ok(false);
     }
     let code = super::super::seats::code(x.seats);

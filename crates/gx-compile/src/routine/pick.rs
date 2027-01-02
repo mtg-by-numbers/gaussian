@@ -231,7 +231,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
 
 /// Compiles `Effect::Pick(x)`.
 fn kept_set(x: &Pick, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:pick in a mana ability".into());
     }
     // CR 101.4, 608.2e: the picks of every player are made before anything is done with them, and

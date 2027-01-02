@@ -88,7 +88,7 @@ fn a_non_mana_ability_with_a_set_effect_still_compiles() {
 }
 
 #[test]
-fn a_mana_ability_with_a_search_keeps_its_own_refusal() {
+fn an_ability_that_adds_mana_and_searches_is_no_mana_ability() {
     let search = Effect::Library(Box::new(Library::Search {
         searcher: PlayerRef::You,
         owner: PlayerRef::You,
@@ -98,8 +98,7 @@ fn a_mana_ability_with_a_search_keeps_its_own_refusal() {
         into: 0,
     }));
     let card = artifact_with(vec![add_green(), search]);
-    assert_eq!(
-        compile(&card, &Subtypes::default()).unwrap_err(),
-        "engine:search in a mana ability"
-    );
+    // CR 605.1a: an ability whose effect reads a library is not a mana ability.
+    let row = compile(&card, &Subtypes::default()).unwrap();
+    assert!(!row.abilities[0].mana);
 }

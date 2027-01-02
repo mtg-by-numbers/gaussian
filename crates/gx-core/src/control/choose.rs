@@ -84,6 +84,16 @@ pub(crate) mod set;
 pub mod several;
 
 pub use role::{NumberFor, PickRole, number_for, role};
+
+/// Whether the pending object `Choose` frame at `at` offers slot `i` by its own filter; see
+/// [`object::posed_offers`].
+pub fn posed_offers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    i: usize,
+) -> Result<Option<bool>, StepError> {
+    object::posed_offers(cx, at, i)
+}
 pub use round::apnap_done;
 
 /// The kind table: runs `$e` with `$m` naming the module of family kind
@@ -154,7 +164,7 @@ mod cands;
 mod delivery;
 pub use cands::pick_shape;
 pub(crate) use cands::picked_slot;
-use cands::{answers, any_left, framed, open, open_marked, open_one};
+use cands::{answers, any_left, framed, marked, open, open_marked, open_one};
 pub use chosen::{Placed, asks_copy, asks_host, entry_link, placed};
 pub use delivery::deliver;
 use delivery::deliver_all;
@@ -260,6 +270,23 @@ pub fn bounds(frames: &[u8], used: u16, at: u16, open: usize) -> Option<(u8, u8)
     Some((min.saturating_sub(picked).min(rem_max), rem_max))
 }
 
+/// Sets `FrameChoose.{min,max}` to `min`/`max` (the bounds the choice asks for).
+pub(crate) fn set_bounds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    min: u8,
+    max: u8,
+) -> Result<(), StepError> {
+    let at = usize::from(at);
+    if byte(cx.g, at + MIN) != min {
+        cx.set(at + MIN, 1, u64::from(min))?;
+    }
+    if byte(cx.g, at + MAX) != max {
+        cx.set(at + MAX, 1, u64::from(max))?;
+    }
+    Ok(())
+}
+
 /// Clamps `FrameChoose.{min,max}` to marked candidates for non-APNAP framed choices (CR 609.3).
 pub(crate) fn clamp_bounds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -285,11 +312,11 @@ pub(crate) fn clamp_bounds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
             if raw_set {
                 set::member(g, at, i) && !picked_slot(g, at, i)
             } else {
-                open_marked(g, &v, at, k, seat, i)
+                marked(g, &v, at, k, seat, i)
             }
         })
         .count();
-    let cands = (objs + mixed::open_seats(g, at)).min(usize::from(u8::MAX)) as u8;
+    let cands = (objs + mixed::cand_seats(g, at)).min(usize::from(u8::MAX)) as u8;
     let (min, max) = (byte(cx.g, at + MIN), byte(cx.g, at + MAX));
     let new_max = max.min(cands);
     let new_min = min.min(new_max);
@@ -440,7 +467,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let picked = byte(cx.g, at + PICKED);
     let max = byte(cx.g, at + MAX);
     let live = round::round_mask(cx, at);
-    if ck & (MIXED | 0x0f) == MIXED | kind::OBJECT && picked < max {
+    if ck & (MIXED | 0x0f) == MIXED | kind::OBJECT && picked < max && mixed::is_source(cx.g, at) {
         mixed::again(cx, f)?;
     }
     pull_chars(cx)?;

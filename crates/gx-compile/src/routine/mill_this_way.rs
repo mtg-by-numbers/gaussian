@@ -191,7 +191,7 @@ pub(super) fn each_own(
             each_mill((x.binding, code, only, n), c, t)?;
         }
         Sole::ExileTop { n, to } => {
-            if !c.adds.is_empty() {
+            if c.in_mana_ability() {
                 return Err("engine:exile top in a mana ability".into());
             }
             if let Value::Fixed(k) = n
@@ -206,7 +206,7 @@ pub(super) fn each_own(
             each_exile_top((x.binding, code, only, n), to, c, t)?;
         }
         Sole::ExileUntil(stop) => {
-            if !c.adds.is_empty() {
+            if c.in_mana_ability() {
                 return Err("engine:look in a mana ability".into());
             }
             c.library = true;
@@ -1025,6 +1025,7 @@ pub(super) fn fold_where(
         Prop::Toughness => prop::TOUGHNESS,
         Prop::ManaValue => prop::MANA_VALUE,
         Prop::ColorCount => prop::COLOR_COUNT,
+        Prop::StationPower => prop::STATION_POWER,
     };
     let (seat, f) = &of_loops_player(f, t);
     let found = filter_ref(c, f, t)?;

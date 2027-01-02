@@ -36,6 +36,10 @@ group! {
     DepartedControllerNamesTheChooser,
     /// A choice whose controller has left is made by nobody, so its first answer counts (wrong, CR 800.4g, 800.4h).
     DepartedControllersChoiceDropped,
+    /// A choice already on the table does not build its list again when a player leaves, so an object that came back with the departure is not offered (wrong, CR 610.3, 800.4a).
+    ChoiceListNotBuiltAgain,
+    /// A rebuilt list skips the bar on what can't be sacrificed, so a returned barred card is offered (wrong, CR 614.17b, 608.2d).
+    ReturnedCardNotPruned,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -76,6 +80,11 @@ pub const POINTS: &[(M, &str)] = &[
         M::DepartedControllersChoiceDropped,
         "departed-controllers-choice-dropped",
     ),
+    (
+        M::ChoiceListNotBuiltAgain,
+        "choice-list-not-built-again",
+    ),
+    (M::ReturnedCardNotPruned, "returned-card-not-pruned"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -202,6 +211,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-creature-type-is-chosen-by-the-next-player-once-the-spells-controller-left",
         ],
     ),
+    (
+        M::ChoiceListNotBuiltAgain,
+        &["610.3"],
+        &[
+            "a-card-back-from-a-conceders-permanent-is-offered-at-the-choice-being-made",
+            "a-choice-of-up-to-two-offers-a-card-that-came-back-after-one-pick",
+        ],
+    ),
+    (
+        M::ReturnedCardNotPruned,
+        &["614.17b"],
+        &["a-returned-creature-that-cant-be-sacrificed-stays-off-the-open-choice"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -230,4 +252,6 @@ pub const HOMES: &[(M, &str)] = &[
         M::DepartedControllersChoiceDropped,
         "gx-core::control::choose",
     ),
+    (M::ChoiceListNotBuiltAgain, "gx-core::control::choose"),
+    (M::ReturnedCardNotPruned, "gx-core::exec::choice::objs"),
 ];

@@ -1275,6 +1275,74 @@ pub fn tapped_power<G: EmitStore + ?Sized>(
     i64::from(own.unwrap_or(0)) + if greater { MORE } else { 0 }
 }
 
+/// Whether a rule with low bits `n` serves a cost of `cost` as `greater` says:
+/// the same cost, or any under the wrong engine, and the same `GREATER` bit.
+fn reports(n: u8, cost: u8, greater: u8, either: bool) -> bool {
+    use player_rule::taps_as::{CREW, GREATER, SADDLE};
+    let low = n & (CREW | SADDLE);
+    (low == cost || either) && n & GREATER == greater
+}
+
+/// The number a station cost puts on its permanent when the creature in slot `si`
+/// is tapped (CR 702.184a, 702.184c): its toughness where a rule says the creature
+/// stations using its toughness, else its power. The caller has pulled `chars`.
+pub fn station_power<G: EmitStore + ?Sized>(
+    prog: &dyn Program,
+    g: &G,
+    v: &View<'_>,
+    si: usize,
+) -> i16 {
+    let Some(e) = chars::get(v, si) else {
+        return 0;
+    };
+    let slots = g.regions_ref().slots;
+    let Some(slot) = slots.get(si) else {
+        return 0;
+    };
+    let obj = ObjRef {
+        slot: si as u16,
+        incarnation: slot.incarnation,
+    };
+    station_power_of(prog, g, v, obj.to_u32(), &e, Some(slot))
+}
+
+/// [`station_power`] of an object that has left, from its held last-known entry `e`.
+pub fn station_power_lki<G: EmitStore + ?Sized>(
+    prog: &dyn Program,
+    g: &G,
+    v: &View<'_>,
+    obj: u32,
+    e: &gx_state::store::d06_layers::ChEntry,
+) -> i16 {
+    station_power_of(prog, g, v, obj, e, None)
+}
+
+/// The one place station's number asks its static rule (CR 702.184c).
+fn station_power_of<G: EmitStore + ?Sized>(
+    prog: &dyn Program,
+    g: &G,
+    v: &View<'_>,
+    obj: u32,
+    e: &gx_state::store::d06_layers::ChEntry,
+    slot: Option<&Slot>,
+) -> i16 {
+    use gx_state::mutant;
+    let kind = player_rule::kind::TAPS_AS;
+    let unread = mutant::on("station-toughness-unread");
+    let ignores_power = mutant::on("station-toughness-condition-ignored");
+    let uses_toughness = !unread
+        && names_walk_on(
+            prog,
+            g,
+            v,
+            (kind, obj, 0, ignores_power),
+            e,
+            slot,
+            |r, _, _| reports(r.n, player_rule::taps_as::STATION, 0, false),
+        );
+    chars::size_of(e, uses_toughness)
+}
+
 /// Whether a rule says of the object in slot `si` what `how`, a cost of [`player_rule::taps_as`], says as it
 /// is tapped for that cost (CR 702.122a, 702.171a): that its toughness counts for its power, or, with
 /// `GREATER`, that it is as though the power were greater (CR 609.4). Such a rule names what is crewed or
@@ -1305,7 +1373,7 @@ fn taps_as<G: EmitStore + ?Sized>(
             mutant::on("tap-bonus-for-either-cost"),
         )
     };
-    let says = |n: u8| n & GREATER == greater && (n & cost != 0 || either);
+    let says = |n: u8| reports(n, cost, greater, either);
     // Engine point (CR 609.4): wrong, a rule of crewing Vehicles or saddling Mounts counts for whatever has
     // the ability.
     let any = mutant::on("tap-rule-for-any-host");
@@ -1446,10 +1514,6 @@ fn names_walk<G: EmitStore + ?Sized>(
     si: usize,
     also: impl Fn(&PlayerRule, (u16, u8), &gx_prog::filter::FilterCx) -> bool,
 ) -> bool {
-    // Engine point (CR 101.2, 704.5j): wrong, no rule names an object.
-    if gx_state::mutant::on("object-rule-unread") {
-        return false;
-    }
     let slots = g.regions_ref().slots;
     let (Some(e), Some(slot)) = (chars::get(v, si), slots.get(si).copied()) else {
         return false;
@@ -1459,6 +1523,33 @@ fn names_walk<G: EmitStore + ?Sized>(
         incarnation: slot.incarnation,
     };
     let cast = g.regions_ref().facts.get(si).copied().unwrap_or(0);
+    names_walk_on(
+        prog,
+        g,
+        v,
+        (kind, obj.to_u32(), cast, false),
+        &e,
+        Some(&slot),
+        also,
+    )
+}
+
+/// [`names_walk`] of the object `obj`, whose entry is `e` (live, or its last-known
+/// copy) and whose live slot is `slot`, if any.
+fn names_walk_on<G: EmitStore + ?Sized>(
+    prog: &dyn Program,
+    g: &G,
+    v: &View<'_>,
+    (kind, obj, cast, any_filter): (u8, u32, u64, bool),
+    e: &gx_state::store::d06_layers::ChEntry,
+    slot: Option<&Slot>,
+    also: impl Fn(&PlayerRule, (u16, u8), &gx_prog::filter::FilterCx) -> bool,
+) -> bool {
+    // Engine point (CR 101.2, 704.5j): wrong, no rule names an object.
+    if gx_state::mutant::on("object-rule-unread") {
+        return false;
+    }
+    let slots = g.regions_ref().slots;
     let mut hit = false;
     let mut judge = |r: &PlayerRule, at, you, source| {
         // Engine point (CR 109.5): wrong, "you" is the object's own controller.
@@ -1468,7 +1559,7 @@ fn names_walk<G: EmitStore + ?Sized>(
             you
         };
         let cx = names_cx(g, r, you, source);
-        let mut c = chars::candidate(prog, &e, obj.to_u32(), &r.filter, Some(&slot));
+        let mut c = chars::candidate(prog, e, obj, &r.filter, slot);
         // CR 601.2a, 707.10: a spell its controller cast, no copy. Engine point: wrong, a copy counts.
         c.was_cast = if !r.filter.reads_was_cast() {
             0
@@ -1477,7 +1568,7 @@ fn names_walk<G: EmitStore + ?Sized>(
         } else {
             gx_state::facts::was_cast_code(cast)
         };
-        hit |= gx_prog::filter::test(&r.filter, &c, &cx) && also(r, at, &cx);
+        hit |= (any_filter || gx_prog::filter::test(&r.filter, &c, &cx)) && also(r, at, &cx);
     };
     // No seat's own rules: the walk is of every permanent.
     walk_of(

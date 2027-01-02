@@ -177,7 +177,9 @@ impl<B: MarkOps> Regions<'_, B> {
                 self.lki_release_save(p.source_lki, 1, ev.batch)?;
             }
         }
-        let drop = p.flags & pflag::STATE != 0 && ev.cause == DROP;
+        let drop = p.flags & pflag::STATE != 0
+            && ev.cause == DROP
+            && !self.state_elsewhere(p.source, p.ability, Some(row), None);
         let mark = if drop {
             self.mark_save(p.source, p.ability, false, ev.batch)?
         } else {

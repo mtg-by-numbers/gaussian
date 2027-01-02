@@ -116,7 +116,7 @@ pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
 /// Run outside a combat the source attacks nothing: `GET` leaves the target
 /// register dead, `ENTER_ATTACKING` skips it, and the card only enters.
 fn put_attacking(from: &Filter, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:put attacking in a mana ability".into());
     }
     if t.batched {
@@ -141,7 +141,7 @@ pub(in crate::routine) fn put_attacking_collected(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(u8, usize), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:put attacking in a mana ability".into());
     }
     if t.batched {
@@ -201,7 +201,7 @@ fn put_attacking_loop(set_reg: u8, seat: &str, t: &mut Text<'_>) -> Result<(), R
 /// ops skip (CR 400.7); the creature is never declared, so no attack trigger
 /// fires.
 fn put_self_attacking(c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:put attacking in a mana ability".into());
     }
     if t.batched {

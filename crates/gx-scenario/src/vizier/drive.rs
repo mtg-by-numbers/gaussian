@@ -506,6 +506,18 @@ impl Driver<'_> {
         Ok(())
     }
 
+    /// A "may pay" the previous answer already paid with the objects it named (CR 118.12)
+    /// leaves a `payment auto` after it nothing to pay.
+    fn takes_payment_noop(&mut self) -> Result<bool, Refusal> {
+        Ok(self.amount_paid && self.pay_none()?)
+    }
+
+    /// Takes that `payment auto` as the nothing it has to pay.
+    fn pay_noop(&mut self) -> Result<(), Refusal> {
+        self.amount_paid = false;
+        Ok(())
+    }
+
     pub(super) fn act(&mut self, at: usize, a: &Act) -> Result<(), Refusal> {
         self.at = at;
         let resume = self.prepare_act(a)?;
@@ -544,6 +556,10 @@ impl Driver<'_> {
             Act::ChooseWords { by, words } => words
                 .iter()
                 .try_for_each(|w| self.choose_word(at, *by, ("", w))),
+            Act::Payment {
+                kind: Payment::Auto,
+                ..
+            } if self.takes_payment_noop()? => self.pay_noop(),
             Act::Payment { by, kind } => self.payment_made(at, *by, kind),
             Act::Cancel(by) => self.cancel_or_decline(*by),
             Act::Cast { .. } => self.cast(at, a),

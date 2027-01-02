@@ -1,0 +1,75 @@
+# CR 610.3, 800.4a, 701.21a: p1's permanent exiled p2's creature until it leaves. p1's spell has p2
+# choose up to two creatures to sacrifice. p2 picks one; p1 concedes, the permanent leaves, and the
+# exiled creature comes back. The pick already made stays picked and the second pick offers the
+# creature that came back.
+scenario a-choice-of-up-to-two-offers-a-card-that-came-back-after-one-pick
+cites 610.3
+source cr-rule 610.3
+seats 4
+format commander
+tag exile return until concede multiplayer choice
+def "Stand-in Seal" artifact activated {0} "RET" target creature until leaves exile
+def "Stand-in Bear" creature 1/1
+def "Stand-in Twin Toll" sorcery cost {1}{B} target player does "ADD r1, r0, #33280; CHOOSE_OBJ r0, #0, r1; MOVE_SET s0, #3, #2; RET" filter "creature"
+
+[setup]
+card p1 battlefield "Stand-in Seal" as @seal
+card p1 hand "Stand-in Twin Toll" as @spell
+card p2 battlefield "Stand-in Bear" as @healer
+card p2 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Bear" as @other
+mana p1 {1}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @seal target @healer
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @healer exile
+
+[actions]
+p1 cast @spell target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose @bear
+offered choose @other
+
+[actions]
+p2 choose @bear
+
+[expect]
+decision p2 choose
+offered choose @other
+
+[actions]
+p1 concede
+
+[expect]
+decision p2 choose
+offered choose @healer
+offered choose @other
+zone @healer battlefield
+controller @healer p2
+zone @bear battlefield
+
+[actions]
+p2 choose @healer
+
+[expect]
+zone @bear graveyard
+zone @healer graveyard
+zone @other battlefield

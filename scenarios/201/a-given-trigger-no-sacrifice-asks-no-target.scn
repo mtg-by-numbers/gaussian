@@ -1,0 +1,57 @@
+# Four seats. A back-face Equipment (oracle id 5a043512-fa56-4361-bb92-0a0f229f34d3)
+# is attached to p1's Bear beside another artifact. The given attack trigger may
+# sacrifice an artifact other than its giver (CR 201.5a); p1 says no, so the
+# reflexive trigger is never put on the stack and no target is asked (CR 603.12).
+scenario a-given-trigger-no-sacrifice-asks-no-target
+cites 201.5a
+source cr-rule 201.5a
+seats 4
+format commander
+tag oracle equipment trigger reflexive sacrifice
+def "Stand-in 5a043512" oracle 5a043512-fa56-4361-bb92-0a0f229f34d3
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Bauble" oracle 0677f49e-f8bf-4349-af52-2ccde9287c2e
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in 5a043512" as @giver back-face attached @bear
+card p1 battlefield "Stand-in Bauble" as @art
+card p2 battlefield "Stand-in Bear" as @foe
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @art
+not-offered choose @giver
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+count p1 stack 0
+decision p1 priority
+zone @art battlefield
+zone @giver battlefield
+zone @foe battlefield

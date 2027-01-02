@@ -518,7 +518,7 @@ fn line_blocking(
     if count(made) == Some(&Value::Fixed(0)) {
         return Ok(());
     }
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:token blocking in a mana ability".into());
     }
     if t.batched {
@@ -589,7 +589,7 @@ fn line_attacking_with(
     t: &mut Text<'_>,
     emit: impl FnOnce(&mut Compiled, &mut Text<'_>) -> Result<(), Refusal>,
 ) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:token attacking in a mana ability".into());
     }
     if t.batched {

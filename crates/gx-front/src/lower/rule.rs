@@ -1032,7 +1032,7 @@ pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
         Some(("TapCostUsesToughness", v)) => match v.str() {
             Some("Crew") => Ok(Rule::CrewsByToughness),
             Some("Saddle") => Ok(Rule::SaddlesByToughness),
-            // "Stations": the number of counters is read as the ability resolves (CR 702.184c).
+            Some("Station") => Ok(Rule::StationsByToughness),
             _ => Err("RuleChange::TapCostUsesToughness".into()),
         },
         Some(("BlocksDespite", v)) => blocks_despite(v, false),

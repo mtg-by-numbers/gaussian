@@ -332,7 +332,7 @@ fn own_cards(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:choose cards in a mana ability".into());
     }
     if t.batched {
@@ -576,7 +576,7 @@ fn linked(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:choose cards in a mana ability".into());
     }
     if t.batched || t.found_live {
@@ -702,7 +702,7 @@ pub(super) fn line(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:put from hand in a mana ability".into());
     }
     if t.batched {
@@ -733,7 +733,7 @@ pub(super) fn line_collected(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(u8, usize), Refusal> {
-    if !c.adds.is_empty() {
+    if c.in_mana_ability() {
         return Err("engine:put from hand in a mana ability".into());
     }
     if t.batched {

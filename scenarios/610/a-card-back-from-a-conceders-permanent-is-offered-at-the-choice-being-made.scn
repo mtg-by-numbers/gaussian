@@ -1,0 +1,87 @@
+# CR 610.3, 800.4a: p1's permanent exiled p2's creature until it leaves. p3's spell has p2 choose a
+# creature to sacrifice; p1 concedes while p2 is choosing. The permanent leaves with p1, so the
+# creature is back at once, in the middle of that resolution, and is offered for the choice already
+# on the table (CR 608.2d, 800.4a).
+scenario a-card-back-from-a-conceders-permanent-is-offered-at-the-choice-being-made
+cites 610.3
+source cr-rule 610.3
+seats 4
+format commander
+tag exile return until concede oracle multiplayer
+def "Stand-in Lamp" oracle f28b21a6-f7ce-437a-8c5b-0423cb55cefb
+def "Stand-in Healer" oracle a2daaf32-dbfe-4618-892e-0da24f63a44a
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Order" oracle 058917c1-21ab-488a-9f9c-591c55f3c596
+
+[setup]
+card p1 hand "Stand-in Lamp" as @lamp
+card p2 battlefield "Stand-in Healer" as @healer
+card p2 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Bear" as @other
+card p3 hand "Stand-in Order" as @order
+mana p1 {2}{W}
+mana p3 {1}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @lamp
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @healer
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @healer exile
+
+[actions]
+p1 pass
+p2 pass
+p3 cast @order
+p3 choose target p2
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+offered choose @bear
+offered choose @other
+
+[actions]
+p1 concede
+
+[expect]
+zone @healer battlefield
+controller @healer p2
+stack 1
+decision p2 choose
+offered choose @healer
+
+[actions]
+p2 choose @healer
+
+[expect]
+zone @healer graveyard
+zone @bear battlefield
+zone @other battlefield
+stack 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p2 pass
+
+[expect]
+stack 0

@@ -127,6 +127,11 @@ pub(super) fn record_paid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         }
         return write_tests(cx, f, ab, l, si);
     }
+    if p == gx_prog::filter::prop::STATION_POWER {
+        // The station number and the tapped creature: both stand if it has left (CR 608.2h).
+        write(cx, f, si, p)?;
+        return write_object(cx, f, si);
+    }
     if p & gx_prog::spell_legs::OBJECT != 0 {
         // The number too: it stands if the creature has left (CR 608.2h).
         write(cx, f, si, p & !gx_prog::spell_legs::OBJECT)?;

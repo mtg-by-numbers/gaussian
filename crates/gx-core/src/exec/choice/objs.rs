@@ -23,7 +23,8 @@
 //! Cost: one frame push and one decision per pick; nothing for a routine
 //! without the op.
 
-use gx_prog::op::{Arg, Instr, Opcode, choose_objs};
+use gx_prog::filter as pf;
+use gx_prog::op::{Arg, Instr, Opcode, choose_hand, choose_objs};
 use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -71,32 +72,12 @@ impl Exec<'_> {
             return self.clear_set::<J, L, G>(g, d, log, mixed::SET_REG, pc);
         }
         let min = min.min(max);
-        let flag = match mode {
-            choose_objs::PLAIN => mixed::PLAIN,
-            choose_objs::COUNTERS => 0,
-            choose_objs::SOURCE => mixed::SOURCE,
-            choose_objs::PAY_UNLESS => mixed::PAY_UNLESS,
-            choose_objs::PAY_MAY => mixed::PAY_MAY,
-            choose_objs::HAND | choose_objs::HAND_GRAVE => {
-                let owner = Self::seat(g, u32::from(hand_owner), pc, op)?;
-                // `owner` rides in `a` into `resolve` and is cleared on delivery.
-                self.set(a, u32::from(owner));
-                // Hand and graveyard is the hand flag with the plain one (a
-                // plain choice never names a hand): `mixed::HAND_GRAVE`.
-                if mode == choose_objs::HAND_GRAVE {
-                    mixed::HAND_GRAVE
-                } else {
-                    mixed::HAND
-                }
-            }
-            choose_objs::RECIPIENT => {
-                let owner = Self::seat(g, u32::from(hand_owner), pc, op)?;
-                // `owner` rides in `a` into `resolve` and is cleared on delivery.
-                self.set(a, u32::from(owner));
-                mixed::RECIPIENT
-            }
-            _ => return Err(ExecError::Operand { pc, op }),
-        };
+        let flag = mixed_flag(mode).ok_or(ExecError::Operand { pc, op })?;
+        if mixed_owner_mode(mode) {
+            let owner = Self::seat(g, u32::from(hand_owner), pc, op)?;
+            // `owner` rides in `a` into `resolve` and is cleared on delivery.
+            self.set(a, u32::from(owner));
+        }
         Err(ExecError::Choose {
             pc: pc.wrapping_add(1),
             kind: kind::OBJECT | MIXED | flag,
@@ -175,6 +156,50 @@ impl Exec<'_> {
     }
 }
 
+/// The `mixed::*` flag bits of a `CHOOSE_OBJS` `mode`, or `None` for an unknown one.
+pub(crate) fn mixed_flag(mode: u8) -> Option<u8> {
+    Some(match mode {
+        choose_objs::PLAIN => mixed::PLAIN,
+        choose_objs::COUNTERS => 0,
+        choose_objs::SOURCE => mixed::SOURCE,
+        choose_objs::PAY_UNLESS => mixed::PAY_UNLESS,
+        choose_objs::PAY_MAY => mixed::PAY_MAY,
+        choose_objs::HAND => mixed::HAND,
+        choose_objs::HAND_GRAVE => mixed::HAND_GRAVE,
+        choose_objs::RECIPIENT => mixed::RECIPIENT,
+        _ => return None,
+    })
+}
+
+/// Whether a `CHOOSE_OBJS` `mode` names an object owner seat.
+pub(crate) fn mixed_owner_mode(mode: u8) -> bool {
+    matches!(
+        mode,
+        choose_objs::HAND | choose_objs::HAND_GRAVE | choose_objs::RECIPIENT
+    )
+}
+
+/// The bounds `(min, max)` of a `CHOOSE_OBJS` operand word.
+pub(crate) fn mixed_bounds(raw: u32) -> (u8, u8) {
+    let (_, min, max, _, _) = choose_objs::unpack(raw);
+    (min.min(max), max)
+}
+
+/// The bounds `(min, max)` and mode of a `CHOOSE_HAND` operand word.
+pub(crate) fn hand_bounds(raw: u32) -> (u8, u8, u8) {
+    let (_, min, max, mode) = choose_hand::unpack(raw);
+    (min.min(max), max, mode)
+}
+
+/// The bounds `(min, max)` of a `CHOOSE_OBJ` operand word: its seat word's high byte holds the
+/// pick count, bit 7 "up to" (CR 608.2d, 609.3).
+pub(crate) fn obj_bounds(raw: u32) -> (u8, u8) {
+    let word = (raw >> 8) as u8;
+    let upto = word & 0x80 != 0;
+    let n = (word & 0x7F).max(1);
+    (if upto { 0 } else { n }, n)
+}
+
 /// Decodes the temporary `mixed::*` bits of a `CHOOSE_OBJS` `ExecError::Choose`
 /// `kind` into `(plain, source, hand, yard, recipient, pay_flag)`.
 fn mixed_flags(kind: u8) -> (bool, bool, bool, bool, bool, Option<u8>) {
@@ -198,6 +223,130 @@ fn mixed_flags(kind: u8) -> (bool, bool, bool, bool, bool, Option<u8>) {
             (p, s, h, h && p, false, None)
         }
     }
+}
+
+/// One choice to pose or pose again: its kind, seat, list filter, source, controller, and the
+/// destination register and bounds it reads or writes (CR 608.2d, 609.3).
+pub(crate) struct Pose<'a> {
+    pub kind: u8,
+    pub seat: u8,
+    pub reg: u8,
+    pub bounds: (u8, u8),
+    pub filter: &'a pf::Filter,
+    pub src: (u32, i16),
+    pub ctl: u8,
+    pub owner: Option<u8>,
+    pub again: bool,
+}
+
+/// Whether a rebuilt list takes out what can't be done ([`forbidden::leave_out`]); engine point
+/// `returned-card-not-pruned` (CR 614.17b, 608.2d) is wrong.
+fn prune_again(again: bool) -> bool {
+    if !again {
+        return true;
+    }
+    !gx_state::mutant::on("returned-card-not-pruned")
+}
+
+/// Sets `FrameChoose.{min,max}` to the bounds the choice asks for before [`clamp_bounds`]
+/// clamps them to its candidates: the same at first pose and when the list is built again.
+fn set_bounds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    frame: u16,
+    (min, max): (u8, u8),
+) -> Result<(), StepError> {
+    crate::control::choose::set_bounds(cx, frame, min, max)
+}
+
+/// Poses a mixed choice on the frame `frame` above `Resolve` frame `f`: marks its candidates,
+/// takes out what can't be done, and clamps its bounds. One path for the first pose and for the
+/// list built again after a departure (CR 608.2d, 610.3, 800.4a).
+pub(crate) fn pose_mixed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    frame: u16,
+    (last, pc): (u16, u16),
+    regs: &Regs,
+    pose: &Pose<'_>,
+) -> Result<(), StepError> {
+    let Pose {
+        kind,
+        seat,
+        bounds,
+        filter,
+        src,
+        ctl,
+        owner,
+        again,
+        ..
+    } = pose;
+    let (plain, source, hand, yard, recipient, pay_flag) = mixed_flags(*kind);
+    set_bounds(cx, frame, *bounds)?;
+    crate::control::resolve::put_set(cx, f.at, mixed::SET_REG, None)?;
+    // CR 608.2d: a plain choice offers every permanent that passes the
+    // filter, whoever controls it, and no seat.
+    if recipient {
+        mixed::begin_recipient(cx, frame, owner.unwrap_or(0), filter, *src)?;
+    } else if hand {
+        mixed::begin_hand(cx, frame, owner.unwrap_or(0), filter, *src, *ctl, yard)?;
+    } else if source {
+        mixed::begin_source(cx, frame, *seat, filter, *src, *ctl)?;
+    } else if plain {
+        crate::control::choose::object::begin(cx, frame, *seat, filter, *src, *ctl, 0)?;
+        if let Some(flag) = pay_flag {
+            mixed::set_pay_flag(cx, frame, flag)?;
+        }
+    } else {
+        mixed::begin(cx, frame, *seat, filter, *src, *ctl)?;
+    }
+    if prune_again(*again) {
+        super::forbidden::leave_out(cx, f, frame, (last, pc), mixed::SET_REG, regs)?;
+    }
+    crate::control::choose::clamp_bounds(cx, frame)?;
+    Ok(())
+}
+
+/// Poses an `OBJECT` choice on the frame `frame` above `Resolve` frame `f`: marks its candidates,
+/// takes out what can't be done, and clamps its bounds. One path for the first pose and for the
+/// list built again after a departure (CR 608.2d, 610.3, 800.4a).
+pub(crate) fn pose_object<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    frame: u16,
+    (last, pc): (u16, u16),
+    regs: &Regs,
+    pose: &Pose<'_>,
+) -> Result<(), StepError> {
+    let Pose {
+        kind,
+        seat,
+        reg,
+        bounds,
+        filter,
+        src,
+        ctl,
+        again,
+        ..
+    } = pose;
+    let zone = kind & (kind::HAND_ZONE | kind::GRAVE_ZONE);
+    set_bounds(cx, frame, *bounds)?;
+    super::tell_earlier(cx, (f, last), frame, regs)?;
+    let among = zone == kind::SET_ZONE;
+    // CR 608.2c: a choice among the cards a set register holds reads it
+    // before the picks replace it.
+    if !among {
+        crate::control::resolve::put_set(cx, f.at, *reg, None)?;
+    }
+    crate::control::choose::object::begin(cx, frame, *seat, filter, *src, *ctl, zone)?;
+    if among {
+        crate::control::choose::object::within_set(cx, frame, f.at, *reg)?;
+        crate::control::resolve::put_set(cx, f.at, *reg, None)?;
+    }
+    if prune_again(*again) {
+        super::forbidden::leave_out(cx, f, frame, (last, pc), *reg, regs)?;
+    }
+    crate::control::choose::clamp_bounds(cx, frame)?;
+    Ok(())
 }
 
 /// The `Resolve` frame's run stopped at a `CHOOSE_OBJS`: suspends the frame at
@@ -226,7 +375,7 @@ pub(super) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         super::library::posed_filter(cx, f, last, Opcode::ChooseObjs)
     {
         crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
-        let (plain, source, hand, yard, recipient, pay_flag) = mixed_flags(kind);
+        let (_, _, hand, _, recipient, _) = mixed_flags(kind);
         let spec = Spec {
             kind: kind & !(mixed::PLAIN | mixed::SOURCE | mixed::HAND),
             seat,
@@ -237,35 +386,20 @@ pub(super) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
             reg,
         };
         let frame = crate::control::choose::push(cx, &spec)?;
-        crate::control::resolve::put_set(cx, f.at, mixed::SET_REG, None)?;
-        // CR 608.2d: a plain choice offers every permanent that passes the
-        // filter, whoever controls it, and no seat.
-        if recipient {
-            let owner = regs.r.get(usize::from(reg)).copied().unwrap_or(0) as u8;
-            mixed::begin_recipient(cx, frame, owner, &filter, (source_obj, x))?;
-        } else if hand {
-            let owner = regs.r.get(usize::from(reg)).copied().unwrap_or(0) as u8;
-            mixed::begin_hand(cx, frame, owner, &filter, (source_obj, x), ctl, yard)?;
-        } else if source {
-            mixed::begin_source(cx, frame, seat, &filter, (source_obj, x), ctl)?;
-        } else if plain {
-            crate::control::choose::object::begin(
-                cx,
-                frame,
-                seat,
-                &filter,
-                (source_obj, x),
-                ctl,
-                0,
-            )?;
-            if let Some(pf) = pay_flag {
-                mixed::set_pay_flag(cx, frame, pf)?;
-            }
-        } else {
-            mixed::begin(cx, frame, seat, &filter, (source_obj, x), ctl)?;
-        }
-        super::forbidden::leave_out(cx, f, frame, (last, pc), mixed::SET_REG, regs)?;
-        crate::control::choose::clamp_bounds(cx, frame)?;
+        let owner =
+            (hand || recipient).then_some(regs.r.get(usize::from(reg)).copied().unwrap_or(0) as u8);
+        let pose = Pose {
+            kind,
+            seat,
+            reg,
+            bounds: (min, max),
+            filter: &filter,
+            src: (source_obj, x),
+            ctl,
+            owner,
+            again: false,
+        };
+        pose_mixed(cx, f, frame, (last, pc), regs, &pose)?;
         return Ok(Flow::Continue);
     }
     if super::library::posed_instr(cx, f, last).is_some_and(|i| i.op == Opcode::ChooseSeat) {
@@ -327,9 +461,6 @@ pub(super) fn object_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     let Some((filter, source, ctl, x)) = posed else {
         return Err(exec_error(e, last));
     };
-    // `CHOOSE_HAND` marks the chooser's own hand or graveyard instead of its
-    // permanents (CR 608.2d, 400.3).
-    let zone = kind & (kind::HAND_ZONE | kind::GRAVE_ZONE);
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
     let spec = crate::control::choose::Spec {
         kind: kind & !crate::control::choose::APNAP,
@@ -341,19 +472,17 @@ pub(super) fn object_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
         reg,
     };
     let frame = crate::control::choose::push(cx, &spec)?;
-    super::tell_earlier(cx, (f, last), frame, regs)?;
-    let among = zone == kind::SET_ZONE;
-    // CR 608.2c: a choice among the cards a set register holds reads it
-    // before the picks replace it.
-    if !among {
-        crate::control::resolve::put_set(cx, f.at, reg, None)?;
-    }
-    crate::control::choose::object::begin(cx, frame, seat, &filter, (source, x), ctl, zone)?;
-    if among {
-        crate::control::choose::object::within_set(cx, frame, f.at, reg)?;
-        crate::control::resolve::put_set(cx, f.at, reg, None)?;
-    }
-    super::forbidden::leave_out(cx, f, frame, (last, pc), reg, regs)?;
-    crate::control::choose::clamp_bounds(cx, frame)?;
+    let pose = Pose {
+        kind,
+        seat,
+        reg,
+        bounds: (min, max),
+        filter: &filter,
+        src: (source, x),
+        ctl,
+        owner: None,
+        again: false,
+    };
+    pose_object(cx, f, frame, (last, pc), regs, &pose)?;
     Ok(Flow::Continue)
 }

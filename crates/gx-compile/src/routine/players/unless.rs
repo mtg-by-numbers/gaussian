@@ -494,7 +494,7 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
     // Wrong compile (scenario mutant, CR 101.4): each seat pays or loses before the next one chooses.
     if t.batched
         || t.this_way.read()
-        || !c.adds.is_empty()
+        || c.in_mana_ability()
         || crate::toggle::on("each-search-in-turn")
     {
         return Ok(false);

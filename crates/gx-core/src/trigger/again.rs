@@ -75,7 +75,8 @@ pub(crate) fn times<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
 /// How many additional times entry `e` triggers for the event at `at`
 /// (CR 603.2d). Delayed, reflexive, once-only and once-each-turn entries get
 /// none: 603.2d names triggers of an ability, and 603.2h limits the ability
-/// itself.
+/// itself. A state trigger is a triggered ability of the object and gets its
+/// extra triggers with no event to read.
 pub(super) fn extra<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
     d: &D,
@@ -83,9 +84,11 @@ pub(super) fn extra<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     e: &TrigEntry,
     at: &Seen<'_>,
 ) -> usize {
-    if e.flags & (flags::DELAYED | flags::ONCE | flags::ONCE_EACH_TURN | flags::STATE) != 0
+    if e.flags & (flags::DELAYED | flags::ONCE | flags::ONCE_EACH_TURN) != 0
         || e.ability & ABILITY_RECORD != 0
         || gx_state::mutant::on("extra-triggers-once-only")
+        // Engine point (CR 603.2d): a state trigger never triggers an additional time.
+        || (e.flags & flags::STATE != 0 && gx_state::mutant::on("state-triggers-never-again"))
     {
         return 0;
     }

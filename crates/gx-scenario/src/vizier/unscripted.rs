@@ -127,6 +127,8 @@ impl Driver<'_> {
 
     fn pay_ask(&mut self, at: usize, seat: usize) -> Result<(), Refusal> {
         self.accept_ask(at, seat, (&[0; 6], &[0; 6]))?;
+        // The objects the answer names pay the rest; a `payment` line after them has nothing left.
+        self.amount_paid = true;
         if self.at_priority()? {
             let b = self.resume_to.take().unwrap_or(0);
             self.settle_on(at, b)?;

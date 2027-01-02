@@ -130,7 +130,8 @@ pub(crate) fn held(f: &Filter) -> Result<Option<ObjRef>, Refusal> {
         | ObjRef::Returned(_)
         | ObjRef::Moved(_)
         | ObjRef::Picked(_)
-        | ObjRef::Paid(_) => Some(*o),
+        | ObjRef::Paid(_)
+        | ObjRef::GrantingObject => Some(*o),
         _ => None,
     };
     match f {

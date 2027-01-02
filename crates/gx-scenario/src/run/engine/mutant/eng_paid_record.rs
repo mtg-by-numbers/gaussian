@@ -58,6 +58,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-shapeshifter-becomes-the-creature-it-sacrificed-and-keeps-its-ability",
         ],
     ),
+    (
+        M::PaidObjectLkiDropped,
+        &["608.2h"],
+        &["a-station-counts-toughness-under-the-rule"],
+    ),
 ];
 
 /// The module each engine point breaks.

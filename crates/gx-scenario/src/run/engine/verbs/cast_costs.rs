@@ -2,7 +2,7 @@
 //! explicit cost choices (`sacrifice`, `discard`, `exile`, `cost-mana`;
 //! CR 601.2b, 601.2h, 702.66a; docs/hld/16-scenarios.md).
 
-use super::{Answer, Kind};
+use super::{Answer, CostWay, Kind};
 use crate::dsl::{Action, Arg};
 use crate::run::Refusal;
 use crate::run::engine::{CoreEngine, Either, Game, Layout, refused};
@@ -248,7 +248,7 @@ impl<G: Layout> Game<G> {
         if self.cast_choice_pending()? {
             let named = costs.first().map(|(k, _)| *k);
             if (named.is_some() || cost_mana)
-                && let Some(v) = self.cost_way(named)?
+                && let Some(CostWay { way: Some(v), .. }) = self.cost_way(named)?
             {
                 n += self.answer(a, Answer::of(Kind::Announce, code(class::CHOOSE, v)))?;
             }
@@ -459,21 +459,26 @@ impl<G: Layout> Game<G> {
     }
 
     /// Of the cost choice that the cast asks for, the way that the object named as `kind` pays, or with none
-    /// named the first that takes no object.
+    /// named the first that takes no object; and whether every choice record is a reduction paid yes or no
+    /// or for a count rather than one of several ways (CR 118.8b, 601.2f).
     pub(in crate::run::engine) fn cost_way(
         &mut self,
         kind: Option<&str>,
-    ) -> Result<Option<u32>, Refusal> {
+    ) -> Result<Option<CostWay>, Refusal> {
         let Some((card, face, ..)) = self.pending_cast_info(cast::stage::ANNOUNCE)? else {
             return Ok(None);
         };
-        let ways = self.prog.casting(card, face).iter().filter(|c| c.choice());
-        let mut legs = ways.map(|c| c.alt);
+        let recs = self.prog.casting(card, face);
+        let special = recs.iter().all(|c| !c.choice() || c.cheaper());
+        let mut legs = recs.iter().filter(|c| c.choice()).map(|c| c.alt);
         let way = match kind {
             Some(k) => legs.position(|l| pays(k, l.kind)),
             None => legs.position(|l| !l.part().picked()),
         };
-        Ok(way.map(|w| w as u32))
+        Ok(Some(CostWay {
+            way: way.map(|w| w as u32),
+            special,
+        }))
     }
 
     fn cast_cost_leg_pending(&mut self) -> Result<Option<u8>, Refusal> {

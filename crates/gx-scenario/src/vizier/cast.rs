@@ -4,7 +4,8 @@
 use super::Driver;
 use crate::dsl::{Arg, Verb};
 use crate::run::Refusal as RunRefusal;
-use crate::run::engine::{CastInfo, CastPending as CP, rank_flex_options};
+use crate::run::engine::{CastInfo, CastPending as CP, Options, PaymentPending, rank_flex_options};
+use gx_core::control::cast::delve;
 use gx_oracle::vizier::Refusal;
 use gx_oracle::vizier::case::{Act, CastChoice as CC, Payment, Target};
 use gx_view::ce::part::layout as L;
@@ -463,42 +464,38 @@ impl Driver<'_> {
         let hm = prep.is_some();
         let defer_mana = hm || self.next_pays_or_cancels(at, *by);
         args.extend((hm || given.is_some()).then(|| Arg::Word("hold-mana".into())));
-        let times = x.is_some_and(|n| n > 0) && !self.eng.costs_x(&h);
-        let one_shot = choices.is_empty() && alt.is_none() && given.is_none() && !times;
-        if one_shot && costs.iter().any(|(k, _)| *k == "exile") {
-            self.cast_with_exile((at, *by, *x, defer_mana), (&h, args), sp, targets, costs)?;
-        } else {
-            // The engine pays by itself, unless a later step of the case needs a permanent that
-            // could pay here: then the adapter picks the sources (CR 601.2g). It waits for a lone
-            // `payment auto` too, which is for this cast where the pool does not pay.
-            let manual = given.is_some() || self.pays_by_hand(at, *by, prep.is_none(), defer_mana);
-            let was_autopay = self.eng.autopay();
-            if manual {
-                self.eng.set_autopay(false);
-            }
-            let skip = defer_mana || !choices.is_empty();
-            // Named units (`payment spend` lines) are the only ones the engine may spend.
-            let named = prep.as_ref().filter(|p| !p.2).map(|p| p.3);
-            let held = match &named {
-                Some(n) => self.hold_unnamed(*by, n)?,
-                None => self.hold_back(skip, (at, *by), (card, face, *x))?,
-            };
-            let auto_given = self.auto_given(*by, &h, (face, mode), given)?;
-            let res = self.apply(*by, Verb::Cast, args).and_then(|()| {
-                self.answer_splices(at, *by)?;
-                self.step_cast(
-                    (at, *by, *x, &h, info, alt, defer_mana),
-                    (given, auto_given),
-                    (sp, km, groups, divisions),
-                    targets,
-                    choices,
-                    costs,
-                )
-            });
-            let out = self.settle_held(*by, (held, named.is_some()), res);
-            self.eng.set_autopay(was_autopay);
-            out?;
+        // The engine pays by itself, unless a later step of the case needs a permanent that
+        // could pay here: then the adapter picks the sources (CR 601.2g). It waits for a lone
+        // `payment auto` too, which is for this cast where the pool does not pay.
+        let manual = given.is_some()
+            || !costs.is_empty()
+            || self.pays_by_hand(at, *by, prep.is_none(), defer_mana);
+        let was_autopay = self.eng.autopay();
+        if manual {
+            self.eng.set_autopay(false);
         }
+        let skip = defer_mana || !choices.is_empty();
+        // Named units (`payment spend` lines) are the only ones the engine may spend.
+        let named = prep.as_ref().filter(|p| !p.2).map(|p| p.3);
+        let held = match &named {
+            Some(n) => self.hold_unnamed(*by, n)?,
+            None => self.hold_back(skip, (at, *by), (card, face, *x))?,
+        };
+        let auto_given = self.auto_given(*by, &h, (face, mode), given)?;
+        let res = self.apply(*by, Verb::Cast, args).and_then(|()| {
+            self.answer_splices(at, *by)?;
+            self.step_cast(
+                (at, *by, *x, &h, info, alt, defer_mana),
+                (given, auto_given),
+                (sp, km, groups, divisions),
+                targets,
+                choices,
+                costs,
+            )
+        });
+        let out = self.settle_held(*by, (held, named.is_some()), res);
+        self.eng.set_autopay(was_autopay);
+        out?;
         self.finish_cast(at, a, prep, defer_mana, res_to)
     }
 
@@ -560,34 +557,6 @@ impl Driver<'_> {
         Ok(())
     }
 
-    fn cast_with_exile(
-        &mut self,
-        (at, by, x, defer_mana): (usize, usize, Option<u32>, bool),
-        (h, mut args): (&str, Vec<Arg>),
-        sp: &[u32],
-        targets: &[Target],
-        costs: &[(&'static str, String)],
-    ) -> Result<(), Refusal> {
-        for m in sp {
-            args.extend([Arg::Word("mode".into()), Arg::Int(i64::from(*m) - 1)]);
-        }
-        if let Some(x) = x {
-            args.extend([Arg::Word("x".into()), Arg::Int(i64::from(x))]);
-        }
-        if self.untargeted_player(h, targets, 0) == 0 {
-            args.extend(self.target_args(targets)?);
-        }
-        for (k, o) in costs {
-            args.extend([Arg::Word((*k).into()), self.handle(o)?]);
-        }
-        self.apply(by, Verb::Cast, args)?;
-        self.answer_splices(at, by)?;
-        if !defer_mana && self.mana_window_for(by)? {
-            self.pay_auto(at, by)?;
-        }
-        Ok(())
-    }
-
     pub(super) fn defer_mana_prep(
         &mut self,
         prep: Option<super::payment::Prep>,
@@ -595,8 +564,16 @@ impl Driver<'_> {
         defer_mana: bool,
     ) -> Result<Option<super::payment::Prep>, Refusal> {
         let lone = prep.is_none() && defer_mana && self.auto_follows(self.at, by);
-        if lone && self.pool_pays(by)? {
-            // The pool pays: the `payment auto` is for what asks next.
+        // A payment block that only activates sources and commits belongs to what asks next when
+        // the pool alone pays this cast and the game does ask for a payment before the case's
+        // next action (CR 601.2g, 601.2h): the cast closes at once and leaves those steps to the
+        // later payment. Otherwise the block pays this cast as it stands.
+        let sources_only = prep.as_ref().is_some_and(|p| p.3 == [0; 6]);
+        let defer_pool = (lone || sources_only)
+            && self.pool_pays(by)?
+            && (!sources_only || !self.pool_defer_off && self.payment_asks_later(by)?);
+        if defer_pool {
+            // The pool pays: the payment steps are for what asks next.
             self.pay_done(by, false)?;
             return Ok(None);
         }
@@ -610,6 +587,37 @@ impl Driver<'_> {
             }
             None => Ok(None),
         }
+    }
+
+    /// Whether paying the action at `self.at` from the pool leaves the game asking another
+    /// payment before the case's next action (CR 601.2g, 601.2h, 603.12). A probe pays this
+    /// action's own payment as before, lets it resolve, and reads what the engine asks then.
+    #[cold]
+    #[inline(never)]
+    fn payment_asks_later(&mut self, by: usize) -> Result<bool, Refusal> {
+        let Some(a) = self.case.actions.get(self.at).cloned() else {
+            return Ok(false);
+        };
+        let Some(mut probe) = self.probe() else {
+            return Ok(false);
+        };
+        probe.pool_defer_off = true;
+        let before = probe.stack_count()?;
+        if probe.act(self.at, &a).is_err() || !probe.pool_pays(by)? {
+            return Ok(false);
+        }
+        probe.pay_done(by, false)?;
+        probe.pay = None;
+        let res_to = match a {
+            Act::Cast { hold, .. } => (!hold).then_some(0),
+            Act::Activate { hold, .. } => (!hold).then_some(before),
+            _ => None,
+        };
+        probe.finish_or_resolve(self.at, None, res_to)?;
+        Ok(!matches!(probe.pay_state()?, PaymentPending::None)
+            || probe
+                .pending_choice()?
+                .is_some_and(|p| p.options == Some(Options::Payment)))
     }
 
     /// Keeps the fixture's target groups in step with the engine's target
@@ -690,6 +698,39 @@ impl Driver<'_> {
 
     fn entwine_consumed(&mut self, h: &str, sp: &[u32], m0: u8) -> Result<bool, Refusal> {
         Ok(all_modes_listed(sp, m0) && ok(self.eng.cast_probe(h))?.0 != CP::Mode)
+    }
+
+    /// Answers the delve action in a mana window and picks the named exiles the
+    /// graveyard list offers, closing the list so the rest is auto-paid (CR 702.66a).
+    fn pick_delve_costs(
+        &mut self,
+        by: usize,
+        costs: &[(&'static str, String)],
+        ci: &mut usize,
+    ) -> Result<(), Refusal> {
+        self.apply(by, Verb::Delve, Vec::new())?;
+        while let Some(&(kind, ref alias)) = costs.get(*ci) {
+            if kind != "exile" {
+                break;
+            }
+            let ch = self.handle(alias)?;
+            let slot = match &ch {
+                Arg::Handle(h) => self.eng.handle_slot(h),
+                _ => None,
+            };
+            let offered = self
+                .pending_choice()?
+                .is_some_and(|pc| slot.is_some_and(|s| super::ordinals::offers(&pc, s)));
+            self.pick(by, ch)?;
+            if !offered {
+                return Ok(());
+            }
+            *ci += 1;
+        }
+        if self.pending_choice()?.is_some() {
+            self.pick(by, Arg::Word("done".into()))?;
+        }
+        Ok(())
     }
 
     /// The next object the case names for a cost; `done` when it names no more.
@@ -799,6 +840,36 @@ impl Driver<'_> {
         Ok((kick_answer(choices, used, (i, gift), rest)?, gift))
     }
 
+    /// The number that pays a `CP::CostChoice`: the way the case names (CR 601.2b, 118.8). For a
+    /// cost that is a yes/no or a count only, the default way, unless the case names no object
+    /// for a cost it may decline (CR 118.12), sets the count with `variable x` on a spell with
+    /// no X (CR 601.2b, 118.8), or names one object per payment (CR 118.8).
+    fn cost_choice_value(
+        &mut self,
+        h: &str,
+        xl: &mut Option<u32>,
+        costs: &[(&'static str, String)],
+    ) -> Result<i64, Refusal> {
+        let chosen = ok(self.eng.cost_way(costs.first().map(|(k, _)| *k)))?.unwrap_or_default();
+        let mut v = chosen.way.map_or(i64::from(costs.is_empty()), i64::from);
+        if chosen.special {
+            let legal = self.pending_choice()?.map_or_else(Vec::new, |p| p.choices);
+            if costs.is_empty() && legal.contains(&0) {
+                v = 0;
+            } else if !costs.is_empty() && !self.eng.costs_x(h) {
+                if let Some(n) = xl.take() {
+                    v = i64::from(n);
+                }
+            } else if !costs.is_empty() {
+                let n = costs.len() as i64;
+                if legal.contains(&(n as u32)) && (v == 0 || !legal.contains(&(v as u32))) {
+                    v = n;
+                }
+            }
+        }
+        Ok(v)
+    }
+
     fn step_kick(
         &mut self,
         (by, h, p, info, km): (usize, &str, CP, CastInfo, Option<bool>),
@@ -815,6 +886,26 @@ impl Driver<'_> {
         Ok(self
             .kick(by, v, (h, sp, info.3), !g && v == 1 && mi == 0)?
             .unwrap_or(mi))
+    }
+
+    /// Names X: the script's, or 0 where nothing else can be picked; false where neither is there.
+    fn step_x(&mut self, by: usize, xl: &mut Option<u32>) -> Result<bool, Refusal> {
+        let only_zero = self
+            .pending_choice()?
+            .is_some_and(|p| p.choices.as_slice() == [0]);
+        let Some(v) = xl.take().or_else(|| only_zero.then_some(0)) else {
+            return Ok(false);
+        };
+        self.pick(by, Arg::Int(i64::from(v)))?;
+        Ok(true)
+    }
+
+    /// Whether the payment asks for the cards to exile as delve and the script names them next.
+    fn delve_open(&mut self, costs: &[(&'static str, String)], ci: usize) -> Result<bool, Refusal> {
+        Ok(costs.get(ci).is_some_and(|c| c.0 == "exile")
+            && self
+                .pending_choice()?
+                .is_some_and(|pc| pc.topic == "mana" && pc.choices.contains(&delve::OPEN)))
     }
 
     fn step_cast(
@@ -852,8 +943,7 @@ impl Driver<'_> {
                     self.pick(by, Arg::Int(pick))?;
                 }
                 CP::CostChoice => {
-                    let way = ok(self.eng.cost_way(costs.first().map(|(k, _)| *k)))?;
-                    let v = way.map_or(i64::from(costs.is_empty()), i64::from);
+                    let v = self.cost_choice_value(h, &mut xl, costs)?;
                     self.pick(by, Arg::Int(v))?;
                 }
                 CP::Kick(_) | CP::Gift => {
@@ -874,12 +964,8 @@ impl Driver<'_> {
                 }
                 CP::Flex => self.pick_flex(at, by)?,
                 CP::X => {
-                    let only_zero = self
-                        .pending_choice()?
-                        .is_some_and(|p| p.choices.as_slice() == [0]);
-                    match xl.take().or_else(|| only_zero.then_some(0)) {
-                        Some(v) => self.pick(by, Arg::Int(i64::from(v)))?,
-                        None => break,
+                    if !self.step_x(by, &mut xl)? {
+                        break;
                     }
                 }
                 CP::Target
@@ -898,13 +984,14 @@ impl Driver<'_> {
                 CP::CostLeg if ci < costs.len() => self.pick_cost(by, costs, &mut ci)?,
                 // CR 702.180b: the creature the case names with the cast, or none.
                 CP::Harmonize => self.pick_cost(by, costs, &mut ci)?,
+                CP::Mana if !hold_mana && self.delve_open(costs, ci)? => {
+                    self.pick_delve_costs(by, costs, &mut ci)?
+                }
                 CP::Mana if !hold_mana => self.pay_auto(at, by)?,
                 _ => break,
             }
         }
-        if !sp.is_empty() && matches!(ok(self.eng.cast_probe(h))?.0, CP::Mode) {
-            self.pick(by, Arg::Word("done".into()))?;
-        }
+        self.close_said_modes(by, h, sp)?;
         check_form_and_extra_cost((alt, aok, ualt), (km, kmd))?;
         check_given_result(given, used_given)?;
         check_unused_choices(choices, &used, ks)?;
@@ -913,6 +1000,14 @@ impl Driver<'_> {
             (sp, targets, costs),
             (mi, ti, gt, ci, closed, xl),
         )
+    }
+
+    /// Ends a choice of modes the script has said all of.
+    fn close_said_modes(&mut self, by: usize, h: &str, sp: &[u32]) -> Result<(), Refusal> {
+        if !sp.is_empty() && matches!(ok(self.eng.cast_probe(h))?.0, CP::Mode) {
+            self.pick(by, Arg::Word("done".into()))?;
+        }
+        Ok(())
     }
 
     fn finish_step_cast(
