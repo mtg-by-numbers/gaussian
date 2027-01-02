@@ -731,13 +731,9 @@ fn effect(e: &Effect, seen: &mut Seen) {
             effects(v, seen);
         }
         Effect::Again(n) => n.iter().for_each(|n| value(n, seen)),
-        Effect::ReduceSpeed {
-            player,
-            amount,
-            floor,
-        } => {
-            player_ref(*player, seen);
-            value(amount, seen);
+        Effect::ReduceSpeed(p, n, floor) => {
+            player_ref(*p, seen);
+            value(n, seen);
             value(floor, seen);
         }
         Effect::ForEachObject(x) => {

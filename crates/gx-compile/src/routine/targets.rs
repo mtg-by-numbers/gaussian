@@ -1358,11 +1358,7 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
             effects(v, seen);
         }
         Effect::Again(n) => n.iter().for_each(|n| value(n, seen)),
-        Effect::ReduceSpeed {
-            player,
-            amount,
-            floor,
-        } => reduce_speed(*player, amount, floor, seen),
+        Effect::ReduceSpeed(p, n, floor) => reduce_speed(*p, n, floor, seen),
         Effect::ForEachObject(x) => for_each_object(x, seen),
         Effect::Discard(d) => discard(d, seen),
         Effect::Unpreventable(e) => effects(std::slice::from_ref(&**e), seen),

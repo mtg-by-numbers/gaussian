@@ -977,16 +977,8 @@ pub enum Effect {
     /// player who gets it chooses (CR 106.1b, 106.12a). Only in an ability that triggers on such a tap.
     AddManaOfTap,
     // fam-speed (appended)
-    /// Reduce a player's speed by `amount`, never below `floor` (CR 702.179f): "reduce that
-    /// player's speed by 1. This effect can't reduce their speed below 1."
-    ReduceSpeed {
-        /// The player whose speed is reduced.
-        player: crate::filter::PlayerRef,
-        /// How much the speed is reduced by.
-        amount: Value,
-        /// The lowest speed it can be reduced to.
-        floor: Value,
-    },
+    /// Reduces the player's speed by the first number, never below the second (CR 702.179f).
+    ReduceSpeed(crate::filter::PlayerRef, Value, Value),
 }
 
 /// Dice that one player rolls in one instruction ([`Effect::RollDice`]).

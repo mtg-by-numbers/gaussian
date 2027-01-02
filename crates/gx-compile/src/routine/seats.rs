@@ -344,7 +344,7 @@ pub(super) fn is_seat_line(e: &Effect) -> bool {
             | Effect::GainLife(..)
             | Effect::LoseLife(..)
             | Effect::SetLife(..)
-            | Effect::ReduceSpeed { .. }
+            | Effect::ReduceSpeed(..)
     )
 }
 
