@@ -1,0 +1,47 @@
+# Four seats. A real cast trigger counts the blue mana symbols in the mana cost of
+# the noncreature spell that was cast (CR 601.2a, 608.2h, 700.5). An opponent
+# counters the spell in response: the trigger still resolves and counts the cost
+# the spell had when it was cast, its last known information, making one 1/1 blue
+# Merfolk token.
+scenario a-real-cast-trigger-counts-the-cost-of-a-countered-spell
+cites 601.2a 608.2h 700.5
+source cr-rule 601.2a
+seats 4
+format commander
+tag oracle trigger cast token stack counter multiplayer
+def "Stand-in Caster" oracle dff11626-ad4d-443a-b7db-f508790b5fd2
+def "Stand-in Blue Spell" oracle 4262a726-d1da-4bdc-ab14-73212aa83f9c
+def "Stand-in Counter" oracle cc187110-1148-4090-bbb8-e205694a39f5
+
+[setup]
+card p1 battlefield "Stand-in Caster" as @caster
+card p1 hand "Stand-in Blue Spell" as @spell
+card p2 hand "Stand-in Counter" as @hush
+mana p1 {U}
+mana p2 {U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 cast @hush target @spell
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spell graveyard
+tokens p1 1
+token @t1 "1/1 Merfolk"
+colour @t1 U
+power @caster 2

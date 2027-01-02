@@ -884,6 +884,9 @@ fn body(ins: &[Value], e: &mut Entry) -> Result<(), Refusal> {
             Some("PayCost") => return Err(shape("enter payment")),
             Some("LookAt") => look(args(op), e)?,
             Some("ChooseValue") => choice(args(op), e)?,
+            Some("PayAnyAmount") if super::pay::any_of(args(op), "Life") => {
+                keep(Choose::AnyLife, e)?
+            }
             Some("ChooseObjects") => return Err(shape("enter choice")),
             Some("Keyword") => day::action(args(op), e)?,
             other => return Err(format!("Operation::{}", other.unwrap_or("?"))),
@@ -917,6 +920,11 @@ fn choice(a: &Value, e: &mut Entry) -> Result<(), Refusal> {
         "shape:choice of a value" => shape("enter choice"),
         _ => r,
     })?;
+    keep(chosen, e)
+}
+
+/// The choice `chosen` into `e`, after the one it may have.
+fn keep(chosen: Choose, e: &mut Entry) -> Result<(), Refusal> {
     if e.choose.is_none() {
         e.choose = Some(chosen);
     } else if e.choose_also.is_none() {

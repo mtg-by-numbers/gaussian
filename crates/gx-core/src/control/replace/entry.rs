@@ -25,7 +25,7 @@ mod copy;
 pub(super) mod counters;
 pub(super) mod devour;
 mod placing;
-mod price;
+pub(super) mod price;
 pub(super) mod tribute;
 pub(crate) mod tucked;
 mod turn;
@@ -712,7 +712,7 @@ pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, 
         ) {
             return regather(cx, f, (row, value));
         }
-        return Ok(());
+        return price::pay_life(cx, f, (row, link), value);
     }
     // CR 702.155b: the answer's index i is chapter i + 1 (never 0), and the
     // Saga enters with that many lore counters.

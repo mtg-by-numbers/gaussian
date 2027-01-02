@@ -134,6 +134,9 @@ pub enum Choose {
     /// One of the colours in this 5-bit WUBRG mask (CR 105.1: e.g. "choose black or red"),
     /// kept like [`Choose::Colour`].
     ColourMask(u8),
+    /// Any amount of life, paid as it enters (CR 119.4, 614.1c, 614.12): a number from 0 to what its
+    /// controller can pay, kept and read like a [`Choose::Number`] (CR 607.2d).
+    AnyLife,
 }
 
 impl Choose {

@@ -4,7 +4,7 @@ use gx_core::payment::search::{Ask, Move, Plan, Use};
 use gx_core::payment::table::{Goes, Near, OWN, Own, Row, Set, State, Sum, Zone, flag, how};
 use gx_state::event::mana;
 
-use super::deal::meets;
+use super::deal::{counted, meets};
 use super::slow::{affords, alone, unit_pays};
 
 macro_rules! must {
@@ -285,7 +285,7 @@ fn end(ask: &Ask, plan: &Plan, mut s: State) -> Result<(), String> {
     // Counters: the plan names no objects for them, all that is there gives its own.
     let spares = play.sum.filter(|p| p.spares());
     must!(
-        spares.is_none_or(|p| meets(p, p.there(&s))),
+        spares.is_none_or(|p| counted(p, &s)),
         "the counters are not there"
     );
     must!(

@@ -88,6 +88,8 @@ fn of_the_game(v: &Value) -> Option<Expr> {
         None if kind(v) != Some("Game") => Some(Expr::TimesResolved),
         Some("ResolutionsThisTurn") => Some(Expr::TimesResolved),
         Some("PlayersWhoLost") => Some(Expr::PlayersLost),
+        // CR 607.2d: the number kept of `Choose::AnyLife`.
+        Some("LifePaid") => Some(Expr::ChosenNumber),
         _ => None,
     }
 }

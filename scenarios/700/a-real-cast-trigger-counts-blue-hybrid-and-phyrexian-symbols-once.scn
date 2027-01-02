@@ -1,0 +1,56 @@
+# Four seats. A real cast trigger counts the blue mana symbols in the mana cost of
+# the noncreature spell that was cast (CR 601.2a, 700.5): a hybrid blue symbol costs
+# one mana symbol of blue and a Phyrexian blue symbol costs one mana symbol of blue,
+# each counted once, so each spell makes one 1/1 blue Merfolk token.
+scenario a-real-cast-trigger-counts-blue-hybrid-and-phyrexian-symbols-once
+cites 700.5 601.2a
+source cr-rule 601.2a
+seats 4
+format commander
+tag oracle trigger cast token multiplayer
+def "Stand-in Caster" oracle dff11626-ad4d-443a-b7db-f508790b5fd2
+def "Stand-in Hybrid Spell" oracle 023f9e20-51fc-493d-a7aa-c9fcbdc7cd04
+def "Stand-in Phyrexian Spell" oracle 1d67f5ff-1fce-45e5-b6a1-416c569351e2
+
+[setup]
+card p1 battlefield "Stand-in Caster" as @caster
+card p1 hand "Stand-in Hybrid Spell" as @hybrid
+card p1 hand "Stand-in Phyrexian Spell" as @phyrexian
+mana p1 {U}{U}{U}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @hybrid
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @phyrexian target p2
+p1 choose p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 3
+tokens p1 2
+token @t1 "1/1 Merfolk"
+colour @t1 U
+power @t1 1
+toughness @t1 1
+power @caster 3

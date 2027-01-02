@@ -40,6 +40,34 @@ pub fn meets(p: &Sum, set: Set) -> bool {
     p.pays(set) && (0..OBJS).all(beside)
 }
 
+/// Whether the counters that `p` asks for can be taken in `s`, one by one: any object can give the next one that goes
+/// together with all that gave one before.
+pub fn counted(p: &Sum, s: &State) -> bool {
+    let has = |x: usize| {
+        let cell = usize::from(p.cell[x]);
+        let spent = if cell == 0 { 0 } else { s.left[cell - 1] };
+        p.of[x].saturating_add(spent)
+    };
+    let there = |x: usize| (p.set & s.field) >> x & 1 != 0;
+    let mut have = std::array::from_fn(|x| if there(x) { has(x) } else { 0 });
+    take(p, p.need, &mut have, (0, 0))
+}
+
+/// [`counted`] for `need` more, where the objects `gave` have given and the next one is `from` or one after it: in
+/// which order they give is the same.
+fn take(p: &Sum, need: u16, have: &mut [u8; OBJS], (gave, from): (Set, usize)) -> bool {
+    need == 0
+        || (from..OBJS).any(|x| {
+            if have[x] == 0 || gave & !(1 << x) & !p.with[x] != 0 {
+                return false;
+            }
+            have[x] -= 1;
+            let paid = take(p, need - 1, have, (gave | 1 << x, x));
+            have[x] += 1;
+            paid
+        })
+}
+
 /// Whether some of the objects `set` pay `p`.
 fn can(p: &Sum, set: Set) -> bool {
     let mut x = set;
@@ -209,6 +237,7 @@ impl Table {
             p.of[..n as usize].reverse();
             p.with[..n as usize].reverse();
             p.with.iter_mut().for_each(|w| *w = set(*w));
+            p.cell[..n as usize].reverse();
         }
         t.near = t.near.map(|p| Near {
             now: set(p.now),
@@ -276,7 +305,86 @@ impl Table {
             t.dig(d);
         }
         t.cap(d);
+        // Last, so that it changes no other table.
+        if t.sum.is_none() && d.often(15) {
+            t.uncount(d);
+        }
         t
+    }
+
+    /// Counters as the play's own cost, off one object or from among several, beside rows that spend some of them.
+    /// What no row can spend, as a counter of another kind where any kind will do, is a number.
+    fn uncount(&mut self, d: &mut Deck) {
+        let n = self.seat.objs;
+        let (mut of, mut cell) = ([0; OBJS], [0; OBJS]);
+        let any = d.often(30);
+        let field = self.seat.field;
+        for x in (0..n).filter(|x| field >> x & 1 != 0) {
+            let (i, mine) = (usize::from(x), |r: &Row| r.obj == x && r.flags & flag::ENERGY == 0);
+            let help = |r: &Row| self.seat.adds(r).is_some_and(|y| y.mask & how::BITS == how::HELP);
+            let rows = self.seat.rows();
+            let spends = |r: &Row| r.cell != 0 && self.seat.turns >> (r.cell - 1) & 1 == 0;
+            let old = rows.iter().find(|r| mine(r) && spends(r)).map(|r| r.cell);
+            let new = rows.iter().position(|r| mine(r) && r.cell == 0 && !help(r));
+            cell[i] = match (old, new) {
+                (Some(c), _) => c,
+                (None, Some(r)) if d.often(70) && usize::from(self.seat.cells) < self.state.left.len() => {
+                    let c = self.cell(1 + d.below(3));
+                    self.seat.turns &= !(1 << (c - 1));
+                    let r = &mut self.seat.row[r];
+                    (r.cell, r.uses) = (c, 1 + d.below(4) / 3);
+                    if d.often(60) {
+                        // The counter is the whole cost, or all but the mana.
+                        r.flags &= !(flag::TAP | 3 << flag::OWN);
+                    }
+                    c
+                }
+                _ => 0,
+            };
+            if cell[i] == 0 || any {
+                of[i] = d.below(3);
+            }
+        }
+        if d.often(70) {
+            // A small price and little other mana: then the counters are needed for both.
+            self.total = [0; 8];
+            self.total[7] = 1 + d.below(3);
+            self.plain.truncate(d.below(2).into());
+            self.state.pool = [0; mana::CELLS];
+            self.own.clear();
+        }
+        let sum = Sum {
+            set: field & (d.some(n) | d.some(n) | d.some(n)),
+            from: Zone::Field,
+            goes: Goes::Stays,
+            taps: false,
+            need: 1 + u16::from(d.below(3)),
+            of,
+            with: if d.often(50) {
+                [Set::MAX; OBJS]
+            } else {
+                std::array::from_fn(|x| 1 << x)
+            },
+            cell,
+        };
+        // Mostly all that are there or all but one: then it matters that the mana takes one.
+        let all = (2..=6).rev().find(|&need| counted(&Sum { need, ..sum }, &self.state));
+        let near = all.map_or(sum.need, |n| n - u16::from(d.below(3) / 2));
+        let need = if d.often(70) { near } else { sum.need };
+        self.sum = Some(Sum { need, ..sum });
+    }
+
+    /// The same table as an engine has it that counts the counters once, before the mana is made; `None` where no
+    /// part takes some that a row can spend.
+    pub fn read_once(&self) -> Option<Self> {
+        let mut t = self.clone();
+        let p = t.sum.as_mut().filter(|p| p.cell != [0; OBJS])?;
+        for (n, cell) in p.of.iter_mut().zip(&mut p.cell) {
+            if let Some(c) = usize::from(std::mem::take(cell)).checked_sub(1) {
+                *n = n.saturating_add(self.state.left[c]);
+            }
+        }
+        Some(t)
     }
 
     /// Some of what helps pays a generic pip of so many alone (CR 701.67a, 701.67b).
@@ -739,8 +847,13 @@ impl Table {
             *(if stays { &mut taps } else { &mut gone }) |= take;
             p.n != 0
         });
+        // Of counters all that are left, at most six.
         self.sum = (self.sum)
-            .filter(|p| can(p, p.there(&s) & !if p.taps { taps } else if p.spares() { 0 } else { gone }));
+            .and_then(|p| match p.spares() {
+                true => (1..=6).rev().map(|need| Sum { need, ..p }).find(|p| counted(p, &s)),
+                false => Some(p),
+            })
+            .filter(|p| p.spares() || can(p, p.there(&s) & !if p.taps { taps } else { gone }));
         let near = |n: &Near| {
             let there = n.now & (s.field | s.hand) | n.tapped & s.field & s.tapped;
             there.count_ones() >= n.n.into()

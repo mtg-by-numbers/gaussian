@@ -300,6 +300,8 @@ impl Rows {
             }
             // CR 107.1: the code of its numbers plus 1 ([`row`] refuses a range with none).
             Some(Choose::Number(lo, hi)) => number_code(lo, hi).map_or(0, |c| c + 1),
+            // CR 119.4: any amount of life.
+            Some(Choose::AnyLife) => gx_prog::chosen::LIFE + 1,
             // CR 205.3i, 305.6: the basic land types it may name, or any land type.
             Some(Choose::LandType(of)) => of + 1,
             // CR 205.3m: its list's number plus 1 ([`choice`] refuses one with none).
@@ -344,7 +346,7 @@ const fn kept_kind(c: Choose) -> u8 {
         Choose::Word(_) => kind::WORD,
         Choose::Player | Choose::Opponent => kind::PLAYER,
         Choose::CardName(_) => kind::NAME,
-        Choose::Number(..) => kind::NUMBER,
+        Choose::Number(..) | Choose::AnyLife => kind::NUMBER,
         _ => kind::NONE,
     }
 }

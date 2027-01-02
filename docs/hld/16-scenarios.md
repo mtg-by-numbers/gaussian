@@ -1670,6 +1670,10 @@ up the source's other abilities"): the source only taps, and another of its abil
 there. Not read: a window whose pool pays already, permanents that give others a mana ability, and
 abilities that pick several colours at once.
 
+**Counters.** `28c0fd21+3` on a board is a permanent with three counters. One deal is about abilities whose cost takes
+counters, of any kind, from among creatures or from one, beside mana abilities that take a counter of their own source
+(CR 118.3, 601.2h). The first 150 of it have to find two wrong engines that give one counter to both.
+
 **Paying by hand.** A `pay ...` board begins the play and taps its permanents for mana in the order of
 its line. At the end the play is paid for, or the player says which mana is spent. A tap that leaves too
 little life for the cost is legal (CR 605.3a), but the play could then only be taken back whole (CR 118.3,
@@ -1686,10 +1690,10 @@ right: take its line out, in the change that cured it. Never add a line for a mi
 change itself brings; a line needs an open issue.
 
 **When it runs.** On a pull request that touches the engine: the fixed boards, all known ones and
-1,500 of each deal, about 9,600 different ones, and automatic payment and the window on the first
-500 of each. The packed search ([05](05-cast-resolve.md#packed-rows)) is held against the same
+1,500 of each deal (300 of the one about counters), about 9,900 different ones, and automatic payment and the
+window on the first 500 of each (150 of that one). The packed search ([05](05-cast-resolve.md#packed-rows)) is held against the same
 program there: on the fixed boards, one in eight of the known ones and 150 of each deal, and by hand on
-all (`the_packed_search_on_the_full_deal`). The deals in full (6,000 of each, 36,506 different boards)
+all (`the_packed_search_on_the_full_deal`). The deals in full (6,000 of each, 40,878 different boards)
 are four targets of their own (`payment_truth_a` to `_d`, tagged `manual`), which only the full run
 on main names (`MAIN_ONLY` in `tools/ci/shard.py`). Boards are dealt to them by their number, and
 within a target to its processes when it has a `shard_count` (`TEST_TOTAL_SHARDS`,

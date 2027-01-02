@@ -73,7 +73,8 @@ pub(super) fn counts_chosen(e: &Entry) -> Option<&Cond> {
 
 /// Whether the type that the object of the move `ev` (slot `si`) chooses as it enters is asked before phase 1
 /// looks at its counters: the object is that type itself, or its counters are counted by the choice. The choice changes how it enters, and the counters
-/// it gets are an event inside its entering, so what applies to them comes after it (CR 616.1g, 614.12).
+/// it gets are an event inside its entering, so what applies to them comes after it (CR 616.1g, 614.12). So is the
+/// loss of the life paid for it (CR 119.4).
 pub(super) fn asked_early<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
@@ -83,6 +84,10 @@ pub(super) fn asked_early<G: EmitStore + ?Sized>(
     if counts_chosen(e).is_some() {
         // Engine point (CR 616.1g, wrong): no effect is applied to the counters the choice brings.
         return !gx_state::mutant::on("chosen-count-meets-nothing");
+    }
+    // Engine point (CR 616.1g, wrong): no effect is applied to the loss of the life paid.
+    if e.any_life() && !gx_state::mutant::on("enter-life-meets-nothing") {
+        return true;
     }
     e.choose.contains(&kind::TYPE)
         // Engine point (CR 616.1g, wrong): no effect is applied to the counters the type brings.

@@ -58,7 +58,8 @@ pub(super) fn finish(st: &Subtypes, row: &mut Row) -> Result<(), Refusal> {
 }
 
 /// A face with mana of the type its source chose must choose a creature type as it enters
-/// (CR 614.12, 607.2d): else the mana is never made, so the face is refused.
+/// (CR 614.12, 607.2d): else the mana is never made, so the face is refused. So is one that reads a number its
+/// source chose or paid as it entered, when it does neither.
 pub(super) fn chosen_type(row: &Row) -> Result<(), Refusal> {
     use gx_prog::op::d02_ir_program_filters::Op;
     use gx_prog::op::{Arg, Instr, Opcode};
@@ -71,18 +72,31 @@ pub(super) fn chosen_type(row: &Row) -> Result<(), Refusal> {
                     .is_some_and(|&w| crate::routine::mana::of_chosen_type(w)))
         })
     };
-    let any = typed(&row.ops, row.adds.len(), &row.words)
-        || row
-            .abilities
-            .iter()
-            .any(|a| typed(&a.ops, a.adds.len(), &a.words))
-        || row
-            .triggers
-            .iter()
-            .any(|t| typed(&t.ops, t.adds.len(), &t.words));
-    use gx_ir::enter::Choose::{CreatureType, TypeAmong};
-    if any && !matches!(row.enter.choose, Some(CreatureType | TypeAmong(_))) {
+    let code = crate::routine::choose_type::kept_code(gx_prog::chosen::kind::NUMBER);
+    let numbered = |ops: &[Op]| {
+        ops.iter().any(|&op| {
+            let ins = Instr::decode(op).ok().filter(|i| i.op == Opcode::Get);
+            ins.is_some_and(|i| matches!(i.args.get(2), Some(Arg::Imm(k)) if *k == code))
+        })
+    };
+    let texts = || {
+        let own = (&row.ops[..], row.adds.len(), &row.words[..]);
+        let abilities = row.abilities.iter();
+        let triggers = row.triggers.iter();
+        core::iter::once(own)
+            .chain(abilities.map(|a| (&a.ops[..], a.adds.len(), &a.words[..])))
+            .chain(triggers.map(|t| (&t.ops[..], t.adds.len(), &t.words[..])))
+    };
+    use gx_ir::enter::Choose::{AnyLife, CreatureType, Number, TypeAmong};
+    let e = &row.enter;
+    if texts().any(|(ops, adds, words)| typed(ops, adds, words))
+        && !matches!(e.choose, Some(CreatureType | TypeAmong(_)))
+    {
         return Err("compile:mana chosen type without an entry choice".into());
+    }
+    let number = |c| matches!(c, Some(AnyLife | Number(..)));
+    if texts().any(|(ops, ..)| numbered(ops)) && !(number(e.choose) || number(e.choose_also)) {
+        return Err(crate::filter::CHOSEN_SITE.into());
     }
     Ok(())
 }

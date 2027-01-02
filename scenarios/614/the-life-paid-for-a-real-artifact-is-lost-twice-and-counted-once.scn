@@ -1,0 +1,58 @@
+# CR 119.4, 614.12, 616.1g: on the turn of p2, whose creature has the other players lose twice as much, p1 pays 5 life as
+# the permanent enters. p1 loses 10, and the number kept is 5: the token is 5/5.
+scenario the-life-paid-for-a-real-artifact-is-lost-twice-and-counted-once
+cites 614.12a
+source cr-rule 614.12a
+seats 4
+format commander
+tag entry choice pay life oracle multiplayer
+def "Card E" oracle 36c800cb-b1ca-4432-ad3c-4d8b90337f4c
+def "Card W" oracle b83a3ba0-249e-4c39-bbf0-cb005413f7d2
+def "Card D" oracle 469956a2-7cd4-4695-b8f4-c841526f160d
+
+[setup]
+card p1 hand "Card E" as @e
+card p2 hand "Card W" as @show
+card p2 battlefield "Card D"
+mana p2 {2}{U}
+mana p1 {4}
+await @t "0/0"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @show
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 choose @e
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 5
+
+[expect]
+life p1 30
+zone @e battlefield
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @t 5
+toughness @t 5
+life p1 30

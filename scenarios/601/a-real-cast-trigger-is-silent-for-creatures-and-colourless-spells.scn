@@ -1,0 +1,50 @@
+# Four seats. A real cast trigger counts the blue mana symbols in the mana cost of
+# a noncreature spell (CR 601.2a, 700.5, 202.2): a blue creature spell and a
+# colourless artifact spell are cast, and neither makes a token.
+scenario a-real-cast-trigger-is-silent-for-creatures-and-colourless-spells
+cites 601.2a
+source cr-rule 601.2a
+seats 4
+format commander
+tag oracle trigger cast token multiplayer
+def "Stand-in Caster" oracle dff11626-ad4d-443a-b7db-f508790b5fd2
+def "Stand-in Blue Creature" oracle 218d9277-c179-4de3-9c7f-79b5a6d4fa38
+def "Stand-in Colourless Spell" oracle 011ff7a5-6bce-4784-a19b-e74f7b49b8f1
+
+[setup]
+card p1 battlefield "Stand-in Caster" as @caster
+card p1 hand "Stand-in Blue Creature" as @creature
+card p1 hand "Stand-in Colourless Spell" as @artifact
+mana p1 {U}{U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @creature
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @artifact
+
+[expect]
+stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0
+count p1 battlefield 3

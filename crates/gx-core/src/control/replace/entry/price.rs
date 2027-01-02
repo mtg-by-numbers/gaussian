@@ -17,6 +17,7 @@
 mod joint;
 
 use gx_prog::enter::{Price, price};
+use gx_prog::op::ANY_MOST;
 use gx_prog::part::{self, from};
 use gx_prog::spell::Leg;
 use gx_state::event::{Event, EventKind as K};
@@ -259,9 +260,20 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     if gx_state::mutant::on("enter-price-asked-at-any-life") {
         return true;
     }
+    let n = frame_row(cx, f, &Off::at(G::SLOTS), row).c();
+    let n = n.saturating_add(taken(cx, f, seat));
+    super::super::super::pay::can_pay_life(cx, seat, i32::try_from(n).unwrap_or(i32::MAX))
+}
+
+/// The life the batch of `f` takes from `seat` already.
+fn taken<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+) -> u32 {
     let o = Off::at(G::SLOTS);
     let k = cx.read(f.at as usize + o.count(), 2) as usize;
-    let mut n = frame_row(cx, f, &o, row).c();
+    let mut n = 0u32;
     // Engine point (CR 119.4): wrong, the life paid for another permanent counts as still there.
     for i in (0..k).filter(|_| !gx_state::mutant::on("enter-price-forgets-the-other")) {
         let ev = frame_row(cx, f, &o, i);
@@ -269,7 +281,59 @@ pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
             n = n.saturating_add(ev.b);
         }
     }
-    super::super::super::pay::can_pay_life(cx, seat, i32::try_from(n).unwrap_or(i32::MAX))
+    n
+}
+
+/// The most life the chooser of the first waiting mark of `f` can pay as the permanent enters (CR 119.4,
+/// 119.8), after what the batch takes from them already; a question offers no number past [`ANY_MOST`].
+pub(in crate::control) fn most_life<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<u8> {
+    let (row, _) = pending_mark(cx, f)?;
+    let seat = super::mark_seat(cx, f, row)?;
+    let have = cx.g.regions().seats.get(usize::from(seat))?.life;
+    let left = have.saturating_sub_unsigned(taken(cx, f, seat));
+    let can = super::super::super::pay::can_pay_life(cx, seat, left);
+    let most = left.clamp(0, i32::from(ANY_MOST)) as u8;
+    Some(if can { most } else { 0 })
+}
+
+/// The mark `link` at `row` of `f` was answered with `n`. When that is the life paid as the permanent enters, its
+/// chooser loses it with the batch (CR 119.4, 614.12), and the mark keeps the number (CR 607.2d).
+pub(super) fn pay_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (row, link): (usize, u16),
+    n: u16,
+) -> Result<(), StepError> {
+    if link != crate::chosen::CHOSEN_NUMBER_LINK
+        || n == 0
+        || !super::copy::entering_entry(cx, f, row).is_some_and(|e| e.any_life())
+        // Engine point (CR 119.4): wrong, nothing is paid.
+        || gx_state::mutant::on("enter-life-not-lost")
+    {
+        return Ok(());
+    }
+    let seat = super::mark_seat(cx, f, row).ok_or(StepError::BadFrame(f.at))?;
+    let mut rows = repl::take_rows(&mut cx.env.derive.work)
+        .map_err(|e| step_error(act::ActError::Replace(e), f))?;
+    let out = load(cx, f, &mut rows).and_then(|(batch, cursor)| {
+        let k = rows.n;
+        let mark = *rows.rows().get(row).ok_or(StepError::BadFrame(f.at))?;
+        let lost = Event::lose_life(batch, seat, u32::from(n), mark.a);
+        crate::act::entering::insert(&mut rows, row + 1, lost)
+            .map_err(|e| step_error(act::ActError::Replace(e), f))?;
+        let cursor = turns::moved(f.pc, cursor, (row + 1, k), &rows);
+        put_back(cx, f, &rows, (batch, cursor), false)
+    });
+    cx.env.derive.work.put_repl(rows.into_buf());
+    out
 }
 
 /// Settles the mark at `row` of `f`: with `paid`, `seat` pays with those objects, none for a price in life; else

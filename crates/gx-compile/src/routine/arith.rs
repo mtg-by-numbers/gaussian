@@ -269,7 +269,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::Hurt(i, p) => hurt(*i, p.as_ref(), t),
         Expr::Excess(i, of) => super::excess::read((*i, *of), t),
         Expr::Devotion(mask) => devotion(*mask, c, t),
-        Expr::ManaSymbols(..) => Err("engine:mana symbols".into()),
+        Expr::ManaSymbols(mask, s) => mana_symbols(*mask, s, c, t),
         // CR 702.140c, 608.2h: how often the source has mutated, or had when it left.
         Expr::TimesMutated => own_prop(prop::TIMES_MUTATED, t),
         // CR 603.7h: the count the routine's prologue took as the ability resolved.
@@ -926,6 +926,20 @@ fn seat_read(p: &PlayerRef, code: u8, t: &mut Text<'_>) -> Result<String, Refusa
 /// `GET`'s property code for the mana symbols of the colours in the mask held
 /// in the operand's high byte (CR 700.5).
 pub(crate) const PIPS: u16 = prop::PIPS as u16;
+
+/// The mana symbols of the colours of `mask` in the mana cost of the event's object, as it is or
+/// last was (CR 202.1, 608.2h); of any other set, refused.
+fn mana_symbols(
+    mask: u8,
+    s: &ObjSet,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<String, Refusal> {
+    if *s != ObjSet::EventGroup {
+        return Err("engine:mana symbols".into());
+    }
+    prop_of(ObjRef::EventSubject, PIPS | u16::from(mask) << 8, c, t)
+}
 
 /// Devotion to the colours of `mask` (WUBRG bits 0 to 4; CR 700.5): the sum of
 /// those colours' mana symbols over the permanents the controller controls.

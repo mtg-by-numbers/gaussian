@@ -501,6 +501,13 @@ impl Default for Entry {
 }
 
 impl Entry {
+    /// Whether its controller pays any amount of life as it enters ([`crate::chosen::LIFE`]; CR 119.4, 614.1c).
+    pub fn any_life(&self) -> bool {
+        use crate::chosen::{LIFE, kind::NUMBER};
+        (self.choose.iter().zip([self.except, self.except_also]))
+            .any(|(&k, of)| k == NUMBER && of.checked_sub(1) == Some(LIFE))
+    }
+
     /// Nothing changes as it enters.
     pub const NONE: Entry = Entry {
         flags: 0,

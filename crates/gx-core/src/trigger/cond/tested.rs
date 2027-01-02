@@ -229,8 +229,15 @@ impl Run<'_, '_> {
     /// Finds the objects the filter at `a` passes, for the loop that starts here.
     fn find<G: EmitStore + ?Sized>(&mut self, g: &mut G, a: Arg) -> Option<()> {
         let f = self.filter(a)?;
-        let cx = super::context(g, self.v, &f, (self.ctl, self.source), self.ev);
         let mut found = [0; WORDS];
+        // CR 603.2, 601.2i: the spell whose cast the event is, now on the stack.
+        if f.is_event_group() {
+            let si = ObjRef::from_u32(crate::trigger::subject::subject_of(g, self.ev?, false)).slot;
+            *found.get_mut(usize::from(si) / 64)? = 1 << (si % 64);
+            self.members = found;
+            return Some(());
+        }
+        let cx = super::context(g, self.v, &f, (self.ctl, self.source), self.ev);
         super::each_passing(g, self.v, self.prog, &f, &cx, |si, _| {
             if let Some(w) = found.get_mut(si / 64) {
                 *w |= 1 << (si % 64);
@@ -281,6 +288,10 @@ impl Run<'_, '_> {
             return (g.regions().slots.get(si)).map(|s| u32::from(s.owner()));
         }
         let e = chars::get(self.v, si)?;
+        // Engine point (CR 202.1, 105.2): wrong, the row asks the spell's colour, not its mana cost.
+        if id == prop::PIPS && gx_state::mutant::on("mana-symbols-condition-asks-colour") {
+            return Some(u32::from(arg & chars::colours(&e) != 0));
+        }
         if id == prop::PIPS {
             return Some(chars::devotion::symbols(self.prog, &g.facts(), &e, si, arg));
         }

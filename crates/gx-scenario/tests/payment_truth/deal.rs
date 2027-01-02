@@ -23,9 +23,12 @@ pub enum Deal {
     Lives,
     /// The payment itself: such a cost, or a spell's, paid by hand to its end.
     Pay,
+    /// Abilities whose cost takes counters from among creatures or from one, beside creatures whose mana costs
+    /// counters, and others that can leave with theirs.
+    Counters,
 }
 
-pub const DEALS: [Deal; 7] = [
+pub const DEALS: [Deal; 8] = [
     Deal::Life,
     Deal::Dear,
     Deal::Power,
@@ -33,6 +36,7 @@ pub const DEALS: [Deal; 7] = [
     Deal::Fed,
     Deal::Lives,
     Deal::Pay,
+    Deal::Counters,
 ];
 
 const HEAL: &[&str] = &["1b3d7fce", "c0d20e66", "d33c3fbb", "a94bb381"];
@@ -78,6 +82,13 @@ const HOSTS: &[&str] = &[
     "03fe19bb", "b816b3cc", "2d92a035", "af6124cf", "87e65e36", "e6a35729", "1787ac2f", "e0af613a",
     "25fc274f", "8c8c9f16", "239fea8d", "0287d541",
 ];
+/// Permanents whose mana costs counters of their own.
+const SPEND: &[&str] = &["72e8d67a", "28c0fd21", "28c0fd21"];
+/// Creatures that hold counters: two of them can be given up for mana.
+const HOLD: &[&str] = &["68ac061a", "7779525d", "6a462a69", "2e5e0abd"];
+const PLAIN_LANDS: &[&str] = &["56719f6a", "05d24b0c", "a3fb7228"];
+/// Hosts whose cost takes counters.
+const COUNTER_HOSTS: &[&str] = &["ebe988c1", "84be8354", "ba48a1a6"];
 /// Legendary permanents: one of each.
 const ONE: &[&str] = &["c0d20e66", "1861e642", "af4b67c5", "48d9747f"];
 
@@ -121,6 +132,7 @@ pub fn board(cards: &Cards, deal: Deal, i: u32) -> Board {
         let mut b = match deal {
             Deal::Sacrifice | Deal::Fed => sacrifice(deal, &mut r),
             Deal::Lives => lives(&mut r),
+            Deal::Counters => counters(&mut r),
             Deal::Pay => match pay(cards, &mut r) {
                 Some(b) => return b,
                 None => continue,
@@ -198,6 +210,32 @@ fn lives(r: &mut Rng) -> Board {
         life: r.of(&[1, 2, 2, 3, 3, 4]),
         seats: r.of(&[2, 2, 2, 4]),
         pool: r.of(&["", "", "", "B", "C"]).into(),
+        life_mod: None,
+        yard: 0,
+        perms,
+    }
+}
+
+/// Every creature holds so many counters that it lives.
+fn counters(r: &mut Rng) -> Board {
+    let mut perms = Vec::new();
+    for _ in 0..r.of(&[1, 1, 2, 2]) {
+        perms.push(format!("{}+{}", r.of(SPEND), r.of(&[1, 1, 2, 2, 3, 4, 5])));
+    }
+    for _ in 0..r.of(&[0, 0, 1, 2]) {
+        perms.push(format!("{}+{}", r.of(HOLD), r.of(&[1, 1, 2, 3])));
+    }
+    if perms.iter().any(|p| p.starts_with(SPEND[0])) && r.of(&[true, true, true, false]) {
+        perms.push("51092634".into());
+    }
+    perms.extend(r.some(PLAIN_LANDS, &[0, 0, 0, 1, 1, 2]));
+    Board {
+        how: How::Offered,
+        play: Play::Use(format!("{}+1", r.of(COUNTER_HOSTS))),
+        dear: false,
+        life: 20,
+        seats: 2,
+        pool: r.of(&["", "", "", "C", "G"]).into(),
         life_mod: None,
         yard: 0,
         perms,

@@ -9,10 +9,13 @@
 #   ABILITY  COST > MANA NOTES, or `grant TYPE COST > MANA`: every permanent of that type has it too
 #   COST     T tap it; S sacrifice it; S:c sacrifice a creature; S:oc another creature;
 #            A:2c tap two untapped creatures; X3 exile three cards from one's graveyard;
+#            M1 remove a counter from itself; M:3c remove three counters of any kind from among creatures;
+#            M1:1oc remove a counter from one other creature;
 #            C:oa exile another artifact, from the battlefield or one's graveyard (craft);
 #            {1B} mana; L1 pay 1 life
 #            or `hears TYPE > MANA`: a permanent of that type tapped for mana adds this too;
 #            or `turns TYPE TYPE`: every permanent of the first type has the second one too;
+#            or `holds KIND`: a board puts counters of this kind on it (else +1/+1);
 #            or `wears ID`: it is a creature by this Aura on it
 #   MANA     WUBRGC, * is one of any colour; | between choices; any2 two of any one colour;
 #            diff2 two of different colours; max as much {G} as the greatest power among one's creatures
@@ -143,6 +146,11 @@ perm 7973820b-fdaf-46ec-9e3e-d4c0e77b5067 cd 1 : T > G ; T > GGGG big4
 perm c1e456b6-5d2b-4c42-9464-54a8f9f8f3ba c 0 : T > G ; T > GG big4
 perm 826e6a6f-3b66-4225-87ee-04e345e047b3 c 2 : T > max
 
+# Mana that costs a counter, and what makes each artifact a creature.
+perm 28c0fd21-a88a-4a40-853f-2c1810517bc3 c 0 : M1 > CC
+perm 72e8d67a-41e6-4074-bcbd-b54ead995237 a 2 : holds charge ; M1 > *
+perm 51092634-308e-4779-aa51-182715dbc734 e 0 : turns a c
+
 # No mana ability: to be tapped, given up, or counted.
 perm 315ddc7a-c39c-43d9-b134-23acbd865e3e cm 1 :
 perm 6a462a69-3e42-41de-a3aa-a488d9f38d69 c 6 :
@@ -239,6 +247,9 @@ host a5827d57-ae8b-44b0-a81b-3d191a0ba2fa e 0 0 {1} L1 :
 host a5e3ca74-ec33-4679-9366-8b1a45048783 a 0 0 {2} L2 :
 host 94e8b0a9-44a1-4dce-8d44-78681ae638a1 l 0 2 {3} T L1 : T > C
 host 9a691e96-fb47-4c23-a063-3b287c51147b c 2 0 {1} T L1 :
+host ebe988c1-96e0-4a99-86b5-d948837545de ca 2 0 {1} M:3c :
+host 84be8354-0bfa-4df1-868a-13197bd49191 c 3 0 {3} M:3c :
+host ba48a1a6-a53f-4e7e-881a-472637a3a007 ca 0 1 {1} M1:1oc :
 
 mod b86d3142-568a-4eea-b1ae-5fcfc1453533 2
 # What it exiles is no sacrifice, and the payment search has no row for it.

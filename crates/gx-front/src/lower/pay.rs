@@ -41,13 +41,13 @@ use gx_ir::pay::{Pay, PayBy};
 /// `a`. [`effect`] answers `None` for every other op, so those keep today's
 /// arm; an op added here lowers through [`effect`] only.
 pub fn takes(kind: &str, a: &Value) -> bool {
-    kind == "PayCost" || (kind == "PayAnyAmount" && energy_any(a))
+    kind == "PayCost" || (kind == "PayAnyAmount" && any_of(a, "Energy"))
 }
 
-/// Whether `a`, a `PayAnyAmount`, is the controller's payment of energy.
-fn energy_any(a: &Value) -> bool {
+/// Whether `a`, a `PayAnyAmount`, is the controller's payment of `resource`.
+pub(super) fn any_of(a: &Value, resource: &str) -> bool {
     let actor = field(a, "actor");
-    field(a, "resource").str() == Some("Energy")
+    field(a, "resource").str() == Some(resource)
         && kind(actor) == Some("One")
         && kind(args(actor)) == Some("AbilityController")
 }
@@ -557,13 +557,12 @@ fn any_energy(c: &Value) -> Option<Result<Cost, Refusal>> {
         return None;
     };
     let op = field(args(ins), "operation");
-    (kind(ins) == Some("Effect") && kind(op) == Some("PayAnyAmount") && energy_any(args(op))).then(
-        || {
+    (kind(ins) == Some("Effect") && kind(op) == Some("PayAnyAmount") && any_of(args(op), "Energy"))
+        .then(|| {
             Ok(Cost {
                 parts: vec![CostPart::PayEnergyAnyAmount],
             })
-        },
-    )
+        })
 }
 
 /// The cost "{X}{R}" whose X is the payer's to pick as it is paid (CR 107.3f,

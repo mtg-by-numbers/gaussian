@@ -1,0 +1,65 @@
+# CR 119.4, 614.12a: two of them return together. p1 pays 30 of 40 life for one, so 10 are left for the other, and pays 4.
+# Each makes tokens of its own number.
+scenario two-real-artifacts-that-enter-together-each-keep-the-life-paid-for-them
+cites 614.12a
+source cr-rule 614.12a
+seats 4
+format commander
+tag entry choice pay life oracle multiplayer
+def "Card E" oracle 36c800cb-b1ca-4432-ad3c-4d8b90337f4c
+def "Card R" oracle a4372c4c-3577-43ca-a801-1f2bd1488a2f
+
+[setup]
+card p1 graveyard "Card E" as @e
+card p1 graveyard "Card E" as @f
+card p1 hand "Card R" as @roar
+mana p1 {13}{W}{W}
+await @t "0/0"
+await @u "0/0"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @roar
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose 40
+
+[actions]
+p1 choose 30
+
+[expect]
+decision p1 choose
+offered choose 10
+not-offered choose 11
+
+[actions]
+p1 choose 4
+
+[expect]
+life p1 6
+
+[actions]
+p1 activate @e
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @f
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @t 30
+power @u 4
