@@ -64,7 +64,7 @@ pub(super) fn own_part(prog: &dyn Program, st: &Static, i: u8) -> Option<Part> {
 }
 
 /// How `part` of own static `idx` meets its permanent; a static with a condition applies when the
-/// condition holds ([`holds`]).
+/// condition holds ([`holds`]), and none that an effect of another took with its ability.
 pub(super) fn meets_own<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     cx: &Cx<'_>,
@@ -76,7 +76,9 @@ pub(super) fn meets_own<G: EmitStore + Source + ?Sized>(
         let hits = part.filter.self_only
             || ((part.filter.types_any == 0 || to.ent.types & part.filter.types_any != 0)
                 && part.filter.ctl != Rel::Opponent);
-        let met = hits && holds(g, cx.prog, (cx.ch, cx.si), &to.ent, idx, cx.staged);
+        // CR 305.7, 613.6: one that has not begun to apply is gone with its ability. Engine point: it applies.
+        let gone = to.lost && !gx_state::mutant::on("entering-own-static-outlives-its-ability");
+        let met = !gone && hits && holds(g, cx.prog, (cx.ch, cx.si), &to.ent, idx, cx.staged);
         to.own.asked |= bit;
         to.own.met = to.own.met & !bit | if met { bit } else { 0 };
     }

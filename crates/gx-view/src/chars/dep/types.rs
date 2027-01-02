@@ -388,11 +388,15 @@ fn slot_depends(
     si: usize,
 ) -> bool {
     let mut multi_mem: Option<(bool, bool)> = None;
-    let parts = buf.iter().enumerate().filter_map(|(xi, ex)| {
-        if x_mask.checked_shr(xi as u32).unwrap_or(0) & 1 == 0 || !w.present(&ex.ce) {
-            return None;
-        }
-        let px = ex.part?;
+    let mut xm = x_mask;
+    let set_bits = core::iter::from_fn(|| {
+        let xi = xm.trailing_zeros() as usize;
+        xm &= xm.checked_sub(1)?;
+        Some(xi)
+    });
+    let parts = set_bits.filter_map(|xi| {
+        let ex = buf.get(xi)?;
+        let px = ex.part.filter(|_| w.present(&ex.ce))?;
         let member = multi_mem.unwrap_or_else(|| {
             (
                 trial::member_in(w, ex, pair.0, si),

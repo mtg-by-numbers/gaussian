@@ -24,6 +24,9 @@ group! {
     /// Its own effects on its types apply after those of all others, also of those that depend on
     /// them (wrong, CR 613.8a, 614.12).
     EnteringOwnTypesComeLast,
+    /// A static of its own applies as it enters though an effect of another took the ability (wrong,
+    /// CR 305.7, 614.12).
+    EnteringOwnStaticOutlivesItsAbility,
     /// A static of a permanent already there is read without its condition as another enters
     /// (wrong, CR 614.12, 611.3a).
     EnteringMeetsAStaticWithoutItsCondition,
@@ -55,6 +58,10 @@ pub const POINTS: &[(M, &str)] = &[
         "entering-own-condition-counts-itself",
     ),
     (M::EnteringOwnTypesComeLast, "entering-own-types-come-last"),
+    (
+        M::EnteringOwnStaticOutlivesItsAbility,
+        "entering-own-static-outlives-its-ability",
+    ),
     (
         M::EnteringMeetsAStaticWithoutItsCondition,
         "entering-meets-a-static-without-its-condition",
@@ -119,6 +126,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
+        M::EnteringOwnStaticOutlivesItsAbility,
+        &["614.12"],
+        &["stand-in-db6174d7-is-no-swamp-under-an-effect-that-takes-its-ability-and-enters-untapped"],
+    ),
+    (
         M::EnteringOwnTypesComeLast,
         &["614.12"],
         &[
@@ -154,6 +166,10 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::EnteringOwnConditionCountsItself,
         "gx-view::chars::scope::entered",
+    ),
+    (
+        M::EnteringOwnStaticOutlivesItsAbility,
+        "gx-core::act::entering::remove_all",
     ),
     (
         M::EnteringOwnTypesComeLast,

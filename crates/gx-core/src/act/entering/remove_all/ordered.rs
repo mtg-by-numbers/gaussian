@@ -12,7 +12,7 @@ use gx_view::chars::{self, MAX_GROUPS};
 use gx_view::derive::Source;
 
 use super::project_own::{Own, entry, flush_own, meets_own, own_part, statics};
-use super::{Cx, Made, Met, Prospective, apply_met, meets};
+use super::{Cx, Made, Met, Prospective, apply_met, conditional, meets, stands};
 use crate::act::entering::{changed, when};
 
 /// One effect, all its parts of the layer.
@@ -60,7 +60,13 @@ impl Effect {
         k: usize,
     ) -> Option<Met> {
         match self {
-            Self::There(from, _) => meets(g, cx, to, &ce::entry(cx.ch, from + k)?),
+            Self::There(from, _) => {
+                let e = ce::entry(cx.ch, from + k)?;
+                if conditional(&e) && !stands(g, cx, &e) {
+                    return None;
+                }
+                meets(&g.regions(), cx, to, &e)
+            }
             Self::Own(idx, _) => {
                 let st = cx
                     .prog
@@ -96,14 +102,13 @@ impl Effect {
         }
     }
 
-    /// Applies it whole; returns `true` when it takes all abilities.
-    fn apply<G: EmitStore + Source + ?Sized>(self, g: &mut G, cx: &Cx<'_>, to: &mut Made) -> bool {
-        let mut lost = false;
+    /// Applies it whole.
+    fn apply<G: EmitStore + Source + ?Sized>(self, g: &mut G, cx: &Cx<'_>, to: &mut Made) {
         for k in 0..self.parts() {
             let met = self.part(g, cx, to, k);
-            lost |= apply_met(cx, to, met);
+            let gone = apply_met(cx, to, met);
+            to.lost |= gone && !matches!(self, Self::Own(..));
         }
-        lost
     }
 
     /// Whether it depends on what makes `after` of `now` (CR 613.8a).
@@ -113,6 +118,10 @@ impl Effect {
         cx: &Cx<'_>,
         (now, after): (&Made, &Made),
     ) -> bool {
+        // CR 305.7, 613.8a: an effect that takes the ability changes whether a static of it exists.
+        if matches!(self, Self::Own(..)) && after.lost && !now.lost && !self.fixed(cx, now) {
+            return true;
+        }
         let pair = (entry(cx.prog, &now.ent), entry(cx.prog, &after.ent));
         if pair.0 == pair.1 {
             return false;
@@ -129,15 +138,15 @@ impl Effect {
     }
 }
 
-/// Applies all of layer 4 to `to`, whose first `ce` entry is `at`; returns the index after the last
-/// and whether an effect took all abilities. `None`, and nothing is done, where the permanent changes
+/// Applies all of layer 4 to `to`, whose first `ce` entry is `at`; returns the index after the last.
+/// `None`, and nothing is done, where the permanent changes
 /// no type of its own: the order is then that of the entries.
 pub(super) fn layer<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     cx: &Cx<'_>,
     to: &mut Made,
     at: usize,
-) -> Option<(usize, bool)> {
+) -> Option<usize> {
     let changes =
         own(cx.prog, &to.ent, false).next().is_some() || given(cx.prog, cx.added).next().is_some();
     // Engine point (CR 613.8a, 614.12, wrong): its own effects come last, whatever waits for them.
@@ -154,12 +163,7 @@ fn run<G: EmitStore + Source + ?Sized>(
     cx: &Cx<'_>,
     to: &mut Made,
     at: usize,
-) -> Option<(usize, bool)> {
-    flush_own(g, cx, to, layer::L3);
-    // A characteristic-defining ability is first and nothing waits for it (CR 613.3, 613.8a).
-    for e in own(cx.prog, &to.ent, true) {
-        e.apply(g, cx, to);
-    }
+) -> Option<usize> {
     let mut all = [Effect::Given(0); MAX_GROUPS];
     let (mut n, mut next) = (0, at);
     while let Some(e) = ce::entry(cx.ch, next).filter(|e| e.layer == layer::L4) {
@@ -181,7 +185,13 @@ fn run<G: EmitStore + Source + ?Sized>(
         n += 1;
     }
     let all = all.get(..n)?;
-    let (mut applied, mut lost) = (0u64, false);
+    // All have a place: from here on `to` changes.
+    flush_own(g, cx, to, layer::L3);
+    // A characteristic-defining ability is first and nothing waits for it (CR 613.3, 613.8a).
+    for e in own(cx.prog, &to.ent, true) {
+        e.apply(g, cx, to);
+    }
+    let mut applied = 0u64;
     for _ in 0..n {
         let mut waits = [0u64; MAX_GROUPS];
         for (y, by) in all
@@ -198,9 +208,9 @@ fn run<G: EmitStore + Source + ?Sized>(
             }
         }
         let k = chars::pick(&waits, 0, applied, n)?;
-        lost |= all.get(k)?.apply(g, cx, to);
+        all.get(k)?.apply(g, cx, to);
         applied |= 1 << k;
     }
     to.own.upto = layer::L4;
-    Some((next, lost))
+    Some(next)
 }

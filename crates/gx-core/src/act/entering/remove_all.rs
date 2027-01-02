@@ -39,6 +39,8 @@ struct Cx<'a> {
     /// The rows of its own effects of the batch ([`super::changed`]), and the whole batch.
     added: &'a [Event],
     staged: &'a [Event],
+    /// Whether the program has part filters at all.
+    pfs: bool,
 }
 
 /// The entering permanent as far as the layers have made it, and what its effects fixed on the way.
@@ -47,6 +49,8 @@ struct Made {
     ent: Prospective,
     multi: MultiTrack,
     own: Own,
+    /// Whether an effect of another has taken all its abilities (CR 305.7, 613.1f).
+    lost: bool,
 }
 
 /// A part as it meets what enters: whether it applies, its controller and its registers.
@@ -686,6 +690,7 @@ fn apply_part(
 fn scope_matches<B: ?Sized>(
     prog: &dyn Program,
     r: &Regions<'_, B>,
+    pfs: bool,
     (e, part, src): (&CeEntry, &Part, &EntrySource<'_>),
     it: Entrant<'_>,
 ) -> bool {
@@ -699,31 +704,21 @@ fn scope_matches<B: ?Sized>(
         Rel::Opponent => ent.ctl != src.you,
     };
     ctl_ok
-        && (!prog.has_part_filters()
+        && (!pfs
             || prog
                 .part_filter(e.routine, e.part)
                 .is_none_or(|f| part_filter_ok(prog, r, (e, src.slot, src.you), it, f)))
 }
 
 /// How live `ce` entry `e` meets `to` (CR 613.1, 614.12), `None` where it cannot reach it. An effect that
-/// applied in an earlier layer, or did not, goes on so, and what is asked first is kept (CR 613.6).
-fn meets<G: EmitStore + Source + ?Sized>(
-    g: &mut G,
-    cx: &Cx<'_>,
-    to: &mut Made,
-    e: &CeEntry,
-) -> Option<Met> {
+/// applied in an earlier layer, or did not, goes on so, and what is asked first is kept (CR 613.6). Whoever
+/// calls has asked [`stands`] of one that is [`conditional`].
+fn meets<B: ?Sized>(r: &Regions<'_, B>, cx: &Cx<'_>, to: &mut Made, e: &CeEntry) -> Option<Met> {
     let prog = cx.prog;
     if named(e) {
-        return (e.scope == cx.ev.a)
-            .then(|| carried(&g.regions(), cx, e))
-            .flatten();
+        return (e.scope == cx.ev.a).then(|| carried(r, cx, e)).flatten();
     }
     let part = ce::part_of(prog, e.routine, e.part).filter(|p| !of_one(p))?;
-    if e.reserve != 0 && !works(g, prog, cx.ch, e, cx.si) {
-        return None;
-    }
-    let r = &g.regions();
     let part = chars::chosen::part_of_in(&crate::chosen::choices(r), e.src, &part)?;
     let is_multi = e.flags & ce::flag::MULTI != 0;
     if is_multi && let Some((matched, you)) = to.multi.lookup(e.effect) {
@@ -734,11 +729,22 @@ fn meets<G: EmitStore + Source + ?Sized>(
     }
     let src = resolve_source(prog, r, cx.ch, cx.si, e)?;
     let it = (&to.ent, cx.si, cx.staged);
-    let matched = scope_matches(prog, r, (e, &part, &src), it);
+    let matched = scope_matches(prog, r, cx.pfs, (e, &part, &src), it);
     if is_multi {
         to.multi.record(e.effect, matched, src.you);
     }
     Some((part, matched, src.you, src.regs))
+}
+
+/// Whether `e` is an effect of a scope with a condition, for [`stands`].
+fn conditional(e: &CeEntry) -> bool {
+    e.reserve != 0 && !named(e)
+}
+
+/// Whether [`conditional`] entry `e` may reach what enters and its condition holds ([`works`]).
+fn stands<G: Source + ?Sized>(g: &G, cx: &Cx<'_>, e: &CeEntry) -> bool {
+    ce::part_of(cx.prog, e.routine, e.part).is_some_and(|p| !of_one(&p))
+        && works(g, cx.prog, cx.ch, e, cx.si)
 }
 
 /// Applies `met` to `to`; returns `true` when it takes all abilities.
@@ -908,13 +914,16 @@ pub(super) fn project_in<G: EmitStore + Source + ?Sized>(
         left,
         added,
         staged,
+        pfs: prog.has_part_filters(),
     };
     let to = &mut Made {
         ent,
         multi: MultiTrack::EMPTY,
         own: Own::NONE,
+        lost: false,
     };
-    let (mut lost, mut ordered) = (false, false);
+    let mut ordered = false;
+    let mut r = g.regions();
     let mut i = 0;
     while i < ce::count(ch) {
         let at = i;
@@ -926,29 +935,37 @@ pub(super) fn project_in<G: EmitStore + Source + ?Sized>(
             break;
         }
         // CR 613.8: what its own effects make of its types decides what others do to it in layer 4.
-        if e.layer == layer::L4
-            && !core::mem::replace(&mut ordered, true)
-            && let Some((next, gone)) = ordered::layer(g, cx, to, at)
-        {
-            i = next;
-            lost |= gone;
-            continue;
+        if e.layer == layer::L4 && !core::mem::replace(&mut ordered, true) {
+            let next = ordered::layer(g, cx, to, at);
+            r = g.regions();
+            if let Some(next) = next {
+                i = next;
+                continue;
+            }
         }
         let below = e.layer.saturating_sub(1);
         if due(added.is_empty(), to.own.upto, below) {
             flush_own(g, cx, to, below);
+            r = g.regions();
         }
-        let met = meets(g, cx, to, &e);
-        lost |= apply_met(cx, to, met);
+        if conditional(&e) {
+            let holds = stands(g, cx, &e);
+            r = g.regions();
+            if !holds {
+                continue;
+            }
+        }
+        let met = meets(&r, cx, to, &e);
+        to.lost |= apply_met(cx, to, met);
     }
     flush_own(g, cx, to, layer::L5);
     if !added.is_empty() {
         for p in super::changed::parts_in(prog, added) {
             if p.layer == layer::L6 || p.layer == layer::L7B {
                 let you = to.ent.ctl;
-                lost |= apply_part(prog, &mut to.ent, &p, (you, left), None);
+                to.lost |= apply_part(prog, &mut to.ent, &p, (you, left), None);
             }
         }
     }
-    Some((Projected::of(&to.ent, lost), lost))
+    Some((Projected::of(&to.ent, to.lost), to.lost))
 }
