@@ -374,6 +374,8 @@ pub(super) fn reduce_speed(
     if !crate::toggle::on("speed-floor-ignored") {
         t.lines.push(format!("MAX r{next}, r{next}, {low}"));
     }
+    // A reduction raises nobody: a player with no speed is not given the floor (CR 702.179b).
+    t.lines.push(format!("MIN r{next}, r{next}, r{cur}"));
     t.lines.push(format!("DESIGNATE {who}, #{SPEED}, r{next}"));
     Ok(())
 }

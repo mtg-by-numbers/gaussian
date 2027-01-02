@@ -658,3 +658,17 @@ fn a_source_asked_about_is_still_the_one_that_is_moved() {
     assert_eq!(adds, 2, "{}", text(&c));
     assert!(asked < last && asked.is_some(), "{}", text(&c));
 }
+
+/// CR 702.179b: a player has no speed until something sets it, so a reduction with a floor ends with the
+/// lower of the speed it read and its own result: who has none is not given the floor.
+#[test]
+fn a_speed_reduction_never_gives_speed_to_a_player_who_has_none() {
+    let cut = Effect::ReduceSpeed(PlayerRef::You, Value::Fixed(1), Value::Fixed(1));
+    let c = compile(vec![cut]).expect("compiles");
+    let want = [Opcode::Get, Opcode::Sub, Opcode::Max, Opcode::Min, Opcode::Designate];
+    let k = codes(&c);
+    let steps: Vec<u16> = (k.iter().copied())
+        .filter(|x| want.iter().any(|o| *o as u16 == *x))
+        .collect();
+    assert_eq!(steps, want.map(|o| o as u16), "{}", text(&c));
+}
