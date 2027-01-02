@@ -26,8 +26,8 @@ pub(crate) use class::spells;
 
 use super::{Compiled, Text};
 use crate::filter::{Refusal, RiderKey};
-use gx_ir::effect::{Effect, Mana};
-use gx_ir::filter::PlayerRef;
+use gx_ir::effect::{Destination, Effect, Mana};
+use gx_ir::filter::{ObjSet, PlayerRef};
 use gx_ir::mana::{Gives, ManaMore, Mark};
 use gx_ir::players::{ForEach, Seats};
 use gx_ir::value::Value;
@@ -284,30 +284,108 @@ fn counted_pick(
 
 /// Whether an activated ability with `cost` and `body` is a mana ability (CR 605.1a): it
 /// doesn't require a target, it could add mana when it resolves, it isn't a loyalty ability,
-/// and its cost and effect don't move any card to or from a library. Asked once by the routine
-/// compiler, not guessed beside each effect.
+/// and neither its cost nor its effect moves a card to or from a library. Asked once by the
+/// routine compiler, not guessed beside each effect.
 pub(crate) fn is_mana_ability(b: &gx_ir::effect::Body, cost: &gx_ir::cost::Cost) -> bool {
     use gx_ir::cost::CostPart;
+    use gx_ir::library::Library;
     if crate::toggle::on("ability-without-stack") {
         return b.targets.is_empty();
     }
-    let adds = crate::walk::all(&b.effects).iter().any(|e| is_line(e));
+    let all = crate::walk::all(&b.effects);
+    let adds = all.iter().any(|e| is_line(e));
     let loyalty = cost
         .parts
         .iter()
         .any(|p| matches!(p, CostPart::Loyalty(_) | CostPart::LoyaltyX));
-    let library_cost = cost.parts.iter().any(part_moves_library);
-    let library_effect = crate::walk::all(&b.effects)
-        .iter()
-        .any(|e| super::dest::reads_or_moves_library(e));
-    b.targets.is_empty() && adds && !loyalty && !library_cost && !library_effect
+    // Cards looked at or revealed stay in the library (CR 701.20b): a later move of them leaves it.
+    let shown = all.iter().any(|e| match e {
+        Effect::LookAtTop { .. } => true,
+        Effect::Library(l) => matches!(
+            **l,
+            Library::RevealTops { .. } | Library::RevealMatching { .. }
+        ),
+        _ => false,
+    });
+    let moves = cost_moves_library(cost) || all.iter().any(|e| moves_library(e, shown));
+    b.targets.is_empty() && adds && !loyalty && !moves
+}
+
+/// Whether `e`, its nested effects aside, could move a card to or from a library (CR 605.1a). An
+/// order changed within a library (a shuffle, a scry, a clash) moves none to or from it. `shown`:
+/// the body looks at or reveals cards that stay in a library, which a set it moved names.
+fn moves_library(e: &Effect, shown: bool) -> bool {
+    use gx_ir::effect::{ChooseActKind, KeywordAct};
+    use gx_ir::library::{Chosen, Dest, Library, Rest};
+    let of = |s: &ObjSet| {
+        of_library(s) || shown && matches!(s, ObjSet::Moved(_) | ObjSet::MovedWhere(..))
+    };
+    let moved = |s: &ObjSet, to: Destination| of(s) != to.is_library();
+    match e {
+        Effect::Draw(..) | Effect::DrawUpTo { .. } | Effect::Mill(..) | Effect::Explore(_) => true,
+        Effect::KeywordAct(a) => {
+            matches!(**a, KeywordAct::Connive(..) | KeywordAct::Manifest { .. })
+        }
+        Effect::Library(l) => match &**l {
+            Library::Shuffle(_)
+            | Library::ShuffleIfSearched(_)
+            | Library::Scry(..)
+            | Library::PutFoundOnTop(_)
+            | Library::RevealFound(_)
+            | Library::RevealTops { .. }
+            | Library::RevealMatching { .. }
+            | Library::RevealAtRandom { .. }
+            | Library::MayPlayUntil { .. }
+            | Library::MayPlayLinked { .. } => false,
+            Library::Put { from, to, .. } => {
+                let out = matches!(from, Chosen::Set(s) if of(s));
+                out != matches!(to, Dest::Zone(d) if d.is_library())
+            }
+            Library::PutAttacking { from, .. } => matches!(from, Chosen::Set(s) if of(s)),
+            Library::LookOther { to, rest, .. } => {
+                let stays = matches!(
+                    rest,
+                    Rest::Top | Rest::Bottom | Rest::BottomChosen | Rest::MayBottom | Rest::Stay
+                );
+                !to.is_library() || !stays
+            }
+            _ => true,
+        },
+        Effect::Move(s, d) => moved(s, *d),
+        Effect::ChooseMove { set, to, .. } => moved(set, *to),
+        Effect::Counter(_, to) | Effect::CounterWhen { to, .. } => to.is_library(),
+        Effect::ChooseCards(c) => c.to.is_some_and(|d| moved(&c.set, d)),
+        Effect::ChooseCardsTogether(v) => v.iter().any(|c| c.to.is_some_and(|d| moved(&c.set, d))),
+        Effect::ChooseAct(c) => matches!(c.act, ChooseActKind::Move(d) if moved(&c.set, d)),
+        Effect::ChooseRest(c) => {
+            matches!(c.act, ChooseActKind::Move(d) if moved(&c.pick, d) || moved(&c.rest, d))
+        }
+        Effect::PutOntoBattlefieldWithCounters { set, .. }
+        | Effect::PutAttached { set, .. }
+        | Effect::PutWithCounter { set, .. } => of(set),
+        Effect::PlayCards(p) => of(&p.set),
+        Effect::Pay(p) | Effect::PayMust(p) => cost_moves_library(&p.cost),
+        Effect::PayBy(p) => cost_moves_library(&p.pay.cost),
+        Effect::Kept(_, e) | Effect::Unpreventable(e) => moves_library(e, shown),
+        _ => false,
+    }
+}
+
+/// Whether `s` is cards of a library.
+fn of_library(s: &ObjSet) -> bool {
+    match s {
+        ObjSet::Top(t) => t.zone == gx_ir::filter::Zone::Library,
+        ObjSet::Union(v) => v.iter().any(of_library),
+        ObjSet::Without(a, _) => of_library(a),
+        _ => super::dest::set_reads_library(s),
+    }
 }
 
 fn part_moves_library(p: &gx_ir::cost::CostPart) -> bool {
     use gx_ir::cost::CostPart;
     match p {
         CostPart::Move { set, to, .. } | CostPart::MoveAll { set, to } => {
-            to.is_library() || super::dest::set_reads_library(set)
+            of_library(set) != to.is_library()
         }
         CostPart::OneOf(opts) => opts.iter().any(cost_moves_library),
         CostPart::Announced { part, .. } | CostPart::Together { part, .. } => {
