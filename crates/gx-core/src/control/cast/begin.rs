@@ -156,17 +156,16 @@ fn in_own_yard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     slot.is_some_and(|s| s.zone == gx_state::zone::graveyard(usize::from(seat)))
 }
 
-/// [`begin`]'s checks, writing nothing: every refusal of [`begin`] that is
-/// not a capacity one happens here.
-pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// What the operand `(slot, face nibble, mode)` of a cast names, each way of casting reading it in turn: the
+/// face, the cast-as mode, the allowance it burns, the frame's first flags and its price bits.
+fn read_operand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    arg: u32,
-) -> Result<Ready, StepError> {
-    let (slot, face, cast_as) = faces::split(arg);
+    (slot, face, cast_as): (u16, u8, u8),
+) -> Result<(u8, u8, u8, u8, u16), StepError> {
     // CR 118.9, 205.2a: a static play permission's mode makes its own frame flags.
-    let at = (slot, face, cast_as);
-    let (face, burn, flags, cast_as) = super::origin::top_permit::faces::begin(cx, seat, at);
+    let (face, burn, flags, cast_as) =
+        super::origin::top_permit::faces::begin(cx, seat, (slot, face, cast_as));
     // CR 702.170d: a plotted card's cast (face nibble 2 under the impulse
     // mode), without paying its mana cost.
     let (face, cast_as, free, price) = super::origin::faced::begin(cx, seat, (slot, face, cast_as));
@@ -194,6 +193,29 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // under the flashback mode).
     let (face, cast_as, how) = super::origin::given::costed::begin(cx, (slot, face, cast_as))?;
     let price = price | how;
+    Ok((face, cast_as, burn, flags, price))
+}
+
+/// [`begin`]'s checks, writing nothing: every refusal of [`begin`] that is
+/// not a capacity one happens here.
+pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    arg: u32,
+) -> Result<Ready, StepError> {
+    let (slot, face, cast_as) = faces::split(arg);
+    // A cast in no mode names no permission and no other way to cast: nothing below reads its operand as
+    // anything but the face. Every test run holds the two ways equal.
+    let (face, cast_as, burn, flags, price) = if cast_as == gx_state::event::emit::cast_as::NORMAL {
+        let plain = (face, cast_as, 0, 0, super::price::OWN);
+        debug_assert_eq!(
+            read_operand(cx, seat, (slot, face, cast_as)).ok(),
+            Some(plain)
+        );
+        plain
+    } else {
+        read_operand(cx, seat, (slot, face, cast_as))?
+    };
     // CR 609.4b, 702.162a: keep a held permission's any-type/any-colour spend on a mode of its own.
     let price = if super::price::alone(price) == super::price::OWN && flags & super::flag::FREE == 0
     {
