@@ -193,7 +193,7 @@ fn only_the_words_of_a_planechase_game_do_nothing() {
         r#"{"Unheard":{"times":null}}"#,
     ] {
         let steps = act(other);
-        refused(&steps, &format!("{other}"));
+        refused(&steps, other);
         refused(&may(&steps), &format!("may {other}"));
         for w in words {
             let both = format!("{},{steps}", act(w));

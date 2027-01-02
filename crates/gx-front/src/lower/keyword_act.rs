@@ -225,7 +225,7 @@ fn monstrosity(actor: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
 
 /// Whether `word` is one of the three that only a Planechase game gives a meaning: planeswalk, chaos ensues, roll the
 /// planar die (CR 701.31a, 901.1, 901.9). No game here is one, so an instruction that is the word does nothing
-/// ([`player_action`]) and what would replace its event never applies (`replace::abilities`). The words are
+/// ([`nothing_here`]) and what would replace its event never applies (`replace::abilities`). The words are
 /// matched whole: every other word that nothing reads keeps its refusal.
 pub(super) fn planechase(word: &Value) -> bool {
     matches!(
@@ -234,21 +234,26 @@ pub(super) fn planechase(word: &Value) -> bool {
     )
 }
 
+/// The instruction `act` that is such a word, as no effect (CR 101.3); `None` for any other.
+pub(super) fn nothing_here(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
+    if !planechase(act) {
+        return None;
+    }
+    // Wrong lowering (scenario mutant): the planar die is a die of six numbers.
+    if crate::toggle::on("planar-die-is-a-die") && act.str() == Some("RollPlanarDie") {
+        return Some(Ok(vec![Effect::RollDice(Box::new(gx_ir::effect::Dice {
+            who: PlayerRef::You,
+            sides: 6,
+            times: gx_ir::value::Value::Fixed(1),
+            keep: Vec::new(),
+        }))]));
+    }
+    Some(player_set(field(a, "actor")).map(|_| Vec::new()))
+}
+
 /// "Become the monarch" (CR 726.2), "take the initiative" (CR 727.2) and "venture into the
 /// dungeon" (CR 701.49a; naming a dungeon, CR 701.49d, is not in the data): one effect of the actor; `None` for any other action.
 pub(super) fn player_action(a: &Value, act: &Value) -> Option<Result<Vec<Effect>, Refusal>> {
-    if planechase(act) {
-        // Wrong lowering (scenario mutant): the planar die is a die of six numbers.
-        if crate::toggle::on("planar-die-is-a-die") && act.str() == Some("RollPlanarDie") {
-            return Some(Ok(vec![Effect::RollDice(Box::new(gx_ir::effect::Dice {
-                who: PlayerRef::You,
-                sides: 6,
-                times: gx_ir::value::Value::Fixed(1),
-                keep: Vec::new(),
-            }))]));
-        }
-        return Some(player_set(field(a, "actor")).map(|_| Vec::new()));
-    }
     // CR 701.66a, 701.63a, 701.70a: earthbend, endure and recruit.
     if let Some(x) = act.get("Paradigm") {
         return Some(paradigm::lower(a, x));

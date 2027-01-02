@@ -447,7 +447,8 @@ fn tap_or_untap(a: &Value, x: &Value) -> Result<Effect, Refusal> {
 /// sequential "Create a Clue token" actions rather than one simultaneous batch.
 pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
     let act = field(a, "action");
-    if let Some(r) = super::keyword_act::player_action(a, act) {
+    let idle = super::keyword_act::nothing_here(a, act);
+    if let Some(r) = idle.or_else(|| super::keyword_act::player_action(a, act)) {
         return r;
     }
     // CR 701.34a: "the player proliferates". `times` is null (1), a constant

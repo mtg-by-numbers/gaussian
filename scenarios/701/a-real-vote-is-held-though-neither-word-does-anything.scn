@@ -1,0 +1,76 @@
+# 602f3203 has p2 draw four cards, and then each player votes, p1 first. Neither word does anything in this game, yet
+# every player votes (CR 701.38a, 701.38d): e8df915f gives p1 a second vote, and after the last one nothing else has changed.
+scenario a-real-vote-is-held-though-neither-word-does-anything
+cites 701.38d
+source cr-rule 701.38d
+seats 4
+format commander
+tag vote oracle multiplayer
+def "Stand-in 602f3203" oracle 602f3203-91ae-423c-8a19-c6c1a5034f27
+def "Vote Seller" oracle e8df915f-f509-4c6c-9261-a5a16c3f06c5
+
+[setup]
+card p1 hand "Stand-in 602f3203" as @s
+card p1 battlefield "Vote Seller" as @m
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+mana p1 {4}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+count p2 hand 4
+
+[actions]
+p1 choose 0
+
+[expect]
+decision p1 choose
+offered choose no
+
+[actions]
+p1 choose yes
+p1 choose 1
+
+[expect]
+decision p2 choose
+offered choose 0
+offered choose 1
+
+[actions]
+p2 choose 1
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose 0
+
+[expect]
+decision p4 choose
+
+[actions]
+p4 choose 1
+
+[expect]
+decision p1 priority
+stack 0
+zone @s graveyard
+count p1 hand 0
+count p2 hand 4
+count p3 hand 0
+count p4 hand 0
+life p1 40
+life p2 40
+life p3 40
+life p4 40
