@@ -8,7 +8,6 @@ use super::{
 use crate::filter::{Refusal, Subtypes};
 use gx_ir::change::Change;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
-use gx_ir::flow::CausedBy;
 use gx_ir::rule::{Act, Happening, Rule};
 use gx_ir::statics::{Scope, StaticAbility};
 use gx_prog::repl::put_counters as pack;
@@ -235,25 +234,11 @@ pub(crate) fn caused(
         &mut face.repl_conds,
         &mut face.repl_bodies,
     );
-    // Wrong compiles (scenario mutants): nothing is banned; whoever controls the cause; whatever it is.
-    if crate::toggle::on("caused-ban-dropped") {
-        return Ok(true);
-    }
-    let anyone = crate::toggle::on("caused-ban-by-anyone");
-    let whatever = crate::toggle::on("caused-ban-of-any-cause");
     for (act, by, is) in rules {
-        let by = if anyone { CausedBy::Anyone } else { by };
-        let is = is.filter(|_| !whatever);
         let (qualifier, zones, objects) = match act {
             Act::Sacrifice(f) => (qual::SACRIFICED, DIE, Some(f)),
             Act::Discard => (qual::DISCARDED, TO_GRAVEYARD, None),
             Act::Exile(f) => (qual::EXILED, LEAVE_EXILE, Some(f)),
-        };
-        // Wrong compile (scenario mutant): the permanent can't leave that way at all.
-        let qualifier = if crate::toggle::on("caused-ban-of-any-move") {
-            qual::ANY
-        } else {
-            qualifier
         };
         // CR 701.9a, 701.21a: a player discards their own cards and sacrifices what they control.
         let affected = match objects.filter(|f| *f != Filter::Any) {

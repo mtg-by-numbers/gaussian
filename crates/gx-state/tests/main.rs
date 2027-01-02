@@ -101,5 +101,6 @@ files! {
     undo_rollback = "undo_rollback.rs",
     w9_lki_find = "w9_lki_find.rs",
     write_sets = "write_sets.rs",
+    wrong_switches = "wrong_switches.rs",
     zone_move = "zone_move.rs",
 }

@@ -1,4 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//tools/build:crate_sources.bzl", "CRATE_SRC_FILES", "CRATE_TEST_SOURCES")
 load("//tools/build:opt.bzl", "TEST_OPT")
 load("//tools/build:tests.bzl", "gx_tests", "gx_unit_test")
 load("//tools/gen:gen.bzl", "gx_gen")
@@ -36,6 +37,9 @@ gx_tests(
         "store_worst_cases": ["tests/wipe/mod.rs"],
     },
     lib = ":gx_state",
+    # tests/wrong_switches.rs reads every crate's sources.
+    data = {"wrong_switches": CRATE_SRC_FILES + CRATE_TEST_SOURCES},
+    solo = ["wrong_switches"],
 )
 
 # Fails when TEST_OPT loses debug assertions or overflow checks (tools/build/opt.bzl).

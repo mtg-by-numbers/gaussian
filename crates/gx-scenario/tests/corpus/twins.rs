@@ -1224,3 +1224,59 @@ fn a_token_shuffled_away_leaves_a_free_slot_that_tells_of_no_card() {
         }
     }
 }
+
+/// CR 400.2, 400.7: the sixth class, a link's 16-bit tag: a Vehicle's note of a creature that crewed it and was then
+/// shuffled away.
+#[test]
+fn a_link_tag_of_a_shuffled_card_hides_its_slot_and_plays_on() {
+    let crew_scn = r#"scenario crewer-shuffled-away
+cites 400.2
+source cr-rule 400.2
+seats 4
+format commander
+def "Brass Hull" artifact creature 4/4 activated {0} "GAIN_LIFE ctx.controller, #1; RET" cost tap-power 3 "creature"
+def "Stand-in Ox" creature 2/2
+
+[setup]
+card p1 battlefield "Brass Hull" as @hull
+card p1 battlefield "Stand-in Ox" as @ox1
+card p1 battlefield "Stand-in Ox" as @ox2
+tape shuffle p1 9 8 7 6 5 4 3 2 1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @hull
+p1 choose @ox1
+p1 choose @ox2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op MOVE @ox1 library
+p1 op SHUFFLE p1
+
+[expect]
+zone @ox1 library
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 21
+"#;
+    check_hidden_ref_class(
+        "link_tag",
+        crew_scn,
+        "\n[expect]\nzone @ox1 library",
+        9,
+        "seat-copy-skips-hidden-links",
+    );
+}
