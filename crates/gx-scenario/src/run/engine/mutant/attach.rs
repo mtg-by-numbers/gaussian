@@ -112,6 +112,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 /// The module each declared wrong engine breaks (`Mutation::homes`); where
 /// a rule's row names no module, its mechanism.
 pub const HOMES: &[(M, &str)] = &[
+    // The enchant row of "enchant opponent": the row's module, and the function that builds it.
+    (M::EnchantOpponentTargetsSelf, "gx-compile::keyword"),
     (M::EnchantOpponentTargetsSelf, "gx-compile::mech"),
     // The equip ability attaches nothing (`program::attach`).
     (M::AttachIgnored, "gx-core::exec::attach"),

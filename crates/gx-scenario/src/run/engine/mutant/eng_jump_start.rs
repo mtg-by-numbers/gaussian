@@ -12,7 +12,7 @@ group! {
     /// leaves the stack, not to exile (CR 702.133a).
     JumpStartSpellNotExiled,
     /// A jump-start card gets no permission to be cast from the graveyard (wrong, CR 702.133a).
-    JumpStartNotCompiled,
+    YardHasNoJumpStart,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -24,7 +24,7 @@ pub const POINTS: &[(M, &str)] = &[
 /// The compile toggle a wrong compile of this group turns on; an engine point has none.
 pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
-        M::JumpStartNotCompiled => Some("jump-start-not-compiled"),
+        M::YardHasNoJumpStart => Some("jump-start-not-compiled"),
         M::JumpStartNoDiscard | M::JumpStartSpellNotExiled => None,
     }
 }
@@ -35,7 +35,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped engine points: CR ids and the scenario stems each must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
-        M::JumpStartNotCompiled,
+        M::YardHasNoJumpStart,
         &["702.133"],
         &["a-real-jump-start-spell-casts-from-the-graveyard-by-discarding-a-card"],
     ),
@@ -53,7 +53,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
-    (M::JumpStartNotCompiled, "gx-compile::casting::yard"),
+    (M::YardHasNoJumpStart, "gx-compile::casting::yard"),
     (M::JumpStartNoDiscard, "gx-core::control::cast::origin"),
     (M::JumpStartSpellNotExiled, "gx-core::control::cast::origin"),
 ];
