@@ -301,9 +301,9 @@ fn finder(list: &[Value], n: &Value, r: i64) -> Option<(usize, bool)> {
         a.get("objects")
             .is_some_and(|o| kind(o) == Some("Selected") && args(o).int() == Some(r))
     };
-    let searched = list.iter().position(|x| {
-        args(x).get("result").and_then(Value::int) == Some(r) && op(x, "Search").is_some()
-    })?;
+    let searched = results::alone(list, r)
+        .filter(|m| kind(m.op) == Some("Search"))?
+        .at;
     let read = list.iter().position(tests)?;
     if read <= searched || list.iter().filter(|x| tests(x)).count() != 1 {
         return None;

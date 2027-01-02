@@ -612,9 +612,8 @@ fn marked_effect(ins: &[Value], j: usize, lead: usize) -> Swap<Value> {
 /// Whether the instruction before `j` whose result is `r` puts objects onto the battlefield: a move, or a
 /// look that ends with one.
 fn enters(ins: &[Value], j: usize, r: i64) -> bool {
-    let result = |x: &&Value| args(x).get("result").and_then(Value::int) == Some(r);
-    ins.iter().take(j).find(result).is_some_and(|x| {
-        let a = args(args(x).get("operation").unwrap_or(&Value::Null));
+    results::alone(&ins[..j.min(ins.len())], r).is_some_and(|m| {
+        let a = args(m.op);
         let moved = a.get("destination").is_some_and(|d| d.get("Battlefield").is_some());
         moved || a.get("to").and_then(Value::str) == Some("Battlefield")
     })
@@ -743,13 +742,8 @@ fn along(op: &Value, what: Value, it: &dyn Fn(&Value) -> Option<Value>) -> Value
 /// The effect index of the instruction before `j` whose `result` is `r`: it
 /// must lower to exactly one effect, so the index names it.
 fn index(ins: &[Value], j: usize, r: Option<i64>) -> Result<i64, Refusal> {
-    let at = r
-        .and_then(|r| {
-            ins[..j].iter().position(|x| {
-                kind(x) == Some("Effect") && args(x).get("result").and_then(Value::int) == Some(r)
-            })
-        })
-        .ok_or_else(|| shape("reflexive index"))?;
+    let at = r.and_then(|r| results::alone(&ins[..j], r)).map(|m| m.at);
+    let at = at.ok_or_else(|| shape("reflexive index"))?;
     // CR 608.2d: the act of a chosen set lowers together with its choice, so
     // the prefix ends before the choice, never between the two.
     let from = if chose(ins, at) { at - 1 } else { at };
@@ -789,26 +783,15 @@ fn reads_selected(v: &Value, c: i64) -> bool {
 
 /// Whether the instruction before `j` whose `result` is `r` is a payment.
 fn paid(ins: &[Value], j: usize, r: i64) -> bool {
-    ins[..j]
-        .iter()
-        .find(|x| kind(x) == Some("Effect") && args(x).get("result").and_then(Value::int) == Some(r))
-        .is_some_and(|x| {
-            matches!(
-                kind(args(x).get("operation").unwrap_or(&Value::Null)),
-                Some("PayCost" | "PayAnyAmount")
-            )
-        })
+    results::alone(&ins[..j], r)
+        .is_some_and(|m| matches!(kind(m.op), Some("PayCost" | "PayAnyAmount")))
 }
 
 /// Whether the instruction before `j` whose `result` is `r` discards the cards the one before
 /// it picked (`super::picked_discard`).
 fn picked(ins: &[Value], j: usize, r: i64) -> bool {
-    ins[..j].iter().enumerate().any(|(at, x)| {
-        kind(x) == Some("Effect")
-            && args(x).get("result").and_then(Value::int) == Some(r)
-            && kind(args(x).get("operation").unwrap_or(&Value::Null)) == Some("DiscardObjects")
-            && chose(ins, at)
-    })
+    results::alone(&ins[..j], r)
+        .is_some_and(|m| kind(m.op) == Some("DiscardObjects") && chose(ins, m.at))
 }
 
 /// Whether the instruction before `j` whose `result` is `r` rolls a die (CR 706.1a).
@@ -821,13 +804,9 @@ fn rolled(ins: &[Value], j: usize, r: i64) -> bool {
 /// Whether the instruction before `j` whose `result` is `r` sacrifices any number of
 /// permanents (`Effect::SacrificeAny`, CR 701.21a, 603.12).
 fn sacrificed_any(ins: &[Value], j: usize, r: i64) -> bool {
-    ins[..j].iter().any(|x| {
-        kind(x) == Some("Effect")
-            && args(x).get("result").and_then(Value::int) == Some(r)
-            && args(x).get("operation").is_some_and(|op| {
-                kind(op) == Some("Sacrifice")
-                    && args(op).get("choose").and_then(Value::str) == Some("AnyNumber")
-            })
+    results::alone(&ins[..j], r).is_some_and(|m| {
+        kind(m.op) == Some("Sacrifice")
+            && args(m.op).get("choose").and_then(Value::str) == Some("AnyNumber")
     })
 }
 
@@ -835,45 +814,27 @@ fn sacrificed_any(ins: &[Value], j: usize, r: i64) -> bool {
 /// object's power, toughness or mana value goes with the trigger (CR 603.12, 608.2h). Which
 /// of them move one object is the compiler's question (`routine::reflexive`).
 fn moved_one(ins: &[Value], j: usize, r: i64) -> bool {
-    ins[..j].iter().any(|x| {
-        kind(x) == Some("Effect")
-            && args(x).get("result").and_then(Value::int) == Some(r)
-            && matches!(
-                args(x).get("operation").and_then(kind),
-                Some("Sacrifice" | "Discard")
-            )
-    })
+    results::alone(&ins[..j], r)
+        .is_some_and(|m| matches!(kind(m.op), Some("Sacrifice" | "Discard")))
 }
 
 /// Whether result `r` moves the cards chosen just before it, any number of them.
 fn moved_any(ins: &[Value], j: usize, r: i64) -> bool {
-    ins[..j].iter().enumerate().any(|(at, x)| {
-        kind(x) == Some("Effect")
-            && args(x).get("result").and_then(Value::int) == Some(r)
-            && args(x).get("operation").and_then(kind) == Some("Move")
-            && chose(ins, at)
-    })
+    results::alone(&ins[..j], r).is_some_and(|m| kind(m.op) == Some("Move") && chose(ins, m.at))
 }
 
 /// Whether result `r` is an earthbending (CR 701.66b).
 fn earthbent(ins: &[Value], j: usize, r: i64) -> bool {
-    ins[..j].iter().any(|x| {
-        kind(x) == Some("Effect")
-            && args(x).get("result").and_then(Value::int) == Some(r)
-            && args(x)
-                .get("operation")
-                .filter(|op| kind(op) == Some("Keyword"))
-                .is_some_and(|op| args(op).get("action").and_then(|k| k.get("Earthbend")).is_some())
+    results::alone(&ins[..j], r).is_some_and(|m| {
+        kind(m.op) == Some("Keyword")
+            && args(m.op).get("action").and_then(|k| k.get("Earthbend")).is_some()
     })
 }
 
 /// Whether result `r` is an act on any number of chosen objects (`m1p_choose`).
 fn chosen_any(ins: &[Value], j: usize, r: i64) -> bool {
-    ins[..j].iter().any(|x| {
-        kind(x) == Some("Effect")
-            && args(x).get("result").and_then(Value::int) == Some(r)
-            && args(x).get("operation").is_some_and(super::m1p_choose::acts)
-    }) || moved_any(ins, j, r)
+    results::alone(&ins[..j], r).is_some_and(|m| super::m1p_choose::acts(m.op))
+        || moved_any(ins, j, r)
 }
 
 /// The number `v` reads of the object result `r` moved, as it was before it, with that

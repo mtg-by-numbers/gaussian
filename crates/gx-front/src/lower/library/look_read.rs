@@ -845,9 +845,7 @@ pub(in crate::lower) fn rest_mark(ins: &[Value], j: usize, n: &Value) -> Swap<Va
     let Some(r) = args(n).get("result").and_then(Value::int) else {
         return Ok(None);
     };
-    let Some(i) = ins[..j].iter().position(|x| {
-        kind(x) == Some("Effect") && args(x).get("result").and_then(Value::int) == Some(r)
-    }) else {
+    let Some(i) = crate::lower::results::alone(&ins[..j], r).map(|m| m.at) else {
         return Ok(None);
     };
     // The chain that ends with that instruction, and nothing shorter.
@@ -940,9 +938,7 @@ pub(in crate::lower) fn taken_mark(ins: &[Value], j: usize, n: &Value) -> Swap<V
     let Some(r) = args(t).get("result").and_then(Value::int) else {
         return Ok(None);
     };
-    let Some(i) = ins[..j].iter().position(|x| {
-        kind(x) == Some("Effect") && args(x).get("result").and_then(Value::int) == Some(r)
-    }) else {
+    let Some(i) = crate::lower::results::alone(&ins[..j], r).map(|m| m.at) else {
         return Ok(None);
     };
     let Some((_, "Move", m)) = effect_op(&ins[i]) else {

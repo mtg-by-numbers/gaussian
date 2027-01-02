@@ -1070,10 +1070,8 @@ fn after_one(v: &Value) -> Option<i64> {
 /// Effect index of an earlier `Move` of a `Zone` set, or of the cards an earlier mill or reveal
 /// left that pass a test, onto the battlefield (`created::is_creation`, CR 400.7).
 fn put_bf_index(before: &[Value], r: i64) -> Option<i64> {
-    let i = before
-        .iter()
-        .position(|x| kind(x) == Some("Effect") && args(x).get("result").and_then(Value::int) == Some(r))?;
-    let op = args(&before[i]).get("operation").unwrap_or(&Value::Null);
+    let m = results::alone(before, r)?;
+    let (i, op) = (m.at, m.op);
     let objects = args(op).get("objects").unwrap_or(&Value::Null);
     (kind(op) == Some("Move")
         && args(op).get("destination").and_then(|d| d.get("Battlefield")).is_some()
@@ -1325,11 +1323,8 @@ fn returned(inst: &Value) -> Result<i64, Refusal> {
 /// is `r`: a `Move` to exile that lowers to exactly one effect (CR 608.2c).
 fn exile_index(ins: &[Value], j: usize, r: i64) -> Result<i64, Refusal> {
     let before = ins.get(..j).unwrap_or(&[]);
-    let i = before
-        .iter()
-        .position(|x| kind(x) == Some("Effect") && args(x).get("result").and_then(Value::int) == Some(r))
-        .ok_or_else(denied)?;
-    let op = args(before.get(i).unwrap_or(&Value::Null)).get("operation").unwrap_or(&Value::Null);
+    let m = results::alone(before, r).ok_or_else(denied)?;
+    let (i, op) = (m.at, m.op);
     if kind(op) != Some("Move") || args(op).get("destination").and_then(|d| d.get("Exile")).is_none() {
         return Err(denied());
     }

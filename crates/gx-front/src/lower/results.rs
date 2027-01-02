@@ -102,6 +102,11 @@ pub(in crate::lower) fn made(ins: &[Value], r: i64) -> Option<Made<'_>> {
     Some(Made { at, op, place })
 }
 
+/// [`made`], when the instruction is one of the list itself.
+pub(in crate::lower) fn alone(ins: &[Value], r: i64) -> Option<Made<'_>> {
+    made(ins, r).filter(|m| m.place == Place::Alone)
+}
+
 /// The effect index of the instruction that `m` names in `ins`, when it is one effect: with the
 /// choice before it when the two are one (CR 608.2d). `inside` is what a read in that same
 /// instruction needs: how many instructions before it are a part of its effect.
