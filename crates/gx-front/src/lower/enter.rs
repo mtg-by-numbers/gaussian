@@ -892,36 +892,20 @@ fn body(ins: &[Value], e: &mut Entry) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// The entry look of a `LookAt` operation's arguments `a` into `e` (CR 701.20e, 402.3, 614.1c):
-/// its controller looks at an opponent's hand, then chooses what the later `ChooseValue` asks.
-/// `a` names the controller as the looker and one card of one opponent's hand, all cards.
+/// The look at an opponent's hand of a `LookAt` operation's arguments `a` into `e` (CR 701.20e, 614.1c):
+/// which opponent is the entry's first choice, so a choice read before it refuses.
 fn look(a: &Value, e: &mut Entry) -> Result<(), Refusal> {
-    let refuse = || shape("enter look");
-    if a.get("player").and_then(kind) != Some("AbilityController") || e.choose.is_some() {
-        return Err(refuse());
+    let you = a.get("player").and_then(kind) == Some("AbilityController");
+    let opponent = a
+        .get("objects")
+        .and_then(|o| super::lanes::look_at::owner_of(o, "Hand"))
+        .filter(|one| kind(one) == Some("OneOf"))
+        .and_then(|one| filter::player_set(args(one)).ok())
+        == Some(PlayerSet::Opponents(PlayerRef::You));
+    if !you || !opponent || e.choose.is_some() {
+        return Err(shape("enter look"));
     }
-    let objs = a.get("objects").unwrap_or(&Value::Null);
-    let o = args(objs);
-    if kind(objs) != Some("Zone")
-        || !matches!(o.get("kind").and_then(Value::str), Some("Card" | "Any"))
-        || kind(o.get("filter").unwrap_or(&Value::Null)) != Some("Any")
-    {
-        return Err(refuse());
-    }
-    let scope = o.get("scope").unwrap_or(&Value::Null).get("Players");
-    let Some(p) = scope else { return Err(refuse()) };
-    if p.get("zone").and_then(Value::str) != Some("Hand") {
-        return Err(refuse());
-    }
-    let players = p.get("players").unwrap_or(&Value::Null);
-    if kind(players) != Some("One") || kind(args(players)) != Some("OneOf") {
-        return Err(refuse());
-    }
-    match super::filter::player_set(args(args(players))).map_err(|_| refuse())? {
-        gx_ir::filter::PlayerSet::Opponents(gx_ir::filter::PlayerRef::You) => {}
-        _ => return Err(refuse()),
-    }
-    e.choose = Some(gx_ir::enter::Choose::Opponent);
+    e.choose = Some(Choose::Opponent);
     e.look_at_hand = true;
     Ok(())
 }

@@ -29,8 +29,15 @@ pub const HOOKS: Hooks = Hooks {
     ..Hooks::NONE
 };
 
-/// The one player whose `zone` the plain card set `v` is (any card, no other filter).
+/// The one player whose `zone` the plain card set `v` is (any card, no other filter), if the text names
+/// them ([`owner_of`]).
 fn zone_of(v: &Value, zone: &str) -> Option<PlayerRef> {
+    player_ref(owner_of(v, zone)?).ok()
+}
+
+/// The words for the one player whose `zone` the plain card set `v` is (any card, no other filter): a
+/// player the text names, or a choice of one of a set.
+pub(in crate::lower) fn owner_of<'v>(v: &'v Value, zone: &str) -> Option<&'v Value> {
     let a = (kind(v) == Some("Zone")).then(|| args(v))?;
     if !matches!(field(a, "kind").str(), Some("Card" | "Any"))
         || kind(field(a, "filter")) != Some("Any")
@@ -41,7 +48,7 @@ fn zone_of(v: &Value, zone: &str) -> Option<PlayerRef> {
         .get("Players")
         .filter(|p| field(p, "zone").str() == Some(zone))?;
     let one = field(p, "players");
-    (kind(one) == Some("One")).then(|| player_ref(args(one)).ok())?
+    (kind(one) == Some("One")).then(|| args(one))
 }
 
 /// `LookAt` as an effect; `None` for any other operation, looker, filter, zone or take, which
