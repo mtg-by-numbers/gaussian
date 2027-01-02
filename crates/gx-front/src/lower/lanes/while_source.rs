@@ -43,12 +43,10 @@ pub(super) fn tapped_ref(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     let Some(r) = args(n).get("result").and_then(Value::int) else {
         return Ok(None);
     };
-    let Some(i) = ins[..j].iter().position(|x| {
-        kind(x) == Some("Effect") && args(x).get("result").and_then(Value::int) == Some(r)
-    }) else {
+    let Some(m) = crate::lower::results::alone(&ins[..j], r) else {
         return Ok(None);
     };
-    let op = args(&ins[i]).get("operation").unwrap_or(&Value::Null);
+    let (i, op) = (m.at, m.op);
     let o = args(op);
     if kind(op) != Some("SetTapped")
         || o.get("tapped") != Some(&Value::Bool(true))

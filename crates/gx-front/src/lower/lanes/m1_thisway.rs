@@ -43,7 +43,7 @@ use crate::json::Value;
 use crate::lower::ability::ability as lower_ability;
 use crate::lower::exile_read;
 use crate::lower::result_set;
-use crate::lower::results::mover;
+use crate::lower::results::{alone, mover};
 use crate::lower::thisway_lki::{moves_permanents, one_permanent};
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::ability::Ability;
@@ -916,11 +916,8 @@ fn result_prop(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
 }
 
 fn result_move_at(ins: &[Value], j: usize, r: i64) -> Option<usize> {
-    let i = ins[..j].iter().position(|x| {
-        raw(x, "kind").and_then(Value::str) == Some("Effect")
-            && raw(raw(x, "args").unwrap_or(&Value::Null), "result").and_then(Value::int) == Some(r)
-    })?;
-    let op = raw(raw(&ins[i], "args").unwrap_or(&Value::Null), "operation")?;
+    let m = alone(&ins[..j], r)?;
+    let (i, op) = (m.at, m.op);
     match raw(op, "kind").and_then(Value::str)? {
         "Move"
             if raw(

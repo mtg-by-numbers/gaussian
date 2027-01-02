@@ -97,9 +97,7 @@ fn matched(ins: &[Value], i: usize) -> Option<Chain<'_>> {
     }
     let (r, rest) = split(at(args(objects), "filter"))?;
     let _ = mover(ins, i, r, &["Destroy"]).ok()??;
-    let pos = ins.iter().position(|x| {
-        kind(x) == Some("Effect") && args(x).get("result").and_then(Value::int) == Some(r)
-    })?;
+    let pos = results::alone(ins, r)?.at;
     let destroyed = results::start(&ins[..pos]).ok()?;
     let (_, "Move", ma) = effect_op(ins.get(i + 1)?)? else {
         return None;

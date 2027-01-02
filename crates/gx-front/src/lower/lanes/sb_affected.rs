@@ -170,9 +170,7 @@ fn first_set(inst: &Value, untap: bool) -> Option<&Value> {
 /// the same result lies between the two.
 fn source(ins: &[Value], at_: usize) -> Option<(Read, &Value)> {
     let (read, r) = read_of(ins.get(at_)?)?;
-    let first = ins[..at_]
-        .iter()
-        .position(|i| kind(i) == Some("Effect") && at(args(i), "result").int() == Some(r))?;
+    let first = crate::lower::results::alone(&ins[..at_], r)?.at;
     if ins[first + 1..at_]
         .iter()
         .any(|i| read_of(i).is_none_or(|(_, q)| q != r))
