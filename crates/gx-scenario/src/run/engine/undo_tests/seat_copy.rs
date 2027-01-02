@@ -5,7 +5,7 @@
 use super::*;
 
 /// The copy of the saved game `whole` that `seat` gets.
-pub(super) fn copy_of(whole: &[u8], seat: u8) -> Vec<u8> {
+pub(in crate::run::engine) fn copy_of(whole: &[u8], seat: u8) -> Vec<u8> {
     let mut room = Box::new(gx_blob::redact::Room::<n4::Store>::ZERO);
     let mut copy = vec![0; <n4::Store as gx_blob::StoreCodec>::MAX_BYTES];
     let n = gx_blob::redact::redact(whole, seat, &mut room, &mut copy);
