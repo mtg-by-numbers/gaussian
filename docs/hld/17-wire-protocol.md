@@ -290,7 +290,7 @@ numbers. It is 0, and not written, where the seed is named (`--seed`) and in old
 | `Attach`, `DeclareAttacker`, `DeclareBlocker`, `MarkDamage`, `DamageDealt`, `PushAbility` | `attach`, `attack`, `block`, `mark_damage`, `damage`, `ability` | `obj`, `with`, and `n` and `combat` for damage |
 | `GainLife`, `LoseLife`, `AddMana`, `SpendMana`, `AddCounters`, `RemoveCounters`, `StepBegin` | their names | `seat` or `obj`, `n` |
 | `Shuffle`, `EmptyPool`, `TurnBegin`, `PriorityTo` | their names | `seat` only: a shuffle's new order stays home |
-| `PopStack`, `SetFace`, `Chance`, `SeatLeaves`, `GameOver` | `resolve`, `set_face`, `chance`, `seat_leaves`, `game_over` | `obj` and `cause`; a chance's `bound`, purpose and, but for a random pick (it would tell a shuffled order), `value`; a seat mask |
+| `PopStack`, `SetFace`, `Chance`, `SeatLeaves`, `GameOver` | `resolve`, `set_face`, `chance`, `seat_leaves`, `game_over` | `obj` and `cause`; a chance's `bound`, purpose and, but for a draw that orders hidden cards (purpose 6, it would tell their order), `value`; a seat mask |
 | `LinkSet` of a secret choice, as it is revealed (CR 101.4) | `chose`, one for each answer | `seat`, `obj` (what asked), `n` (a number; a word by its place from 1; a player by the bit of the seat); before the reveal nothing is sent |
 | every other kind | not sent | none |
 

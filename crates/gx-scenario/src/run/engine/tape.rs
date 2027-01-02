@@ -171,6 +171,11 @@ impl ChanceSource for ScenarioTape {
     const FLAG: SourceFlag = SourceFlag::Tape;
 
     fn chance(&mut self, purpose: Purpose, bound: u32) -> Result<u32, ChanceError> {
+        // A `tape pick` line answers a draw that orders hidden cards too.
+        let purpose = match purpose {
+            Purpose::Order => Purpose::Pick,
+            p => p,
+        };
         if self.at >= self.recs.len()
             && let Some(rng) = &mut self.rng_fallback
         {

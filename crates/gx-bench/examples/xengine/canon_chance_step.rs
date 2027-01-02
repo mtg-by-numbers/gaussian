@@ -57,7 +57,7 @@ impl ChanceSource for Told {
             self.flipped.push((seat, bit));
             return Ok(u32::from(bit));
         }
-        if purpose != Purpose::Pick {
+        if !matches!(purpose, Purpose::Pick | Purpose::Order) {
             return Err(ChanceError::BadResult { draw: self.draw });
         }
         if bound == 1 {
