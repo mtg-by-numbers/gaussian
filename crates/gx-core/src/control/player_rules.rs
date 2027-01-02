@@ -375,19 +375,38 @@ pub(crate) fn walk<G: EmitStore + ?Sized>(
 /// permanent and then every emblem (CR 114.4) that `seat` controls, or that anyone does when `wide`, in zone order,
 /// with where it was found and its list (never empty): phased in, the seat the layer-2 controller, its
 /// abilities not all lost (CR 613.1f, 702.26b).
-#[inline(never)]
+#[inline]
 fn walk_of<G: EmitStore + ?Sized>(
     prog: &dyn Program,
     g: &G,
     v: &View<'_>,
-    (seat, wide): (u8, bool),
+    who: (u8, bool),
     mut each: impl FnMut(Found, &[PlayerRule]),
+) {
+    // Compile cost: every closure that reaches the walk is a copy of all of it, thousands in a crate that
+    // builds the engine for several stores. A test build compiles one copy per store and calls through a
+    // pointer; a release build keeps a copy per closure, and with it the inlining.
+    #[cfg(debug_assertions)]
+    let each = &mut each as &mut dyn FnMut(Found, &[PlayerRule]);
+    #[cfg(not(debug_assertions))]
+    let each = &mut each;
+    walk_in(prog, g, v, who, each);
+}
+
+/// The body of [`walk_of`].
+#[inline(never)]
+fn walk_in<G: EmitStore + ?Sized, F: FnMut(Found, &[PlayerRule]) + ?Sized>(
+    prog: &dyn Program,
+    g: &G,
+    v: &View<'_>,
+    (seat, wide): (u8, bool),
+    each: &mut F,
 ) {
     let r = g.regions_ref();
     let field = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
     let command = zone::segment(r.order, r.zones, r.index, zone::command(r.n));
     if can_give(prog) {
-        walk_effects(prog, g, (seat, wide), &mut each);
+        walk_effects(prog, g, (seat, wide), each);
     }
     if field.is_empty() && command.is_empty() {
         return;
@@ -450,7 +469,7 @@ fn walk_effects<G: EmitStore + ?Sized>(
     prog: &dyn Program,
     g: &G,
     (seat, wide): (u8, bool),
-    each: &mut impl FnMut(Found, &[PlayerRule]),
+    each: &mut (impl FnMut(Found, &[PlayerRule]) + ?Sized),
 ) {
     let r = g.regions_ref();
     // CR 611.2c: "players can't" of an effect is a rule its player has about every player. A walk of no
@@ -485,7 +504,7 @@ fn walk_merged(
     slots: &[Slot],
     field: &[u16],
     (seat, wide): (u8, bool),
-    mut each: impl FnMut(Found, &[PlayerRule]),
+    each: &mut (impl FnMut(Found, &[PlayerRule]) + ?Sized),
 ) {
     let copies = chars::copies(v.ce_orders);
     for &si in field {
