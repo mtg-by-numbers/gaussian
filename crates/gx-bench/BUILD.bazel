@@ -131,6 +131,7 @@ gx_tests(
         "autopay_real_game",
         "backup",
         "cmdr_set",
+        "every_card_links",
         "fork_extent",
         "granted_named",
         "granted_trigger",
@@ -223,6 +224,7 @@ gx_tests(
         "backup",
         "cards_stage",
         "cmdr_set",
+        "every_card_links",
         "fork_extent",
         "granted_named",
         "granted_trigger",
@@ -316,6 +318,7 @@ gx_tests(
     # `link` and `cards_stage` were a third of a bundle that took 202 s of 300 s on a busy machine.
     solo = [
         "cards_stage",
+        "every_card_links",
         "link",
         "play_standin_stock",
     ],

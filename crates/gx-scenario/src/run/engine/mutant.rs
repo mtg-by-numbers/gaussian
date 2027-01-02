@@ -348,6 +348,7 @@ impl HookPlan {
                 | attach::M::AuraNotAura
                 | attach::M::EquipmentAsAura
                 | attach::M::AuraUntargeted
+                | attach::M::EnchantOpponentTargetsSelf
                 | attach::M::EquipExcludesSource
                 | attach::M::AuraHostControllerIgnored,
             ) => Self::NONE,

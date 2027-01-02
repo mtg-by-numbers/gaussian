@@ -26,7 +26,7 @@
 
 use super::filter::{obj_ref, player_ref, player_set, set};
 use super::lanes::m1_thisway::with;
-use super::{Refusal, args, constant, empty, kind, shape};
+use super::{Refusal, args, constant, effect_op, empty, field, kind, shape};
 use crate::json::Value;
 use gx_ir::effect::{AttachHost, Effect, KeywordAct};
 use gx_ir::filter::{ObjRef, ObjSet, PlayerSet, Zone};
@@ -96,10 +96,6 @@ fn each(a: &Value) -> Result<AttachHost, Refusal> {
         (Value::Bool(true), Some("Objects")) => set(args(hosts)).map(AttachHost::Each),
         _ => Err(shape("attach each")),
     }
-}
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
 }
 
 /// `s` when it is a set of permanents anywhere on the battlefield.
@@ -193,16 +189,6 @@ fn token_and_attach(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, R
         });
         (3, one)
     })
-}
-
-/// An `Effect` instruction's `(result, operation kind, operation arguments)`.
-fn effect_op(inst: &Value) -> Option<(Option<i64>, &str, &Value)> {
-    if kind(inst) != Some("Effect") {
-        return None;
-    }
-    let a = args(inst);
-    let op = field(a, "operation");
-    Some((a.get("result").and_then(Value::int), kind(op)?, args(op)))
 }
 
 /// "Choose a [permanent]. Attach [things] to it", the choice spelled as a payment.

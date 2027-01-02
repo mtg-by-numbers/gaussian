@@ -23,17 +23,13 @@
 use super::super::filter::{comparison, player_ref, target_index};
 use super::{dealt, who};
 use crate::json::Value;
-use crate::lower::{Refusal, args, flow, kind, mostlife, shape};
+use crate::lower::{Refusal, args, field as at, flow, kind, mostlife, replace_nodes, shape};
 use gx_ir::arith::{DistinctProp, Expr, History};
 use gx_ir::effect::Players;
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::players::{Quality, Than};
 use gx_ir::value::{Cmp, Value as Num};
-
-fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// `ControlledBy(Matching(b, cond))` on a permanent filter: a controller who is a possible
 /// defending player (CR 506.2, 508.1b) or who controls at least/at most N battlefield permanents
@@ -320,21 +316,14 @@ fn against(cond: &Value) -> Result<(PlayerRef, Value), Refusal> {
 
 /// `v` with the attacking player as the one bound by 0.
 pub(in crate::lower) fn with_attacker_bound(v: &Value) -> Value {
-    if kind(v) == Some("AttackingPlayer") {
-        return Value::Obj(vec![
-            ("args".to_owned(), Value::Int(0)),
-            ("kind".to_owned(), Value::Str("Bound".into())),
-        ]);
-    }
-    match v {
-        Value::Arr(a) => Value::Arr(a.iter().map(with_attacker_bound).collect()),
-        Value::Obj(m) => Value::Obj(
-            m.iter()
-                .map(|(k, x)| (k.clone(), with_attacker_bound(x)))
-                .collect(),
-        ),
-        other => other.clone(),
-    }
+    replace_nodes(v, &mut |v| {
+        (kind(v) == Some("AttackingPlayer")).then(|| {
+            Value::Obj(vec![
+                ("args".to_owned(), Value::Int(0)),
+                ("kind".to_owned(), Value::Str("Bound".into())),
+            ])
+        })
+    })
 }
 
 /// `v` with the controller in place of the event's player.

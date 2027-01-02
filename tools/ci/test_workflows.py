@@ -1,6 +1,8 @@
 """Workflow regression tests for .github/workflows/pins.yml and pages.yml (#1271)."""
 import pathlib
 import re
+import subprocess
+import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -136,8 +138,9 @@ class WorkflowRegressionTests(unittest.TestCase):
         text = PINS_YML.read_text(encoding="utf-8")
         for name in ("bench-build", "bench", "drift"):
             self.assertIn("timeout-minutes: 30", job_block(text, name))
-        for name in ("census", "bench-merge", "coverage", "stream", "m1-floors", "deck-cost-build", "deck-cost",
-                     "drift-plan", "drift-retro", "parity"):
+        for name in ("census", "bench-merge", "coverage-build", "coverage-run", "coverage", "stream", "m1-floors",
+                     "deck-cost-deps", "deck-cost-build", "deck-cost", "evidence-ledger", "evidence-games",
+                     "evidence", "drift-plan", "drift-retro"):
             self.assertRegex(job_block(text, name), r"timeout-minutes: 10\b", name)
 
     def test_pins_bench_builds_once_and_shards_only_measure(self):
@@ -198,25 +201,67 @@ class WorkflowRegressionTests(unittest.TestCase):
     def test_pins_coverage_skip_is_decided_by_coverage_skip_py(self):
         # #1575: the decision (push vs schedule backstop) lives in tools/ci/coverage_skip.py, tested there.
         text = PINS_YML.read_text(encoding="utf-8")
-        job = job_block(text, "coverage")
-        run = step_run_block(job, "measure coverage")
+        job = job_block(text, "coverage-build")
+        run = step_run_block(job, "build the instrumented drivers")
         self.assertRegex(run, r'coverage_skip\.py "\$EVENT"')
         self.assertNotIn("HEAD^1 HEAD", run)
         self.assertIn("fetch-depth: 0", job)
 
-    def test_pins_parity_ships_its_patch_even_when_it_alerts(self):
-        # #3436: the standing lockstep run publishes the number, then fails on PARITY DROP or STALE.
+    def test_pins_coverage_is_built_once_run_in_legs_and_joined(self):
+        """As one job it passed 10 minutes. The legs of the matrix are the ones the join asks for."""
         text = PINS_YML.read_text(encoding="utf-8")
-        job = job_block(text, "parity")
-        self.assertIn("if: github.event_name != 'push'", job)
-        run = step_run_block(job, "standing lockstep run")
-        for needle in ("tools/xengine/parity/standing.sh", "pins.py --only-ours", "> parity.patch", 'exit "$rc"'):
-            self.assertIn(needle, run)
-        self.assertLess(run.index("> parity.patch"), run.index('exit "$rc"'))
-        self.assertIn("always() && steps.d.outputs.changed == '1'", job)
-        opener = job_block(text, "open")
-        self.assertIn("parity]", opener)
-        self.assertIn("needs.parity.outputs.changed == '1'", opener)
+        run = job_block(text, "coverage-run")
+        self.assertIn("needs: coverage-build\n", run)
+        (legs,) = re.findall(r"(?m)^        leg: \[(.*)\]$", run)
+        join = step_run_block(job_block(text, "coverage"), "measure coverage")
+        (k,) = re.findall(r"coverage_split\.py join .* --legs (\d+)", join)
+        k = int(k)
+        self.assertEqual(legs, ", ".join('"%d/%d"' % (i, k) for i in range(1, k + 1)) + ', "games"')
+        self.assertIn("coverage_split.py run --leg", step_run_block(run, "run this leg"))
+        self.assertNotIn("coverage.py measure", text[text.index("\njobs:"):])
+        joined = job_block(text, "coverage")
+        self.assertIn("needs: [coverage-build, coverage-run]", joined)
+        self.assertIn("always()", joined.split("steps:")[0])
+        self.assertIn("needs.coverage-run.result != 'success'", joined)
+
+    def test_pins_evidence_is_three_jobs_and_red_without_a_ledger(self):
+        text = PINS_YML.read_text(encoding="utf-8")
+        self.assertIn("gx-ledger", step_run_block(job_block(text, "evidence-ledger"), "ledger run"))
+        self.assertNotIn("||", step_run_block(job_block(text, "evidence-ledger"), "ledger run"),
+                         "a failed ledger run fails its job")
+        job = job_block(text, "evidence")
+        self.assertIn("needs: [evidence-ledger, evidence-games]", job)
+        self.assertIn("always()", job.split("steps:")[0])
+        self.assertNotRegex(job, r"cargo (run|build|test)")
+        check = step_run_block(job, "the ledger is in the row")
+        with tempfile.TemporaryDirectory() as d:
+            def rc():
+                return subprocess.run(["bash", "-e", "-c", check], cwd=d, capture_output=True).returncode
+            self.assertEqual(rc(), 1, "no ledger: red")
+            (pathlib.Path(d) / ".spike").mkdir()
+            (pathlib.Path(d) / ".spike" / "ledger.tsv").write_text("cr\tstatus\n")
+            self.assertEqual(rc(), 0)
+        # the row and its patch go out first
+        self.assertLess(job.index("name: pins-patch-evidence"), job.index("name: the ledger is in the row"))
+
+    def test_pins_play_is_built_in_two_jobs_over_one_target_directory(self):
+        text = PINS_YML.read_text(encoding="utf-8")
+        deps = step_run_block(job_block(text, "deck-cost-deps"), "build the libraries")
+        build = step_run_block(job_block(text, "deck-cost-build"), "build")
+        target = 'CARGO_TARGET_DIR="$HOME/.cache/gaussian/deck-cost-target"'
+        for run in (deps, build):
+            self.assertIn(target, run)
+            self.assertIn("timeout --signal=TERM --kill-after=20 540 cargo build", run)
+        self.assertIn("needs: deck-cost-deps\n", job_block(text, "deck-cost-build"))
+        self.assertIn("needs.deck-cost-deps.outputs.due == '1'", job_block(text, "deck-cost"))
+
+    def test_pins_no_longer_runs_the_standing_lockstep(self):
+        # The daily comparison with another engine is off (owner 01-01); its script and summary stay.
+        text = PINS_YML.read_text(encoding="utf-8")
+        with self.assertRaises(AssertionError):
+            job_block(text, "parity")
+        self.assertNotIn("standing.sh", text)
+        self.assertNotIn("parity", job_block(text, "open").split("steps:")[0])
 
     def test_pins_m1_floors_ships_its_patch(self):
         # #2427: the deck counts are floors written only by this job.

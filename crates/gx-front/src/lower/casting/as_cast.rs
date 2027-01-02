@@ -14,14 +14,10 @@
 
 use crate::json::Value;
 use crate::lower::lanes::paid_cast;
-use crate::lower::{args, kind};
+use crate::lower::{args, field, kind};
 use gx_ir::filter::{Filter, ObjSet, Relation, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// What the `AsCast` `v` of you says was done or so, through the filter that holds it; `None` for any other.
 fn act(v: &Value) -> Option<&Value> {

@@ -22,13 +22,12 @@
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use super::m1_thisway::{EFFECT, Swap, body_map_with, lowered_copy, modal_map, with};
-use super::pay_by_doing::field;
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::filter::cost_objects;
 use crate::lower::results;
 use crate::lower::thisway_lki::BEFORE;
-use crate::lower::{args, kind};
+use crate::lower::{args, field, kind, node, obj, replace_nodes};
 use gx_ir::ability::Ability;
 
 /// This lane's hooks: the rewrite.
@@ -230,8 +229,8 @@ fn rewrite_sacrifice(
 /// `v` with "if you did" of the mandatory payment `r` as "if a permanent was
 /// sacrificed that way": the instruction it became does what it can (CR 609.3).
 fn made(v: &Value, r: i64, idx: Option<i64>) -> Value {
-    match v {
-        Value::Obj(_) if kind(v) == Some("PaymentChosen") && args(v).int() == Some(r) => {
+    replace_nodes(v, &mut |v| {
+        (kind(v) == Some("PaymentChosen") && args(v).int() == Some(r)).then(|| {
             let zero = node("Constant", Value::Int(0));
             let more = obj(vec![
                 ("comparison", Value::Str("Greater".into())),
@@ -250,24 +249,8 @@ fn made(v: &Value, r: i64, idx: Option<i64>) -> Value {
                 "Compare",
                 obj(vec![("left", count), ("test", node("Compare", more))]),
             )
-        }
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| made(x, r, idx)).collect()),
-        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), made(x, r, idx))).collect()),
-        _ => v.clone(),
-    }
-}
-
-fn obj(members: Vec<(&str, Value)>) -> Value {
-    Value::Obj(
-        members
-            .into_iter()
-            .map(|(k, v)| (k.to_owned(), v))
-            .collect(),
-    )
-}
-
-fn node(k: &str, a: Value) -> Value {
-    obj(vec![("kind", Value::Str(k.into())), ("args", a)])
+        })
+    })
 }
 
 /// The result id of `inst` when it is a single-object sacrifice, optional single-card

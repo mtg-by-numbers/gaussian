@@ -5,6 +5,7 @@
 //! the action, not `TriggerEvent::OnceEachTurn`. Any other `PlayersDo` is for
 //! its reader to refuse.
 
+use crate::lower::{field, holds};
 use super::super::{args, kind, shape};
 use super::{Answer, Hooks};
 use crate::json::Value;
@@ -18,25 +19,12 @@ pub const HOOKS: Hooks = Hooks {
     ..Hooks::NONE
 };
 
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
-
 fn is_true(v: &Value) -> bool {
     matches!(v, Value::Bool(true))
 }
 
 fn is_false(v: &Value) -> bool {
     matches!(v, Value::Bool(false))
-}
-
-/// Whether `v` holds a node of kind `k` anywhere.
-fn holds(v: &Value, k: &str) -> bool {
-    match v {
-        Value::Arr(xs) => xs.iter().any(|x| holds(x, k)),
-        Value::Obj(m) => kind(v) == Some(k) || m.iter().any(|(_, x)| holds(x, k)),
-        _ => false,
-    }
 }
 
 /// The args of the action's `Program` when `body` is a single `PlayersDo` of

@@ -49,7 +49,7 @@ use crate::lower::players::plain_loop;
 use crate::lower::players::vote::OBJECT;
 use crate::lower::result_set::kept::KEPT_ONE;
 use crate::lower::result_set::{CARDS, kept, player_cards};
-use crate::lower::{Refusal, args, constant, kind, null, shape};
+use crate::lower::{Refusal, args, constant, field, kind, node, null, obj, shape};
 use gx_ir::effect::{ChoosePile, Effect, KEPT, Pick, PickRule, Share};
 use gx_ir::filter::{Filter, ObjSet, PlayerSet, Prop, Zone};
 use gx_ir::flow::Cond;
@@ -75,23 +75,6 @@ const STEPS: i64 = 48;
 /// The first step number of a pick that is part of an instruction, which its place in the list
 /// is added to; the last number, 15, is a counted sacrifice's (`lower::sacrifice`).
 const PLACED: i64 = 8;
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
-
-fn obj(members: Vec<(&str, Value)>) -> Value {
-    Value::Obj(
-        members
-            .into_iter()
-            .map(|(k, v)| (k.to_owned(), v))
-            .collect(),
-    )
-}
-
-pub(crate) fn node(k: &str, a: Value) -> Value {
-    obj(vec![("kind", Value::Str(k.into())), ("args", a)])
-}
 
 /// The members of the kept set `id` that pass `filter`.
 pub(crate) fn kept_where(id: Value, filter: &Value) -> Value {

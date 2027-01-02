@@ -14,7 +14,7 @@
 //! (`SameObject(Source)`), `EventSubject` in its body is the source (CR 603.2).
 
 use crate::json::Value;
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::{Refusal, args, holds, kind, shape};
 use core::cell::Cell;
 use gx_ir::ability::{ObjectDeed, TriggerEvent};
 use gx_ir::dmgtrig::{DamageEvent, Per, Recipients, Subject};
@@ -600,14 +600,4 @@ pub(super) fn names_no_targeted_player(event: &TriggerEvent, x: &Value) -> Resul
         } if holds(x, "EventSubject") => Err(shape("the card revealed as it was drawn")),
         _ => Ok(()),
     }
-}
-
-/// Whether a node of kind `k` is anywhere in `v`.
-fn holds(v: &Value, k: &str) -> bool {
-    kind(v) == Some(k)
-        || match v {
-            Value::Arr(xs) => xs.iter().any(|x| holds(x, k)),
-            Value::Obj(m) => m.iter().any(|(_, x)| holds(x, k)),
-            _ => false,
-        }
 }

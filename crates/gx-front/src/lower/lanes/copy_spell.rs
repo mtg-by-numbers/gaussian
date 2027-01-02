@@ -20,7 +20,7 @@
 use super::super::filter::{number, obj_ref, player_set, set};
 use super::{Answer, Hooks, Refusal};
 use crate::json::Value;
-use crate::lower::{kind, shape};
+use crate::lower::{field as at, kind, shape};
 use gx_ir::effect::{CopySpell, CopySpellTo, CopyTo, Effect};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
@@ -40,11 +40,6 @@ fn sole_target(v: &Value) -> Answer<ObjRef> {
         Some("EventSubject") => Ok(ObjRef::EventSpellSoleTarget),
         _ => Err(shape("sole target of")),
     })
-}
-
-/// The member `k` of `v`, null when absent.
-fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
 }
 
 /// `Retarget` (CR 115.7): the ability's controller changes the targets of a

@@ -154,3 +154,60 @@ fn every_seat_can_be_advised_at_every_seat_count() {
         assert_eq!(s.winners() >> seats, 0, "an empty seat won");
     }
 }
+
+/// A bot that answers from a copy of each position plays a game to its end.
+/// The copy is given only to the seat that is asked, never while attackers are
+/// held back, and neither taking nor changing it changes the game.
+#[test]
+fn a_copied_position_is_enough_to_play_from() {
+    let mut s = table(2, 3).unwrap_or_else(|e| panic!("{e}"));
+    let mut bots: [Baseline; 2] = core::array::from_fn(|q| policy(q as u8));
+    let (mut copies, mut held, mut again) = (0u32, 0u32, 0u8);
+    for n in 0.. {
+        assert!(n < LIMIT, "no end");
+        let Some(p) = s.posed().cloned() else {
+            break;
+        };
+        let seat = p.decision.answerer;
+        let before = seen(&s);
+        assert!(s.position(1 - seat).is_none(), "the other seat gets a copy");
+        let taken = s.position(seat);
+        assert_eq!(seen(&s), before, "a copy changed the game");
+        let bot = &mut bots[usize::from(seat)];
+        let a = match taken {
+            Some(mut c) => {
+                copies += 1;
+                assert_eq!((c.decision, &c.codes), (p.decision, &p.codes));
+                let cx = gx_policy::Ctx {
+                    seed: 1,
+                    seat,
+                    ordinal: 0,
+                    turn: 0,
+                };
+                let i = gx_policy::answer(bot, &mut *c.g, None, &c.decision, &c.codes, &cx);
+                let mut id = c.codes[usize::from(i)];
+                // One mulligan each: cards seen and shuffled back are told
+                // apart by drawn numbers, and such attackers are held back.
+                if c.decision.kind == DecisionKind::Mulligan && again & 1 << seat == 0 {
+                    again |= 1 << seat;
+                    id = c.codes.iter().copied().find(|&x| x != id).unwrap_or(id);
+                }
+                Answer {
+                    tag: c.tag,
+                    ids: vec![id],
+                }
+            }
+            None => {
+                held += 1;
+                assert_eq!(p.decision.kind, DecisionKind::DeclareAttackers);
+                s.native_choose(seat, bot).expect("a native answer")
+            }
+        };
+        if let Err(e) = s.answer_bot(seat, &a, false) {
+            panic!("decision {n}: refused: {}", e.reason());
+        }
+    }
+    assert!(matches!(s.state(), State::Over), "halted");
+    assert!(copies > 50, "{copies} copies");
+    assert!(held > 0, "no declaration was held back");
+}

@@ -63,6 +63,8 @@ group! {
     WhileExiledEndsWithTurn,
     /// A joined "entered or was cast from exile" keeps only the cast alternative (wrong, CR 603.2c).
     JoinKeepsCastFromOnly,
+    /// What is done "for each" of none is done once (wrong, CR 608.2h).
+    DoneForEachOfNone,
 }
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -94,6 +96,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::OwnerNextTurnNeverEnds => "owner-next-turn-never-ends",
         M::WhileExiledEndsWithTurn => "while-exiled-ends-with-turn",
         M::JoinKeepsCastFromOnly => "anyof-join-keeps-cast-from-only",
+        M::DoneForEachOfNone => "repeated-at-least-once",
     }
 }
 
@@ -102,6 +105,11 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Each wrong engine, its CR id and the scenario stem it must fail.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::DoneForEachOfNone,
+        &["608.2h"],
+        &["a-real-creature-cast-with-no-red-mana-gains-no-keyword"],
+    ),
     (
         M::PutOnTopAssumed,
         &["608.2d"],
@@ -295,6 +303,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
+    (M::DoneForEachOfNone, "gx-front::lower::effects"),
     (M::YoursReadsAll, "gx-front::lower::results"),
     (M::DiedAnywhere, "gx-front::lower::result_set"),
     (M::FilterIgnored, "gx-front::lower::results"),

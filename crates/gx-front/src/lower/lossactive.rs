@@ -13,17 +13,12 @@
 //! Design: [08-triggers.md](../../../../docs/hld/08-triggers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::ability::trigger_event;
-use super::{Refusal, args, kind, shape};
+use super::{Refusal, args, field, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::TriggerEvent;
 use gx_ir::effect::Effect;
 use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
-
-/// The member `k` of `v`, or null.
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// Whether `p` is exactly the opponents of the controller together with the
 /// active player, in either order.

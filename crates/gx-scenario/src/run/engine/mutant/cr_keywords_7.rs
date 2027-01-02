@@ -39,6 +39,8 @@ group! {
     ForageSacrificesAny,
     /// Forage exiles two cards, not three (wrong, CR 701.61a).
     ForageExilesTwo,
+    /// Forage can only exile: a Food is no way to pay it (wrong, CR 701.61a).
+    ForageExileOnly,
     /// Detain leaves the activated abilities usable (wrong, CR 701.35a).
     DetainKeepsAbilities,
     /// Detain ends with the turn, not at the detainer's next turn (wrong,
@@ -91,6 +93,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::RecruitReadsTheDraw => Some("recruit-reads-the-draw"),
         M::ForageSacrificesAny => Some("forage-sacrifices-any"),
         M::ForageExilesTwo => Some("forage-exiles-two"),
+        M::ForageExileOnly => Some("forage-exile-only"),
         M::ActivateBanIgnored => Some("activate-ban-ignored"),
         M::DetainKeepsAbilities => Some("detain-keeps-abilities"),
         M::DetainEndsThisTurn => Some("detain-ends-this-turn"),
@@ -114,6 +117,11 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Each wrong engine, its CR id and the scenario stem it must fail.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::ForageExileOnly,
+        &["701.61a"],
+        &["a-real-forage-creature-sacrifices-a-food-when-the-graveyard-is-short"],
+    ),
     (
         M::LearnForced,
         &["701.48a"],
@@ -323,6 +331,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
+    (M::ForageExileOnly, "gx-front::lower::keyword_act"),
     (M::LearnForced, "gx-front::lower::keyword_act"),
     (M::LearnNoDraw, "gx-front::lower::keyword_act"),
     (M::RecruitAnyDiscard, "gx-front::lower::keyword_act"),

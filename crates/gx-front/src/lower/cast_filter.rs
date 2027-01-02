@@ -14,15 +14,11 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Refusal, args, kind, shape};
+use super::{Refusal, args, field, kind, shape};
 use crate::json::Value;
 use gx_ir::filter::{Filter, Relation, Zone};
 use gx_ir::flow::Cond;
 use std::cell::Cell;
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// The filter `spells` of a cast trigger's spell (CR 601.2a, 723.3d).
 /// `Filter::Designated(Designation::Prepared)` on a cast trigger tests whether the cast spell is a

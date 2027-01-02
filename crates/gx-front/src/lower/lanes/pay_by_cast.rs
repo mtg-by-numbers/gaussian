@@ -22,10 +22,10 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::Hooks;
-use super::pay_by_doing::{field, holds, instrs, is_you as you};
+use super::pay_by_doing::instrs;
 use crate::json::Value;
 use crate::lower::ability::instructions;
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::{Refusal, args, field, holds, is_you as you, kind, shape};
 use gx_ir::effect::Effect;
 use gx_ir::filter::PlayerRef;
 use gx_ir::play::PlayCards;

@@ -47,6 +47,16 @@ group! {
     EquipRestrictionShared,
     /// The card table keeps only a def's first fortify ability (CR 702.67c).
     FortifyFirstOnly,
+    /// An Aura that enchants an opponent may target its own controller (CR 303.4a).
+    EnchantOpponentTargetsSelf,
+}
+
+/// The compile toggle a wrong compile of this group turns on; the others live in `program`.
+pub const fn toggle(m: M) -> Option<&'static str> {
+    match m {
+        M::EnchantOpponentTargetsSelf => Some("enchant-opponent-targets-self"),
+        _ => None,
+    }
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -67,6 +77,11 @@ pub const ALL: &[(M, &[&str])] = &[
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::EnchantOpponentTargetsSelf,
+        &["303.4a"],
+        &["a-real-aura-that-enchants-an-opponent-cannot-target-its-controller"],
+    ),
     (
         M::AuraHostControllerIgnored,
         &["303.4a", "704.5m"],
@@ -97,6 +112,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 /// The module each declared wrong engine breaks (`Mutation::homes`); where
 /// a rule's row names no module, its mechanism.
 pub const HOMES: &[(M, &str)] = &[
+    // The enchant row of "enchant opponent": the row's module, and the function that builds it.
+    (M::EnchantOpponentTargetsSelf, "gx-compile::keyword"),
+    (M::EnchantOpponentTargetsSelf, "gx-compile::mech"),
     // The equip ability attaches nothing (`program::attach`).
     (M::AttachIgnored, "gx-core::exec::attach"),
     // The equip ability has instant timing (`program::attach`).

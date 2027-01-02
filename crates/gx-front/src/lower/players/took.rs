@@ -26,12 +26,8 @@
 use crate::json::Value;
 use crate::lower::ability::instructions;
 use crate::lower::statics::check_keys;
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::{Refusal, args, field, kind, node, replace_nodes, shape};
 use gx_ir::effect::Effect;
-
-pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 pub(in crate::lower) fn obj(members: &[(&str, Value)]) -> Value {
     Value::Obj(
@@ -40,10 +36,6 @@ pub(in crate::lower) fn obj(members: &[(&str, Value)]) -> Value {
             .map(|(k, v)| ((*k).into(), v.clone()))
             .collect(),
     )
-}
-
-pub(in crate::lower) fn node(k: &str, a: Value) -> Value {
-    obj(&[("kind", Value::Str(k.into())), ("args", a)])
 }
 
 pub(super) fn set_field(v: &Value, key: &str, val: Value) -> Option<Value> {
@@ -116,19 +108,13 @@ pub(in crate::lower) fn has_kind(v: &Value, want: &str) -> bool {
 }
 
 fn replace_count(v: &Value, res: i64, hits: &mut usize) -> Value {
-    if kind(v) == Some("CountPlayers") && is_failed_opponents(args(v), res) {
-        *hits += 1;
-        return node("BoundValue", Value::Int(0));
-    }
-    match v {
-        Value::Obj(m) => Value::Obj(
-            m.iter()
-                .map(|(k, x)| (k.clone(), replace_count(x, res, hits)))
-                .collect(),
-        ),
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| replace_count(x, res, hits)).collect()),
-        _ => v.clone(),
-    }
+    replace_nodes(v, &mut |v| {
+        if kind(v) == Some("CountPlayers") && is_failed_opponents(args(v), res) {
+            *hits += 1;
+            return Some(node("BoundValue", Value::Int(0)));
+        }
+        None
+    })
 }
 
 fn pay_loop(inst: &Value) -> Option<(i64, &Value)> {
@@ -217,28 +203,22 @@ fn rewrite_pair(ins: &[Value]) -> Option<Vec<Value>> {
 
 /// `CountPlayers` of the looped players who did `res`, as the bound number of them.
 fn replace_did(v: &Value, res: i64, hits: &mut usize) -> Value {
-    let did = |s: &Value| {
-        let m = args(s);
-        let p = args(field(m, "condition"));
-        kind(s) == Some("Matching")
-            && kind(field(m, "condition")) == Some("PlayerTook")
-            && field(p, "result").int() == Some(res)
-            && kind(field(p, "player")) == Some("Bound")
-            && args(field(p, "player")) == field(m, "binding")
-    };
-    if kind(v) == Some("CountPlayers") && did(args(v)) {
-        *hits += 1;
-        return node("BoundValue", Value::Int(0));
-    }
-    match v {
-        Value::Obj(m) => Value::Obj(
-            m.iter()
-                .map(|(k, x)| (k.clone(), replace_did(x, res, hits)))
-                .collect(),
-        ),
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| replace_did(x, res, hits)).collect()),
-        _ => v.clone(),
-    }
+    replace_nodes(v, &mut |v| {
+        let did = |s: &Value| {
+            let m = args(s);
+            let p = args(field(m, "condition"));
+            kind(s) == Some("Matching")
+                && kind(field(m, "condition")) == Some("PlayerTook")
+                && field(p, "result").int() == Some(res)
+                && kind(field(p, "player")) == Some("Bound")
+                && args(field(p, "player")) == field(m, "binding")
+        };
+        if kind(v) == Some("CountPlayers") && did(args(v)) {
+            *hits += 1;
+            return Some(node("BoundValue", Value::Int(0)));
+        }
+        None
+    })
 }
 
 /// The step of a loop as "the player may act", and the number of the result a later read
@@ -271,19 +251,13 @@ pub(super) fn may_act(step: &Value) -> Option<(Value, i64)> {
 
 /// `v` with each count of the opponents who moved a card in `res` as the bound number.
 fn replace_drew(v: &Value, res: i64, hits: &mut usize) -> Value {
-    if kind(v) == Some("CountPlayers") && opponents_who_moved(args(v), res) {
-        *hits += 1;
-        return node("BoundValue", Value::Int(0));
-    }
-    match v {
-        Value::Obj(m) => Value::Obj(
-            m.iter()
-                .map(|(k, x)| (k.clone(), replace_drew(x, res, hits)))
-                .collect(),
-        ),
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| replace_drew(x, res, hits)).collect()),
-        _ => v.clone(),
-    }
+    replace_nodes(v, &mut |v| {
+        if kind(v) == Some("CountPlayers") && opponents_who_moved(args(v), res) {
+            *hits += 1;
+            return Some(node("BoundValue", Value::Int(0)));
+        }
+        None
+    })
 }
 
 /// Whether `v` is your opponents of whose cards the instruction `res` moved more than none.
@@ -454,26 +428,21 @@ fn keep(who: &Value) -> Value {
 /// `v` with each condition "the looped player did not do `res`" as "the player was kept", and "did" as the
 /// opposite: the kept players are those who couldn't.
 fn replace_short(v: &Value, res: i64, hits: &mut usize) -> Value {
-    let took =
-        |v: &Value| kind(v) == Some("PlayerTook") && field(args(v), "result").int() == Some(res);
-    let kept = |v: &Value| node("KeptPlayer", field(args(v), "player").clone());
-    if kind(v) == Some("Not") && took(args(v)) {
-        *hits += 1;
-        return kept(args(v));
-    }
-    if took(v) {
-        *hits += 1;
-        return node("Not", kept(v));
-    }
-    match v {
-        Value::Obj(m) => Value::Obj(
-            m.iter()
-                .map(|(k, x)| (k.clone(), replace_short(x, res, hits)))
-                .collect(),
-        ),
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| replace_short(x, res, hits)).collect()),
-        _ => v.clone(),
-    }
+    replace_nodes(v, &mut |v| {
+        let took = |v: &Value| {
+            kind(v) == Some("PlayerTook") && field(args(v), "result").int() == Some(res)
+        };
+        let kept = |v: &Value| node("KeptPlayer", field(args(v), "player").clone());
+        if kind(v) == Some("Not") && took(args(v)) {
+            *hits += 1;
+            return Some(kept(args(v)));
+        }
+        if took(v) {
+            *hits += 1;
+            return Some(node("Not", kept(v)));
+        }
+        None
+    })
 }
 
 /// The body whose loop has each player discard a card, for a later instruction done to the ones who
@@ -641,20 +610,15 @@ fn rewrite_declined(ins: &[Value]) -> Option<Vec<Value>> {
 
 /// `v` with each condition "the looped player didn't do `res`" as "the player was kept".
 fn replace_declined(v: &Value, res: i64, hits: &mut usize) -> Value {
-    let (not, took) = (kind(v) == Some("Not"), args(v));
-    if not && kind(took) == Some("PlayerTook") && field(args(took), "result").int() == Some(res) {
-        *hits += 1;
-        return node("KeptPlayer", field(args(took), "player").clone());
-    }
-    match v {
-        Value::Obj(m) => Value::Obj(
-            m.iter()
-                .map(|(k, x)| (k.clone(), replace_declined(x, res, hits)))
-                .collect(),
-        ),
-        Value::Arr(xs) => Value::Arr((xs.iter().map(|x| replace_declined(x, res, hits))).collect()),
-        _ => v.clone(),
-    }
+    replace_nodes(v, &mut |v| {
+        let (not, took) = (kind(v) == Some("Not"), args(v));
+        if not && kind(took) == Some("PlayerTook") && field(args(took), "result").int() == Some(res)
+        {
+            *hits += 1;
+            return Some(node("KeptPlayer", field(args(took), "player").clone()));
+        }
+        None
+    })
 }
 
 /// The body with "that player is you" and "that player is your opponent" asked of a set with you
@@ -670,24 +634,18 @@ fn rewrite_you(ins: &[Value]) -> Option<Vec<Value>> {
 
 /// `v` with each [`is_you`] in it as "the player was kept".
 fn replace_you(v: &Value, hits: &mut usize) -> Value {
-    let kept = |who: &Value| node("KeptPlayer", who.clone());
-    if let Some(who) = is_you(v) {
-        *hits += 1;
-        return kept(who);
-    }
-    if let Some(who) = is_opponent(v) {
-        *hits += 1;
-        return node("Not", kept(who));
-    }
-    match v {
-        Value::Obj(m) => Value::Obj(
-            m.iter()
-                .map(|(k, x)| (k.clone(), replace_you(x, hits)))
-                .collect(),
-        ),
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| replace_you(x, hits)).collect()),
-        _ => v.clone(),
-    }
+    replace_nodes(v, &mut |v| {
+        let kept = |who: &Value| node("KeptPlayer", who.clone());
+        if let Some(who) = is_you(v) {
+            *hits += 1;
+            return Some(kept(who));
+        }
+        if let Some(who) = is_opponent(v) {
+            *hits += 1;
+            return Some(node("Not", kept(who)));
+        }
+        None
+    })
 }
 
 /// The player `v` asks to be you: some player is both of two named ones, and one of them is you.
@@ -738,12 +696,9 @@ fn most_discarded(ins: &[Value]) -> Option<Vec<Value>> {
             }
     }
     fn read(v: &Value) -> Value {
-        match v {
-            _ if most(v) => node("BoundValue", Value::Int(0)),
-            Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), read(x))).collect()),
-            Value::Arr(xs) => Value::Arr(xs.iter().map(read).collect()),
-            _ => v.clone(),
-        }
+        replace_nodes(v, &mut |v| {
+            most(v).then(|| node("BoundValue", Value::Int(0)))
+        })
     }
     let [each, after @ ..] = ins else {
         return None;
@@ -861,23 +816,17 @@ fn first_coin_outcome(ins: &[Value]) -> Option<String> {
 }
 
 fn replace_coin(v: &Value, want: &str, hits: &mut usize) -> Value {
-    if kind(v) == Some("CoinCameUp")
-        && let Some(o) = field(args(v), "outcome").str()
-        && matches!(o, "Heads" | "Tails")
-    {
-        *hits += 1;
-        let kept = node("KeptPlayer", field(args(v), "player").clone());
-        return if o == want { kept } else { node("Not", kept) };
-    }
-    match v {
-        Value::Obj(m) => Value::Obj(
-            m.iter()
-                .map(|(k, x)| (k.clone(), replace_coin(x, want, hits)))
-                .collect(),
-        ),
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| replace_coin(x, want, hits)).collect()),
-        _ => v.clone(),
-    }
+    replace_nodes(v, &mut |v| {
+        if kind(v) == Some("CoinCameUp")
+            && let Some(o) = field(args(v), "outcome").str()
+            && matches!(o, "Heads" | "Tails")
+        {
+            *hits += 1;
+            let kept = node("KeptPlayer", field(args(v), "player").clone());
+            return Some(if o == want { kept } else { node("Not", kept) });
+        }
+        None
+    })
 }
 
 /// The body whose loop lets each player choose a creature they control to put counters on,
@@ -934,22 +883,16 @@ fn rewrite_scoped_attacked(ins: &[Value]) -> Option<Vec<Value>> {
         return None;
     }
     fn replace(v: &Value, hits: &mut usize) -> Value {
-        if kind(v) == Some("PlayerIn")
-            && kind(field(args(v), "players")) == Some("Scoped")
-            && kind(field(args(v), "player")) == Some("Bound")
-        {
-            *hits += 1;
-            return node("KeptPlayer", field(args(v), "player").clone());
-        }
-        match v {
-            Value::Obj(m) => Value::Obj(
-                m.iter()
-                    .map(|(k, x)| (k.clone(), replace(x, hits)))
-                    .collect(),
-            ),
-            Value::Arr(xs) => Value::Arr(xs.iter().map(|x| replace(x, hits)).collect()),
-            _ => v.clone(),
-        }
+        replace_nodes(v, &mut |v| {
+            if kind(v) == Some("PlayerIn")
+                && kind(field(args(v), "players")) == Some("Scoped")
+                && kind(field(args(v), "player")) == Some("Bound")
+            {
+                *hits += 1;
+                return Some(node("KeptPlayer", field(args(v), "player").clone()));
+            }
+            None
+        })
     }
     let mut hits = 0usize;
     let body: Vec<Value> = ins.iter().map(|x| replace(x, &mut hits)).collect();

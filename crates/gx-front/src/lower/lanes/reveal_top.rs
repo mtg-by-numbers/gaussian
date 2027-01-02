@@ -34,7 +34,7 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::filter::{filter, number, player_ref, set as lower_set};
 use crate::lower::results;
-use crate::lower::{Refusal, args, kind, shape};
+use crate::lower::{Refusal, args, field, is_you, kind, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
@@ -666,9 +666,6 @@ fn mark(v: &Value, c: &Ctx<'_>) -> Result<Option<Value>, ()> {
     }
 }
 
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 fn s(v: &str) -> Value {
     Value::Str(v.into())
 }
@@ -694,9 +691,6 @@ fn is_observed(v: &Value, r: i64) -> bool {
 }
 fn is_const_one(v: &Value) -> bool {
     kind(v) == Some("Constant") && args(v).int() == Some(1)
-}
-fn is_you(v: &Value) -> bool {
-    kind(v) == Some("AbilityController")
 }
 fn marked_obs(r: i64, at: i64) -> Value {
     with(&of("Observed", Value::Int(r)), REVEALED, Value::Int(at))

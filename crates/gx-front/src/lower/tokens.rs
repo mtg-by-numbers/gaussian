@@ -21,7 +21,7 @@
 
 mod size;
 use super::filter::{card_type, colour, number, player_set, subtype, supertype};
-use super::{Refusal, args, kind, null, shape};
+use super::{Refusal, args, field, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, Limits, PlayerDeed};
 use gx_ir::card::Card;
@@ -33,10 +33,6 @@ use gx_ir::players::{ForEach, Seats};
 use gx_ir::tokens::{CreateTokens, TokenFace};
 use gx_ir::value::Value as Num;
 use std::collections::BTreeMap;
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 fn pt(v: &Value) -> Result<Option<(i16, i16)>, Refusal> {
     let n = |x: &Value| {

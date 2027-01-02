@@ -19,10 +19,10 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
-use super::took::{bind_as, field, has_kind, may_act, node, obj, set_field, when};
+use super::took::{bind_as, has_kind, may_act, obj, set_field, when};
 use crate::fields::{Mark, read_rewritten};
 use crate::json::Value;
-use crate::lower::{Refusal, args, kind};
+use crate::lower::{Refusal, args, field, kind, node, replace_nodes};
 use gx_ir::effect::Effect;
 
 /// The release's word for a payment that several players may each make.
@@ -437,16 +437,9 @@ pub(in crate::lower) fn credit_given(since: Mark, ins: &[Value], copy: &[Value])
 
 /// `v` with each test of the payment `r` as `yes`.
 fn tested(v: &Value, r: i64, yes: &Value) -> Value {
-    match v {
-        _ if kind(v) == Some("PaymentChosen") && args(v).int() == Some(r) => yes.clone(),
-        Value::Obj(m) => Value::Obj(
-            m.iter()
-                .map(|(k, x)| (k.clone(), tested(x, r, yes)))
-                .collect(),
-        ),
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| tested(x, r, yes)).collect()),
-        _ => v.clone(),
-    }
+    replace_nodes(v, &mut |v| {
+        (kind(v) == Some("PaymentChosen") && args(v).int() == Some(r)).then(|| yes.clone())
+    })
 }
 
 /// Whether `v` reads what the instruction `r` did, in any way but [`tested`]'s.

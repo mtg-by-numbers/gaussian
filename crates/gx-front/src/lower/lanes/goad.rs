@@ -27,6 +27,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
+use crate::lower::field as at;
 use super::super::effects::{check_effect, on, read_as, recipient};
 use super::super::filter::{obj_ref, set};
 use super::super::{Refusal, args, kind, shape};
@@ -43,11 +44,6 @@ pub const HOOKS: Hooks = Hooks {
     effect: Some(effect),
     ..Hooks::NONE
 };
-
-/// The member `k` of `v`, null when absent.
-fn at<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// Whether `v` is "you": `AbilityController` with no argument.
 fn you(v: &Value) -> bool {

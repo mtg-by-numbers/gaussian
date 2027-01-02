@@ -13,17 +13,13 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::ability::{announcement, instructions};
-use super::{Refusal, args, kind, shape};
+use super::{Refusal, args, field, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, PlayerDeed, TriggerEvent};
 use gx_ir::effect::{Body, Effect, KeywordAct, Target, TargetBase, TargetKind};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, Zone};
 use gx_ir::flow::Cond;
 use gx_ir::keyword::Keyword;
-
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 /// The abilities a printed gift `a` lowers to, or `None` when `a` (through
 /// its presentation wrapper) is not a `Gift`.

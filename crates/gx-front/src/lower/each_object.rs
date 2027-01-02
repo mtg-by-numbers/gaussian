@@ -13,7 +13,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Refusal, args, kind, shape};
+use super::{Refusal, args, kind, replace_nodes, shape};
 use crate::json::Value;
 use gx_ir::each::ForEachObj;
 use gx_ir::effect::Effect;
@@ -229,18 +229,10 @@ fn names_its_defender(v: &Value) -> bool {
 
 /// `v` with the object `to` in place of the affected object whose defending player is named.
 fn with_defender_of(v: &Value, to: &Value) -> Value {
-    match v {
-        _ if kind(v) == Some("DefendingPlayerOf") && is_affected_ref(args(v)) => {
-            super::anyof::with(v, "args", to)
-        }
-        Value::Arr(xs) => Value::Arr(xs.iter().map(|x| with_defender_of(x, to)).collect()),
-        Value::Obj(pairs) => Value::Obj(
-            (pairs.iter())
-                .map(|(k, x)| (k.clone(), with_defender_of(x, to)))
-                .collect(),
-        ),
-        _ => v.clone(),
-    }
+    replace_nodes(v, &mut |v| {
+        (kind(v) == Some("DefendingPlayerOf") && is_affected_ref(args(v)))
+            .then(|| super::anyof::with(v, "args", to))
+    })
 }
 
 /// The continuous effect `a` on a set, whose number is of what the defending player of each of them has (CR

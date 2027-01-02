@@ -24,7 +24,7 @@
 
 use super::{act_cond, filter::number};
 use crate::json::Value;
-use crate::lower::{Refusal, args, empty, kind, null, shape};
+use crate::lower::{Refusal, args, empty, field, kind, null, shape};
 use crate::toggle;
 use gx_ir::ability::{AbilitySort, ActCond, Limits};
 use gx_ir::arith::Expr;
@@ -32,11 +32,6 @@ use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::Mana;
 use gx_ir::filter::{CardType, Filter, Relation};
 use gx_ir::value::Value as Num;
-
-/// The value of a field, or null.
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
 
 fn refuse() -> Refusal {
     shape("activation limits")

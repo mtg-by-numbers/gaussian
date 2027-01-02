@@ -30,7 +30,9 @@ use crate::json::Value;
 use crate::lower::filter::{filter, number, player_ref};
 use crate::lower::library::look::restrict_to_permanent;
 use crate::lower::library::{look_read, top_else};
-use crate::lower::{Refusal, args, empty, kind, null, shape};
+use crate::lower::{
+    Refusal, args, effect_op, empty, field, is_you, kind, null, obj, one_you, selected_id, shape,
+};
 use gx_ir::ability::Ability;
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{Filter, PlayerRef};
@@ -49,49 +51,11 @@ pub(in crate::lower) const LOOK: &str = "GxLookArrange";
 /// The synthetic operation a matched put-on-top becomes.
 const TOP: &str = "GxPutFoundOnTop";
 
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
-    v.get(k).unwrap_or(&Value::Null)
-}
-
-fn obj(members: Vec<(&str, Value)>) -> Value {
-    Value::Obj(
-        members
-            .into_iter()
-            .map(|(k, v)| (k.to_owned(), v))
-            .collect(),
-    )
-}
-
 /// An `Effect` instruction of the synthetic operation `op`.
 fn synthetic(op: &str, a: Value) -> Value {
     let op = obj(vec![("kind", Value::Str(op.into())), ("args", a)]);
     let a = obj(vec![("result", Value::Int(0xffff_ffff)), ("operation", op)]);
     obj(vec![("kind", Value::Str("Effect".into())), ("args", a)])
-}
-
-/// `(result, operation kind, operation arguments)` of an `Effect` instruction.
-fn effect_op(inst: &Value) -> Option<(Option<i64>, &str, &Value)> {
-    if kind(inst) != Some("Effect") {
-        return None;
-    }
-    let a = args(inst);
-    let op = field(a, "operation");
-    Some((a.get("result").and_then(Value::int), kind(op)?, args(op)))
-}
-
-fn is_you(v: &Value) -> bool {
-    kind(v) == Some("AbilityController")
-}
-
-/// `{"kind":"One","args":{"kind":"AbilityController"}}`.
-fn one_you(v: &Value) -> bool {
-    kind(v) == Some("One") && is_you(args(v))
-}
-
-fn selected_id(v: &Value) -> Option<i64> {
-    (kind(v) == Some("Selected"))
-        .then(|| args(v).int())
-        .flatten()
 }
 
 /// `Zone` of the cards of one player's library: that player.
