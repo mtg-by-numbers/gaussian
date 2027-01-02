@@ -201,7 +201,7 @@ pub use subtype::{
     candidate, candidate_here, creature_types_of, face_family, families, fill_counters, fill_face,
     fill_facts, fill_family, fill_host_entry, fill_host_of, fill_printed, fill_worn,
     fill_worn_walk, filter_subtypes, has_subtype, is_basic_land_set, keeps_abilities,
-    of as subtypes, paid_options, worn_now,
+    lacks_subtype, of as subtypes, paid_options, worn_now,
 };
 pub use trace::{
     L6Step, Would, as_spell, base_size, face_down_given, face_up, has_layer6, layer6_trace,

@@ -51,6 +51,10 @@ group! {
     GivenKeywordCostNotMarked,
     /// Only a rider the card prints acts, so a given warp never exiles (wrong, CR 702.185a).
     GivenWarpRiderUnread,
+    /// A cost with a time of its own is paid at any time (wrong, CR 702.190a).
+    KeywordCostAnyTime,
+    /// A permission to cast for one keyword's cost leaves the card its other costs (wrong, CR 118.9b, 702.190a).
+    PermitKeywordUnread,
     /// A land with mayhem is played though it was not discarded this turn (wrong, CR 702.187c).
     MayhemLandOfAnyCard,
 }
@@ -79,6 +83,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::GivenWrittenCostAtManaCost, "given-flashback-written-cost-at-mana-cost"),
     (M::GivenKeywordCostNotMarked, "given-keyword-cost-not-marked"),
     (M::GivenWarpRiderUnread, "given-warp-rider-unread"),
+    (M::KeywordCostAnyTime, "keyword-cost-any-time"),
+    (M::PermitKeywordUnread, "permit-keyword-unread"),
     (M::MayhemLandOfAnyCard, "mayhem-land-of-any-card"),
 ];
 
@@ -187,6 +193,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::GivenEscapeNotMarked, &["702.138b"], &["a-real-creature-that-prints-escape-has-escaped-with-the-one-it-was-given-too"]),
     (M::GivenMayhemOfAnyCard, &["702.187b"], &["a-real-creature-gives-nonland-cards-mayhem-the-turn-they-are-discarded"]),
     (M::GivenCostAndAnother, &["702.138a"], &["a-spell-with-given-escape-has-no-other-alternative-cost"]),
+    (M::KeywordCostAnyTime, &["702.190a"], &["a-real-class-gives-graveyard-creatures-sneak"]),
+    (M::PermitKeywordUnread, &["702.190a"], &["a-real-class-permission-casts-a-flash-creature-for-its-sneak-cost-alone"]),
     (M::MayhemLandOfAnyCard, &["702.187c"], &["a-real-land-with-mayhem-is-played-from-the-graveyard-the-turn-it-is-discarded"]),
     (M::GivenKeywordCostNotMarked, &["702.185a"], &["a-real-given-warp-is-one-choice-beside-the-mana-cost-and-a-countered-spell-is-not-exiled-later"]),
     (M::GivenWarpRiderUnread, &["702.185a"], &["a-real-pilot-gives-artifact-and-red-creature-cards-in-hand-warp"]),
@@ -221,5 +229,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::GivenWrittenCostAtManaCost, "gx-core::control::cast::origin"),
     (M::GivenKeywordCostNotMarked, "gx-core::control::cast::origin"),
     (M::GivenWarpRiderUnread, "gx-core::control::cast::origin"),
+    (M::KeywordCostAnyTime, "gx-core::control::cast::origin"),
+    (M::PermitKeywordUnread, "gx-core::control::cast::origin"),
     (M::MayhemLandOfAnyCard, "gx-core::control::land"),
 ];

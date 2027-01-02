@@ -123,6 +123,9 @@ fn parse(v: &Value) -> Option<Read<'_>> {
     match kind(v)? {
         "InZone" => {
             let mut r = parse(a.get("objects")?)?;
+            // CR 400.7: what is found where a move put it is the object "After" the move.
+            let after = || args(r.of).get("phase").and_then(Value::str) == Some("After");
+            (kind(r.of) != Some("Transition") || after()).then_some(())?;
             r.zones.push(a.get("zone").and_then(Value::str)?);
             Some(r)
         }
@@ -131,9 +134,8 @@ fn parse(v: &Value) -> Option<Read<'_>> {
             // "Put into a graveyard this way", "creature cards exiled this way": the zone is a test
             // like the node's own, and whose it is says whose the cards are (CR 400.3).
             for f in atoms(a.get("filter")?) {
-                let own = args(f).get("Players").filter(|_| kind(f) == Some("InZone"));
-                let shared = args(f).get("Shared").filter(|_| kind(f) == Some("InZone"));
-                match own.or(shared) {
+                let scope = (kind(f) == Some("InZone")).then(|| args(f));
+                match scope.and_then(|z| z.get("Players").or(z.get("Shared"))) {
                     // Wrong lowering (scenario mutant): what was moved is read, wherever it went.
                     Some(_) if crate::toggle::on("earlier-died-anywhere") => {}
                     Some(p) => {

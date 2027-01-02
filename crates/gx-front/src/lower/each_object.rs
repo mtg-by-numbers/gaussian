@@ -23,6 +23,8 @@ use std::cell::RefCell;
 thread_local! {
     /// The object each binding in scope names, innermost last.
     static BOUND: RefCell<Vec<(u8, ObjRef)>> = const { RefCell::new(Vec::new()) };
+    /// The targets of the modes chosen, while the instruction said before the modes is read (CR 700.2c).
+    pub(super) static OF_MODES: RefCell<Option<ObjSet>> = const { RefCell::new(None) };
 }
 
 /// Runs `f` with binding `k` naming `o`.

@@ -29,11 +29,13 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md).
 
-use gx_prog::casting::Casting;
+use gx_prog::casting::{Casting, alt};
 use gx_prog::spell::{Leg, Spell, Timing, leg};
+use gx_state::event::EmitStore;
 use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_view::derive::Program;
 
 use super::super::{
     FLAGS, Listing, SEAT, SlotWalk, UNCASTABLE, Way, affinity, ask, candidates, costmods, costs,
@@ -71,7 +73,12 @@ pub(in crate::control::cast) fn alt_castable<
         return Ok(false);
     }
     let at = (seat, slot, card, face);
-    if own && own_castable(cx, at, command, memo, instant)? {
+    let only = ruled::using(cx, slot);
+    let prog = cx.env.derive.prog;
+    if own
+        && of_keyword(only, own_keyword(prog, card, face))
+        && own_castable(cx, at, command, memo, instant)?
+    {
         return Ok(true);
     }
     // Engine point (CR 118.9): wrong, a spell that only such a cost pays for is not listed.
@@ -84,7 +91,11 @@ pub(in crate::control::cast) fn alt_castable<
         let Some(rec) = ruled::cost(cx.env.derive.prog, way, (card, face)) else {
             continue;
         };
-        if at_cost(cx, at, (&rec, Way::Given(way, n)), command, memo, instant)? {
+        let keyword = rec.given_keyword();
+        let instant = instant || timed(cx.g, seat, keyword).is_some();
+        if of_keyword(only, keyword)
+            && at_cost(cx, at, (&rec, Way::Given(way, n)), command, memo, instant)?
+        {
             return Ok(true);
         }
     }
@@ -121,9 +132,9 @@ pub(super) fn own_castable<
     } else {
         0
     };
-    // CR 702.190a: a sneak cost may be paid only in the caster's own declare blockers step.
-    let sneak = rider == gx_prog::casting::rider::SNEAK;
-    if sneak && !sneak_step(cx.g, seat) {
+    // CR 702.190a: some costs may be paid only in the caster's own declare blockers step.
+    let time = timed(cx.g, seat, alt::of_rider(rider));
+    if time == Some(false) {
         return Ok(false);
     }
     // CR 702.185a: a warp cost may be paid only from the caster's hand, or from the caster's
@@ -146,7 +157,7 @@ pub(super) fn own_castable<
         return Ok(false);
     }
     let way = (&rec, Way::Alternative);
-    let instant = sneak || instant;
+    let instant = time.is_some() || instant;
     at_cost(cx, (seat, slot, card, face), way, command, memo, instant)
 }
 
@@ -218,26 +229,55 @@ pub(super) fn resolving<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     }
 }
 
-/// Whether it is `seat`'s own declare blockers step (CR 509, 702.190a).
-fn sneak_step<G: GameStore>(g: &mut G, seat: u8) -> bool {
+/// Whether `seat` may pay the cost of `keyword` in this step, for one with a time of its own ([`alt::in_blockers`]):
+/// then the spell's own timing doesn't matter. `None` for a cost that is paid whenever the spell can be cast.
+pub(super) fn timed<G: EmitStore + ?Sized>(g: &mut G, seat: u8, keyword: u8) -> Option<bool> {
+    if !alt::in_blockers(keyword) {
+        return None;
+    }
+    // Engine point (CR 702.190a): wrong, the cost is paid at any time.
+    if gx_state::mutant::on("keyword-cost-any-time") {
+        return Some(true);
+    }
     let t = &g.regions().turn_plan;
-    t.active == seat && t.cursor == crate::control::step::id::BLOCKERS
+    Some(t.active == seat && t.cursor == crate::control::step::id::BLOCKERS)
 }
 
-/// Whether the printed cost of the spell `o` is a way to cast it now (CR 307.5, 702.190a): a
-/// sneak spell offered in the declare blockers step may have no other time for its mana cost.
+/// The keyword of the face's own alternative cost, for one with a rider; 0 for any other.
+fn own_keyword(prog: &dyn Program, card: u16, face: u8) -> u8 {
+    if prog.has_alt_riders() {
+        alt::of_rider(prog.alt_rider(card, face))
+    } else {
+        0
+    }
+}
+
+/// Whether a cost of `keyword` is one that a cast for a cost of `only` pays, 0 for any cost (CR 118.9b).
+const fn of_keyword(only: u8, keyword: u8) -> bool {
+    only == 0 || only == keyword
+}
+
+/// Whether a cost without a time of its own is a way to cast the spell `o` now (CR 307.5, 702.190a): a spell offered
+/// for one that has its time may have no other time for the rest.
 fn printed_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    o: ObjRef,
-    seat: u8,
-    spell: &Spell<'_>,
+    f: FrameRef,
+    (o, seat, spell): (ObjRef, u8, &Spell<'_>),
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
     let Some((card, face)) = face_of(cx.g, o).filter(|_| prog.has_alt_riders()) else {
         return Ok(true);
     };
-    Ok(prog.alt_rider(card, face) != gx_prog::casting::rider::SNEAK
-        || spell.timing == Timing::Instant
+    let mut keyword = own_keyword(prog, card, face);
+    let mut n = 0;
+    while timed(cx.g, seat, keyword) != Some(true) {
+        let Some((at, _)) = given(cx, f, o, n) else {
+            return Ok(true);
+        };
+        keyword = at.of(prog).map_or(0, Casting::given_keyword);
+        n += 1;
+    }
+    Ok(spell.timing == Timing::Instant
         || prog.face(card, face).keywords & gx_view::chars::kw::FLASH != 0
         || super::super::flash::ok(cx, seat, (o.slot, card, face))?)
 }
@@ -498,10 +538,7 @@ pub(super) fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     }
     let rec = *rec.1;
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
-    if prog.has_alt_riders()
-        && prog.alt_rider(card, face) == gx_prog::casting::rider::SNEAK
-        && !sneak_step(cx.g, seat)
-    {
+    if timed(cx.g, seat, own_keyword(prog, card, face)) == Some(false) {
         return false;
     }
     allowed(cx, (seat, o.slot), (card, face), &rec).unwrap_or(false)
@@ -530,6 +567,7 @@ pub(super) fn announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     seat: u8,
     spell: &Spell<'_>,
 ) -> Result<Option<Flow>, StepError> {
+    let only = ruled::take_using(cx, f)?;
     let rec = face_of(cx.g, o)
         .and_then(|(c, fa)| alt_record(cx.env.derive.prog, c, fa))
         .map(|(_, r)| *r)
@@ -552,15 +590,15 @@ pub(super) fn announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         cx.set(f.at as usize + FLAGS, 1, u64::from(fl | flag::ALT_ASKED))?;
         return Ok(None);
     }
-    let printed =
-        !yard_only && paid && printed_now(cx, o, seat, spell)? && printed_x(cx, f, o, seat, spell)?;
+    let now = printed_now(cx, f, (o, seat, spell))?;
+    let printed = !yard_only && only == 0 && paid && now && printed_x(cx, f, o, seat, spell)?;
     // The wrong engine (scoped point `AltPrintedOfferedUnpayable`) asks
     // whatever the printed cost's payability.
     if gx_state::mutant::on("alt-printed-offered-unpayable") {
         return Ok(Some(ask(seat)));
     }
     if given(cx, f, o, 0).is_some() {
-        let ways = of_all(cx, f, (o, seat, spell), printed)?;
+        let ways = of_all(cx, f, (o, seat, spell), (printed, now, only))?;
         if ways.count_ones() > 1 {
             ruled::keep(cx, f, ways)?;
             return Ok(Some(ask(seat)));
@@ -618,15 +656,19 @@ pub(super) fn ways<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 /// The first answer that names a cost given by a rule.
 const GIVEN: u32 = 2;
 
-/// [`ways`] where a rule gives a cost, asked before the question is, `printed` whether the mana cost can be paid.
+/// [`ways`] where a rule gives a cost, asked before the question is: `printed` whether the mana cost can be paid, `now`
+/// whether a cost without a time of its own can ([`printed_now`]), `only` the one keyword whose costs count, if any.
 fn of_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     (o, seat, spell): (ObjRef, u8, &Spell<'_>),
-    printed: bool,
+    (printed, now, only): (bool, bool, u8),
 ) -> Result<u16, StepError> {
+    let prog = cx.env.derive.prog;
     let mut can = u16::from(printed);
-    if offered(cx, f, o) && own_pays(cx, f, o, seat, spell)? {
+    let own = face_of(cx.g, o).map_or(0, |(c, fa)| own_keyword(prog, c, fa));
+    let open = |g: &mut G, k: u8| of_keyword(only, k) && (now || timed(g, seat, k).is_some());
+    if open(cx.g, own) && offered(cx, f, o) && own_pays(cx, f, o, seat, spell)? {
         can |= 2;
     }
     let mut v = GIVEN;
@@ -639,10 +681,12 @@ fn of_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 free: u16::BITS,
             }));
         }
-        ruled::put(cx, f, Some(at))?;
-        let ok = given_pays(cx, f, o, seat, spell);
-        ruled::put(cx, f, None)?;
-        can |= u16::from(ok?) << v;
+        if open(cx.g, at.of(prog).map_or(0, Casting::given_keyword)) {
+            ruled::put(cx, f, Some(at))?;
+            let ok = given_pays(cx, f, o, seat, spell);
+            ruled::put(cx, f, None)?;
+            can |= u16::from(ok?) << v;
+        }
         v += 1;
     }
     // CR 601.2f, 601.2h: nor a cost that cannot be paid with what the targets add.

@@ -373,13 +373,7 @@ pub(super) fn lhs(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<
         atom::TOUGHNESS => (c.toughness, a.value),
         // Fits: `mana_value` is a u8 (0..=255).
         atom::MANA_VALUE => (c.mana_value as i16, a.value),
-        // An id is never 0, the empty cell.
-        atom::SUBTYPE => (
-            i16::from(a.value != 0 && c.subtypes.contains(&(a.value as u16))),
-            1,
-        ),
-        // CR 205.3: any id of the run.
-        atom::SUBTYPE_IN => (i16::from(f.subs_hit(a.value, &c.subtypes)), 1),
+        atom::SUBTYPE | atom::SUBTYPE_IN => (i16::from(f.has_subtype(a, &c.subtypes)), 1),
         atom::SOURCE => (i16::from(cx.source != 0 && c.obj == cx.source), 1),
         // CR 400.7, 400.7e, 704.5d: the new object the source became in its
         // public destination zone, compared by full ObjRef (incarnation

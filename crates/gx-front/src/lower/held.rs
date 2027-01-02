@@ -4,10 +4,6 @@
 //! One table, [`HELD`]: the Oracle id and the refusal, which names the issue. The change that cures a card
 //! deletes its line; an empty table refuses nothing.
 //!
-//! [`DATA`], issue #7716: the card data of this release says something else than the card, so the reading of
-//! it plays wrong. `3c0fe71c` gives an ability whose "if" stands after its event, and the data tests it only as the ability
-//! resolves, so it would trigger with the condition false (CR 603.4).
-//!
 //! `8ca4ca66` must choose both of its modes when it was kicked; with a legal target for only one of them the
 //! rules do not say whether that one is chosen or the ability is removed (CR 603.3c, 603.3d).
 //!
@@ -21,19 +17,12 @@
 //! player can also lose the game as the cost of an attack is paid (CR 104.3e, 508.1i), and the attack stays open.
 //! Off until both are cured.
 //!
-//! `e7c5a568` returns a creature as an artifact of one subtype. The card data sets the card type and adds the
-//! subtype, so an artifact creature keeps its own artifact types (CR 205.1a: the new one replaces them). Off
-//! until a subtype beside a set card type is set too.
-//!
 //! `0727ce6a` deals its damage to its controller and to a target, which may be that player too. The card data
 //! names the two as one union, whose members are each dealt the damage once. The rules do not say whether a
 //! player named twice is dealt it once or twice (CR 120.3a, 608.2c). Off until that is known.
 //!
 //! `317ab0b3` clashes with the defending player. When that player has left the game before the ability resolves,
 //! every player left would clash (CR 701.30b). Off until the clash is then its controller's alone.
-//!
-//! `74f4743b` spares a creature when its controller takes the damage. The card data deals that damage to the
-//! controller of the ability. Off until it names the player who pays.
 //!
 //! `ec5dc165` puts counters on itself and then, if it did, its hand is discarded. Under a rule that no counters
 //! can be put there it can't be done, and the hand stays (CR 118.12). Off until the test of an act asks that rule.
@@ -67,18 +56,8 @@
 //! `52b88034` destroys a target of each opponent. A published note of 2014 passes over an opponent with nothing
 //! legal; another card's, of 2018, removes such an ability (CR 603.3d). Off until the rules say which.
 //!
-//! `dcd97730` becomes a copy with a card type and subtypes that replace the copied object's types. The card data
-//! omits the card-type replacement, so copying an artifact or enchantment creature retains its other card types
-//! (CR 205.1a, 707.9b). Off until the card data sets the card type too.
-//!
 //! `b5585eb5` names the defending player of the creature it is attached to also when that creature isn't attacking.
 //! Off until the engine says who that is when there is none (CR 508.5).
-//!
-//! `0ad48edf` adds a combat phase after "this main phase". The card data drops the word "main", so the phase is also
-//! added when it resolves in another phase, as in an upkeep (CR 500.8). Off until the card data keeps the word.
-
-/// The refusal of a card whose data says something else than the card.
-const DATA: &str = "card data:the release says something else than the card (#7716)";
 
 /// The refusal of a card with a mode whose target word stops at fewer targets than are legal.
 const MODE_WORD: &str = "shape:any number of targets in a triggered mode";
@@ -91,29 +70,13 @@ const ASKED_IN_A_PAYMENT: &str =
 const LOST_IN_A_PAYMENT: &str = "engine:automatic payment answers another player's question, \
      and a loss while an attack cost is paid (CR 608.2d, 508.1i)";
 
-/// The refusal of a card that sets a card type and, by the data, only adds the subtype beside it.
-const SUBTYPE_ADDED: &str =
-    "card data:a subtype beside a set card type is added, not set (CR 205.1a)";
-
-/// The refusal of a card whose copy exception sets a card type that the card data omits.
-const CARD_TYPE_NOT_SET: &str =
-    "card data:a copy exception card type is omitted, leaving other card types (CR 205.1a, 707.9b)";
-
 /// The refusal of a card that names the defending player of a creature that may not be attacking.
 const NOT_ATTACKING: &str =
     "engine:the defending player of a creature that isn't attacking (CR 508.5)";
 
-/// The refusal of a card that adds a phase after a main phase, by the data after any phase.
-const ANY_PHASE: &str =
-    "card data:a phase added after this main phase is added after any (CR 500.8)";
-
 /// The refusal of a card that clashes with a player it names.
 const GONE_CLASHES: &str =
     "engine:a clash with a player who has left the game is with every player (CR 701.30b)";
-
-/// The refusal of a card whose payer, by the data, has the damage dealt to the controller of the ability.
-const DAMAGE_TO_PAYER: &str =
-    "card data:a payer's damage is dealt to the ability's controller (CR 118.12)";
 
 /// The refusal of a card whose act is counters that a rule may forbid.
 const COUNTERS_BANNED: &str = "compile:an act of counters that a rule forbids (CR 118.12)";
@@ -153,17 +116,14 @@ const HELD: &[(&str, &str)] = &[
         "8ca4ca66-30b1-4074-a2e3-545b7682381b",
         "rules:choose both with one legal mode: the rules do not say (CR 603.3c, 603.3d)",
     ),
-    ("3c0fe71c-bee1-41d3-aeb5-1723028eedde", DATA),
     ("faffc9fb-32b3-4015-8c3f-e6b45002c050", MODE_WORD),
     ("b187aeeb-5cf5-4b73-a3ef-f39188d2ba33", LOST_IN_A_PAYMENT),
     ("3246eff5-8739-469f-a401-e5de927dd6bb", ASKED_IN_A_PAYMENT),
-    ("e7c5a568-3855-4a20-9edf-01a8a6a4ba97", SUBTYPE_ADDED),
     (
         "0727ce6a-aae2-4ddc-9e6c-b18011c5bd37",
         "rules:damage to one player named twice: the rules do not say (CR 120.3a, 608.2c)",
     ),
     ("317ab0b3-1163-4893-a881-4c397feb213d", GONE_CLASHES),
-    ("74f4743b-06a9-48e3-9fdf-27a56660ac8e", DAMAGE_TO_PAYER),
     ("ec5dc165-c760-4060-99fb-ec50f87374cb", COUNTERS_BANNED),
     ("fd26127d-6807-41e3-9dcf-20ef257d71d3", TOKEN_GONE),
     ("7d309b18-8dc5-41ee-888c-e275761029e7", AURA_UNHELD),
@@ -179,9 +139,7 @@ const HELD: &[(&str, &str)] = &[
     ("fe4a9464-1581-40a3-a50f-fc4df8f91444", TEXT_IN_TEXT),
     ("9ffb5615-124e-4848-9e0d-120851bd50e5", X_NEEDS_MANA),
     ("52b88034-bf0f-4d29-b776-40ce421f1107", PASSED_OVER),
-    ("dcd97730-b793-4c0c-b158-625ac3656b4a", CARD_TYPE_NOT_SET),
     ("b5585eb5-4df3-4ae2-8c39-a8e7a9706dc2", NOT_ATTACKING),
-    ("0ad48edf-49e2-4f3a-b50e-11231a616752", ANY_PHASE),
 ];
 
 /// Refuses the card with this Oracle id if it is held off.

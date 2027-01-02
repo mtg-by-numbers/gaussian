@@ -1,0 +1,80 @@
+# Four seats. Two permanents each let their controller cast one creature spell from
+# their graveyard this turn: one leaves the spell as it is, and one makes the creature
+# enter with a finality counter (CR 702.190a, 601.2b). A creature card with printed
+# sneak {W} lies in the graveyard and an unblocked attacker can be returned. In the
+# declare blockers step both permissions are offered, and the rider of the permission
+# chosen (the finality counter of the second) follows that choice alone.
+scenario a-real-plain-graveyard-permissions-offer-each-sneak-pair-and-name-the-rider-of-the-one-chosen
+cites 702.190a
+source cr-rule 702.190a
+seats 4
+format commander
+tag keyword combat cost permission oracle multiplayer
+def "Stand-in Caller" oracle 304c194f-fa0b-42e5-93ca-8c587181d33c
+def "Stand-in Samurai" oracle 74e3243b-6707-4769-8767-7cf2ef71009a
+def "Stand-in Scout" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Sneak" oracle 933fe6e5-8d00-4411-aa54-7780382c1ea6
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Caller" as @caller
+card p1 battlefield "Stand-in Samurai" as @sam
+card p1 battlefield "Stand-in Scout" as @scout
+card p1 graveyard "Stand-in Sneak" as @yard
+card p1 battlefield "Stand-in Plains" as @w1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @scout p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority blockers
+
+[actions]
+p1 activate @w1 ability 0
+p1 cast @yard face 8 cast-as 15
+
+[expect]
+decision p1 choose
+offered choose @caller
+offered choose @sam
+
+[actions]
+p1 choose @sam
+
+[expect]
+decision p1 choose
+offered choose @scout
+
+[actions]
+p1 choose @scout
+
+[expect]
+zone @yard stack
+zone @scout hand
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @yard battlefield
+tapped @yard
+attacking @yard
+counter @yard finality 1

@@ -6,15 +6,16 @@
 //! | the word's places | `Effect::KeepPlayer(Target(j))` for each, first in the body: the players still legal are kept once | 608.2b, 608.2c |
 //! | a draw, a mill, a gain or loss of life with `players` the word | a loop that acts for the kept players (`super::by_each`) | 608.2h |
 //! | a discard or a sacrifice with `players` the word, a move of the word's graveyards, `ForEachPlayer` over the word | `ForEachPlayer(All, If(Kept(me), ..))` | 101.4 |
+//! | one instruction with a `CountObjects` over the word in it | a number that starts at 0 and goes up by each kept player's own count, then the instruction with that number ([`total`]) | 608.2c, 608.2h |
 //!
 //! A body whose word is read by [`plain`] instructions only keeps the union of one arm a place.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
-use super::raw;
+use super::{holds, raw, took};
 use crate::json::Value;
 use crate::lower::total_word;
-use crate::lower::{Refusal, ability};
+use crate::lower::{Refusal, ability, any_node, replace_nodes};
 use gx_ir::effect::Effect;
 use gx_ir::filter::PlayerRef;
 
@@ -165,7 +166,9 @@ pub(in crate::lower) fn lead(ins: &[Value]) -> usize {
 pub(super) fn body(ins: &[Value]) -> Option<Result<Vec<Effect>, Refusal>> {
     let reads: Vec<_> = ins.iter().map(read).collect();
     let mut some = reads.iter().flatten();
-    let (_, word) = some.next()?;
+    let Some((_, word)) = some.next() else {
+        return total(ins);
+    };
     let word = places(word)?;
     let same = some.all(|(_, w)| places(w).as_ref() == Some(&word));
     let lowers = reads.iter().flatten().all(|(r, _)| plain(r));
@@ -194,6 +197,57 @@ pub(super) fn body(ins: &[Value]) -> Option<Result<Vec<Effect>, Refusal>> {
         let keep = |j: &u8| Effect::KeepPlayer(PlayerRef::Target(*j));
         word.iter().map(keep).chain(act).collect()
     }))
+}
+
+/// The one instruction `ins` that holds a count over the word, whatever the instruction is: a loop
+/// over the word ([`body`]) adds up each player's own count, and the instruction reads the sum once
+/// (CR 608.2c, 608.2h). `None` for a body with no such count.
+fn total(ins: &[Value]) -> Option<Result<Vec<Effect>, Refusal>> {
+    let [x] = ins else { return None };
+    let held = ["Bound", "BoundValue", "BindValue"];
+    if kind(x) != Some("Effect") || held.iter().any(|k| holds(x, k)) {
+        return None;
+    }
+    let (mut word, mut count) = (None, None);
+    replace_nodes(x, &mut |v| {
+        places(v).map(|_| word.get_or_insert_with(|| v.clone()).clone())
+    });
+    let (word, sum) = (word?, node("BoundValue", Value::Int(0)));
+    let once = replace_nodes(x, &mut |v| {
+        let over = kind(v) == Some("CountObjects") && any_node(v, &|v| *v == word);
+        over.then(|| count.replace(v.clone()))
+            .filter(Option::is_none)
+            .map(|_| sum.clone())
+    });
+    let own = |v: &Value| super::swap(v, &word, &node("One", node("Bound", Value::Int(0))));
+    let each = own(&count?);
+    // Nothing else may ask for the players of a word.
+    let asks = |v: &Value| any_node(v, &|v| places(v).is_some());
+    if asks(&once) || asks(&each) {
+        return None;
+    }
+    // Wrong lowering (scenario mutant): each player's count takes the place of those before it.
+    let more = match crate::toggle::on("word-sum-is-the-last-players") {
+        true => each,
+        false => node("Add", Value::Arr(vec![sum, each])),
+    };
+    let add = took::bind_as(0, more);
+    let turn = obj(vec![
+        ("binding", Value::Int(0)),
+        ("body", obj(vec![("instructions", Value::Arr(vec![add]))])),
+        ("in_chosen_direction", Value::Bool(false)),
+        ("players", word.clone()),
+        ("starting_with", Value::Null),
+    ]);
+    let none = took::bind_as(0, node("Constant", Value::Int(0)));
+    let since = crate::fields::mark();
+    let lowered = body(&[none, node("ForEachPlayer", turn), once.clone()])?;
+    if lowered.is_ok() {
+        for read in [&once, &own(x), x] {
+            credit(since, x, read, None);
+        }
+    }
+    Some(lowered)
 }
 
 /// What the loop `v` this module wrote does for a kept player.

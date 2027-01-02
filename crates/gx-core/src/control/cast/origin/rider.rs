@@ -165,7 +165,7 @@ pub(in crate::control) fn sneaks<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     let s = cx.g.regions().slots.get(usize::from(o.slot)).copied()?;
     // CR 702.190b: only a permanent spell enters; an instant or sorcery may have modes there.
     let permanent = prog.face(s.card, s.face).types & gx_view::sba_cand::ty::PERMANENT != 0;
-    if prog.alt_rider(s.card, s.face) != rider::SNEAK || !permanent {
+    if !permanent {
         return None;
     }
     let facts = crate::facts::of(cx.g, None, o.to_u32());

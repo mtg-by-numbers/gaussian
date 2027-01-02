@@ -5,7 +5,7 @@
 //! `faces.jsonl.gz` (one face per line, its readings as the parser's IR),
 //! `oracle-source.jsonl.gz` (the Scryfall Oracle snapshot it parsed, read
 //! here only for legality and paper printing: the pool), `manifest.json`, `SHA256SUMS`, and the frozen IR schema of the release's
-//! schema version as `schema-248.json` (rebuilt from oracle-grammar's
+//! schema version as `schema-249.json` (rebuilt from oracle-grammar's
 //! `crates/oracle-ir/schema/history/` deltas). Its files carry card text, so they
 //! live outside the repository: [`default_dir`] checks `GX_ORACLE_DIR` first,
 //! else `GX_ORACLE_RUNFILE` resolved under `TEST_SRCDIR` (or `RUNFILES_DIR`),
@@ -34,20 +34,20 @@ mod unpinned;
 use unpinned::{NamedPool, Sums};
 
 /// The pinned release tag.
-pub const TAG: &str = "faces-oracle-20261219100206-s248-g0.35.2-r4";
+pub const TAG: &str = "faces-oracle-20261219100206-s249-g0.36.2-r4";
 /// SHA-256 of the pinned release's `faces.jsonl.gz`.
-pub const FACES_SHA256: &str = "eed873379a758e4a4bf4556276774cd7a93ee80f5f23ba4946532d48bf7c2011";
+pub const FACES_SHA256: &str = "2e6d4c680fd36b03b9b12d52bc481f93f1d9ef5673a10015a511d785fdf335ee";
 /// SHA-256 of the pinned release's `manifest.json`.
 pub const MANIFEST_SHA256: &str =
-    "85983c462f7153e329a094e7e0b03b21963bdcc68cd769ba039ad0e54209c866";
+    "2ee5d0f5501d5dadfa665f8ec2e9c6ed88dd42175ad2442993545879206dd867";
 /// SHA-256 of the pinned release's `oracle-source.jsonl.gz`.
 pub const SOURCE_SHA256: &str = "f46635c8e8ae810202238627fd954eaec453735918f7b2384c50e6b77e1530f3";
 /// The IR schema version the release is built at.
-pub const SCHEMA_VERSION: i64 = 248;
-/// SHA-256 of oracle-grammar's frozen schema 248 descriptor.
-pub const SCHEMA_SHA256: &str = "0fe08341bda5b3f63741c6c4472f69aa61ccb7c20e0b7283d4830dcaa5abe1b1";
+pub const SCHEMA_VERSION: i64 = 249;
+/// SHA-256 of oracle-grammar's frozen schema 249 descriptor.
+pub const SCHEMA_SHA256: &str = "b24c5b3694d1ae9538d6ecb6f500ea58ccd29ece57ceb4c71d64a76d1b01203a";
 /// The schema file's name inside a release directory.
-pub const SCHEMA_FILE: &str = "schema-248.json";
+pub const SCHEMA_FILE: &str = "schema-249.json";
 /// The snapshot's `legalities` keys [`Release::legalities`] reads, in the
 /// legality word's field order (`gx_prog::format::legality::FIELDS`).
 pub const LEGALITY_FORMATS: [&str; 7] = [
@@ -246,7 +246,7 @@ pub fn cache_dir_with(
 
 /// Why a data-backed test or bench is skipping.
 pub const ABSENT: &str = "oracle-grammar release absent: put the pinned release (faces.jsonl.gz, \
-oracle-source.jsonl.gz, manifest.json, SHA256SUMS, schema-248.json) in .cards/oracle-grammar/ at the workspace root, \
+oracle-source.jsonl.gz, manifest.json, SHA256SUMS, schema-249.json) in .cards/oracle-grammar/ at the workspace root, \
 or name its directory in GX_ORACLE_DIR (Bazel: --repo_env=GX_ORACLE_DIR=<abs path> or tools/cards/fetch.sh)";
 
 /// A checked release.

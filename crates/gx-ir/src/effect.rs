@@ -650,7 +650,7 @@ pub enum Effect {
     // #4663 (D-LABEL append)
     /// The controller may do the steps, unless the action was taken this turn by
     /// this ability's source (CR 603.2h, 603.3, 608.2d): "you may do it, but only
-    /// once each turn" as the whole body of a triggered ability. The limit is on
+    /// once each turn" as the last step of a triggered ability. The limit is on
     /// the action, not on the trigger: declining uses nothing up, and taking it
     /// is recorded as the controller is asked and says yes. Not
     /// `TriggerEvent::OnceEachTurn`, which limits the triggering.

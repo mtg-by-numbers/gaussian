@@ -1,0 +1,54 @@
+# Four seats. At the beginning of p1's first main phase the mimic becomes a copy of an enchantment creature card
+# in p2's graveyard: it has that size, and is a creature of its own types alone, until p1's next turn.
+scenario a-real-mimic-copies-a-card-in-a-graveyard-as-a-creature-of-its-own-types
+cites 707.9b
+source cr-rule 707.9b
+seats 4
+format commander
+tag copy trigger oracle multiplayer
+def "Stand-in Mimic" oracle dcd97730-b793-4c0c-b158-625ac3656b4a
+def "Stand-in Courser" oracle a9b345ea-3e34-48cf-8ab8-887c2b67df9c
+
+[setup]
+card p1 battlefield "Stand-in Mimic" as @m
+card p2 graveyard "Stand-in Courser" as @c
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 pass-to p1 draw
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose target @c
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stats @m 2 4
+has-type @m creature
+not-type @m enchantment
+subtype @m Human
+subtype @m Villain
+not-subtype @m Centaur
+decision p1 priority main1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @m p3
+p1 pass-to p1 end
+
+[expect]
+life p3 38
+stats @m 2 4

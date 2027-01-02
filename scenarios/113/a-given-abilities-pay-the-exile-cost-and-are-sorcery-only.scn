@@ -1,0 +1,93 @@
+# CR 113.10: the cost of the graveyard ability exiles the card as the ability is
+# activated, so it is already gone from the graveyard while the ability waits.
+# It is activated only as a sorcery, so a second copy is not offered while the
+# first waits on the stack. A target that leaves before resolution gets
+# nothing. Four seats.
+scenario a-given-abilities-pay-the-exile-cost-and-are-sorcery-only
+cites 113.10a
+source cr-rule 113.10a
+seats 4
+format commander
+tag oracle grant multiplayer layers
+def "Stand-in Source" oracle bc681ecf-2a52-4782-9a47-90f5a9f435d8
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Wrap" oracle 32249228-e300-4865-b977-5e1f285d02f2
+
+[setup]
+autopay
+card p1 graveyard "Stand-in Source" as @src1
+card p1 graveyard "Stand-in Source" as @src2
+card p1 battlefield "Stand-in Bear" as @b
+card p1 battlefield "Stand-in Bear" as @gone
+card p1 battlefield "Stand-in Source" as @stripped
+card p1 battlefield "Stand-in Wrap" attached @stripped as @w0
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+mana p1 {4}{U}{U}
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @src1 0
+offered activate @src2 0
+
+[actions]
+p1 activate @src1 ability 0
+p1 choose 0
+
+[expect]
+offered target @b
+decision p1 choose
+
+[actions]
+p1 choose target @gone
+
+[expect]
+zone @src1 exile
+zone @src2 graveyard
+stack 1
+not-offered activate @src2 0
+
+[actions]
+p1 op DESTROY @gone
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @gone graveyard
+zone @src1 exile
+zone @src2 graveyard
+stack 0
+
+[actions]
+p1 activate @src2 ability 0
+p1 choose 0
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @b +1/+1 1
+power @b 3
+zone @src1 exile
+zone @src2 exile
+zone @b battlefield
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @stripped p2
+p1 pass-to p1 damage
+
+[expect]
+life p2 39
+events TriggerPend 0

@@ -1,0 +1,39 @@
+# Four seats. The creature its target controls changes controller while the spell is on
+# the stack: the word still names the same player, who now controls one creature, and the
+# caster investigates once (CR 608.2c, 110.2).
+scenario a-word-keeps-its-seats-when-its-source-changes-controller
+cites 115.1a
+source cr-rule 608.2c
+seats 4
+format commander
+tag spell oracle multiplayer players target investigate
+def "Stand-in e57e448b" oracle e57e448b-1186-4662-a6b0-01a9ce33b961
+def "Stand-in Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in e57e448b" as @x
+card p2 battlefield "Stand-in Cub" as @y
+card p2 battlefield "Stand-in Cub"
+card p3 battlefield "Stand-in Cub" as @z
+mana p1 {W}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 choose target p3
+p1 op EXCHANGE_CONTROL @y @z
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+zone @x graveyard
+count p1 battlefield 1
+decision p1 priority main1

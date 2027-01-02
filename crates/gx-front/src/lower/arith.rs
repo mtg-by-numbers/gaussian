@@ -377,27 +377,12 @@ pub(super) fn attacked_by_you(b: &Value, c: &Value) -> Option<Result<Expr, Refus
     Some(read())
 }
 
-/// Whether a number is "two to the power of N, less one".
-fn is_doublings(v: &Value) -> bool {
-    kind(v) == Some("Subtract")
-        && args(v)
-            .arr()
-            .and_then(|a| a.first())
-            .is_some_and(|p| kind(p) == Some("Exponentiate"))
-}
-
 /// `Multiply`, `Add`, `Subtract`, `Maximum`, `Minimum` or `Exponentiate` of two numbers.
 fn pair(k: &str, a: &Value) -> Result<Expr, Refusal> {
     let [l, r] = a.arr().unwrap_or(&[]) else {
         return Err(shape("operands"));
     };
-    let doubled = is_doublings(l) || is_doublings(r);
     let (l, r) = (operand(l)?, operand(r)?);
-    // CR 701.10c, 107.1b: a size below zero that is doubled goes down, and a number that is worked out
-    // is 0 there, so "doubled X times" (`size * (2^X - 1)`) is not that number.
-    if k == "Multiply" && doubled {
-        return Err(shape("a size doubled a number of times"));
-    }
     Ok(match k {
         "Multiply" => Expr::Mul(l, r),
         "Add" => Expr::Add(l, r),

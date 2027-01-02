@@ -99,6 +99,15 @@ pub(in crate::control::cast::origin) fn castable<
         if down && !gx_state::mutant::on("permit-cost-rather-than-three") {
             return Ok(false);
         }
+        // CR 118.9b: it is cast for a cost of that keyword, whichever the card has.
+        if rec.given_keyword() != 0 {
+            let was = cx.env.cost_for.replace((slot, at));
+            let how = (false, true, true);
+            let ok =
+                super::super::alt_cast::alt_castable(cx, seat, slot, (card, true), face, memo, how);
+            cx.env.cost_for = was;
+            return ok;
+        }
         let way = (&rec, Way::Given(at, 0));
         let id = (seat, slot, card, face);
         return super::super::alt_cast::at_cost(cx, id, way, false, memo, false);
@@ -194,6 +203,10 @@ pub(in crate::control::cast::origin) fn take<
         return cx.set(f.at as usize + BESIDE_AT, 1, u64::from(n) + 1);
     }
     ruled::put(cx, f, Some(at))?;
+    // The cost is asked about as every other is, of that keyword's alone (`alt_cast::announce`).
+    if at.of(prog).is_some_and(|c| c.given_keyword() != 0) {
+        return Ok(());
+    }
     let to = f.at as usize + FLAGS;
     let fl = cx.read(to, 1);
     // Engine point (CR 118.9a): wrong, another alternative cost is asked for.

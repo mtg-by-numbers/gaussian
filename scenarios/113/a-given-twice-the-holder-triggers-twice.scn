@@ -1,0 +1,96 @@
+# CR 113.10, 113.10b: the same creature given the other abilities by two exiled
+# cards has the combat-damage trigger twice, and each resolves on its own.
+scenario a-given-twice-the-holder-triggers-twice
+cites 113.10
+source cr-rule 113.10
+seats 4
+format commander
+tag oracle grant multiplayer
+def "Stand-in Source" oracle bc681ecf-2a52-4782-9a47-90f5a9f435d8
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Elf" oracle f88db161-3d00-4f45-b2a4-cbdc4f8e5312
+def "Stand-in Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Cub" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+autopay
+card p1 graveyard "Stand-in Source" as @s1
+card p1 graveyard "Stand-in Source" as @s2
+card p1 battlefield "Stand-in Bear" as @b
+card p1 library "Filler Card" as @draw1
+card p1 library "Stand-in Elf" as @top1
+card p1 library "Stand-in Grove" as @top2
+card p1 library "Stand-in Cub" as @top3
+card p1 library "Filler Card" as @r1
+card p1 library "Filler Card" as @r2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+mana p1 {4}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @s1 ability 0
+p1 choose 0
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 activate @s2 ability 0
+p1 choose 0
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @s1 exile
+zone @s2 exile
+counter @b +1/+1 2
+power @b 4
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+p2 pass-to p3 upkeep
+p3 pass-to p4 upkeep
+p4 pass-to p1 upkeep
+p1 pass-to p1 begin-combat
+
+[expect]
+zone @draw1 hand
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @b p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose

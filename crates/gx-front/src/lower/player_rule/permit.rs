@@ -44,7 +44,7 @@ use crate::json::Value;
 use crate::lower::filter::{filter, is_linked, linked_set};
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::ability::{Ability, ObjectDeed, TriggerEvent};
-use gx_ir::casting::Casting;
+use gx_ir::casting::{AltCost, Casting};
 use gx_ir::change::{Change, GivenCost};
 use gx_ir::effect::Counter;
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerSet, Zone};
@@ -1224,23 +1224,27 @@ pub(super) fn first_each(affected: &Value, changes: &[Value]) -> Option<Result<A
     }))
 }
 
-/// "Cards in your hand have warp [cost]" (CR 702.185a, 113.10): the cost is one that their owner may pay rather than
-/// the mana cost of the spells they cast from their hand, and a spell cast for it is cast for its warp cost. `None`
-/// for any other static.
-pub(super) fn warp_in_hand(x: &Value, changes: &[Value]) -> Option<Result<Ability, Refusal>> {
+/// "Cards in your hand have warp [cost]", "cards in your graveyard have sneak [cost]" (CR 702.185a, 702.190a, 113.10):
+/// the cost is one that their owner may pay rather than the mana cost of the spells they cast from that zone, and a
+/// spell cast for it is cast for that keyword's cost. `None` for any other static.
+pub(super) fn keyword_in_zone(x: &Value, changes: &[Value]) -> Option<Result<Ability, Refusal>> {
     let ([change], affected) = (changes, x.get("affected")?) else {
         return None;
     };
     let ability = of(change, "GrantAbility")?;
-    if kind(ability) != Some("Mechanic")
-        || args(ability).get("mechanic").and_then(Value::str) != Some("Warp")
-    {
-        return None;
-    }
+    let (keyword, from) = match args(ability).get("mechanic").and_then(Value::str)? {
+        "Warp" => (AltCost::Warp, Zone::Hand),
+        "Sneak" => (AltCost::Sneak, Zone::Graveyard),
+        _ => return None,
+    };
     let set = of(affected.get("Objects")?, "Zone")?;
     let scope = set.get("scope")?.get("Players")?;
     let cards = set.get("filter")?;
-    let mine = scope.get("zone").and_then(Value::str) == Some("Hand")
+    let zone = match from {
+        Zone::Hand => "Hand",
+        _ => "Graveyard",
+    };
+    let mine = scope.get("zone").and_then(Value::str) == Some(zone)
         && scope
             .get("players")
             .and_then(|p| of(p, "One"))
@@ -1250,26 +1254,33 @@ pub(super) fn warp_in_hand(x: &Value, changes: &[Value]) -> Option<Result<Abilit
     mine.then(|| {
         let keys = crate::lower::statics::check_keys;
         keys(x, &["kind", "affected", "changes"])?;
-        warp(args(ability), cards)
+        given_keyword(keyword, ability, (from, cards))
     })
 }
 
-/// [`warp_in_hand`] of the keyword `x` over the cards that `cards` describes.
-fn warp(x: &Value, cards: &Value) -> Result<Ability, Refusal> {
-    let refused = || "engine:mechanic Warp".to_owned();
-    if !null(x.get("amount")) || !null(x.get("filter")) {
-        return Err(refused());
-    }
-    let cost = x.get("cost").filter(|c| !c.is_null()).ok_or_else(refused)?;
-    let Casting::AlternativeCost(cost) = crate::lower::casting::alternative(cost)? else {
-        return Err(refused());
-    };
+/// [`keyword_in_zone`] of `keyword`, the ability `a`, over the cards in `from` that `cards` describes: its cost is what
+/// it is where a card prints it.
+fn given_keyword(
+    keyword: AltCost,
+    a: &Value,
+    (from, cards): (Zone, &Value),
+) -> Result<Ability, Refusal> {
+    let printed =
+        crate::lower::mech::kw2::dash::abilities(a).ok_or_else(|| shape("keyword cost"))??;
+    let cost = printed.into_iter().find_map(|a| match a {
+        Ability::Casting(c) => match *c {
+            Casting::AlternativeCost(c) => Some(c),
+            _ => None,
+        },
+        _ => None,
+    });
     Ok(Ability::Static(StaticAbility {
         scope: Scope::Players(PlayerSet::One(gx_ir::filter::PlayerRef::You)),
         changes: vec![Change::CostInstead {
-            cost: GivenCost::Warp(cost),
-            // Wrong lowering (scenario mutant, CR 113.10): every card of the hand has it.
-            spells: Box::new(from_hand(
+            cost: GivenCost::Keyword(keyword, cost.ok_or_else(|| shape("keyword cost"))?),
+            // Wrong lowering (scenario mutant, CR 113.10): every card of the zone has it.
+            spells: Box::new(own_from(
+                from,
                 match crate::toggle::on("granted-warp-of-any-card") {
                     true => Filter::Any,
                     false => filter(cards)?,
@@ -1315,8 +1326,13 @@ fn firsts(affected: &Value) -> Option<()> {
 
 /// The spells of `f` that their caster casts from their own hand (CR 601.2a, 402.1).
 fn from_hand(f: Filter) -> Filter {
+    own_from(Zone::Hand, f)
+}
+
+/// The spells of `f` that their caster casts from their own `zone` (CR 601.2a).
+fn own_from(zone: Zone, f: Filter) -> Filter {
     let mut all = vec![
-        Filter::CastFrom(Zone::Hand),
+        Filter::CastFrom(zone),
         Filter::Owner(gx_ir::filter::Relation::You),
     ];
     if f != Filter::Any {
@@ -1375,6 +1391,11 @@ fn cast_cost(p: &Value) -> Result<Option<Change>, Refusal> {
     let (parts, added) = match only(cost) {
         Some(("Additional", c)) if kind(c) == Some("Cost") => (args(c), true),
         Some(("Alternate", c)) if kind(c) == Some("Cost") => (args(c), false),
+        // CR 118.9b: the permission asks for a cost of that keyword.
+        Some(("Using", k)) if k.str() == Some("Sneak") => {
+            let cost = GivenCost::Using(AltCost::Sneak);
+            return Ok(Some(Change::CastCost { cost, added: false }));
+        }
         Some((name, _)) => return Err(format!("PlayCost::{name}")),
         None => return Err(shape("play permission terms")),
     };

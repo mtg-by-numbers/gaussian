@@ -1105,8 +1105,14 @@ pub(in crate::lower) fn hook(a: &Value) -> Answer<Ability> {
     run.map(Ok).or_else(|| total_word::ability(a))
 }
 
-/// The set such a word is: the run word's mark, else the union of `total_word`.
+/// The set such a word is: the run word's mark, else the union of `total_word`; and the targets of the modes
+/// chosen, which an instruction said before the modes names (CR 700.2c, `modal::said_before`).
 pub(in crate::lower) fn set(v: &Value) -> Answer<ObjSet> {
+    if super::kind(v) == Some("ChosenModeTargets") {
+        return super::each_object::OF_MODES
+            .with_borrow(Clone::clone)
+            .map(Ok);
+    }
     if v.get(MARK).is_some() && v.get(RUN).is_some() {
         return Some(Ok(ObjSet::RunWord));
     }

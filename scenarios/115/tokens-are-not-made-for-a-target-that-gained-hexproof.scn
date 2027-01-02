@@ -1,0 +1,53 @@
+# Four seats. Two opponents are chosen and one gains hexproof in response: only the creatures of the one
+# still legal are counted, though both were paid for (CR 608.2b, 608.2h, 702.11c).
+scenario tokens-are-not-made-for-a-target-that-gained-hexproof
+cites 115.1a 608.2h
+source cr-rule 608.2b
+seats 4
+format commander
+tag spell oracle multiplayer players target token hexproof
+def "Stand-in 73d8c33d" oracle 73d8c33d-916a-4220-96ae-9622aad36210
+def "Stand-in Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Silt Mantle" oracle ba0082fb-2d4c-489e-8140-93a6fa693fd0
+
+[setup]
+card p1 hand "Stand-in 73d8c33d" as @x
+card p2 hand "Silt Mantle" as @mantle
+card p1 battlefield "Stand-in Cub"
+card p2 battlefield "Stand-in Cub"
+card p2 battlefield "Stand-in Cub"
+card p3 battlefield "Stand-in Cub"
+card p3 battlefield "Stand-in Cub"
+card p3 battlefield "Stand-in Cub"
+card p4 battlefield "Stand-in Cub"
+mana p1 {3}{W}{W}
+mana p2 {1}{U}
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @x
+p1 choose target p2
+p1 choose target p3
+p1 pass
+p2 cast @mantle
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+stack 0
+zone @mantle graveyard
+zone @x graveyard
+count p1 battlefield 4
+pool p1 0
+decision p1 priority main1

@@ -1,0 +1,134 @@
+# Four seats. A class at level 3 gives creature cards in its controller's graveyard
+# sneak {3}{B} and lets them be cast there using sneak abilities; a second permanent
+# lets its controller cast a creature spell from there by foraging (CR 702.190a,
+# 717.2a). A creature card printing sneak {W} is in the graveyard, both costs can be
+# paid and an unblocked attacker can be returned. In the declare blockers step both
+# permissions are offered, and under the one chosen both costs are, but not the mana
+# cost: the foraging one with the given cost pays the forage and adds the finality
+# counter (CR 702.190a, 118.9a).
+scenario a-real-both-sneak-costs-and-both-permissions-are-offered-under-a-foraging-permission
+cites 702.190a 118.9
+source cr-rule 702.190a
+seats 4
+format commander
+tag keyword combat cost class oracle multiplayer
+def "Stand-in Class" oracle 2c5044ff-a303-4276-8e23-7caac30a275b
+def "Stand-in Adept" oracle 791cbb7c-7935-4902-b050-9ea9d030e9fa
+def "Stand-in Scout" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Sneak" oracle 933fe6e5-8d00-4411-aa54-7780382c1ea6
+def "Stand-in Land" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Class" as @class
+card p1 battlefield "Stand-in Adept" as @adept
+card p1 battlefield "Stand-in Scout" as @scout
+card p1 graveyard "Stand-in Sneak" as @yard
+card p1 graveyard "Stand-in Plains" as @f1
+card p1 graveyard "Stand-in Plains" as @f2
+card p1 graveyard "Stand-in Plains" as @f3
+card p1 battlefield "Stand-in Land" as @l1
+card p1 battlefield "Stand-in Land" as @l2
+card p1 battlefield "Stand-in Land" as @l3
+card p1 battlefield "Stand-in Land" as @l4
+card p1 battlefield "Stand-in Land" as @l5
+card p1 battlefield "Stand-in Land" as @l6
+card p1 battlefield "Stand-in Land" as @l7
+card p1 battlefield "Stand-in Land" as @l8
+card p1 battlefield "Stand-in Plains" as @w1
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @l1 ability 0
+p1 activate @l2 ability 0
+p1 activate @l3 ability 0
+p1 activate @l4 ability 0
+p1 activate @class ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @class ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @adept ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @scout p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority blockers
+
+[actions]
+p1 activate @l5 ability 0
+p1 activate @l6 ability 0
+p1 activate @l7 ability 0
+p1 activate @w1 ability 0
+p1 cast @yard face 8 cast-as 15
+
+[expect]
+decision p1 choose
+offered choose @adept
+offered choose @class
+
+[actions]
+p1 choose @adept
+[expect]
+decision p1 choose
+offered choose 1
+offered choose 2
+not-offered choose 0
+[actions]
+p1 choose 2
+p1 choose done
+
+[expect]
+decision p1 choose
+offered choose @scout
+
+[actions]
+p1 choose @scout
+p1 choose @f1
+p1 choose @f2
+p1 choose @f3
+
+[expect]
+zone @yard stack
+zone @scout hand
+zone @f1 exile
+zone @f2 exile
+zone @f3 exile
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @yard battlefield
+tapped @yard
+attacking @yard
+counter @yard finality 1

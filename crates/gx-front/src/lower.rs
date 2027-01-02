@@ -497,7 +497,11 @@ fn lower_face(f: &FaceRec) -> Result<Face, Refusal> {
         return lower_face(&old);
     }
     // The cards whose text the data misreads, read back from the original (#3536).
-    if let Some(right) = misread::corrected(f) {
+    let right = misread::corrected(f);
+    // "This card's other abilities" are the face's own, written out where they are given (CR 113.10).
+    let given = statics::other_abilities(&right.as_ref().unwrap_or(f).card);
+    let given = given.map(|card| FaceRec { card, ..f.clone() });
+    if let Some(right) = given.or(right) {
         let since = crate::fields::mark();
         let out = lower_face_as(&right)?;
         crate::fields::read_rewritten(since, &f.card, &right.card);

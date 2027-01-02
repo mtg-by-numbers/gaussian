@@ -1563,7 +1563,7 @@ pub(in crate::lower) fn set(v: &Value) -> Answer<ObjSet> {
         Some("Recorded" | "MovedBy" | "Earlier" | "Affected") if v.get(HOW).is_some() => {
             Some(moved(v))
         }
-        _ => None,
+        _ => super::filter::created_where(v),
     }
 }
 

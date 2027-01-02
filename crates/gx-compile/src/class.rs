@@ -161,7 +161,8 @@ pub(crate) fn face_wide(r: &Row) -> (u64, [usize; 8]) {
             .count(),
         r.combat.len(),
         r.again.len(),
-        r.casting.records.len(),
+        // A cost for other spells is read through the rule that names it, which has the level (CR 118.9).
+        r.casting.records.iter().filter(|c| !c.given()).count(),
         r.riders.len(),
         r.protection_filters.len(),
         r.copy_excepts.len(),
