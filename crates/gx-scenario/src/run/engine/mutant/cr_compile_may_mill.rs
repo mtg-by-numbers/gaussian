@@ -39,6 +39,9 @@ group! {
     CastTypeAskedOfTheCard,
     /// "If an instant or sorcery spell cast this way" is any spell cast this way (wrong, CR 614.1a).
     CastExilesEvery,
+    /// "For each opponent, you may cast up to one target card" casts only that of the first opponent
+    /// (wrong, CR 608.2c, 608.2g).
+    CastOfTargetsReadsTheFirst,
     /// "Tap any number. When you do" makes no trigger for a tap of none (wrong, CR 107.1c,
     /// 603.12).
     TapOfNoneIsNotDone,
@@ -201,6 +204,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[NO_EQUIPMENT, HOST_GONE],
     ),
     (M::OnceMarkWithoutTheCast, &["608.2g"], &[DECLINED]),
+    (
+        M::CastOfTargetsReadsTheFirst,
+        &["608.2g"],
+        &[
+            "a-real-avatar-casts-a-card-of-each-opponents-graveyard-in-the-order-chosen",
+            "a-real-avatar-casts-the-other-cards-when-one-target-has-left",
+            "a-real-avatar-casts-a-card-whose-added-cost-is-the-avatar",
+        ],
+    ),
     (M::CastExilesEvery, &["614.1a"], &["a-card-a-real-thief-casts-is-exiled-when-countered-only-if-it-was-cast-as-a-sorcery"]),
     (
         M::CastTypeAskedOfTheCard,
@@ -271,6 +283,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OnceMarkWithoutTheCast, "gx-compile::routine::flow"),
     (M::CastTypeAskedOfTheCard, "gx-compile::effects"),
     (M::CastExilesEvery, "gx-compile::effects"),
+    (M::CastOfTargetsReadsTheFirst, "gx-compile::effects"),
     (M::TapOfNoneIsNotDone, "gx-compile::routine::reflexive"),
     (
         M::EachPlayerMillsInTurn,
@@ -321,6 +334,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::OnceMarkWithoutTheCast => "once-mark-without-the-cast",
         M::CastTypeAskedOfTheCard => "cast-type-asked-of-the-card",
         M::CastExilesEvery => "cast-exiles-every-spell",
+        M::CastOfTargetsReadsTheFirst => "cast-of-targets-reads-the-first",
         M::TapOfNoneIsNotDone => "tap-of-none-is-not-done",
         M::EachPlayerMillsInTurn => "each-player-mills-in-turn",
         M::EachPlayerExilesInTurn => "each-player-exiles-in-turn",

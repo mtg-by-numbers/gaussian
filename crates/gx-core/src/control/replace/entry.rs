@@ -615,6 +615,37 @@ fn put_back_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     .map_err(|e| step_error(e, f))
 }
 
+/// The player choice `link` of staged mark `row` of `f` is answered with seat `value`: when the entry looks at
+/// that opponent's hand, the one who chose looks now, before the next choice is asked (CR 701.20e, 614.12a).
+fn look_at_chosen_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    row: usize,
+    link: u16,
+    value: u16,
+) -> Result<(), StepError> {
+    // Engine point `entry-look-skipped`: the next choice is made without the look (wrong, CR 701.20e).
+    if link != crate::chosen::CHOSEN_PLAYER_LINK
+        || gx_state::mutant::on("entry-look-skipped")
+        || !copy::entering_entry(cx, f, row)
+            .is_some_and(|e| e.flags & gx_prog::enter::flags::LOOK_AT_HAND != 0)
+        || usize::from(value) >= cx.seats()
+    {
+        return Ok(());
+    }
+    let Some(viewer) = mark_seat(cx, f, row) else {
+        return Ok(());
+    };
+    let owner = value as u8;
+    choose::library::look_at_zone(
+        cx,
+        viewer,
+        (owner, gx_state::zone::hand(usize::from(owner))),
+        usize::MAX,
+    )?;
+    Ok(())
+}
+
 /// Answers the entry choice the `Choose` frame above `f` posed: writes `value` into
 /// the first staged mark row still waiting (CR 614.1c, 614.12), or drops that row
 /// when no choice was made (the chooser left, CR 800.4a).
@@ -674,6 +705,7 @@ pub(in crate::control) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     }
     if link != READ_AHEAD_LINK {
         cx.set(at, 4, u64::from(link) | u64::from(value) << 16)?;
+        look_at_chosen_hand(cx, f, row, link, value)?;
         if matches!(
             link,
             crate::chosen::CHOSEN_TYPE_LINK | crate::chosen::CHOSEN_PLAYER_LINK

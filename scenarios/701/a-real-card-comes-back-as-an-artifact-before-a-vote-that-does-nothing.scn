@@ -1,0 +1,53 @@
+# 9cdb1cf6: each player mills two cards, and p1 puts the creature card just milled by p2 onto the battlefield as an
+# artifact besides, not the one that was in the graveyard of p1. The vote after it changes nothing.
+scenario a-real-card-comes-back-as-an-artifact-before-a-vote-that-does-nothing
+cites 701.38d
+source cr-rule 701.38d
+seats 4
+format commander
+tag vote oracle multiplayer
+def "Stand-in 9cdb1cf6" oracle 9cdb1cf6-2bf1-401b-83ae-6f3f7512e5a6
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in 9cdb1cf6" as @s
+card p2 library "Plain Cub" as @a
+card p1 graveyard "Plain Cub" as @b
+mana p1 {4}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @a
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+p2 choose 1
+p3 choose 0
+p4 choose 1
+
+[expect]
+decision p1 priority
+stack 0
+zone @s graveyard
+zone @a battlefield
+zone @b graveyard
+controller @a p1
+has-type @a artifact
+has-type @a creature
+count p1 graveyard 4
+count p2 graveyard 1
+count p3 graveyard 2
+count p4 graveyard 2

@@ -245,6 +245,8 @@ fn came(of: &Value) -> (Value, Came) {
 /// Returns `None` when `a` is not an `Either` replacement, when an M1 lane
 /// already lowers `a` as a single registration, or when any alternative refuses
 /// (keeping today's `Ability::Replacement` refusal).
+///
+/// One that waits for an event of a Planechase game ([`super::keyword_act::planechase`]) is no ability here.
 pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
     let inner = presented(a);
     if kind(inner) != Some("Replacement") || super::lanes::ability(a).is_some() {
@@ -253,10 +255,16 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
     let Value::Obj(members) = args(inner) else {
         return None;
     };
-    let alts = args(inner)
-        .get("event")
-        .and_then(|e| e.get("Either"))
-        .and_then(Value::arr)?;
+    let event = args(inner).get("event")?;
+    let word = event.get("Player").and_then(|p| p.get("event"));
+    if word.is_some_and(super::keyword_act::planechase) {
+        crate::fields::consume(
+            args(inner),
+            "CR 614.6: an event that never happens is never replaced",
+        );
+        return Some(Ok(Vec::new()));
+    }
+    let alts = event.get("Either").and_then(Value::arr)?;
     if alts.is_empty() {
         return None;
     }

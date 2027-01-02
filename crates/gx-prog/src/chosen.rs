@@ -97,11 +97,12 @@ pub const CARD_TYPES: u16 = 15;
 
 /// The lists of card types that cards offer; an entry holds the place in it as its
 /// [`Entry::except`](crate::enter::Entry::except), 0 for any. A new one is a new row at the end.
-pub const CARD_TYPE_LISTS: [u16; 4] = [
+pub const CARD_TYPE_LISTS: [u16; 5] = [
     (1 << CARD_TYPES) - 1,
     ty::ARTIFACT | ty::CREATURE | ty::ENCHANTMENT | ty::INSTANT | ty::SORCERY,
     ty::ARTIFACT | ty::ENCHANTMENT | ty::INSTANT | ty::SORCERY | ty::PLANESWALKER,
     ((1 << CARD_TYPES) - 1) & !(ty::CREATURE | ty::LAND),
+    ((1 << CARD_TYPES) - 1) & !ty::CREATURE,
 ];
 
 /// What an entry choice of kind `k` asks, by the entering face's

@@ -99,6 +99,9 @@ pub struct Rows {
     /// comes under a player's control (CR 702.30a,
     /// [`gx_prog::enter::flags::ECHO`]).
     pub echo: bool,
+    /// As it enters, its controller looks at an opponent's hand before its
+    /// entry choice (CR 701.20e, 402.3, [`gx_prog::enter::flags::LOOK_AT_HAND`]).
+    pub look_at_hand: bool,
     /// It enters prepared (CR 723.3a, 614.1c; `Ability::EntersPrepared`).
     pub prepared: bool,
     /// Its day and night keyword ([`gx_prog::enter::bound`]; CR 702.145a).
@@ -222,6 +225,7 @@ impl Rows {
             (x1, flags::X1),
             (self.pair0_if, flags::PAIR0_IF),
             (self.echo, flags::ECHO),
+            (self.look_at_hand, flags::LOOK_AT_HAND),
             (self.choose == Some(Choose::Under), flags::UNDER),
         ] {
             if on {
@@ -497,6 +501,7 @@ pub fn row_with_filters(
     filters: &mut Vec<gx_prog::filter::Filter>,
 ) -> Result<(), Refusal> {
     rows.tapped |= e.tapped;
+    rows.look_at_hand |= e.look_at_hand;
     // CR 732.1, 614.1c: it names the designation as it enters, when neither.
     match e.neither_becomes {
         Some(gx_ir::flow::DayNight::Day) => rows.bound |= gx_prog::enter::bound::NEITHER_DAY,

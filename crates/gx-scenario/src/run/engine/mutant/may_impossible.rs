@@ -31,6 +31,10 @@ group! {
     /// Neither the card's own question nor the put asks whether the Aura can be attached to its host (wrong, CR
     /// 303.4i, 608.2d): each of the two alone keeps the player from being asked.
     AuraReturnNeverChecked,
+    /// "You may" is asked of an instruction that does nothing in this game (wrong, CR 101.3, 608.2d).
+    ChoiceOfNothingAsked,
+    /// The planar die, which no game here has, is rolled as a die of six numbers (wrong, CR 101.3).
+    PlanarDieIsADie,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -59,6 +63,8 @@ pub const POINTS: &[(M, &str)] = &[
 pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::AuraReturnNeverChecked => Some("impossible-option-offered"),
+        M::ChoiceOfNothingAsked => Some("choice-of-nothing-asked"),
+        M::PlanarDieIsADie => Some("planar-die-is-a-die"),
         _ => None,
     }
 }
@@ -173,6 +179,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-aura-is-not-asked-to-return-when-its-creature-has-left",
         ],
     ),
+    (
+        M::ChoiceOfNothingAsked,
+        &["101.3"],
+        &["a-real-may-of-an-instruction-that-does-nothing-is-not-asked"],
+    ),
+    (
+        M::PlanarDieIsADie,
+        &["101.3"],
+        &["a-real-roll-of-a-die-that-no-game-has-does-nothing"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -199,4 +215,6 @@ pub const HOMES: &[(M, &str)] = &[
         M::AuraReturnNeverChecked,
         "gx-core::exec::library::put_attached",
     ),
+    (M::ChoiceOfNothingAsked, "gx-front::lower::ability"),
+    (M::PlanarDieIsADie, "gx-front::lower::keyword_act"),
 ];

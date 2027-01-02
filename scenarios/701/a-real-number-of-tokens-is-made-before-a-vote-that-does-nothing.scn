@@ -1,0 +1,41 @@
+# b79c3ae8 with X = 3: p1 makes three flying 1/1 creatures, and the vote after it changes nothing.
+scenario a-real-number-of-tokens-is-made-before-a-vote-that-does-nothing
+cites 701.38d
+source cr-rule 701.38d
+seats 4
+format commander
+tag vote oracle multiplayer
+def "Stand-in b79c3ae8" oracle b79c3ae8-ac25-4a16-a981-a41721040fad
+
+[setup]
+card p1 hand "Stand-in b79c3ae8" as @s
+mana p1 {4}{W}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @s x 3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+p2 choose 1
+p3 choose 0
+p4 choose 1
+
+[expect]
+decision p1 priority
+stack 0
+zone @s graveyard
+tokens p1 3 creature
+tokens p2 0

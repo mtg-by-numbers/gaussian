@@ -1,0 +1,109 @@
+# Four seats. p1 casts a real artifact (Oracle id b2187f45). As it enters p1 chooses
+# one opponent (p3) and looks at p3's hand before choosing a card name (CR 402.3,
+# 614.1c): only p1 learns p3's hand, the other seats do not, and a card p3 draws
+# later stays unknown to p1. p1 chooses the name of a card in that hand; the banned
+# activated abilities of sources with that name include p1's mana source's
+# nonmana ability, while its mana ability stays usable (CR 402.3, 101.2).
+# Changing the source's controller keeps the choice and its ban; when the source
+# is gone the ban ends.
+scenario a-real-entry-look-then-a-chosen-name-reads-the-hand-and-the-ban
+cites 402.3
+source cr-rule 402.3
+seats 4
+format commander
+tag entry look hand oracle multiplayer
+def "Stand-in b2187f45" oracle b2187f45-80ae-4ac4-9f83-5eb7a00978e2
+def "Stand-in 0e2575be" oracle 0e2575be-c596-4c8c-bf07-7941ca065721
+def "Stand-in 699fc7cf" oracle 699fc7cf-1ad3-4c32-b3e4-49f9a2da4b26
+def "Stand-in 14c8f55d" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in b2187f45" as @glass
+card p1 battlefield "Stand-in 0e2575be" as @hedron
+card p1 battlefield "Stand-in 699fc7cf" as @tap
+mana p1 {2}{3}
+card p2 battlefield "Stand-in 14c8f55d" as @plain
+card p3 hand "Stand-in 0e2575be" as @h1
+card p3 hand "Stand-in 14c8f55d" as @h2
+card p3 library "Stand-in 14c8f55d" as @later
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @hedron 0
+offered activate @hedron 1
+offered activate @tap 0
+not-known @h1 p1
+not-known @h2 p1
+
+[actions]
+p1 cast @glass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose p2
+offered choose p3
+offered choose p4
+not-offered choose p1
+not-offered choose done
+
+[actions]
+p1 choose p3
+
+[expect]
+decision p1 choose
+offered choose "Stand-in 0e2575be"
+known @h1 p1
+known @h2 p1
+not-known @h1 p2
+not-known @h1 p4
+not-known @h2 p2
+not-known @h2 p4
+count p3 hand 2
+
+[actions]
+p1 choose "Stand-in 0e2575be"
+
+[expect]
+decision p1 priority main1
+zone @glass battlefield
+not-offered activate @hedron 1
+offered activate @hedron 0
+offered activate @tap 0
+
+[actions]
+p1 op DRAW p3 1
+
+[expect]
+known @later p3
+not-known @later p1
+not-known @later p2
+not-known @later p4
+
+[actions]
+p1 op EXCHANGE_CONTROL @glass @plain
+p1 pass-to p1 main1
+
+[expect]
+controller @glass p2
+controller @plain p1
+not-offered activate @hedron 1
+offered activate @hedron 0
+offered activate @tap 0
+
+[actions]
+p1 op MOVE @glass graveyard
+
+[expect]
+zone @glass graveyard
+offered activate @hedron 1
+offered activate @hedron 0
+offered activate @tap 0

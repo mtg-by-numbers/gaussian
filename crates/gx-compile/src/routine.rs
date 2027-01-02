@@ -97,7 +97,7 @@ mod look_back;
 pub(crate) mod m1p;
 mod made;
 pub(crate) mod mana;
-mod members;
+pub(crate) mod members;
 pub(crate) mod mill_this_way;
 mod play_shown;
 mod reveal_set;

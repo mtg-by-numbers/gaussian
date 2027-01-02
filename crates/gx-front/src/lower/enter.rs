@@ -882,12 +882,31 @@ fn body(ins: &[Value], e: &mut Entry) -> Result<(), Refusal> {
         match kind(op) {
             Some("ModifyEvent") => change(args(op).get("change"), e)?,
             Some("PayCost") => return Err(shape("enter payment")),
+            Some("LookAt") => look(args(op), e)?,
             Some("ChooseValue") => choice(args(op), e)?,
             Some("ChooseObjects") => return Err(shape("enter choice")),
             Some("Keyword") => day::action(args(op), e)?,
             other => return Err(format!("Operation::{}", other.unwrap_or("?"))),
         }
     }
+    Ok(())
+}
+
+/// The look at an opponent's hand of a `LookAt` operation's arguments `a` into `e` (CR 701.20e, 614.1c):
+/// which opponent is the entry's first choice, so a choice read before it refuses.
+fn look(a: &Value, e: &mut Entry) -> Result<(), Refusal> {
+    let you = a.get("player").and_then(kind) == Some("AbilityController");
+    let opponent = a
+        .get("objects")
+        .and_then(|o| filter::zone_owner(o, "Hand"))
+        .filter(|one| kind(one) == Some("OneOf"))
+        .and_then(|one| filter::player_set(args(one)).ok())
+        == Some(PlayerSet::Opponents(PlayerRef::You));
+    if !you || !opponent || e.choose.is_some() {
+        return Err(shape("enter look"));
+    }
+    e.choose = Some(Choose::Opponent);
+    e.look_at_hand = true;
     Ok(())
 }
 

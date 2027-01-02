@@ -666,6 +666,12 @@ fn one_at(
         // A conditional or a choice (CR 608.2c, 608.2d): the flow
         // family, else today's refusal by the instruction's kind.
         return match nest::nested(inst, at, enclosing) {
+            // CR 608.2d: nobody is asked whether to do what does nothing.
+            Some(Ok(Effect::May(steps) | Effect::MayBy(_, steps)))
+                if steps.is_empty() && !crate::toggle::on("choice-of-nothing-asked") =>
+            {
+                Ok(Vec::new())
+            }
             Some(r) => r.map(super::players::flipped_first),
             None => Err(format!("Instruction::{}", kind(inst).unwrap_or("?"))),
         };
